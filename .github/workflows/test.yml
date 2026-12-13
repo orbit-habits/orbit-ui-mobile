@@ -15,23 +15,14 @@ concurrency:
 permissions:
   contents: read
 
-# The mobile and workspace unit tests run on every event, and Unit Tests takes their coverage from the same run.
-# The web unit results are cached by the Turbo hash of their inputs. Every event looks up the key of each web test group
-# and starts no test for a group whose key is cached. Every event saves the web results that its tests produce, so a later
-# push of the same pull request skips a group whose key did not change. The web cross-app group holds the web tests that read
-# apps/mobile or apps/desktop. Its key holds those apps, so the web shards keep their cached result after a mobile-only
-# or desktop-only change. It runs as a step of Unit Tests, and a pass marker is its result.
+# Every unit test group runs on each event that reaches it, and Unit Tests takes the coverage from the same run.
 # A pull request runs only the web tests that its changed files reach (web-select) and holds the coverage of those files to the
-# thresholds. It saves no web result, so a push to main runs the whole web suite.
+# thresholds. A push to main runs the whole web suite.
 # A layout shard that passed saves a pass marker under the layout key of its pull request run. The layout key follows the
 # @orbit/web#build hash, so a later push that leaves the app code equal starts no shard that already passed.
-env:
-  WEB_UNIT_RESULTS: apps/web/coverage/lcov.info
-  WEB_CROSS_APP_UNIT_RESULTS: apps/web/.artifacts/web-cross-app-passed
 
 jobs:
-  # Pull requests skip a job whose inputs did not change; every other event runs every path scope. Every event skips a
-  # web unit group whose key is cached.
+  # Pull requests skip a job whose inputs did not change; every other event runs every path scope.
   plan:
     name: Plan
     runs-on: ubuntu-latest
@@ -43,12 +34,8 @@ jobs:
       tools: ${{ steps.plan.outputs.tools }}
       web-matrix: ${{ steps.plan.outputs.web-matrix }}
       web-full: ${{ steps.plan.outputs.web-full }}
-      web-unit-key: ${{ steps.plan.outputs.web-unit-key }}
-      web-cross-app-unit-key: ${{ steps.plan.outputs.web-cross-app-unit-key }}
       layout-key: ${{ steps.plan.outputs.layout-key }}
       layout-pending: ${{ steps.layout.outputs.pending }}
-      web-unit-hit: ${{ steps.web-unit.outputs.cache-hit == 'true' }}
-      web-cross-app-unit-hit: ${{ steps.web-cross-app-unit.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -70,10 +57,10 @@ jobs:
           path: ~/.npm/_cacache
           key: ${{ runner.os }}-turbo-cli-${{ steps.turbo.outputs.version }}
 
-      # npm ci installs Turbo at the entries of the root lockfile, so the plan reads the same Turbo as the test jobs, with
+      # npm ci installs Turbo at the entries of the root lockfile, so the plan reads the same Turbo as the other jobs, with
       # no resolve and without the workspace tree. The restored npm cache holds the archives.
       # WHY: npm does not retry a TLS cipher error, so each install from the registry gets a second attempt.
-      - name: Hash the test tasks and read the changed paths
+      - name: Hash the web build task and read the changed paths
         id: plan
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -81,9 +68,9 @@ jobs:
           set -euo pipefail
           node .github/scripts/write-locked-package.mjs turbo "$RUNNER_TEMP/turbo"
           npm ci --prefix "$RUNNER_TEMP/turbo" --ignore-scripts --no-audit --no-fund --prefer-offline || npm ci --prefix "$RUNNER_TEMP/turbo" --ignore-scripts --no-audit --no-fund --prefer-offline
-          "$RUNNER_TEMP/turbo/node_modules/.bin/turbo" run test test:cross-app build --dry=json > "$RUNNER_TEMP/turbo-test.json"
+          "$RUNNER_TEMP/turbo/node_modules/.bin/turbo" run build --dry=json > "$RUNNER_TEMP/turbo-build.json"
           if [ "$EVENT_NAME" = pull_request ]; then git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed-paths.txt"; fi
-          node .github/scripts/plan-test-jobs.mjs --event "$EVENT_NAME" --turbo-dry "$RUNNER_TEMP/turbo-test.json" \
+          node .github/scripts/plan-test-jobs.mjs --event "$EVENT_NAME" --turbo-dry "$RUNNER_TEMP/turbo-build.json" \
             --workflow .github/workflows/test.yml --changed-files "$RUNNER_TEMP/changed-paths.txt" | tee -a "$GITHUB_OUTPUT"
 
       - name: Save the Turbo download
@@ -92,22 +79,6 @@ jobs:
         with:
           path: ~/.npm/_cacache
           key: ${{ steps.turbo-download.outputs.cache-primary-key }}
-
-      - name: Look up cached web unit results
-        id: web-unit
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.WEB_UNIT_RESULTS }}
-          key: ${{ steps.plan.outputs.web-unit-key }}
-          lookup-only: true
-
-      - name: Look up cached web cross-app unit results
-        id: web-cross-app-unit
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.WEB_CROSS_APP_UNIT_RESULTS }}
-          key: ${{ steps.plan.outputs.web-cross-app-unit-key }}
-          lookup-only: true
 
       - id: layout-1
         uses: actions/cache/restore@v6
@@ -258,7 +229,7 @@ jobs:
   web-select:
     name: Web select
     needs: plan
-    if: github.event_name == 'pull_request' && needs.plan.outputs.web-unit-hit != 'true' && needs.plan.outputs.web-full != 'true'
+    if: github.event_name == 'pull_request' && needs.plan.outputs.web-full != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     outputs:
@@ -436,8 +407,7 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.tools == 'true' }}
         run: node --test tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs ".github/scripts/*.test.mjs"
 
-  # The required check: the mobile and workspace tests passed in this run, and each web test group passed here or has a
-  # cached result at the same inputs.
+  # The required check: every unit test group passed in this run, or the changed files reach no web test.
   # The SonarCloud scan runs last and once more when a dropped connection fails it, so the SonarCloud Code Analysis context arrives whenever this job passes.
   unit-tests:
     name: Unit Tests
@@ -452,7 +422,7 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           WEB_RESULT: ${{ needs.web-tests.result }}
-          WEB_HIT: ${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}
+          WEB_HIT: ${{ needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}
           MOBILE_RESULT: ${{ needs.mobile-tests.result }}
           WORKSPACE_RESULT: ${{ needs.checks.outputs.workspace-unit-result }}
         run: |
@@ -465,7 +435,7 @@ jobs:
             fi
           done
           if [ "$WEB_RESULT" != success ] && { [ "$WEB_RESULT" != skipped ] || [ "$WEB_HIT" != true ]; }; then
-            echo "::error::The WEB unit tests ended $WEB_RESULT and have no cached result."
+            echo "::error::The WEB unit tests ended $WEB_RESULT."
             exit 1
           fi
 
@@ -521,7 +491,7 @@ jobs:
           done
 
       # The cross-app tests run here, and their blob joins the web blobs, so the thresholds hold over the same set of tests
-      # as before. The web shards never run without these tests: a web key miss with a web shard always runs this step.
+      # as before. The web shards never run without these tests: a run with a web shard always runs this step.
       # The merge keeps every file that a blob holds, so a selected run narrows this blob to the changed files, as its shards
       # do. A bare --coverage after --coverage.changed drops it, so the flag follows --coverage.
       - name: Run web cross-app tests into the web blobs
@@ -583,33 +553,15 @@ jobs:
       - name: Select latest workspace coverage attempt
         run: node tools/select-artifact-attempts.mjs --input-dir .artifacts/downloads/workspaces --output-dir .
 
-      # A cached web result or an empty web reach with a changed cross-app key runs only these tests, with no coverage gate.
+      # An empty web reach runs only these tests, with no coverage gate.
       - name: Run web cross-app tests alone
-        if: needs.web-tests.result == 'skipped' && needs.plan.outputs.web-cross-app-unit-hit != 'true'
+        if: needs.web-tests.result == 'skipped'
         timeout-minutes: 5
         working-directory: apps/web
         run: ../../node_modules/.bin/vitest run --project=cross-app
 
-      # A skipped job has no outputs, and GitHub casts a null output to 0, so this step reads the plan hit, not the Web select count.
-      - name: Restore cached web unit results
-        if: needs.web-tests.result == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.WEB_UNIT_RESULTS }}
-          key: ${{ needs.plan.outputs.web-unit-key }}
-          fail-on-cache-miss: true
-
-      - name: Restore the cached web cross-app pass marker
-        if: needs.web-tests.result == 'skipped' && needs.plan.outputs.web-cross-app-unit-hit == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.WEB_CROSS_APP_UNIT_RESULTS }}
-          key: ${{ needs.plan.outputs.web-cross-app-unit-key }}
-          fail-on-cache-miss: true
-
       - name: Write the web cross-app pass marker
-        if: needs.web-tests.result == 'success' || needs.plan.outputs.web-cross-app-unit-hit != 'true'
-        run: mkdir -p apps/web/.artifacts && echo passed > "$WEB_CROSS_APP_UNIT_RESULTS"
+        run: mkdir -p apps/web/.artifacts && echo passed > apps/web/.artifacts/web-cross-app-passed
 
       - name: Verify coverage reports
         env:
@@ -634,20 +586,6 @@ jobs:
             packages/shared/coverage/lcov.info
             eslint-rules/coverage/lcov.info
           if-no-files-found: error
-
-      - name: Save web unit results
-        if: needs.web-tests.result == 'success' && needs.web-select.result != 'success'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.WEB_UNIT_RESULTS }}
-          key: ${{ needs.plan.outputs.web-unit-key }}
-
-      - name: Save web cross-app unit results
-        if: needs.plan.outputs.web-cross-app-unit-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.WEB_CROSS_APP_UNIT_RESULTS }}
-          key: ${{ needs.plan.outputs.web-cross-app-unit-key }}
 
       - name: Merge Coverage Reports
         run: node .github/scripts/merge-lcov.mjs
@@ -677,7 +615,7 @@ jobs:
     name: Web unit (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.total }})
     needs: [plan, web-select]
     if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web-unit-hit != 'true' &&
+      ${{ !cancelled() && needs.plan.result == 'success' &&
       (needs.web-select.result == 'skipped' || needs.web-select.result == 'success' && needs.web-select.outputs.count != '0') }}
     runs-on: ubuntu-latest
     # The step limit holds the slowest shard with room to grow. The job limit adds the setup and report time.

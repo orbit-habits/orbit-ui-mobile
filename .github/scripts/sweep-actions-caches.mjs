@@ -27,7 +27,7 @@ const GIGABYTE = 1_000_000_000
 // windows-download-workflow.test.ts). The 0.12 GB Android and 0.11 GB iOS Release ccache entries (RELEASE_FAMILY_KEYS) fit in the 0.44 GB left.
 export const CAP_BYTES = 9 * GIGABYTE
 
-// WHY 5 MB: every pass marker and unit result entry is under 0.3 MB and the NSIS tools entry is 1.9 MB, while
+// WHY 5 MB: every pass marker is under 0.3 MB and the NSIS tools entry is 1.9 MB, while
 // the smallest entry that counts for the budget is the 7.3 MB Gradle home entry.
 export const LARGE_ENTRY_BYTES = 5_000_000
 
