@@ -10,7 +10,13 @@ import {
   updateCachedHabitLists,
   updateHabitListsForDate as updateCachedHabitListsForDate,
 } from '@orbit/shared/query'
-import { findHabitInList, formatAPIDate, optimisticPatchHabit } from '@orbit/shared/utils'
+import {
+  extractBackendStatus,
+  findHabitInList,
+  formatAPIDate,
+  isNetworkUnavailableError,
+  optimisticPatchHabit,
+} from '@orbit/shared/utils'
 import type {
   CreateHabitRequest,
   CreateSubHabitRequest,
@@ -19,6 +25,7 @@ import type {
   UpdateHabitRequest,
 } from '@orbit/shared/types/habit'
 import type { Goal } from '@orbit/shared/types/goal'
+import * as Sentry from '@sentry/react-native'
 import { isQueuedResult } from '@/lib/offline-mutations'
 import { syncWidgetData } from '@/lib/orbit-widget'
 
@@ -476,7 +483,11 @@ export function finalizeHabitMutation(
   }
 
   invalidateHabitMutationQueries(queryClient, options)
-  void syncWidgetData().catch(() => {})
+  void syncWidgetData().catch((widgetError: unknown) => {
+    if (extractBackendStatus(widgetError) !== 401 && !isNetworkUnavailableError(widgetError)) {
+      Sentry.captureException(widgetError)
+    }
+  })
 }
 
 export { optimisticMoveHabitParent } from '@orbit/shared/utils'

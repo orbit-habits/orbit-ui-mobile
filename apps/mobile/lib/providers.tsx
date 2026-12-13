@@ -50,6 +50,8 @@ import { StoreBillingProvider } from '@/hooks/store-billing-provider'
 import { PostHogProvider } from 'posthog-react-native'
 import { useConfig } from '@/hooks/use-config'
 import { applyPostHogGate, captureScreen, posthog } from './posthog'
+import * as Sentry from '@sentry/react-native'
+import { extractBackendStatus, isNetworkUnavailableError } from '@orbit/shared/utils'
 import { retirePersistentReminder } from './retired-persistent-reminder'
 import { captureError } from './sentry'
 import { apiClient } from './api-client'
@@ -59,7 +61,11 @@ void retirePersistentReminder().catch(captureError)
 if (captureBuildEnabled) pinCaptureAnimationDurations()
 
 function syncWidgetDataSafely() {
-  void syncWidgetData().catch(() => {})
+  void syncWidgetData().catch((error: unknown) => {
+    if (extractBackendStatus(error) !== 401 && !isNetworkUnavailableError(error)) {
+      Sentry.captureException(error)
+    }
+  })
 }
 
 /** Longest the native splash waits for startup. Past it the shell renders and startup finishes in the background. */
@@ -134,14 +140,20 @@ function AuthInitializer({
         await initialize()
         const session = useAuthStore.getState()
         isAuthenticated = session.isAuthenticated
-      } catch {}
+      } catch (error) {
+        Sentry.captureException(error)
+      }
 
       if (capturePreferences) {
         await i18n.changeLanguage(capturePreferences.locale)
       }
 
       if (isAuthenticated) {
-        try { await restoreQueryCache() } catch {}
+        try {
+          await restoreQueryCache()
+        } catch {
+          // WHY: restoreQueryCache reports its own storage errors, and the profile prefetch below fetches from the network: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        }
         const hasCachedProfile = queryClient.getQueryData(profileKeys.detail()) !== undefined
         const profileRefresh = queryClient.prefetchQuery({
           queryKey: profileKeys.detail(),
@@ -165,7 +177,11 @@ function AuthInitializer({
         syncWidgetDataSafely()
       } else {
         await resetAccountQueries(queryClient, 'signed-out')
-        try { await clearPersistedQueryCache() } catch {}
+        try {
+          await clearPersistedQueryCache()
+        } catch {
+          // WHY: clearPersistedQueryCache reports its own storage errors, and resetAccountQueries above already cleared the live cache: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        }
       }
 
       if (!abandoned) setAppliedCaptureTuple(captureTuple)
@@ -187,7 +203,9 @@ function AuthInitializer({
           .then(() => {
             syncWidgetDataSafely()
           })
-          .catch(() => {})
+          .catch((error: unknown) => {
+            Sentry.captureException(error)
+          })
       }
     }
     const subscription = AppState.addEventListener('change', handleAppState)
