@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { StyleSheet, Text, View } from 'react-native'
 import { Pressable, type PressableProps } from 'react-native-gesture-handler'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressValue } from '@/components/motion/press-value'
 import { CheckCircle2, FastForward, ArrowsMove, Trash2, X } from '@/components/ui/icons'
 import { createTokensV2, radius } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -35,14 +36,14 @@ interface SelectionTrayProps {
 }
 
 function TrayPressable({ disabled = false, onPressIn, onPressOut, ...props }: Readonly<PressableProps>) {
-  const [pressed, setPressed] = useState(false)
+  const press = usePressValue()
   return (
-    <PressScale pressed={pressed} disabled={Boolean(disabled)}>
+    <PressScale pressed={press.pressed} disabled={Boolean(disabled)}>
       <Pressable
         {...props}
         disabled={disabled}
-        onPressIn={(event) => { setPressed(true); onPressIn?.(event) }}
-        onPressOut={(event) => { setPressed(false); onPressOut?.(event) }}
+        onPressIn={(event) => { press.onPressIn(); onPressIn?.(event) }}
+        onPressOut={(event) => { press.onPressOut(); onPressOut?.(event) }}
       />
     </PressScale>
   )
