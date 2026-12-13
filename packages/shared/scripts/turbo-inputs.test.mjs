@@ -246,6 +246,8 @@ const folderWalks = {
     files: /\.tsx$/ },
   'apps/web/__tests__/components/ui/skeleton-source-sweep.test.ts': { folders: ['apps/mobile/app/', 'apps/mobile/components/'],
     files: /\.tsx$/ },
+  // The sweep resolves only the paths that other apps/web tests name, and this guard already hashes each outside file they name.
+  'apps/web/__tests__/config/source-reach.test.ts': { folders: [''], files: /(?!)/ },
   // PROJECTS names the two apps/web hooks that React Doctor checks from the apps/web folder.
   'apps/mobile/__tests__/lib/effect-timer-cleanup.test.ts': { folders: ['apps/web/hooks/'],
     files: /^apps\/web\/hooks\/use-(?:keyboard-shortcuts|stripe-checkout-return)\.ts$/ },
