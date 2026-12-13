@@ -82,17 +82,18 @@ it('imports again after reconnecting and renders the library on the second open'
   await waitFor(() => expect(trigger).toHaveFocus())
   let finishImport!: () => void
   const pendingImport = new Promise<void>(resolve => { finishImport = resolve })
+  const actualLibrary = vi.importActual('@/components/chat/prompt-library')
   vi.doMock('@/components/chat/prompt-library', async () => {
     importAttempt()
     await pendingImport
-    return vi.importActual('@/components/chat/prompt-library')
+    return actualLibrary
   })
   fireEvent.click(trigger)
   await waitFor(() => expect(importAttempt).toHaveBeenCalledTimes(2))
   expect(screen.getByRole('button', { name: 'Back to conversation' })).toBeEnabled()
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
   await act(async () => { finishImport() })
-  await waitForLazyContent()
+  await waitForLazyContent(actualLibrary)
   expect(await screen.findByRole('button', { name: 'Plan my morning' })).toBeEnabled()
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
   expect(importAttempt).toHaveBeenCalledTimes(2)
@@ -113,16 +114,18 @@ it.each(['en', 'pt-BR'] as const)('keeps Back available through a retry and load
   const heading = screen.getByRole('heading', { name: messages.chat.templates.title })
   let finishImport!: () => void
   const pendingImport = new Promise<void>(resolve => { finishImport = resolve })
+  const actualLibrary = vi.importActual('@/components/chat/prompt-library')
   vi.doMock('@/components/chat/prompt-library', async () => {
     importAttempt()
     await pendingImport
-    return vi.importActual('@/components/chat/prompt-library')
+    return actualLibrary
   })
   fireEvent.click(within(failure).getByRole('button', { name: messages.common.retry }))
   await waitFor(() => expect(importAttempt).toHaveBeenCalledTimes(2))
   expect(screen.getByRole('button', { name: messages.chat.templates.back })).toBeEnabled()
   expect(screen.getByRole('heading', { name: messages.chat.templates.title })).toBe(heading)
   await act(async () => { finishImport() })
+  await waitForLazyContent(actualLibrary)
   expect(await screen.findByRole('searchbox', { name: messages.chat.templates.searchQuestion })).toBeEnabled()
   expect(screen.queryByRole('alert')).toBeNull()
   await waitFor(() => expect(screen.getByRole('heading', { name: messages.chat.templates.title })).toHaveFocus())
