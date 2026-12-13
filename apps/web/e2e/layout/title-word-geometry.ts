@@ -36,15 +36,20 @@ export function measureTitleWords(element: HTMLElement) {
 export function countVisibleLines(element: HTMLElement) {
   const bounds = element.getBoundingClientRect()
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  const tops = new Set<number>()
+  const tops: number[] = []
   let node = walker.nextNode()
   while (node) {
-    const range = document.createRange()
-    range.selectNodeContents(node)
-    for (const rect of range.getClientRects()) {
-      if (rect.width > 0 && rect.height > 0 && rect.top < bounds.bottom && rect.bottom > bounds.top) tops.add(Math.round(rect.top))
+    if (node.textContent?.trim()) {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0 && rect.top < bounds.bottom && rect.bottom > bounds.top
+          && tops.every((top) => Math.abs(top - rect.top) > 2)) {
+          tops.push(rect.top)
+        }
+      }
     }
     node = walker.nextNode()
   }
-  return tops.size
+  return tops.length
 }

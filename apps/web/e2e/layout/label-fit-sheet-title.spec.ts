@@ -31,28 +31,32 @@ async function measureTitle(sheet: Locator) {
     const titleBounds = heading.getBoundingClientRect()
     const closeBounds = close.getBoundingClientRect()
     const style = getComputedStyle(text)
+    const textBounds = text.getBoundingClientRect()
     const probe = text.cloneNode(true) as HTMLElement
     probe.style.webkitLineClamp = 'unset'
     probe.style.position = 'absolute'
     probe.style.visibility = 'hidden'
-    probe.style.width = `${text.getBoundingClientRect().width}px`
+    probe.style.width = `${textBounds.width}px`
     text.parentElement!.append(probe)
     const fullHeight = probe.getBoundingClientRect().height
     probe.remove()
-    const range = document.createRange()
-    range.selectNodeContents(heading)
-    const typedBounds = typedTitle?.getBoundingClientRect()
-    const typedRange = document.createRange()
-    if (typedTitle) typedRange.selectNodeContents(typedTitle)
-    const typedLines = typedBounds
-      ? new Set([...typedRange.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0 && rect.top < typedBounds.bottom && rect.bottom > typedBounds.top).map((rect) => Math.round(rect.top))).size
-      : 0
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
+    const tops: number[] = []
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim()) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0 && rect.top < textBounds.bottom && rect.bottom > textBounds.top
+          && tops.every((top) => Math.abs(top - rect.top) > 2)) {
+          tops.push(rect.top)
+        }
+      }
+    }
     return {
-      lines: typedTitle
-        ? typedLines
-        : new Set(Array.from(range.getClientRects(), (rectangle) => rectangle.top)).size,
+      lines: tops.length,
       clamp: style.webkitLineClamp,
-      truncated: fullHeight > text.getBoundingClientRect().height + 1,
+      truncated: fullHeight > textBounds.height + 1,
       closeWidth: closeBounds.width, closeHeight: closeBounds.height,
       targetGap: closeBounds.left - titleBounds.right,
       availableWidth: closeBounds.left - Number.parseFloat(getComputedStyle(header).gap) - titleBounds.left,

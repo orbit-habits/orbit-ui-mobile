@@ -17,10 +17,17 @@ async function expectRowCentres(surface: Locator, scale: number) {
       const title = label.getBoundingClientRect()
       const accessory = control.getBoundingClientRect()
       const lineHeight = parseFloat(getComputedStyle(label).lineHeight)
-      const text = document.createRange()
-      text.selectNodeContents(label)
-      const lines = new Set([...text.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0).map((rect) => Math.round(rect.top))).size
-      return { label: label.textContent, lines, clipped: label.scrollHeight > label.clientHeight + 1,
+      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT)
+      const tops: number[] = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue
+        const text = document.createRange()
+        text.selectNodeContents(node)
+        for (const rect of text.getClientRects()) {
+          if (rect.width > 0 && rect.height > 0 && tops.every((top) => Math.abs(top - rect.top) > 2)) tops.push(rect.top)
+        }
+      }
+      return { label: label.textContent, lines: tops.length, clipped: label.scrollHeight > label.clientHeight + 1,
         offset: scale > 1 && control.getAttribute('data-slot') === 'list-row-value' && accessory.top >= title.bottom ? 0 : title.top + Math.min(title.height, lineHeight) / 2 - accessory.top - accessory.height / 2 }
     }), scale)
     expect(Math.max(...rows.map((row) => Math.abs(row.offset)))).toBeLessThanOrEqual(1)
