@@ -134,8 +134,8 @@ const staticStyles = StyleSheet.create({
 function createStyles(tokens: Tokens) {
   return StyleSheet.create({
     row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-    load: { flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12 },
+    load: { overflow: 'hidden', flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12 },
     name: { color: tokens.fg1, fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24 },
-    delete: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+    delete: { overflow: 'hidden', width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   })
 }
