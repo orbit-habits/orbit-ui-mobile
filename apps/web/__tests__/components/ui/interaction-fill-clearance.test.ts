@@ -15,7 +15,7 @@ import { RadioOptionFixture } from '@/__tests__/support/radio-option-fixture'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { inspectInteractionFill } from '@/e2e/layout/interaction-fill-geometry'
-import { inspectControls } from '@/e2e/layout/interaction-fill-states'
+import { ACTION_TIMEOUT_MS, inspectControls } from '@/e2e/layout/interaction-fill-states'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 const FIXTURE_TIMEOUT_MS = 5000
@@ -62,7 +62,7 @@ describe('interaction clearance inspector in Chromium', () => {
   async function withPage(options: Parameters<Browser['newPage']>[0], inspect: (page: Page) => Promise<void>) {
     const page = await within('Create Chromium fixture page', () => browser.newPage(options))
     page.setDefaultTimeout(FIXTURE_TIMEOUT_MS)
-    try { await within('Chromium fixture setup and inspection', () => inspect(page), 10_000) }
+    try { await within('Chromium fixture setup and inspection', () => inspect(page), ACTION_TIMEOUT_MS + 3500) }
     finally { await within('Close Chromium fixture page', () => page.close()) }
   }
 
@@ -162,7 +162,7 @@ describe('interaction clearance inspector in Chromium', () => {
         .rejects.toThrow(/\/settings, 412px, pt-BR.*button\[Blocked control\].*hover/)
       expect(await page.locator('[data-interaction-fill-probe]').count()).toBe(0)
     })
-  }, 5000)
+  })
 
   it('sets keyboard modality without entering an input that replaces the measured control', async () => {
     await withPage({ viewport: { width: 320, height: 915 } }, async page => {
