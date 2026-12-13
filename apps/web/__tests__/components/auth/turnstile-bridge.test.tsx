@@ -35,21 +35,26 @@ it('posts widget state, tokens, failures and script stages through the native br
   const onToken = widget.props?.onToken as (token: string | null) => void
   const onFailure = widget.props?.onFailure as (failure: { kind: string; code?: string }) => void
   const onScriptStage = widget.props?.onScriptStage as (stage: string) => void
+  const onTimeout = widget.props?.onTimeout as () => void
   onStateChange('expired')
   onToken(null)
   onToken('new-token')
   onFailure({ kind: 'challenge', code: '600010' })
   onFailure({ kind: 'script' })
+  onFailure({ kind: 'unsupported' })
   onScriptStage('script_started')
   onScriptStage('script_loaded')
+  onTimeout()
   expect(postMessage.mock.calls.map(([message]) => JSON.parse(message as string))).toEqual([
     { state: 'expired' },
     { token: null },
     { token: 'new-token' },
     { failure: { kind: 'challenge', code: '600010' } },
     { failure: { kind: 'script' } },
+    { failure: { kind: 'unsupported' } },
     { stage: 'script_started' },
     { stage: 'script_loaded' },
+    { timeout: true },
   ])
 })
 
