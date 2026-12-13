@@ -1682,23 +1682,22 @@ const retargetSizeCases = async () => {
 }
 
 /** A ticket whose last merged pull request left `remaining`, ticked over runs of release.yml on main. Each wait find gives the next of `answers`. */
-const waitScene = (remaining, answers) => {
-  const merged = { number: 30, body: `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: ${remaining}`, mergedAt: "2026-11-30T01:45:49Z", headRefName: "chore/ticket-7", mergeCommit: { oid: HEAD } }
+const waitScene = (remaining, answers, { number = 7, pullNumber = 30, mergedAt = "2026-11-30T01:45:49Z", sha = HEAD, runIds = [100, 101] } = {}) => {
+  const merged = { number: pullNumber, body: `Tracks ${TICKET_REPOSITORY}#${number}\n\nRemaining: ${remaining}`, mergedAt, headRefName: `chore/ticket-${number}`, mergeCommit: { oid: sha } }
   const runs = []
-  const addRun = () => runs.unshift({ databaseId: 100 + runs.length, attempt: 1, status: "completed", conclusion: "success", headSha: HEAD, createdAt: `2026-11-30T0${3 + runs.length}:00:00Z` })
-  addRun()
-  const live = [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })]
+  const addRun = () => runs.unshift({ databaseId: runIds[runs.length], attempt: 1, status: "completed", conclusion: "success", headSha: sha, createdAt: new Date(Date.parse(mergedAt) + (runs.length + 1) * 3600 * 1000).toISOString() })
+  const live = [ticket(number, { labels: ["repo:api", "Improvement"], repoKey: "api" })]
   const scene = scenario({ tickets: live, routes: [["--state merged", () => json([merged])], ["actions/workflows", json({ workflows: [{ name: "Release API", path: ".github/workflows/release.yml" }] })], ["--workflow release.yml", () => json(runs)]] })
   keepWrites(scene, live)
   scene.env.github.updatePullBody = async (key, number, body) => { merged.body = body }
   scene.env.worker.launch = (options) => { scene.launched.push(options); writeFileSync(options.logFile, answerLine(answers.shift())); return Promise.resolve(clean) }
   const written = (kind) => only(scene.calls, "comment").filter((entry) => entry[3].startsWith(marked(kind, "")))
   const ticks = async () => {
-    await scene.run()
-    await scene.run()
-    addRun()
-    await scene.run()
-    await scene.run()
+    while (runs.length < runIds.length) {
+      addRun()
+      await scene.run()
+      await scene.run()
+    }
   }
   return { scene, merged, live, written, ticks }
 }
@@ -1721,6 +1720,17 @@ const unmeetableWaitCases = async () => {
   const measured = waitScene(WAIT, ["Measured: passed on run 100"])
   await measured.ticks()
   same("drive: a Measured wait find still closes the ticket", [measured.scene.launched.length, only(measured.scene.calls, "closeTicket").length > 0, measured.merged.body.includes(WAIT)], [1, true, true])
+
+  // A release check that no job runs stays unread on every run, so the finds must stop at the first Unmeetable answer and not at the 14 day window.
+  const REAL_WAIT = "wait: api release.yml: after a staging release of the merge commit, the `log-both` must-pass cases pass 3 of 3 attempts on api-staging with the `change-plan` path"
+  const real = waitScene(
+    REAL_WAIT,
+    ["Pending: the eval did not run", "Pending: the eval did not run", "Unmeetable: no `release.yml` job runs it", "Pending: a fourth find must not start"],
+    { number: 2707, pullNumber: 1300, mergedAt: "2026-12-12T21:47:47Z", sha: "39f8952a039b6d8f4bacfa9d5b1c5233bd6a8efb", runIds: [49044427067, 49046020624, 49049982810, 49050000000] },
+  )
+  await real.ticks()
+  same("drive: the replay of a release wait that no job runs starts 3 finds, none after the Unmeetable answer", [real.scene.launched.length, real.written("wait-unreadable").length, real.written("wait-pending").length], [3, 1, 2])
+  same("drive: the replay moves the real item to owner-work and labels the ticket", [real.merged.body.split("\n").at(-1), real.live[0].labels.includes("owner-work")], [`Remaining: ${REAL_WAIT.replace("wait:", "owner-work:")}`, true])
 }
 
 const driveUnit = async () => {
