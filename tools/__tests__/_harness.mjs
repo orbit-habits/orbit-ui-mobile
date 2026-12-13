@@ -58,6 +58,8 @@ export const T = (name, ok, detail = "") => {
   if (!ok) fails++
   assertions++
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : `\n     ${detail}`}`)
+  // The first failed assertion decides a mutant run, so the case module ends there and its exit handlers remove its fixtures.
+  if (!ok && process.env.ORBIT_MUTANT_SOURCE !== undefined && process.argv[2] === "--module") process.exit(1)
 }
 
 /** One check that `got` and `want` serialize to the same JSON; a failure prints both. */
