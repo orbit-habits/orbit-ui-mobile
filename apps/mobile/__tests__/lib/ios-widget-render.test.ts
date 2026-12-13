@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-interface Render { width: number; height: number; insetPixels: number }
+interface SkeletonRowRender { markHex: string; gapAlpha: number; barWidth: number; barHeight: number; trailingPixels: number }
+interface Render { width: number; height: number; insetPixels: number; skeletonRows: SkeletonRowRender[]; fitExact: [number, number]; fitOverflow: [number, number] }
 
 // iPhone SE, iPhone Pro Max and iPad small family sizes, https://developer.apple.com/design/human-interface-guidelines/widgets
 const smallFamilies = [[148, 148], [170, 170], [155, 155]] as const
@@ -15,16 +16,21 @@ describe.skipIf(process.platform !== 'darwin')('compiled WidgetKit render of the
   beforeAll(() => {
     directory = mkdtempSync(join(tmpdir(), 'orbit-widget-render-'))
     executable = join(directory, 'widget-render')
-    const source = readFileSync(resolve('modules/orbit-widget/ios/Extension/OrbitWidget.swift'), 'utf8')
-    const extension = join(directory, 'OrbitWidget.swift')
-    writeFileSync(extension, source.replace(/^@main$/m, ''))
-    const shared = ['WidgetState', 'WidgetStore', 'WidgetTimeline', 'WidgetColors.generated'].map((name) => {
-      const copy = join(directory, name + '.swift')
-      copyFileSync(resolve('modules/orbit-widget/ios/Shared', name + '.swift'), copy)
-      return copy
-    })
-    execFileSync('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-o', executable, ...shared,
-      extension, resolve('__tests__/support/ios-widget-render-driver.swift')], { encoding: 'utf8', timeout: 280000 })
+    const library = join(directory, 'libOrbitWidgetExtension.dylib')
+    const shared = ['WidgetState', 'WidgetStore', 'WidgetTimeline', 'WidgetColors.generated'].map((name) =>
+      resolve('modules/orbit-widget/ios/Shared', `${name}.swift`),
+    )
+    execFileSync('/usr/bin/xcrun', [
+      'swiftc', '-parse-as-library', '-enable-testing', '-module-name', 'OrbitWidgetExtension',
+      '-emit-module', '-emit-module-path', join(directory, 'OrbitWidgetExtension.swiftmodule'),
+      '-emit-library', '-o', library,
+      ...shared, resolve('modules/orbit-widget/ios/Extension/OrbitWidget.swift'),
+    ], { encoding: 'utf8', timeout: 240000 })
+    execFileSync('/usr/bin/xcrun', [
+      'swiftc', '-parse-as-library', '-I', directory, '-L', directory, '-lOrbitWidgetExtension',
+      '-Xlinker', '-rpath', '-Xlinker', directory,
+      '-o', executable, resolve('__tests__/support/ios-widget-render-driver.swift'),
+    ], { encoding: 'utf8', timeout: 120000 })
   }, 290000)
   afterAll(() => { if (directory) rmSync(directory, { recursive: true, force: true }) })
 
@@ -36,4 +42,21 @@ describe.skipIf(process.platform !== 'darwin')('compiled WidgetKit render of the
       expect(render.insetPixels).toBe(0)
     },
   )
+
+  it.each([
+    ['light', '#F1F1F2'],
+    ['dark', '#1D1D1F'],
+  ] as const)('renders five skeleton bars in the %s well colour and reserves the 24 point remainder', (scheme, wellHex) => {
+    const render = JSON.parse(execFileSync(executable, ['336', '288', scheme], { encoding: 'utf8', timeout: 20000 })) as Render
+    expect(render.insetPixels).toBe(0)
+    expect(render.fitExact).toEqual([3, 0])
+    expect(render.fitOverflow).toEqual([2, 3])
+    expect(render.skeletonRows).toEqual([150, 126, 102, 78, 54].map((barWidth) => ({
+      markHex: wellHex,
+      gapAlpha: 0,
+      barWidth,
+      barHeight: 12,
+      trailingPixels: 0,
+    })))
+  })
 })
