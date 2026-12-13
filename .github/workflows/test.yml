@@ -17,13 +17,11 @@ permissions:
 
 # Unit test results cached by the Turbo hash of their inputs. Every event looks up the key of each test group and starts
 # no test job for a group whose key is cached. Every event saves the results that its test jobs produce, so a later push
-# of the same pull request skips a group whose key did not change. A push or a dispatch on main that misses the cache also
-# takes the results of the pull request that merged its commit when the keys are equal, saves them, and starts no test
-# job for that group. The web cross-app group holds the web tests that read apps/mobile or apps/desktop. Its key holds
-# those apps, so the web shards keep their cached result after a mobile-only or desktop-only change. It runs as a step of
-# Unit Tests, and a pass marker is its result.
+# of the same pull request skips a group whose key did not change. The web cross-app group holds the web tests that read
+# apps/mobile or apps/desktop. Its key holds those apps, so the web shards keep their cached result after a mobile-only
+# or desktop-only change. It runs as a step of Unit Tests, and a pass marker is its result.
 # A pull request runs only the web tests that its changed files reach (web-select) and holds the coverage of those files to the
-# thresholds. It saves no web result and records the key "selected", so a push to main runs the whole web suite.
+# thresholds. It saves no web result, so a push to main runs the whole web suite.
 # A layout shard that passed saves a pass marker under the layout key of its pull request run. The layout key follows the
 # @orbit/web#build hash, so a later push that leaves the app code equal starts no shard that already passed.
 env:
@@ -37,16 +35,11 @@ env:
 
 jobs:
   # Pull requests skip a job whose inputs did not change; every other event runs every path scope. Every event skips a
-  # unit group whose key is cached or whose result the merged pull request stored at the same key.
+  # unit group whose key is cached.
   plan:
     name: Plan
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    # actions and pull-requests: read the merged pull request, its PR Tests run and its unit-test-coverage artifact.
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
     outputs:
       web: ${{ steps.plan.outputs.web }}
       type-check: ${{ steps.plan.outputs.type-check }}
@@ -60,10 +53,10 @@ jobs:
       workspace-unit-key: ${{ steps.plan.outputs.workspace-unit-key }}
       layout-key: ${{ steps.plan.outputs.layout-key }}
       layout-pending: ${{ steps.layout.outputs.pending }}
-      web-unit-hit: ${{ steps.web-unit.outputs.cache-hit == 'true' || steps.merged.outputs.web-unit-hit == 'true' }}
-      web-cross-app-unit-hit: ${{ steps.web-cross-app-unit.outputs.cache-hit == 'true' || steps.merged.outputs.web-cross-app-unit-hit == 'true' }}
-      mobile-unit-hit: ${{ steps.mobile-unit.outputs.cache-hit == 'true' || steps.merged.outputs.mobile-unit-hit == 'true' }}
-      workspace-unit-hit: ${{ steps.workspace-unit.outputs.cache-hit == 'true' || steps.merged.outputs.workspace-unit-hit == 'true' }}
+      web-unit-hit: ${{ steps.web-unit.outputs.cache-hit == 'true' }}
+      web-cross-app-unit-hit: ${{ steps.web-cross-app-unit.outputs.cache-hit == 'true' }}
+      mobile-unit-hit: ${{ steps.mobile-unit.outputs.cache-hit == 'true' }}
+      workspace-unit-hit: ${{ steps.workspace-unit.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -139,28 +132,6 @@ jobs:
           path: ${{ env.WORKSPACE_UNIT_RESULTS }}
           key: ${{ steps.plan.outputs.workspace-unit-key }}
           lookup-only: true
-
-      # The action takes the unit results of the merged pull request when its keys equal the keys of this run.
-      - name: Reuse the unit results of the merged pull request
-        id: merged
-        if: >-
-          github.event_name != 'pull_request' && (steps.web-unit.outputs.cache-hit != 'true' ||
-          steps.web-cross-app-unit.outputs.cache-hit != 'true' || steps.mobile-unit.outputs.cache-hit != 'true' ||
-          steps.workspace-unit.outputs.cache-hit != 'true')
-        uses: ./.github/actions/merged-unit-results
-        with:
-          web-key: ${{ steps.plan.outputs.web-unit-key }}
-          web-cross-app-key: ${{ steps.plan.outputs.web-cross-app-unit-key }}
-          mobile-key: ${{ steps.plan.outputs.mobile-unit-key }}
-          workspace-key: ${{ steps.plan.outputs.workspace-unit-key }}
-          web-path: ${{ env.WEB_UNIT_RESULTS }}
-          web-cross-app-path: ${{ env.WEB_CROSS_APP_UNIT_RESULTS }}
-          mobile-path: ${{ env.MOBILE_UNIT_RESULTS }}
-          workspace-path: ${{ env.WORKSPACE_UNIT_RESULTS }}
-          web-hit: ${{ steps.web-unit.outputs.cache-hit }}
-          web-cross-app-hit: ${{ steps.web-cross-app-unit.outputs.cache-hit }}
-          mobile-hit: ${{ steps.mobile-unit.outputs.cache-hit }}
-          workspace-hit: ${{ steps.workspace-unit.outputs.cache-hit }}
 
       - id: layout-1
         uses: actions/cache/restore@v6
@@ -695,16 +666,6 @@ jobs:
           test -s packages/shared/coverage/lcov.info
           test -s eslint-rules/coverage/lcov.info
 
-      # A push to main that merges this head reads these keys to reuse the coverage below instead of running the tests.
-      - name: Record the unit result keys
-        env:
-          # A selected run holds part of the suite, so main never reuses its web result.
-          WEB_UNIT_KEY: ${{ needs.web-select.result == 'success' && 'selected' || needs.plan.outputs.web-unit-key }}
-          WEB_CROSS_APP_UNIT_KEY: ${{ needs.plan.outputs.web-cross-app-unit-key }}
-          MOBILE_UNIT_KEY: ${{ needs.plan.outputs.mobile-unit-key }}
-          WORKSPACE_UNIT_KEY: ${{ needs.plan.outputs.workspace-unit-key }}
-        run: node .github/scripts/merged-unit-results.mjs record > unit-test-keys.json
-
       - name: Upload coverage reports
         uses: actions/upload-artifact@v7
         with:
@@ -716,7 +677,6 @@ jobs:
             apps/desktop/coverage/lcov.info
             packages/shared/coverage/lcov.info
             eslint-rules/coverage/lcov.info
-            unit-test-keys.json
           if-no-files-found: error
 
       - name: Save web unit results

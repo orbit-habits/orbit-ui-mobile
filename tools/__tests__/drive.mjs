@@ -92,7 +92,7 @@ import {
   processDirectories,
   directoryHolders,
 } from "../lib/worker.mjs"
-import { FINDING, driverUnit, findingRuns, only, pinUnit, pull, queued, scenario, ticket, writeQueue } from "./_drive-tick.mjs"
+import { FINDING, clean, driverUnit, findingRuns, keepWrites, only, pinUnit, pull, queued, resultLine as answerLine, scenario, ticket, writeQueue } from "./_drive-tick.mjs"
 import { REPO_ROOT, T, pullComments, realOrchestratorConfig, root, same, toolPath } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -1755,12 +1755,65 @@ const partNeedsCases = async () => {
   same("drive.mjs: a chain that ends in a missing Needed part names the part that needs it", chainedLines.find((line) => line.startsWith(`ticket ${TICKET_REPOSITORY}#7:`)), `ticket ${TICKET_REPOSITORY}#7: wait: Part 2 waits for missing Part 9`)
 }
 
+/** A ticket whose last merged pull request left `remaining`, ticked over runs of release.yml on main. Each wait find gives the next of `answers`. */
+const waitScene = (remaining, answers, { number = 7, pullNumber = 30, mergedAt = "2026-11-30T01:45:49Z", sha = HEAD, runIds = [100, 101] } = {}) => {
+  const merged = { number: pullNumber, body: `Tracks ${TICKET_REPOSITORY}#${number}\n\nRemaining: ${remaining}`, mergedAt, headRefName: `chore/ticket-${number}`, mergeCommit: { oid: sha } }
+  const runs = []
+  const addRun = () => runs.unshift({ databaseId: runIds[runs.length], attempt: 1, status: "completed", conclusion: "success", headSha: sha, createdAt: new Date(Date.parse(mergedAt) + (runs.length + 1) * 3600 * 1000).toISOString() })
+  const live = [ticket(number, { labels: ["repo:api", "Improvement"], repoKey: "api" })]
+  const scene = scenario({ tickets: live, routes: [["--state merged", () => json([merged])], ["actions/workflows", json({ workflows: [{ name: "Release API", path: ".github/workflows/release.yml" }] })], ["--workflow release.yml", () => json(runs)]] })
+  keepWrites(scene, live)
+  scene.env.github.updatePullBody = async (key, number, body) => { merged.body = body }
+  scene.env.worker.launch = (options) => { scene.launched.push(options); writeFileSync(options.logFile, answerLine(answers.shift())); return Promise.resolve(clean) }
+  const written = (kind) => only(scene.calls, "comment").filter((entry) => entry[3].startsWith(marked(kind, "")))
+  const ticks = async () => {
+    while (runs.length < runIds.length) {
+      addRun()
+      await scene.run()
+      await scene.run()
+    }
+  }
+  return { scene, merged, live, written, ticks }
+}
+
+const unmeetableWaitCases = async () => {
+  const WAIT = "wait: api release.yml: read that the `a; b` eval passes"
+  const unmeetable = waitScene(`${WAIT}; owner-work: read the log`, ["Unmeetable: no job runs the eval", "Pending: a second find must not start"])
+  await unmeetable.ticks()
+  const notes = unmeetable.written("wait-unreadable")
+  same("drive: an Unmeetable wait find rewrites the item as owner-work with the same text", unmeetable.merged.body.split("\n").at(-1), `Remaining: ${WAIT.replace("wait:", "owner-work:")}; owner-work: read the log`)
+  same("drive: an Unmeetable wait find comments once on the merged pull request with the reason", [notes.length, notes[0]?.[2], notes[0]?.[3].includes("no job runs the eval")], [1, 30, true])
+  same("drive: an Unmeetable wait find gives the ticket the label owner-work and starts no find for a new run", [unmeetable.live[0].labels.includes("owner-work"), unmeetable.scene.launched.length], [true, 1])
+
+  const pending = waitScene(WAIT, ["Pending: the job was skipped", "Pending: the job was skipped"])
+  await pending.ticks()
+  same("drive: a Pending wait find still keeps the wait item and finds again on a new run", [pending.scene.launched.length, pending.merged.body.includes(WAIT), pending.written("wait-pending").length], [2, true, 2])
+  const failed = waitScene(WAIT, ["Failed: the eval step failed"])
+  await failed.ticks()
+  same("drive: a Failed wait find still parks the ticket", [failed.scene.launched.length, failed.live[0].labels.includes("parked"), failed.merged.body.includes(WAIT)], [1, true, true])
+  const measured = waitScene(WAIT, ["Measured: passed on run 100"])
+  await measured.ticks()
+  same("drive: a Measured wait find still closes the ticket", [measured.scene.launched.length, only(measured.scene.calls, "closeTicket").length > 0, measured.merged.body.includes(WAIT)], [1, true, true])
+
+  // A release check that no job runs stays unread on every run, so the finds must stop at the first Unmeetable answer and not at the 14 day window.
+  const REAL_WAIT = "wait: api release.yml: after a staging release of the merge commit, the `log-both` must-pass cases pass 3 of 3 attempts on api-staging with the `change-plan` path"
+  const real = waitScene(
+    REAL_WAIT,
+    ["Pending: the eval did not run", "Pending: the eval did not run", "Unmeetable: no `release.yml` job runs it", "Pending: a fourth find must not start"],
+    { number: 2707, pullNumber: 1300, mergedAt: "2026-12-12T21:47:47Z", sha: "39f8952a039b6d8f4bacfa9d5b1c5233bd6a8efb", runIds: [49044427067, 49046020624, 49049982810, 49050000000] },
+  )
+  await real.ticks()
+  same("drive: the replay of a release wait that no job runs starts 3 finds, none after the Unmeetable answer", [real.scene.launched.length, real.written("wait-unreadable").length, real.written("wait-pending").length], [3, 1, 2])
+  same("drive: the replay moves the real item to owner-work and labels the ticket", [real.merged.body.split("\n").at(-1), real.live[0].labels.includes("owner-work")], [`Remaining: ${REAL_WAIT.replace("wait:", "owner-work:")}`, true])
+}
+
 const driveUnit = async () => {
   await retargetSizeCases()
   ticketIsFinishedCases()
   await partNeedsCases()
   await driverUnit()
   await alertFindingCases()
+  await unmeetableWaitCases()
 }
 
 const UNITS = { "drive.mjs": driveUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
