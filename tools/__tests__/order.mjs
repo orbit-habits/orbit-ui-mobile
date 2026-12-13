@@ -1,13 +1,108 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "../lib/diff-size.mjs"
-import { DONE_RULE, END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, needsOf, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { CLOSE_RULE, DONE_RULE, END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, needsOf, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
 import { isPartProblem } from "../lib/github.mjs"
+import { ghDenial } from "../lib/worker-gh-hook.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const PLACE = { repoKey: "ui", repoPath: "/work/repo", worktree: "/work/tree", branch: "chore/ticket-9-part-2", base: "main" }
 const TICKET = { number: 9, title: "A ticket title", body: "The ticket body.", repository: "owner/tickets" }
 const owner = (body, createdAt) => ({ body, createdAt, kind: null })
+
+const FIRST = ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "apply-comment", "apply-comment on main"]
+const RESUMED = ["resumed fix", "resumed ci-fix", "resumed body-fix", "resumed merge-forward"]
+const CODE = [...FIRST, ...RESUMED]
+const COMMITS = FIRST.filter((name) => name !== "body-fix")
+const OPENS = ["build", "build part", "apply-comment on main"]
+const ON_PULL = ["fix", "ci-fix", "merge-forward", "apply-comment"]
+const ON_PULL_AND_RESUMED = [...ON_PULL, "resumed fix", "resumed ci-fix", "resumed merge-forward"]
+const READ_ONLY = ["find part", "find wait", "replan"]
+
+/**
+ * Each delivery sentence and each sentence that names the driver or a hook, with the orders where it is true.
+ * Before you add a row or an order to a row, check the sentence against `tools/drive.mjs` and the worker hooks.
+ */
+const TRUE_IN = [
+  [CODE, [
+    "Commit every file change and end your run.",
+    "The driver pushes any new commit, opens a pull request for a pushed branch that has none, watches CI, and sends a `ci-fix` order on a red check.",
+    "A label change starts no `PR Metadata` run: change the label first, then change the body with `gh pr edit --body-file`.",
+    "Never run `git push` or `gh pr create`.",
+    "Never wait for, poll or watch a check, and never run a local test suite again after your last commit.",
+    "Never end with `NEEDS_DECISION` for a pull request body or label.",
+    "the driver pushes your commits.",
+    "Commit every file change and end your run",
+    "the driver opens a pull request only for a branch that has none.",
+    "For such a branch, write the title and body to `orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`).",
+    "Change an open body with `gh pr edit --body-file`.",
+  ]],
+  [FIRST, [
+    "The `## Parity` line of a `parity:exempt` pull request names one of these terms: BFF, direct API, cookie, SecureStore, shadcn, StyleSheet, next-intl, i18next, Radix Primitives, rn-primitives, navigation chrome, sidebar, tab bar, command palette, keyboard shortcuts, hover affordances.",
+    "The title and body pass the dash ban: write no em dash and no en dash.",
+    "Add no attribution line (`Co-Authored-By`, `Generated with`) to a commit or a pull request body.",
+    "Delete tracked files with `git rm` and other files with Node `rmSync`, never `rm`.",
+    "Stage named paths only.",
+    "Never merge the pull request and never force-push.",
+    "Write to GitHub only on the pull request of your own branch, with `gh pr edit` (only `--body-file`, `--add-label`, `--remove-label`) and `gh pr comment` (only `--body`, `--body-file`).",
+    "Start the Bash call with that command, from your working tree, with no `-R`.",
+    "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs.",
+    "A hook stops new files at 300 lines and, outside a merge conflict, every change at 400.",
+    "When the work does not fit, ship what fits under the cap in this pull request and name the rest in the `Remaining:` line for a follow-up pull request that tracks the same ticket.",
+    "Never ask about the cap.",
+  ]],
+  [COMMITS, ["Commit after each coherent piece."]],
+  [OPENS, [
+    "Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request.",
+    "Write the pull request text to `orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`).",
+    "The first line is the title.",
+    "An optional line `Labels: <label>, <label>` may follow it.",
+    "The rest is the body.",
+    "The body holds `Tracks owner/tickets#9` `## Assumptions`, `## Manual steps`, `## Test evidence` and a `Remaining:` line.",
+    "The line says `Remaining: none`, or lists the parts that stay open, separated by semicolons.",
+    "An item holds no semicolon: join the parts of one step with commas.",
+    "Write each build item before the owner items, because a plain item after an owner item is a defect of the line.",
+    "Start an item with `owner:` only for a step that needs the owner's hands, as section 6 of `.claude/skills/questions/SKILL.md` lists them.",
+    "Start an item with `owner-work:` for a step that the owner's own Claude session runs, such as an emulator check.",
+    "Start an item that waits on another ticket with `blocked by #<n>`.",
+    "Start an item that waits on a release or a scheduled run with `wait: <repo> <workflow>: <what to read>`.",
+    "Write a technical step that stays open as a plain item.",
+  ]],
+  [["build", "build part", "apply-comment on main", "replan"], ["The driver closes a ticket after a merged pull request says `Remaining: none`, or after the `wait:` item of a merged one is met."]],
+  [["build", "build part", "replan"], ["A run that commits nothing opens no pull request, and the ticket stays open, unless a build run ends with a `DONE:` line that the driver accepts."]],
+  [["build"], ["The edit of `orbit-ticket.md` of the first step is also allowed.", "After your run, the driver checks the file and writes it to the ticket."]],
+  [["build part"], ['If you stop at the size cap, end the pull request text with the line "Part remaining: <what is left of this part>".', "Write that line only when work of this part is left."]],
+  [ON_PULL, ["Commit the fix on the branch of the open pull request.", "Push nothing and open no pull request: the driver pushes the commits."]],
+  [ON_PULL_AND_RESUMED, [
+    "When a commit changes what the body of the pull request says, write the new body with `gh pr edit --body-file`.",
+    "The driver never writes your changes into the body of an open pull request.",
+    "Write the choice and its evidence in the commit message.",
+  ]],
+  [["fix", "ci-fix", "resumed fix", "resumed ci-fix"], ["Commit the fix and push nothing: the driver pushes it."]],
+  [["merge-forward", "resumed merge-forward"], ["Commit the merge and push nothing: the driver pushes it."]],
+  [["apply-comment"], ["Commit the change and push nothing: the driver pushes it."]],
+  [["body-fix"], ["Change only the body of the open pull request.", "Push no commit and open no other pull request."]],
+  [["body-fix", "resumed body-fix"], ["Only the driver closes a ticket.", "Write the choice and its evidence in the final message."]],
+  [READ_ONLY, ["This is a read-only order.", "Change no file, make no commit and write nothing to GitHub."]],
+  [RESUMED, ["Your first order and its brief still hold."]],
+  [["resumed fix", "resumed ci-fix", "resumed merge-forward"], ["One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request."]],
+  [["resumed body-fix"], ["One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request."]],
+]
+
+const DELIVERY_LINE = /^(?:\*\*(?:Delivery|Size|End)\.\*\* |Your first order and its brief still hold\.)/
+const sentencesOf = (text) => text.split("\n").flatMap((line) => line.replace(/^\*\*\w+\.\*\* /, "").split(/(?<=[.!?]) (?=[A-Z`*])/)).map((sentence) => sentence.trim()).filter(Boolean)
+
+/** Each pair of a sentence and an order outside its row, each sentence in scope with no row, and each row that no order holds. A hook reason is delivery text. */
+const sentenceProblems = (orders, table) => {
+  const rows = new Map(table.flatMap(([names, sentences]) => sentences.map((sentence) => [sentence, names])))
+  const held = orders.map(({ name, text, hooks = [] }) => ({ name, all: [text, ...hooks].flatMap(sentencesOf), delivery: [...text.split("\n").filter((line) => DELIVERY_LINE.test(line)), ...hooks].flatMap(sentencesOf) }))
+  const scope = new Set(held.flatMap(({ all, delivery }) => [...delivery, ...all.filter((sentence) => /\b(?:driver|hook)\b/i.test(sentence))]))
+  const pairs = [...scope].flatMap((sentence) => rows.has(sentence)
+    ? held.filter(({ name, all }) => all.includes(sentence) && !rows.get(sentence).includes(name)).map(({ name }) => `false for ${name}: ${sentence}`)
+    : [`no row: ${sentence}`])
+  const unheld = [...rows.keys()].filter((sentence) => !held.some(({ all }) => all.includes(sentence)))
+  return [...new Set(pairs), ...unheld.map((sentence) => `no order holds: ${sentence}`)]
+}
 
 export const cases = async () => {
   const forms = [
@@ -126,7 +221,7 @@ export const cases = async () => {
   same("lib/order.mjs: the Needs line gives each part number", [needsOf("Needs: Part 3, Part 4\r\nPaths: a/"), needsOf("It needs Part 3.")], [[3, 4], []])
   T("lib/order.mjs: a split with a prose wait and no Needs line is refused", splitProblem(["## Part 1 of 2: a", "## Part 2 of 2: b\nDepends on Part 1.\nPaths: b/"], 0)?.includes("`Needs: Part 1`"))
 
-  const SIZE = "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs. A hook stops new files at 300 lines and every change at 400. When the work does not fit, ship what fits under the cap in this pull request and name the rest in the `Remaining:` line for a follow-up pull request that tracks the same ticket. Never ask about the cap."
+  const SIZE = "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs. A hook stops new files at 300 lines and, outside a merge conflict, every change at 400. When the work does not fit, ship what fits under the cap in this pull request and name the rest in the `Remaining:` line for a follow-up pull request that tracks the same ticket. Never ask about the cap."
   same("lib/order.mjs: the size line is the one line of the ticket", SIZE_LINE, SIZE)
   const CAP_QUESTION = "The remaining review class needs 34 files, over the 30-file cap. Do you allow 34 files in PR 2788, or ship the 6 files as a follow-up PR after it merges?"
   T("lib/order.mjs: the ticket 2239 question is a size cap question", isSizeCapQuestion(CAP_QUESTION))
@@ -156,11 +251,11 @@ export const cases = async () => {
   T("lib/order.mjs: a build brief says to push nothing, to write orbit-pull.md in the git directory with an optional Labels line, and that the driver opens the pull request", build.includes("Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request.") && build.includes("`orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`)") && build.includes("`Labels: <label>, <label>`") && !build.includes("Commit and push"))
   T("lib/order.mjs: a build brief tells the worker to write a ticket wait as blocked by #<n> and a run wait as wait:", build.includes("Start an item that waits on another ticket with `blocked by #<n>`.") && build.includes("Start an item that waits on a release or a scheduled run with `wait: <repo> <workflow>: <what to read>`."))
   const fix = renderBrief({ kind: "fix", place: PLACE, ticket: TICKET })
-  T("lib/order.mjs: a build brief says that only a merged Remaining: none closes the ticket, so a run with no commit leaves it open", build.includes("The driver closes a ticket after a merged pull request says `Remaining: none`, or after the `wait:` item of a merged one is met. A run that commits nothing opens no pull request, and the ticket stays open.") && renderBrief({ kind: "build part", place: PLACE, ticket: TICKET }).includes("The driver closes a ticket after a merged pull request says `Remaining: none`, or after the `wait:` item of a merged one is met. A run that commits nothing opens no pull request, and the ticket stays open."))
+  T("lib/order.mjs: a build brief says that only a merged Remaining: none closes the ticket, so a run with no commit leaves it open", build.includes(CLOSE_RULE) && renderBrief({ kind: "build part", place: PLACE, ticket: TICKET }).includes(CLOSE_RULE) && CLOSE_RULE === "The driver closes a ticket after a merged pull request says `Remaining: none`, or after the `wait:` item of a merged one is met. A run that commits nothing opens no pull request, and the ticket stays open, unless a build run ends with a `DONE:` line that the driver accepts.")
   T("lib/order.mjs: an apply-comment order on main commits nothing when the code meets the ticket and the driver then closes it, so it holds no rule that a run with no commit leaves the ticket open", !applyMain.includes("the ticket stays open") && !applyMain.includes("A run that commits nothing opens no pull request") && applyMain.includes("commit nothing and say so"))
   T("lib/order.mjs: a fix brief says to commit on the open pull request and to push nothing", !fix.includes("orbit-pull.md") && fix.includes("Commit the fix on the branch of the open pull request. Push nothing and open no pull request: the driver pushes the commits."))
-  same("lib/order.mjs: OPEN_BODY_RULE tells a worker on an open pull request to rewrite its body with gh pr edit --body-file", OPEN_BODY_RULE, "When a commit changes what the body of the pull request says, write the new body with `gh pr edit --body-file`. The driver writes no body of an open pull request.")
-  T("lib/order.mjs: a brief that commits on an open pull request says to rewrite its body with gh pr edit, because the driver writes no body of an open pull request", ["fix", "ci-fix", "merge-forward"].every((kind) => renderBrief({ kind, place: PLACE, ticket: TICKET }).includes(OPEN_BODY_RULE)) && !build.includes(OPEN_BODY_RULE) && !renderBrief({ kind: "build part", place: PLACE, ticket: TICKET }).includes(OPEN_BODY_RULE) && !renderBrief({ kind: "body-fix", place: PLACE, ticket: TICKET }).includes(OPEN_BODY_RULE))
+  same("lib/order.mjs: OPEN_BODY_RULE tells a worker on an open pull request to rewrite its body with gh pr edit --body-file", OPEN_BODY_RULE, "When a commit changes what the body of the pull request says, write the new body with `gh pr edit --body-file`. The driver never writes your changes into the body of an open pull request.")
+  T("lib/order.mjs: a brief that commits on an open pull request says to rewrite its body with gh pr edit, because the driver never writes its changes into that body",["fix", "ci-fix", "merge-forward"].every((kind) => renderBrief({ kind, place: PLACE, ticket: TICKET }).includes(OPEN_BODY_RULE)) && !build.includes(OPEN_BODY_RULE) && !renderBrief({ kind: "build part", place: PLACE, ticket: TICKET }).includes(OPEN_BODY_RULE) && !renderBrief({ kind: "body-fix", place: PLACE, ticket: TICKET }).includes(OPEN_BODY_RULE))
   T("lib/order.mjs: a resumed order that commits on an open pull request holds OPEN_BODY_RULE, because its first order was a build brief", ["fix", "ci-fix", "merge-forward"].every((kind) => renderResumeOrder({ kind, ...FIX_INPUTS[kind] }).includes(OPEN_BODY_RULE)) && !renderResumeOrder({ kind: "body-fix", ...FIX_INPUTS["body-fix"] }).includes(OPEN_BODY_RULE))
   const stated = ["never \`Closes\`", "--no-verify", "CI runs every full suite", "Never start Vitest without a file name", "Never run the complete tools suite", "node tools/test-tools.mjs", "against \`BRAND.md\`", "needs the label \`parity:exempt\`"]
   T("lib/order.mjs: a brief holds no line that CLAUDE.md already states", ORDER_KINDS.every((kind) => { const brief = renderBrief({ kind, place: PLACE, ticket: TICKET }); return stated.every((line) => !brief.includes(line)) }))
@@ -172,12 +267,12 @@ export const cases = async () => {
     const brief = renderBrief({ kind, place: PLACE, ticket: TICKET })
     T(`lib/order.mjs: the ${kind} brief allows the edit and the comment of its own pull request`, brief.includes(OWN_WRITES))
     T(`lib/order.mjs: the ${kind} brief ties the parity:exempt label to the ## Parity line`, brief.includes("The `## Parity` line of a `parity:exempt` pull request names one of these terms: BFF"))
-    T(`lib/order.mjs: the ${kind} brief ends the run after the last commit, bans a push, a wait on a check and a local suite, and never asks the owner for a body or a label`, brief.includes(END_RULE) && END_RULE.startsWith("Commit your work and end your run.") && END_RULE.includes("Never run `git push` or `gh pr create`.") && END_RULE.includes("never run a local test suite again after your last commit") && END_RULE.includes("A label change starts no `PR Metadata` run: change the label first, then change the body with `gh pr edit --body-file`.") && END_RULE.includes("`NEEDS_DECISION` for a pull request body or label"))
+    T(`lib/order.mjs: the ${kind} brief ends the run after the last commit, bans a push, a wait on a check and a local suite, and never asks the owner for a body or a label`, brief.includes(END_RULE) && END_RULE.startsWith("Commit every file change and end your run.") && END_RULE.includes("Never run `git push` or `gh pr create`.") && END_RULE.includes("never run a local test suite again after your last commit") && END_RULE.includes("A label change starts no `PR Metadata` run: change the label first, then change the body with `gh pr edit --body-file`.") && END_RULE.includes("`NEEDS_DECISION` for a pull request body or label"))
   }
   const pushingKinds = ORDER_KINDS.filter((name) => name !== "find" && name !== "replan")
   for (const kind of pushingKinds) {
     const first = renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...ORDER_INPUTS[kind] })
-    T(`lib/order.mjs: the first ${kind} order holds the end rule once, with no push sentence`, first.split(END_RULE).length === 2 && !/push(?!es)/i.test(END_RULE.replace("Never run `git push` or `gh pr create`.", "")))
+    T(`lib/order.mjs: the first ${kind} order holds the end rule once, with no push sentence`, first.split(END_RULE).length === 2 && !/push(?!es|ed)/i.test(END_RULE.replace("Never run `git push` or `gh pr create`.", "")))
   }
   for (const kind of Object.keys(FIX_INPUTS)) {
     const resumed = renderResumeOrder({ kind, ...FIX_INPUTS[kind] })
@@ -316,4 +411,21 @@ export const cases = async () => {
     const text = readFileSync(join(REPO_ROOT, file), "utf8")
     T(`lib/order.mjs: ${file} holds the four sentences of the proven-best rule`, RULE.every((sentence) => text.includes(sentence)))
   }
+
+  const hooks = ["git push", "gh pr create"].map((command) => ghDenial({ command, cwd: PLACE.worktree, own: null }))
+  const order = (name, kind, inputs = {}) => ({ name, text: renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...inputs }), hooks: READ_ONLY.includes(name) ? [] : hooks })
+  const orders = [
+    ...ORDER_KINDS.filter((kind) => kind !== "find" && kind !== "replan").map((kind) => order(kind, kind, ORDER_INPUTS[kind])),
+    order("build", "build", { classStep: [BEST] }),
+    order("apply-comment on main", "apply-comment", { failure: { changes: ["a decision"] } }),
+    order("find part", "find"),
+    order("find wait", "find", { wait: { runs: [{ repoSlug: "o/r", workflow: "w", runId: "1", conclusion: "success", headSha: "a".repeat(40), read: "x" }] } }),
+    order("replan", "replan", { replan: stuck }),
+    ...Object.keys(FIX_INPUTS).map((kind) => ({ name: `resumed ${kind}`, text: renderResumeOrder({ kind, ...FIX_INPUTS[kind] }), hooks })),
+  ]
+  same("lib/order.mjs: each delivery sentence and each driver or hook sentence is true for each order that holds it", sentenceProblems(orders, TRUE_IN), [])
+  const appended = (name, extra) => orders.map((entry) => (entry.name === name ? { ...entry, text: `${entry.text}${extra}` } : entry))
+  same("lib/order.mjs: the sentence check reports the close rule on an apply-comment order on main, the #3098 instance", sentenceProblems(appended("apply-comment on main", ` ${CLOSE_RULE}`), TRUE_IN), [`false for apply-comment on main: ${sentencesOf(CLOSE_RULE)[1]}`])
+  same("lib/order.mjs: the sentence check reports a shared sentence with no row, in a delivery paragraph or with the word driver", sentenceProblems(appended("fix", "\n**End.** Sing one song.\nThe driver sings too."), TRUE_IN), ["no row: Sing one song.", "no row: The driver sings too."])
+  same("lib/order.mjs: the sentence check reports a row that no order holds", sentenceProblems(orders, [...TRUE_IN, [["build"], ["The driver sleeps."]]]), ["no order holds: The driver sleeps."])
 }
