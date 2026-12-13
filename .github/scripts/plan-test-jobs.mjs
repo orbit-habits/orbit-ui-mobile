@@ -8,7 +8,7 @@ import { fullMatrix } from './plan-web-shards.mjs'
 
 const usage = `usage: plan-test-jobs.mjs --event <name> --turbo-dry <file> --workflow <file> [--changed-files <file>]
 
-  Prints the PR Tests plan as GITHUB_OUTPUT lines. Each test group gets a result cache key built from its
+  Prints the PR Tests plan as GITHUB_OUTPUT lines. Each web test group gets a result cache key built from its
   Turbo task hashes (turbo run test test:cross-app build --dry=json) and the workflow file. The layout pass key follows the
   @orbit/web#build hash, the layout shard timings, the shard planner, the hermetic build check and the workflow file, so a
   layout shard that passed for the same app code needs no second run. A pull request also gets one flag per
@@ -38,8 +38,6 @@ const webFullPatterns = [
 const testGroups = {
   'web-unit': ['@orbit/web#test'],
   'web-cross-app-unit': ['@orbit/web#test:cross-app'],
-  'mobile-unit': ['@orbit/mobile#test'],
-  'workspace-unit': ['@orbit/desktop#test', '@orbit/shared#test', '@orbit/eslint-rules#test'],
 }
 
 // A layout shard reads these files besides the app code that the @orbit/web#build hash covers.

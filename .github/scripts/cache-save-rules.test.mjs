@@ -126,14 +126,14 @@ const NPM_ACTION_RESTORE = {
 }
 const npmActionRestore = (call) => ({ step: NPM_ACTION_RESTORE, calls: [{ uses: "./.github/actions/restore-npm-cache", ...call }] })
 const npmSaverRestore = (place) => npmActionRestore({ id: "npm-cache", with: { "restore-older-entry": NPM_SAVERS[place][1] } })
-const unitResultsRestore = (job) => ({
+const webUnitResultsRestore = {
   step: {
-    if: `${job === "workspace" ? "needs.checks.outputs.workspace-unit-result" : `needs.${job}-tests.result`} == 'skipped'${job === "web" ? " && needs.plan.outputs.web-unit-hit == 'true'" : ""}`,
+    if: "needs.web-tests.result == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'",
     uses: "actions/cache/restore@v6",
-    with: { "fail-on-cache-miss": true, key: `\${{ needs.plan.outputs.${job}-unit-key }}`, path: `\${{ env.${job.toUpperCase().replaceAll("-", "_")}_UNIT_RESULTS }}` },
+    with: { "fail-on-cache-miss": true, key: "${{ needs.plan.outputs.web-unit-key }}", path: "${{ env.WEB_UNIT_RESULTS }}" },
   },
   calls: [],
-})
+}
 // The web cross-app pass marker restores only when the web shards are cached and the cross-app tests are cached too.
 const crossAppMarkerRestore = {
   step: {
@@ -217,11 +217,9 @@ const REVIEWED_RESTORES = {
     },
     unitResultsLookup("web"),
     unitResultsLookup("web-cross-app"),
-    unitResultsLookup("mobile"),
-    unitResultsLookup("workspace"),
     ...[1, 2, 3, 4, 5, 6, 7, 8].map(layoutMarkerLookup),
   ],
-  "test.yml: unit-tests": [npmActionRestore({}), unitResultsRestore("web"), crossAppMarkerRestore, unitResultsRestore("mobile"), unitResultsRestore("workspace")],
+  "test.yml: unit-tests": [npmActionRestore({}), webUnitResultsRestore, crossAppMarkerRestore],
 }
 
 function checkReviewedRestores(currentTree, inventory) {
