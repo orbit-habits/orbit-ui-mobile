@@ -90,7 +90,8 @@
         "$TURBO_ROOT$/design/canvas/_ds/*/tokens/colors.css",
         "$TURBO_ROOT$/packages/shared/src/**",
         "$TURBO_ROOT$/tools/__tests__/android-deployment-fixture.json",
-        "$TURBO_ROOT$/tools/android-boot.mjs"
+        "$TURBO_ROOT$/tools/android-boot.mjs",
+        "$TURBO_ROOT$/tools/lib/store-capture-devices.mjs"
       ]
     },
     "test:cross-app": {
