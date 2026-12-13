@@ -50,9 +50,8 @@ function resolvePressedStyle(node: TestNode) {
   return style({ pressed: true })
 }
 
-function actionContent(node: TestNode, pressed: boolean) {
-  const children = node.props.children as (state: { pressed: boolean }) => ReactElement
-  return render(children({ pressed })).root.findByType(View)
+function actionContent(node: TestNode) {
+  return node.findAll((view) => view.props['data-slot'] === 'press-scale')[0]!
 }
 
 function rowContent(node: TestNode) {
@@ -150,10 +149,8 @@ describe('list primitives on mobile', () => {
     expect(action.props.accessibilityLabel).toBe('Download invoice')
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({ alignItems: 'stretch' })
     expect(StyleSheet.flatten(row.props.style)).not.toHaveProperty('padding')
-    for (const pressed of [false, true]) {
-      expect(StyleSheet.flatten(resolvePressedStyle(action))).toMatchObject({ width: 48, height: 48, marginVertical: 8, marginEnd: 16, marginStart: 0, borderRadius: 999, overflow: 'hidden', flexShrink: 0 })
-      expect(StyleSheet.flatten(actionContent(action, pressed).props.style)).toMatchObject({ width: 48, height: 48, flexShrink: 0 })
-    }
+    expect(StyleSheet.flatten(resolvePressedStyle(action))).toMatchObject({ width: 48, height: 48, marginVertical: 8, marginEnd: 16, marginStart: 0, borderRadius: 999, overflow: 'hidden', flexShrink: 0 })
+    expect(StyleSheet.flatten(actionContent(action).props.style)).toMatchObject({ width: 48, height: 48, flexShrink: 0 })
     press(action)
     expect(onDownload).toHaveBeenCalledOnce()
 
@@ -200,7 +197,7 @@ describe('list primitives on mobile', () => {
     expect(StyleSheet.flatten(rowContent(body).props.style)).toMatchObject({ transform: [{ scale: 0.96 }] })
     press(body)
     void act(() => { (body.props.onPressOut as () => void)() })
-    expect(StyleSheet.flatten(rowContent(body).props.style)).not.toHaveProperty('transform')
+    expect(StyleSheet.flatten(rowContent(body).props.style)).toMatchObject({ transform: [{ scale: 1 }] })
     expect(onOpen).toHaveBeenCalledOnce()
     expect(onRemove).not.toHaveBeenCalled()
     press(action)
@@ -240,7 +237,7 @@ describe('list primitives on mobile', () => {
     press(actionControl)
     void act(() => { (bodyControl.props.onPressIn as () => void)(); (actionControl.props.onPressIn as () => void)() })
     const bodyPressedStyle = StyleSheet.flatten(rowContent(bodyControl).props.style)
-    const actionPressedStyle = StyleSheet.flatten(actionContent(actionControl, true).props.style)
+    const actionPressedStyle = StyleSheet.flatten(actionContent(actionControl).props.style)
     expect(bodyPressedStyle).toMatchObject({
       transform: [{ scale: 0.96 }],
     })
@@ -249,7 +246,8 @@ describe('list primitives on mobile', () => {
     })
     expect(StyleSheet.flatten(rowFill(tree.root).props.style)).toMatchObject({ backgroundColor: 'transparent', borderRadius: 12 })
     expect(StyleSheet.flatten(resolvePressedStyle(bodyControl))).toMatchObject({ borderRadius: 12, overflow: 'hidden' })
-    expect(StyleSheet.flatten(resolvePressedStyle(actionControl))).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, borderRadius: 999, overflow: 'hidden' })
+    expect(StyleSheet.flatten(resolvePressedStyle(actionControl))).toMatchObject({ borderRadius: 999, overflow: 'hidden' })
+    expect(StyleSheet.flatten(actionControl.findAll((view) => view.props.testID === 'list-row-action-feedback')[0]!.props.style)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover })
     void act(() => { (actionControl.props.onPressOut as () => void)() })
     expect(StyleSheet.flatten(rowFill(tree.root).props.style)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, borderRadius: 12 })
     expect(onClick).toHaveBeenCalledOnce()
@@ -265,7 +263,7 @@ describe('list primitives on mobile', () => {
         />,
       )
     })
-    actionContent(tree.root.findByType(Pressable), true)
+    actionContent(tree.root.findByType(Pressable))
     const dangerTitle = tree.root.findAllByType(Text).find((node) => node.props.children === 'Danger zone')
     expect(StyleSheet.flatten(dangerTitle?.props.style)).toMatchObject({
       color: createTokensV2('purple', 'dark').statusBadText,

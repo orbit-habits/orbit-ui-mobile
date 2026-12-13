@@ -17,7 +17,7 @@ import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useChecklistTemplates, useCreateChecklistTemplate, useDeleteChecklistTemplate } from '@/hooks/use-checklist-templates'
-import { nestedControlFill, useRowFeedback } from '@/hooks/use-row-feedback'
+import { isRowHighlighted, nestedPressFill, useRowPressFeedback } from '@/hooks/use-row-feedback'
 import { useThemeTokens } from '@/hooks/use-theme-tokens'
 import { useListRowMotion } from './list-row-motion'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -36,17 +36,17 @@ function TemplateRow({ template, label, loadable, tokens, onLoad, onDelete }: Re
   onDelete: () => void
 }>) {
   const { t } = useTranslation()
-  const loadFeedback = useRowFeedback(false)
-  const deleteFeedback = useRowFeedback(false)
+  const loadFeedback = useRowPressFeedback(false)
+  const deleteFeedback = useRowPressFeedback(false)
   const styles = useMemo(() => createStyles(tokens), [tokens])
   const name = <Text style={styles.name}>{label}</Text>
   return (
     <View testID="template-row" style={styles.row}>
       {loadable
-        ? <MotionPressable accessibilityRole="button" accessibilityLabel={label} {...loadFeedback.handlers} style={[styles.load, { backgroundColor: loadFeedback.highlighted ? tokens.bgHover : 'transparent' }]} onPress={onLoad}>{name}</MotionPressable>
+        ? <MotionPressable accessibilityRole="button" accessibilityLabel={label} {...loadFeedback.handlers} style={({ pressed }) => [styles.load, { backgroundColor: isRowHighlighted(loadFeedback.state, pressed) ? tokens.bgHover : 'transparent' }]} onPress={onLoad}>{name}</MotionPressable>
         : <View style={styles.load}>{name}</View>}
       <MotionPressable accessibilityRole="button" accessibilityLabel={`${t('common.delete')}: ${template.name}`} focusInset {...deleteFeedback.handlers}
-        style={[styles.delete, { backgroundColor: nestedControlFill(deleteFeedback, tokens) }]} onPress={onDelete}>
+        style={({ pressed }) => [styles.delete, { backgroundColor: nestedPressFill(deleteFeedback.state, tokens, pressed) }]} onPress={onDelete}>
         <Icon name="trash" size={20} color={tokens.statusBad} />
       </MotionPressable>
     </View>
