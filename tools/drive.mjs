@@ -5635,7 +5635,7 @@ const closeFinished = async (env, mem, ticket, merged) => {
   return true
 }
 
-/** Closes every ticket whose merged pull request says `Remaining: none` while no open pull request tracks it. It runs on every tick, paused or not, and before admission. */
+/** Closes every finished ticket (`Remaining: none`, a met wait, or a `Remaining:` line with every item met) while no open pull request tracks it. It runs on every tick, paused or not, and before admission. */
 const closeFinishedTickets = async (env, mem, tickets, states) => {
   const closed = new Set()
   const open = openNumbersOf(tickets)
