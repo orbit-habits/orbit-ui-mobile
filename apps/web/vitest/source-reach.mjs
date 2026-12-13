@@ -20,10 +20,8 @@ function isSupportFile(hit) {
   return fs.statSync(hit).isFile() && !testOrSpecFile.test(hit)
 }
 
-/** The existing files and directories that a test file names with a quoted path, resolved against the web root, the test directory and the repository root. */
-export function pathsReadBy(source, file, webRoot) {
+function pathsReadBy(source, file, webRoot) {
   const repoRoot = path.resolve(webRoot, '../..')
-  const testRoot = path.join(webRoot, '__tests__')
   const found = new Set()
   for (const [, , literal] of source.matchAll(quoted)) {
     if (!/\w/.test(literal) || /^\w+:/.test(literal)) continue
@@ -32,8 +30,9 @@ export function pathsReadBy(source, file, webRoot) {
       const hits = extensions.map((extension) => path.resolve(base, literal + extension)).filter((candidate) => fs.existsSync(candidate))
       if (hits.length === 0) continue
       for (const hit of hits) {
-        const inRepo = hit.startsWith(repoRoot + path.sep) && hit !== webRoot && !hit.includes(`${path.sep}node_modules`)
-        const inTests = hit === testRoot || hit.startsWith(testRoot + path.sep)
+        const segments = hit.split(path.sep)
+        const inRepo = hit.startsWith(repoRoot + path.sep) && hit !== webRoot && !segments.includes('node_modules')
+        const inTests = segments.includes('__tests__')
         if (inRepo && (!inTests || isSupportFile(hit))) found.add(hit)
       }
       break
@@ -78,13 +77,11 @@ export function sourceReach(webRoot) {
       const rawTargets = readsWebRoot(code) ? [webRoot, ...pathsReadBy(code, file, webRoot)] : pathsReadBy(code, file, webRoot)
       const targets = rawTargets.filter((target) => target !== file)
       if (targets.length === 0) return null
-      const supportTargets = targets.filter((target) => target.startsWith(testRoot + path.sep))
-      const outsideTargets = targets.filter((target) => !target.startsWith(testRoot + path.sep))
+      const directoryTargets = targets.filter((target) => fs.statSync(target).isDirectory())
+      const fileTargets = targets.filter((target) => !fs.statSync(target).isDirectory())
       const declarations = []
-      if (outsideTargets.length > 0) declarations.push(globDeclaration('__orbitSourceReach', outsideTargets, file, skippedTrees))
-      if (supportTargets.length > 0) {
-        declarations.push(globDeclaration('__orbitSupportReach', supportTargets, file, skippedTrees.filter((tree) => tree !== '**/__tests__/**')))
-      }
+      if (directoryTargets.length > 0) declarations.push(globDeclaration('__orbitSourceReach', directoryTargets, file, skippedTrees))
+      if (fileTargets.length > 0) declarations.push(globDeclaration('__orbitFileReach', fileTargets, file, []))
       return { code: `${code}\n${declarations.join('\n')}\n`, map: null }
     },
   }
