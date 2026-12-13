@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 import { main, parseArguments } from "../drive.mjs"
 import { readRepositoryState } from "../lib/github.mjs"
-import { pullfrogStart, reviewerSecretStore, reviewerTarget } from "../lib/reviewer-move.mjs"
+import { accountStopped, limitRowOf, pullfrogStart, reviewerSecretStore, reviewerTarget } from "../lib/reviewer-move.mjs"
 import { root, same } from "./_harness.mjs"
 
 const N = "lib/reviewer-move.mjs"
@@ -48,6 +48,23 @@ const casesTarget = () => {
   same(`${N}: a stopped row, a row with no known login and a row with 0 workers never take the role`, reviewerTarget({ rows: [row("main"), row("a"), row("b"), row("c", { workers: 0 })], paces: { main: pace(true), a: pace(true), b: pace(false), c: pace(false, 5) }, known: ["main", "a", "c"], declared: "main" }), null)
   same(`${N}: a gemini row never takes the role`, target({ main: pace(true), a: pace(true), b: pace(true), gem: pace(false, 3) }), null)
   same(`${N}: a moved holder that hits a usage limit while the Reviewer row is at a weekly stop moves to the next open claude row`, target({ main: pace(true, 0, null), a: pace(true, 0, 2), b: pace(false, 1), gem: pace(false, 9) }, { holder: "a" }), "b")
+  const keyed = (key, extra = {}) => ({ key, runner: "claude", stopped: false, free: 2, limitedUntil: null, signInStop: false, foreignStop: false, ...extra })
+  same(`${N}: limitRowOf shares a usage limit across claude rows of one key and keeps the owning row across shared paces`, [
+    limitRowOf({ main: keyed("k1", { stopped: true, limitedUntil: 10 }), lr: keyed("k1") }, "lr"),
+    limitRowOf({ main: keyed("k1", { stopped: true, limitedUntil: 10, limitRow: "lr" }), lr: keyed("k1", { stopped: true, limitedUntil: 10, limitRow: "lr" }) }, "main"),
+  ], ["main", "lr"])
+  same(`${N}: limitRowOf and accountStopped ignore gemini rows, even on the same key`, [
+    limitRowOf({ agy1: keyed("k1", { runner: "gemini", stopped: true, limitedUntil: 10 }), agy2: keyed("k1", { runner: "gemini" }) }, "agy2"),
+    limitRowOf({ agy1: keyed("k1", { runner: "gemini", stopped: true, limitedUntil: 10 }), main: keyed("k1") }, "main"),
+    accountStopped({ main: keyed("k1", { stopped: true, limitedUntil: 10 }), agy1: keyed("k1", { runner: "gemini" }) }, "main", "agy1"),
+  ], [null, null, false])
+  same(`${N}: a foreign Pullfrog limit stays on its holder row in limitRowOf, accountStopped and reviewerTarget`, [
+    limitRowOf({ main: keyed("k1", { stopped: true, limitedUntil: 10, foreignStop: true }), lr: keyed("k1") }, "main"),
+    limitRowOf({ main: keyed("k1", { stopped: true, limitedUntil: 10, foreignStop: true }), lr: keyed("k1") }, "lr"),
+    accountStopped({ main: keyed("k1", { stopped: true, limitedUntil: 10, foreignStop: true }), lr: keyed("k1") }, "main", "lr"),
+    accountStopped({ main: keyed("k1", { stopped: true, weekly: true, limitedUntil: 10, foreignStop: true }), lr: keyed("k1") }, "main", "lr"),
+    reviewerTarget({ rows: [row("main"), row("lr")], paces: { main: keyed("k1", { stopped: true, free: 0, limitedUntil: 10, foreignStop: true }), lr: keyed("k1", { free: 4 }) }, known: ["main", "lr"], declared: "main" }),
+  ], ["main", null, false, true, "lr"])
 }
 
 const FOOTER = (parts) => `\n\n<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->\n<sup><a href="https://pullfrog.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://pullfrog.com/logos/frog-squircle-18px.png"><img src="https://pullfrog.com/logos/frog-green-full-18px.png" width="9px" height="9px" style="vertical-align: middle; " alt="Pullfrog"></picture></a>&nbsp;&nbsp;｜ ${parts.join(" ｜ ")}</sup>`

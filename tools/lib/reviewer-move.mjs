@@ -12,24 +12,31 @@ import { isUsageLimitMessage } from "./worker.mjs"
  * when the cooldown ends (https://docs.litellm.ai/docs/routing, section "How Cooldowns Work").
  */
 
+const isClaude = (pace) => (pace?.runner ?? "claude") === "claude"
+const ownOnly = (pace) => pace?.signInStop === true || pace?.foreignStop === true
+const declaredAccountStop = (pace) =>
+  isClaude(pace) && pace?.stopped === true && (!ownOnly(pace) || pace.weekly === true || (pace.heldUntil ?? null) !== null) && (pace.key ?? null) !== null
+
 /**
- * The row whose stop holds the account of the row `name`, or null: the row itself when it waits on a usage limit or a sign-in stop, else
- * the first row of the same account (the `key` of its pace) that waits on a usage limit. A usage limit counts for the account, never for
- * the row name (https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work). A sign-in stop (`signInStop`)
- * belongs to the login of its row, so it stops no other row of the account.
+ * The claude row whose stop holds the account of the claude row `name`, or null: the row itself when it holds its own usage limit, sign-in stop or
+ * foreign Pullfrog stop, else the first claude row of the same account (the `key` of its pace) that holds its own usage limit. A usage limit counts
+ * for the Claude account, never for the row name (https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work), while two
+ * Gemini rows of one login keep separate quotas. A sign-in stop (`signInStop`) and a Pullfrog limit on a holder whose login differs from its Account
+ * cell (`foreignStop`) stay on their own row.
  */
 export const limitRowOf = (paces, name) => {
+  if (!isClaude(paces[name])) return null
   const key = paces[name]?.key ?? null
-  const rows = key === null ? [name] : [name, ...Object.keys(paces).filter((other) => paces[other].key === key)]
-  return rows.find((row) => (paces[row]?.limitedUntil ?? null) !== null && (row === name || paces[row].signInStop !== true)) ?? null
+  const rows = key === null ? [name] : [name, ...Object.keys(paces).filter((other) => other !== name && isClaude(paces[other]) && paces[other].key === key)]
+  return rows.find((row) => (paces[row]?.limitedUntil ?? null) !== null && (paces[row].limitRow ?? row) === row && (row === name || !ownOnly(paces[row]))) ?? null
 }
 
 /**
- * True when the account of the row `name` cannot serve the role: it waits on a usage limit, the row has a sign-in stop of its own, or it
- * is the account of the stopped declared row. A sign-in stop of the declared row stops no other row of its account.
+ * True when the account of the row `name` cannot serve the role: it waits on a usage limit, the row has a sign-in or foreign stop of its own, or it
+ * is the account of the stopped declared row. A sign-in stop or a foreign Pullfrog stop of the declared row stops no other row of its account.
  */
 export const accountStopped = (paces, declared, name) =>
-  limitRowOf(paces, name) !== null || (paces[declared]?.stopped === true && paces[declared].signInStop !== true && (paces[declared].key ?? null) !== null && paces[name]?.key === paces[declared].key)
+  limitRowOf(paces, name) !== null || (isClaude(paces[name]) && declaredAccountStop(paces[declared]) && paces[name]?.key === paces[declared].key)
 
 /**
  * True when the Pullfrog requests wait on the row `holder` that holds the secret: its own pace stops it, or `accountStopped` closes its

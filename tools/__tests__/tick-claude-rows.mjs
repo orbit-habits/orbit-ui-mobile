@@ -181,7 +181,7 @@ export const cases = () => {
   // The first-round shape of #3065: no reset at the tick start, and the rows set after the reap. The check must fail on each phase that ran a claude call.
   const driverText = readFileSync(join(TOOLS_DIR, "drive.mjs"), "utf8")
   const resetLine = "  env.claudeRows = null\n"
-  const armLine = driverText.split("\n").find((line) => line.startsWith(`  ${ROWS_SETTER}(env, mem, Object.fromEntries(`))
+  const armLine = driverText.split("\n").find((line) => line.startsWith(`  ${ROWS_SETTER}(env, mem, decidePaces(`))
   const reapLine = "    const unseen = await reapExits(env, mem)\n"
   T("tick-claude-rows: the driver source still holds the lines that the mutation case moves", driverText.includes(resetLine) && armLine !== undefined && driverText.includes(reapLine))
   const reset = driverText.replace(armLine + "\n", "")

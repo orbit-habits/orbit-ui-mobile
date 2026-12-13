@@ -46,7 +46,7 @@ const unaskedPull = (number, tracks) => pull(number, {
 const configDirOf = (options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null
 
 /** Builds a tick scene where `first` (3 slots) and `second` (2 slots) share one login, and `third` (1 slot) holds another login. */
-const buildSharedScene = ({ declared, tickets, pulls, stateDirectory = null, tokens = { first: "t-first", second: "t-second", third: "t-third" }, onLaunch }) => {
+const buildSharedScene = ({ declared, tickets, pulls, stateDirectory = null, tokens = { first: "t-first", second: "t-second", third: "t-third" }, rejectedHomes = [FIRST_HOME], onLaunch }) => {
   const scene = scenario({ driver: {}, tickets, pulls: { ui: pulls }, stateDirectory })
   const row = (name, home, account, workers) => ({
     name, account, runner: "claude", home, workers, pace: "off", model: null, from: null, until: null, reviewer: name === declared,
@@ -74,7 +74,7 @@ const buildSharedScene = ({ declared, tickets, pulls, stateDirectory = null, tok
     return dir === null ? built : { ...built, environment: { ...built.environment, CLAUDE_CONFIG_DIR: dir } }
   }
   scene.env.worker.probe = async ({ invocation } = {}) => ({
-    utilization: 0.1, resetsAt: RESETS_AT, status: configDirOf({ invocation }) === FIRST_HOME ? "rejected" : "allowed",
+    utilization: 0.1, resetsAt: RESETS_AT, status: rejectedHomes.includes(configDirOf({ invocation })) ? "rejected" : "allowed",
   })
   for (const [name, value] of Object.entries(tokens)) scene.env.reviewerSecret.save(name, value)
   scene.env.worker.launch = (options) => {
@@ -98,6 +98,7 @@ const runStopCase = async ({ declared, caller, exit, tokens }) => {
   const pulls = []
   const scene = buildSharedScene({
     declared, tickets, pulls, tokens,
+    rejectedHomes: exit === USAGE_LIMIT_EXIT ? [FIRST_HOME, SECOND_HOME] : [FIRST_HOME],
     onLaunch: (options) => (configDirOf(options) === FIRST_HOME ? exit : CLEAN_EXIT),
   })
   if (caller === "finding") writeQueue(scene, [FINDING])
@@ -188,7 +189,7 @@ export const cases = async () => {
   const tickets = [ticket(7), ticket(8)]
   const pulls = []
   const underLimit = buildSharedScene({
-    declared: "second", tickets, pulls,
+    declared: "second", tickets, pulls, rejectedHomes: [FIRST_HOME, SECOND_HOME],
     onLaunch: (options) => (configDirOf(options) !== FIRST_HOME ? CLEAN_EXIT : options.worktree.endsWith("ticket-7") ? USAGE_LIMIT_EXIT : SIGN_IN_EXIT),
   })
   await underLimit.run()
