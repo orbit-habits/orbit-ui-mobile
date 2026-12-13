@@ -1723,11 +1723,13 @@ describe('mobile habit hooks', () => {
       await TestRenderer.act(() => second.mutateAsync({ habitId: other.id, data: { title: 'Saving B', isBadHabit: false } }))
       expect(client.getQueryData(otherKey)).toEqual(saved)
       expect(refetch).toHaveBeenCalledOnce()
-      await TestRenderer.act(async () => {
+      await TestRenderer.act(() => {
         rejectFirst(new Error('A failed'))
-        await new Promise((resolve) => setTimeout(resolve, 10))
       })
-      expect(first.isError).toBe(true)
+      await vi.waitFor(async () => {
+        await TestRenderer.act(() => {})
+        expect(first.isError).toBe(true)
+      })
       expect(client.getQueryData(otherKey)).toEqual(saved)
       expect(client.getQueryData(key)).toEqual(original)
     } finally {
@@ -1763,20 +1765,24 @@ describe('mobile habit hooks', () => {
       await TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(QueryClientProvider, { client }, React.createElement(Probe))) })
       const toggle = () => renderer!.root.findAll((node) => node.type === Switch)[0]!.props as { checked: boolean; onChange: (checked: boolean) => void }
       expect(toggle().checked).toBe(true)
-      await TestRenderer.act(async () => {
+      await TestRenderer.act(() => {
         toggle().onChange(false)
-        await new Promise((resolve) => setTimeout(resolve, 10))
       })
-      expect(toggle().checked).toBe(false)
+      await vi.waitFor(async () => {
+        await TestRenderer.act(() => {})
+        expect(toggle().checked).toBe(false)
+      })
       expect(rejectWrite).toBeTypeOf('function')
       const updated = client.getQueryData<HabitDetail>(key)!
       expect(embedded ? updated.children[0] : updated).toMatchObject({ title: 'Changed', reminderEnabled: false, reminderTimes: [], scheduledReminders: [], relativeReminders: [] })
       if (!embedded) expect(updated.linkedGoals).toEqual([])
-      await TestRenderer.act(async () => {
+      await TestRenderer.act(() => {
         rejectWrite(new Error('Update failed'))
-        await new Promise((resolve) => setTimeout(resolve, 10))
       })
-      expect(toggle().checked).toBe(true)
+      await vi.waitFor(async () => {
+        await TestRenderer.act(() => {})
+        expect(toggle().checked).toBe(true)
+      })
       expect(client.getQueryData(key)).toEqual(detail)
     } finally {
       await TestRenderer.act(() => { renderer?.unmount() })
