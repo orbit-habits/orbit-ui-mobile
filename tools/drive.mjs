@@ -1766,11 +1766,12 @@ const stopAccount = async (env, mem, name, until, source, { signIn = false } = {
   const state = stateOf(mem, name)
   // A second worker that ends on the same stop tells the owner nothing new.
   const told = (state.stoppedUntil ?? 0) > env.now()
-  // A sign-in failure never replaces the cause of a live usage limit, which still binds the account.
-  state.signInStop = signIn && !(told && !state.signInStop)
-  state.stoppedUntil = until
+  // A sign-in failure never replaces a live usage limit, neither its cause nor its end, because the limit still binds the account.
+  const underLimit = told && !state.signInStop
+  state.signInStop = signIn && !underLimit
+  state.stoppedUntil = signIn && underLimit ? state.stoppedUntil : until
   savePace(env, mem)
-  log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
+  log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(state.stoppedUntil).toISOString()}`)
   // Claude rows of one account share its limit. Two Gemini rows of one login hold separate quotas.
   const shares = (other) => runnerOfAccount(mem, name) === "claude" && stateOf(mem, other).account.key === state.account.key
   const others = knownAccounts(mem).filter((other) => other !== name && !shares(other) && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !((stateOf(mem, other).heldUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)

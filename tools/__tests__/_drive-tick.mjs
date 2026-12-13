@@ -5846,6 +5846,13 @@ const findingCases = async () => {
   await signedOut.run()
   await signedOut.mem.finding
   same("drive: finding: a run that ends on a sign-in failure gives its try back and stops its account for one hour", [queued(signedOut).map((entry) => entry.tries), only(signedOut.calls, "createTicket").length, signedOut.mem.stoppedUntil], [[0], 0, NOW + 60 * MINUTE])
+  const limitThenSignedOut = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, authenticationFailed: true, error: "Please run /login" } })
+  const signInExit = limitThenSignedOut.env.worker.launch
+  limitThenSignedOut.env.worker.launch = (options) => { limitThenSignedOut.mem.stoppedUntil = RESETS_AT * 1000; return signInExit(options) }
+  await limitThenSignedOut.run()
+  await limitThenSignedOut.mem.finding
+  const { stoppedUntil: savedUntil, signInStop: savedCause } = JSON.parse(readFileSync(join(limitThenSignedOut.env.stateDir, "pace.json"), "utf8"))
+  same("drive: finding: a sign-in failure under a live usage limit saves the end of the limit for a restart, with no sign-in cause and no notice", [findingRuns(limitThenSignedOut).length, savedUntil, savedCause, only(limitThenSignedOut.calls, "notify").length], [1, RESETS_AT * 1000, undefined, 0])
   const refusedFinding = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } })
   await refusedFinding.run()
   await refusedFinding.mem.finding
@@ -6817,7 +6824,12 @@ const twoAccountCases = async () => {
   const limitThenSignIn = signInOn("lr")
   limitThenSignIn.mem.extra.lr.stoppedUntil = RESETS_AT * 1000
   await limitThenSignIn.run()
-  same("drive: a sign-in failure on a row at a usage limit keeps the limit on its account", signInResult(limitThenSignIn), ["dev", movedToDev("main", "lr", NOW + HOUR), [30], 0])
+  same("drive: a sign-in failure on a row at a usage limit keeps the limit on its account", signInResult(limitThenSignIn), ["dev", movedToDev("main", "lr"), [30], 0])
+  same("drive: a build worker sign-in failure on a row at a usage limit keeps the end of the limit and sends no stop notice", [limitThenSignIn.mem.extra.lr.stoppedUntil, limitThenSignIn.mem.extra.lr.signInStop, only(limitThenSignIn.calls, "notify").length], [RESETS_AT * 1000, false, 0])
+  const signInThenSignIn = signInOn("lr")
+  Object.assign(signInThenSignIn.mem.extra.lr, { stoppedUntil: NOW + 10 * MINUTE, signInStop: true })
+  await signInThenSignIn.run()
+  same("drive: a sign-in failure on a live sign-in stop sets one hour again and keeps its cause", [signInThenSignIn.mem.extra.lr.stoppedUntil, signInThenSignIn.mem.extra.lr.signInStop], [NOW + HOUR, true])
   // A Pullfrog run that fails to log in marks the holder row bad: the role moves in the same tick to a row that a probe reads as free, the next tick sends the request, and no ticket parks.
   const loginLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}Your Claude subscription was rejected by its provider.`
   const loginRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", loginLine]] }
