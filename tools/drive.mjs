@@ -5640,8 +5640,9 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
   if (tracking.length > 0) return stop("an open pull request tracks it")
   if (working.length > 0) return stop("a worker runs on its branch")
   if (pending.length > 0) {
-    const blocked = pending[0]
-    const missing = blocked.needs.find((number) => !parts.some((other) => other.number === number))
+    const isMissing = (number) => !parts.some((other) => other.number === number)
+    const blocked = pending.find((entry) => entry.needs.some(isMissing))
+    const missing = blocked.needs.find(isMissing)
     return stop(`Part ${blocked.number} waits for missing Part ${missing}`)
   }
   // Every part merged: the Remaining line of the last merge says who does the rest.

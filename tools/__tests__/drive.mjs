@@ -1749,6 +1749,10 @@ const partNeedsCases = async () => {
   const missingNeed = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 9"), part(2, 2)] })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-2", "Remaining: Part 1")])] })
   const missingLines = (await missingNeed.run()).lines
   T("drive.mjs: a missing Needed part with no open part does not claim to wait for an open part", !missingLines.some((line) => line.includes("the next part waits for an open part")) && !missingNeed.messages.some((line) => line.includes("the next part waits for an open part")))
+
+  const chainedMissing = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 2"), part(2, 2, "Needs: Part 9")] })] })
+  const chainedLines = (await chainedMissing.run()).lines
+  same("drive.mjs: a chain that ends in a missing Needed part names the part that needs it", chainedLines.find((line) => line.startsWith(`ticket ${TICKET_REPOSITORY}#7:`)), `ticket ${TICKET_REPOSITORY}#7: wait: Part 2 waits for missing Part 9`)
 }
 
 const driveUnit = async () => {
