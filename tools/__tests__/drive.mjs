@@ -1681,7 +1681,41 @@ const retargetSizeCases = async () => {
   same("drive: a child of a merged parent is retargeted, though its commits still hold the lines of the parent", landed.map((action) => action.type), retarget)
 }
 
+const missingWorktreePushCases = async () => {
+  const missing = join(root, "drive-push-no-worktree")
+  const existing = join(root, "drive-push-worktree")
+  mkdirSync(existing, { recursive: true })
+  const droppedEntry = { repoKey: "ui", branch: "fix/ticket-2693-r2", ticketNumber: 2693, partNumber: null, prNumber: 3239, head: HEAD, finishedAt: "2026-12-12T22:09:03.350Z", worktree: missing, sessionId: null, shas: [HEAD], gate: "gate red" }
+  const heldEntry = { repoKey: "ui", branch: "chore/ticket-2640-part-14", ticketNumber: 2640, partNumber: 14, prNumber: null, head: HEAD, finishedAt: "2026-12-12T22:58:03.022Z", worktree: missing, sessionId: null, shas: [HEAD], gate: "gate green", forbidden: true }
+  const failedEntry = { repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: 30, head: HEAD, finishedAt: "2026-12-12T23:00:00.000Z", worktree: existing, sessionId: null, shas: [HEAD], gate: "gate green" }
+  const pushesIn = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "pushes.json"), "utf8"))
+  const linesOf = (scene, action) => scene.messages.filter((line) => line.includes(` ${action} (`))
+
+  const gone = scenario({ tickets: [ticket(2640, { labels: ["repo:ui", "Improvement", "needs:owner"] })] })
+  gone.env.exists = existsSync
+  const fakeGit = gone.env.git
+  gone.env.git = async (cwd, args) => (cwd.startsWith(root) ? spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" }) : fakeGit(cwd, args))
+  let ticketReads = 0
+  const readTickets = gone.env.github.readTickets
+  gone.env.github.readTickets = async () => { ticketReads += 1; return readTickets() }
+  writeFileSync(join(gone.env.stateDir, "pushes.json"), json([droppedEntry, heldEntry]))
+  await gone.run()
+  const dropped = linesOf(gone, "push-dropped")
+  same("drive: pending pushes whose worktree does not exist leave pushes.json in one tick with no push-failed line, no branch deletion and no second world read", [pushesIn(gone), linesOf(gone, "push-failed"), only(gone.calls, "git").some((call) => call.includes("-D")), ticketReads], [[], [], false, 1])
+  same("drive: each dropped push logs one push-dropped line with the branch, the head and the reason", [dropped.length, dropped.every((line) => line.includes(HEAD) && line.includes(missing) && line.includes("does not exist")), dropped.map((line) => line.includes("fix/ticket-2693-r2") ? "2693" : line.includes("chore/ticket-2640-part-14") ? "2640" : "other")], [2, true, ["2693", "2640"]])
+  await gone.run()
+  same("drive: a second tick writes no second push-dropped line and no push-failed line", [linesOf(gone, "push-dropped").length, linesOf(gone, "push-failed").length], [2, 0])
+
+  const stayed = scenario({ gitRoutes: [["ls-remote", ""]], workerRuns: () => ({ status: 1, stdout: "", stderr: "fatal: unable to access origin" }) })
+  stayed.env.exists = existsSync
+  stayed.env.git = async (cwd, args) => (cwd === missing ? spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" }) : fakeGit(cwd, args))
+  writeFileSync(join(stayed.env.stateDir, "pushes.json"), json([droppedEntry, failedEntry]))
+  await stayed.run()
+  same("drive: an existing worktree whose push fails stays in pushes.json while a missing worktree in the same queue leaves", [pushesIn(stayed).map((entry) => entry.branch), linesOf(stayed, "push-dropped").length, linesOf(stayed, "push-failed").length], [["chore/ticket-7"], 1, 1])
+}
+
 const driveUnit = async () => {
+  await missingWorktreePushCases()
   await retargetSizeCases()
   ticketIsFinishedCases()
   await driverUnit()

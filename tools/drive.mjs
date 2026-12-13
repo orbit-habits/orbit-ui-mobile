@@ -4320,8 +4320,9 @@ const pushOne = async (env, mem, ticket, entry, context) => {
 
 /**
  * Pushes each branch of `pushes.json`: the branches of open pull requests first, then the new branches, each group in
- * `finishedAt` order. An entry leaves the file after its push and its pull request, and a failure keeps it for the next tick.
- * A branch with a running worker waits, so a push never takes half of its work. Returns true when an entry left.
+ * `finishedAt` order. An entry whose worktree does not exist leaves with `push-dropped`. Any other entry leaves after its
+ * push and its pull request, and a failure keeps it for the next tick. A branch with a running worker waits, so a push
+ * never takes half of its work. Returns true when a push finished.
  */
 const pushFinished = async (env, mem, { tickets, states }, { running, status }) => {
   if (env.dryRun) return false
@@ -4332,12 +4333,17 @@ const pushFinished = async (env, mem, { tickets, states }, { running, status }) 
   const isNew = (entry) => Number(entry.prNumber === null)
   let left = false
   for (const entry of readPushes(env).sort((a, b) => isNew(a) - isNew(b) || a.finishedAt.localeCompare(b.finishedAt))) {
-    const ticket = tickets.find((candidate) => candidate.number === entry.ticketNumber)
-    // After a 403 the branch waits while the owner holds the ticket or a blocker of the ticket is open.
-    const waits = entry.forbidden && (ticket?.labels.includes(OWNER) || ticket?.blockedBy.some((blocker) => blocker.open))
-    if (running.branches.has(entry.branch) || waits) continue
+    if (running.branches.has(entry.branch)) continue
     const item = `ticket#${entry.ticketNumber}`
     try {
+      if (!entry.worktree || !env.exists(entry.worktree)) {
+        dropPush(env, entry)
+        log(env, item, "push-dropped", `${entry.branch} at ${entry.head}: worktree ${entry.worktree} does not exist`)
+        continue
+      }
+      const ticket = tickets.find((candidate) => candidate.number === entry.ticketNumber)
+      // After a 403 the branch waits while the owner holds the ticket or a blocker of the ticket is open.
+      if (entry.forbidden && (ticket?.labels.includes(OWNER) || ticket?.blockedBy.some((blocker) => blocker.open))) continue
       const pushed = await pushOne(env, mem, ticket, entry, { tickets, states, running, isStopped, confirm })
       if (pushed === "refused") continue
       if (pushed === "forbidden") {
