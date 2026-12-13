@@ -2,6 +2,7 @@ import React from 'react'
 import { View } from 'react-native'
 import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PADDING } from '@orbit/shared/theme'
 import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
 import { measureSafeArea, type GeometryHost, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
@@ -51,9 +52,9 @@ async function mount(width: number, element: React.ReactElement) {
   await act(() => { tree = create(<View testID="frame" style={{ width, height: HEIGHT }}>{element}</View>) as GeometryTree })
 }
 
-function measureDialog(width: number) {
+function measureDialog(width: number, select: (host: GeometryHost) => string | undefined = (host) => host.props.testID) {
   const modal = findHost([tree!.toJSON()], (host) => host.type === 'Modal')!
-  return measureSafeArea(modal, (host) => host.props.testID, { width, height: HEIGHT })
+  return measureSafeArea(modal, select, { width, height: HEIGHT })
 }
 
 function findHost(hosts: GeometryHost[], match: (host: GeometryHost) => boolean): GeometryHost | undefined {
@@ -198,5 +199,21 @@ describe.each(WIDTHS)('the plan question and the dialogs of the upgrade route at
       expect(Math.abs(centreX(panel) - centreX(free))).toBeLessThanOrEqual(1)
       expect(Math.abs(centreY(panel) - centreY(free))).toBeLessThanOrEqual(1)
     })
+  })
+})
+
+describe('the paused feature rows of the trial expired dialog at 320 px', () => {
+  it.each(LOCALES)('spans each row body across the panel content in %s', async (language) => {
+    mocks.language = language
+    await mount(320, <TrialExpiredDialog pausedFeatures={PAUSED_FEATURES} savingsPercent={41} onSeePlans={vi.fn()} onContinueFree={vi.fn()} onClose={vi.fn()} />)
+    let rowCount = 0
+    const boxes = measureDialog(320, (host) => ((host.props as { 'data-slot'?: string })['data-slot'] === 'list-row-content' ? `paused-row-${rowCount++}` : host.props.testID))
+    const panel = boxes.get('trial-expired-dialog')!
+    expect(rowCount).toBe(PAUSED_FEATURES.length)
+    for (const index of PAUSED_FEATURES.keys()) {
+      const body = boxes.get(`paused-row-${index}`)!
+      expect(body.left).toBe(panel.left + PADDING.cardInset)
+      expect(body.width).toBe(panel.width - PADDING.cardInset * 2)
+    }
   })
 })

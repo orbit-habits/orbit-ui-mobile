@@ -37,10 +37,8 @@ for (const width of [412, 1280]) {
         await page.getByRole('button', { name: messages.habits.editHabit, exact: true }).click()
         const editor = page.getByRole('dialog', { name: messages.habits.editHabit, exact: true })
         await expect(editor).toBeVisible()
-        await editor.getByRole('button', { name: new RegExp(messages.habits.form.timingAndReminder) }).click()
-        const timing = page.getByRole('dialog', { name: messages.habits.form.timingAndReminder, exact: true })
-        await expect(timing).toBeVisible()
-        await timing.getByRole('button', { name: `${messages.habits.form.exactTime}: ${messages.common.selectTime}`, exact: true }).click()
+        await editor.getByRole('button', { name: new RegExp(`^${messages.habits.flow.summary.time}, `) }).click()
+        await editor.getByRole('button', { name: `${messages.habits.flow.time.freeLabel}: ${messages.common.selectTime}`, exact: true }).click()
         const sheet = page.getByRole('dialog', { name: messages.common.selectTime, exact: true })
         await expect(sheet).toBeVisible()
         const hours = sheet.getByRole('radiogroup', { name: messages.common.hours })
@@ -48,7 +46,8 @@ for (const width of [412, 1280]) {
         await expect(hours.getByRole('radio', { name: '21', exact: true })).toHaveAttribute('aria-checked', 'true')
         await expect(minutes.getByRole('radio', { name: '00', exact: true })).toHaveAttribute('aria-checked', 'true')
 
-        const painted = await sheet.evaluate((element) => {
+        await page.mouse.move(0, 0)
+        const readPaint = () => sheet.evaluate((element) => {
           const resolveColor = (property: 'color' | 'backgroundColor', token: string) => {
             const probe = document.createElement('span')
             probe.style[property] = `var(${token})`
@@ -71,7 +70,8 @@ for (const width of [412, 1280]) {
             })),
           }
         })
-        expect(painted.filled).toEqual([{ tag: 'BUTTON', label: messages.common.done }])
+        await expect.poll(async () => (await readPaint()).filled).toEqual([{ tag: 'BUTTON', label: messages.common.done }])
+        const painted = await readPaint()
         expect(painted.selected).toHaveLength(2)
         for (const option of painted.selected) {
           expect(option.background).not.toBe(painted.primary)
