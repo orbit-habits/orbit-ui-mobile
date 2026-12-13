@@ -203,10 +203,10 @@ export const cases = async () => {
   ], [
     [
       `account first-stopped (a worker hit a usage limit, no worker starts on account ${SHARED_KEY} until ${LIMIT_UNTIL})`,
-      `account first-stopped (a worker sign-in failed, no worker starts on account ${SHARED_KEY} until ${SIGN_IN_UNTIL})`,
+      `account first-stopped (a worker sign-in failed, no worker starts on account ${SHARED_KEY} until ${LIMIT_UNTIL})`,
     ],
     "✅ Seguem trabalhando: main, third.",
     "third",
-    [`reviewer move (the Pullfrog login moves from second to third (usage limit of first until ${SIGN_IN_UNTIL}))`],
+    [`reviewer move (the Pullfrog login moves from second to third (usage limit of first until ${LIMIT_UNTIL}))`],
   ])
 }
