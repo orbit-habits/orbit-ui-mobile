@@ -126,31 +126,6 @@ const NPM_ACTION_RESTORE = {
 }
 const npmActionRestore = (call) => ({ step: NPM_ACTION_RESTORE, calls: [{ uses: "./.github/actions/restore-npm-cache", ...call }] })
 const npmSaverRestore = (place) => npmActionRestore({ id: "npm-cache", with: { "restore-older-entry": NPM_SAVERS[place][1] } })
-const webUnitResultsRestore = {
-  step: {
-    if: "needs.web-tests.result == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'",
-    uses: "actions/cache/restore@v6",
-    with: { "fail-on-cache-miss": true, key: "${{ needs.plan.outputs.web-unit-key }}", path: "${{ env.WEB_UNIT_RESULTS }}" },
-  },
-  calls: [],
-}
-// The web cross-app pass marker restores only when the web shards are cached and the cross-app tests are cached too.
-const crossAppMarkerRestore = {
-  step: {
-    if: "needs.web-tests.result == 'skipped' && needs.plan.outputs.web-cross-app-unit-hit == 'true'",
-    uses: "actions/cache/restore@v6",
-    with: { "fail-on-cache-miss": true, key: "${{ needs.plan.outputs.web-cross-app-unit-key }}", path: "${{ env.WEB_CROSS_APP_UNIT_RESULTS }}" },
-  },
-  calls: [],
-}
-const unitResultsLookup = (job) => ({
-  step: {
-    id: `${job}-unit`,
-    uses: "actions/cache/restore@v6",
-    with: { key: `\${{ steps.plan.outputs.${job}-unit-key }}`, "lookup-only": true, path: `\${{ env.${job.toUpperCase().replaceAll("-", "_")}_UNIT_RESULTS }}` },
-  },
-  calls: [],
-})
 // The lookup of the layout pass marker of one shard. The plan lists the shards whose lookup missed.
 const layoutMarkerLookup = (shard) => ({
   step: { id: `layout-${shard}`, uses: "actions/cache/restore@v6", with: { key: `\${{ steps.plan.outputs.layout-key }}-${shard}`, "lookup-only": true, path: ".ci-pass/layout" } },
@@ -215,11 +190,8 @@ const REVIEWED_RESTORES = {
       step: { id: "turbo-download", uses: "actions/cache/restore@v6", with: { key: "${{ runner.os }}-turbo-cli-${{ steps.turbo.outputs.version }}", path: "~/.npm/_cacache" } },
       calls: [],
     },
-    unitResultsLookup("web"),
-    unitResultsLookup("web-cross-app"),
     ...[1, 2, 3, 4, 5, 6, 7, 8].map(layoutMarkerLookup),
   ],
-  "test.yml: unit-tests": [npmActionRestore({}), webUnitResultsRestore, crossAppMarkerRestore],
 }
 
 function checkReviewedRestores(currentTree, inventory) {
@@ -1060,15 +1032,6 @@ ${restoreStep("Restore eslint", ".eslintcache", ESLINT_KEY, "eslint-")}${saveSte
 // A local action that Checks calls, with the steps of one remote action.
 const typeCheckToolStep = (step) => ({ ...newAction("setup-tools", step), ...typeCheckAround("      - uses: ./.github/actions/setup-tools\n", "") })
 const NEXT_SAVE = "      - name: Save the Next compiler cache\n        if: github.event_name != 'pull_request' && steps.next-cache.outputs.cache-hit != 'true'\n        uses: actions/cache/save@v6\n"
-const WEB_UNIT_LOOKUP = `      - name: Look up cached web unit results
-        id: web-unit
-        uses: actions/cache/restore@v6
-        with:
-          path: \${{ env.WEB_UNIT_RESULTS }}
-          key: \${{ steps.plan.outputs.web-unit-key }}
-          lookup-only: true
-`
-
 // A case with WRITE runs the guard on the inventory that the write command makes for the changed tree, with the rule of each
 // line kept, so only a rule can fail it. A function in its place changes that inventory as a reviewer could.
 const WRITE = (inventory) => inventory
@@ -1099,7 +1062,11 @@ const TYPE_CHECK_IF = WORKSPACE_ENV
 const TURBO_JSON_HEAD = '{\n  "$schema": "https://turbo.build/schema.json",\n'
 const NEXT_CACHE_PATH = "          path: apps/web/.next/cache/webpack\n"
 const NPM_RESTORE_OLDER_ENTRY = "          restore-older-entry: ${{ github.event_name == 'pull_request' }}\n"
-const PLAN_HASH_STEP = "      - name: Hash the test tasks and read the changed paths\n"
+const PLAN_HASH_STEP = "      - name: Hash the web build task and read the changed paths\n"
+const LAYOUT_LOOKUP = `      - id: layout-1
+        uses: actions/cache/restore@v6
+        with: { path: .ci-pass/layout, key: "\${{ steps.plan.outputs.layout-key }}-1", lookup-only: true }
+`
 const IOS_COMPILER_CHECK_ENV = "      CCACHE_COMPILERCHECK: content\n"
 const MOBILE_COMPILER_CHECK = "            ccache --set-config=compiler_check=content\n"
 const MOBILE_SHOW_STATS = "        run: ccache --show-stats\n"
@@ -1222,18 +1189,8 @@ const MUTATIONS = [
   ["P9 a local action with Actions/setup-java and cache gradle", typeCheckToolStep("    - uses: Actions/setup-java@v5\n      with:\n        distribution: temurin\n        java-version: '17'\n        cache: gradle\n"), NO_LINE],
   ["P10 a local action with hendrikmuhs/ccache-action", typeCheckToolStep("    - uses: hendrikmuhs/ccache-action@v1.2\n      with:\n        key: type-check\n"), NO_REMOTE_LINE],
   ["P11 a local action with actions/setup-python and cache pip", typeCheckToolStep("    - uses: actions/setup-python@v6\n      with:\n        python-version: '3.12'\n        cache: pip\n"), NO_REMOTE_LINE],
-  ["P12 a lookup of the plan job becomes a prefix restore of the Turbo download path before its save", changeText(".github/workflows/test.yml", [WEB_UNIT_LOOKUP, ""],
-    ["      - name: Hash the test tasks and read the changed paths\n", `      - name: Look up cached web unit results
-        id: web-unit
-        if: steps.turbo-download.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm/_cacache
-          key: \${{ runner.os }}-turbo-cli-
-          restore-keys: |
-            \${{ runner.os }}-turbo-cli-
-      - name: Hash the test tasks and read the changed paths
-`]), pinned("restores")],
+  ["P12 a lookup of the plan job becomes a prefix restore of the Turbo download path before its save", changeText(".github/workflows/test.yml", [LAYOUT_LOOKUP, ""],
+    [PLAN_HASH_STEP, `${restoreStep("Look up the first layout pass", "~/.npm/_cacache", "${{ runner.os }}-turbo-cli-", "${{ runner.os }}-turbo-cli-", "layout-1")}${PLAN_HASH_STEP}`]), pinned("restores")],
   ["P13 the ios-build CCACHE_DIR value becomes the macOS cache directory", changeText(".github/workflows/ios-build.yml",
     ["      CCACHE_DIR: ${{ github.workspace }}/.cache/ios-ccache\n", "      CCACHE_DIR: ~/Library/Caches\n"]), pinned("context")],
   ["P13b a step of the ios-build compile job writes CCACHE_DIR to GITHUB_ENV", changeText(".github/workflows/ios-build.yml",

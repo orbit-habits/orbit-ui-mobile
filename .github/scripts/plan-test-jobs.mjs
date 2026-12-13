@@ -8,10 +8,9 @@ import { fullMatrix } from './plan-web-shards.mjs'
 
 const usage = `usage: plan-test-jobs.mjs --event <name> --turbo-dry <file> --workflow <file> [--changed-files <file>]
 
-  Prints the PR Tests plan as GITHUB_OUTPUT lines. Each web test group gets a result cache key built from its
-  Turbo task hashes (turbo run test test:cross-app build --dry=json) and the workflow file. The layout pass key follows the
-  @orbit/web#build hash, the layout shard timings, the shard planner, the hermetic build check and the workflow file, so a
-  layout shard that passed for the same app code needs no second run. A pull request also gets one flag per
+  Prints the PR Tests plan as GITHUB_OUTPUT lines. The layout pass key follows the @orbit/web#build hash
+  (turbo run build --dry=json), the layout shard timings, the shard planner, the hermetic build check and the workflow
+  file, so a layout shard that passed for the same app code needs no second run. A pull request also gets one flag per
   path scope (web, type-check, lint, tools), true when a changed path is an input of that scope. The tools scope
   holds every path except the unread documents that tool-tests-skip-paths.json lists, so a pull request that
   changes only those documents skips the tool tests.
@@ -35,11 +34,6 @@ const webFullPatterns = [
   /^apps\/web\/__tests__\/(setup\.ts|support\/(reduced-motion-setup|chromium-global-setup)\.ts)$/,
   /^packages\/shared\/src\/(index|test-support\/flag-state)\.ts$/,
 ]
-const testGroups = {
-  'web-unit': ['@orbit/web#test'],
-  'web-cross-app-unit': ['@orbit/web#test:cross-app'],
-}
-
 // A layout shard reads these files besides the app code that the @orbit/web#build hash covers.
 const layoutTask = '@orbit/web#build'
 const layoutInputs = ['../layout-shard-timings.json', 'plan-layout-shards.mjs', '../../tools/check-hermetic-web-build.mjs']
@@ -76,14 +70,9 @@ if (!options.event || !options['turbo-dry'] || !options.workflow ||
 try {
   const hashes = new Map(JSON.parse(readFileSync(options['turbo-dry'], 'utf8')).tasks.map((task) => [task.taskId, task.hash]))
   const workflowDigest = digest(readFileSync(options.workflow, 'utf8'))
-  const lines = Object.entries(testGroups).map(([group, tasks]) => {
-    const missing = tasks.filter((task) => !hashes.has(task))
-    if (missing.length) throw new Error(`the Turbo dry run has no ${missing.join(', ')}`)
-    return `${group}-key=${group}-${digest(tasks.map((task) => `${task}=${hashes.get(task)}`).join('\n'))}-${workflowDigest}`
-  })
   if (!hashes.has(layoutTask)) throw new Error(`the Turbo dry run has no ${layoutTask}`)
   const layoutFiles = layoutInputs.map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
-  lines.push(`layout-key=layout-pass-${digest([`${layoutTask}=${hashes.get(layoutTask)}`, ...layoutFiles].join('\n'))}-${workflowDigest}`)
+  const lines = [`layout-key=layout-pass-${digest([`${layoutTask}=${hashes.get(layoutTask)}`, ...layoutFiles].join('\n'))}-${workflowDigest}`]
   lines.push(`web-matrix=${JSON.stringify(fullMatrix())}`)
   const changed = options.event === 'pull_request'
     ? readFileSync(options['changed-files'], 'utf8').split('\n').filter(Boolean)

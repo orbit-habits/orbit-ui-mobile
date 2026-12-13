@@ -8,10 +8,7 @@ import test from "node:test"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const script = resolve(root, ".github/scripts/plan-test-jobs.mjs")
-const tasks = {
-  "@orbit/web#test": "web0", "@orbit/web#test:cross-app": "cross0", "@orbit/mobile#test": "mobile0", "@orbit/desktop#test": "desktop0",
-  "@orbit/shared#test": "shared0", "@orbit/eslint-rules#test": "rules0", "@orbit/shared#build": "build0", "@orbit/web#build": "webbuild0",
-}
+const tasks = { "@orbit/web#test": "web0", "@orbit/mobile#test": "mobile0", "@orbit/web#build": "webbuild0" }
 
 function plan({ event = "pull_request", changed = [], hashes = tasks, workflow = "name: PR Tests\n", changedFile = true } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "plan-test-jobs-"))
@@ -73,6 +70,10 @@ test("a pull request that changes only unread documents skips the tool tests", (
     assert.equal(status, 0, changed.join())
     assert.equal(outputs.tools, "false", changed.join())
   }
+})
+
+test("the plan prints no unit result key", () => {
+  assert.deepEqual(Object.keys(plan().outputs), ["layout-key", "web-matrix", "web", "type-check", "lint", "web-full", "tools"])
 })
 
 test("a pull request that changes any other path starts the tool tests", () => {
@@ -141,23 +142,6 @@ test("no tool or CI script writes a GitHub skip instruction into a commit messag
   assert.deepEqual(marked, [])
 })
 
-test("each result key follows only its own Turbo tasks and the workflow file", () => {
-  const base = plan().outputs
-  assert.match(base["web-unit-key"], /^web-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.match(base["web-cross-app-unit-key"], /^web-cross-app-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.deepEqual(plan({ hashes: { ...tasks, "@orbit/shared#build": "build1" } }).outputs, base, "a task outside the groups changes no key")
-  const keys = ["web-unit-key", "web-cross-app-unit-key"]
-  assert.deepEqual(Object.keys(base).filter((name) => name.endsWith("-unit-key")), keys, "only the web groups have a result key")
-  for (const [task, group] of [["@orbit/web#test", "web-unit-key"], ["@orbit/web#test:cross-app", "web-cross-app-unit-key"]]) {
-    const changed = plan({ hashes: { ...tasks, [task]: "changed" } }).outputs
-    for (const key of keys) {
-      assert.equal(changed[key] !== base[key], key === group, `${task} must change only ${group}`)
-    }
-  }
-  const edited = plan({ workflow: "name: PR Tests\n# edited\n" }).outputs
-  for (const key of keys) assert.notEqual(edited[key], base[key], key)
-})
-
 test("the layout pass key follows the web build hash, the layout inputs and the workflow file", () => {
   const base = plan().outputs["layout-key"]
   assert.match(base, /^layout-pass-[0-9a-f]{24}-[0-9a-f]{24}$/)
@@ -170,15 +154,7 @@ test("the layout pass key follows the web build hash, the layout inputs and the 
   }
 })
 
-test("a missing Turbo task fails and a pull request needs its changed paths", () => {
-  const { "@orbit/web#test": _web, ...withoutWeb } = tasks
-  const missing = plan({ hashes: withoutWeb })
-  assert.equal(missing.status, 1)
-  assert.match(missing.stderr, /@orbit\/web#test/)
-  const { "@orbit/web#test:cross-app": _crossApp, ...withoutCrossApp } = tasks
-  const missingCrossApp = plan({ hashes: withoutCrossApp })
-  assert.equal(missingCrossApp.status, 1)
-  assert.match(missingCrossApp.stderr, /@orbit\/web#test:cross-app/)
+test("a missing web build task fails and a pull request needs its changed paths", () => {
   const { "@orbit/web#build": _build, ...withoutBuild } = tasks
   const missingBuild = plan({ hashes: withoutBuild })
   assert.equal(missingBuild.status, 1)
