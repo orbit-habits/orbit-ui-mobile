@@ -7027,6 +7027,38 @@ const twoAccountCases = async () => {
   await twoExits.run()
   same("drive: an allowed probe clears the usage-limit stop of every claude row of the login", [twoExits.mem.stoppedUntil, twoExits.mem.extra.lr?.stoppedUntil, twoExits.launched.length], [null, null, 2])
 
+  // A foreign Pullfrog limit that lands on a row at its own usage limit keeps that limit, its cause and its end, so lr reopens at the end of its own login.
+  const foreignOver = wireLr(scenario({ driver: {}, tickets: [ticket(7), ticket(8), heldTicket(9)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] }), { mainAccount: "other@x" })
+  Object.assign(foreignOver.mem, { account: ACCOUNT, stoppedUntil: NOW + HOUR, lastProbeAt: NOW })
+  foreignOver.env.worker.probe = async () => ({ utilization: 1, resetsAt: RESETS_AT, status: "rejected" })
+  await foreignOver.run()
+  same("drive: a foreign Pullfrog limit during the usage limit of its row keeps the end of that limit", foreignOver.mem.stoppedUntil, NOW + HOUR)
+  same("drive: a foreign Pullfrog limit during the usage limit of its row does not turn that limit foreign, so the other row of the login stays closed", [foreignOver.mem.foreignStop, foreignOver.launched.length], [false, 0])
+  // The stop notice of a foreign limit names the open row of the same login as free.
+  same("drive: the stop notice of a foreign Pullfrog limit names the other row of the login as free", only(foreignPullfrog.calls, "notify").map((entry) => entry[1]).filter((text) => text.includes("para até")).map((text) => /Seguem trabalhando: .*\blr\b/.test(text)), [true])
+  // A probe that reads allowed on a row ends its own limit and leaves the foreign Pullfrog stop of the other row of the login.
+  const probeStateDir = join(root, `drive-shared-probe-${++scenarios}`)
+  mkdirSync(join(probeStateDir, "logs"), { recursive: true })
+  writeFileSync(join(probeStateDir, "pace.json"), `${JSON.stringify({ account: ACCOUNT.key, lastProbeAt: NOW, reading: { account: ACCOUNT.key, ...below }, stoppedUntil: FAR_UNTIL, foreignStop: true, rows: { lr: { account: ACCOUNT.key, lastProbeAt: NOW - 2 * HOUR, reading: { account: ACCOUNT.key, ...below }, stoppedUntil: FAR_UNTIL } } })}\n`)
+  const probeForeign = wireLr(scenario({ tickets: [ticket(7)], stateDirectory: probeStateDir }), { mainAccount: "other@x" })
+  probeForeign.env.worker.probe = async () => ({ utilization: 0.2, resetsAt: RESETS_AT, status: "allowed" })
+  await probeForeign.run()
+  same("drive: a probe that reads allowed on lr ends its limit and leaves the foreign Pullfrog stop of main", [probeForeign.mem.extra.lr?.stoppedUntil ?? null, probeForeign.mem.stoppedUntil, probeForeign.mem.foreignStop], [null, FAR_UNTIL, true])
+  // The stop notice of another login names no row that waits on the limit of a sibling row.
+  const thirdLogin = wireLr(scenario({ tickets: [ticket(7)] }), { extraRows: [lrRow("backup", "/home/x/.claude-backup", backupAuth.email, 2)] })
+  Object.assign(thirdLogin.mem, { account: ACCOUNT, stoppedUntil: FAR_UNTIL, lastProbeAt: NOW })
+  thirdLogin.env.worker.probe = async () => ({ utilization: 1, resetsAt: FAR_UNTIL / 1000, status: "rejected" })
+  leftBehind(thirdLogin, { row: "backup", account: backupKey, ticketNumber: 7, branch: "chore/ticket-7" }, limitExitLog, "chore-ticket-7")
+  await thirdLogin.run()
+  same("drive: the stop notice of another login names no row of a login that waits on a usage limit as free", only(thirdLogin.calls, "notify").map((entry) => entry[1]).filter((text) => text.includes("para até")).map((text) => text.includes("Nenhuma outra conta está livre agora")), [true])
+  // After the plan finds a Pullfrog limit, no judge of the same tick runs on a row of that login.
+  const reviewAfter = wireLr(scenario({ driver: {}, tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] }), { mainAccount: AUTH.email })
+  const reviewCalls = []
+  reviewAfter.env.claudeRun = async (_args, options) => { reviewCalls.push(options.env.CLAUDE_CONFIG_DIR ?? "main"); return envelopeOf(0, 20, "{}") }
+  reviewAfter.env.rewriteNotice = async (text) => { await askClaude(reviewAfter.env, { label: "notice", args: ["-p"], input: text, cwd: "/s", timeoutMs: 1000 }); return null }
+  await reviewAfter.run()
+  same("drive: after the plan finds a Pullfrog limit, the notice rewrite of the same tick calls claude on no row of that login", reviewCalls.length, 0)
+
   // Unpark by cause: a ticket parked for a reviewer with no review gets its label back when Pullfrog starts a review after the park, and a ticket parked for another cause stays parked.
   // The state is what `parkTicket` writes: the park comment of the ticket that lists the closed pull requests, and on each closed pull request a `parked` comment, no label and the state CLOSED.
   const parkText = (reason, closed = []) => `Parked by the driver: ${reason}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n- \`chore/ticket-7-32\`: build on a model\n\nRe-plans:\n\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.map((number) => `- ui#${number}: branch \`chore/ticket-7-${number}\``).join("\n") : "- none"}`
