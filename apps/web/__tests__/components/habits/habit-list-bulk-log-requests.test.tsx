@@ -19,7 +19,7 @@ const okLog = (id: string) => { server.habits = markLogged(server.habits, new Se
 const fail500 = () => Response.json({ error: 'rejected' }, { status: 500 })
 const skipRow = (id: string) => clickRowMenuAction(id, 'habits.actions.skip')
 const drillInto = async (client: QueryClient, id: string) => { await clickRowMenuAction(id, 'habits.actions.openSubHabits'); await settle(client) }
-const refetchHabits = async (client: QueryClient, items = server.habits) => { server.habits = items; await act(async () => { await client.refetchQueries({ queryKey: habitKeys.lists() }) }) }
+const refetchHabits = async (client: QueryClient, items = server.habits) => { server.habits = items; await act(async () => { await client.refetchQueries({ queryKey: habitKeys.lists() }); await new Promise((resolve) => setTimeout(resolve, 0)) }) }
 const confirmParentLog = () => confirmSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
 const confirmAllAncestors = async (title: string) => { await findPromptDialog(title); fireEvent.click(screen.getAllByRole('checkbox')[1]!); await confirmSheet(title, 'chat.pendingOp.action.applyChanges') }
 function holdPath(match: (path: string) => boolean, reply: () => Response) {
