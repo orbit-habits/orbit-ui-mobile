@@ -4137,7 +4137,7 @@ const queueUnpushed = async (env, { kind, repoKey, branch, ticketNumber, partNum
   const waiting = queue.find((entry) => samePush(entry, { repoKey, branch }))
   const mark = applies === null ? {} : { applies }
   if (head === headBefore) {
-    if (waiting?.head === head && gate === "gate green") writePushes(env, queue.map((entry) => (entry === waiting ? { ...waiting, gate, ...mark } : entry)))
+    if (waiting?.head === head && gate === "gate green") writePushes(env, queue.map((entry) => (entry === waiting ? { ...waiting, gate, worktree, ...mark } : entry)))
     return false
   }
   // A remote that cannot be read queues the branch: the push step reads it again.
@@ -4224,7 +4224,11 @@ const markPush = (env, entry, patch) => {
  * or `{ gateRed }` for a branch whose launch ended with no green gate on this head. The cap comes first. Null lets the push go on.
  */
 const pushRefusal = async (env, entry) => {
-  const cap = await (env.branchOverCap ?? branchOverCap)(entry.worktree)
+  const measure = env.branchOverCap ?? branchOverCap
+  // The main checkout holds another branch, so a rehomed entry is counted by its branch and not by the tree.
+  const cap = entry.worktree === env.config.repos[entry.repoKey]
+    ? await measure(entry.worktree, `origin/${await pullBaseOf(env, entry.worktree, entry.branch)}`, `refs/heads/${entry.branch}`)
+    : await measure(entry.worktree)
   if (cap.length > 0) return { overCap: cap }
   return entry.gate === "gate green" ? null : { gateRed: true }
 }
@@ -4319,8 +4323,33 @@ const pushOne = async (env, mem, ticket, entry, context) => {
 }
 
 /**
+ * A queued entry whose worktree is gone moves to the main checkout, which shares its refs and objects. It leaves only when
+ * the local branch no longer holds its head, or the remote holds it. Returns the rehomed entry, or null when it left.
+ */
+const rehomePush = async (env, item, entry) => {
+  const repoPath = env.config.repos[entry.repoKey]
+  const { branch, head } = entry
+  // Exit 0 is yes and exit 1 is no. Any other exit answers nothing, so the entry stays.
+  const answers = async (args) => {
+    const result = await env.git(repoPath, args)
+    if (result.status !== 0 && result.status !== 1) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`)
+    return result.status === 0
+  }
+  const drop = (why) => {
+    dropPush(env, entry)
+    log(env, item, "push-dropped", `${branch} at ${head}: worktree gone, ${why}`)
+    return null
+  }
+  const ref = `refs/heads/${branch}`
+  if (!(await answers(["rev-parse", "--verify", "--quiet", ref])) || !(await answers(["merge-base", "--is-ancestor", head, ref]))) return drop("local branch no longer holds head")
+  if (await remoteHolds(env, repoPath, branch, head)) return drop("remote holds head")
+  log(env, item, "push-rehomed", `${branch} at ${head}: worktree ${entry.worktree} does not exist, so ${repoPath} pushes it`)
+  return markPush(env, entry, { worktree: repoPath })
+}
+
+/**
  * Pushes each branch of `pushes.json`: the branches of open pull requests first, then the new branches, each group in
- * `finishedAt` order. An entry whose worktree does not exist leaves with `push-dropped`. Any other entry leaves after its
+ * `finishedAt` order. An entry whose worktree does not exist goes through `rehomePush` first. An entry leaves after its
  * push and its pull request, and a failure keeps it for the next tick. A branch with a running worker waits, so a push
  * never takes half of its work. Returns true when a push finished.
  */
@@ -4332,15 +4361,12 @@ const pushFinished = async (env, mem, { tickets, states }, { running, status }) 
   const confirm = () => (gate === undefined ? (gate = confirmGate(env, mem, states, holderOf(env, mem))) : gate)
   const isNew = (entry) => Number(entry.prNumber === null)
   let left = false
-  for (const entry of readPushes(env).sort((a, b) => isNew(a) - isNew(b) || a.finishedAt.localeCompare(b.finishedAt))) {
+  for (let entry of readPushes(env).sort((a, b) => isNew(a) - isNew(b) || a.finishedAt.localeCompare(b.finishedAt))) {
     if (running.branches.has(entry.branch)) continue
     const item = `ticket#${entry.ticketNumber}`
     try {
-      if (!entry.worktree || !env.exists(entry.worktree)) {
-        dropPush(env, entry)
-        log(env, item, "push-dropped", `${entry.branch} at ${entry.head}: worktree ${entry.worktree} does not exist`)
-        continue
-      }
+      if (!entry.worktree || !env.exists(entry.worktree)) entry = await rehomePush(env, item, entry)
+      if (entry === null) continue
       const ticket = tickets.find((candidate) => candidate.number === entry.ticketNumber)
       // After a 403 the branch waits while the owner holds the ticket or a blocker of the ticket is open.
       if (entry.forbidden && (ticket?.labels.includes(OWNER) || ticket?.blockedBy.some((blocker) => blocker.open))) continue
