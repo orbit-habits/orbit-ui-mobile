@@ -89,6 +89,17 @@ export function __getNativeHost(nativeTag: number) {
   return host ? { name: host.name, props: host.props, children: host.children } : undefined
 }
 
+/** The host that the handle of an `AccessibilityInfo.sendAccessibilityEvent` call names. */
+export function __getEventHost(handle: unknown) {
+  const nativeTag = findNodeHandle(handle)
+  return nativeTag === null ? undefined : __getNativeHost(nativeTag)
+}
+
+/** Resolves in a later task, as a device mounts a commit after the JS task that made it. */
+export function __nextTask() {
+  return new Promise<void>(resolve => { setTimeout(resolve, 0) })
+}
+
 export function __getFocusedInputSelection() {
   return focusedNativeTag === null ? undefined : nativeHosts.get(focusedNativeTag)?.selection
 }

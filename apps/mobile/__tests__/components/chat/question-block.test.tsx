@@ -1,4 +1,4 @@
-import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
+import { __focusHost, __getEventHost, __getFocusedNativeTag, __getNativeHost, __nextTask, __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -66,14 +66,16 @@ it.each(['en', 'pt-BR'])('renders all five Android question types and localized 
   expect(text()).toContain('High')
 })
 it('shows each required hint, focuses the first missing question and makes no request', async () => {
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   const context = interaction()
   await mount({ interaction: context })
   await submit()
   expect(tree.root.findAll(node => node.type === Text).filter(node => node.props.children === en.chat.question.required)).toHaveLength(5)
   expect(context.send).not.toHaveBeenCalled()
+  await __nextTask()
   expect(focus).toHaveBeenCalledTimes(1)
   await submit()
+  await __nextTask()
   expect(focus).toHaveBeenCalledTimes(2)
 })
 it('submits every typed value once, including false and zero, and locks with chosen answers', async () => {
@@ -208,7 +210,7 @@ it.each([
   { label: 'closedAtUtc', supplied: { ...block, closedAtUtc: '2026-11-27T10:00:00Z' } },
   { label: 'past expiresAtUtc', supplied: { ...block, expiresAtUtc: '2020-01-01T00:00:00Z' } },
 ])('mounts an Android block with $label closed without moving focus', async ({ supplied }) => {
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   let composer: { focus: () => void } | null = null
   await renderer.act(() => {
     tree = renderer.create(<><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" />{null}</>) as typeof tree
@@ -221,11 +223,12 @@ it.each([
   })
   expect(text()).toContain(en.chat.choice.closed)
   expect(tree.root.findAll(node => node.type === IconButton)).toHaveLength(0)
+  await __nextTask()
   expect(focus).not.toHaveBeenCalled()
   expect(__getFocusedNativeTag()).toBe(composerTag)
 })
 it('moves no Android focus when a typed reply expires an open block', async () => {
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   let composer: { focus: () => void } | null = null
   const view = (expired: boolean) => <><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" /><QuestionBlock block={block} interaction={interaction()} expired={expired} /></>
   await renderer.act(() => { tree = renderer.create(view(false)) as typeof tree })
@@ -234,17 +237,19 @@ it('moves no Android focus when a typed reply expires an open block', async () =
   expect(composerTag).not.toBeNull()
   await renderer.act(() => { tree.update(view(true)) })
   expect(text()).toContain(en.chat.choice.closed)
+  await __nextTask()
   expect(focus).not.toHaveBeenCalled()
   expect(__getFocusedNativeTag()).toBe(composerTag)
 })
 it('focuses the Android closed line after the card submits', async () => {
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   await mount()
   await complete()
   await submit()
   expect(text()).toContain('You chose')
+  await __nextTask()
   expect(focus).toHaveBeenCalledTimes(1)
-  expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+  expect(__getEventHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
 })
 const fields = () => tree.root.findAll(node => (node.type as unknown) === 'TextInput').map(node => (node.props as { __nativeTag: number }).__nativeTag)
 const settleCards = [
@@ -258,7 +263,7 @@ const focusCases = settleCards.flatMap(card => [
   ...(card.ownField ? [{ ...card, held: 'its own field', field: 'own', takesFocus: true }] : []),
 ])
 it.each(focusCases)('settles the $name with $held focused and moves Android focus to the closed line: $takesFocus', async ({ pick, card, send, field, takesFocus }) => {
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   let finish!: (value: { ok: true }) => void
   const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
   await renderer.act(() => { tree = renderer.create(<>{card(context)}<TextInput accessibilityLabel="Outside" /></>) as typeof tree })
@@ -271,9 +276,10 @@ it.each(focusCases)('settles the $name with $held focused and moves Android focu
   expect(heldTag === null).toBe(field === 'none')
   await renderer.act(async () => { finish({ ok: true }); await Promise.resolve() })
   expect(text()).toContain('You chose')
+  await __nextTask()
   if (takesFocus) {
     expect(focus).toHaveBeenCalledTimes(1)
-    expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+    expect(__getEventHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
   } else {
     expect(focus).not.toHaveBeenCalled()
     expect(__getFocusedNativeTag()).toBe(heldTag)
@@ -334,4 +340,21 @@ it.each([320, 360, 384, 412, 600, 1024, 1352].flatMap(width => ['en', 'pt-BR'].f
     expect(text.right, label).toBeLessThanOrEqual(width - 32 + 1)
     expect(text.left, label).toBeGreaterThanOrEqual(0)
   }
+})
+
+it('sends the Android focus event for the closed line in a later task when the saved answer draws it before its own send resolves', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+  let finish!: (value: { ok: true }) => void
+  const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
+  await mount({ interaction: context })
+  await complete()
+  await submit()
+  await renderer.act(() => tree.update(<QuestionBlock block={block} interaction={context} savedAnswer={{ text: 'Saved answers', answered: true }} />))
+  await renderer.act(async () => { finish({ ok: true }); await Promise.resolve() })
+  expect(focus).not.toHaveBeenCalled()
+  vi.runOnlyPendingTimers()
+  vi.useRealTimers()
+  expect(focus).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'focus')
+  expect(__getEventHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toBe('Saved answers')
 })

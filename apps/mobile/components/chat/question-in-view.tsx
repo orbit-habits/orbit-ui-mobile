@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AccessibilityInfo, findNodeHandle, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { followQuestionInView, moveQuestionInView, startQuestionInView, type QuestionBlockState } from '@orbit/shared/chat'
 import { createUseStepChange } from '@orbit/shared/hooks/step-change-core'
 import type { Question } from '@orbit/shared/types/question-block'
 import { IconButton } from '@/components/ui/icon-button'
 import { ChevronLeft, ChevronRight } from '@/components/ui/icons'
 import { useFlag } from '@/hooks/use-flag'
+import { focusAfterMount } from '@/lib/focus-after-mount'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
@@ -35,9 +36,7 @@ export function useFocusQuestionInView(enabled: boolean, index: number): (node: 
   const anchor = useRef<Text | null>(null)
   const setAnchor = useCallback((node: Text | null) => { anchor.current = node }, [])
   useStepChange(String(index), () => {
-    if (!enabled) return
-    const handle = findNodeHandle(anchor.current)
-    if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle)
+    if (enabled) focusAfterMount(anchor.current)
   })
   return setAnchor
 }

@@ -1,4 +1,3 @@
-import * as ReactNative from 'react-native'
 import { AccessibilityInfo, Animated, Modal, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { motionDurations } from '@orbit/shared/theme'
 import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
@@ -9,7 +8,7 @@ import { OptionCard } from '@/components/ui/option-card'
 import { QuestionFlow } from '@/components/ui/question-flow'
 import { ResultDialog } from '@/components/ui/result-dialog'
 import { press, renderNavigation } from './navigation-render'
-import { __emitKeyboardEvent } from '../../../test-mocks/react-native'
+import { __emitKeyboardEvent, __getEventHost, __nextTask } from '../../../test-mocks/react-native'
 
 const baseProps = {
   flow: 'habit_create' as const,
@@ -69,25 +68,27 @@ describe('QuestionFlow on Android', () => {
     tree.unmount()
   })
 
-  it.each([['when', 'time'], ['summary', 'type']])('sets accessibility focus once and slides once on each step change, and on a return to the first step %s', (first, second) => {
-    const findNode = vi.spyOn(ReactNative, 'findNodeHandle').mockReturnValue(42)
-    const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {})
+  it.each([['when', 'time'], ['summary', 'type']])('sets accessibility focus once and slides once on each step change, and on a return to the first step %s', async (first, second) => {
+    const headings: unknown[] = []
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation((handle) => { if (__getEventHost(handle)?.props.accessibilityRole === 'header') headings.push(handle) })
     const timing = vi.spyOn(Animated, 'timing')
     const slides = () => timing.mock.calls.filter(([, config]) => config.duration === motionDurations.slow).length
     const tree = renderNavigation(flow({ stepKey: first }))
-    expect(focus).not.toHaveBeenCalled()
+    expect(headings).toHaveLength(0)
     expect(slides()).toBe(0)
     tree.update(flow({ stepKey: second }))
-    expect(focus).toHaveBeenCalledTimes(1)
+    expect(headings).toHaveLength(0)
+    await __nextTask()
+    expect(headings).toHaveLength(1)
     expect(slides()).toBe(1)
     tree.update(flow({ stepKey: first, direction: -1 }))
-    expect(focus).toHaveBeenCalledTimes(2)
-    expect(focus).toHaveBeenLastCalledWith(42)
+    await __nextTask()
+    expect(headings).toHaveLength(2)
     expect(slides()).toBe(2)
     tree.update(flow({ stepKey: first, direction: -1, position: 1 }))
-    expect(focus).toHaveBeenCalledTimes(2)
+    await __nextTask()
+    expect(headings).toHaveLength(2)
     tree.unmount()
-    findNode.mockRestore()
     focus.mockRestore()
     timing.mockRestore()
   })

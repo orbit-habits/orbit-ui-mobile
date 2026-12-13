@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AccessibilityInfo, Animated, Easing, findNodeHandle, Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Animated, Easing, Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import type { QuestionFlowProps } from '@orbit/shared/contracts/flow'
 import { createQuestionFlowHooks } from '@orbit/shared/hooks/question-flow-core'
 import { createUseStepChange } from '@orbit/shared/hooks/step-change-core'
@@ -11,6 +11,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { OptionGroup } from '@/components/ui/option-card'
 import { PagerSegments } from '@/components/ui/pager'
 import { PillButton } from '@/components/ui/pill-button'
+import { focusAfterMount } from '@/lib/focus-after-mount'
 import { createTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -83,8 +84,7 @@ function useStepTravel(stepKey: string, direction: 1 | -1) {
 function useQuestionFocus(stepKey: string, onStepChange: () => void) {
   const headingRef = useRef<Text>(null)
   const focusQuestion = useCallback(() => {
-    const target = findNodeHandle(headingRef.current)
-    if (target !== null) AccessibilityInfo.setAccessibilityFocus(target)
+    focusAfterMount(headingRef.current)
     onStepChange()
   }, [onStepChange])
   useStepChange(stepKey, focusQuestion)

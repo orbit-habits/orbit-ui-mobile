@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import * as ReactNative from 'react-native'
 import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance } from 'react-test-renderer'
@@ -11,7 +10,7 @@ import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 import { buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 import { i18n } from '@/lib/i18n'
-import { __setWindowDimensions } from '@/test-mocks/react-native'
+import { __nextTask, __setWindowDimensions } from '@/test-mocks/react-native'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 const state = vi.hoisted(() => ({
@@ -451,18 +450,18 @@ describe.each([
   })
 
   it('sets accessibility focus once on each step change, a return to the first step included', async () => {
-    const findNode = vi.spyOn(ReactNative, 'findNodeHandle').mockReturnValue(42)
-    const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {})
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
     const tree = renderNavigation(<Harness />)
     expect(focus).not.toHaveBeenCalled()
     await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')
     expect(heading(tree)).toBe(flowCopy().when.question)
+    await __nextTask()
     expect(focus).toHaveBeenCalledTimes(1)
     await tap(tree, flowCopy().back)
     expect(heading(tree)).toBe(flowCopy().what.question)
+    await __nextTask()
     expect(focus).toHaveBeenCalledTimes(2)
     tree.unmount()
-    findNode.mockRestore()
     focus.mockRestore()
   })
 

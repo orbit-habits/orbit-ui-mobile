@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AccessibilityInfo, Animated, Easing, findNodeHandle, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { focusAfterMount } from '@/lib/focus-after-mount'
 import type { ResultDialogProps } from '@orbit/shared/contracts/flow'
 import { motionPresets, PADDING } from '@orbit/shared/theme'
 import { ActionRow } from '@/components/ui/action-row'
@@ -73,10 +74,7 @@ export function ResultDialog({ visible, onDismissed, title, sentence, primaryLab
   const tokens = createTokensV2(currentScheme, currentTheme)
   const primaryRef = useRef<View>(null)
 
-  useEffect(() => {
-    const target = findNodeHandle(primaryRef.current)
-    if (target !== null) AccessibilityInfo.setAccessibilityFocus(target)
-  }, [])
+  useEffect(() => focusAfterMount(primaryRef.current), [])
 
   return (
     <ResultDialogFrame visible={visible} onDismissed={onDismissed} label={title} hint={sentence} onClose={onClose}>
