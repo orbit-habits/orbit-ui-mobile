@@ -3,13 +3,13 @@ import { readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { expect, it } from 'vitest'
-import { LAZY_COMPONENT_MODULES } from '../../support/delay-lazy-modules.mjs'
+import { delayLazyModules, LAZY_COMPONENT_MODULES } from '../../support/delay-lazy-modules.mjs'
 
 const WEB_ROOT = resolve(__dirname, '../../..')
 const PRODUCT_ROOTS = ['app', 'components', 'hooks', 'lib', 'stores']
 
 const EXEMPT_WHILE_STATICALLY_IMPORTED: Record<string, string> = {
-  'ui/sheet': 'many components import Sheet statically, so it loads at collection time and not inside a test wait',
+  'components/ui/sheet.tsx': 'many components import Sheet statically, so it loads at collection time and not inside a test wait',
 }
 
 async function componentImports() {
@@ -35,17 +35,31 @@ async function componentImports() {
     // WHY: an `@/` specifier that esbuild cannot resolve counts as a package, so it stays raw with no error. https://esbuild.github.io/api/#packages
     const target = path.replace(/^@\//, '')
     if (!target.startsWith('components/') && !target.endsWith('.tsx')) continue
-    const name = target.replace(/^components\//, '').replace(/\.tsx$/, '')
-    if (kind === 'dynamic-import') lazy.add(name)
-    else eager.add(name)
+    if (kind === 'dynamic-import') lazy.add(target)
+    else eager.add(target)
   }
   return { lazy, eager }
 }
 
+function undelayedModules(lazy: Set<string>, eager: Set<string>) {
+  const plugin = delayLazyModules()
+  return [...lazy].filter((path) =>
+    plugin.transform('', join(WEB_ROOT, path)) === undefined && !(path in EXEMPT_WHILE_STATICALLY_IMPORTED && eager.has(path)))
+}
+
 it('delays every component module that product code loads lazily', async () => {
   const { lazy, eager } = await componentImports()
-  const undelayed = [...lazy].filter((name) =>
-    !LAZY_COMPONENT_MODULES.includes(name) && !(name in EXEMPT_WHILE_STATICALLY_IMPORTED && eager.has(name)))
-  expect(undelayed, 'add each module to LAZY_COMPONENT_MODULES in __tests__/support/delay-lazy-modules.mjs').toEqual([])
-  expect(LAZY_COMPONENT_MODULES.filter((name) => !lazy.has(name)), 'remove each module that no import() loads').toEqual([])
+  expect(undelayedModules(lazy, eager), 'delayLazyModules() leaves each module undelayed: it delays only the components/<name>.tsx files of LAZY_COMPONENT_MODULES').toEqual([])
+  expect(LAZY_COMPONENT_MODULES.filter((name) => !lazy.has(`components/${name}.tsx`)), 'remove each module that no import() loads').toEqual([])
 }, 60_000)
+
+it('reports a lazy module that the plugin cannot delay, even when the list names it', () => {
+  const unmatched = ['app/scratch/heavy.tsx', 'components/habits/helper.ts']
+  const added = ['app/scratch/heavy', 'habits/helper.ts']
+  LAZY_COMPONENT_MODULES.push(...added)
+  try {
+    expect(undelayedModules(new Set(unmatched), new Set())).toEqual(unmatched)
+  } finally {
+    LAZY_COMPONENT_MODULES.splice(-added.length)
+  }
+})
