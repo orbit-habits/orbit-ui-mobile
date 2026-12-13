@@ -13,8 +13,6 @@ import { test } from './upgrade-fixtures'
 
 const FOCUSED_SELECTED_RINGS = 2
 
-test.use({ guidedFlows: true })
-
 async function expectRings(control: Locator, count: number) {
   await expect(control).toBeVisible()
   await expect.poll(async () => (await inspectControlAccentRings(control)).length).toBe(count)
