@@ -87,7 +87,7 @@ const fakeSeams = (faults = {}, failing, onLine) => {
     if (failing && line.includes(failing)) throw new Error(`adb failed: ${line}`)
     if (line.includes("pm clear org.useorbit.app")) canPrompt = true
     if (line.endsWith("pm grant org.useorbit.app android.permission.POST_NOTIFICATIONS")) canPrompt = false
-    if (line.includes("orbit:///login")) {
+    if (/orbit:\/\/\/login/.test(line)) {
       const udid = line.match(/^simctl openurl (\S+)/)?.[1]
       signIns.push(udid ? [SIMULATOR_DEVICES[udid], !asked()] : ["android-phone", canPrompt])
     }
@@ -186,7 +186,7 @@ export const cases = async () => {
 
   const lost = fakeSeams({}, undefined, (line) => {
     freshInstall(line)
-    if (line.includes("orbit:///login")) writeFileSync(stored, manifest(true))
+    if (/orbit:\/\/\/login/.test(line)) writeFileSync(stored, manifest(true))
   })
   await run(iosArgs, ENV, lost)
   same("store-capture: a simulator that loses the flag before its sign-in is reported", promptable(lost.signIns), ["iphone", "ipad"])
