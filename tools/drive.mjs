@@ -59,15 +59,17 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
-  reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. Rows of one
-  account share its limit, so the login never moves to a row of the stopped account, and such a holder holds requests. A sign-in
-  stop belongs to the login of its row and stops no other row of the account. A dry run, a
+  reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. Claude rows of one
+  account share its usage limit, while two Gemini rows of one login keep separate quotas: the login never moves to a row of the stopped
+  account, and such a holder holds requests. A sign-in stop and a Pullfrog limit on a holder whose login differs from its Account cell
+  stay on their own row and stop no other row of the account. A dry run, a
   missing saved token or a failed swap keeps the hold and logs why once. When the Reviewer row has no stop, the secret swaps
-  back. A Pullfrog usage limit stops the row that held the secret when its run started, and only that row loses its launches.
+  back. A Pullfrog usage limit stops the account of the row that held the secret when its run started (or that row alone when its login
+  differs from its Account cell).
   A pull request whose run hit the limit of a row that no longer holds the secret sends its request again at once. The weekly
   stop issue stays on the Reviewer row. The questions, harness review and finding runs start on the first claude row with room,
-  the row main first, and a usage limit stops the row that ran them. A worker that ends on
-  a usage limit stops its row until its reset, and the order starts again on another row. The pace line and each launch
+  the row main first, and a usage limit stops the account of the row that ran them. A worker that ends on
+  a usage limit stops each claude row of its account until its reset, and the order starts again on another account. The pace line and each launch
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
@@ -1585,7 +1587,15 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
 const PACE_FILE = "pace.json"
 
 /** What the pace file keeps for one account. */
-const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, heldUntil: state.heldUntil, ...(state.signInStop ? { signInStop: true } : {}) })
+const savedAccount = (state) => ({
+  account: state.account?.key ?? null,
+  lastProbeAt: state.lastProbeAt,
+  reading: state.reading,
+  stoppedUntil: state.stoppedUntil,
+  heldUntil: state.heldUntil,
+  ...(state.stoppedUntil !== null && state.signInStop ? { signInStop: true } : {}),
+  ...(state.stoppedUntil !== null && state.foreignStop ? { foreignStop: true } : {}),
+})
 
 /**
  * Keeps the newest reading, the time of the last probe and the usage-limit stop of each account beside the pid files, so a restart
@@ -1622,7 +1632,10 @@ const adoptSaved = (saved, state) => {
   if (saved === null || saved === undefined || saved.account !== state.account?.key) return
   state.lastProbeAt ??= saved.lastProbeAt ?? null
   state.reading ??= saved.reading ?? null
-  if (state.stoppedUntil === null) state.signInStop = saved.signInStop === true
+  if (state.stoppedUntil === null) {
+    state.signInStop = saved.signInStop === true
+    state.foreignStop = saved.foreignStop === true
+  }
   state.stoppedUntil ??= saved.stoppedUntil ?? null
   state.heldUntil ??= saved.heldUntil ?? null
 }
@@ -1667,6 +1680,8 @@ const readAccount = async (env, mem) => {
     mem.lastProbeAt = null
     mem.probeOwed = true
     mem.stoppedUntil = null
+    mem.signInStop = false
+    mem.foreignStop = false
     mem.heldUntil = null
   }
   mem.account = account
@@ -1761,20 +1776,44 @@ const limitEnd = (env, mem, name) => {
   return resetsMs > env.now() ? resetsMs : env.now() + HOUR_MS
 }
 
+/** True when the signed-in login of `name` differs from its Account cell, so a Pullfrog limit on `name` belongs to another login. */
+const foreignLogin = (mem, name) => {
+  const expected = rowOf(mem, name)?.account
+  const actual = stateOf(mem, name).account?.email ?? null
+  return typeof expected === "string" && expected !== "" && actual !== null && actual !== expected
+}
+
+/** The rows that a Pullfrog usage limit on `row` stops in this tick: `row` alone when its login differs from its Account cell, else every claude row of its login. */
+const pullfrogLimitRows = (mem, row) => {
+  if (row === null) return [null]
+  const key = stateOf(mem, row).account?.key ?? null
+  if (key === null || foreignLogin(mem, row) || runnerOfAccount(mem, row) !== "claude") return [row]
+  return [row, ...knownAccounts(mem).filter((other) => other !== row && runnerOfAccount(mem, other) === "claude" && stateOf(mem, other).account?.key === key)]
+}
+
 /** Stops an account until `until` (epoch ms), for a usage limit or for a sign-in failure (`signIn`). A probe that reads status allowed ends it early. */
-const stopAccount = async (env, mem, name, until, source, { signIn = false } = {}) => {
+const stopAccount = async (env, mem, name, until, source, { signIn = false, foreign = false } = {}) => {
   const state = stateOf(mem, name)
+  const isClaude = runnerOfAccount(mem, name) === "claude"
+  const accountLimited = (key) => key !== null && key !== undefined && knownAccounts(mem).some((other) => {
+    const candidate = stateOf(mem, other)
+    return runnerOfAccount(mem, other) === "claude" && candidate.account?.key === key && (candidate.stoppedUntil ?? 0) > env.now() && !candidate.signInStop && !candidate.foreignStop
+  })
+  const ownLive = (state.stoppedUntil ?? 0) > env.now()
   // A second worker that ends on the same stop tells the owner nothing new.
-  const told = (state.stoppedUntil ?? 0) > env.now()
-  // A sign-in failure never replaces a live usage limit, neither its cause nor its end, because the limit still binds the account.
-  const underLimit = told && !state.signInStop
-  state.signInStop = signIn && !underLimit
-  state.stoppedUntil = signIn && underLimit ? state.stoppedUntil : until
+  const told = ownLive || (isClaude && accountLimited(state.account?.key))
+  // A sign-in failure or a foreign Pullfrog limit never replaces the cause of a live usage limit, which still binds the account.
+  const keepAccountLimit = ownLive && !state.signInStop && !state.foreignStop
+  state.signInStop = signIn && !keepAccountLimit
+  state.foreignStop = foreign && !signIn && !keepAccountLimit
+  // A sign-in failure or a foreign limit also keeps the end of a live usage limit.
+  state.stoppedUntil = (signIn || foreign) && keepAccountLimit ? state.stoppedUntil : until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(state.stoppedUntil).toISOString()}`)
   // Claude rows of one account share its limit. Two Gemini rows of one login hold separate quotas.
-  const shares = (other) => runnerOfAccount(mem, name) === "claude" && stateOf(mem, other).account.key === state.account.key
-  const others = knownAccounts(mem).filter((other) => other !== name && !shares(other) && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !((stateOf(mem, other).heldUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
+  const shares = (other) => !state.signInStop && !state.foreignStop && isClaude && runnerOfAccount(mem, other) === "claude" && stateOf(mem, other).account.key === state.account.key
+  const otherStopped = (other) => ((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) || ((stateOf(mem, other).heldUntil ?? 0) > env.now()) || (runnerOfAccount(mem, other) === "claude" && accountLimited(stateOf(mem, other).account?.key))
+  const others = knownAccounts(mem).filter((other) => other !== name && !shares(other) && !otherStopped(other) && !stateOf(mem, other).refused)
   if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
 
@@ -1835,10 +1874,19 @@ const runProbe = async (env, mem, tickets, name = MAIN) => {
   setReading(env, mem, { utilization: reading.utilization, resetsAt: reading.resetsAt, at: takenAt, account: state.account?.key ?? null }, name)
   state.probeOwed = false
   // The weekly line of `agy /usage` reads allowed while its five hour window is empty, so a Gemini stop always runs its hour.
-  if ((reading.status === "allowed" || reading.status === "allowed_warning") && state.stoppedUntil !== null && runnerOfAccount(mem, name) !== "gemini") {
-    state.stoppedUntil = null
+  const resumed = runnerOfAccount(mem, name) === "gemini" ? [] : [...new Set([name, ...knownAccounts(mem)])].filter((other) => {
+    const target = stateOf(mem, other)
+    return target.stoppedUntil !== null && (other === name || (runnerOfAccount(mem, other) === "claude" && target.account?.key === state.account?.key && !target.signInStop && !target.foreignStop))
+  })
+  if ((reading.status === "allowed" || reading.status === "allowed_warning") && resumed.length > 0) {
+    for (const other of resumed) {
+      const target = stateOf(mem, other)
+      target.stoppedUntil = null
+      target.signInStop = false
+      target.foreignStop = false
+      log(env, "account", `${other}-resume`, "the probe reads status allowed")
+    }
     savePace(env, mem)
-    log(env, "account", `${name}-resume`, "the probe reads status allowed")
   }
   const paused = pauseIssue(tickets)
   if (name === MAIN && paused && (reading.status === "allowed" || reading.status === "allowed_warning")) {
@@ -3586,7 +3634,10 @@ const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped,
       }
       const plan = await planAgain()
       // The act step applies the limit only after every plan ends. This flag tells the early launch at once.
-      if (limit.found && !limit.found.login) { limitSeen.found = true; limitSeen.rows.add(limit.found.row) }
+      if (limit.found && !limit.found.login) {
+        limitSeen.found = true
+        for (const row of pullfrogLimitRows(mem, limit.found.row)) limitSeen.rows.add(row)
+      }
       return { pull, item, plan, limit, ownerAtPlan, planAgain }
     } catch (error) {
       return { pull, item, error }
@@ -3750,12 +3801,15 @@ const applyPullfrogLimit = async (env, mem, tickets, repoKey, found) => {
     if (found.row !== null && found.row === holderOf(env, mem)) mem.badLogins.set(found.row, env.now())
     return
   }
-  // Pullfrog runs on the row that held the secret when the run started. With a second account only that row stops, and the other rows keep their slots.
+  // Pullfrog runs on the row that held the secret when the run started. With a second account only that account stops (or that row alone for a foreign login), and the other rows keep their slots.
   const reviewer = found.row
   if (reviewer !== null && knownAccounts(mem).length > 1) {
     log(env, repoKey, "pullfrog-limit", found.message)
     const reset = Date.parse(found.reset ?? "")
-    if (!env.dryRun) await stopAccount(env, mem, reviewer, reset > env.now() ? reset : limitEnd(env, mem, reviewer), "Pullfrog hit a usage limit")
+    const foreign = foreignLogin(mem, reviewer)
+    const stoppedRows = pullfrogLimitRows(mem, reviewer)
+    for (const entry of env.claudeRows ?? []) if (stoppedRows.includes(entry.name)) entry.room = false
+    if (!env.dryRun) await stopAccount(env, mem, reviewer, reset > env.now() ? reset : limitEnd(env, mem, reviewer), "Pullfrog hit a usage limit", { foreign })
   } else await pauseDriver(env, mem, tickets, { source: "Pullfrog", ...found })
 }
 
@@ -5810,7 +5864,11 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
   const state = stateOf(mem, name)
   const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account, record.row ?? null) === name).length
   if (name !== MAIN && state.account === null) return { name, table, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, heldUntil: null, stopped: false, running: busy, free: 0 }
-  if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) state.stoppedUntil = null
+  if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) {
+    state.stoppedUntil = null
+    state.signInStop = false
+    state.foreignStop = false
+  }
   if (state.heldUntil !== null && state.heldUntil <= env.now()) state.heldUntil = null
   const [own, snapshot] = readingsOfAccount(env, mem, name)
   // While a probe is owed the status-line snapshot may belong to another organization of the same email, so only a reading of this account's key counts.
@@ -5819,7 +5877,21 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
     : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers, from: row?.from ?? null, until: row?.until ?? null })
   const stopped = pace.stopped || state.stoppedUntil !== null || state.heldUntil !== null
-  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, signInStop: state.stoppedUntil !== null && state.signInStop === true, heldUntil: state.heldUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, signInStop: state.stoppedUntil !== null && state.signInStop === true, foreignStop: state.stoppedUntil !== null && state.foreignStop === true, heldUntil: state.heldUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+}
+
+/**
+ * The paces of every row of this tick, with each claude account's usage-limit stop shared across every claude row of that account key.
+ * Two Gemini rows of one login keep separate quotas. A sign-in stop, a foreign Pullfrog limit, a refused start hold and a weekly pace stop stay on their own row.
+ */
+const decidePaces = (env, mem, running, allowances = readAllowances(env)) => {
+  const raw = Object.fromEntries(mem.rows.map((row) => [row.name, decidePace(env, mem, running, allowances, row)]))
+  const claude = Object.fromEntries(mem.rows.filter((row) => (row.runner ?? "claude") === "claude").map(({ name }) => [name, raw[name]]))
+  return Object.fromEntries(mem.rows.map(({ name, runner = "claude" }) => {
+    const pace = raw[name]
+    const limit = runner === "claude" ? limitRowOf(claude, name) : null
+    return [name, limit === null ? pace : limit === name ? { ...pace, limitRow: name } : { ...pace, limitedUntil: raw[limit].limitedUntil, limitRow: limit, stopped: true, free: 0 }]
+  }))
 }
 
 /**
@@ -6400,7 +6472,7 @@ const owesProbe = (env, mem, row, pace, paused) => {
   const probeDue = state.lastProbeAt === null || env.now() - state.lastProbeAt >= HOUR_MS
   // A Gemini log holds no weekly reading, so a gemini row reads `/usage` again each hour. That probe takes no model turn.
   const unlogged = isGemini && (state.reading === null || env.now() - state.reading.at >= HOUR_MS)
-  const owed = pace.state === "unknown" || state.probeOwed || state.stoppedUntil !== null || unlogged || (name === MAIN && paused && pace.running === 0)
+  const owed = pace.state === "unknown" || state.probeOwed || pace.limitedUntil !== null || unlogged || (name === MAIN && paused && pace.running === 0)
   return !(pace.weekly && !isGemini) && pace.state !== "absent" && probeDue && owed
 }
 
@@ -6415,10 +6487,10 @@ const reviewerStoppedAt = async (env, mem, tickets, running, status) => {
   const row = reviewer === null ? null : rowOf(mem, reviewer)
   if (row === null) return false
   const allowances = readAllowances(env)
-  const paces = Object.fromEntries(mem.rows.map((entry) => [entry.name, decidePace(env, mem, running, allowances, entry)]))
+  let paces = decidePaces(env, mem, running, allowances)
   if (!env.dryRun && owesProbe(env, mem, row, paces[reviewer], pauseIssue(tickets))) {
     await runProbe(env, mem, tickets, reviewer).catch((error) => log(env, "probe", "error", error.message))
-    paces[reviewer] = decidePace(env, mem, running, allowances, row)
+    paces = decidePaces(env, mem, running, allowances)
   }
   return holderStopped(paces, reviewerOf(mem), reviewer)
 }
@@ -6449,8 +6521,7 @@ const runTick = async (env, mem) => {
   const status = await readAccount(env, mem)
   await readWorkerAccount(env, mem)
   // Before the first judge call of the tick (the reap, the pushes and the questions), so no call reads the rows of an earlier tick or none.
-  const allowancesAtStart = readAllowances(env)
-  armClaudeRows(env, mem, Object.fromEntries(mem.rows.map((row) => [row.name, decidePace(env, mem, running, allowancesAtStart, row)])))
+  armClaudeRows(env, mem, decidePaces(env, mem, running))
   // Before the state read, so each pull request reads the protection that the file asks for.
   await syncRequiredChecks(env, mem)
   markPhase("setup")
@@ -6481,15 +6552,14 @@ const runTick = async (env, mem) => {
   const paused = pauseIssue(tickets)
   if (account.ok) readRunningReadings(env, mem, running)
   const allowances = readAllowances(env)
-  const paces = {}
-  for (const row of mem.rows) paces[row.name] = decidePace(env, mem, running, allowances, row)
+  let paces = decidePaces(env, mem, running, allowances)
   // One probe for each account, only at a start with no reading, or each hour while the driver is paused or the account is stopped
   // by a usage limit. The weekly stop runs no probe on a claude row, while a gemini row still reads `/usage` each hour. The pause is the main account's: Pullfrog runs on it.
   for (const row of mem.rows) {
     const { name } = row
     if (!account.ok || env.dryRun || !owesProbe(env, mem, row, paces[name], paused)) continue
     await runProbe(env, mem, tickets, name).catch((error) => log(env, "probe", "error", error.message))
-    paces[name] = decidePace(env, mem, running, allowances, row)
+    paces = decidePaces(env, mem, running, allowances)
   }
   // The weekly stop of the declared Reviewer row has an issue that is the owner's to lift, whoever holds the secret.
   // The row that holds the secret decides the hold of Pullfrog requests, because Pullfrog runs on its login.

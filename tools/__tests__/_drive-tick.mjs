@@ -1037,6 +1037,11 @@ const slotCases = async () => {
   await twoAgy.run()
   same("drive: the probe that reads allowed in the same tick does not end the Gemini stop", twoAgy.messages.some((line) => line.includes("agy2-resume")), false)
   same("drive: a Gemini usage limit reaped after a restart stops only its own row, for 1 hour, and the other row of the same login still launches on its own Model", [twoAgy.mem.extra.agy2?.stoppedUntil, twoAgy.mem.extra.agy1?.stoppedUntil ?? null, twoAgy.launched.map((options) => options.invocation.model)], [NOW + HOUR, null, ["gemini-x", "gemini-x"]])
+  twoAgy.env.github.readTickets = async () => [ticket(10)]
+  await tick(twoAgy.env, twoAgy.mem)
+  await Promise.all(twoAgy.mem.running.values())
+  const twoAgyPace = twoAgy.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
+  same("drive: two Gemini rows of one login keep separate quotas on a later tick while one waits on its usage limit", [/agy1 gemini \S+: .*free 2, stop no/.test(twoAgyPace), /agy2 gemini \S+: .*free 0, stop yes/.test(twoAgyPace), twoAgy.launched.length], [true, true, 3])
   const modelRow = scenario({ tickets: [ticket(7)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   modelRow.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true, model: "claude-x" })], errors: [] })
   await modelRow.run()
@@ -6855,6 +6860,7 @@ const twoAccountCases = async () => {
     const auth = scene.env.authStatus
     scene.env.authStatus = async (name, runner) => (name === "worker" ? { loggedIn: false } : name === "backup" ? structuredClone(backupAuth) : auth(name, runner))
     scene.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+    for (const state of [scene.mem, scene.mem.worker]) state.lastProbeAt = NOW
     scene.mem.extra.backup = { account: accountFrom(backupAuth), reading: { account: backupKey, utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
     if (holder !== null) scene.env.reviewerSecret.setHolder(holder)
     return scene
@@ -6887,6 +6893,139 @@ const twoAccountCases = async () => {
   const sharedNotice = sharedScene({ holder: "old-max", backup: false, pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
   await sharedNotice.run()
   same("drive: the stop notice of a row names no row of the same account as free", only(sharedNotice.calls, "notify").map((entry) => entry[1]).filter((text) => text.includes("para até")).map((text) => text.includes("Nenhuma outra conta está livre agora")), [true])
+
+  // Shared login stops on the launch side: two claude rows on one login share usage limits, keep row-only stops and foreign Pullfrog stops apart, probe once to reopen, and send one stop notice.
+  const FAR_UNTIL = 4102444800000
+  const FAR_ISO = new Date(FAR_UNTIL).toISOString()
+  const lrRow = (name, home, account, workers, extra = {}) => ({ name, account, runner: "claude", home, workers, pace: "off", model: null, from: null, until: null, reviewer: name === "main", ...extra })
+  const wireLr = (scene, { mainAccount = "other@x", extraRows = [], lrAuth = () => ({ loggedIn: false }) } = {}) => {
+    scene.env.accountTable = () => ({ status: "ok", rows: [lrRow("main", "/home/x/.claude", mainAccount, 3), lrRow("lr", "/home/x/.claude-lr", AUTH.email, 8), ...extraRows], errors: [] })
+    const base = scene.env.authStatus
+    scene.env.authStatus = async (name, runner, row) => (name === "lr" ? lrAuth() : name === "backup" ? structuredClone(backupAuth) : base(name, runner, row))
+    const baseInv = scene.env.invocation
+    scene.env.invocation = async (token, name, own, model, runner, gate, row) => {
+      const inv = await baseInv(token, name, own, model, runner, gate, row)
+      const dir = claudeHomeOf("/home/x", name, row)
+      return dir === null ? inv : { ...inv, environment: { ...inv.environment, CLAUDE_CONFIG_DIR: dir } }
+    }
+    return scene
+  }
+  const gateLint = [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })]
+  const sharedHeld = wireLr(scenario({
+    driver: {},
+    tickets: [ticket(7), ticket(10), heldTicket(8), parkedTicket(9)],
+    pulls: { ui: [pull(40, { files: ["tools/drive.mjs"], checks: gateLint })] },
+  }))
+  writeQueue(sharedHeld, [FINDING])
+  const claudeCalls = []
+  sharedHeld.env.claudeRun = async (_args, options) => { claudeCalls.push(options.env.CLAUDE_CONFIG_DIR ?? "main"); return envelopeOf(0, 20, "{}") }
+  sharedHeld.env.judgeReport = () => askClaude(sharedHeld.env, { label: "judge", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 })
+  sharedHeld.env.reviewGatePull = () => askClaude(sharedHeld.env, { label: "gate", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 })
+  sharedHeld.mem.account = ACCOUNT
+  sharedHeld.mem.stoppedUntil = FAR_UNTIL
+  sharedHeld.env.worker.probe = async () => ({ utilization: 1, resetsAt: FAR_UNTIL / 1000, status: "rejected" })
+  await sharedHeld.run()
+  const sharedPace = sharedHeld.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
+  same("drive: two claude rows of one login with one at a usage limit start no worker, coordinator run, judge or gate review, and log stop yes and free 0 on both rows", [
+    sharedHeld.launched.length,
+    claudeCalls.length,
+    new RegExp(`main ${ACCOUNT.key}: .*free 0, stop yes \\(usage limit until ${FAR_ISO}\\)`).test(sharedPace),
+    new RegExp(`lr ${ACCOUNT.key}: .*free 0, stop yes \\(usage limit until ${FAR_ISO}\\)`).test(sharedPace),
+  ], [0, 0, true, true])
+
+  const otherOpen = wireLr(scenario({ tickets: [ticket(7)] }), { extraRows: [lrRow("backup", "/home/x/.claude-backup", backupAuth.email, 2)] })
+  otherOpen.mem.account = ACCOUNT
+  otherOpen.mem.stoppedUntil = FAR_UNTIL
+  otherOpen.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === "/home/x/.claude-backup" ? { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" } : { utilization: 1, resetsAt: FAR_UNTIL / 1000, status: "rejected" })
+  await otherOpen.run()
+  same("drive: while two claude rows share a stopped login, a row of another login keeps its slots and takes the launch", [otherOpen.launched.map(accountOfLaunch), otherOpen.messages.filter((line) => line.includes(" pace ")).at(-1)?.includes(`backup ${backupKey}:`) && otherOpen.messages.filter((line) => line.includes(" pace ")).at(-1)?.includes("stop no")], [["/home/x/.claude-backup"], true])
+
+  const rowOnlyOutcomes = []
+  for (const setup of [
+    (scene) => { scene.mem.stoppedUntil = NOW + HOUR; scene.mem.signInStop = true; scene.mem.lastProbeAt = NOW },
+    (scene) => { scene.mem.heldUntil = NOW + 30 * MINUTE },
+    (scene) => { scene.mem.reading = { account: ACCOUNT.key, ...stoppedReading } },
+  ]) {
+    const scene = wireLr(scenario({ tickets: [ticket(7)] }), { mainAccount: "other@x" })
+    scene.env.accountTable = () => ({ status: "ok", rows: [lrRow("main", "/home/x/.claude", "other@x", 3, { pace: 0.9 }), lrRow("lr", "/home/x/.claude-lr", AUTH.email, 2)], errors: [] })
+    scene.mem.account = ACCOUNT
+    setup(scene)
+    await scene.run()
+    rowOnlyOutcomes.push(scene.launched.length)
+  }
+  same("drive: a sign-in stop, a refused-start hold and a weekly pace stop stay on their own row and leave the sibling row of the login open", rowOnlyOutcomes, [1, 1, 1])
+
+  const sameTickShared = wireLr(scenario({ driver: {}, tickets: [ticket(7), ticket(8), heldTicket(9)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] }), { mainAccount: AUTH.email })
+  await sameTickShared.run()
+  same("drive: when the plan finds a Pullfrog limit on a matching login, limitSeen stops every claude row of that login in the same tick", sameTickShared.launched.length, 0)
+
+  const foreignPullfrog = wireLr(scenario({ driver: {}, tickets: [ticket(7), ticket(8), heldTicket(9)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] }), { mainAccount: "other@x" })
+  await foreignPullfrog.run()
+  await foreignPullfrog.mem.questions
+  const savedForeign = JSON.parse(readFileSync(join(foreignPullfrog.env.stateDir, "pace.json"), "utf8"))
+  same("drive: a Pullfrog limit on a holder whose login differs from its Account cell marks foreignStop in pace.json and leaves the other row of the login open in the same tick", [savedForeign.foreignStop, foreignPullfrog.launched.length], [true, 2])
+  const foreignRestart = wireLr(scenario({ tickets: [ticket(11)], stateDirectory: foreignPullfrog.env.stateDir }), { mainAccount: "other@x" })
+  await foreignRestart.run()
+  const foreignRestartPace = foreignRestart.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
+  same("drive: after a restart, a saved foreign Pullfrog stop keeps the holder stopped and leaves the sibling row of the login open", [
+    foreignRestart.launched.length,
+    /main \S+: .*stop yes/.test(foreignRestartPace),
+    /lr \S+: .*stop no/.test(foreignRestartPace),
+  ], [1, true, true])
+
+  const restartStateDir = join(root, `drive-shared-restart-${++scenarios}`)
+  mkdirSync(join(restartStateDir, "logs"), { recursive: true })
+  writeFileSync(join(restartStateDir, "pace.json"), `${JSON.stringify({ account: ACCOUNT.key, lastProbeAt: NOW, reading: { account: ACCOUNT.key, ...below }, stoppedUntil: FAR_UNTIL })}\n`)
+  const restartedShared = wireLr(scenario({ tickets: [ticket(7)], stateDirectory: restartStateDir }))
+  restartedShared.env.worker.probe = async () => ({ utilization: 1, resetsAt: FAR_UNTIL / 1000, status: "rejected" })
+  await restartedShared.run()
+  same("drive: after a restart, a saved usage-limit stop of one row closes the other claude row of the login", [restartedShared.launched.length, /lr \S+: .*free 0, stop yes/.test(restartedShared.messages.filter((line) => line.includes(" pace ")).at(-1) ?? "")], [0, true])
+
+  let takeStoppedLogin = false
+  const switchedRow = scenario({ tickets: [ticket(7)] })
+  switchedRow.env.accountTable = () => ({ status: "ok", rows: [lrRow("main", "/home/x/.claude", "other@x", 1), lrRow("lr", "/home/x/.claude-lr", takeStoppedLogin ? AUTH.email : WORKER_AUTH.email, 2)], errors: [] })
+  const switchedBaseAuth = switchedRow.env.authStatus
+  switchedRow.env.authStatus = async (name, runner, row) => (name === "lr" ? (takeStoppedLogin ? { loggedIn: false } : structuredClone(WORKER_AUTH)) : switchedBaseAuth(name, runner, row))
+  switchedRow.mem.account = ACCOUNT
+  switchedRow.mem.stoppedUntil = FAR_UNTIL
+  switchedRow.mem.lastProbeAt = NOW
+  switchedRow.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === "/home/x/.claude-lr" ? { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" } : { utilization: 1, resetsAt: FAR_UNTIL / 1000, status: "rejected" })
+  await switchedRow.run()
+  takeStoppedLogin = true
+  switchedRow.env.github.readTickets = async () => [ticket(8)]
+  await tick(switchedRow.env, switchedRow.mem)
+  await Promise.all(switchedRow.mem.running.values())
+  same("drive: a row that takes the stopped login after the stop is closed too", [switchedRow.launched.length, /lr \S+: .*free 0, stop yes/.test(switchedRow.messages.filter((line) => line.includes(" pace ")).at(-1) ?? "")], [1, true])
+
+  const reopened = wireLr(scenario({ tickets: [ticket(7)] }))
+  reopened.mem.account = ACCOUNT
+  reopened.mem.stoppedUntil = FAR_UNTIL
+  reopened.mem.lastProbeAt = NOW - 2 * HOUR
+  reopened.env.worker.probe = async () => ({ utilization: 0.2, resetsAt: RESETS_AT, status: "allowed" })
+  await reopened.run()
+  const reopenedPace = reopened.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
+  same("drive: a probe that reads allowed on one row opens the other row of the login, also when the stopped row runs 0 workers", [
+    reopened.mem.stoppedUntil,
+    JSON.parse(readFileSync(join(reopened.env.stateDir, "pace.json"), "utf8")).stoppedUntil,
+    reopened.launched.length,
+    /main \S+: .*stop no/.test(reopenedPace) && /lr \S+: .*stop no/.test(reopenedPace),
+  ], [null, null, 1, true])
+
+  const limitExitLog = `${JSON.stringify({ type: "result", is_error: true, result: "You've hit your limit · resets 4am (UTC)" })}\n`
+  const twoExits = wireLr(scenario({ tickets: [ticket(7), ticket(8)] }))
+  twoExits.env.worker.probe = async () => ({ utilization: 1, resetsAt: RESETS_AT, status: "rejected" })
+  leftBehind(twoExits, { row: "main", account: ACCOUNT.key, ticketNumber: 7, branch: "chore/ticket-7" }, limitExitLog, "chore-ticket-7")
+  leftBehind(twoExits, { row: "lr", account: ACCOUNT.key, ticketNumber: 8, branch: "chore/ticket-8" }, limitExitLog, "chore-ticket-8")
+  await twoExits.run()
+  same("drive: two worker exits on one login stop give 1 stop notice and 0 new launches", [
+    only(twoExits.calls, "notify").filter((entry) => entry[1].includes("para até")).length,
+    twoExits.launched.length,
+    twoExits.mem.stoppedUntil !== null && (twoExits.mem.extra.lr?.stoppedUntil ?? null) !== null,
+  ], [1, 0, true])
+  twoExits.env.now = () => NOW + 2 * HOUR
+  twoExits.env.worker.probe = async () => ({ utilization: 0.2, resetsAt: RESETS_AT, status: "allowed" })
+  await twoExits.run()
+  same("drive: an allowed probe clears the usage-limit stop of every claude row of the login", [twoExits.mem.stoppedUntil, twoExits.mem.extra.lr?.stoppedUntil, twoExits.launched.length], [null, null, 2])
 
   // Unpark by cause: a ticket parked for a reviewer with no review gets its label back when Pullfrog starts a review after the park, and a ticket parked for another cause stays parked.
   // The state is what `parkTicket` writes: the park comment of the ticket that lists the closed pull requests, and on each closed pull request a `parked` comment, no label and the state CLOSED.
