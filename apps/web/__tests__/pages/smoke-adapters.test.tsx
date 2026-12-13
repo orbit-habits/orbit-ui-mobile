@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider, useTranslations } from 'next-intl'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { APIResponse, Page, Response } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -569,6 +569,22 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     expect(mocks.create.mock.calls[0]?.[0]).toHaveProperty('dueDate')
     expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty('frequencyUnit')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('creates past a hidden second copy of the habit list, as a streamed Suspense segment leaves it', async () => {
+    mocks.guided = true
+    mocks.create.mockResolvedValue({ id: 'habit-9' })
+    useUIStore.getState().setTodayFabHidden(false)
+    mount(<HabitCreation />, locale)
+    const segment = document.createElement('div')
+    segment.hidden = true
+    segment.id = 'S:0'
+    segment.append(document.querySelector('[data-habit-list]')!.cloneNode(true))
+    document.body.append(segment)
+    onTestFinished(() => segment.remove())
+    expect(document.querySelectorAll('[data-habit-list]')).toHaveLength(2)
+    await createSmokeHabit(new SmokeDomPage() as unknown as Page, 'Smoke hidden copy')
+    expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Smoke hidden copy' }))
   })
 
   it('returns only after the create route closes, on the day the account shows when UTC is a day ahead', async () => {
