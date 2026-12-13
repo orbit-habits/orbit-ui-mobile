@@ -120,6 +120,60 @@ describe('shared composer stream', () => {
     expect(context.getChat().messages).toEqual([])
     context.queryClient.clear()
   })
+
+  it.each([
+    { scenario: 'open is pending', firstFrame: null, expectedText: 'shell.composer.queue.stopped' },
+    { scenario: 'first delta chunk arrived', firstFrame: { type: 'delta', text: 'Partial' }, expectedText: 'Partial' },
+    { scenario: 'first plan chunk arrived', firstFrame: { type: 'plan', plan: makeAstraPlan() }, expectedText: 'shell.composer.queue.stopped' },
+  ])('sends one request and returns cancelled when stopped while $scenario', async ({ firstFrame, expectedText }) => {
+    const { context } = composerHarness()
+    let ready!: () => void
+    const canStop = new Promise<void>(resolve => { ready = resolve })
+    const abortOnSignal = (signal: AbortSignal) => new Promise<never>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')), { once: true })
+    })
+    const fetchStub = vi.fn()
+      .mockImplementationOnce((_turn: { key: string; payload: string }, signal: AbortSignal) => firstFrame === null
+        ? (ready(), abortOnSignal(signal))
+        : Promise.resolve({ kind: 'stream' as const, chunks: (async function* () {
+          yield `data: ${JSON.stringify(firstFrame)}\n\n`
+          ready()
+          await abortOnSignal(signal)
+        })() }))
+      .mockResolvedValue({ kind: 'httpError' as const, status: 503, error: 'Unexpected retry', code: null })
+    const open = vi.fn()
+    const running = runComposerStream({
+      ...context,
+      createTransport: (_attempted, reply) => async (turn) => { open(turn); return fetchStub(turn, reply.resetController().signal) },
+    }, { ...attemptedSend(), messageCost: 1 })
+    await canStop
+    await Promise.resolve()
+    context.stopReply.current?.()
+    expect(await running).toEqual({ kind: 'cancelled' })
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(fetchStub).toHaveBeenCalledTimes(1)
+    expect(context.getChat().messages.map(message => message.content)).toEqual([expectedText])
+    expect(context.getChat().replyActive).toBe(false)
+    expect(context.stopReply.current).toBeNull()
+    context.queryClient.clear()
+  })
+
+  it('retries once on a 503 with no stop', async () => {
+    const { context } = composerHarness()
+    const response = chatResponseSchema.parse({ aiMessage: 'Recovered', actions: [] })
+    const fetchStub = vi.fn()
+      .mockResolvedValueOnce({ kind: 'httpError', status: 503, error: 'Service Unavailable', code: null })
+      .mockResolvedValueOnce({ kind: 'stream', chunks: (async function* () { yield `data: ${JSON.stringify({ type: 'final', response })}\n\n` })() })
+    const open = vi.fn((turn: { key: string; payload: string }) => fetchStub(turn))
+    const result = await runComposerStream({
+      ...context, createTransport: (_attempted, reply) => async (turn) => { reply.resetController(); return open(turn) },
+    }, { ...attemptedSend(), messageCost: 1 })
+    expect(result).toEqual({ kind: 'final' })
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(fetchStub).toHaveBeenCalledTimes(2)
+    expect(context.getChat().messages.map(message => message.content)).toEqual(['Recovered'])
+    context.queryClient.clear()
+  })
 })
 
 describe('shared composer recovery', () => {
