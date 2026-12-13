@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
 import { SummaryCard } from '@/components/ui/summary-card'
 import { useHabitForm } from '@/hooks/use-habit-form'
@@ -24,13 +27,15 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, string | number>) =>
     lookup(state.locale === 'en' ? en : ptBR, key).replaceAll(/\{(\w+)\}/g, (_match, name: string) => `${values?.[name] ?? ''}`),
 }))
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: makeAccessToken('user-1') } : undefined), set: vi.fn() }),
+}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ profile: state.timeZone === undefined ? undefined : { timeZone: state.timeZone, uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
   useHasProAccess: () => state.pro,
 }))
-vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.read, isPending: false }) }))
-vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: state.interpret, isPending: false }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: state.online }) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
 vi.mock('@/hooks/use-reminder-permission', () => ({ useReminderPermission: (_enabled: boolean, onToggle: () => void) => ({ toggleReminder: onToggle, showNotice: true }) }))
@@ -58,6 +63,7 @@ vi.mock('@/hooks/use-astra-allowance-copy', () => ({ useAstraAllowanceCopy: () =
 const submit = vi.fn()
 const close = vi.fn()
 const helpers = () => state.helpers as ReturnType<typeof useHabitForm>
+let queryClient: QueryClient
 
 interface HarnessProps {
   mode?: 'create' | 'edit'; saveError?: string | null; lockedGeneral?: boolean | null; initial?: Record<string, unknown>; parentField?: ReactNode; subHabits?: boolean
@@ -74,8 +80,10 @@ function Harness({ mode = 'create', saveError = null, lockedGeneral = null, init
     parentField, children: subHabits ? () => <p>sub-habit-editor</p> : undefined, subHabitTitles, parentValue, linkedGoals,
   }
   return (
-    <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
-      saveError={saveError} createLabel="Criar tarefa" onSubmit={submit} onClose={close} />
+    <QueryClientProvider client={queryClient}>
+      <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
+        saveError={saveError} createLabel="Criar tarefa" onSubmit={submit} onClose={close} />
+    </QueryClientProvider>
   )
 }
 
@@ -95,14 +103,31 @@ async function phrase(text: string) {
   await press(messages().continue)
 }
 
+const UNREAD_PHRASE = { read: false, emoji: null, frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }
 const DAILY_AT_SEVEN = { read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }
 function deferredRead() {
   let arrive!: (response: typeof DAILY_AT_SEVEN | null) => void
   state.read.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve }))
   return { arrive: (response: typeof DAILY_AT_SEVEN | null) => arrive(response) }
 }
+function stubApi() {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    if (path === API.habits.readPhrase) return Response.json((await state.read(body)) ?? UNREAD_PHRASE)
+    if (path !== API.habits.interpretDate) throw new Error(`Unexpected request: ${path}`)
+    try { return Response.json(await state.interpret(body)) }
+    catch (error) {
+      if (error instanceof Error && 'errorCode' in error && typeof error.errorCode === 'string') {
+        return Response.json({ error: error.message, errorCode: error.errorCode }, { status: 429 })
+      }
+      throw error
+    }
+  })
+}
 
 beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   state.read.mockReset().mockResolvedValue(null)
   state.interpret.mockReset().mockResolvedValue({ date: null, referenceDate: '2026-11-13' })
   state.online = true
@@ -113,9 +138,10 @@ beforeEach(() => {
   submit.mockReset()
   close.mockReset()
   vi.useFakeTimers({ now: new Date('2026-11-13T12:00:00Z'), toFake: ['Date'] })
+  stubApi()
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: state.reducedMotion && query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} }))
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(() => { queryClient.clear(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe.each([
   ['pt-BR', false], ['en', false], ['pt-BR', true], ['en', true],
@@ -899,8 +925,8 @@ describe.each(['pt-BR', 'en'] as const)('the monthly repeat and the conversation
 function GuidedFromConversation() {
   const formHelpers = useHabitForm({ initialData: { title: 'Ler 10 páginas', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' } })
   const tags = useTagSelection()
-  return <GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
-    fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn() }} />
+  return <QueryClientProvider client={queryClient}><GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
+    fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn() }} /></QueryClientProvider>
 }
 
 const savedValues = () => helpers().form.getValues() as Parameters<typeof buildCreateHabitRequest>[0]
