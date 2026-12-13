@@ -60,16 +60,14 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
   reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. Claude rows of one
-  account share its usage limit, while two Gemini rows of one login keep separate quotas: the login never moves to a row of the stopped
-  account, and such a holder holds requests. A sign-in stop and a Pullfrog limit on a holder whose login differs from its Account cell
-  stay on their own row and stop no other row of the account. A dry run, a
+  account share its limit, so the login never moves to a row of the stopped account, and such a holder holds requests. A sign-in
+  stop, and a Pullfrog limit on a holder signed in to another login than its Account cell, stop no other row. A dry run, a
   missing saved token or a failed swap keeps the hold and logs why once. When the Reviewer row has no stop, the secret swaps
-  back. A Pullfrog usage limit stops the account of the row that held the secret when its run started (or that row alone when its login
-  differs from its Account cell).
+  back. A Pullfrog usage limit stops each claude row of the account of the row that held the secret when its run started.
   A pull request whose run hit the limit of a row that no longer holds the secret sends its request again at once. The weekly
   stop issue stays on the Reviewer row. The questions, harness review and finding runs start on the first claude row with room,
-  the row main first, and a usage limit stops the account of the row that ran them. A worker that ends on
-  a usage limit stops each claude row of its account until its reset, and the order starts again on another account. The pace line and each launch
+  the row main first, and a usage limit stops the account that ran them. Two Gemini rows of one login keep separate quotas. A worker that ends on
+  a usage limit stops each claude row of its account until its reset, and the order starts again on another row. The pace line and each launch
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
@@ -1587,15 +1585,7 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
 const PACE_FILE = "pace.json"
 
 /** What the pace file keeps for one account. */
-const savedAccount = (state) => ({
-  account: state.account?.key ?? null,
-  lastProbeAt: state.lastProbeAt,
-  reading: state.reading,
-  stoppedUntil: state.stoppedUntil,
-  heldUntil: state.heldUntil,
-  ...(state.stoppedUntil !== null && state.signInStop ? { signInStop: true } : {}),
-  ...(state.stoppedUntil !== null && state.foreignStop ? { foreignStop: true } : {}),
-})
+const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, heldUntil: state.heldUntil, ...(state.signInStop ? { signInStop: true } : {}), ...(state.foreignStop ? { foreignStop: true } : {}) })
 
 /**
  * Keeps the newest reading, the time of the last probe and the usage-limit stop of each account beside the pid files, so a restart
@@ -1680,8 +1670,6 @@ const readAccount = async (env, mem) => {
     mem.lastProbeAt = null
     mem.probeOwed = true
     mem.stoppedUntil = null
-    mem.signInStop = false
-    mem.foreignStop = false
     mem.heldUntil = null
   }
   mem.account = account
@@ -5864,11 +5852,7 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
   const state = stateOf(mem, name)
   const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account, record.row ?? null) === name).length
   if (name !== MAIN && state.account === null) return { name, table, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, heldUntil: null, stopped: false, running: busy, free: 0 }
-  if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) {
-    state.stoppedUntil = null
-    state.signInStop = false
-    state.foreignStop = false
-  }
+  if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) state.stoppedUntil = null
   if (state.heldUntil !== null && state.heldUntil <= env.now()) state.heldUntil = null
   const [own, snapshot] = readingsOfAccount(env, mem, name)
   // While a probe is owed the status-line snapshot may belong to another organization of the same email, so only a reading of this account's key counts.
