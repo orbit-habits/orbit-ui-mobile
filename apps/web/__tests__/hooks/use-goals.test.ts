@@ -352,10 +352,7 @@ describe('useRestoreGoal', () => {
     const { result } = renderHook(() => useRestoreGoal(), { wrapper: createWrapper() })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync('g-1')
-      } catch {
-      }
+      await expect(result.current.mutateAsync('g-1')).rejects.toThrow('nope')
     })
 
     expect(apiCalls('POST', '/api/goals/g-1/restore')).toHaveLength(1)
@@ -578,5 +575,79 @@ describe('useReorderGoals', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(queryClient.getQueryData<Goal[]>(goalKeys.lists())?.map((goal) => [goal.id, goal.position])).toEqual([['g-1', 0], ['g-2', 1]])
+  })
+})
+
+describe('account guard on goal writes', () => {
+  beforeEach(() => {
+    mockFetch.mockReset()
+  })
+
+  it.each<{
+    name: string
+    invoke: (wrapper: ReturnType<typeof createWrapper>) => () => Promise<unknown>
+  }>([
+    {
+      name: 'useCreateGoal',
+      invoke: (wrapper) => {
+        const { result } = renderHook(() => useCreateGoal(), { wrapper })
+        return () => result.current.mutateAsync({ title: 'New Goal', targetValue: 10, unit: 'items' })
+      },
+    },
+    {
+      name: 'useUpdateGoal',
+      invoke: (wrapper) => {
+        const { result } = renderHook(() => useUpdateGoal(), { wrapper })
+        return () => result.current.mutateAsync({ goalId: 'g-1', data: { title: 'Updated', targetValue: 20, unit: 'books' } })
+      },
+    },
+    {
+      name: 'useDeleteGoal',
+      invoke: (wrapper) => {
+        const { result } = renderHook(() => useDeleteGoal(), { wrapper })
+        return () => result.current.mutateAsync('g-1')
+      },
+    },
+    {
+      name: 'useRestoreGoal',
+      invoke: (wrapper) => {
+        const { result } = renderHook(() => useRestoreGoal(), { wrapper })
+        return () => result.current.mutateAsync('g-1')
+      },
+    },
+    {
+      name: 'useUpdateGoalProgress',
+      invoke: (wrapper) => {
+        const { result } = renderHook(() => useUpdateGoalProgress(), { wrapper })
+        return () => result.current.mutateAsync({ goalId: 'g-1', data: { currentValue: 5 } })
+      },
+    },
+    {
+      name: 'useUpdateGoalStatus',
+      invoke: (wrapper) => {
+        const { result } = renderHook(() => useUpdateGoalStatus(), { wrapper })
+        return () => result.current.mutateAsync({ goalId: 'g-1', data: { status: 'Completed' } })
+      },
+    },
+    {
+      name: 'useReorderGoals',
+      invoke: (wrapper) => {
+        const { result } = renderHook(() => useReorderGoals(), { wrapper })
+        return () => result.current.mutateAsync([{ id: 'g-1', position: 0 }])
+      },
+    },
+  ])('$name rejects and sends no request when the cookie holds another account', async ({ invoke }) => {
+    answerWrites(200, { id: 'new-goal' })
+    mockCookieStore.get.mockImplementation((name: string) => (
+      name === 'auth_token' ? { value: makeAccessToken('account-b') } : undefined
+    ))
+    const mutate = invoke(createWrapper())
+
+    await act(async () => {
+      await expect(mutate()).rejects.toThrow('The signed in account changed before this request ran')
+    })
+
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(toastMessage()).toBe('errors.api.accountChanged')
   })
 })
