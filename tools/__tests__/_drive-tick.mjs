@@ -161,6 +161,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
       harnessReviewInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5", "harness-review"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       worktreeOccupants: (worktree) => (calls.push(["occupants", worktree]), occupants),
       logContextTokens, sessionExists: (options) => (calls.push(["sessionExists", options]), sessions),
+      processCommands: () => (calls.push(["processes"]), []),
       processDirectories: () => (calls.push(["directories"]), directories),
       directoryHolders,
       progressWatch: (options) => progressWatch({ ...options, fingerprint: async () => watched.fingerprint, logSize: () => watched.logBytes }),
@@ -7109,7 +7110,7 @@ const sweepCases = async () => {
   await scene.run()
   same("drive: closing a ticket keeps a worktree when a registry of worktrees is unreadable, since it can name a copy in node_modules", [blindClose.calls.some((entry) => entry[0] === "trash"), blindClose.messages.some((line) => line.includes("worktree-kept") && line.includes("unreadable: git worktree list --porcelain failed"))], [false, true])
   same("drive: the sweep keeps a merged, clean and pushed worktree when a registry of worktrees is unreadable", [scene.calls.slice(sweptBefore).some((entry) => entry[0] === "trash"), scene.messages.some((line) => line.includes(`${pathOf(rows[0])}: the registered worktrees are unreadable`))], [false, true])
-  same("drive: one sweep reads the process directories once", reads, 1)
+  same("drive: one sweep reads the process directories once for its checks and once more for each removal", reads, 1 + rows.filter((row) => row.removed).length)
   const sweepLine = async ({ delayOf, walkOf, pullsOf = () => true, dirty = null, lsof = { occupants: 0, directories: 0 }, ghFails = () => false, lsofFails = false }) => {
     const paths = ["a", "b"].map((name) => `/r/orbit-worktrees/ui/chore-${name}`)
     const listed = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...paths.map((path, index) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${"ab"[index]}`)].join("\n\n") + "\n"
@@ -7129,6 +7130,7 @@ const sweepCases = async () => {
       if (ghFails()) throw new Error("gh api graphql failed: rate limit")
       return out
     }
+    timed.env.worker.processCommands = () => spend(lsof.processes ?? 0, [])
     timed.env.worker.worktreeOccupants = () => spend(lsof.occupants, [])
     timed.env.worker.processDirectories = () => {
       spend(lsof.directories, [])
@@ -7140,7 +7142,7 @@ const sweepCases = async () => {
     return timed.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1, -1))
   }
   const [first, other] = ["/r/orbit-worktrees/ui/chore-a", "/r/orbit-worktrees/ui/chore-b"]
-  same("drive: two removable worktrees log each phase of the sweep with its own seconds", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 1000), walkOf: () => 5000, lsof: { occupants: 1000, directories: 3000 } }), ["total 29s, lsof 5s, git 6s, gh 2s, find 10s, removal 6s"])
+  same("drive: two removable worktrees log each phase of the sweep with its own seconds", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 1000), walkOf: () => 5000, lsof: { processes: 1000, occupants: 1000, directories: 1000 } }), ["total 32s, lsof 8s, git 6s, gh 2s, find 10s, removal 6s"])
   const open = [
     ["git", { delayOf: (where, call) => (where === other && call.includes("status") ? 2 : 0), walkOf: () => 3000, dirty: other }],
     ["removal", { delayOf: (where, call) => (where === "chore/b" ? 1 : call === "worktree prune" ? 2 : 0), walkOf: (path) => (path === other ? 3000 : 0) }],
