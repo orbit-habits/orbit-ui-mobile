@@ -145,11 +145,10 @@ test("each result key follows only its own Turbo tasks and the workflow file", (
   const base = plan().outputs
   assert.match(base["web-unit-key"], /^web-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
   assert.match(base["web-cross-app-unit-key"], /^web-cross-app-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.match(base["mobile-unit-key"], /^mobile-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.match(base["workspace-unit-key"], /^workspace-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
   assert.deepEqual(plan({ hashes: { ...tasks, "@orbit/shared#build": "build1" } }).outputs, base, "a task outside the groups changes no key")
-  const keys = ["web-unit-key", "web-cross-app-unit-key", "mobile-unit-key", "workspace-unit-key"]
-  for (const [task, group] of [["@orbit/web#test", "web-unit-key"], ["@orbit/web#test:cross-app", "web-cross-app-unit-key"], ["@orbit/mobile#test", "mobile-unit-key"], ["@orbit/eslint-rules#test", "workspace-unit-key"]]) {
+  const keys = ["web-unit-key", "web-cross-app-unit-key"]
+  assert.deepEqual(Object.keys(base).filter((name) => name.endsWith("-unit-key")), keys, "only the web groups have a result key")
+  for (const [task, group] of [["@orbit/web#test", "web-unit-key"], ["@orbit/web#test:cross-app", "web-cross-app-unit-key"]]) {
     const changed = plan({ hashes: { ...tasks, [task]: "changed" } }).outputs
     for (const key of keys) {
       assert.equal(changed[key] !== base[key], key === group, `${task} must change only ${group}`)
@@ -172,10 +171,10 @@ test("the layout pass key follows the web build hash, the layout inputs and the 
 })
 
 test("a missing Turbo task fails and a pull request needs its changed paths", () => {
-  const { "@orbit/mobile#test": _mobile, ...withoutMobile } = tasks
-  const missing = plan({ hashes: withoutMobile })
+  const { "@orbit/web#test": _web, ...withoutWeb } = tasks
+  const missing = plan({ hashes: withoutWeb })
   assert.equal(missing.status, 1)
-  assert.match(missing.stderr, /@orbit\/mobile#test/)
+  assert.match(missing.stderr, /@orbit\/web#test/)
   const { "@orbit/web#test:cross-app": _crossApp, ...withoutCrossApp } = tasks
   const missingCrossApp = plan({ hashes: withoutCrossApp })
   assert.equal(missingCrossApp.status, 1)

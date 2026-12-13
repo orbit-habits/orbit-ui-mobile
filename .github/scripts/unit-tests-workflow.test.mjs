@@ -153,7 +153,7 @@ test("an unrecorded file counts as the project median and equal durations still 
   assert.deepEqual(new Set(shards.flat()), new Set(files))
 })
 
-test("Unit Tests passes only when the plan passed and each test group passed or has a cached result", () => {
+test("Unit Tests passes only when the plan, mobile and workspace tests passed and each web test group passed or has a cached result", () => {
   const gate = workflow.jobs["unit-tests"]
   assert.equal(gate.name, "Unit Tests")
   assert.equal(gate.if, "${{ !cancelled() }}")
@@ -165,19 +165,19 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
     WEB_RESULT: "${{ needs.web-tests.result }}",
     WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
-    MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
-    WORKSPACE_HIT: "${{ needs.plan.outputs.workspace-unit-hit }}",
   })
   const results = ["success", "failure", "cancelled", "skipped"]
   const passes = (result, hit) => result === "success" || (result === "skipped" && hit === "true")
   for (const plan of results) {
     for (const web of results) {
       for (const hit of ["true", "false", ""]) {
-        for (const others of results) {
-          const env = { PLAN_RESULT: plan, WEB_RESULT: web, WEB_HIT: hit, MOBILE_RESULT: others, MOBILE_HIT: hit, WORKSPACE_RESULT: "success", WORKSPACE_HIT: "" }
-          const result = spawnSync("bash", ["-e", "-c", step.run], { env: { ...process.env, ...env } })
-          assert.equal(result.status === 0, plan === "success" && passes(web, hit) && passes(others, hit), JSON.stringify(env))
+        for (const mobile of results) {
+          for (const workspace of results) {
+            const env = { PLAN_RESULT: plan, WEB_RESULT: web, WEB_HIT: hit, MOBILE_RESULT: mobile, WORKSPACE_RESULT: workspace }
+            const result = spawnSync("bash", ["-e", "-c", step.run], { env: { ...process.env, ...env } })
+            assert.equal(result.status === 0, plan === "success" && passes(web, hit) && mobile === "success" && workspace === "success", JSON.stringify(env))
+          }
         }
       }
     }
@@ -223,34 +223,31 @@ test("a cached web result reaches the coverage gate when Web select is skipped, 
   }
 })
 
-test("each test group starts only without a cached result, and every event looks the result up", () => {
+test("each web test group starts only without a cached result, and mobile and workspace tests run on every event", () => {
   const plan = workflow.jobs.plan
-  for (const [job, group] of [["web-tests", "web-unit"], ["mobile-tests", "mobile-unit"], ["checks", "workspace-unit"]]) {
-    const web = job === "web-tests"
-    assert.deepEqual(workflow.jobs[job].needs, web ? ["plan", "web-select"] : "plan")
-    if (web) {
-      assert.equal(workflow.jobs[job].if, "${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web-unit-hit != 'true' && (needs.web-select.result == 'skipped' || needs.web-select.result == 'success' && needs.web-select.outputs.count != '0') }}")
-    } else if (job === "checks") {
-      assert.equal(stepNamed(workflow.jobs.checks.steps, "Run workspaces with coverage thresholds").if, "${{ !cancelled() && needs.plan.outputs.workspace-unit-hit != 'true' }}")
-    } else {
-      assert.equal(workflow.jobs[job].if, `needs.plan.outputs.${group}-hit != 'true'`)
-    }
-    const result = job === "checks" ? "needs.checks.outputs.workspace-unit-result" : `needs.${job}.result`
-    assert.equal(plan.outputs[`${group}-hit`], `\${{ steps.${group}.outputs.cache-hit == 'true' }}`)
-    assert.equal(plan.outputs[`${group}-key`], `\${{ steps.plan.outputs.${group}-key }}`)
-    const lookup = plan.steps.find((step) => step.id === group)
-    assert.equal(lookup.if, undefined)
-    assert.ok(lookup.uses.startsWith("actions/cache/restore@"))
-    assert.equal(lookup.with["lookup-only"], true)
-    assert.equal(lookup.with.key, `\${{ steps.plan.outputs.${group}-key }}`)
-    const variable = `\${{ env.${group.replace("-unit", "").toUpperCase()}_UNIT_RESULTS }}`
-    const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
-    const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
-    for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
-    assert.equal(restore.with["fail-on-cache-miss"], true)
-    assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
-  }
+  assert.deepEqual(workflow.jobs["web-tests"].needs, ["plan", "web-select"])
+  assert.equal(workflow.jobs["web-tests"].if, "${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web-unit-hit != 'true' && (needs.web-select.result == 'skipped' || needs.web-select.result == 'success' && needs.web-select.outputs.count != '0') }}")
+  assert.equal(workflow.jobs["mobile-tests"].needs, "plan")
+  assert.equal(workflow.jobs["mobile-tests"].if, undefined)
+  assert.equal(stepNamed(workflow.jobs.checks.steps, "Run workspaces with coverage thresholds").if, "${{ !cancelled() }}")
+  const cacheSteps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []).filter((step) => step.uses?.startsWith("actions/cache"))
+  const uncached = ["apps/mobile", ...workspaceDirectories].map((directory) => `${directory}/coverage`)
+  const cachedPaths = cacheSteps.map((step) => String(step.with.path).replace(/\$\{\{ env\.(\w+) \}\}/g, (_, name) => workflow.env[name]))
+  assert.deepEqual(cachedPaths.filter((path) => uncached.some((directory) => path.includes(directory))), [], "no step caches a mobile or workspace unit result")
+  const group = "web-unit"
+  assert.equal(plan.outputs[`${group}-hit`], `\${{ steps.${group}.outputs.cache-hit == 'true' }}`)
+  assert.equal(plan.outputs[`${group}-key`], `\${{ steps.plan.outputs.${group}-key }}`)
+  const lookup = plan.steps.find((step) => step.id === group)
+  assert.equal(lookup.if, undefined)
+  assert.ok(lookup.uses.startsWith("actions/cache/restore@"))
+  assert.equal(lookup.with["lookup-only"], true)
+  assert.equal(lookup.with.key, `\${{ steps.plan.outputs.${group}-key }}`)
+  const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
+  const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
+  for (const step of [lookup, restore, save]) assert.equal(step.with.path, "${{ env.WEB_UNIT_RESULTS }}", "the cache version includes the path, so every step names the same one")
+  assert.equal(restore.if, "needs.web-tests.result == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'", "an empty web reach has no cached result")
+  assert.equal(restore.with["fail-on-cache-miss"], true)
+  assert.equal(save.if, "needs.web-tests.result == 'success' && needs.web-select.result != 'success'", "every event saves the result, so a later push of a pull request reuses it")
   // The web cross-app group has no job of its own: Unit Tests runs its tests and a pass marker is its result.
   const cross = "web-cross-app-unit"
   assert.equal(plan.outputs[`${cross}-hit`], `\${{ steps.${cross}.outputs.cache-hit == 'true' }}`)
@@ -269,8 +266,7 @@ test("each test group starts only without a cached result, and every event looks
   assert.match(planStep.run, /node \.github\/scripts\/plan-test-jobs\.mjs --event "\$EVENT_NAME"/)
   assert.match(planStep.run, /run test test:cross-app build --dry=json/)
   assert.equal(plan.steps.find((step) => step.uses?.startsWith("actions/checkout@")).with["fetch-depth"], 2)
-  const cached = [workflow.env.WEB_UNIT_RESULTS, workflow.env.MOBILE_UNIT_RESULTS, ...workflow.env.WORKSPACE_UNIT_RESULTS.trim().split("\n")]
-  assert.deepEqual(cached, ["apps/web", "apps/mobile", ...workspaceDirectories].map((directory) => `${directory}/coverage/lcov.info`))
+  assert.equal(workflow.env.WEB_UNIT_RESULTS, "apps/web/coverage/lcov.info")
 })
 
 test("required checks report on every pull request through job conditions, never a workflow path filter", () => {
@@ -665,10 +661,10 @@ test("the plan lists only the layout shards that have no pass marker", () => {
   assert.equal(run(["true", "false", "true", "", "true", "true", "true", "true"]), "pending=[2,4]")
 })
 
-// A unit result and a layout pass marker are the only caches that a pull request run saves: each key is a hash of the inputs, so a
+// A web unit result and a layout pass marker are the only caches that a pull request run saves: each key is a hash of the inputs, so a
 // later push of the same pull request that leaves those inputs equal skips the group or the shard.
-const unitResultKeys = new Set(["web-unit-key", "web-cross-app-unit-key", "mobile-unit-key", "workspace-unit-key"].map((key) => `\${{ needs.plan.outputs.${key} }}`))
-test("pull request runs save no cache that a push to main saves, except the unit results and the layout pass markers", () => {
+const unitResultKeys = new Set(["web-unit-key", "web-cross-app-unit-key"].map((key) => `\${{ needs.plan.outputs.${key} }}`))
+test("pull request runs save no cache that a push to main saves, except the web unit results and the layout pass markers", () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     for (const step of job.steps ?? []) {
       if (step.uses?.startsWith("actions/cache@")) assert.fail(`${id}: use actions/cache/restore with a save step that pull requests skip`)
@@ -780,7 +776,7 @@ const simulateChecks = (failing, plan) => {
 }
 
 test("workspace-unit-result reports success only when the coverage artifact uploaded, whichever Checks step fails", () => {
-  const plan = { lint: "true", "type-check": "true", tools: "true", "workspace-unit-hit": "false" }
+  const plan = { lint: "true", "type-check": "true", tools: "true" }
   const steps = workflow.jobs.checks.steps
   const validate = steps.findIndex((step) => step.name === "Validate the dependency tree")
   const unrelated = new Set(["Resolve pull request changed paths", "Lint only files changed by this pull request", "Run the type check", "Run the tools harness", "Test CI workflow behavior", "Validate the dependency tree"])
@@ -794,7 +790,6 @@ test("workspace-unit-result reports success only when the coverage artifact uplo
     assert.equal(result === "success", !ownSteps.has(step.name), `${step.name} fails: output ${result}`)
     if (result === "success") assert.equal(outcomes["workspace-upload"], "success", `${step.name} fails: the output says success and no artifact uploaded`)
   }
-  assert.equal(simulateChecks(undefined, { ...plan, "workspace-unit-hit": "true" }).result, "skipped")
 })
 
 test("the web cross-app tests run in Unit Tests, join the web blobs and leave a pass marker", () => {
