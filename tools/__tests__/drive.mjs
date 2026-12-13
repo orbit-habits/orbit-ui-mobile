@@ -92,7 +92,7 @@ import {
   processDirectories,
   directoryHolders,
 } from "../lib/worker.mjs"
-import { FINDING, driverUnit, findingRuns, only, pinUnit, pull, queued, scenario, ticket, writeQueue } from "./_drive-tick.mjs"
+import { FINDING, clean, driverUnit, findingRuns, keepWrites, only, pinUnit, pull, queued, resultLine as answerLine, scenario, ticket, writeQueue } from "./_drive-tick.mjs"
 import { REPO_ROOT, T, pullComments, realOrchestratorConfig, root, same, toolPath } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -1681,11 +1681,54 @@ const retargetSizeCases = async () => {
   same("drive: a child of a merged parent is retargeted, though its commits still hold the lines of the parent", landed.map((action) => action.type), retarget)
 }
 
+/** A ticket whose last merged pull request left `remaining`, ticked over runs of release.yml on main. Each wait find gives the next of `answers`. */
+const waitScene = (remaining, answers) => {
+  const merged = { number: 30, body: `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: ${remaining}`, mergedAt: "2026-11-30T01:45:49Z", headRefName: "chore/ticket-7", mergeCommit: { oid: HEAD } }
+  const runs = []
+  const addRun = () => runs.unshift({ databaseId: 100 + runs.length, attempt: 1, status: "completed", conclusion: "success", headSha: HEAD, createdAt: `2026-11-30T0${3 + runs.length}:00:00Z` })
+  addRun()
+  const live = [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })]
+  const scene = scenario({ tickets: live, routes: [["--state merged", () => json([merged])], ["actions/workflows", json({ workflows: [{ name: "Release API", path: ".github/workflows/release.yml" }] })], ["--workflow release.yml", () => json(runs)]] })
+  keepWrites(scene, live)
+  scene.env.github.updatePullBody = async (key, number, body) => { merged.body = body }
+  scene.env.worker.launch = (options) => { scene.launched.push(options); writeFileSync(options.logFile, answerLine(answers.shift())); return Promise.resolve(clean) }
+  const written = (kind) => only(scene.calls, "comment").filter((entry) => entry[3].startsWith(marked(kind, "")))
+  const ticks = async () => {
+    await scene.run()
+    await scene.run()
+    addRun()
+    await scene.run()
+    await scene.run()
+  }
+  return { scene, merged, live, written, ticks }
+}
+
+const unmeetableWaitCases = async () => {
+  const WAIT = "wait: api release.yml: read that the `a; b` eval passes"
+  const unmeetable = waitScene(`${WAIT}; owner-work: read the log`, ["Unmeetable: no job runs the eval", "Pending: a second find must not start"])
+  await unmeetable.ticks()
+  const notes = unmeetable.written("wait-unreadable")
+  same("drive: an Unmeetable wait find rewrites the item as owner-work with the same text", unmeetable.merged.body.split("\n").at(-1), `Remaining: ${WAIT.replace("wait:", "owner-work:")}; owner-work: read the log`)
+  same("drive: an Unmeetable wait find comments once on the merged pull request with the reason", [notes.length, notes[0]?.[2], notes[0]?.[3].includes("no job runs the eval")], [1, 30, true])
+  same("drive: an Unmeetable wait find gives the ticket the label owner-work and starts no find for a new run", [unmeetable.live[0].labels.includes("owner-work"), unmeetable.scene.launched.length], [true, 1])
+
+  const pending = waitScene(WAIT, ["Pending: the job was skipped", "Pending: the job was skipped"])
+  await pending.ticks()
+  same("drive: a Pending wait find still keeps the wait item and finds again on a new run", [pending.scene.launched.length, pending.merged.body.includes(WAIT), pending.written("wait-pending").length], [2, true, 2])
+  const failed = waitScene(WAIT, ["Failed: the eval step failed"])
+  await failed.ticks()
+  same("drive: a Failed wait find still parks the ticket", [failed.scene.launched.length, failed.live[0].labels.includes("parked"), failed.merged.body.includes(WAIT)], [1, true, true])
+  const measured = waitScene(WAIT, ["Measured: passed on run 100"])
+  await measured.ticks()
+  same("drive: a Measured wait find still closes the ticket", [measured.scene.launched.length, only(measured.scene.calls, "closeTicket").length > 0, measured.merged.body.includes(WAIT)], [1, true, true])
+}
+
 const driveUnit = async () => {
   await retargetSizeCases()
   ticketIsFinishedCases()
   await driverUnit()
   await alertFindingCases()
+  await unmeetableWaitCases()
 }
 
 const UNITS = { "drive.mjs": driveUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
