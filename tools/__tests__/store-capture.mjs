@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { androidDevice } from "../lib/store-capture-devices.mjs"
+import * as devices from "../lib/store-capture-devices.mjs"
 import { getDemoAccounts } from "../lib/store-demo-accounts.mjs"
 import { run } from "../store-capture.mjs"
 import { T, check, root, same, stage } from "./_harness.mjs"
@@ -19,6 +19,13 @@ const manifest = (account) => JSON.stringify({ ...(account && { "orbit-ui-store:
 const MANIFEST = "capture/data/Library/Application Support/org.useorbit.app/RCTAsyncLocalStorage_V1/manifest.json"
 
 const { chat, habits: seededHabits } = getDemoAccounts()[0]
+
+// Each adapter that the device module exports, with its devices. Each device must sign in through run() below.
+const ADAPTERS = { androidDevice: ["android-phone"], iosDevice: ["iphone", "ipad"] }
+const SIMULATOR_DEVICES = { PHONE: "iphone", PAD: "ipad" }
+const asked = () => JSON.parse(readFileSync(join(root, MANIFEST), "utf8"))["orbit:push-permission-asked"] === "1"
+/** The devices of the sign-ins at which the app could still show the notification prompt. */
+const promptable = (signIns) => signIns.filter(([, canPrompt]) => canPrompt).map(([device]) => device)
 
 /**
  * The app of the fake devices: a link opens the chat over Today and only a new start of the app closes it. On iOS the
@@ -66,6 +73,9 @@ const fakeApp = (faults) => {
 const fakeSeams = (faults = {}, failing, onLine) => {
   const log = []
   const shots = []
+  const signIns = []
+  // WHY: Android can show the prompt until a known grant, so an adapter that uses an unknown method fails.
+  let canPrompt = true
   const app = fakeApp(faults)
   let habits = 0
   const exec = (command, args) => {
@@ -75,6 +85,12 @@ const fakeSeams = (faults = {}, failing, onLine) => {
     app.act(line)
     if (line.includes("screencap") || line.startsWith("simctl io")) shots.push({ ...app.state })
     if (failing && line.includes(failing)) throw new Error(`adb failed: ${line}`)
+    if (line.includes("pm clear org.useorbit.app")) canPrompt = true
+    if (line.endsWith("pm grant org.useorbit.app android.permission.POST_NOTIFICATIONS")) canPrompt = false
+    if (/orbit:\/\/\/login/.test(line)) {
+      const udid = line.match(/^simctl openurl (\S+)/)?.[1]
+      signIns.push(udid ? [SIMULATOR_DEVICES[udid], !asked()] : ["android-phone", canPrompt])
+    }
     if (line.includes("android-emulator.mjs")) return JSON.stringify({ serial: "emulator-5562", sdk: "/sdk" })
     if (line.includes("shell cat")) return app.xml()
     if (line.includes("dumpsys input_method")) return `mInputShown=${app.state.keyboard}`
@@ -90,7 +106,7 @@ const fakeSeams = (faults = {}, failing, onLine) => {
     return path.startsWith("/api/chat/conversations/latest") ? { turns: [{}, {}] } : null
   }
   const errors = []
-  return { log, errors, shots, exec, api, psql: (sql) => log.push(`sql ${sql}`), sleep: async () => {}, out: () => {}, err: (line) => errors.push(line) }
+  return { log, errors, shots, signIns, exec, api, psql: (sql) => log.push(`sql ${sql}`), sleep: async () => {}, out: () => {}, err: (line) => errors.push(line) }
 }
 
 export const cases = async () => {
@@ -124,7 +140,7 @@ export const cases = async () => {
   }
 
   const dump = `<node class="android.widget.ScrollView" bounds="[0,0][9,9]"><node text="in" bounds="[0,0][9,5]" /></node><node text="after" bounds="[0,9][9,18]" />`
-  const { nodes } = await androidDevice({ exec: (command, list) => (list.at(-1).startsWith("cat") ? dump : "") }).read()
+  const { nodes } = await devices.androidDevice({ exec: (command, list) => (list.at(-1).startsWith("cat") ? dump : "") }).read()
   same("store-capture: a node after a scroll view is in no scroll view", nodes.map((node) => Boolean(node.scroll)), [false, true, false])
 
   const slow = fakeSeams({ slow: 3 })
@@ -138,17 +154,19 @@ export const cases = async () => {
   const iosRaw = join(root, "capture", "ios-raw")
   const iosArgs = [...args.slice(0, -4), "--raw", iosRaw, "--app", app]
   const stored = stage(MANIFEST, manifest(true))
-  // A fresh install holds the manifest of the first launch only. The run reads it when it signs in.
-  const asked = []
-  const ios = fakeSeams({}, undefined, (line) => {
+  // A fresh install holds the manifest of the first launch only.
+  const freshInstall = (line) => {
     if (line.startsWith("simctl install")) writeFileSync(stored, manifest(true))
-    if (/^simctl openurl \S+ orbit:\/\/\/login/.test(line)) asked.push(JSON.parse(readFileSync(stored, "utf8"))["orbit:push-permission-asked"])
-  })
+  }
+  const ios = fakeSeams({}, undefined, freshInstall)
   const commands = (udid) => ios.log.filter((line) => line.includes(` ${udid}`))
   same("store-capture: the simulator run exits 0", await run(iosArgs, ENV, ios), 0)
   same("store-capture: each simulator takes the conversation at its start with no keyboard", [ios.shots[4], ios.shots[10]].map((shot) => [shot?.chat, shot?.keyboard, shot?.end]), [[true, false, false], [true, false, false]])
   for (const device of ["iphone", "ipad"]) same(`store-capture: the ${device} screens land under device and locale`, readdirSync(join(iosRaw, device, "en-US")).length, 6)
-  same("store-capture: each simulator run stores the asked notification flag before its sign-in", asked, ["1", "1"])
+  const signIns = [...ok.signIns, ...ios.signIns]
+  same("store-capture: each device of each adapter signs in once", signIns.map(([device]) => device), Object.values(ADAPTERS).flat())
+  same("store-capture: no device can show the notification prompt when it signs in", promptable(signIns), [])
+  same("store-capture: the sign-in check runs each adapter that the device module exports", Object.keys(devices).filter((name) => typeof devices[name] === "function").sort(), Object.keys(ADAPTERS).sort())
   const views = Object.values(JSON.parse(readFileSync(stored, "utf8"))).filter((value) => value.startsWith("{")).map((value) => JSON.parse(value).state.activeView)
   same("store-capture: the All view is stored for the account and not for the signed-out state", views, ["all", "today"])
   const step = (part) => commands("PHONE").findIndex((line) => line.includes(part))
@@ -161,12 +179,17 @@ export const cases = async () => {
     ["a keyboard that stays open on the simulator", { stuckKeyboard: true }, "the keyboard is open"],
     ["a thread that stays at its end", { stuckThread: true }, `"${chat.userPrompt}" is not in view`],
   ]) {
-    const stale = fakeSeams(faults, undefined, (line) => {
-      if (line.startsWith("simctl install")) writeFileSync(stored, manifest(true))
-    })
+    const stale = fakeSeams(faults, undefined, freshInstall)
     same(`store-capture: ${name} exits 1`, await run(iosArgs, ENV, stale), 1)
     T(`store-capture: ${name} is named and the simulator shuts down`, stale.errors.some((line) => line.includes(`01-conversation: ${reason}`)) && stale.log.at(-1) === "simctl shutdown PHONE", stale.errors.join("\n"))
   }
+
+  const lost = fakeSeams({}, undefined, (line) => {
+    freshInstall(line)
+    if (/orbit:\/\/\/login/.test(line)) writeFileSync(stored, manifest(true))
+  })
+  await run(iosArgs, ENV, lost)
+  same("store-capture: a simulator that loses the flag before its sign-in is reported", promptable(lost.signIns), ["iphone", "ipad"])
 
   stage(MANIFEST, manifest(false))
   const signedOut = fakeSeams()
