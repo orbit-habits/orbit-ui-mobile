@@ -68,7 +68,7 @@ export const OWNER_FIX_FAILURES = new Set(["permanent-fix-missing", "permanent-f
 export const REMAINING_NONE = /^Remaining: none\s*$/m
 
 const BUG_LABEL = "Bug"
-/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed never carries one. */
+/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed carries one only when an owner note grants it. */
 const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
 /** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
 export const PRIORITY_LABEL = "priority:first"
@@ -500,8 +500,67 @@ const samePath = (first, second) => first === second || (first.endsWith("/") && 
 
 const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
 
-/** The lock labels that a ticket filed by the driver carries. The driver removes them itself, because only the owner adds one. */
-export const driverLockedLabels = (ticket) => (!isNotice(ticket) && FILED_BY_DRIVER.test(lf(ticket.body)) ? (ticket.labels ?? []).filter((label) => LOCK_LABELS.includes(label)) : [])
+const OWNER_NOTE_MARKER = /^<!-- orbit-(decision|owner) -->[ \t]*(?:\n|$)/
+const JUDGE_DECISION_TEXT = /\b(?:Decided|Answered) by judge:/i
+const JUDGE_NOTE_SHAPE = /^Disposition:[ \t]*(?:answered|decided)\nDecision:[ \t]*[\s\S]+\nSource:[ \t]*[\s\S]+\nNext step:[ \t]*\S/i
+const BACKTICKED_LIST = "`[^`\\n]+`(?:,\\s*`[^`\\n]+`)*(?:,?\\s+and\\s+`[^`\\n]+`)?"
+const PASSIVE_LABEL_GRANT = new RegExp(`(?:the\\s+)?(?:(?:labels?\\s+)?(${BACKTICKED_LIST})(?:\\s+labels?)?\\s+(?:is|are|was|were|has\\s+been|have\\s+been)|labels?\\s+(${BACKTICKED_LIST})|(${BACKTICKED_LIST})\\s+labels?)\\s+(?:added|granted)\\b`, "gi")
+const ACTIVE_LABEL_GRANT = new RegExp(`\\b(?:add(?:ed|s|ing)?|grant(?:ed|s|ing)?)\\s+(?:the\\s+)?(?:labels?\\s+)?(${BACKTICKED_LIST})(?!\\s+(?:paths?|files?|rules?|checks?|tests?|locks?)\\b)`, "gi")
+const NEGATED_PASSIVE = /\b(?:no|not|never|neither|without|(?:whether|if|unless|until)(?:\s+[\w']+){0,3})\s+$/i
+const NEGATED_ACTIVE = /\b(?:(?:no|not|never|cannot|[a-z]+n't)(?:\s+(?:ever|auto(?:matically)?|blindly|just|simply|even|still|also|\w+ly))?(?:\s+to)?|without|instead\s+of|rather\s+than|against|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|(?:whether|if|unless|until)(?:\s+[\w']+){0,2}(?:\s+to)?|(?:refuse[ds]?|refusing|decline[ds]?|declining)\s+to)\s+$/i
+
+const ownerLoginOf = (ticket, ownerOrOptions) => {
+  if (typeof ownerOrOptions === "string" || ownerOrOptions === null) return ownerOrOptions || null
+  if (ownerOrOptions !== undefined && typeof ownerOrOptions === "object") {
+    if ("projectOwner" in ownerOrOptions) return ownerOrOptions.projectOwner || null
+    return bind(ownerOrOptions).tickets().projectOwner
+  }
+  if (ticket && "projectOwner" in ticket) return ticket.projectOwner || null
+  return bind().tickets().projectOwner
+}
+
+const addBacktickedLocks = (target, listText) => {
+  for (const [, name] of listText.matchAll(/`([^`\n]+)`/g)) {
+    if (LOCK_LABELS.includes(name)) target.add(name)
+  }
+}
+
+/** The lock labels that an owner-authored `orbit-decision` or `orbit-owner` note on `ticket` names in backticks as added. A judge decision grants none. */
+const grantedLockLabels = (ticket, owner) => {
+  const granted = new Set()
+  if (typeof owner !== "string" || owner.trim() === "") return granted
+  for (const entry of ticket.comments ?? []) {
+    if ((entry.kind ?? null) !== null || entry.author !== owner) continue
+    const raw = lf(entry.body).trimStart()
+    const head = OWNER_NOTE_MARKER.exec(raw)
+    if (head === null) continue
+    const note = raw.slice(head[0].length).trim()
+    if (note === "" || JUDGE_DECISION_TEXT.test(note) || (head[1] === "decision" && JUDGE_NOTE_SHAPE.test(note))) continue
+    const prose = note.replace(/```[\s\S]*?(?:```|$)/g, "").split("\n").filter((line) => !line.trimStart().startsWith(">")).join("\n")
+    for (const sentence of prose.match(/[^\n!?]+?(?:\.(?=\s|$)|[!?]+|\n|$)/g) ?? []) {
+      if (sentence.trimEnd().endsWith("?")) continue
+      for (const match of sentence.matchAll(PASSIVE_LABEL_GRANT)) {
+        if (!NEGATED_PASSIVE.test(sentence.slice(0, match.index))) addBacktickedLocks(granted, match[1] ?? match[2] ?? match[3])
+      }
+      for (const match of sentence.matchAll(ACTIVE_LABEL_GRANT)) {
+        if (!NEGATED_ACTIVE.test(sentence.slice(0, match.index))) addBacktickedLocks(granted, match[1])
+      }
+    }
+  }
+  return granted
+}
+
+/**
+ * The lock labels on a ticket filed by the driver that no owner `orbit-decision` or `orbit-owner` note grants.
+ * A lock label stays when a note by `projectOwner` (and not by the judge) names it in backticks as added; the driver removes the rest.
+ */
+export const driverLockedLabels = (ticket, ownerOrOptions) => {
+  if (isNotice(ticket) || !FILED_BY_DRIVER.test(lf(ticket.body))) return []
+  const present = (ticket.labels ?? []).filter((label) => LOCK_LABELS.includes(label))
+  if (present.length === 0) return []
+  const granted = grantedLockLabels(ticket, ownerLoginOf(ticket, ownerOrOptions))
+  return present.filter((label) => !granted.has(label))
+}
 
 /** True for a refusal about the part comments of a ticket. A worker writes the body only, so it cannot clear this refusal. */
 export const isPartProblem = (problem) => /^(?:The comment |Part \d+ has two live comments|The part heading |The edit changes the number of part )/.test(problem)
@@ -511,7 +570,7 @@ export const isPartProblem = (problem) => /^(?:The comment |Part \d+ has two liv
  * `ticket`: `{ number, body, labels, comments, edits }`. `edits` lists `{ before, after }` texts of the part comments that a write changes.
  * `board`: the other tickets, open or closed, with `number` and `body`. `readBoardFor` reads them. `primitives` replaces the list that `lint-changed.mjs` gives.
  */
-export const checkTicket = (ticket, board = [], { primitives = primitiveList() } = {}) => {
+export const checkTicket = (ticket, board = [], { primitives = primitiveList(), projectOwner } = {}) => {
   if (isNotice(ticket)) return []
   const problems = []
   const comments = (ticket.comments ?? []).filter((entry) => (entry.kind ?? null) === null)
@@ -561,7 +620,7 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
   }
   {
-    const locked = driverLockedLabels(ticket)
+    const locked = driverLockedLabels(ticket, projectOwner === undefined ? undefined : { projectOwner })
     if (locked.length > 0) problems.push(`A ticket that the driver filed never carries ${locked.map((label) => `\`${label}\``).join(" or ")}. Only the owner adds that label.`)
   }
   return problems

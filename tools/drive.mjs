@@ -4894,8 +4894,9 @@ const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) =>
   const clean = (result.exitCode ?? 0) === 0 && ![result.killReason, result.result.error].some(Boolean)
   if (!clean || text === "" || text === ticketBody || env.dryRun) return
   const after = { ...ticket, body: text }
-  const known = new Set(githubApi.checkTicket(ticket, await env.github.readBoardFor(ticket)))
-  const added = githubApi.checkTicket(after, await env.github.readBoardFor(after)).filter((problem) => !known.has(problem))
+  const checkOptions = { projectOwner: env.config.tickets.projectOwner }
+  const known = new Set(githubApi.checkTicket(ticket, await env.github.readBoardFor(ticket), checkOptions))
+  const added = githubApi.checkTicket(after, await env.github.readBoardFor(after), checkOptions).filter((problem) => !known.has(problem))
   const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(addedLines(ticket.body, text)) : []
   if (added.length + outside.length > 0) return log(env, item, "ticket-body-refused", oneLine([...added, ...outside].join(" ")))
   // A conditional write, as HTTP If-Match (RFC 9110, 13.1.1). The read is the last step, because the owner step judge above takes time.
@@ -5598,20 +5599,21 @@ const remainingVerdict = (stop) => {
 }
 
 /**
- * What `checkTicket` says before a build or a find launch, after removing any lock label from a driver-filed ticket.
+ * What `checkTicket` says before a build or a find launch, after removing any ungranted lock label from a driver-filed ticket.
  * Null for a sound ticket. `classStep`: every reason is a body line, so the order fixes it first. `wait`: the board could not be read. `owner`: a part comment is broken.
  */
 const ticketRefusal = async (env, ticket) => {
   let board
   try { board = await env.github.readBoardFor(ticket) } catch (error) { return { wait: `the ticket check could not read the board: ${oneLine(error.message)}` } }
-  // A lock label on a ticket that the driver filed is the driver's own fault, so the driver removes it and never asks the owner.
-  const locked = githubApi.driverLockedLabels(ticket)
+  const projectOwner = env.config.tickets.projectOwner
+  // A lock label on a ticket that the driver filed stays when an owner orbit-decision or orbit-owner note grants it; any other lock label is the driver's own fault, so the driver removes it and never asks the owner.
+  const locked = githubApi.driverLockedLabels(ticket, { projectOwner })
   if (locked.length > 0 && !env.dryRun) {
     await env.github.editLabels("tickets", ticket.number, { remove: locked })
     for (const label of locked) ticket.labels.splice(ticket.labels.indexOf(label), 1)
     log(env, `ticket#${ticket.number}`, "labels-removed", locked.join(", "))
   }
-  const problems = githubApi.checkTicket({ ...ticket, labels: ticket.labels.filter((label) => !locked.includes(label)) }, board)
+  const problems = githubApi.checkTicket({ ...ticket, labels: ticket.labels.filter((label) => !locked.includes(label)) }, board, { projectOwner })
   if (problems.length === 0) return null
   // Only a broken part comment needs the owner's hands. Every other refusal is a line of the ticket body, so a worker writes it first.
   if (!problems.some(githubApi.isPartProblem)) return { classStep: problems }

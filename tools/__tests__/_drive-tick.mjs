@@ -813,6 +813,70 @@ const ticketCheckCases = async () => {
   same("drive: ticket check: a repeat of a class that misses the earlier code gets the first step and no needs:owner", [repeat.scene.launched.length, repeat.labels, repeat.reports.length, repeat.order.includes('The class "a-class" repeats #3'), repeat.order.includes("eslint-rules/earlier.mjs"), repeat.order.includes("Change only the body lines")], [1, [], 0, true, true, true])
   const locked = await checked({ tickets: [bug({ labels: ["repo:ui", "Bug", "design-system"], body: `Filed by: driver\n\n${fixed("a-class", "eslint-rules/earlier.mjs")}` })] })
   same("drive: ticket check: a lock label on a ticket that the driver filed is removed by the driver, with no needs:owner", [locked.scene.launched.length, locked.labels, locked.reports.length, only(locked.scene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? [])], [1, [], 0, ["design-system"]])
+  const grantedTickets = [bug({
+    labels: ["repo:ui", "Bug", "design-system"],
+    body: `Filed by: driver\n\n${fixed("a-class", "eslint-rules/earlier.mjs")}`,
+    comments: [comment(null, "<!-- orbit-decision -->\nThe `design-system` label is added so the lint rule can ship.")],
+  })]
+  const granted = await checked({ tickets: grantedTickets })
+  same("drive: ticket check: a driver-filed ticket keeps a lock label granted by an owner orbit-decision note and launches cleanly", [
+    granted.scene.launched.length,
+    granted.labels,
+    granted.reports.length,
+    only(granted.scene.calls, "editLabels").length,
+    granted.order.includes("never carries"),
+    granted.order.includes(FIRST_STEP),
+  ], [1, [], 0, 0, false, false])
+  const halfGranted = await checked({
+    tickets: [bug({
+      labels: ["repo:ui", "Bug", "design-system", "gate"],
+      body: `Filed by: driver\n\n${fixed("a-class", "eslint-rules/earlier.mjs")}`,
+      comments: [comment(null, "<!-- orbit-owner -->\nAdd the `design-system` label.")],
+    })],
+  })
+  same("drive: ticket check: an owner note for design-system keeps design-system and still removes an ungranted gate label", [
+    halfGranted.scene.launched.length,
+    only(halfGranted.scene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? []),
+  ], [1, ["gate"]])
+  for (const [label, extra, sceneExtra] of [
+    ["another author", { comments: [comment(null, "<!-- orbit-decision -->\nThe `design-system` label is added.", -3600 * 1000, { author: "stranger" })] }, {}],
+    ["another projectOwner", { comments: [comment(null, "<!-- orbit-decision -->\nThe `design-system` label is added.")] }, { projectOwner: "acme" }],
+    ["a judge note", { comments: [comment(null, "<!-- orbit-decision -->\n- 2026-12-13: Decided by judge: The `design-system` label is added.")] }, {}],
+  ]) {
+    const stripped = await checked({
+      tickets: [bug({ labels: ["repo:ui", "Bug", "design-system"], body: `Filed by: driver\n\n${fixed("a-class", "eslint-rules/earlier.mjs")}`, ...extra })],
+      ...sceneExtra,
+    })
+    same(`drive: ticket check: ${label} does not grant a lock label on a driver-filed ticket`, [
+      stripped.scene.launched.length,
+      only(stripped.scene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? []),
+    ], [1, ["design-system"]])
+  }
+  const partMerge = scenario({
+    tickets: [ticket(7, {
+      labels: ["repo:ui", "Improvement", "parity:no", "design-system"],
+      body: `Filed by: driver\n\nClass: lint-rule${PROVEN}`,
+      comments: [
+        partComment(1, 2, "Paths: apps/mobile/eslint.config.js"),
+        partComment(2, 2, "Paths: apps/web/eslint.config.mjs"),
+        comment(null, "<!-- orbit-decision -->\nThe `design-system` label is added so the ESLint config parts can merge."),
+      ],
+    })],
+    pulls: {
+      ui: [pull(30, {
+        headRef: "chore/ticket-7-part-1",
+        body: `Tracks ${REPOSITORY}#7\n\nRemaining: Part 2 of 2`,
+        files: ["apps/mobile/eslint.config.js"],
+        checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })],
+      })],
+    },
+  })
+  await partMerge.run()
+  same("drive: ticket check: a driver-filed part ticket with a granted design-system label launches the next part without stripping the label and merges its locked-path pull request", [
+    partMerge.launched.length,
+    only(partMerge.calls, "editLabels").length,
+    only(partMerge.calls, "merge").map((entry) => [entry[1], entry[2]]),
+  ], [1, 0, [["ui", 30]]])
   same("drive: ticket check: a repeat that names the earlier code launches", outcome(await checked({ tickets: [bug({ body: fixed("a-class", "eslint-rules/earlier.mjs") })], board: earlier })), [1, [], false])
 
   const unread = scenario({ tickets: [bug()] })
