@@ -13,6 +13,7 @@ import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { QuestionFlow } from '@/components/ui/question-flow'
+import { Text } from '@/components/ui/text'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { LoginCodeField, LoginResend } from './code-step'
 import { LoginLegalConsent, LoginProviderActions } from './email-step'
@@ -64,7 +65,7 @@ function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turn
         </form>
         <div aria-hidden data-login-divider="" className="flex items-center gap-3">
           <span className="h-px flex-1 bg-[var(--hairline)]" />
-          <span className="font-mono text-xs text-[var(--fg-3)]">{t('auth.orContinueWith')}</span>
+          <Text role="meta" fit="label">{t('auth.orContinueWith')}</Text>
           <span className="h-px flex-1 bg-[var(--hairline)]" />
         </div>
         <div data-login-providers="" className="flex flex-col gap-2 text-center">

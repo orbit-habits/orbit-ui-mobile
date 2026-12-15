@@ -23,6 +23,7 @@ import { LoginCodeField, LoginResend, useBackToEmail } from './code-step'
 import { LoginLegalConsent, LoginProviderActions } from './email-step'
 import type { LoginCallback } from './login-content'
 import { LoginOfflineNotice, LoginSuccessMessage, LoginValidationMessage, ReferralBanner } from './login-sections'
+import { Text as AppText } from '@/components/ui/text'
 
 type LoginFlow = ReturnType<typeof useLoginFlow>
 
@@ -66,7 +67,7 @@ function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turn
           </PillButton>
         </View>
         <View testID="login-divider" style={[styles.divider, local.dividerGap]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <View style={styles.dividerLine} /><Text style={styles.dividerText}>{t('auth.orContinueWith')}</Text><View style={styles.dividerLine} />
+          <View style={styles.dividerLine} /><AppText role="meta" fit="label">{t('auth.orContinueWith')}</AppText><View style={styles.dividerLine} />
         </View>
         <View testID="login-providers" style={local.providers}>
           <LoginProviderActions disabled={isBusy || !flow.isOnline} isGoogleLoading={isGoogleLoading} isAppleLoading={isAppleLoading} isOnline={flow.isOnline}
