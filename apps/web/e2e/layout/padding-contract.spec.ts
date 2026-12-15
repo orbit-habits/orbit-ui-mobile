@@ -13,8 +13,6 @@ import { completeInstallOnboarding } from './install-onboarding'
 import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-session'
 import { openTodayListOptions } from './hydration-guard'
 
-test.use({ guidedFlows: true })
-
 async function padding(surface: Locator) {
   return surface.evaluate((element) => {
     const style = getComputedStyle(element)

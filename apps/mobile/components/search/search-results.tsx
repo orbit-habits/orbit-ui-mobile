@@ -3,6 +3,8 @@ import { PersonalTextDetails } from '@/components/ui/personal-text-details'
 import { PersonalText } from '@/components/ui/personal-text'
 import { SPACING, hoverForeground, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { useState } from 'react'
+import Animated from 'react-native-reanimated'
+import { usePressColor, usePressValue } from '@/components/motion/press-value'
 import { StyleSheet, Text, View, Pressable } from 'react-native'
 import { Trans, useTranslation } from 'react-i18next'
 import { buildSearchHabitStatus, buildSearchMatchLines, formatAPIDate, habitInitial, nowDate, type SearchHabitStatus } from '@orbit/shared/utils'
@@ -15,6 +17,7 @@ import { insetHairlineRing } from '@/components/ui/inset-hairline-ring'
 import { HabitCheck } from '@/components/habits/habit-check'
 import { Skeleton } from '@/components/ui/skeleton'
 
+const AnimatedText = Animated.createAnimatedComponent(Text)
 const SEARCH_SKELETON_ROWS = ['first', 'second', 'third'] as const
 
 /** A search that waits holds the place of its results with skeleton rows shaped like `SearchResult`. */
@@ -53,15 +56,16 @@ export function SearchResult({ habit, query, today = formatAPIDate(nowDate()), o
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const [clamped, setClamped] = useState(false)
-  const [pressed, setPressed] = useState(false)
+  const press = usePressValue()
+  const matchTint = usePressColor(press.pressed, hoverForeground(currentTheme, tokens.fg3, false), hoverForeground(currentTheme, tokens.fg3, true))
   const matches = buildSearchMatchLines(query, habit, t)
   const status = buildSearchHabitStatus(habit, t, i18n.language, today)
   const accessibleName = [actionLabel ?? t('habits.search.open', { name: habit.title }), ...(status ? [status.label] : []), ...matches.map((match) => match.text)].join(' ')
-  return <View style={{ flexDirection: 'row', minWidth: 0, alignItems: 'center' }}><Pressable role="button" accessibilityRole="button" disabled={disabled} accessibilityLabel={accessibleName} accessibilityState={{ disabled }} onPress={onOpen} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} testID="search-result-row" style={({ pressed }) => [styles.row, { flex: 1, minWidth: 0 }, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard, outlineColor: tokens.hairlineGhost }]}>
+  return <View style={{ flexDirection: 'row', minWidth: 0, alignItems: 'center' }}><Pressable role="button" accessibilityRole="button" disabled={disabled} accessibilityLabel={accessibleName} accessibilityState={{ disabled }} onPress={onOpen} onPressIn={press.onPressIn} onPressOut={press.onPressOut} testID="search-result-row" style={({ pressed }) => [styles.row, { flex: 1, minWidth: 0 }, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard, outlineColor: tokens.hairlineGhost }]}>
     <View importantForAccessibility="no-hide-descendants" style={[styles.well, { backgroundColor: tokens.bgWell }]}>{habit.emoji ? <Text style={styles.emoji}>{habit.emoji}</Text> : <Text style={[styles.initial, { color: tokens.fg2 }]}>{habitInitial(habit.title)}</Text>}</View>
     <View style={styles.content}><PersonalText onClampedChange={setClamped} size="md" leading="readable" tone="fg1">{habit.title}</PersonalText>
       <SearchHabitStatusLine status={status} color={tokens.fg2} />
-      {matches.map((match) => <View key={match.id} style={{ minWidth: 0 }}><Text style={[styles.match, { color: hoverForeground(currentTheme, tokens.fg3, pressed) }]}>{match.label}</Text>{match.fragment !== null ? <PersonalText role="meta" tone="fg2">{match.fragment}</PersonalText> : null}</View>)}
+      {matches.map((match) => <View key={match.id} style={{ minWidth: 0 }}><AnimatedText style={[styles.match, { color: hoverForeground(currentTheme, tokens.fg3, false) }, matchTint]}>{match.label}</AnimatedText>{match.fragment !== null ? <PersonalText role="meta" tone="fg2">{match.fragment}</PersonalText> : null}</View>)}
     </View><ChevronRight size={20} color={tokens.fg3} />
   </Pressable>{actionLabel ? <PersonalTextDetails iconOnly clamped={clamped}>{habit.title}</PersonalTextDetails> : null}</View>
 }

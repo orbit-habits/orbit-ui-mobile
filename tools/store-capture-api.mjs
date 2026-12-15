@@ -131,7 +131,7 @@ export const bridge = (upstream, fetchImpl = fetch) => async ({ method, url, aut
   return { status: response.status, type: response.headers.get("content-type") ?? "application/json", body: Buffer.from(await response.arrayBuffer()) }
 }
 
-const listen = (handle, port) =>
+export const listen = (handle, port) =>
   new Promise((done, fail) => {
     const server = createServer(async (req, res) => {
       const chunks = []
@@ -141,8 +141,9 @@ const listen = (handle, port) =>
         res.writeHead(out.status, { "Content-Type": out.type })
         res.end(out.body)
       } catch (error) {
+        console.error("store-capture-api: bridge request failed", error)
         res.writeHead(502, { "Content-Type": "application/json" })
-        res.end(JSON.stringify({ error: String(error) }))
+        res.end('{"error":"bridge request failed"}')
       }
     })
     server.once("error", fail)

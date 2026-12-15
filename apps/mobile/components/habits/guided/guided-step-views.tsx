@@ -132,9 +132,11 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const repeatWords = preview?.kind === 'repeat' ? preview.text : undefined
   const summary = useSummaryValues(formHelpers)
   const proposed = flow.proposals.schedule
-  const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today) : null
+  const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
   const keeping = proposed && text === null
   const shownText = text ?? (proposed && guess === null ? summary.when : '')
+  const dayUnknown = flow.today === null
+  const wordsWait = dayUnknown && !keeping && shownText.trim() !== ''
   const askOrbit = async (words: string) => {
     const read = await flow.interpretWhenWords(words)
     if (read.kind === 'stale') return
@@ -157,7 +159,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const dropWords = () => { setText(null); setIssue(undefined); setPreview(null) }
   const proposedLabel = t('habits.detail.proposed')
   const quick = (choice: HabitWhenChoice, label: string) => (
-    <OptionCard key={choice} label={label} leading={<OptionIcon icon={WHEN_ICONS[choice]} />} selected={guess === choice} proposed={guess === choice ? { label: proposedLabel } : undefined} onSelect={() => { dropWords(); flow.answerWhen(choice) }} />
+    <OptionCard key={choice} label={label} leading={<OptionIcon icon={WHEN_ICONS[choice]} />} selected={guess === choice} loading={dayUnknown && choice !== 'noDate'} proposed={guess === choice ? { label: proposedLabel } : undefined} onSelect={() => { dropWords(); flow.answerWhen(choice) }} />
   )
   return {
     question: t('habits.flow.when.question'),
@@ -172,10 +174,10 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       <Proposed proposed={keeping && guess === null} scope="field" label={proposedLabel}>
         <Input label={t('habits.flow.when.freeLabel')} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <View accessible accessibilityLabel={t('habits.form.dateInterpreting')} accessibilityState={{ busy: true }}><OrbitMascot size={16} color={tokens.fg3} reading /></View> : undefined} onChange={typeText} onSubmit={submitText} />
       </Proposed>
-      <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} />
-      {proposed ? null : <PrimaryActionSlot><PillButton variant="ghost" onClick={submitText}>{t('habits.flow.continue')}</PillButton></PrimaryActionSlot>}
+      <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} />
+      {proposed ? null : <PrimaryActionSlot><PillButton variant="ghost" loading={wordsWait} onClick={submitText}>{t('habits.flow.continue')}</PillButton></PrimaryActionSlot>}
     </>,
-    ...(proposed ? { primary: { label: t('habits.flow.continue'), onPress: submitText } } : {}),
+    ...(proposed ? { primary: { label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait } } : {}),
   }
 }
 

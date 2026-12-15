@@ -1,6 +1,6 @@
 // WHY: the first challenge of a fresh WebView fails once, so the next run waits this long, not the 8000 ms retry-interval default https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 export const TURNSTILE_RETRY_INTERVAL_MS = 2000
-/** A load of the human check that fails or answers a temporary status loads again every retry interval. The person sees the failure only when the check gives no sign for this long: each sign that the check runs again starts the time again. */
+/** A load of the human check that fails or answers a temporary status loads again every retry interval. The person sees the failure only when the check gives no sign for this long: each sign that the check runs again starts the time again. `elapsed_ms` counts from the load start while each bridge stage and `loading` sign starts this deadline again, so a value above 60 s is expected. */
 // WHY: a sleeping Render web service answers 503 with its own loading page while it wakes, and Render puts the wake at about one minute https://render.com/docs/free
 export const TURNSTILE_LOAD_DEADLINE_MS = 60_000
 const TURNSTILE_DEADLINE_TICK_MS = 1000
@@ -49,8 +49,8 @@ export const TURNSTILE_CHALLENGE_HOST = 'challenges.cloudflare.com'
 export type TurnstileBridgeStage = 'script_started' | 'script_loaded'
 
 export interface TurnstileLoadFailure {
-  /** `script_deadline`: Cloudflare's script did not load in the deadline. `run_deadline`: a run of the check gave no sign in the deadline. `bridge_deadline`: the app's bridge page posted no stage in the deadline. */
-  kind: 'http' | 'load' | 'script' | 'script_deadline' | 'challenge' | 'run_deadline' | 'bridge_deadline' | 'message'
+  /** `script_deadline`: Cloudflare's script did not load in the deadline. `unsupported`: Cloudflare marked the browser as unsupported. `run_deadline`: a run of the check gave no sign in the deadline. `bridge_deadline`: the app's bridge page posted no stage in the deadline. */
+  kind: 'http' | 'load' | 'script' | 'script_deadline' | 'challenge' | 'unsupported' | 'run_deadline' | 'bridge_deadline' | 'message'
   host: string
   statusCode?: number
   code?: string

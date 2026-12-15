@@ -102,6 +102,7 @@ const surfaces: Surface[] = [
     parentFill: (tree) => tree.root.findAll((node) => node.type === 'View' && node.props['data-slot'] === 'list-row-fill')[0]!,
     body: (tree) => tree.root.findAll((node) => node.type === 'Pressable')[0]!,
     nested: (tree) => [pressable(tree, 'Remove row')],
+    ownFill: (tree) => tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'list-row-action-feedback')[0]!,
   },
   {
     name: 'calendar import event row',

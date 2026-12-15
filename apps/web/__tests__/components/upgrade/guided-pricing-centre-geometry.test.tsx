@@ -52,10 +52,10 @@ describe('the plan question and the trial expired dialog in Chromium', () => {
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  async function openPage(width: number, height = HEIGHT) {
+  async function openPage(width: number, height = HEIGHT, themeMode: 'light' | 'dark' = 'dark') {
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height } })
-    const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
-    await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><body>${document.body.innerHTML}</body></html>`)
+    const theme = Object.entries(resolveWebThemeVariables('orange', themeMode)).map(([key, value]) => `${key}:${value}`).join(';')
+    await page.setContent(`<!DOCTYPE html><html class="${themeMode}" style="${theme}"><style>${stylesheet}</style><body>${document.body.innerHTML}</body></html>`)
     await loadAppFonts(page)
     return page
   }
@@ -190,13 +190,18 @@ describe('the plan question and the trial expired dialog in Chromium', () => {
       } finally { await page.close(); view.unmount(); vi.unstubAllGlobals() }
     })
 
-  it.each(cases)('centres the trial expired dialog on both axes and fits each action on one line at $width px in $locale', async ({ width, locale }) => {
+  const dialogCases = [
+    ...cases.map(({ width, locale }) => ({ width, locale, themeMode: 'dark' as const })),
+    ...(['light', 'dark'] as const).flatMap((themeMode) => (['pt-BR', 'en'] as const).map((locale) => ({ width: 375, locale, themeMode }))),
+  ]
+
+  it.each(dialogCases)('centres the trial expired dialog on both axes, spans the primary action across the action row and centres Stay free below it at $width px in $locale ($themeMode)', async ({ width, locale, themeMode }) => {
     stubViewport(width)
     const view = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}>
       <TrialExpiredDialog sheetRef={createRef<SheetHandle>()} pausedFeatures={PAUSED_FEATURES} savingsPercent={41} onSeePlans={vi.fn()} onContinueFree={vi.fn()} onClose={vi.fn()} />
     </NextIntlClientProvider>)
     await screen.findByRole('dialog')
-    const page = await openPage(width)
+    const page = await openPage(width, HEIGHT, themeMode)
     try {
       const geometry = await page.evaluate(() => {
         const lines = (element: Element) => {
@@ -209,18 +214,32 @@ describe('the plan question and the trial expired dialog in Chromium', () => {
           }
           return tops.size
         }
-        const panel = document.querySelector('.orbit-sheet-panel[data-centred="true"]')!.getBoundingClientRect()
+        const box = (element: Element) => {
+          const rect = element.getBoundingClientRect()
+          return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, width: rect.width }
+        }
+        const panel = box(document.querySelector('.orbit-sheet-panel[data-centred="true"]')!)
+        const actionRow = box(document.querySelector('[data-trial-expired-dialog] [data-slot="action-row"]')!)
+        const buttons = [...document.querySelectorAll('[data-trial-expired-dialog] button')]
         return {
-          panel: { top: panel.top, bottom: panel.bottom, left: panel.left, right: panel.right },
+          panel,
+          actionRow,
+          actions: buttons.map(box),
           viewport: { width: window.innerWidth, height: window.innerHeight },
-          actionLines: [...document.querySelectorAll('[data-trial-expired-dialog] button')].map(lines),
+          actionLines: buttons.map(lines),
         }
       })
       const evidence = JSON.stringify(geometry)
+      const [primary, secondary] = geometry.actions
       expect(geometry.panel.bottom - geometry.panel.top, evidence).toBeGreaterThan(MIN_TARGET * 2)
       expect(Math.abs((geometry.panel.top + geometry.panel.bottom) / 2 - geometry.viewport.height / 2), evidence).toBeLessThanOrEqual(1)
       expect(Math.abs((geometry.panel.left + geometry.panel.right) / 2 - geometry.viewport.width / 2), evidence).toBeLessThanOrEqual(1)
       expect(geometry.actionLines, evidence).toEqual([1, 1])
+      expect(Math.abs(primary!.width - geometry.actionRow.width), evidence).toBeLessThanOrEqual(1)
+      expect(Math.abs(primary!.left - geometry.actionRow.left), evidence).toBeLessThanOrEqual(1)
+      expect(secondary!.width, evidence).toBeLessThan(geometry.actionRow.width)
+      expect(Math.abs((secondary!.left + secondary!.right) / 2 - (geometry.actionRow.left + geometry.actionRow.right) / 2), evidence).toBeLessThanOrEqual(1)
+      expect(Math.abs(secondary!.top - primary!.bottom - 12), evidence).toBeLessThanOrEqual(1)
     } finally { await page.close(); view.unmount(); vi.unstubAllGlobals() }
   })
 })
