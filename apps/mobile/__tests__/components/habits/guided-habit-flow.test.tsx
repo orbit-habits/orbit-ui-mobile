@@ -3,6 +3,8 @@ import * as ReactNative from 'react-native'
 import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance } from 'react-test-renderer'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
@@ -11,11 +13,12 @@ import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 import { buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 import { i18n } from '@/lib/i18n'
+import '@/stores/auth-store'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 const state = vi.hoisted(() => ({
-  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, reducedMotion: false, reminderTimes: [] as number[],
+  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC', profileLoaded: true, reducedMotion: false, reminderTimes: [] as number[],
   templates: [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }],
 }))
 
@@ -26,11 +29,9 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => i18n.t(key, params), i18n: { language: i18n.language } }),
 }))
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: { timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
+  useProfile: () => ({ profile: !state.profileLoaded ? undefined : { timeZone: state.timeZone, uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
   useHasProAccess: () => state.pro,
 }))
-vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.read, isPending: false }) }))
-vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: state.interpret, isPending: false }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: state.online }) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
 vi.mock('@/hooks/use-reminder-permission', () => ({ useReminderPermission: (_enabled: boolean, onToggle: () => void) => ({ toggleReminder: onToggle, showNotice: true }) }))
@@ -58,6 +59,7 @@ vi.mock('@/hooks/use-astra-allowance-copy', () => ({ useAstraAllowanceCopy: () =
 const submit = vi.fn()
 const close = vi.fn()
 const helpers = () => state.helpers!
+let queryClient: QueryClient
 
 interface HarnessProps {
   mode?: 'create' | 'edit'; saveError?: string | null; lockedGeneral?: boolean | null; initial?: Record<string, unknown>; parentField?: ReactNode; subHabits?: boolean
@@ -75,8 +77,10 @@ function Harness({ mode = 'create', saveError = null, lockedGeneral = null, init
     parentField, children: subHabits ? () => <Text>sub-habit-editor</Text> : undefined, subHabitTitles, parentValue, linkedGoals,
   }
   return (
-    <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
-      saveError={saveError} createLabel="Criar tarefa" onSubmit={submit} onClose={close} />
+    <QueryClientProvider client={queryClient}>
+      <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
+        saveError={saveError} createLabel="Criar tarefa" onSubmit={submit} onClose={close} />
+    </QueryClientProvider>
   )
 }
 
@@ -121,26 +125,46 @@ async function phrase(tree: Tree, text: string) {
   await primary(tree)
 }
 
+const UNREAD_PHRASE = { read: false, emoji: null, frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }
 const DAILY_AT_SEVEN = { read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }
 function deferredRead() {
   let arrive!: (response: typeof DAILY_AT_SEVEN | null) => void
   state.read.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve }))
   return { arrive: (response: typeof DAILY_AT_SEVEN | null) => arrive(response) }
 }
+function stubApi() {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    if (path === API.habits.readPhrase) return Response.json((await state.read(body)) ?? UNREAD_PHRASE)
+    if (path !== API.habits.interpretDate) throw new Error(`Unexpected request: ${path}`)
+    try { return Response.json(await state.interpret(body)) }
+    catch (error) {
+      if (error instanceof Error && 'errorCode' in error && typeof error.errorCode === 'string') {
+        return Response.json({ error: error.message, errorCode: error.errorCode }, { status: 429 })
+      }
+      throw error
+    }
+  })
+}
 
 beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   state.read.mockReset().mockResolvedValue(null)
   state.interpret.mockReset().mockResolvedValue({ date: null, referenceDate: '2026-11-13' })
   state.online = true
   state.pro = true
   state.messagesUsed = 0
+  state.timeZone = 'UTC'
+  state.profileLoaded = true
   state.goalToggle.mockReset()
   state.templates = [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }]
   submit.mockReset()
   close.mockReset()
+  stubApi()
   vi.useFakeTimers({ now: new Date('2026-11-13T12:00:00Z'), toFake: ['Date'] })
 })
-afterEach(() => { vi.useRealTimers(); state.reducedMotion = false })
+afterEach(() => { queryClient.clear(); vi.unstubAllGlobals(); vi.useRealTimers(); state.reducedMotion = false })
 
 describe.each([
   ['pt-BR', false], ['en', false], ['pt-BR', true], ['en', true],
@@ -937,8 +961,8 @@ describe.each(['pt-BR', 'en'] as const)('the monthly repeat and the conversation
 function GuidedFromConversation() {
   const formHelpers = useHabitForm({ initialData: { title: 'Ler 10 páginas', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' } })
   const tags = useTagSelection()
-  return <GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
-    fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn(), onUpgrade: vi.fn() }} />
+  return <QueryClientProvider client={queryClient}><GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
+    fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn(), onUpgrade: vi.fn() }} /></QueryClientProvider>
 }
 
 const savedValues = () => helpers().form.getValues() as Parameters<typeof buildCreateHabitRequest>[0]
@@ -1035,6 +1059,31 @@ describe('the guided edit flow on Android', () => {
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title: 'Alongar', itemType: 'habit', isGeneral: true }} />)
     expect(summaryRow(tree, ptBR.habits.flow.summary.when)?.props.accessibilityLabel).toBe(`${ptBR.habits.flow.summary.when}, ${ptBR.habits.flow.summary.noDate}`)
     expect(summaryRow(tree, ptBR.habits.flow.summary.time)).toBeUndefined()
+    tree.unmount()
+  })
+})
+
+describe('the guided When question on Android before the account time zone is known', () => {
+  beforeEach(async () => { await i18n.changeLanguage('en'); state.profileLoaded = false })
+
+  const busy = (tree: Tree, name: string) => tree.hosts().find((node) => node.props.accessibilityLabel === name && node.props.accessibilityState !== undefined)?.props.accessibilityState as { busy?: boolean } | undefined
+
+  it('holds the day cards and the typed words, then gives the account day', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, 'call the bank')
+    for (const name of [flowCopy().when.today, flowCopy().when.tomorrow, flowCopy().when.everyDay]) expect(busy(tree, name)).toMatchObject({ busy: true })
+    expect(busy(tree, flowCopy().when.noDate)).toMatchObject({ busy: false })
+    await type(tree, flowCopy().when.freeLabel, 'tomorrow')
+    await submitField(tree, flowCopy().when.freeLabel)
+    expect(hasText(tree, flowCopy().when.unresolved)).toBe(false)
+    expect(state.interpret).not.toHaveBeenCalled()
+    expect(helpers().form.getValues('dueDate')).toBe('')
+    state.profileLoaded = true
+    state.timeZone = 'Pacific/Kiritimati'
+    tree.update(<Harness />)
+    expect(busy(tree, flowCopy().when.today)).toMatchObject({ busy: false })
+    await submitField(tree, flowCopy().when.freeLabel)
+    expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
     tree.unmount()
   })
 })

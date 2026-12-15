@@ -773,6 +773,7 @@ select[aria-hidden="true"] {
   min-width: 240px;
   max-width: 320px;
   max-height: var(--radix-dropdown-menu-content-available-height);
+  max-height: round(down, var(--radix-dropdown-menu-content-available-height), 1px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--orbit-space-8);

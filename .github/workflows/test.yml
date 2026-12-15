@@ -716,9 +716,8 @@ jobs:
     needs: [plan, build]
     if: github.event_name == 'pull_request' && needs.plan.outputs.web == 'true' && needs.plan.outputs.layout-pending != '[]'
     runs-on: ubuntu-24.04
-    # Each shard runs one test list that plan-layout-shards.mjs balances from .github/layout-shard-timings.json.
-    # Limit: the worst green shard job (807 s) plus 15 test timeouts of 60 s on 2 workers (450 s). Shard 1 adds Lighthouse.
-    timeout-minutes: ${{ matrix.shard == 1 && 25 || 22 }}
+    # Limit: the slowest green shard job (912 s) times 1.5 (1368 s), which also holds 15 test timeouts of 60 s on 2 workers (450 s). Shard 1 adds Lighthouse.
+    timeout-minutes: ${{ matrix.shard == 1 && 25 || 23 }}
     strategy:
       fail-fast: false
       matrix:
@@ -759,25 +758,8 @@ jobs:
       - name: Install lockfile-pinned Playwright Chromium
         run: ./node_modules/.bin/playwright install chromium
 
-      - name: Plan the balanced layout shard lists
-        env:
-          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/layout-list.json
-        run: |
-          npm run test:layout -w apps/web -- --list --reporter=json
-          node .github/scripts/plan-layout-shards.mjs --list "$RUNNER_TEMP/layout-list.json" \
-            --timings .github/layout-shard-timings.json --shards 8 --out-dir "$RUNNER_TEMP/layout-shards"
-
       - name: Check upgrade layout
-        run: npm run test:layout -w apps/web -- --test-list "$RUNNER_TEMP/layout-shards/shard-${{ matrix.shard }}.txt" --max-failures=15
-
-      - name: Upload layout test timings
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: layout-timings-${{ matrix.shard }}
-          path: apps/web/.artifacts/layout/layout-report.json
-          if-no-files-found: ignore
-          retention-days: 14
+        run: npm run test:layout -w apps/web -- --shard=${{ matrix.shard }}/8 --max-failures=15
 
       - name: Upload failure diagnostics
         if: failure()

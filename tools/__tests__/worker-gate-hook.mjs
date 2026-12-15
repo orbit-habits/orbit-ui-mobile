@@ -121,7 +121,51 @@ export const cases = () => {
   const started = []
   let time = 0
   const late = gate({ ...options, run: "t", clock: () => (time += 600000), execute: (top, entry, limitMs) => { started.push([text(entry), limitMs]); return { command: text(entry), ok: true, tail: "" } } })
-  same("worker-gate-hook: a started command gets the time that is left, and a command that would start past the hook limit does not run, is red and leaves a record", [started, late.reason.split("Failed command: ").filter((part) => part.includes("not run: the gate spent the time limit of the Stop hook")).length, record().run, record().green], [[["npm run type-check -w apps/web", 600000], ["npm run lint -w apps/web", 270000]], 2, "t", false])
+  same("worker-gate-hook: a started command gets the time that is left, and a command that would start past the hook limit does not run, is red and leaves a record", [started, late.reason.split("Failed command: ").filter((part) => part.includes("not run: the gate spent the time limit of the Stop hook")).length, record().run, record().green], [[["npm run type-check -w apps/web", 600000], ["npx eslint --no-warn-ignored src/a.ts", 270000]], 2, "t", false])
+  const noRelated = () => ({ status: 0, stdout: "@@RESULT@@{}\n" })
+  const isLintCommand = ({ program, args }) => args[0] === "eslint" || args[0] === "tools/lint-changed.mjs" || (program === "npm" && args[1] === "lint")
+  const lintOf = (paths, exists = () => true) => gateCommands(REPO_ROOT, paths, exists, noRelated).filter(isLintCommand).map(({ program, args, directory }) => `${directory === "" ? "" : `(in ${directory}) `}${program} ${args.join(" ")}`)
+  const sample = ["apps/mobile/components/ui/list-row.tsx", "apps/web/lib/api-fetch.ts"]
+  same("worker-gate-hook: changed source files run eslint on those files and lint-changed per workspace, with no npm run lint", gateCommands(REPO_ROOT, sample, () => true, noRelated).filter((entry) => /lint/.test(entry.args.join(" "))).map(({ program, args, directory }) => `${directory === "" ? "" : `(in ${directory}) `}${program} ${args.join(" ")}`), [
+    "(in apps/mobile) npx eslint --no-warn-ignored components/ui/list-row.tsx",
+    "node tools/lint-changed.mjs --workspace apps/mobile",
+    "(in apps/web) npx eslint --no-warn-ignored lib/api-fetch.ts",
+    "node tools/lint-changed.mjs --workspace apps/web",
+  ])
+  same("worker-gate-hook: a changed workspace eslint config or suppressions file runs full npm run lint in that workspace only", [
+    lintOf(["apps/web/eslint.config.mjs", ...sample]),
+    lintOf(["apps/web/eslint-suppressions.json", "apps/web/lib/api-fetch.ts"]),
+  ], [
+    ["(in apps/mobile) npx eslint --no-warn-ignored components/ui/list-row.tsx", "node tools/lint-changed.mjs --workspace apps/mobile", "npm run lint -w apps/web"],
+    ["npm run lint -w apps/web"],
+  ])
+  same("worker-gate-hook: a changed file in eslint-rules runs full npm run lint in every touched workspace", lintOf(["eslint-rules/spacing-scale.cjs", ...sample]), ["npm run lint -w apps/mobile", "npm run lint -w apps/web"])
+  same("worker-gate-hook: a deleted source file is not passed to eslint, and deleting every changed source file skips eslint", [
+    lintOf(["apps/web/lib/gone.ts", "apps/web/lib/api-fetch.ts"], (path) => !path.endsWith("gone.ts")),
+    lintOf(["apps/web/lib/gone.ts"], () => false),
+  ], [
+    ["(in apps/web) npx eslint --no-warn-ignored lib/api-fetch.ts", "node tools/lint-changed.mjs --workspace apps/web"],
+    ["node tools/lint-changed.mjs --workspace apps/web"],
+  ])
+  const lintDir = join(root, "gate-hook-lint")
+  const lintGit = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: lintDir, encoding: "utf8" }).stdout.trim()
+  const writeLint = (path, body) => { mkdirSync(dirname(join(lintDir, path)), { recursive: true }); writeFileSync(join(lintDir, path), body) }
+  writeLint(".gitignore", "node_modules\n")
+  writeLint("apps/web/package.json", JSON.stringify({ type: "module", scripts: { lint: "eslint ." } }))
+  writeLint("apps/web/eslint.config.mjs", 'export default [{ ignores: ["eslint.config.mjs", "vitest.config.mjs"] }, { rules: { "no-debugger": "error" } }]\n')
+  writeLint("apps/web/vitest.config.mjs", 'export default { test: { include: ["**/*.test.mjs"] } }\n')
+  writeLint("apps/web/untouched.js", "debugger\n")
+  writeLint("apps/web/changed.js", "export const ok = 1\n")
+  for (const args of [["init", "-q", "--initial-branch=main"], ["add", "-A"], ["commit", "-q", "-m", "base"], ["update-ref", "refs/remotes/origin/main", "HEAD"], ["switch", "-q", "-c", "work"]]) lintGit(...args)
+  symlinkSync(join(REPO_ROOT, "node_modules"), join(lintDir, "node_modules"), "junction")
+  writeLint("apps/web/changed.js", "debugger\n")
+  lintGit("add", "-A"); lintGit("commit", "-q", "-m", "bad")
+  const lintRecord = () => JSON.parse(readFileSync(join(lintGit("rev-parse", "--absolute-git-dir"), "orbit-gate.json"), "utf8"))
+  const redLint = gate({ cwd: lintDir, run: "lint-red" })
+  T("worker-gate-hook: a lint error in a changed file makes the gate red with the eslint command and rule output", redLint?.decision === "block" && redLint.reason.includes("Failed command: (in apps/web) npx eslint --no-warn-ignored changed.js") && redLint.reason.includes("no-debugger") && !lintRecord().green, JSON.stringify(redLint))
+  writeLint("apps/web/changed.js", "export const ok = 2\n")
+  lintGit("add", "-A"); lintGit("commit", "-q", "-m", "clean")
+  same("worker-gate-hook: fixing the changed file turns the gate green while an untouched file still holds a lint error", [gate({ cwd: lintDir, run: "lint-green" }), lintRecord().green], [null, true])
   const stop = workerSettings({ hotPath: "/h", skillNames: [], gate: { run: "r", head: "a" } }).hooks.Stop[0].hooks[0].command
   T("worker-gate-hook: a code worker gets the Stop hook, and a find or replan run gets none", stop.includes("worker-gate-hook.mjs") && stop.includes("--run 'r' --head 'a'") && workerSettings({ hotPath: "/h", skillNames: [], gate: null }).hooks.Stop === undefined, stop)
 }

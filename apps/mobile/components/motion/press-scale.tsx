@@ -20,13 +20,14 @@ const PRESS_TIMING = { duration: motionDurations.press, easing: Easing.bezier(..
  * UI thread with no React render. `restStyle` and `pressedStyle` hold the face keys that differ between the two states.
  * `scaleEnabled` false keeps the scale at 1 and still shows the patches.
  */
-export function PressScale({ pressed, disabled, style, restStyle, pressedStyle, scaleEnabled = true, children }: Readonly<{
+export function PressScale({ pressed, disabled, style, restStyle, pressedStyle, scaleEnabled = true, slot = 'press-scale', children }: Readonly<{
   pressed: boolean | SharedValue<boolean>
   disabled: boolean
   style?: StyleProp<ViewStyle>
   restStyle?: ViewStyle
   pressedStyle?: ViewStyle
   scaleEnabled?: boolean
+  slot?: string
   children: ReactNode
 }>) {
   const reducedMotion = usePrefersReducedMotion()
@@ -35,5 +36,5 @@ export function PressScale({ pressed, disabled, style, restStyle, pressedStyle, 
     const scale = down && scaleEnabled && !reducedMotion ? PRESS_SCALE : 1
     return { ...(down ? pressedStyle : restStyle), transform: [{ scale: reducedMotion ? scale : withTiming(scale, PRESS_TIMING) }] }
   })
-  return <AnimatedLayer data-slot="press-scale" style={[style, animatedStyle]}>{children}</AnimatedLayer>
+  return <AnimatedLayer data-slot={slot} style={[style, animatedStyle]}>{children}</AnimatedLayer>
 }

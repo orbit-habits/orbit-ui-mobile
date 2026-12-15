@@ -125,6 +125,71 @@ describe('shared composer stream', () => {
   })
 })
 
+describe('shared composer stop', () => {
+  const frame = (event: unknown) => `data: ${JSON.stringify(event)}\n\n`
+  function gate() {
+    let release!: () => void
+    const promise = new Promise<void>(resolve => { release = resolve })
+    return { promise, release }
+  }
+  function untilAbort(signal: AbortSignal, work: Promise<void>): Promise<void> {
+    return Promise.race([work, new Promise<never>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    })])
+  }
+
+  it.each([
+    { phase: 'open', ending: 'final', text: 'shell.composer.queue.stopped', used: 1 },
+    { phase: 'stream', ending: 'final', text: 'Partial', used: 1 },
+    { phase: 'stream', ending: 'disconnect', text: 'Partial', used: 0 },
+  ] as const)('sends one request when stopped during $phase and the stream ends with $ending', async ({ phase, ending, text, used }) => {
+    const { context } = composerHarness()
+    const reachedStop = gate()
+    const stopped = gate()
+    const open = vi.fn()
+    const createTransport: Parameters<typeof runComposerStream<string, string>>[0]['createTransport'] = (_attempted, reply) => async (turn) => {
+      open(turn)
+      const { signal } = reply.resetController()
+      if (phase === 'open') { reachedStop.release(); await untilAbort(signal, stopped.promise) }
+      return { kind: 'stream', chunks: (async function* () {
+        if (phase === 'stream') {
+          yield frame({ type: 'delta', text: 'Partial' })
+          reachedStop.release()
+          await untilAbort(signal, stopped.promise)
+        }
+        if (ending === 'disconnect') throw new TypeError('Disconnected')
+        yield frame({ type: 'final', response: chatResponseSchema.parse({ aiMessage: 'Hidden final', actions: [] }) })
+      })() }
+    }
+    const request = { ...attemptedSend(), messageCost: 1 as const }
+    const running = runComposerStream({ ...context, createTransport }, request)
+    await reachedStop.promise
+    context.stopReply.current?.()
+    stopped.release()
+    expect(await running).toEqual({ kind: 'cancelled' })
+    expect(open).toHaveBeenCalledOnce()
+    expect(request.turn?.key).toBe(ending === 'disconnect' ? context.createTurnKey() : undefined)
+    expect(context.getChat().messages.map(message => message.content)).toEqual([text])
+    expect(context.queryClient.getQueryData<ReturnType<typeof createMockProfile>>(profileKeys.detail())?.aiMessagesUsed).toBe(used)
+    expect(context.getChat().replyActive).toBe(false)
+    expect(context.stopReply.current).toBeNull()
+    context.queryClient.clear()
+  })
+
+  it('resends once after a 503 when nothing stopped the reply', async () => {
+    const { context } = composerHarness()
+    const open = vi.fn()
+      .mockResolvedValueOnce({ kind: 'httpError', status: 503, error: 'Unavailable', code: null })
+      .mockResolvedValueOnce({ kind: 'stream', chunks: (async function* () {
+        yield frame({ type: 'final', response: chatResponseSchema.parse({ aiMessage: 'Recovered', actions: [] }) })
+      })() })
+    expect(await runComposerStream({ ...context, createTransport: () => open }, { ...attemptedSend(), messageCost: 1 })).toEqual({ kind: 'final' })
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(context.getChat().messages.map(message => message.content)).toEqual(['Recovered'])
+    context.queryClient.clear()
+  })
+})
+
 describe('shared composer recovery', () => {
   it('restores a failed draft once and respects a newer draft when the daily ceiling is reached', () => {
     const { context } = composerHarness()
@@ -296,13 +361,14 @@ describe('shared composer stream over a real fetch', () => {
   })
 
   it('raises no unhandled rejection when a stop lands while the request is opening', async () => {
-    route = (_request, response, count) => { if (count > 1) sse(response, finalFrame) }
+    route = (_request, response) => setTimeout(() => sse(response, finalFrame), 100)
     const harness = composerHarness()
     const running = runComposerStream({ ...harness.context, createTransport: (_request, reply) => transport(reply) }, { ...attemptedSend(), messageCost: 1 })
     await new Promise(resolve => setTimeout(resolve, 50))
     harness.context.stopReply.current?.()
     expect(await running).toEqual({ kind: 'cancelled' })
     await settle()
+    expect(hits).toBe(1)
     expect(unhandled).toEqual([])
     harness.context.queryClient.clear()
   })

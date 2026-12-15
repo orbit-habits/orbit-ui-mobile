@@ -122,7 +122,7 @@ export interface GuidedHabitFlowState {
   position: ReturnType<typeof habitFlowPosition>
   proposals: GuidedHabitProposals
   reading: boolean
-  /** Reads the words of the date step and answers it. Null when the words answered; else the refusal the step states. */
+  /** Reads the words of the date step and answers it. Null when the words answered or the account day is unknown; else the refusal the step states. */
   readWhenWords: (text: string) => WhenRefusal | null
   /** Asks Orbit to read the words that the device refused as unresolved. It answers the step when Orbit finds the date. */
   interpretWhenWords: (text: string) => Promise<WhenInterpretation>
@@ -133,7 +133,8 @@ export interface GuidedHabitFlowState {
   replace: (target: HabitFlowDetailStep) => void
   steps: HabitFlowStepId[]
   suggestEmoji: () => Promise<void>
-  today: string
+  /** The account day. Null while the account time zone is unknown: the flow writes no day and waits. */
+  today: string | null
   usedAiRead: boolean
 }
 
@@ -171,7 +172,7 @@ interface FlowAnswerInput {
   deliberateType: DeliberateType
   step: HabitFlowStepKey
   port: HabitFlowFormPort
-  today: string
+  today: string | null
   supportedLocale: ReturnType<typeof resolveSupportedLocale>
   readAnswers: () => HabitFlowAnswers
   setAnswers: StateSetter<HabitFlowAnswers>
@@ -390,7 +391,8 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       advance(stepsAfter(nextAnswers), nextAnswers)
     }, [advance, readAnswers, releasePhraseDate, setAnswers, stepsAfter])
     const answerWhen = useCallback((choice: HabitWhenChoice) => {
-      answerHabitWhen(port, choice, today)
+      if (today === null && choice !== 'noDate') return
+      answerHabitWhen(port, choice, today ?? '')
       setProposals((value) => ({ ...value, schedule: false }))
       answerStep('when')
     }, [answerStep, port, today])
@@ -403,11 +405,12 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       setProposals((value) => ({ ...value, schedule: false }))
       answerStep('when')
     }, [answerStep, port])
-    const readWords = useCallback((text: string) => readHabitWhenWords(text, {
+    const readWords = useCallback((text: string) => today === null ? null : readHabitWhenWords(text, {
       referenceDate: today, locale, timeZone, language: supportedLocale, allowPast: mode === 'edit', itemType: form.getValues().itemType, deliberateType,
     }), [deliberateType, form, locale, mode, supportedLocale, timeZone, today])
     const readWhenWords = useCallback((text: string): WhenRefusal | null => {
       const words = readWords(text)
+      if (words === null) return null
       if (words.kind === 'date') { chooseDate(words.date); return null }
       if (words.kind !== 'repeat') return words.kind
       if (deliberateType === 'task') return 'taskRepeat'
@@ -423,7 +426,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     }, [answerStep, chooseDate, controller, deliberateType, form, port, readWords, startRepeat])
     const interpretWhenWords = useCallback(async (text: string): Promise<WhenInterpretation> => {
       const phrase = text.trim()
-      if (phrase === '' || !isOnline || atOrbitLimit) return { kind: 'unresolved' }
+      if (today === null || phrase === '' || !isOnline || atOrbitLimit) return { kind: 'unresolved' }
       dateRead.current += 1
       const ticket = dateRead.current
       setInterpretingDate(true)
@@ -445,8 +448,8 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       setInterpretingDate(false)
       if (isShortWeekdayWord(text)) return null
       const words = readWords(text)
-      if (words.kind === 'repeat') return { kind: 'repeat', text: text.trim() }
-      if (words.kind !== 'date' || deliberateType === 'habit') return null
+      if (words?.kind === 'repeat') return { kind: 'repeat', text: text.trim() }
+      if (words?.kind !== 'date' || deliberateType === 'habit') return null
       return { kind: 'date', date: words.date }
     }, [deliberateType, readWords])
     const keepProposedWhen = useCallback(() => {
@@ -480,6 +483,8 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const leaving = useRef(false)
     const title = watched.title
     const hasDate = Boolean(watched.dueDate)
+    const latest = useRef({ typedDate, stepsAfter, startRepeat })
+    useEffect(() => { latest.current = { typedDate, stepsAfter, startRepeat } }, [typedDate, stepsAfter, startRepeat])
 
     const applyFreeRead = useCallback((response: HabitPhraseReadResponse, typed: ReturnType<typeof readHabitPhraseValues>) => {
       const { answers, deliberateType } = live.current
@@ -519,10 +524,10 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       leaving.current = false
       setReading(false)
       if (form.getValues().title.trim() !== phrase || live.current.step !== PHRASE_STEP) return
-      if (response) applyFreeRead(response, readHabitPhraseValues(phrase, localRead, typedDate))
-      startRepeat()
-      advance(stepsAfter(live.current.answers))
-    }, [advance, applyFreeRead, form, hasDate, isOnline, live, locale, localRead, mode, readPhrase, startRepeat, stepsAfter, title, typedDate])
+      if (response) applyFreeRead(response, readHabitPhraseValues(phrase, localRead, latest.current.typedDate))
+      latest.current.startRepeat()
+      advance(latest.current.stepsAfter(live.current.answers))
+    }, [advance, applyFreeRead, form, hasDate, isOnline, live, locale, localRead, mode, readPhrase, startRepeat, stepsAfter, title])
 
     const suggestEmoji = useCallback(async () => {
       const phrase = title.trim()
@@ -538,6 +543,15 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     return { leavePhrase, suggestEmoji, reading, usedAiRead }
   }
 
+  function useAccountDayArrival(today: string | null, apply: () => void) {
+    const waiting = useRef(today === null)
+    useEffect(() => {
+      if (!waiting.current || today === null) return
+      waiting.current = false
+      apply()
+    }, [apply, today])
+  }
+
   function useFieldErrorSteps(helpers: GuidedHabitFlowHelpers, open: (step: FlowTarget) => void) {
     const seen = useRef(helpers.backendFocusRequest)
     useEffect(() => {
@@ -550,7 +564,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
 
   return function useGuidedHabitFlow(options: Readonly<GuidedHabitFlowOptions>): GuidedHabitFlowState {
     const { form, helpers, mode, lockedGeneral, locale, timeZone, isOnline, watched } = options
-    const today = getAccountDay(new Date(), timeZone)
+    const today = timeZone === undefined ? null : getAccountDay(new Date(), timeZone)
     const [answers, setAnswers, readAnswers] = useLatestState<HabitFlowAnswers>({ when: false, time: false })
     const [proposals, setProposals, readProposals] = useLatestState<GuidedHabitProposals>(NO_PROPOSALS)
     const [deliberateType, setDeliberateType] = useState<DeliberateType>(null)
@@ -560,7 +574,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const supportedLocale = resolveSupportedLocale(locale)
     const localRead = useMemo(() => readTypedHabitPhrase(watched.title, supportedLocale, deliberateType, isGeneral), [deliberateType, isGeneral, supportedLocale, watched.title])
     const readDate = useCallback((title: string, read: HabitPhraseRead) => {
-      const dated = mode === 'create' && deliberateType !== 'habit' && !isGeneral && lockedGeneral !== true
+      const dated = today !== null && mode === 'create' && deliberateType !== 'habit' && !isGeneral && lockedGeneral !== true
       return dated ? readHabitPhraseDate(title, read, { referenceDate: today, locale, timeZone }) : null
     }, [deliberateType, isGeneral, locale, lockedGeneral, mode, timeZone, today])
     const typedDate = useMemo(() => readDate(watched.title, localRead), [localRead, readDate, watched.title])
@@ -619,9 +633,19 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const { current, position, advance, back, open, replace } = useNavigation(mode, steps, answers)
     const live = useLiveFlow(current.step, answers, deliberateType)
 
+    const repeatAwaitsStart = useRef(false)
     const startRepeat = useCallback(() => {
-      if (habitRepeatLacksStart(form.getValues())) form.setField('dueDate', today)
+      if (!habitRepeatLacksStart(form.getValues())) return
+      if (today === null) repeatAwaitsStart.current = true
+      else form.setField('dueDate', today)
     }, [form, today])
+    useAccountDayArrival(today, useCallback(() => {
+      if (typedDate && !readAnswers().when) {
+        holdPhraseDate(typedDate)
+        setProposals((value) => clearTypedProposals(value, localRead, true))
+      }
+      if (repeatAwaitsStart.current) startRepeat()
+    }, [holdPhraseDate, localRead, readAnswers, setProposals, startRepeat, typedDate]))
     const { answerWhen, keepProposedWhen, chooseDate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerReminder } = useFlowAnswers({ options, controller, deliberateType, step: current.step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate })
     const markTypeDeliberate = useCallback((type: 'task' | 'habit') => {
       if (form.getValues().itemType !== type) setProposals((value) => (value.schedule ? { ...value, schedule: false } : value))

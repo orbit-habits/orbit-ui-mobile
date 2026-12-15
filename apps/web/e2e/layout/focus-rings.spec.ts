@@ -80,7 +80,7 @@ async function openTimeStep(page: Page) {
 
 for (const width of [412, 1280] as const) {
   test.describe(`focus rings at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 }, guidedFlows: true })
+    test.use({ viewport: { width, height: 915 } })
 
     for (const [surface, path, targetSelector] of [
       ['Hoje', '/', '[data-shell-conversation] [data-composer-input]'],
