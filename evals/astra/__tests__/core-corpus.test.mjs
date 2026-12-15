@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
 import { EQUAL_MODEL_INPUT_ATTEMPTS, LOCALES, MUST_PASS_ATTEMPTS, MUST_PASS_K_VARIABLE, OTHER_ATTEMPTS, PHRASINGS_PER_LOCALE, attemptsFor, coreCases, coreDescriptors,
-  corpusDigest, corpusDigestFor, digestOf, mustPassKOf, situations } from '../core/corpus.mjs'
+  corpusDigest, corpusDigestFor, digestOf, imageBytes, mustPassKOf, situations, ticketMonthOf } from '../core/corpus.mjs'
 import { mustPass, other } from '../core/tests.mjs'
 const repository = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
 
@@ -243,9 +243,18 @@ it('gives the same corpus digest on each machine', () => {
 })
 
 // Producer: orbit-api ChatController.MaxChatRequestBytes limits the whole chat form to 10 MB.
-it('holds the image of the owner image turn as a PNG inside the chat request limit', () => {
-  const image = readFileSync(new URL('../core/fixtures/cinema-ticket.png', import.meta.url))
-  expect(image.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-  expect(image.length).toBeLessThan(10 * 1024 * 1024)
-  expect(situations.filter((situation) => situation.image).map((situation) => situation.id)).toEqual(['owner-image-create'])
+it('holds a cinema ticket of each month as a PNG inside the chat request limit', () => {
+  for (let month = 1; month <= 12; month++) {
+    const image = imageBytes(`cinema-ticket-${String(month).padStart(2, '0')}.png`)
+    expect(image.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    expect(image.length).toBeLessThan(10 * 1024 * 1024)
+  }
+  const withImage = situations.filter((situation) => situation.image)
+  expect(withImage.map((situation) => situation.id)).toEqual(['owner-image-create'])
+  expect(withImage[0].image).toBe(`cinema-ticket-${withImage[0].expected.changes[0].fields.due_date.monthDay.slice(0, 2)}.png`)
 })
+
+it.each([['2026-12-15', '01'], ['2026-12-03', '12'], ['2026-12-04', '01'], ['2026-11-03', '11'], ['2026-11-30', '12'], ['2027-01-01', '01']])(
+  'shows on %s the ticket of month %s, a day 7 that has not passed', (day, month) => {
+    expect(ticketMonthOf(new Date(`${day}T12:00:00Z`))).toBe(month)
+  })
