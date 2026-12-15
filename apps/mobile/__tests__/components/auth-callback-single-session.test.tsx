@@ -10,6 +10,7 @@ import { i18n } from '@/lib/i18n'
 import { apiClient } from '@/lib/api-client'
 import { AUTH_CALLBACK_URL, clearPendingGoogleAuthSessionForLogin, clearPendingGoogleAuthSession, markPendingGoogleAuthSession, setPendingGoogleAuthCallbackUrl, getPendingGoogleAuthVerifier } from '@/lib/google-auth-callback'
 import { resolveMotionPreset, type MotionScenario } from '@orbit/shared/theme'
+import { createApiClientError } from '@orbit/shared/utils'
 
 vi.unmock('react-i18next')
 
@@ -248,6 +249,16 @@ it('renders the localized login error after the single exchange genuinely fails'
   expect(mocks.replace).not.toHaveBeenCalled()
   const message = i18n.t('auth.errors.googleError')
   expect(message).not.toBe('auth.errors.googleError')
+  expect(renderers[0].root.findAll((node: { type: unknown; props: Record<string, unknown> }) =>
+    node.type === 'Text' && node.props.children === message,
+  )).toHaveLength(1)
+})
+
+it('names a temporary email address that Google returned for a new account', async () => {
+  mocks.completeGoogleAuthFromUrl.mockRejectedValue(createApiClientError(401, { errorCode: 'DISPOSABLE_EMAIL' }, 'Request failed'))
+  await mountCallbackScreens(1)
+  const message = i18n.t('auth.errors.disposableEmail')
+  expect(message).toBe("Temporary email addresses don't work here. Use your regular email.")
   expect(renderers[0].root.findAll((node: { type: unknown; props: Record<string, unknown> }) =>
     node.type === 'Text' && node.props.children === message,
   )).toHaveLength(1)

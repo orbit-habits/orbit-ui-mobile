@@ -69,6 +69,7 @@ const mocks = vi.hoisted(() => ({
   clearStoredAuthReturnUrl: vi.fn(),
   clearStoredReferralCode: vi.fn(),
   startMobileGoogleAuth: vi.fn(),
+  startAppleAuthentication: vi.fn(),
   openGoogleBrowser: vi.fn(),
 }))
 
@@ -133,6 +134,10 @@ vi.mock('@/lib/google-auth', async (importOriginal) => ({
   startMobileGoogleAuth: mocks.startMobileGoogleAuth,
 }))
 vi.mock('expo-linking', () => ({ useLinkingURL: () => null }))
+vi.mock('@/lib/apple-auth', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/apple-auth')>(),
+  startAppleAuthentication: mocks.startAppleAuthentication,
+}))
 vi.mock('expo-web-browser', () => ({
   openAuthSessionAsync: mocks.openGoogleBrowser,
   WebBrowserResultType: { DISMISS: 'dismiss', CANCEL: 'cancel' },
@@ -785,6 +790,24 @@ describe('mobile auth state recovery', () => {
     await act(() => harness.current.setEmail('user@test.com'))
     await act(() => harness.current.sendCode())
     expect(harness.current.errorKey).toBe('auth.errors.sendFailed')
+  })
+
+  it('names a temporary email address at the email step and keeps the address', async () => {
+    mocks.apiClient.mockRejectedValue(createApiClientError(400, { error: 'Orbit does not accept temporary email addresses. Use a permanent one.', errorCode: 'DISPOSABLE_EMAIL' }, 'Request failed'))
+    const harness = await renderLoginFlow()
+    await act(() => harness.current.setEmail('new@mailinator.com'))
+    await act(() => harness.current.sendCode())
+    expect(harness.current).toMatchObject({ step: 'email', email: 'new@mailinator.com', errorKey: 'auth.errors.disposableEmail', errorMessage: 'auth.errors.disposableEmail' })
+  })
+
+  it('names a temporary email address that Apple returned where the Apple failure shows', async () => {
+    mocks.startAppleAuthentication.mockRejectedValue(createApiClientError(401, { errorCode: 'DISPOSABLE_EMAIL' }, 'Request failed'))
+    const harness = await renderLoginFlow()
+    await act(() => harness.current.signInWithApple())
+    expect(harness.current).toMatchObject({ errorKey: 'auth.errors.appleError', errorMessage: 'auth.errors.disposableEmail' })
+    mocks.startAppleAuthentication.mockRejectedValue(new Error('apple failed'))
+    await act(() => harness.current.signInWithApple())
+    expect(harness.current).toMatchObject({ errorKey: 'auth.errors.appleError', errorMessage: 'auth.errors.appleError' })
   })
 
   it('deduplicates the sixth digit and the verify button', async () => {

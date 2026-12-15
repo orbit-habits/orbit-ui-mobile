@@ -6,7 +6,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import type { NavigationProp, ParamListBase } from 'expo-router/react-navigation'
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
-import { ApiClientError, extractAuthBackendMessage, isValidEmail, resolveAuthLoginErrorKey,
+import { ApiClientError, extractAuthBackendMessage, getAuthCallbackErrorKey, isValidEmail, resolveAuthLoginErrorKey,
   deriveLoginEmailSubmission, recordLoginFailure, type LoginAttempts, type LoginCodeFailure } from '@orbit/shared/utils'
 import { LoginAttemptScope, readLoginEmailLink, type LoginAttempt, type LoginEmailLink } from '@orbit/shared/utils/login-attempt'
 import { useAuthStore, getSessionGeneration } from '@/stores/auth-store'
@@ -82,6 +82,7 @@ export function useLoginFlow(isAuthCallback = false) {
     && googleSession.returnUrlAttemptId === dismissedGoogleAttemptId
     && googleSession.callbackUrl === null
   const errorKey = dismissedGoogleAttemptCurrent ? 'auth.errors.googleError' : loginErrorKey
+  const [errorTextKey, setErrorTextKey] = useState<string | null>(null)
   const [validationError, setValidationError] = useState<unknown>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [showReferralBanner, setShowReferralBanner] = useState(false)
@@ -204,10 +205,12 @@ export function useLoginFlow(isAuthCallback = false) {
     return () => clearInterval(timer)
   }, [codeFailure, email])
 
-  function setErrorKey(key: string | null) {
+  /** `textKey` names the cause of a provider failure while `key` keeps the place where the failure shows. */
+  function setErrorKey(key: string | null, textKey: string | null = null) {
     setValidationError(null)
     setDismissedGoogleAttemptId(null)
     setLoginErrorKey(key)
+    setErrorTextKey(textKey)
   }
 
   function resolveErrorKey(error: unknown, source: 'magic-code' | 'send' = 'magic-code') {
@@ -432,7 +435,7 @@ export function useLoginFlow(isAuthCallback = false) {
         router.replace({ pathname: '/auth-callback', params: Object.fromEntries(new URL(result.url).searchParams) })
       }
     } catch (error) {
-      if (isCurrent() && !(error && typeof error === 'object' && 'code' in error && error.code === 'ERR_REQUEST_CANCELED')) setErrorKey('auth.errors.appleError')
+      if (isCurrent() && !(error && typeof error === 'object' && 'code' in error && error.code === 'ERR_REQUEST_CANCELED')) setErrorKey('auth.errors.appleError', getAuthCallbackErrorKey('apple', error))
     } finally { busy.current = false; setIsAppleLoading(false) }
   }
 
@@ -487,7 +490,7 @@ export function useLoginFlow(isAuthCallback = false) {
     validationCode: extractBackendErrorCode(validationError) ?? (errorKey === 'auth.errors.codeFormat' ? 'VALIDATION_VERIFICATION_CODE_FORMAT' : undefined),
     onCodeBlur: () => { if (entry.codeDigits.join('').length > 0 && !isValidVerificationCode(entry.codeDigits.join(''))) setErrorKey('auth.errors.codeFormat') },
     validationGeneralError: unmappedBackendFormError(validationError, [step === 'email' ? 'Email' : 'Code']),
-    errorMessage: errorKey ? t(errorKey) : null, successMessage, showReferralBanner, fromOnboarding,
+    errorMessage: errorKey ? t(errorTextKey ?? errorKey) : null, successMessage, showReferralBanner, fromOnboarding,
     plannedHabitCount, isOnline, ...entry, onCodeChange, codeFailure, lockCountdown, accountBack,
     canSubmitEmail: Boolean(email.trim()) && !isSubmitting && !isGoogleLoading && !isAppleLoading && isOnline && (!turnstileSiteKey || Boolean(turnstileToken)),
     canSubmitCode: entry.codeDigits.join('').length === 6 && !isSubmitting && isOnline && (!turnstileSiteKey || Boolean(turnstileToken)),

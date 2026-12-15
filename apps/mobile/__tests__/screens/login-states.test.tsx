@@ -324,6 +324,16 @@ it('lets a callback failure yield to the next email validation result', () => {
   act(() => tree!.unmount())
 })
 
+it('names a temporary email address at the email field and keeps the typed address', () => {
+  const { t } = setFixture('send failed', 'en')
+  Object.assign(mocks.flow, { email: 'new@mailinator.com', errorKey: 'auth.errors.disposableEmail', errorMessage: t('auth.errors.disposableEmail') })
+  const tree = render()
+  const field = host(tree.root, 'TextInput')[0]!
+  expect(field.props.value).toBe('new@mailinator.com')
+  expect(field.props.accessibilityHint).toBe("Temporary email addresses don't work here. Use your regular email.")
+  act(() => tree.unmount())
+})
+
 function assertEmailState(root: Node, state: Parameters<typeof setFixture>[0], fixture: ReturnType<typeof setFixture>) {
   const { t } = fixture
         const googleButton = button(root, t('auth.signInWithGoogle'))!

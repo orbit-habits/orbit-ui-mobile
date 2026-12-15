@@ -117,12 +117,12 @@ function CodeBack({ onBackToEmail }: Readonly<{ onBackToEmail: () => void }>) {
   return null
 }
 
-function GuidedCallbackFailure({ flow, styles, tokens, provider, onRetry }: Readonly<{ flow: LoginFlow; styles: LoginStyles; tokens: AppTokensV2; provider: LoginCallback['provider']; onRetry: () => void }>) {
+function GuidedCallbackFailure({ flow, styles, tokens, provider, errorKey, onRetry }: Readonly<{ flow: LoginFlow; styles: LoginStyles; tokens: AppTokensV2; provider: LoginCallback['provider']; errorKey: LoginCallback['errorKey']; onRetry: () => void }>) {
   const { t } = flow
   const insets = useSafeAreaInsets()
   return (
     <View testID="guided-callback-failure" style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      <ErrorState fullSurface message={t(getAuthCallbackErrorKey(provider))} action={
+      <ErrorState fullSurface message={t(errorKey ?? getAuthCallbackErrorKey(provider))} action={
         <IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} color={tokens.fg1} strokeWidth={1.5} /></IconButton>
       } />
     </View>
@@ -133,7 +133,7 @@ function GuidedLogin(props: Readonly<GuidedLoginProps>) {
   const { flow, styles, callback } = props
   const { t } = flow
   const insets = useSafeAreaInsets()
-  if (callback?.state === 'failed' && !props.callbackDismissed) return <GuidedCallbackFailure flow={flow} styles={styles} tokens={props.tokens} provider={callback.provider} onRetry={props.onDismissCallback} />
+  if (callback?.state === 'failed' && !props.callbackDismissed) return <GuidedCallbackFailure flow={flow} styles={styles} tokens={props.tokens} provider={callback.provider} errorKey={callback.errorKey} onRetry={props.onDismissCallback} />
   const coding = flow.step === 'code'
   const view = coding ? codeStep(props) : emailStep(props)
   const position = coding ? 2 : 1
