@@ -250,7 +250,7 @@ test("required checks report on every pull request through job conditions, never
   // Each limit above 15 minutes is 1.5 times the measured worst run that its workflow comment names.
   const measuredAboveFifteen = {
     "web-tests": [20, "Web unit holds a 16 minute step plus setup and report time: the worst shard step took 697 s on main, and 960 s step limit plus 240 s setup is 1200 s"],
-    "layout-shards": ["${{ matrix.shard == 1 && 25 || 22 }}", "Shard 1 holds 120 s of setup, 660 s of layout tests and the 480 s step limit of the Lighthouse budget: 1260 s, so 25 minutes leaves margin; the other shards hold an 807 s worst job and 450 s of 15 test timeouts on 2 workers: 1257 s, so 22 minutes"],
+    "layout-shards": ["${{ matrix.shard == 1 && 25 || 23 }}", "Shard 1 holds 120 s of setup, 349 s of layout tests, the 480 s step limit of the Lighthouse budget and 450 s of 15 test timeouts on 2 workers: 1399 s, so 25 minutes; the other shards hold a 912 s worst job times 1.5 (1368 s, and 912 s plus 450 s is 1362 s), so 23 minutes"],
     "unit-tests": [16, "Unit Tests holds the tests and the scan: 619 s at worst on main, times 1.5"],
   }
   for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -562,15 +562,8 @@ test("layout shards and the Lighthouse budget reuse the one hermetic Build", () 
   assert.equal(shards.steps.some((step) => /build:hermetic|check-hermetic-web-build|next build/.test(step.run ?? "")), false, "a layout shard must not build the web app again")
   assert.equal(shards.strategy["fail-fast"], false)
   assert.equal(shards.strategy.matrix.shard, "${{ fromJSON(needs.plan.outputs.layout-pending || '[]') }}")
-  assert.ok(shards.steps.some((step) => step.run === 'npm run test:layout -w apps/web -- --test-list "$RUNNER_TEMP/layout-shards/shard-${{ matrix.shard }}.txt" --max-failures=15'))
-  const plan = stepNamed(shards.steps, "Plan the balanced layout shard lists")
-  assert.match(plan.run, /npm run test:layout -w apps\/web -- --list --reporter=json/)
-  assert.match(plan.run, /plan-layout-shards\.mjs --list "\$RUNNER_TEMP\/layout-list\.json" \\\n\s+--timings \.github\/layout-shard-timings\.json --shards 8 --out-dir "\$RUNNER_TEMP\/layout-shards"/)
-  assert.equal(plan.env.PLAYWRIGHT_JSON_OUTPUT_FILE, "${{ runner.temp }}/layout-list.json")
-  assert.equal(shards.steps.some((step) => /--shard=/.test(step.run ?? "")), false, "Playwright's count split puts the slow spec in one shard")
-  const timings = stepNamed(shards.steps, "Upload layout test timings")
-  assert.equal(timings.with.name, "layout-timings-${{ matrix.shard }}")
-  assert.equal(timings.with.path, "apps/web/.artifacts/layout/layout-report.json")
+  assert.ok(shards.steps.some((step) => step.run === "npm run test:layout -w apps/web -- --shard=${{ matrix.shard }}/8 --max-failures=15"))
+  assert.equal(shards.steps.some((step) => /--test-list/.test(step.run ?? "")), false)
   const restore = shards.steps.find((step) => step.uses?.startsWith("actions/cache/restore@"))
   const save = build.steps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.path === "~/.cache/ms-playwright")
   assert.equal(restore.with.path, "~/.cache/ms-playwright")
@@ -580,7 +573,7 @@ test("layout shards and the Lighthouse budget reuse the one hermetic Build", () 
 
 test("layout shard 1 runs the Lighthouse budget after the layout tests and every shard saves its pass last", () => {
   const shards = workflow.jobs["layout-shards"]
-  assert.equal(shards["timeout-minutes"], "${{ matrix.shard == 1 && 25 || 22 }}")
+  assert.equal(shards["timeout-minutes"], "${{ matrix.shard == 1 && 25 || 23 }}")
   const names = shards.steps.map((step) => step.name)
   const gate = stepNamed(shards.steps, "Run median TBT and script budget gates")
   assert.equal(gate["timeout-minutes"], 8)
