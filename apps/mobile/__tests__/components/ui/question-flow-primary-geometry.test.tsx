@@ -1,5 +1,5 @@
 import React from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
@@ -15,7 +15,9 @@ const TEXT_WIDTH = 100
 let tree: GeometryTree | null = null
 afterEach(async () => { if (tree) await act(() => tree!.unmount()); tree = null })
 
-async function measure(width: number) {
+type Primary = { label: string; onPress: () => void; variant?: 'ghost'; reserved?: boolean }
+
+async function measure(width: number, primary: Primary = { label: 'Continuar', onPress: () => {} }) {
   __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
   await act(() => {
     tree = create(
@@ -23,15 +25,17 @@ async function measure(width: number) {
         <QuestionFlow flow="habit_create" stepKey="when" direction={1} question="Quando?" line="Pode ser qualquer dia." position={2} total={4}
           progressLabel="Passo 2 de 4" backLabel="Voltar" closeLabel="Fechar" onBack={() => {}} onClose={() => {}}
           options={<><OptionCard label="Hoje" onSelect={() => {}} /><OptionCard label="Amanhã" onSelect={() => {}} /></>}
-          primary={{ label: 'Continuar', onPress: () => {} }} />
+          primary={primary} />
       </View>,
     ) as GeometryTree
   })
   const boxes = measureSafeArea(tree!.toJSON(), (host) => {
     if (host.props.testID === 'question-flow-step-when') return 'block'
-    return typeof host.props.testID === 'string' && host.props.testID.startsWith('button-primary') ? 'primary' : undefined
+    return typeof host.props.testID === 'string' && host.props.testID.startsWith('button-') ? 'primary' : undefined
   }, { width, height: HEIGHT })
-  return { block: boxes.get('block')!, primary: boxes.get('primary')! }
+  const reserved = tree!.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'question-flow-reserved-action')[0] as
+    { props: { style?: StyleProp<ViewStyle>; pointerEvents?: string; importantForAccessibility?: string } } | undefined
+  return { block: boxes.get('block')!, primary: boxes.get('primary')!, reserved }
 }
 
 describe('the primary action of the question flow on Android', () => {
@@ -46,5 +50,23 @@ describe('the primary action of the question flow on Android', () => {
     expect(primary.width).toBeLessThan(TEXT_WIDTH * 2)
     expect(primary.width).toBeGreaterThan(TEXT_WIDTH)
     expect(Math.abs(primary.left + primary.width / 2 - (block.left + block.width / 2))).toBeLessThanOrEqual(1)
+  })
+
+  it.each([360, 1352])('holds the place of a reserved Continue, hidden and out of reach, where the shown Continue lands at %i px', async (width) => {
+    const shown = await measure(width)
+    await act(() => tree!.unmount()); tree = null
+    const held = await measure(width, { label: 'Continuar', onPress: () => {}, reserved: true })
+    expect(held.primary).toEqual(shown.primary)
+    expect(held.reserved, 'the reserved action has its own hidden wrapper').toBeDefined()
+    expect([StyleSheet.flatten(held.reserved!.props.style).opacity, held.reserved!.props.pointerEvents, held.reserved!.props.importantForAccessibility])
+      .toEqual([0, 'none', 'no-hide-descendants'])
+    expect(shown.reserved).toBeUndefined()
+  })
+
+  it.each([360, 1352])('keeps one box when the ghost Continue of the When step turns primary at %i px', async (width) => {
+    const ghost = await measure(width, { label: 'Continuar', onPress: () => {}, variant: 'ghost' })
+    await act(() => tree!.unmount()); tree = null
+    const filled = await measure(width)
+    expect(ghost.primary).toEqual(filled.primary)
   })
 })

@@ -477,6 +477,19 @@ describe.each([
     expect(screen.getByRole('button', { name: messages().continue })).toBe(next)
   })
 
+  it('scenario 14: keeps a time that the person started to type when a late read proposes another time', async () => {
+    const read = deferredRead()
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
+    await press(messages().when.everyDay)
+    expect(heading()).toHaveTextContent(messages().time.question)
+    await type(messages().time.freeLabel, '09')
+    await act(async () => { read.arrive(DAILY_AT_SEVEN) })
+    expect(heading()).toHaveTextContent(messages().time.question)
+    expect(screen.getByLabelText(messages().time.freeLabel)).toHaveValue('09:')
+    expect(helpers().form.getValues('dueTime') ?? '').not.toBe('07:00')
+  })
+
   it('scenario 14: drops a read that arrives after the person changed the phrase', async () => {
     const read = deferredRead()
     render(<Harness />)

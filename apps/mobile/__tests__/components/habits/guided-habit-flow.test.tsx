@@ -505,6 +505,21 @@ describe.each([
     tree.unmount()
   })
 
+  it('scenario 14: keeps a time that the person started to type when a late read proposes another time', async () => {
+    const read = deferredRead()
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
+    await tap(tree, flowCopy().when.everyDay)
+    expect(heading(tree)).toBe(flowCopy().time.question)
+    await type(tree, flowCopy().time.freeLabel, '09')
+    await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
+    expect(heading(tree)).toBe(flowCopy().time.question)
+    const field = tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === flowCopy().time.freeLabel)
+    expect((field?.props as { value?: string } | undefined)?.value).toBe('09:')
+    expect(helpers().form.getValues('dueTime') ?? '').not.toBe('07:00')
+    tree.unmount()
+  })
+
   it('scenario 14: drops a read that arrives after the person changed the phrase', async () => {
     const read = deferredRead()
     const tree = renderNavigation(<Harness />)
