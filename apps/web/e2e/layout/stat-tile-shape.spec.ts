@@ -9,8 +9,6 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 
-test.use({ guidedFlows: true })
-
 const streak = streakInfoSchema.parse({
   currentStreak: 7, longestStreak: 21, lastActiveDate: '2026-09-04',
   freezesUsedThisMonth: 1, freezesAvailable: 2, maxFreezesPerMonth: 3,

@@ -23,7 +23,7 @@ const metrics = habitMetricsSchema.parse({
 
 for (const width of [412, 1280]) {
   test.describe(`habit detail spacing at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 }, guidedFlows: true })
+    test.use({ viewport: { width, height: 915 } })
 
     for (const title of [
       'Beber água',

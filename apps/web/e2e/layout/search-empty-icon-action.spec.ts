@@ -49,7 +49,7 @@ function expectStartEdgeAction(geometry: Awaited<ReturnType<typeof measureEmptyS
 for (const width of [412, 1280]) {
   for (const [locale, words] of [['en', en], ['pt-BR', ptBr]] as const) {
     test.describe(`habit search empty state icon action at ${width}px in ${locale}`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 915 }, guidedFlows: true })
+      test.use({ appLocale: locale, viewport: { width, height: 915 } })
 
       test('starts the Hoje clear glyph on the empty text column', async ({ page, context }) => {
         await setLayoutFixtureSession(context, [

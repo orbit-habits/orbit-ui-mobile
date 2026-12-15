@@ -18,6 +18,7 @@ export interface ChatTurnOptions<Payload> {
   open: (turn: PreparedChatTurn<Payload>) => Promise<ChatStreamConnection>
   callbacks: ChatStreamCallbacks
   isCancelled: () => boolean
+  isStopped?: () => boolean
 }
 
 export function isDailyBudgetRefusal(outcome: ChatTurnOutcome): boolean {

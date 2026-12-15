@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance } from 'react-test-renderer'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -12,13 +12,12 @@ import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 import { buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 import { i18n } from '@/lib/i18n'
-import { getToken } from '@/lib/secure-store'
 import '@/stores/auth-store'
 import { __nextTask, __setWindowDimensions } from '@/test-mocks/react-native'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 const state = vi.hoisted(() => ({
-  helpers: null as ReturnType<typeof useHabitForm> | null, online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, reducedMotion: false, reminderTimes: [] as number[],
+  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC', profileLoaded: true, reducedMotion: false, reminderTimes: [] as number[],
   templates: [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }],
 }))
 
@@ -29,7 +28,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => i18n.t(key, params), i18n: { language: i18n.language } }),
 }))
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: { timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
+  useProfile: () => ({ profile: !state.profileLoaded ? undefined : { timeZone: state.timeZone, uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
   useHasProAccess: () => state.pro,
 }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: state.online }) }))
@@ -110,16 +109,15 @@ async function type(tree: Tree, label: string, text: string) {
   if (!input) throw new Error(`no field named ${label}`)
   await act(async () => { (input.props as unknown as { onChangeText: (value: string) => void }).onChangeText(text); await Promise.resolve() })
 }
-const settle = async () => { for (let step = 0; step < 24; step += 1) await Promise.resolve() }
 async function submitField(tree: Tree, label: string) {
   const input = tree.hosts().find((node) => (node.props as { onSubmitEditing?: unknown }).onSubmitEditing && node.props.accessibilityLabel === label)
   if (!input) throw new Error(`no field named ${label}`)
-  await act(async () => { (input.props as unknown as { onSubmitEditing: () => void }).onSubmitEditing(); await settle() })
+  await act(async () => { (input.props as unknown as { onSubmitEditing: () => void }).onSubmitEditing(); await Promise.resolve() })
 }
 async function primary(tree: Tree) {
   const action = tree.hosts().find((node) => node.props.testID === 'button-primary-sm' && typeof node.props.onPress === 'function')
   if (!action) throw new Error('no primary action')
-  await act(async () => { press(action); await settle() })
+  await act(async () => { press(action); await Promise.resolve(); await Promise.resolve() })
 }
 async function phrase(tree: Tree, text: string) {
   await type(tree, flowCopy().what.label, text)
@@ -128,40 +126,41 @@ async function phrase(tree: Tree, text: string) {
 
 const UNREAD_PHRASE = { read: false, emoji: null, frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }
 const DAILY_AT_SEVEN = { read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }
-const jsonResponse = (body: unknown, status = 200) => Response.json(body, { status })
-let readRequests: unknown[] = []
-let interpretRequests: unknown[] = []
-let readResponder: () => Response | Promise<Response> = () => jsonResponse(UNREAD_PHRASE)
-let interpretResponder: () => Response | Promise<Response> = () => jsonResponse({ date: null, referenceDate: '2026-11-13' })
 function deferredRead() {
   let arrive!: (response: typeof DAILY_AT_SEVEN | null) => void
-  const pending = new Promise<Response>((resolve) => { arrive = (response) => resolve(jsonResponse(response ?? UNREAD_PHRASE)) })
-  let used = false
-  readResponder = () => (used ? jsonResponse(UNREAD_PHRASE) : ((used = true), pending))
-  return { arrive: async (response: typeof DAILY_AT_SEVEN | null) => { arrive(response); await settle() } }
+  state.read.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve }))
+  return { arrive: (response: typeof DAILY_AT_SEVEN | null) => arrive(response) }
+}
+function stubApi() {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    if (path === API.habits.readPhrase) return Response.json((await state.read(body)) ?? UNREAD_PHRASE)
+    if (path !== API.habits.interpretDate) throw new Error(`Unexpected request: ${path}`)
+    try { return Response.json(await state.interpret(body)) }
+    catch (error) {
+      if (error instanceof Error && 'errorCode' in error && typeof error.errorCode === 'string') {
+        return Response.json({ error: error.message, errorCode: error.errorCode }, { status: 429 })
+      }
+      throw error
+    }
+  })
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  readRequests = []
-  interpretRequests = []
-  readResponder = () => jsonResponse(UNREAD_PHRASE)
-  interpretResponder = () => jsonResponse({ date: null, referenceDate: '2026-11-13' })
-  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url).pathname
-    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null
-    if (path === API.habits.readPhrase) { readRequests.push(body); return Promise.resolve().then(readResponder) }
-    if (path === API.habits.interpretDate) { interpretRequests.push(body); return Promise.resolve().then(interpretResponder) }
-    return Promise.reject(new Error(`Unexpected request: ${path}`))
-  })
-  await getToken()
+  state.read.mockReset().mockResolvedValue(null)
+  state.interpret.mockReset().mockResolvedValue({ date: null, referenceDate: '2026-11-13' })
   state.online = true
   state.pro = true
   state.messagesUsed = 0
+  state.timeZone = 'UTC'
+  state.profileLoaded = true
   state.goalToggle.mockReset()
   state.templates = [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }]
   submit.mockReset()
   close.mockReset()
+  stubApi()
   vi.useFakeTimers({ now: new Date('2026-11-13T12:00:00Z'), toFake: ['Date'] })
 })
 afterEach(() => { queryClient.clear(); vi.unstubAllGlobals(); vi.useRealTimers(); state.reducedMotion = false })
@@ -206,7 +205,7 @@ describe.each([
     expect(progress(tree)).toMatch(/ 2 (de|of) 3$/)
     await tap(tree, flowCopy().reminder.yes)
     expect(heading(tree)).toBe(flowCopy().confirm.question)
-    expect(readRequests).toEqual([])
+    expect(state.read).not.toHaveBeenCalled()
     tree.unmount()
   })
 
@@ -238,12 +237,12 @@ describe.each([
   })
 
   it('scenario 6c: asks Orbit for a day the device cannot read and answers the question with it', async () => {
-    interpretResponder = () => jsonResponse({ date: '2026-11-25', referenceDate: '2026-11-13' })
+    state.interpret.mockResolvedValue({ date: '2026-11-25', referenceDate: '2026-11-13' })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'call the bank' : 'ligar para o banco')
     await type(tree, flowCopy().when.freeLabel, 'quando der vontade')
     await submitField(tree, flowCopy().when.freeLabel)
-    expect(interpretRequests).toEqual([{ phrase: 'quando der vontade', language: locale }])
+    expect(state.interpret).toHaveBeenCalledExactlyOnceWith({ phrase: 'quando der vontade', language: locale })
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', dueDate: '2026-11-25' })
     expect(heading(tree)).not.toBe(flowCopy().when.question)
     tree.unmount()
@@ -269,7 +268,7 @@ describe.each([
   it('scenario 6d: keeps the question open with the unresolved line when Orbit finds no day, and asks nothing while it cannot read', async () => {
     const unresolved = (tree: Tree) => tree.hosts().some((node) => String((node.props as { accessibilityHint?: string }).accessibilityHint ?? '').includes(flowCopy().when.unresolved))
     for (const cannotRead of [() => { state.online = false }, () => { state.messagesUsed = 5 }]) {
-      interpretRequests = []
+      state.interpret.mockClear()
       state.online = true
       state.messagesUsed = 0
       cannotRead()
@@ -277,7 +276,7 @@ describe.each([
       await phrase(tree, locale === 'en' ? 'call the bank' : 'ligar para o banco')
       await type(tree, flowCopy().when.freeLabel, 'quando der vontade')
       await submitField(tree, flowCopy().when.freeLabel)
-      expect(interpretRequests).toEqual([])
+      expect(state.interpret).not.toHaveBeenCalled()
       expect(unresolved(tree)).toBe(true)
       tree.unmount()
     }
@@ -287,14 +286,14 @@ describe.each([
     await phrase(tree, locale === 'en' ? 'call the bank' : 'ligar para o banco')
     await type(tree, flowCopy().when.freeLabel, 'quando der vontade')
     await submitField(tree, flowCopy().when.freeLabel)
-    expect(interpretRequests).toHaveLength(1)
+    expect(state.interpret).toHaveBeenCalledOnce()
     expect(unresolved(tree)).toBe(true)
     expect(heading(tree)).toBe(flowCopy().when.question)
     tree.unmount()
   })
 
   it('scenario 6e: states the budget line when the daily budget of Orbit is spent', async () => {
-    interpretResponder = () => jsonResponse({ error: 'budget', errorCode: 'AI_DAILY_BUDGET_EXCEEDED' }, 400)
+    state.interpret.mockRejectedValue(Object.assign(new Error('budget'), { errorCode: 'AI_DAILY_BUDGET_EXCEEDED' }))
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'call the bank' : 'ligar para o banco')
     await type(tree, flowCopy().when.freeLabel, 'quando der vontade')
@@ -460,18 +459,17 @@ describe.each([
   })
 
   it('scenario 14: asks the remaining questions with no error after a miss and a failed call, and reads one phrase once', async () => {
-    let calls = 0
-    readResponder = () => ((calls += 1) === 2 ? Promise.reject(new TypeError('offline')) : jsonResponse(UNREAD_PHRASE))
+    state.read.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('offline'))
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
     expect(heading(tree)).toBe(flowCopy().when.question)
     await tap(tree, flowCopy().back)
     await primary(tree)
-    expect(readRequests).toHaveLength(1)
+    expect(state.read).toHaveBeenCalledTimes(1)
     await tap(tree, flowCopy().back)
     await phrase(tree, locale === 'en' ? 'water the big plants' : 'regar as plantas grandes')
     expect(heading(tree)).toBe(flowCopy().when.question)
-    expect(readRequests).toHaveLength(2)
+    expect(state.read).toHaveBeenCalledTimes(2)
     tree.unmount()
   })
 
@@ -496,11 +494,11 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
     const waiting = tree.hosts().find((node) => node.props.testID === 'button-primary-sm')!
-    await act(async () => { press(waiting); await settle() })
-    expect(readRequests).toHaveLength(1)
+    await act(async () => { press(waiting); await Promise.resolve(); await Promise.resolve() })
+    expect(state.read).toHaveBeenCalledTimes(1)
     expect(heading(tree)).toBe(flowCopy().what.question)
     expect(tree.hosts().some((node) => (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true)).toBe(true)
-    await act(async () => { await read.arrive(DAILY_AT_SEVEN) })
+    await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
     expect(heading(tree)).toBe(flowCopy().when.question)
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', frequencyUnit: 'Day', dueTime: '07:00' })
     tree.unmount()
@@ -511,7 +509,7 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
     await type(tree, flowCopy().what.label, locale === 'en' ? 'call John' : 'ligar para o João')
-    await act(async () => { await read.arrive(DAILY_AT_SEVEN) })
+    await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
     expect(heading(tree)).toBe(flowCopy().what.question)
     expect(helpers().form.getValues('itemType')).not.toBe('habit')
     expect(helpers().form.getValues('frequencyUnit') ?? null).toBeNull()
@@ -526,7 +524,7 @@ describe.each([
     await act(async () => { helpers().reportBackendErrors({ status: 400, data: { errors: { Description: ['Too long'] } } }); await Promise.resolve() })
     const leftTo = heading(tree)
     expect(leftTo).not.toBe(flowCopy().what.question)
-    await act(async () => { await read.arrive(DAILY_AT_SEVEN) })
+    await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
     expect(heading(tree)).toBe(leftTo)
     expect(helpers().form.getValues('itemType')).not.toBe('habit')
     expect(helpers().form.getValues('dueTime') ?? '').toBe('')
@@ -534,7 +532,7 @@ describe.each([
   })
 
   it('scenario 14: asks the When and the time with the free read proposed on each, keeps both with one press, and keeps a deliberate task on a later read', async () => {
-    readResponder = () => jsonResponse({ ...DAILY_AT_SEVEN, emoji: '🪴' })
+    state.read.mockResolvedValue({ read: true, emoji: '🪴', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
     expect(heading(tree)).toBe(flowCopy().when.question)
@@ -558,7 +556,7 @@ describe.each([
   })
 
   it('scenario 14: opens the When with a guessed month repeat in the free path, and keeps it with one press', async () => {
-    readResponder = () => jsonResponse({ ...DAILY_AT_SEVEN, frequencyUnit: 'Month', dueTime: null })
+    state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
     expect(heading(tree)).toBe(flowCopy().when.question)
@@ -596,7 +594,7 @@ describe.each([
   })
 
   it('scenario 14: proposes today, not every day, on the When of a task that held the daily repeat the free read proposed', async () => {
-    readResponder = () => jsonResponse(DAILY_AT_SEVEN)
+    state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
     expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ selected: true })
@@ -627,7 +625,7 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     expect(hasText(tree, flowCopy().orbit.offline)).toBe(true)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
-    expect(readRequests).toEqual([])
+    expect(state.read).not.toHaveBeenCalled()
     expect(heading(tree)).toBe(flowCopy().when.question)
     tree.unmount()
   })
@@ -962,12 +960,8 @@ describe.each(['pt-BR', 'en'] as const)('the monthly repeat and the conversation
 function GuidedFromConversation() {
   const formHelpers = useHabitForm({ initialData: { title: 'Ler 10 páginas', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' } })
   const tags = useTagSelection()
-  return (
-    <QueryClientProvider client={queryClient}>
-      <GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
-        fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn(), onUpgrade: vi.fn() }} />
-    </QueryClientProvider>
-  )
+  return <QueryClientProvider client={queryClient}><GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
+    fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn(), onUpgrade: vi.fn() }} /></QueryClientProvider>
 }
 
 const savedValues = () => helpers().form.getValues() as Parameters<typeof buildCreateHabitRequest>[0]
@@ -1050,7 +1044,7 @@ describe('the guided edit flow on Android', () => {
     await tap(tree, '20:00')
     expect(heading(tree)).toBe(ptBR.habits.flow.confirm.question)
     expect(helpers().form.getValues()).toMatchObject({ title: 'Correr', frequencyUnit: 'Day', dueDate: '2026-11-13', dueTime: '20:00' })
-    expect(readRequests).toEqual([])
+    expect(state.read).not.toHaveBeenCalled()
     tree.unmount()
   })
 
@@ -1064,6 +1058,31 @@ describe('the guided edit flow on Android', () => {
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title: 'Alongar', itemType: 'habit', isGeneral: true }} />)
     expect(summaryRow(tree, ptBR.habits.flow.summary.when)?.props.accessibilityLabel).toBe(`${ptBR.habits.flow.summary.when}, ${ptBR.habits.flow.summary.noDate}`)
     expect(summaryRow(tree, ptBR.habits.flow.summary.time)).toBeUndefined()
+    tree.unmount()
+  })
+})
+
+describe('the guided When question on Android before the account time zone is known', () => {
+  beforeEach(async () => { await i18n.changeLanguage('en'); state.profileLoaded = false })
+
+  const busy = (tree: Tree, name: string) => tree.hosts().find((node) => node.props.accessibilityLabel === name && node.props.accessibilityState !== undefined)?.props.accessibilityState as { busy?: boolean } | undefined
+
+  it('holds the day cards and the typed words, then gives the account day', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, 'call the bank')
+    for (const name of [flowCopy().when.today, flowCopy().when.tomorrow, flowCopy().when.everyDay]) expect(busy(tree, name)).toMatchObject({ busy: true })
+    expect(busy(tree, flowCopy().when.noDate)).toMatchObject({ busy: false })
+    await type(tree, flowCopy().when.freeLabel, 'tomorrow')
+    await submitField(tree, flowCopy().when.freeLabel)
+    expect(hasText(tree, flowCopy().when.unresolved)).toBe(false)
+    expect(state.interpret).not.toHaveBeenCalled()
+    expect(helpers().form.getValues('dueDate')).toBe('')
+    state.profileLoaded = true
+    state.timeZone = 'Pacific/Kiritimati'
+    tree.update(<Harness />)
+    expect(busy(tree, flowCopy().when.today)).toMatchObject({ busy: false })
+    await submitField(tree, flowCopy().when.freeLabel)
+    expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
     tree.unmount()
   })
 })

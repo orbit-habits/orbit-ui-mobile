@@ -81,6 +81,8 @@ it('sends one event for each different failure of one load, with the kind, the s
   vi.advanceTimersByTime(34_500)
   report({ kind: 'challenge', host: 'challenges.cloudflare.com', code: '300030' })
   report({ kind: 'challenge', host: 'challenges.cloudflare.com', code: '300030' })
+  report({ kind: 'unsupported', host: 'challenges.cloudflare.com' })
+  report({ kind: 'unsupported', host: 'challenges.cloudflare.com' })
   report({ kind: 'script_deadline', host: 'challenges.cloudflare.com' })
   report({ kind: 'run_deadline', host: 'challenges.cloudflare.com' })
   report({ kind: 'bridge_deadline', host: 'app.useorbit.org' })
@@ -93,6 +95,8 @@ it('sends one event for each different failure of one load, with the kind, the s
       extra: { description: null, elapsed_ms: 3500 }, fingerprint: ['turnstile_load_failed', 'http', '429'] }],
     ['turnstile_load_failed', { level: 'warning', tags: { operation: 'turnstile_load', kind: 'challenge', host: 'challenges.cloudflare.com', status_code: null, code: '300030' },
       extra: { description: null, elapsed_ms: 38_000 }, fingerprint: ['turnstile_load_failed', 'challenge', '300030'] }],
+    ['turnstile_load_failed', { level: 'warning', tags: { operation: 'turnstile_load', kind: 'unsupported', host: 'challenges.cloudflare.com', status_code: null, code: null },
+      extra: { description: null, elapsed_ms: 38_000 }, fingerprint: ['turnstile_load_failed', 'unsupported', ''] }],
     ['turnstile_load_failed', { level: 'warning', tags: { operation: 'turnstile_load', kind: 'script_deadline', host: 'challenges.cloudflare.com', status_code: null, code: null },
       extra: { description: null, elapsed_ms: 38_000 }, fingerprint: ['turnstile_load_failed', 'script_deadline', ''] }],
     ['turnstile_load_failed', { level: 'warning', tags: { operation: 'turnstile_load', kind: 'run_deadline', host: 'challenges.cloudflare.com', status_code: null, code: null },

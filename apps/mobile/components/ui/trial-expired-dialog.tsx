@@ -61,7 +61,7 @@ export function TrialExpiredDialog({ pausedFeatures, savingsPercent, onSeePlans,
               </SettingsGroup>
             </View>
             <ActionRow align="center">
-              <View style={styles.fullWidth}><PillButton buttonRef={primaryRef} onClick={onSeePlans}>{t('trial.expired.subscribe')}</PillButton></View>
+              <View style={styles.fullWidth}><PillButton buttonRef={primaryRef} matchedWidth onClick={onSeePlans}>{t('trial.expired.subscribe')}</PillButton></View>
               <PillButton variant="ghost" size="sm" onClick={onContinueFree}>{t('trial.expired.continueFree')}</PillButton>
             </ActionRow>
           </View>

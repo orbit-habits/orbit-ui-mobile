@@ -223,7 +223,6 @@ for (const width of [412, 1352]) for (const locale of ['en', 'pt-BR'] as const) 
 
   test.describe(`row geometry at ${width}px in ${locale}, Pro ${pro}`, () => {
     setRowSession(width, locale, pro)
-    test.use({ guidedFlows: true })
 
     test('owns geometry across the guided create flow rows', async ({ page, context }) => {
       await context.grantPermissions(['notifications'])
