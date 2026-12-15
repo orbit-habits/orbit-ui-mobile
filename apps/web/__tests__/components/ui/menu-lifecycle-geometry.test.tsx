@@ -412,4 +412,69 @@ describe('mounted headless menu lifecycle in Chromium', () => {
       expect(rectangle.y + rectangle.height).toBeLessThanOrEqual(404)
     }
   })
+
+  it.each((['en', 'pt-BR'] as const).flatMap((locale) =>
+    [160.125, 160.5, 160.59375, 160.875].map((anchorBottom) => ({ locale, anchorBottom }))))
+    ('scrolls every short-landscape $locale habit menu action into pointer and keyboard reach at $anchorBottom px', async ({ locale, anchorBottom }) => {
+      const page = await mount('habit', locale, 915, 412)
+      const words = locale === 'en' ? en : ptBR
+      await page.locator('html').evaluate((root) => { root.style.fontSize = '200%' })
+      const trigger = page.locator('[data-habit-row-control="menu"]')
+      await trigger.waitFor({ state: 'visible' })
+      await expect.poll(() => trigger.evaluate(async (button, bottom) => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        const main = button.closest('main')!
+        const currentTop = Number.parseFloat(main.style.top || '0')
+        const delta = bottom - button.getBoundingClientRect().bottom
+        if (delta !== 0) {
+          main.style.position = 'relative'
+          main.style.top = `${currentTop + delta}px`
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        }
+        return button.getBoundingClientRect().bottom
+      }, anchorBottom)).toBe(anchorBottom)
+      await trigger.click()
+      const menu = page.getByRole('menu', { name: 'Parent', exact: true })
+      await menu.waitFor({ state: 'visible' })
+      await menu.evaluate(settleAnimations)
+      const measured = await menu.evaluate(async (panel) => {
+        const first = panel.getBoundingClientRect()
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        const second = panel.getBoundingClientRect()
+        return {
+          settled: first.x === second.x && first.y === second.y && first.width === second.width && first.height === second.height,
+          y: second.y,
+          bottom: second.y + second.height,
+          scrollable: panel.scrollHeight > panel.clientHeight,
+        }
+      })
+      expect(measured.settled).toBe(true)
+      expect(measured.y).toBeGreaterThanOrEqual(8)
+      expect(measured.bottom).toBeLessThanOrEqual(404)
+      expect(measured.scrollable).toBe(true)
+      const items = menu.getByRole('menuitem')
+      expect(await items.allTextContents()).toEqual([
+        words.habits.actions.addSubHabit, words.habits.actions.moveUnder, words.habits.actions.skip,
+        words.common.edit, words.habits.actions.duplicate, words.common.select,
+        words.habits.actions.openSubHabits, words.habits.actions.delete,
+      ])
+      for (const item of await items.all()) {
+        await item.scrollIntoViewIfNeeded()
+        await item.hover()
+        const reachable = await item.evaluate((element) => {
+          const rectangle = element.getBoundingClientRect()
+          const hit = document.elementFromPoint(rectangle.x + rectangle.width / 2, rectangle.y + rectangle.height / 2)
+          return rectangle.top >= 8 && rectangle.bottom <= innerHeight - 8 && (hit === element || element.contains(hit))
+        })
+        expect(reachable).toBe(true)
+      }
+      await page.mouse.move(0, 0)
+      for (const [index, item] of (await items.all()).entries()) {
+        await page.keyboard.press(index === 0 ? 'Home' : 'ArrowDown')
+        await expect.poll(() => item.evaluate((element) => element === document.activeElement)).toBe(true)
+        const rectangle = (await item.boundingBox())!
+        expect(rectangle.y).toBeGreaterThanOrEqual(8)
+        expect(rectangle.y + rectangle.height).toBeLessThanOrEqual(404)
+      }
+    })
 })
