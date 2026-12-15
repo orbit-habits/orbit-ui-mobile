@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/query-core'
 import { replaceEqualDeep } from '@tanstack/query-core'
 import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
-import { buildOptimisticSkipPatch, optimisticSetDatedCompletion, clearOptimisticSkipMarker, findHabitInList, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
+import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
 
@@ -278,35 +278,39 @@ export function invalidateDerivedHabitLogQueries(queryClient: QueryClient): void
   ]) void queryClient.invalidateQueries({ queryKey })
 }
 
+function isDatedCompletionApplied(habit: HabitTreeNode, date: string, optimistic: { completed: boolean; logId: string }): boolean {
+  const occurrence = habit.instances.find((instance) => instance.date === date)
+  if (optimistic.completed) return occurrence?.logId === optimistic.logId
+  return occurrence ? occurrence.status !== 'Completed' : !habit.isCompleted
+}
+
+/** Restores one occurrence of the failed habit, in each list that its optimistic write reached, while that write still shows: a newer write of any habit stays (https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query). */
 export function rollbackDatedHabitLists(
   queryClient: QueryClient,
   previousLists: HabitListSnapshots,
   habitId: string,
   date: string,
-  optimisticLogId: string,
+  optimistic: { completed: boolean; logId: string },
+  options: { includeUnfiltered?: boolean } = {},
 ): void {
   for (const [key, previousItems] of previousLists) {
+    const filters = key[2] as HabitsFilter
+    if ((options.includeUnfiltered === false && !filters.dateFrom) || !includesDate(filters, date)) continue
     const previousHabit = previousItems && findHabitInList(previousItems, habitId)
     if (!previousHabit) continue
     const previousOccurrence = previousHabit.instances.find((instance) => instance.date === date)
 
     queryClient.setQueryData<HabitScheduleItem[]>(key, (currentItems) => {
-      if (!currentItems) return currentItems
-      const currentHabit = findHabitInList(currentItems, habitId)
-      const currentOccurrence = currentHabit?.instances.find((instance) => instance.date === date)
-      const previousCompleted = previousOccurrence?.status === 'Completed'
-      const patchStillApplied = previousCompleted
-        ? currentOccurrence?.status !== 'Completed'
-        : currentOccurrence?.logId === optimisticLogId
-      if (!patchStillApplied) return currentItems
-
-      const restoredItems = optimisticSetDatedCompletion(
-        currentItems,
-        habitId,
-        date,
-        previousCompleted,
-        previousOccurrence?.logId ?? '',
-      )
+      const currentHabit = currentItems && findHabitInList(currentItems, habitId)
+      if (!currentItems || !currentHabit || !isDatedCompletionApplied(currentHabit, date, optimistic)) return currentItems
+      const instances = currentHabit.instances.flatMap((instance) => instance.date !== date ? [instance] : previousOccurrence ? [previousOccurrence] : [])
+      if (previousOccurrence && !instances.includes(previousOccurrence)) instances.push(previousOccurrence)
+      const completedBefore = previousHabit.instances.some((instance) => instance.status === 'Completed')
+      const restoredItems = optimisticPatchHabit(currentItems, habitId, {
+        isCompleted: previousHabit.isCompleted,
+        isLoggedInRange: instances.some((instance) => instance.status === 'Completed') || (!completedBefore && previousHabit.isLoggedInRange === true),
+        instances,
+      })
       const restoredHabit = findHabitInList(restoredItems, habitId)
       if (restoredHabit && previousHabit.isLoggedInRange === undefined) {
         delete restoredHabit.isLoggedInRange

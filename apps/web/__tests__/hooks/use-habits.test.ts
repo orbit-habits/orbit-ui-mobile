@@ -792,6 +792,55 @@ describe('useLogHabit', () => {
     expect(captureHabitLogged).not.toHaveBeenCalled()
   })
 
+  it.each(['log', 'unlog', 'bulk log', 'bulk skip'] as const)('keeps a saved sibling log when the undated %s of the other sub-habit fails later', async (operation) => {
+    const { logHabit, bulkLogHabits, bulkSkipHabits } = await import('@/lib/actions/habits')
+    const today = formatAPIDate(new Date())
+    const filters = { dateFrom: today, dateTo: today }
+    const child = (id: string, done: boolean) => makeScheduleChild({ id, frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: today,
+      scheduledDates: [today], isCompleted: done, isLoggedInRange: done, instances: [{ date: today, status: done ? 'Completed' : 'Pending', logId: done ? 'log-a' : null }] })
+    const before = [makeScheduleItem({ id: 'parent', dueDate: today, scheduledDates: [today], hasSubHabits: true,
+      children: [child('a', operation === 'unlog'), child('b', false)] })]
+    const queryClient = createQueryClient()
+    queryClient.setQueryData(habitKeys.list(filters), before)
+    mockFetch.mockReset().mockRejectedValue(new Error('List refetch failed'))
+    const { result } = renderHook(() => ({ habits: useHabits(filters), log: useLogHabit(), bulkLog: useBulkLogHabits(), bulkSkip: useBulkSkipHabits() }), { wrapper: createWrapper(queryClient) })
+    const [action, sendA] = {
+      log: [logHabit, () => result.current.log.mutateAsync({ habitId: 'a', intent: 'log' })] as const,
+      unlog: [logHabit, () => result.current.log.mutateAsync({ habitId: 'a', intent: 'unlog' })] as const,
+      'bulk log': [bulkLogHabits, () => result.current.bulkLog.mutateAsync([{ habitId: 'a' }])] as const,
+      'bulk skip': [bulkSkipHabits, () => result.current.bulkSkip.mutateAsync([{ habitId: 'a' }])] as const,
+    }[operation]
+    let failA: (() => void) | undefined
+    vi.mocked(action as typeof logHabit).mockReset().mockImplementationOnce(() => new Promise((_resolve, reject) => { failA = () => reject(new Error('A failed')) }))
+    vi.mocked(logHabit).mockResolvedValue({ logId: 'log-b', isFirstCompletionToday: false, currentStreak: 1 })
+
+    let pendingA!: Promise<string>
+    act(() => { pendingA = sendA().then(() => 'settled', () => 'rejected') })
+    await waitFor(() => expect(failA).toBeTypeOf('function'))
+    await act(async () => { await result.current.log.mutateAsync({ habitId: 'b', intent: 'log' }) })
+    await act(async () => { failA?.(); expect(await pendingA).toBe(operation.startsWith('bulk') ? 'settled' : 'rejected') })
+
+    const children = queryClient.getQueryData<HabitScheduleItem[]>(habitKeys.list(filters))![0]!.children
+    expect(children[0]).toEqual(before[0]!.children[0])
+    expect(children[1]).toMatchObject({ isCompleted: true, instances: [{ date: today, status: 'Completed' }] })
+    await waitFor(() => expect(result.current.habits.getChildren('parent').map((row) => [row.id, row.isCompleted])).toEqual([['a', operation === 'unlog'], ['b', true]]))
+    expect(mockShowError).toHaveBeenCalledTimes(operation.startsWith('bulk') ? 0 : 1)
+  })
+
+  it('returns the list to its state before the tap when one log fails alone', async () => {
+    const { logHabit } = await import('@/lib/actions/habits')
+    vi.mocked(logHabit).mockRejectedValueOnce(new Error('Log failed'))
+    const today = formatAPIDate(new Date())
+    const key = habitKeys.list({ dateFrom: today, dateTo: today })
+    const before = [makeScheduleItem({ dueDate: today, scheduledDates: [today], instances: [{ date: today, status: 'Pending', logId: null }] })]
+    const queryClient = createQueryClient()
+    queryClient.setQueryData(key, before)
+    const { result } = renderHook(() => useLogHabit(), { wrapper: createWrapper(queryClient) })
+
+    await act(async () => { await expect(result.current.mutateAsync({ habitId: 'h-1', intent: 'log' })).rejects.toThrow('Log failed') })
+    expect(queryClient.getQueryData(key)).toEqual(before)
+  })
+
   it('shows one generic mapped error for a network failure', async () => {
     const { logHabit } = await import('@/lib/actions/habits')
     vi.mocked(logHabit).mockRejectedValueOnce(new Error('Network failed'))

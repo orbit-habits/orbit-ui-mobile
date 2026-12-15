@@ -14,7 +14,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import { cancelQueuedSkipForUndo,executeSkipUndo,isQueuedResult,type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { optimisticSetDatedCompletion,optimisticToggleCompletion } from '@/lib/habit-optimistic-helpers'
+import { optimisticSetDatedCompletion } from '@/lib/habit-optimistic-helpers'
 import { finalizeHabitMutation,restoreHabitLists,snapshotHabitLists,updateHabitListsForDate } from '@/lib/habit-mutation-helpers'
 import { getReviewMomentStreakKey } from '@orbit/shared/stores'
 import { isReviewMomentEligible,useReviewReminderStore } from '@/stores/review-reminder-store'
@@ -257,34 +257,16 @@ function createLogHabitOnMutate(context: ReturnType<typeof useLogHabitContext>) 
       const occurrenceDate = date ?? getAccountDay(new Date(), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
       const hadPendingListRefetch = queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0
       void queryClient.cancelQueries({ queryKey: habitKeys.lists() })
-      if (date) void queryClient.cancelQueries({ queryKey: habitKeys.calendarPrefix() })
+      void queryClient.cancelQueries({ queryKey: habitKeys.calendarPrefix() })
 
       const previousLists = snapshotHabitLists(queryClient)
-      let previousLogs: HabitLog[] | undefined
-      const previousCalendars = date
-        ? queryClient.getQueriesData<CalendarMonthResponse>({
-          queryKey: habitKeys.calendarPrefix(),
-        })
-        : []
-
-      if (date) {
-        const completed = intent === 'log'
-        const optimisticLogId = optimisticHabitLogId(habitId, date)
-        const createdAtUtc = new Date().toISOString()
-        previousLogs = setOptimisticHabitLogs(queryClient, habitId, date, completed, createdAtUtc)
-        setOptimisticCalendarHabitLog(queryClient, habitId, date, completed, createdAtUtc)
-        updateHabitListsForDate(queryClient, date, (items) =>
-          optimisticSetDatedCompletion(
-            items,
-            habitId,
-            date,
-            completed,
-            optimisticLogId,
-          ), { includeUnfiltered: false })
-      } else {
-        updateHabitListsForDate(queryClient, occurrenceDate,
-          (items) => optimisticToggleCompletion(items, habitId))
-      }
+      const previousCalendars = queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix() })
+      const completed = intent === 'log'
+      const createdAtUtc = new Date().toISOString()
+      const previousLogs = setOptimisticHabitLogs(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
+      setOptimisticCalendarHabitLog(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
+      updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed,
+        optimisticHabitLogId(habitId, occurrenceDate)), { includeUnfiltered: !date })
 
       return { account, occurrenceDate, previousLists, previousLogs, previousCalendars, hadPendingListRefetch, retryAllDoneDate: null }
 
@@ -297,25 +279,13 @@ function createLogHabitOnError(context: ReturnType<typeof useLogHabitContext>) {
   const { queryClient, t, showError } = context
   const callback: NonNullable<HabitLogOptions['onError']> = (error, variables, context) => {
     if (context?.account.stillCurrent() === false) return
-    if (context?.previousLists && !variables.date) {
-      for (const [key, data] of context.previousLists) {
-        if (data) {
-          queryClient.setQueryData(key, data)
-        }
-      }
-    }
-    if (context && variables.date) {
-      const date = variables.date
-      const optimisticLogId = optimisticHabitLogId(variables.habitId, date)
-      rollbackDatedHabitLists(
-        queryClient,
-        context.previousLists,
-        variables.habitId,
-        date,
-        optimisticLogId,
-      )
-      rollbackOptimisticHabitLogsCache(queryClient, context.previousLogs, variables.habitId, date)
-      rollbackHabitLogCalendars(queryClient, context.previousCalendars, variables.habitId, date)
+    if (context) {
+      const { habitId, intent } = variables
+      const date = context.occurrenceDate
+      rollbackDatedHabitLists(queryClient, context.previousLists, habitId, date,
+        { completed: intent === 'log', logId: optimisticHabitLogId(habitId, date) }, { includeUnfiltered: !variables.date })
+      rollbackOptimisticHabitLogsCache(queryClient, context.previousLogs, habitId, date)
+      rollbackHabitLogCalendars(queryClient, context.previousCalendars, habitId, date)
     }
     showError(getFriendlyErrorMessage(error, (key, values) => t(key, values), 'habits.detail.logError'), t('common.dismiss'))
   }

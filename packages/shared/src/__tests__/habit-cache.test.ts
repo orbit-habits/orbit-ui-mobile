@@ -306,7 +306,7 @@ describe('dated completion rollback', () => {
     const toggled = optimisticSetDatedCompletion([habit], habit.id, date, !completed, 'optimistic-log')
     const current = optimisticSetDatedCompletion(toggled, habit.id, otherDate, true, 'other-log')
     client.setQueryData(key, current)
-    rollbackDatedHabitLists(client, snapshot, habit.id, date, 'optimistic-log')
+    rollbackDatedHabitLists(client, snapshot, habit.id, date, { completed: !completed, logId: 'optimistic-log' })
     expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]).toMatchObject({
       isLoggedInRange: true,
       instances: [habit.instances[0], { date: otherDate, status: 'Completed', logId: 'other-log' }],
@@ -320,7 +320,7 @@ describe('dated completion rollback', () => {
     const date = '2026-10-17'
     const habit = createMockHabitScheduleItem({ instances: [] })
     client.setQueryData(key, optimisticSetDatedCompletion([habit], habit.id, date, true, 'server-log'))
-    rollbackDatedHabitLists(client, [[key, [habit]]], habit.id, date, 'optimistic-log')
+    rollbackDatedHabitLists(client, [[key, [habit]]], habit.id, date, { completed: true, logId: 'optimistic-log' })
     expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.instances).toEqual([{ date, status: 'Completed', logId: 'server-log' }])
     client.clear()
   })
@@ -332,9 +332,9 @@ describe('dated completion rollback', () => {
     const habit = createMockHabitScheduleItem({ instances: [] })
     delete habit.isLoggedInRange
     client.setQueryData(key, optimisticSetDatedCompletion([habit], habit.id, date, true, 'optimistic-log'))
-    rollbackDatedHabitLists(client, [[habitKeys.list({ search: 'missing' }), undefined], [key, [habit]]], habit.id, date, 'optimistic-log')
+    rollbackDatedHabitLists(client, [[habitKeys.list({ search: 'missing' }), undefined], [key, [habit]]], habit.id, date, { completed: true, logId: 'optimistic-log' })
     expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]).not.toHaveProperty('isLoggedInRange')
-    expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.instances).toEqual([{ date, status: 'Pending', logId: null }])
+    expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.instances).toEqual([])
     client.clear()
   })
 })
