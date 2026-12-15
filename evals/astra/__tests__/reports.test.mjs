@@ -205,7 +205,8 @@ it('retains a minimal pending result while excluding arbitrary payload and crede
 it('keeps the change, path and code of each change list error, and drops its message and candidates', () => {
   const call = toolCall('bulk_delete_habits', { habit_ids: ['a', 'b'] }, 'Failed')
   Object.assign(call.result, { success: false, error: 'changes_not_prepared' })
-  call.result.payload = { error: 'changes_not_prepared', errors: [{ change: 'call-1', path: 'habit_ids[1]', code: 'unknown_reference',
+  // Producer: orbit-api ChangeListCompiler.SharedRecordErrors, a record_in_two_changes error with its candidates.
+  call.result.payload = { error: 'changes_not_prepared', errors: [{ change: 'call-2', path: 'arguments', code: 'record_in_two_changes',
     message: 'private-error-message', candidates: ['private-candidate'] }] }
   const output = parseResponse(chatResponse('request', [call]), '', { response: {
     status: 200, headers: { 'x-orbit-request-id': 'request' },
@@ -214,7 +215,7 @@ it('keeps the change, path and code of each change list error, and drops its mes
   try {
     writeResults([{ testCase: { metadata: { id: 'failed' } }, response: { output }, success: false }], directory)
     const contents = readFileSync(join(directory, 'attempts/failed-r1.json'), 'utf8')
-    expect(JSON.parse(contents).toolCalls[0].result.payload.errors).toEqual([{ change: 'call-1', path: 'habit_ids[1]', code: 'unknown_reference' }])
+    expect(JSON.parse(contents).toolCalls[0].result.payload.errors).toEqual([{ change: 'call-2', path: 'arguments', code: 'record_in_two_changes' }])
     expect(contents).not.toMatch(/private-(?:error-message|candidate)/)
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
