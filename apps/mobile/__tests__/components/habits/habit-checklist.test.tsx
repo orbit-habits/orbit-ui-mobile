@@ -12,6 +12,7 @@ import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { pressableStyle } from '@/__tests__/support/press-feedback'
 import { expectInsetHairlineRing } from '@/__tests__/support/inset-hairline-ring'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
+import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setTouchMode } from '@/test-mocks/react-native'
 
 interface RenderedNode {
   type: unknown
@@ -91,6 +92,12 @@ const INITIAL_ITEMS: ChecklistItem[] = [
 ]
 
 let setHarnessItems: ((items: ChecklistItem[]) => void) | undefined
+
+function ProposedChecklistHarness() {
+  const [items, setItems] = useState<ChecklistItem[]>([{ text: 'Proposed step', isChecked: false }])
+  const [proposedCount, setProposedCount] = useState(1)
+  return <HabitChecklist items={items} editable proposedItemCount={proposedCount} onItemsChange={(next) => { setProposedCount(0); setItems(next) }} />
+}
 
 function ChecklistHarness() {
   const [items, setItems] = useState(INITIAL_ITEMS)
@@ -462,5 +469,30 @@ describe('HabitChecklist immediate body action', () => {
     TestRenderer.act(() => { (body.props.onPress as () => void)() })
     expect(onToggle).toHaveBeenCalledExactlyOnceWith(0)
     expect(onItemsChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps a proposed checklist input mounted and focused with all typed letters when edited', () => {
+    __setTouchMode(false)
+    try {
+      let tree!: RenderedTree
+      TestRenderer.act(() => { tree = TestRenderer.create(<ProposedChecklistHarness />) })
+      const wrapper = tree.root.findAll((node) => node.props.testID === 'proposed-row')[0]!
+      expect(StyleSheet.flatten(wrapper.props.style as ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
+      const input = itemInputs(tree)[0]!
+      const tag = (input.props as unknown as { __nativeTag: number }).__nativeTag
+      TestRenderer.act(() => { __focusHost(tag); input.props.onFocus({}) })
+      let typed = ''
+      for (const letter of 'sexta') {
+        const focused = __getFocusedNativeTag()
+        const host = focused === null ? undefined : __getNativeHost(focused)
+        if (!host?.props.onChangeText) break
+        typed += letter
+        TestRenderer.act(() => { (host.props.onChangeText as (v: string) => void)(typed) })
+      }
+      const inputAfter = itemInputs(tree)[0]!
+      expect([inputAfter === input, __getFocusedNativeTag() === tag, inputAfter.props.value, wrapper.props.testID, StyleSheet.flatten(wrapper.props.style as ViewStyle).borderStyle]).toEqual([true, true, 'sexta', undefined, undefined])
+    } finally {
+      __setTouchMode(true)
+    }
   })
 })

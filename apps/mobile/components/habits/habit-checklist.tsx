@@ -465,6 +465,7 @@ export function HabitChecklist({
         <View style={styles.itemsList}>
           {items.map((item, index) => (<Animated.View key={editableItemKeys[index]} entering={rowMotion.enteringFor(editableItemKeys[index] ?? '')} exiting={rowMotion.exiting} layout={rowMotion.layout}>
             <Proposed
+              keepMounted
               proposed={index >= items.length - proposedItemCount}
               scope="row"
               label={t('habits.detail.proposed')}
