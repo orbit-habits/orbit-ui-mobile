@@ -126,6 +126,7 @@ function FlowOrbitGroup({ props, mascotRef, look, color }: Readonly<{ props: Que
 
 function FlowPrimaryRow({ primary, secondary, wide }: Readonly<{ primary: NonNullable<QuestionFlowProps['primary']>; secondary: QuestionFlowProps['secondary']; wide: boolean }>) {
   const button = <PillButton variant={primary.variant} loading={primary.loading} disabled={primary.disabled} focusableWhenLoading hint={primary.hint} onClick={primary.onPress}>{primary.label}</PillButton>
+  if (primary.reserved) return <View testID="question-flow-reserved-action" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.reserved, wide ? styles.primaryWide : null]}>{button}</View>
   if (!secondary) return wide ? <View style={styles.primaryWide}>{button}</View> : button
   return (
     <View testID="question-flow-action-row" style={wide ? styles.actionRowWide : styles.actionRow}>
@@ -194,6 +195,7 @@ const styles = StyleSheet.create({
   primaryCompact: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8, alignItems: 'center' },
   primaryColumn: { width: '100%', maxWidth: 592 },
   primaryWide: { maxWidth: 360 },
+  reserved: { opacity: 0 },
   actionRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 12 },
   actionRowWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   primaryBeside: { flex: 1, minWidth: 0 },

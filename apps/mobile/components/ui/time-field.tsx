@@ -286,6 +286,7 @@ export function TimeField({
   value,
   onChange,
   onClear,
+  onTyping,
   commitTypedClearOnBlur = false,
   commitOnBlur = false,
   placeholder,
@@ -331,6 +332,7 @@ export function TimeField({
     const change = changeTimeFieldInput(displayValue, inputValue, resolvedHourCycle)
     setInputDraft({ text: change.draft, hourCycle: resolvedHourCycle })
     pendingCommit.current = true
+    onTyping?.()
     if (change.clear) {
       if (!commitTypedClearOnBlur) onClear?.()
       return

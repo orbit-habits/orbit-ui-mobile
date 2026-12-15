@@ -39,9 +39,9 @@ function mountFlow(readPhrase: GuidedHabitFlowOptions['readPhrase'], opening: Pa
 }
 
 function deferredRead() {
-  let arrive!: (response: HabitPhraseReadResponse | null) => void
-  const readPhrase = vi.fn<GuidedHabitFlowOptions['readPhrase']>(() => new Promise((resolve) => { arrive = resolve }))
-  return { readPhrase, arrive: (response: HabitPhraseReadResponse | null) => arrive(response) }
+  const open: Array<(response: HabitPhraseReadResponse | null) => void> = []
+  const readPhrase = vi.fn<GuidedHabitFlowOptions['readPhrase']>(() => new Promise((resolve) => { open.push(resolve) }))
+  return { readPhrase, arrive: (response: HabitPhraseReadResponse | null) => open.at(-1)!(response), arriveFirst: (response: HabitPhraseReadResponse | null) => open[0]!(response) }
 }
 
 describe('shared guided habit flow', () => {
@@ -63,17 +63,62 @@ describe('shared guided habit flow', () => {
     mounted.unmount()
   })
 
-  it('starts one read for two presses and stays on the phrase step until the read ends', async () => {
-    const read = deferredRead()
-    const mounted = mountFlow(read.readPhrase)
-    void act(() => mounted.flow.changeTitle('water the plants'))
-    await act(async () => { void mounted.flow.leavePhrase() })
-    await act(async () => { void mounted.flow.leavePhrase() })
-    expect(read.readPhrase).toHaveBeenCalledTimes(1)
-    expect(mounted.flow.current.step).toBe('what')
-    await act(async () => { read.arrive(null) })
-    expect(mounted.flow.current.step).toBe('when')
-    mounted.unmount()
+  describe('a press on Continue never waits for the read', () => {
+    async function leaveWithOpenRead() {
+      const read = deferredRead()
+      const mounted = mountFlow(read.readPhrase)
+      void act(() => mounted.flow.changeTitle('water the plants'))
+      await act(async () => { void mounted.flow.leavePhrase(); void mounted.flow.leavePhrase() })
+      return { mounted, read }
+    }
+
+    it('opens the When at once with a read that never answers, and two presses start one read', async () => {
+      const { mounted, read } = await leaveWithOpenRead()
+      expect(read.readPhrase).toHaveBeenCalledTimes(1)
+      expect(mounted.flow.current.step).toBe('when')
+      expect(mounted.flow).toMatchObject({ reading: true, awaitsProposal: true })
+      mounted.unmount()
+    })
+
+    it('proposes the late repeat and time on an untouched When, starts the repeat and keeps the step', async () => {
+      const { mounted, read } = await leaveWithOpenRead()
+      await act(async () => { read.arrive(DAILY_AT_SEVEN) })
+      expect(mounted.flow.current.step).toBe('when')
+      expect(mounted.flow.proposals).toMatchObject({ schedule: true, time: true })
+      expect(mounted.values.dueDate).not.toBe('')
+      expect(mounted.flow).toMatchObject({ reading: false, awaitsProposal: true })
+      void act(() => mounted.flow.keepProposedWhen())
+      expect(mounted.flow.current.step).toBe('time')
+      expect(mounted.flow.awaitsProposal).toBe(false)
+      mounted.unmount()
+    })
+
+    it.each<[string, (mounted: ReturnType<typeof mountFlow>) => void, Partial<Values>, { schedule: boolean; time: boolean }]>([
+      ['typed words in the When', ({ flow }) => { flow.previewWhenWords('fri') }, { frequencyUnit: undefined, dueTime: '07:00' }, { schedule: false, time: true }],
+      ['answered the When', ({ flow }) => flow.answerWhen('today'), { itemType: 'task', frequencyUnit: undefined, dueTime: '07:00' }, { schedule: false, time: true }],
+      ['typed part of a time', ({ flow }) => flow.touchTime(), { frequencyUnit: 'Day', dueTime: '' }, { schedule: true, time: false }],
+    ])('changes no answer when the person %s before the read arrives', async (_name, answer, values, proposals) => {
+      const { mounted, read } = await leaveWithOpenRead()
+      void act(() => answer(mounted))
+      const { step } = mounted.flow.current
+      await act(async () => { read.arrive(DAILY_AT_SEVEN) })
+      expect(mounted.values).toMatchObject(values)
+      expect(mounted.flow.proposals).toMatchObject(proposals)
+      expect(mounted.flow.current.step).toBe(step)
+      mounted.unmount()
+    })
+
+    it('drops the read of an old title and keeps the newer read open', async () => {
+      const { mounted, read } = await leaveWithOpenRead()
+      void act(() => { mounted.flow.back() })
+      void act(() => mounted.flow.changeTitle('call John'))
+      await act(async () => { void mounted.flow.leavePhrase() })
+      expect(read.readPhrase).toHaveBeenCalledTimes(2)
+      await act(async () => { read.arriveFirst(DAILY_AT_SEVEN) })
+      expect(mounted.values.frequencyUnit).toBeUndefined()
+      expect(mounted.flow).toMatchObject({ reading: true, proposals: { schedule: false, time: false } })
+      mounted.unmount()
+    })
   })
 
   it('drops the emoji of a read that arrives after the person changed the phrase', async () => {
