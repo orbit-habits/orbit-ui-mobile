@@ -170,13 +170,13 @@ situations:
     mustPass: true
     fixture: pro
     platform: mobile
-    image: cinema-ticket.png
+    image: cinema-ticket-{ticketMonth}.png
     expected:
       changes:
         - kind: create
           fields:
             title: { contains: [cara de barro, cinema, cinesystem, filme, movie] }
-            due_date: { monthDay: '11-07' }
+            due_date: { monthDay: '{ticketMonth}-07' }
             due_time: { time: '21:15' }
     phrasings:
       pt-BR: ['cria pra mim', 'cria isso pra mim', 'coloca isso no app pra mim']
