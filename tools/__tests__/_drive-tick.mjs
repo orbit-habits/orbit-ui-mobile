@@ -9679,16 +9679,15 @@ const judgeAndGateReviewCases = async () => {
   const slowTickets = [ticket(7), ticket(8), ticket(12)]
   const slowPulls = { ui: [pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] }), pull(10, { tracks: 8, headRef: "chore/ticket-8", files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint], body: `Tracks ${REPOSITORY}#8\n\nRemaining: none` })], api: [], landing: [] }
   const ends = []
-  const slowGate = scenario({ tickets: slowTickets, pulls: slowPulls, driver: { update: true }, gateReview: () => new Promise((resolve) => { ends.push(resolve) }) })
+  const slowGate = driverScene({ tickets: slowTickets, pulls: slowPulls, gateReview: () => new Promise((resolve) => { ends.push(resolve) }) })
   keepWrites(slowGate, slowTickets, slowPulls)
   slowGate.env.gateWindowMs = 1
   const reviewed = () => only(slowGate.calls, "reviewGatePull").map((entry) => entry[1])
-  await slowGate.run()
+  const firstTick = await slowGate.run()
   same("drive: gate-review: a slow review ends no slot: the tick ends, starts the free ticket and runs one review", [slowGate.launched.map((entry) => entry.worktree.split("/").at(-1)), reviewed(), only(slowGate.calls, "merge").length], [["chore-ticket-12"], ["ui#9"], 0])
-  const fetched = () => slowGate.calls.filter((entry) => JSON.stringify(entry).includes("/r/driver")).length
-  const before = fetched()
-  await slowGate.run()
-  same("drive: gate-review: the next tick starts no second review, waits with a reason and switches no driver", [reviewed(), slowGate.messages.some((line) => line.includes("ui#9 wait (the gate review runs)")), fetched() - before], [["ui#9"], true, 0])
+  const secondTick = await slowGate.run()
+  same("drive: gate-review: the next tick starts no second review and waits with a reason", [reviewed(), slowGate.messages.some((line) => line.includes("ui#9 wait (the gate review runs)"))], [["ui#9"], true])
+  same("drive: gate-review: a newer driver commit switches no driver while a review runs", [firstTick.switched, secondTick.switched, slowGate.checkouts()], [false, false, []])
   slowGate.mem.woken = false
   ends[0]({ verdict: "pass", summary: "Driver tests pass." })
   await new Promise((resolve) => setTimeout(resolve, 5))
@@ -9699,6 +9698,11 @@ const judgeAndGateReviewCases = async () => {
   await new Promise((resolve) => setTimeout(resolve, 5))
   await slowGate.run()
   same("drive: gate-review: a slow review that fails logs its error, merges nothing and retries later", [slowGate.messages.some((line) => line.includes("ui#10 gate-review-error (the claude call failed)")), only(slowGate.calls, "merge").some((entry) => entry[2] === 10), reviewed().length], [true, false, 2])
+
+  const single = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }, gateReview: () => new Promise((resolve) => { setTimeout(() => resolve({ verdict: "pass", summary: "Driver tests pass." }), 30) }) })
+  single.env.gateWindowMs = 1
+  await single.run()
+  same("drive: gate-review: a run with no later tick waits for the end of a slow review and posts its verdict", commentsOf(single.calls, 9).filter((text) => text.startsWith(marked("gate-review", ""))).length, 1)
 
   // 3a2. The ticket repository has another owner than the account that posts the records: the gate review of that account still counts.
   const otherOwnerPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint], ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [REPOSITORY], body: `Tracks ${REPOSITORY}#7\n\nRemaining: none` })], api: [], landing: [] }

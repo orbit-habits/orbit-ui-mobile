@@ -3507,7 +3507,8 @@ const gateVerdictOf = async (env, mem, { item, key, start }) => {
       mem.wake()
     }
     const running = start().then((review) => ended({ review }), (error) => ended({ error }))
-    await settledWithin(running, env.gateWindowMs ?? GATE_WINDOW_MS)
+    // Only a loop run (`selfUpdate`) has a later tick that can take the verdict, so a single run waits for the end of the review.
+    await settledWithin(running, env.selfUpdate ? env.gateWindowMs ?? GATE_WINDOW_MS : HOUR_MS)
   }
   if (!run.done) { run.late = true; return null }
   mem.gateRuns.delete(key)
@@ -7455,8 +7456,6 @@ const runDriver = async (env, mem, mode, err) => {
   // The loop mode runs the release train on its own loop. A dry run and a single run make one release tick after their tick.
   const releasing = mode === "loop" ? releaseLoop(env, () => stopping, releaseWaker) : null
   try {
-    // A single run has no later tick that can take the verdict of a gate review.
-    if (mode === "once") env.gateWindowMs = HOUR_MS
     do {
       mem.woken = false
       const before = mode === "loop" ? await graphqlBudgetOf(env.gh) : null
