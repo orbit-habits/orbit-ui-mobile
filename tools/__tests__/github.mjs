@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
 import { bodyFindings, readRepositoryState, sentryCandidate, sentryLatestEvent } from "../lib/github.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, updatePullBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullLockGrant, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, updatePullBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, pullComments, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -255,6 +255,30 @@ const ticketCases = async () => {
   check("accepts a driver ticket with no lock label", bugTicket(driver, ["Improvement"]), [], 0)
   check("accepts a lock label on an owner ticket", bugTicket(`Problem${SECTIONS}`, ["Improvement", "gate"]), [], 0)
   same(`${N}: driverLockedLabels lists lock labels only on non-notice driver tickets`, [driverLockedLabels(bugTicket(driver, ["Bug", "design-system", "gate"])), driverLockedLabels(bugTicket(`Problem${SECTIONS}`, ["Bug", "gate"])), driverLockedLabels(bugTicket(driver, ["Bug", "notice", "gate"]))], [["design-system", "gate"], [], []])
+  const commentAt = (body, { author = "thomasluizon", kind = null, createdAt = "2026-12-13T09:37:49Z" } = {}) => ({ author, body, createdAt, kind })
+  const designQuestion = "Add the `design-system` label to open ui#30 (apps/mobile/eslint.config.js)?"
+  const grantOf = (extra = {}) => ({ ticket: 7, repoKey: "ui", pull: 30, labels: ["design-system"], paths: ["apps/mobile/eslint.config.js"], id: "t7-1", at: "2026-12-13T09:37:49Z", ...extra })
+  const driverWith = (labels, comments = [], number = 7) => ({ number, body: driver, labels, comments })
+  same(`${N}: driverLockedLabels and checkTicket keep a lock label only while an open driver grant names the ticket and label`, [
+    driverLockedLabels(driverWith(["design-system"]), [grantOf()]),
+    checkTicket(driverWith(["Improvement", "design-system"]), [], { primitives: null, grants: [grantOf()] }),
+    driverLockedLabels(driverWith(["design-system", "gate"]), [grantOf({ labels: ["design-system", "gate"], paths: ["apps/mobile/eslint.config.js", "tools/drive.mjs"] })]),
+    driverLockedLabels(driverWith(["design-system", "gate"]), [grantOf()]),
+    checkTicket(driverWith(["Improvement", "design-system", "gate"]), [], { primitives: null, grants: [grantOf()] }),
+  ], [[], [], [], ["gate"], ["A ticket that the driver filed never carries `gate`. Only the owner adds that label."]])
+  same(`${N}: driverLockedLabels strips a lock label with no matching open grant, whatever ticket comments or notes say`, [
+    driverLockedLabels(driverWith(["design-system"]), []),
+    driverLockedLabels(driverWith(["design-system"]), [grantOf({ ticket: 8 })]),
+    driverLockedLabels(driverWith(["design-system"]), [grantOf({ labels: ["gate"] })]),
+    driverLockedLabels(driverWith(["design-system"]), [grantOf({ open: false })]),
+    driverLockedLabels(driverWith(["design-system"]), [grantOf({ paths: [] })]),
+    driverLockedLabels(driverWith(["design-system"], [], null), [grantOf()]),
+    driverLockedLabels(driverWith(["design-system"], [commentAt(`<!-- orbit-drive:owner-answer -->\n2026-12-13: Decided in Ecliptic: yes. Question: ${designQuestion}`, { kind: "owner-answer" })])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt("<!-- orbit-decision -->\nThe `design-system` label is added")])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt("<!-- orbit-owner -->\nThe `design-system` label is added")])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt("<!-- orbit-decision -->\n- 2026-12-13: Decided by judge: The `design-system` label is added.")])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt(`<!-- orbit-drive:owner-answer -->\n2026-12-13: Decided by judge: yes. Question: ${designQuestion}`, { kind: "owner-answer" })])),
+  ], Array.from({ length: 11 }, () => ["design-system"]))
 
   const sound = { body: SECTIONS }
   check("accepts a strict part heading", { ...sound, comments: [part(1)] }, [], 0)
@@ -384,6 +408,22 @@ const lockCases = () => {
     lockReport({ ticketRepository, projectOwner, headSha: HEAD, files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}),
     lockReport({ ticketRepository, projectOwner, headSha: "b".repeat(40), files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}).map((entry) => entry.failure),
   ], [true, true, false, false, false, false, false, false, [], ["lock:gate"]])
+  same(`${N}: grantedPaths and pullLockGrant limit a driver-filed ticket lock label to the granted pull request and paths, including gate`, [
+    pullLockGrant({ number: 7, body: "Owner ticket", labels: ["Bug", "design-system", "gate"] }, { repoKey: "ui", pull: 31, grants: [] }),
+    pullLockGrant({ number: 7, body: "Filed by: driver", labels: ["Bug", "design-system", "gate"] }, { repoKey: "ui", pull: 30, grants: [{ ticket: 7, repoKey: "ui", pull: 30, labels: ["design-system", "gate"], paths: ["apps/mobile/eslint.config.js, tools/drive.mjs"] }] }),
+    pullLockGrant({ number: 7, body: "Filed by: driver", labels: ["Bug", "design-system", "gate"] }, { repoKey: "ui", pull: 31, grants: [{ ticket: 7, repoKey: "ui", pull: 30, labels: ["design-system", "gate"], paths: ["apps/mobile/eslint.config.js, tools/drive.mjs"] }] }),
+    report(["apps/mobile/eslint.config.js"], { ticketLabels: ["design-system"], grantedPaths: { "design-system": ["apps/mobile/eslint.config.js"] } }),
+    report(["apps/mobile/eslint.config.js", "apps/web/eslint.config.mjs"], { ticketLabels: ["design-system"], grantedPaths: { "design-system": ["apps/mobile/eslint.config.js"] } }),
+    report(["eslint-rules/x.cjs"], { ticketLabels: ["design-system"], grantedPaths: { "design-system": ["eslint-rules/"] } }),
+    report(["tools/drive.mjs"], { ticketLabels: ["gate"], grantedPaths: { gate: ["tools/drive.mjs"] } }),
+    report(["tools/drive.mjs", "tools/lib/worker.mjs"], { ticketLabels: ["gate"], grantedPaths: { gate: ["tools/drive.mjs"] } }),
+    lockReport({ ticketRepository, projectOwner, headSha: HEAD, files: ["tools/drive.mjs", "tools/lib/worker.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, { ticketLabels: ["gate"], grantedPaths: { gate: ["tools/drive.mjs"] } }),
+  ], [
+    { ticketLabels: ["Bug", "design-system", "gate"], grantedPaths: null },
+    { ticketLabels: ["Bug", "design-system", "gate"], grantedPaths: { "design-system": ["apps/mobile/eslint.config.js", "tools/drive.mjs"], gate: ["apps/mobile/eslint.config.js", "tools/drive.mjs"] } },
+    { ticketLabels: ["Bug"], grantedPaths: {} },
+    [], [["lock:design-system", ["apps/web/eslint.config.mjs"]]], [], [], [["lock:gate", ["tools/lib/worker.mjs"]]], [],
+  ])
 }
 
 /** The merge bar of a pull request that changes a locked path: the ticket must carry the owner label, and the changed JSON files of `pull.lock` lock the design-system. */
