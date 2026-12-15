@@ -231,11 +231,12 @@ describe('pressed hit area shapes', () => {
       const control = findPressable(tree, label)
       expect(discFill(control)).toBe(tokens.fg1)
       expect(numeralColor(control)).toBe(tokens.bg)
-      expect(control.findAllByProps({ testID: 'day-press-fill' })).toHaveLength(0)
+      const fillColors = () => findPressable(tree, label).findAllByType(View).filter((node) => node.props.testID === 'day-press-fill').map((node) => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).backgroundColor)
+      expect(fillColors()).toEqual(['transparent', 'transparent'])
 
       renderer.act(() => control.props.onPressIn?.())
       const pressed = findPressable(tree, label)
-      expect(pressed.findAllByType(View).filter((node) => node.props.testID === 'day-press-fill')).toHaveLength(2)
+      expect(fillColors()).toEqual([tokens.bgHover, tokens.bgHover])
       const fill = pressed.findAllByProps({ testID: 'day-press-fill' })[0]
       expect(fill).toBeDefined()
       expect(StyleSheet.flatten(fill!.props.style as StyleProp<ViewStyle>)).toMatchObject({
@@ -244,7 +245,7 @@ describe('pressed hit area shapes', () => {
       expect(discFill(pressed)).toBe(tokens.fg1)
 
       renderer.act(() => control.props.onPressOut?.())
-      expect(findPressable(tree, label).findAllByProps({ testID: 'day-press-fill' })).toHaveLength(0)
+      expect(fillColors()).toEqual(['transparent', 'transparent'])
     })
   })
 
