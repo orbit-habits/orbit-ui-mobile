@@ -250,6 +250,11 @@ it.each(typedBlocks.map((part) => [part.kind, part]))('projects %s from the exis
   expect(output.answer).not.toContain('signed-query')
   expect(output.answer).not.toContain('signed-page')
 })
+it('shows the grader the one habit that a period total counts', () => {
+  const block = { ...focused.focusedPeriodTotalFixture, habitTitle: 'Water' }
+  expect(visibleBlock({ type: 'block', kind: 'periodTotal', block }, { locale: 'en', t: (key) => key })).toMatchObject({ habit: 'Water' })
+  expect(visibleBlock({ type: 'block', kind: 'periodTotal', block: focused.focusedPeriodTotalFixture }, { locale: 'en', t: (key) => key })).not.toHaveProperty('habit')
+})
 it('localizes account enum values and excludes unknown rows and hidden referral links', async () => {
   const { output } = await receive({ parts: [{ type: 'block', kind: 'accountRows', block: { kind: 'profile', surfaceId: 'profile',
     rows: [{ key: 'language', value: 'en', valueType: 'enum' }, { key: 'INVISIBLE_UNKNOWN_ROW', value: 'INVISIBLE_VALUE', valueType: 'text' }],

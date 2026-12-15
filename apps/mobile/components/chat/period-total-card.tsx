@@ -11,8 +11,10 @@ export function PeriodTotalCard({ card }: Readonly<{ card: PeriodTotal }>) {
   const { t, i18n } = useTranslation()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
-  return <BlockFrame state="resting" title={t(`chat.readBlock.metric.${card.metric}`)} wrapTitle titleContent={<CompactFigure value={new Intl.NumberFormat(i18n.language).format(card.value)} unit={t(`chat.figure.totalUnit.${card.metric}`, { count: card.value })} />} count={null} items={[]}
+  const habitTitle = card.habitTitle?.trim()
+  return <BlockFrame state="resting" title={habitTitle || t(`chat.readBlock.metric.${card.metric}`)} wrapTitle titleContent={<CompactFigure value={new Intl.NumberFormat(i18n.language).format(card.value)} unit={t(`chat.figure.totalUnit.${card.metric}`, { count: card.value })} />} count={null} items={[]}
     body={<View style={{ minWidth: 0, gap: 8 }}>
+      {habitTitle ? <Text style={{ color: tokens.fg2, fontSize: 14 }}>{habitTitle}</Text> : null}
       <Text style={{ color: tokens.fg3, fontSize: 14 }}>{formatFigurePeriod(card.metrics.window, i18n.language, t)}</Text>
     </View>} />
 }
