@@ -4,11 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildWidgetPreviewSvgs } from '../../scripts/generate-widget-preview'
 import {
   type GeneratedIosWidgetTarget,
+  androidWidgetDimension,
   generateIosWidgetTarget,
   parseSvgElements,
 } from '../support/ios-widget-project'
 
 describe('iOS widget in the Orbit design', () => {
+  const dimension = androidWidgetDimension()
   let target: GeneratedIosWidgetTarget | undefined
   let swift: string
   let previewElements: { tag: string; attributes: Record<string, string> }[]
@@ -41,18 +43,18 @@ describe('iOS widget in the Orbit design', () => {
 
   it('keeps the Android geometry: 48 header, 48 rows, 24 remainder, 12 inset, 32 child inset, 20 mark', () => {
     expect(previewElements.find((el) => el.tag === 'svg')?.attributes.viewBox).toBe('0 0 336 192')
-    expect(previewElements.some((el) => el.tag === 'path' && el.attributes.d === 'M0 47.5H336')).toBe(true)
+    expect(previewElements.some((el) => el.tag === 'path' && el.attributes.d === `M0 ${dimension('widget_row_height') - 0.5}H336`)).toBe(true)
     expect(previewElements.filter((el) => el.attributes.id === 'widget_preview_habit')).toHaveLength(3)
-    expect(swift).toContain('private let headerHeight: CGFloat = 48')
-    expect(swift).toContain('private let rowHeight: CGFloat = 48')
-    expect(swift).toContain('private let remainderHeight: CGFloat = 24')
-    expect(swift).toContain('.padding(.horizontal, 12)')
-    expect(swift).toContain('row.depth == 0 ? 12 : 32')
-    expect(swift).toContain('.frame(width: 20, height: 20)')
-    expect(swift).toContain('HStack(spacing: 10)')
-    expect(swift).toContain('.frame(height: 18)')
-    expect(swift).toContain('.padding(.horizontal, 8)')
-    expect(swift).toContain('RoundedRectangle(cornerRadius: 8)')
+    expect(swift).toContain(`private let headerHeight: CGFloat = ${dimension('widget_row_height')}`)
+    expect(swift).toContain(`private let rowHeight: CGFloat = ${dimension('widget_row_height')}`)
+    expect(swift).toContain(`private let remainderHeight: CGFloat = ${dimension('widget_remainder_height')}`)
+    expect(swift).toContain(`.padding(.horizontal, ${dimension('widget_row_inset_inline')})`)
+    expect(swift).toContain(`row.depth == 0 ? ${dimension('widget_row_inset_inline')} : ${dimension('widget_child_inset')}`)
+    expect(swift).toContain(`.frame(width: ${dimension('widget_status_size')}, height: ${dimension('widget_status_size')})`)
+    expect(swift).toContain(`HStack(spacing: ${dimension('widget_inline_gap')})`)
+    expect(swift).toContain(`.frame(height: ${dimension('widget_badge_height')})`)
+    expect(swift).toContain(`.padding(.horizontal, ${dimension('widget_badge_inset')})`)
+    expect(swift).toContain(`RoundedRectangle(cornerRadius: ${dimension('widget_badge_inset')})`)
     expect(swift).toContain('StrokeStyle(lineWidth: 1.7 * size / 20')
   })
 
