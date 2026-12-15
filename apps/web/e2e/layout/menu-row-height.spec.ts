@@ -1,5 +1,6 @@
 import { openTodayListOptions } from './hydration-guard'
 import { settleAnimations } from './settle-animations'
+import { settledRect } from './settled-rect'
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
@@ -122,11 +123,12 @@ for (const locale of ['en', 'pt-BR'] as const) {
       const row = page.locator('[data-habit-title="Beber água"]')
       await expect(row).toBeVisible()
       await page.locator('html').evaluate((root) => { root.style.fontSize = '200%' })
+      await settledRect(row)
       await row.locator('[data-habit-row-control="menu"]').click()
       const menu = page.getByRole('menu', { name: habit.title })
       await expect(menu).toBeVisible()
       await menu.evaluate(settleAnimations)
-      const bounds = (await menu.boundingBox())!
+      const bounds = await settledRect(menu)
       expect(bounds.y).toBeGreaterThanOrEqual(8)
       expect(bounds.y + bounds.height).toBeLessThanOrEqual(404)
       expect(await menu.evaluate((panel) => panel.scrollHeight > panel.clientHeight)).toBe(true)
@@ -149,7 +151,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
       for (const [index, item] of (await items.all()).entries()) {
         await page.keyboard.press(index === 0 ? 'Home' : 'ArrowDown')
         await expect(item).toBeFocused()
-        const rectangle = (await item.boundingBox())!
+        const rectangle = await settledRect(item)
         expect(rectangle.y).toBeGreaterThanOrEqual(8)
         expect(rectangle.y + rectangle.height).toBeLessThanOrEqual(404)
       }
