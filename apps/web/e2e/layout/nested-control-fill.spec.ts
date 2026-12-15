@@ -71,7 +71,6 @@ for (const width of [412, 1352]) {
       test.use({ viewport: { width, height: 915 }, colorScheme, appLocale: 'en', subscriptionState: 'trial', layoutProfile: profile, layoutCalendars: calendars })
 
       test.describe('Avisos', () => {
-        test.use({ guidedFlows: true })
         test('keeps the Avisos row at rest while delete is under the pointer', async ({ page, context }) => {
           const notifications = notificationsResponseSchema.parse({
             items: [false, true].map((isRead) => createMockNotification({ id: `nested-${isRead}`, isRead })),

@@ -145,7 +145,7 @@ for (const width of [320, 360, 384, 412]) {
       })
       test.use({
         appLocale: locale, subscriptionState: 'trial', viewport: { width, height: 915 },
-        layoutProfile: profile, layoutCalendars: [calendars, { scope: 'test' }], guidedFlows: true,
+        layoutProfile: profile, layoutCalendars: [calendars, { scope: 'test' }],
       })
       test.beforeEach(async ({ context }) => installLabelFixtures(context, profile))
 

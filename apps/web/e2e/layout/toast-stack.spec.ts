@@ -9,8 +9,6 @@ import { setLayoutFixtureSession } from './profile-session'
 import { measureToastStack } from './toast-stack-geometry'
 import { test } from './upgrade-fixtures'
 
-test.use({ guidedFlows: true })
-
 const notifications = notificationsResponseSchema.parse({
   items: Array.from({ length: 3 }, (_, index) => createMockNotification({
     id: `toast-stack-${index}`, title: `Notification ${index + 1}`,

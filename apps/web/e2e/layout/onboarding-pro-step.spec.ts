@@ -12,8 +12,6 @@ import { subscriptionPlansFixtures } from '../../test-support/hermetic/mock-api/
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 
-test.use({ guidedFlows: true })
-
 for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const branch of ['trial', 'paywall'] as const) {
     for (const width of [412, 1280]) {

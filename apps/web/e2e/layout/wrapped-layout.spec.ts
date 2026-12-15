@@ -29,7 +29,7 @@ const selectedRing = `${computedCssColor(themeVariables['--primary']!)} 0px 0px 
 for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const [width, height] of [[320, 1400], [412, 1400], [640, 1400], [1440, 1400], [412, 700], [500, 706]] as const) {
     test.describe(`${locale} Wrapped final page at ${width} by ${height}`, () => {
-      test.use({ viewport: { width, height }, guidedFlows: true })
+      test.use({ viewport: { width, height } })
 
       test('keeps the Pager actions visible without horizontal overflow', async ({ page, context }) => {
         await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }])
@@ -156,7 +156,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
 
   for (const width of [1000, 1024, 1440] as const) {
     test.describe(`${locale} Wrapped frame at ${width}px`, () => {
-      test.use({ viewport: { width, height: 900 }, guidedFlows: true })
+      test.use({ viewport: { width, height: 900 } })
 
       test('centres the cover and player with the wide slide treatment at the breakpoint', async ({ page, context }) => {
         await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }])
