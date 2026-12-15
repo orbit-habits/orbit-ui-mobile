@@ -82,7 +82,7 @@ export function useLoginFlow(isAuthCallback = false) {
     && googleSession.returnUrlAttemptId === dismissedGoogleAttemptId
     && googleSession.callbackUrl === null
   const errorKey = dismissedGoogleAttemptCurrent ? 'auth.errors.googleError' : loginErrorKey
-  const [errorTextKey, setErrorTextKey] = useState<string | null>(null)
+  const [causeTextKey, setCauseTextKey] = useState<string | null>(null)
   const [validationError, setValidationError] = useState<unknown>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [showReferralBanner, setShowReferralBanner] = useState(false)
@@ -205,12 +205,11 @@ export function useLoginFlow(isAuthCallback = false) {
     return () => clearInterval(timer)
   }, [codeFailure, email])
 
-  /** `textKey` names the cause of a provider failure while `key` keeps the place where the failure shows. */
-  function setErrorKey(key: string | null, textKey: string | null = null) {
+  function setErrorKey(key: string | null, causeTextKey: string | null = null) {
     setValidationError(null)
     setDismissedGoogleAttemptId(null)
     setLoginErrorKey(key)
-    setErrorTextKey(textKey)
+    setCauseTextKey(causeTextKey)
   }
 
   function resolveErrorKey(error: unknown, source: 'magic-code' | 'send' = 'magic-code') {
@@ -490,7 +489,7 @@ export function useLoginFlow(isAuthCallback = false) {
     validationCode: extractBackendErrorCode(validationError) ?? (errorKey === 'auth.errors.codeFormat' ? 'VALIDATION_VERIFICATION_CODE_FORMAT' : undefined),
     onCodeBlur: () => { if (entry.codeDigits.join('').length > 0 && !isValidVerificationCode(entry.codeDigits.join(''))) setErrorKey('auth.errors.codeFormat') },
     validationGeneralError: unmappedBackendFormError(validationError, [step === 'email' ? 'Email' : 'Code']),
-    errorMessage: errorKey ? t(errorTextKey ?? errorKey) : null, successMessage, showReferralBanner, fromOnboarding,
+    errorMessage: errorKey ? t(causeTextKey ?? errorKey) : null, successMessage, showReferralBanner, fromOnboarding,
     plannedHabitCount, isOnline, ...entry, onCodeChange, codeFailure, lockCountdown, accountBack,
     canSubmitEmail: Boolean(email.trim()) && !isSubmitting && !isGoogleLoading && !isAppleLoading && isOnline && (!turnstileSiteKey || Boolean(turnstileToken)),
     canSubmitCode: entry.codeDigits.join('').length === 6 && !isSubmitting && isOnline && (!turnstileSiteKey || Boolean(turnstileToken)),
