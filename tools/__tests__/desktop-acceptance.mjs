@@ -852,7 +852,8 @@ export async function cases() {
   T('native acceptance retains both VMs, per-pull-request cancellation and always-uploaded evidence, including the Windows window captures',
     unsigned.includes('runs-on: windows-latest') && !unsigned.includes('matrix') &&
       signed.includes(`if: ${mainOnly}`) && signed.includes('runs-on: macos-latest') &&
-      workflow.includes("desktop-acceptance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}") && unsigned.includes('if: always()') && signed.includes('if: always()') &&
+      workflow.includes("desktop-acceptance-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}") &&
+      workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}") && unsigned.includes('if: always()') && signed.includes('if: always()') &&
       unsigned.includes('${{ runner.temp }}/orbit-desktop-acceptance/window-*.png'))
   T('only the macOS job of a push to main or a dispatch takes desktop-staging, without a deployment, and passes its signing material to the harness',
     signed.includes('environment:\n      name: desktop-staging\n      deployment: false') && !unsigned.includes('environment:') && !workflow.includes('desktop-production') &&
