@@ -88,6 +88,8 @@ const hardCapCases = () => {
     "npx eslint apps/web/a.ts",
     "npm run type-check",
     "npm run lint",
+    "node tools/lint-changed.mjs --workspace apps/web",
+    "node ./tools/lint-changed.mjs",
     "node tools/check-dashes.mjs --files a.ts",
     "git status",
     "git add a.ts && git commit -m \"a > b\"",
