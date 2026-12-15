@@ -38,6 +38,7 @@ export function getSystemLocale(): string {
       return resolved
     }
   } catch {
+    // WHY: A runtime without Intl falls back to en-US below: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/resolvedOptions
   }
   cachedSystemLocale = 'en-US'
   return cachedSystemLocale

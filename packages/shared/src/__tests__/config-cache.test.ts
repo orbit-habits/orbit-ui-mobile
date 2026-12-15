@@ -174,16 +174,41 @@ describe('account config cache', () => {
 
   it('fetches valid config even when both persistent reads and deletion fail', async () => {
     const storage = createStorage()
-    storage.read.mockRejectedValue(new Error('storage unavailable'))
-    storage.clear.mockRejectedValue(new Error('storage unavailable'))
+    const readFailure = new Error('storage unavailable')
+    storage.read.mockRejectedValue(readFailure)
+    const clearFailure = new Error('storage locked')
+    storage.clear.mockRejectedValue(clearFailure)
     const report = vi.fn()
     const cache = createConfigCache(report, storage)
     cache.setAccount('account-a')
     await cache.fetch(cache.getSnapshot(), async () => enabledResponse())
     expect(resolveFlag(cache.getSnapshot().config, 'offline_mode')).toBe(true)
-    expect(report).toHaveBeenCalled()
+    expect(report.mock.calls).toEqual([[readFailure], [clearFailure]])
   })
 
+  it('reports each failed deletion of the stored config once when the account signs out', async () => {
+    const storage = createStorage()
+    const failure = new Error('storage unavailable')
+    storage.clear.mockRejectedValue(failure)
+    const report = vi.fn()
+    const cache = createConfigCache(report, storage)
+    cache.setAccount('account-a')
+    cache.setAccount(null)
+    await vi.waitFor(() => expect(report).toHaveBeenCalledExactlyOnceWith(failure))
+    cache.setAccount(null)
+    await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(2))
+  })
+
+  it('reports a failed write of the stored config once', async () => {
+    const storage = createStorage()
+    const failure = new Error('storage full')
+    storage.write.mockRejectedValue(failure)
+    const report = vi.fn()
+    const cache = createConfigCache(report, storage)
+    cache.setAccount('account-a')
+    await cache.fetch(cache.getSnapshot(), async () => enabledResponse())
+    await vi.waitFor(() => expect(report).toHaveBeenCalledExactlyOnceWith(failure))
+  })
 })
 
 describe('last known flags of the device', () => {
