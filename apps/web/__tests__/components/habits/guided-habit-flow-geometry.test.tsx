@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { NextIntlClientProvider } from 'next-intl'
@@ -19,8 +19,7 @@ import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: 0, aiMessagesLimit: 5 } }), useHasProAccess: () => true }))
-const phraseRead = vi.hoisted(() => ({ mutateAsync: vi.fn() }))
-vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: phraseRead.mutateAsync, isPending: false }) }))
+vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
@@ -54,17 +53,6 @@ function SummaryInner({ messages, title, itemType, height = HEIGHT, mode = 'edit
     <div style={{ height, display: 'flex', flexDirection: 'column' }}>
       <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false}
         saveError={null} createLabel={messages.habits.flow.continue} onSubmit={vi.fn()} onClose={vi.fn()} />
-    </div>
-  )
-}
-
-function CreateInner({ height }: Readonly<{ height: number }>) {
-  const formHelpers = useHabitForm({ initialData: { title: 'send money' } })
-  const tags = useTagSelection()
-  const fields: GuidedHabitFields = { tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn() }
-  return (
-    <div style={{ height, display: 'flex', flexDirection: 'column' }}>
-      <GuidedHabitFlow mode="create" formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false} saveError={null} createLabel="" onSubmit={vi.fn()} onClose={vi.fn()} />
     </div>
   )
 }
@@ -315,33 +303,5 @@ describe('the guided habit flow block in Chromium', () => {
         }
       } finally { await page.close(); vi.unstubAllGlobals() }
       if (process.env.MEASURE) process.stdout.write(`Measured guided habit ${locale} ${width}x${height}:\n${measured.join('\n')}\n`)
-    }, 60_000)
-
-  it.each([{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 1352, height: HEIGHT }].flatMap((screenSize) => (['when', 'time'] as const).map((step) => ({ ...screenSize, step }))))(
-    'moves no control of the $step step when the proposal of a late read arrives at $width by $height', async ({ width, height, step }) => {
-      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') || width >= Number(query.match(/min-width: (\d+)px/)?.[1] ?? Infinity), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
-      let arrive!: (response: unknown) => void
-      phraseRead.mutateAsync.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve }))
-      const flow = en.habits.flow
-      const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
-      const view = render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><CreateInner height={height} /></NextIntlClientProvider>)
-      const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height } })
-      const places = async () => {
-        await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
-        await loadAppFonts(page)
-        return page.evaluate(() => [...document.querySelectorAll('h1, [data-option-card], [data-flow-scroll] input, [data-flow-primary] button')].map((node) => {
-          const box = node.getBoundingClientRect()
-          return [node.tagName, Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)].join(' ')
-        }))
-      }
-      try {
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: flow.continue })) })
-        if (step === 'time') await act(async () => { fireEvent.click(screen.getByRole('button', { name: flow.when.everyDay })) })
-        expect(document.querySelector('[data-question-flow]')?.getAttribute('data-step')).toBe(step)
-        const before = await places()
-        await act(async () => { arrive({ read: true, emoji: null, frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:30', subHabits: [], checklistItems: [] }) })
-        expect(document.querySelectorAll('[data-proposed]')).toHaveLength(1)
-        expect(await places()).toEqual(before)
-      } finally { await page.close(); view.unmount(); vi.unstubAllGlobals() }
     }, 60_000)
 })

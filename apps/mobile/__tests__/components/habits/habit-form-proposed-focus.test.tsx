@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react'
 import { StyleSheet, type ViewStyle } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import type { HabitFormProposal } from '@orbit/shared/utils'
 import { HabitFormFields } from '@/components/habits/habit-form-fields'
 import { SubHabitEditor } from '@/components/habits/create-habit-modal/sub-habit-editor'
@@ -12,22 +15,23 @@ import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setTouchMode } f
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
-vi.mock('@/hooks/use-reminder-permission', () => ({ useReminderPermission: (_enabled: boolean, onToggle: () => void) => ({ toggleReminder: onToggle, showNotice: false, openSettings: vi.fn() }) }))
-vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: vi.fn() }) }))
-vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
-vi.mock('@/hooks/use-profile', () => ({
-  useHasProAccess: () => true,
-  useProfile: () => ({ profile: { timeZone: 'UTC', hasProAccess: true, aiMessagesUsed: 0, aiMessagesLimit: 5 } }),
-}))
-vi.mock('@/hooks/use-tags', () => ({
-  useSuggestTags: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useTags: () => ({ tags: [] }),
-  useCreateTag: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useUpdateTag: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useDeleteTag: () => ({ isPending: false, mutateAsync: vi.fn() }),
-}))
-vi.mock('@/components/habits/checklist-templates', () => ({ ChecklistTemplates: () => null }))
-vi.mock('@/components/habits/goal-linking-field', () => ({ GoalLinkingField: () => null }))
+vi.mock('expo', async (importOriginal) => ({ ...await importOriginal<typeof import('expo')>(), isRunningInExpoGo: () => true }))
+vi.mock('expo-device', () => ({ isDevice: true }))
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+
+const routes: Record<string, () => unknown> = {
+  [API.profile.get]: () => createMockProfile({ hasProAccess: true, timeZone: 'UTC' }),
+  [API.tags.list]: () => [],
+}
+
+function stubApi() {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url).pathname
+    const respond = routes[path]
+    return respond ? Promise.resolve(Response.json(respond())) : Promise.reject(new Error(`Unexpected request: ${path}`))
+  })
+}
 
 const SUB_HABIT_PROPOSAL: HabitFormProposal = { setup: false, checklist: false, subHabits: true, checklistItems: 0, subHabitItems: 1 }
 const emptyStyles = { subHabitsSection: {}, subHabitsList: {}, subHabitRow: {}, subHabitIndex: {}, subHabitInput: {}, subHabitRemoveButton: {}, addSubHabitButton: {}, addSubHabitText: {} }
@@ -68,10 +72,13 @@ function SubHabitHarness({ mode }: Readonly<{ mode: 'section' | 'granular' }>) {
 }
 
 describe('HabitFormFields proposed sub-habit focus on mobile', () => {
+  beforeEach(stubApi)
+
   it.each(['section', 'granular'] as const)('keeps the sub-habit field mounted and focused with all typed letters when changing a %s proposal', async (mode) => {
     __setTouchMode(false)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     let tree!: ReactTestRenderer
-    await act(async () => { tree = create(<SubHabitHarness mode={mode} />); await Promise.resolve() })
+    await act(async () => { tree = create(<QueryClientProvider client={queryClient}><SubHabitHarness mode={mode} /></QueryClientProvider>); await Promise.resolve() })
     try {
       const ask = tree.root.findAll((node) => (node.type as string) === 'Pressable' && typeof node.props.onPress === 'function' && node.findAll((child) => child.props.testID === 'orbit-mascot').length > 0)[0]!
       await act(async () => { (ask.props.onPress as () => void)(); await Promise.resolve() })
