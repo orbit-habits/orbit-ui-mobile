@@ -88,15 +88,19 @@ export function useAmountView({ draft, hint, submit }: GoalStepContext): FlowSte
 export function useDeadlineView({ draft, advance, deadlineAnswered = false }: GoalStepContext): FlowStepView {
   const { t, i18n } = useTranslation()
   const { profile } = useProfile()
+  const timeZone = profile?.timeZone
   const [words, setWords] = useState('')
   const [issue, setIssue] = useState<string | undefined>()
   const [answered, setAnswered] = useState(deadlineAnswered)
   const now = new Date()
-  const today = getAccountDay(now, profile?.timeZone)
+  const today = timeZone === undefined ? undefined : getAccountDay(now, timeZone)
+  const dayUnknown = today === undefined
+  const wordsWait = dayUnknown && words.trim() !== ''
   const choose = (deadline: string) => { setIssue(undefined); setAnswered(true); draft.setDeadline(deadline); advance() }
   const submitWords = () => {
     if (words.trim().length === 0) { advance(); return }
-    const read = parseDatePhrase(words, { referenceDate: today, locale: i18n.language, timeZone: profile?.timeZone })
+    if (today === undefined) return
+    const read = parseDatePhrase(words, { referenceDate: today, locale: i18n.language, timeZone })
     if (read.status !== 'resolved') { setIssue(t('habits.flow.when.unresolved')); return }
     if (isGoalDeadlinePast(read.date, today)) { setIssue(t('goals.form.deadlineInPast')); return }
     choose(read.date)
@@ -106,15 +110,15 @@ export function useDeadlineView({ draft, advance, deadlineAnswered = false }: Go
     line: t('goals.flow.deadline.line'),
     options: <>
       {GOAL_DEADLINE_CHOICES.map(({ choice, label }) => {
-        const value = resolveGoalDeadlineChoice(choice, now, profile?.timeZone)
-        return <OptionCard key={choice} label={t(label)} leading={<OptionIcon icon={DEADLINE_ICONS[choice]} />} selected={answered && draft.deadline === value} onSelect={() => choose(value)} />
+        const value = choice === 'none' ? '' : dayUnknown ? null : resolveGoalDeadlineChoice(choice, now, timeZone)
+        return <OptionCard key={choice} label={t(label)} leading={<OptionIcon icon={DEADLINE_ICONS[choice]} />} loading={dayUnknown && choice !== 'none'} selected={value !== null && answered && draft.deadline === value} onSelect={() => { if (value !== null) choose(value) }} />
       })}
     </>,
     free: <>
       <Input label={t('habits.flow.when.freeLabel')} value={words} error={issue}
         onChange={(value) => { setIssue(undefined); setWords(value) }} onSubmit={submitWords} />
       <DateField label={t('habits.flow.when.calendar')} value={draft.deadline} minDate={today} onChange={(date) => { if (date) choose(date) }} />
-      <PrimaryActionSlot><PillButton variant="ghost" onClick={submitWords}>{t('habits.flow.continue')}</PillButton></PrimaryActionSlot>
+      <PrimaryActionSlot><PillButton variant="ghost" loading={wordsWait} onClick={submitWords}>{t('habits.flow.continue')}</PillButton></PrimaryActionSlot>
     </>,
   }
 }
