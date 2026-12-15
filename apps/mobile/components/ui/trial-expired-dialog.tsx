@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { AccessibilityInfo, findNodeHandle, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { focusAfterMount } from '@/lib/focus-after-mount'
 import { useTranslation } from 'react-i18next'
 import { PADDING } from '@orbit/shared/theme'
 import { ActionRow } from '@/components/ui/action-row'
@@ -28,10 +29,7 @@ export function TrialExpiredDialog({ pausedFeatures, savingsPercent, onSeePlans,
   const reducedMotion = usePrefersReducedMotion()
   const primaryRef = useRef<View>(null)
 
-  useEffect(() => {
-    const target = findNodeHandle(primaryRef.current)
-    if (target !== null) AccessibilityInfo.setAccessibilityFocus(target)
-  }, [])
+  useEffect(() => focusAfterMount(primaryRef.current), [])
 
   return (
     <Modal transparent visible animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={onClose}>
