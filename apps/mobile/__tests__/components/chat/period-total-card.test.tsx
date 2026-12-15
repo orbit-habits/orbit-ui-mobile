@@ -2,7 +2,8 @@ import type { ReactElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { Text } from 'react-native'
-import { focusedPeriodTotalFixture } from '@orbit/shared/test-support/chat-fixtures'
+import { focusedPeriodMetricsFixture, focusedPeriodTotalFixture } from '@orbit/shared/test-support/chat-fixtures'
+import { MetricsCard } from '@/components/chat/metrics-card'
 import { PeriodTotalCard } from '@/components/chat/period-total-card'
 
 // WHY: expo-router needs the native router, which a still render does not have https://docs.expo.dev/router/reference/testing/
@@ -25,4 +26,10 @@ describe('a period total', () => {
     expect(texts(<PeriodTotalCard card={{ ...focusedPeriodTotalFixture, habitId: '00000000-0000-4000-8000-000000000001', habitTitle: 'Water' }} />)).toContain('Water')
   })
 
+
+  it('keeps the habit when a refresh draws the total as progress', () => {
+    expect(texts(<MetricsCard metricsCard={{ period: 'week', periodMetrics: focusedPeriodMetricsFixture, completionRate: 80, totalCompletions: 12,
+      totalScheduled: 10, activeDays: 9, currentStreak: 2, bestStreak: 4, hasData: true, surfaceId: 'progress', habitId: null, habitTitle: 'Water' }} />))
+      .not.toContain('chat.metrics.title')
+  })
 })

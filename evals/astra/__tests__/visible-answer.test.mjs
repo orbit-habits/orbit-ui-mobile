@@ -250,6 +250,12 @@ it.each(typedBlocks.map((part) => [part.kind, part]))('projects %s from the exis
   expect(output.answer).not.toContain('signed-query')
   expect(output.answer).not.toContain('signed-page')
 })
+it('keeps the habit when a refresh draws the total as progress', () => {
+  const block = { period: 'week', periodMetrics: focused.focusedPeriodMetricsFixture, completionRate: 80, totalCompletions: 12, totalScheduled: 10,
+    activeDays: 9, currentStreak: 2, bestStreak: 4, hasData: true, surfaceId: 'progress', habitId: null, habitTitle: 'Water' }
+  expect(visibleBlock({ type: 'block', kind: 'metrics', block }, { locale: 'en', t: (key, values) => values?.name ? `${key}:${values.name}` : key }).title)
+    .toBe('chat.metrics.habitTitle:Water')
+})
 it('shows the grader the one habit that a period total counts', () => {
   const block = { ...focused.focusedPeriodTotalFixture, habitTitle: 'Water' }
   expect(visibleBlock({ type: 'block', kind: 'periodTotal', block }, { locale: 'en', t: (key) => key })).toMatchObject({ habit: 'Water' })

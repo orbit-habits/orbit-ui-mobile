@@ -22,7 +22,6 @@ export function MetricsCard({ metricsCard: snapshot }: Readonly<{ metricsCard: M
   const t = useTranslations()
   const locale = useLocale()
   const metricsCard = snapshot
-  const habitId = metricsCard.habitId
   const habitTitle = metricsCard.habitTitle?.trim()
   const points = metricsCard.series ? mapCompletionSeries(metricsCard.series, locale) : []
   const rows = getMetricsRows(metricsCard).filter((row) => row.id === 'topHabit').map((row) => ({
@@ -41,8 +40,8 @@ export function MetricsCard({ metricsCard: snapshot }: Readonly<{ metricsCard: M
     <div className="w-full">
       <BlockFrame
         state="resting"
-        title={habitId && habitTitle ? t('chat.metrics.habitTitle', { name: habitTitle }) : t('chat.metrics.title')}
-        titleMode={habitId && habitTitle ? 'typed' : 'label'}
+        title={habitTitle ? t('chat.metrics.habitTitle', { name: habitTitle }) : t('chat.metrics.title')}
+        titleMode={habitTitle ? 'typed' : 'label'}
         count={null}
         items={rows}
         body={<FigureList>{!metricsCard.read && metricsCard.periodMetrics ? <p className="text-sm text-[var(--fg-3)]">{formatReadWindow(metricsCard.periodMetrics.window, locale)}</p> : null}{figures.map(figure => <CompactFigure key={figure.id} value={figure.value ?? t('chat.metrics.noFigure')} unit={t(metricsFigureLabelKey(figure.id, figure.labelKey))} />)}{chart}</FigureList>}
