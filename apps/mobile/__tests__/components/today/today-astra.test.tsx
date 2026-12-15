@@ -233,12 +233,13 @@ describe('mobile Today Astra', () => {
 
     const action = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'Check in')[0]!
     expect(StyleSheet.flatten(action.props.style)).toMatchObject({ backgroundColor: tokens.bgWell })
+    const feedback = () => action.findAll((node) => node.type === View && node.props.pointerEvents === 'none')[0]!
+    expect(StyleSheet.flatten(feedback().props.style)).toMatchObject({ backgroundColor: 'transparent' })
     await TestRenderer.act(() => { (action.props.onPressIn as () => void)() })
-    const feedback = action.findAll((node) => node.type === View && node.props.pointerEvents === 'none')[0]!
-    expect(feedback.props.accessible).toBe(false)
-    expect(StyleSheet.flatten(feedback.props.style)).toMatchObject({ backgroundColor: tokens.bgHoverOpaque, borderRadius: 12, position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 })
+    expect(feedback().props.accessible).toBe(false)
+    expect(StyleSheet.flatten(feedback().props.style)).toMatchObject({ backgroundColor: tokens.bgHoverOpaque, borderRadius: 12, position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 })
     await TestRenderer.act(() => { (action.props.onPressOut as () => void)() })
-    expect(action.findAll((node) => node.type === View && node.props.pointerEvents === 'none')).toHaveLength(0)
+    expect(StyleSheet.flatten(feedback().props.style)).toMatchObject({ backgroundColor: 'transparent' })
     expect(StyleSheet.flatten(action.props.style)).toMatchObject({ backgroundColor: tokens.bgWell })
     await TestRenderer.act(() => {
       ;(action.props.onPress as () => void)()

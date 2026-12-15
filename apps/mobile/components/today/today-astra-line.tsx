@@ -3,12 +3,15 @@ import { PADDING, SPACING, motionDurations, motionEasings } from '@orbit/shared/
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { usePressValue } from '@/components/motion/press-value'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFlag } from '@/hooks/use-flag'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+
+const AnimatedView = Animated.createAnimatedComponent(View)
 
 interface TodayAstraLineProps {
   text: string
@@ -50,9 +53,12 @@ export function TodayAstraLine({ text, destination, role = 'button', onPress, di
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const type = guided ? styles.orbitLineText : styles.text
-  const [pressed, setPressed] = useState(false)
+  const press = usePressValue()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
+  const feedbackStyle = useAnimatedStyle(() => ({
+    backgroundColor: !disabled && (hovered || press.pressed.value) ? tokens.bgHoverOpaque : 'transparent',
+  }))
   return (
     <View style={{ paddingBottom: PADDING.sectionGap * Math.max(0, fontScale - 1) }}>
       <Pressable
@@ -66,11 +72,11 @@ export function TodayAstraLine({ text, destination, role = 'button', onPress, di
         style={[styles.line, { backgroundColor: loading ? 'transparent' : tokens.bgWell }, focused ? { outlineStyle: 'solid', outlineWidth: 2, outlineColor: tokens.fg1, outlineOffset: -2 } : null]}
         onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
+        onPressIn={disabled ? undefined : press.onPressIn}
+        onPressOut={press.onPressOut}
         onPress={onPress}
       >
-        {!disabled && (pressed || hovered) ? <View accessible={false} pointerEvents="none" style={[StyleSheet.absoluteFill, styles.feedback, { backgroundColor: tokens.bgHoverOpaque }]} /> : null}
+        {!disabled ? <AnimatedView accessible={false} pointerEvents="none" style={[StyleSheet.absoluteFill, styles.feedback, feedbackStyle]} /> : null}
         <View ref={mascotRef} accessible={false} style={{ width: 48, flexShrink: 0, alignItems: 'center' }}>
           {guided ? <OrbitMascot size={48} live="withLead" state={mascotState} lookAt={lookAt} turnKey={turnKey} /> : <OrbitMascot size={48} live="withLead" />}
         </View>
