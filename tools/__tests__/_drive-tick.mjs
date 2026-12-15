@@ -3400,6 +3400,15 @@ const intakeCases = async () => {
   idleRestart.mem.lastFindAt = 0
   await idleRestart.tick()
   same("drive: intake: an idle start 5 minutes after the last intake runs the finder and reads nothing", [idleRestart.messages.some((line) => line.includes(" finder none ")), idleRestart.reads.length, idleRestart.messages.some((line) => line.endsWith(" intake start"))], [true, 0, false])
+  const busyRestart = slowIntake({ at: NOW + 5 * MINUTE, driver: {}, tickets: [ticket(7)], routes: [["issue list", "[]"], ["workflow list --repo", "[]"], ["pr list --repo", "[]"]] })
+  writeFileSync(join(busyRestart.env.stateDir, "intake.json"), `${JSON.stringify({ at: iso(0) })}\n`)
+  busyRestart.mem.lastFindAt = 0
+  const finderRuns = () => busyRestart.messages.filter((line) => line.includes(" finder none ")).length
+  await busyRestart.tick()
+  const firstTick = [busyRestart.launched.length, finderRuns()]
+  busyRestart.env.github.readTickets = async () => []
+  await busyRestart.tick()
+  same("drive: intake: a start 5 minutes after the last intake whose first tick starts a ticket reads nothing on its idle second tick", [firstTick, finderRuns(), busyRestart.reads.length, busyRestart.messages.some((line) => line.endsWith(" intake start"))], [[1, 0], 1, 0, false])
   // A finding run ends while the intake reads the issues, so the issues of the intake do not show its ticket.
   const raced = slowIntake({ lastIntakeAt: 0, tickets: [], routes: [["issue list", () => { writeQueue(raced, []); return "[]" }]] })
   writeQueue(raced, [{ ...FINDING, key: "sentry ORBIT-API-1Q" }])
