@@ -2809,6 +2809,11 @@ const ciCases = async () => {
   const conflict = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { mergeState: "DIRTY" })] } })
   await conflict.run()
   T("drive: a conflict gives a merge-forward order", conflict.launched.length === 1 && /merge-forward/.test(orderText(conflict)))
+  for (const [label, comments] of [["no rerun", [comment("ticket", "T")]], ["a spent rerun", [comment("ticket", "T"), RERAN]]]) {
+    const red = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { mergeState: "DIRTY", checks: [check("Unit Tests", "FAILURE")], comments })] }, failedSteps: ["Unit tests"] })
+    await red.run()
+    same(`drive: a red check with ${label} at a head that conflicts gives a merge-forward order and no rerun`, [only(red.calls, "rerunFailed").length, red.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1])], [0, ["merge-forward"]])
+  }
 }
 
 /** A gate job fails only because a job that it needs did not pass. The job and step names are those of `test.yml`. */
@@ -9703,6 +9708,27 @@ const judgeAndGateReviewCases = async () => {
   single.env.gateWindowMs = 1
   await single.run()
   same("drive: gate-review: a run with no later tick waits for the end of a slow review and posts its verdict", commentsOf(single.calls, 9).filter((text) => text.startsWith(marked("gate-review", ""))).length, 1)
+
+  // 3a1b. A head that conflicts with main gets its merge-forward order before any gate review, because the merge replaces the head that the review binds to.
+  const gateConflict = (given = {}, tickets = [ticket(7)]) => scenario({ tickets, pulls: { ui: [pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint], mergeState: "DIRTY", ...given })], api: [], landing: [] }, gateReview: { verdict: "pass", summary: "Driver tests pass." } })
+  const conflictRun = async (scene) => { await scene.run(); return [scene.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1]), only(scene.calls, "reviewGatePull").length, only(scene.calls, "merge").length] }
+  const verdictAt = (verdict, extra = {}) => ({ comments: [comment("ticket", "T"), comment("gate-review", JSON.stringify({ head: HEAD, verdict, summary: "Read.", ...extra }))] })
+  const blockedHead = { reviews: [review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/drive.mjs", line: 3, body: "BLOCKING: one" }] })] }
+  for (const [label, scene, expected] of [
+    ["with no gate review gets a merge-forward order and no gate review", gateConflict(), [["merge-forward"], 0, 0]],
+    ["with a passing gate review gets a merge-forward order", gateConflict(verdictAt("pass")), [["merge-forward"], 0, 0]],
+    ["with a rework verdict gets the fix order of the verdict", gateConflict(verdictAt("rework", { findings: ["tools/drive.mjs:1: a defect"] })), [["fix"], 0, 0]],
+    ["with a blocking Pullfrog review gets the fix order of the review", gateConflict(blockedHead), [["fix"], 0, 0]],
+    ["that waits on the owner gets no order", gateConflict({ labels: ["needs:owner"] }), [[], 0, 0]],
+  ]) same(`drive: gate-review: a gate pull request that conflicts with main ${label}`, await conflictRun(scene), expected)
+  const midPull = pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] })
+  const midReview = driverScene({ tickets: [ticket(7)], pulls: { ui: [midPull], api: [], landing: [] }, gateReview: () => new Promise(() => {}) })
+  midReview.env.gateWindowMs = 1
+  await midReview.run()
+  same("drive: gate-review: the review of a head with no conflict starts and gives no order", [midReview.launched.length, only(midReview.calls, "reviewGatePull").length], [0, 1])
+  midPull.mergeState = "DIRTY"
+  await midReview.run()
+  same("drive: gate-review: a conflict that appears while the review runs gets its merge-forward order in the next tick", midReview.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1]), ["merge-forward"])
 
   // 3a2. The ticket repository has another owner than the account that posts the records: the gate review of that account still counts.
   const otherOwnerPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint], ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [REPOSITORY], body: `Tracks ${REPOSITORY}#7\n\nRemaining: none` })], api: [], landing: [] }
