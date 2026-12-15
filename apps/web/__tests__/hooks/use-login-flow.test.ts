@@ -513,6 +513,13 @@ describe('auth state recovery', () => {
     expect(result.current.email).toBe('user@test.com')
   })
 
+  it('names a temporary email address at the email step and keeps the address', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ error: 'Orbit does not accept temporary email addresses. Use a permanent one.', errorCode: 'DISPOSABLE_EMAIL' }, 400))
+    const { result } = renderHook(() => useLoginFlow())
+    await advanceToCodeStep(result)
+    expect(result.current).toMatchObject({ step: 'email', email: 'user@test.com', errorKey: 'auth.errors.disposableEmail' })
+  })
+
   it('completes a valid email link once through the ordinary verification request', async () => {
     mocks.search = 'email=user%40test.com&code=123456'
     const { result } = renderHook(() => useLoginFlow())

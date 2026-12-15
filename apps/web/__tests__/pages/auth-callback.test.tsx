@@ -26,9 +26,9 @@ vi.mock('@/stores/auth-store', () => ({
   withCookieSettingLogin: (task: () => Promise<unknown>) => task(),
 }))
 vi.mock('@/app/(auth)/login/login-content', () => ({
-  LoginContent: ({ callback }: { callback: { state: string; onContinue: () => void } }) => {
+  LoginContent: ({ callback }: { callback: { state: string; errorKey?: string; onContinue: () => void } }) => {
     mocks.continueAccount = callback.onContinue
-    return <div data-testid="callback-state">{callback.state}</div>
+    return <div data-testid="callback-state" data-error-key={callback.errorKey}>{callback.state}</div>
   },
 }))
 vi.mock('@/lib/session-epoch', () => ({ getAccountGeneration: () => mocks.generation }))
@@ -343,9 +343,18 @@ describe('Google code callback', () => {
     render(<AuthCallbackContent pendingWebStates={{ apple: null, google: null }} />)
     await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('failed'))
     expect(mocks.setAuth).not.toHaveBeenCalled()
+    expect(screen.getByTestId('callback-state')).toHaveAttribute('data-error-key', 'auth.errors.googleError')
     expect(mocks.captureMessage).toHaveBeenCalledExactlyOnceWith('auth_callback_failed', {
       level: 'error', tags: { provider: 'google', reason: 'exchange_failed' }, fingerprint: ['auth_callback_failed', 'google', 'exchange_failed'],
     })
+  })
+
+  it('names a temporary email address that Google returned for a new account', async () => {
+    window.history.replaceState(null, '', '/auth-callback?code=new&state=oauth-state')
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'Orbit does not accept temporary email addresses. Use a permanent one.', errorCode: 'DISPOSABLE_EMAIL' }), { status: 401 }))
+    render(<AuthCallbackContent pendingWebStates={{ apple: null, google: null }} />)
+    await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('failed'))
+    expect(screen.getByTestId('callback-state')).toHaveAttribute('data-error-key', 'auth.errors.disposableEmail')
   })
 
   it.each([

@@ -112,11 +112,11 @@ export function useSignInCompletion(completed: boolean) {
   }, [completed])
 }
 
-function GuidedCallbackFailure({ flow, provider, onRetry }: Readonly<{ flow: LoginFlow; provider: LoginCallback['provider']; onRetry: () => void }>) {
+function GuidedCallbackFailure({ flow, provider, errorKey, onRetry }: Readonly<{ flow: LoginFlow; provider: LoginCallback['provider']; errorKey: LoginCallback['errorKey']; onRetry: () => void }>) {
   const { t } = flow
   return (
     <div data-callback-failure="" className="flex w-full flex-1 flex-col">
-      <ErrorState fullSurface message={t(getAuthCallbackErrorKey(provider))} action={
+      <ErrorState fullSurface message={t(errorKey ?? getAuthCallbackErrorKey(provider))} action={
         <IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
       } />
     </div>
@@ -130,7 +130,7 @@ function GuidedCallbackFailure({ flow, provider, onRetry }: Readonly<{ flow: Log
 export function GuidedLogin(props: Readonly<GuidedLoginProps>) {
   const { flow, callback } = props
   const { t } = flow
-  if (callback?.state === 'failed' && !props.callbackDismissed) return <GuidedCallbackFailure flow={flow} provider={callback.provider} onRetry={props.onDismissCallback} />
+  if (callback?.state === 'failed' && !props.callbackDismissed) return <GuidedCallbackFailure flow={flow} provider={callback.provider} errorKey={callback.errorKey} onRetry={props.onDismissCallback} />
   const coding = flow.step === 'code'
   const view = coding ? codeStep(props) : emailStep(props)
   const position = coding ? 2 : 1
