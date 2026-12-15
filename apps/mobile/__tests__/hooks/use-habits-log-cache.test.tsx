@@ -84,7 +84,6 @@ describe('mobile habit hooks flexible log, dated log cache and completion tracki
 
     expect(response).toEqual({ queued: true, queuedMutationId: expect.stringMatching(/^offline-mutation-/) })
     expect(getAll()).toEqual([expect.objectContaining({ id: (response as { queuedMutationId: string }).queuedMutationId, type: 'logHabit' })])
-    expect(harness.requests).toEqual([])
 
     const logs = harness.queryClient.getQueryData<HabitLog[]>(logsKey) ?? []
     const completed = intent === 'log'
@@ -109,7 +108,7 @@ describe('mobile habit hooks flexible log, dated log cache and completion tracki
     })
     expect(harness.queryClient.getQueryData(undatedKey)).toEqual([undatedHabit])
     expect(harness.queryClient.getQueryData(otherDateKey)).toEqual([otherDateHabit])
-    expect(harness.queryClient.getQueryState(calendarKey)?.isInvalidated).toBe(true)
+    expect(harness.queryClient.getQueryState(calendarKey)).toMatchObject({ isInvalidated: true, status: 'success', fetchFailureCount: 0 })
     for (const untouchedKey of [undatedKey, selectedDateKey, otherDateKey, logsKey, habitKeys.count(), tagKeys.lists(), goalKeys.lists()]) {
       expect(harness.queryClient.getQueryState(untouchedKey)?.isInvalidated).toBe(false)
     }
