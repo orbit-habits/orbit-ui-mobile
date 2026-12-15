@@ -36,6 +36,7 @@ type LogHabitMutationInput = {
 type LogHabitSnapshot = {
   account: HabitAccount
   occurrenceDate: string
+  optimisticLogId: string
   previousLists: HabitListSnapshots
   previousLogs: HabitLog[] | undefined
   previousCalendars: readonly (readonly [readonly unknown[], CalendarMonthResponse | undefined])[]
@@ -265,10 +266,10 @@ function createLogHabitOnMutate(context: ReturnType<typeof useLogHabitContext>) 
       const createdAtUtc = new Date().toISOString()
       const previousLogs = setOptimisticHabitLogs(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
       setOptimisticCalendarHabitLog(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
-      updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed,
-        optimisticHabitLogId(habitId, occurrenceDate)), { includeUnfiltered: !date })
+      const optimisticLogId = optimisticHabitLogId(habitId, occurrenceDate)
+      updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed, optimisticLogId), { includeUnfiltered: !date })
 
-      return { account, occurrenceDate, previousLists, previousLogs, previousCalendars, hadPendingListRefetch, retryAllDoneDate: null }
+      return { account, occurrenceDate, optimisticLogId, previousLists, previousLogs, previousCalendars, hadPendingListRefetch, retryAllDoneDate: null }
 
     })
   }
@@ -280,12 +281,9 @@ function createLogHabitOnError(context: ReturnType<typeof useLogHabitContext>) {
   const callback: NonNullable<HabitLogOptions['onError']> = (error, variables, context) => {
     if (context?.account.stillCurrent() === false) return
     if (context) {
-      const { habitId, intent } = variables
-      const date = context.occurrenceDate
-      rollbackDatedHabitLists(queryClient, context.previousLists, habitId, date,
-        { completed: intent === 'log', logId: optimisticHabitLogId(habitId, date) }, { includeUnfiltered: !variables.date })
-      rollbackOptimisticHabitLogsCache(queryClient, context.previousLogs, habitId, date)
-      rollbackHabitLogCalendars(queryClient, context.previousCalendars, habitId, date)
+      rollbackDatedHabitLists(queryClient, context, variables)
+      rollbackOptimisticHabitLogsCache(queryClient, context.previousLogs, variables.habitId, context.occurrenceDate)
+      rollbackHabitLogCalendars(queryClient, context.previousCalendars, variables.habitId, context.occurrenceDate)
     }
     showError(getFriendlyErrorMessage(error, (key, values) => t(key, values), 'habits.detail.logError'), t('common.dismiss'))
   }

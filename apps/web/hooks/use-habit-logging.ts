@@ -127,7 +127,7 @@ function useLogHabitContext() {
 }
 
 type HabitLogVariables = { habitId: string; date?: string; intent: 'log' | 'unlog' }
-type HabitLogSnapshot = { occurrenceDate: string; previousLists: HabitListSnapshots; previousLogs: HabitLog[] | undefined; previousCalendars: readonly (readonly [readonly unknown[], CalendarMonthResponse | undefined])[]; hadPendingListRefetch: boolean; retryAllDoneDate: string | null }
+type HabitLogSnapshot = { occurrenceDate: string; optimisticLogId: string; previousLists: HabitListSnapshots; previousLogs: HabitLog[] | undefined; previousCalendars: readonly (readonly [readonly unknown[], CalendarMonthResponse | undefined])[]; hadPendingListRefetch: boolean; retryAllDoneDate: string | null }
 type HabitLogOptions = UseMutationOptions<LogHabitResponse, Error, HabitLogVariables, HabitLogSnapshot>
 
 function createLogHabitOnMutate(context: ReturnType<typeof useLogHabitContext>) {
@@ -143,11 +143,11 @@ function createLogHabitOnMutate(context: ReturnType<typeof useLogHabitContext>) 
     const completed = intent === 'log'
     const createdAtUtc = new Date().toISOString()
     const previousLogs = setOptimisticHabitLogs(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
-    updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed,
-      optimisticHabitLogId(habitId, occurrenceDate)), { includeUnfiltered: !date })
+    const optimisticLogId = optimisticHabitLogId(habitId, occurrenceDate)
+    updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed, optimisticLogId), { includeUnfiltered: !date })
     setOptimisticCalendarHabitLog(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
 
-    return { occurrenceDate, previousLists, previousLogs, previousCalendars, hadPendingListRefetch, retryAllDoneDate: null as string | null }
+    return { occurrenceDate, optimisticLogId, previousLists, previousLogs, previousCalendars, hadPendingListRefetch, retryAllDoneDate: null as string | null }
   }
   return callback
 }
@@ -156,12 +156,9 @@ function createLogHabitOnError(context: ReturnType<typeof useLogHabitContext>) {
   const { queryClient, t, showError } = context
   const callback: NonNullable<HabitLogOptions['onError']> = (error, variables, context) => {
     if (context) {
-      const { habitId, intent } = variables
-      const date = context.occurrenceDate
-      rollbackDatedHabitLists(queryClient, context.previousLists, habitId, date,
-        { completed: intent === 'log', logId: optimisticHabitLogId(habitId, date) }, { includeUnfiltered: !variables.date })
-      rollbackOptimisticHabitLogsCache(queryClient, context.previousLogs, habitId, date)
-      rollbackHabitLogCalendars(queryClient, context.previousCalendars, habitId, date)
+      rollbackDatedHabitLists(queryClient, context, variables)
+      rollbackOptimisticHabitLogsCache(queryClient, context.previousLogs, variables.habitId, context.occurrenceDate)
+      rollbackHabitLogCalendars(queryClient, context.previousCalendars, variables.habitId, context.occurrenceDate)
     }
     showError(getFriendlyErrorMessage(error, (key, values) => t(key, values), 'habits.detail.logError'), t('common.dismiss'))
   }
