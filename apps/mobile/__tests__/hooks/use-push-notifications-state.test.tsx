@@ -1,11 +1,17 @@
 import React from 'react'
+import type { QueryClient } from '@tanstack/react-query'
 import type { ReactTestRenderer } from 'react-test-renderer'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as SecureStore from 'expo-secure-store'
 import { API } from '@orbit/shared/api'
-import { createApiClientError } from '@orbit/shared'
+import { notificationKeys, proactiveKeys } from '@orbit/shared/query'
+import { API_BASE } from '@/lib/api-base'
 
 const TestRenderer = require('react-test-renderer')
+const fetchMock = vi.fn<(input: string | URL | Request, init?: RequestInit) => Promise<Response>>()
+vi.stubGlobal('fetch', fetchMock)
+const apiUrl = (path: string) => `${API_BASE}${path}`
+const { router } = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() } }))
 const mocks = vi.hoisted(() => {
   const auth: { isAuthenticated: boolean; user: { userId: string } | null } = {
     isAuthenticated: true,
@@ -14,14 +20,8 @@ const mocks = vi.hoisted(() => {
   return {
     capacity: vi.fn(() => Promise.resolve(true)),
     storage: new Map<string, string>(),
-    setAstraConversationOpen: vi.fn(),
-    invalidateQueries: vi.fn(() => Promise.resolve()),
-    apiClient: vi.fn((_path: string, _options?: { isCurrent?: () => boolean; body?: string }) => Promise.resolve(undefined)),
-    router: {
-      push: vi.fn(),
-    },
     appState: {
-      listener: null as ((state: string) => void) | null,
+      listeners: new Set<(state: string) => void>(),
     },
     constants: {
       appOwnership: 'standalone',
@@ -39,13 +39,12 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/lib/proactive-item', () => ({ openCurrentProactiveItem: () => { mocks.setAstraConversationOpen(true); return Promise.resolve() } }))
-
 vi.mock('@/hooks/use-push-subscriptions', () => ({ hasPushSubscriptionCapacity: mocks.capacity }))
 
 vi.mock('expo-crypto', () => ({ getRandomBytesAsync: vi.fn(() => Promise.resolve(new Uint8Array(32).fill(255))) }))
 
-vi.mock('expo', () => ({
+vi.mock('expo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('expo')>()),
   isRunningInExpoGo: () => mocks.expoGo,
 }))
 
@@ -73,10 +72,10 @@ vi.mock('react-native', async (importOriginal) => {
     },
     AppState: {
       addEventListener: vi.fn((_eventName: string, listener: (state: string) => void) => {
-        mocks.appState.listener = listener
+        mocks.appState.listeners.add(listener)
         return {
           remove: vi.fn(() => {
-            mocks.appState.listener = null
+            mocks.appState.listeners.delete(listener)
           }),
         }
       }),
@@ -99,19 +98,8 @@ vi.mock('expo-device', () => ({
 }))
 
 vi.mock('expo-router', () => ({
-  useRouter: () => mocks.router,
-}))
-
-vi.mock('@/stores/ui-store', () => ({
-  useUIStore: (selector: (state: { setAstraConversationOpen: typeof mocks.setAstraConversationOpen }) => unknown) => selector(mocks),
-}))
-
-vi.mock('@/lib/api-client', () => ({
-  apiClient: mocks.apiClient,
-}))
-
-vi.mock('@/lib/query-client', () => ({
-  queryClient: { invalidateQueries: mocks.invalidateQueries },
+  useRouter: () => router,
+  router,
 }))
 
 vi.mock('@/stores/auth-store', () => {
@@ -119,7 +107,7 @@ vi.mock('@/stores/auth-store', () => {
     selector: (state: { isAuthenticated: boolean; user: { userId: string } | null }) => unknown,
   ) => selector(mocks.auth)
   useAuthStore.getState = () => mocks.auth
-  return { useAuthStore }
+  return { useAuthStore, getSessionGeneration: () => ({ epoch: 0, credentialVersion: 0 }) }
 })
 
 type NotificationsModule = typeof import('expo-notifications')
@@ -162,6 +150,8 @@ describe('usePushNotifications', () => {
   let usePushNotifications: UsePushNotificationsHook
   let pushNotificationsModule: UsePushNotificationsModule
   let PushNotificationsProvider: UsePushNotificationsModule['PushNotificationsProvider']
+  let queryClient: QueryClient
+  let useUIStore: typeof import('@/stores/ui-store')['useUIStore']
 
   function Harness() {
     latestResult = usePushNotifications()
@@ -195,7 +185,7 @@ describe('usePushNotifications', () => {
           <Harness />
         </PushNotificationsProvider>,
       )
-      await Promise.resolve()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
     })
     return renderer!
   }
@@ -213,14 +203,15 @@ describe('usePushNotifications', () => {
     profileSurfaceResult = null
     mocks.storage.clear()
     mocks.storage.set('orbit:ios-install', '1')
+    await SecureStore.deleteItemAsync('auth_token')
+    await SecureStore.setItemAsync('auth_token', 'test-auth-token')
     await SecureStore.deleteItemAsync('push_install_secret')
     await SecureStore.setItemAsync('push_install_secret', 'install-push-secret')
     mocks.capacity.mockReset().mockResolvedValue(true)
-    mocks.apiClient.mockClear()
-    mocks.invalidateQueries.mockClear()
-    mocks.router.push.mockClear()
-    mocks.setAstraConversationOpen.mockClear()
-    mocks.appState.listener = null
+    fetchMock.mockReset().mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })))
+    router.push.mockReset()
+    router.replace.mockReset()
+    mocks.appState.listeners.clear()
     mocks.auth.isAuthenticated = true
     mocks.auth.user = { userId: 'user-1' }
     mocks.expoGo = false
@@ -263,10 +254,17 @@ describe('usePushNotifications', () => {
     vi.mocked(notificationsModule.addNotificationReceivedListener).mockImplementation(() => ({
       remove: vi.fn(),
     }))
+    ;({ queryClient } = await import('@/lib/query-client'))
+    ;({ useUIStore } = await import('@/stores/ui-store'))
+    useUIStore.setState({ astraConversationOpen: false })
     pushNotificationsModule = await import('@/hooks/use-push-notifications')
     pushNotificationsModule.__setNotificationsModuleForTests(notificationsModule)
     usePushNotifications = pushNotificationsModule.usePushNotifications
     PushNotificationsProvider = pushNotificationsModule.PushNotificationsProvider
+  })
+
+  afterEach(() => {
+    queryClient.clear()
   })
 
   it.each(['android', 'ios'])('creates and reuses the SecureStore secret for %s subscribe and unsubscribe', async (platform) => {
@@ -278,11 +276,11 @@ describe('usePushNotifications', () => {
     expect(saved).toBe(Buffer.from(new Uint8Array(32).fill(255)).toString('base64url'))
     await TestRenderer.act(async () => { await latestResult!.requestPermission() })
     await pushNotificationsModule.unsubscribePushToken()
-    const requests = mocks.apiClient.mock.calls.filter(([path]) => path === API.notifications.subscribe || path === API.notifications.unsubscribe)
-    expect(requests.filter(([path]) => path === API.notifications.subscribe)).toHaveLength(2)
-    expect(requests.filter(([path]) => path === API.notifications.unsubscribe)).toHaveLength(1)
+    const requests = fetchMock.mock.calls.filter(([url]) => url === apiUrl(API.notifications.subscribe) || url === apiUrl(API.notifications.unsubscribe))
+    expect(requests.filter(([url]) => url === apiUrl(API.notifications.subscribe))).toHaveLength(2)
+    expect(requests.filter(([url]) => url === apiUrl(API.notifications.unsubscribe))).toHaveLength(1)
     for (const [, options] of requests) {
-      expect(JSON.parse(options?.body ?? 'null')).toMatchObject({ auth: saved, p256dh: platform === 'ios' ? 'apns' : 'fcm' })
+      expect(JSON.parse(typeof options?.body === 'string' ? options.body : 'null')).toMatchObject({ auth: saved, p256dh: platform === 'ios' ? 'apns' : 'fcm' })
     }
     TestRenderer.act(() => renderer.unmount())
   })
@@ -293,11 +291,11 @@ describe('usePushNotifications', () => {
     vi.mocked(notificationsModule.getDevicePushTokenAsync).mockResolvedValue({ type: 'ios', data: 'a'.repeat(64) })
     const renderer = await renderHarness()
     const payload = JSON.stringify({ endpoint: 'a'.repeat(64), p256dh: 'apns', auth: 'install-push-secret' })
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.subscribe, expect.objectContaining({ body: payload }))
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.subscribe), expect.objectContaining({ body: payload }))
     expect(notificationsModule.setNotificationChannelAsync).not.toHaveBeenCalled()
     expect(notificationsModule.getExpoPushTokenAsync).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { await latestResult?.disablePushNotifications() })
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.unsubscribe, expect.objectContaining({ body: payload }))
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.unsubscribe), expect.objectContaining({ body: payload }))
     await TestRenderer.act(() => renderer.update(<></>))
   })
 
@@ -311,7 +309,7 @@ describe('usePushNotifications', () => {
 
     expect(latestResult?.isSupported).toBe(true)
     expect(latestResult?.registrationStatus).toBe('registered')
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.subscribe, expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.subscribe), expect.objectContaining({
       body: JSON.stringify({ endpoint: 'native-token', p256dh: 'apns', auth: 'install-push-secret' }),
     }))
   })
@@ -326,7 +324,7 @@ describe('usePushNotifications', () => {
 
     await vi.waitFor(() => expect(latestResult?.registrationStatus).toBe('token-missing'), { timeout: 2000 })
     expect(latestResult?.error).toBe('no APNs on this Mac')
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('does not subscribe on an Android emulator', async () => {
@@ -341,7 +339,7 @@ describe('usePushNotifications', () => {
     expect(latestResult?.isSupported).toBe(false)
     expect(latestResult?.registrationStatus).toBe('unsupported')
     expect(notificationsModule.getDevicePushTokenAsync).not.toHaveBeenCalled()
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('registers a rotated APNs token without requesting another native token', async () => {
@@ -351,23 +349,23 @@ describe('usePushNotifications', () => {
     const listener = vi.mocked(notificationsModule.addPushTokenListener).mock.calls.at(-1)?.[0]
     expect(listener).toBeTypeOf('function')
     vi.mocked(notificationsModule.getDevicePushTokenAsync).mockClear()
-    mocks.apiClient.mockClear()
-    await TestRenderer.act(async () => { listener?.({ type: 'ios', data: 'rotated-apns-token' }); await Promise.resolve() })
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.subscribe, expect.objectContaining({
+    fetchMock.mockClear()
+    await TestRenderer.act(async () => { listener?.({ type: 'ios', data: 'rotated-apns-token' }); for (let i = 0; i < 10; i++) await Promise.resolve() })
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.subscribe), expect.objectContaining({
       body: JSON.stringify({ endpoint: 'rotated-apns-token', p256dh: 'apns', auth: 'install-push-secret' }),
     }))
     expect(notificationsModule.getDevicePushTokenAsync).not.toHaveBeenCalled()
-    mocks.apiClient.mockClear()
+    fetchMock.mockClear()
     mocks.storage.set('orbit_push_disabled:user-1', '1')
-    await TestRenderer.act(async () => { listener?.({ type: 'ios', data: 'disabled-token' }); await Promise.resolve() })
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    await TestRenderer.act(async () => { listener?.({ type: 'ios', data: 'disabled-token' }); for (let i = 0; i < 10; i++) await Promise.resolve() })
+    expect(fetchMock).not.toHaveBeenCalled()
     mocks.storage.clear()
     mocks.storage.set('orbit:ios-install', '1')
     await SecureStore.deleteItemAsync('push_install_secret')
     await SecureStore.setItemAsync('push_install_secret', 'install-push-secret')
     mocks.auth.isAuthenticated = false
-    await TestRenderer.act(async () => { listener?.({ type: 'ios', data: 'signed-out-token' }); await Promise.resolve() })
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    await TestRenderer.act(async () => { listener?.({ type: 'ios', data: 'signed-out-token' }); for (let i = 0; i < 10; i++) await Promise.resolve() })
+    expect(fetchMock).not.toHaveBeenCalled()
     await TestRenderer.act(() => renderer.update(<></>))
     const subscription = vi.mocked(notificationsModule.addPushTokenListener).mock.results.at(-1)?.value
     expect(subscription?.remove).toHaveBeenCalled()
@@ -383,15 +381,21 @@ describe('usePushNotifications', () => {
 
     expect(latestResult?.registrationStatus).toBe('disabled')
     expect(latestResult?.isEnabled).toBe(false)
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('invalidates the notification list when a push arrives', async () => {
+    queryClient.setQueryData(notificationKeys.lists(), { items: [], unreadCount: 0 })
+    queryClient.setQueryData(proactiveKeys.current(), null)
     await renderHarness()
     const listener = vi.mocked(notificationsModule.addNotificationReceivedListener).mock.calls[0]?.[0]
     expect(listener).toBeTypeOf('function')
-    listener?.({} as Parameters<NonNullable<typeof listener>>[0])
-    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['notifications', 'list'] })
+    await TestRenderer.act(async () => {
+      listener?.({} as Parameters<NonNullable<typeof listener>>[0])
+      await Promise.resolve()
+    })
+    expect(queryClient.getQueryState(notificationKeys.lists())?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(proactiveKeys.current())?.isInvalidated).toBe(true)
   })
 
   it('loads native notifications in a standalone embedded-manifest build', async () => {
@@ -419,7 +423,7 @@ describe('usePushNotifications', () => {
     expect(notificationsModule.requestPermissionsAsync).not.toHaveBeenCalled()
 
     await pushNotificationsModule.unsubscribePushToken()
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.unsubscribe, expect.anything())
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.unsubscribe), expect.anything())
   })
 
   it('loads native notifications in a development client', async () => {
@@ -472,7 +476,7 @@ describe('usePushNotifications', () => {
     expect(latestResult?.registrationStatus).toBe('unsupported')
     expect(loadNotifications).not.toHaveBeenCalled()
     expect(notificationsModule.getPermissionsAsync).not.toHaveBeenCalled()
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('re-registers for the new account when it switches while a registration is in flight', async () => {
@@ -484,10 +488,10 @@ describe('usePushNotifications', () => {
     )
 
     let resolveFirstSubscribe: (() => void) | null = null
-    mocks.apiClient.mockImplementationOnce(
+    fetchMock.mockImplementationOnce(
       () =>
-        new Promise<undefined>((resolve) => {
-          resolveFirstSubscribe = () => resolve(undefined)
+        new Promise<Response>((resolve) => {
+          resolveFirstSubscribe = () => resolve(new Response(null, { status: 204 }))
         }),
     )
 
@@ -497,7 +501,7 @@ describe('usePushNotifications', () => {
     })
 
     expect(typeof resolveFirstSubscribe).toBe('function')
-    expect(mocks.apiClient).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
 
     mocks.auth.user = { userId: 'user-2' }
     setAccountId('user-2')
@@ -509,7 +513,7 @@ describe('usePushNotifications', () => {
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
-    expect(mocks.apiClient).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(latestResult?.registrationStatus).toBe('registered')
     expect(mocks.storage.get('orbit_push_disabled:user-1')).toBeUndefined()
     expect(mocks.storage.get('orbit_push_disabled:user-2')).toBeUndefined()
@@ -526,7 +530,7 @@ describe('usePushNotifications', () => {
     await flush()
 
     expect(notificationsModule.getDevicePushTokenAsync).toHaveBeenCalled()
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
     expect(latestResult?.registrationStatus).toBe('idle')
   })
 
@@ -537,8 +541,8 @@ describe('usePushNotifications', () => {
 
     await renderHarness()
 
-    expect(mocks.apiClient).toHaveBeenCalledWith(
-      API.notifications.subscribe,
+    expect(fetchMock).toHaveBeenCalledWith(
+      apiUrl(API.notifications.subscribe),
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({
@@ -556,8 +560,8 @@ describe('usePushNotifications', () => {
       await latestResult?.disablePushNotifications()
     })
 
-    expect(mocks.apiClient).toHaveBeenCalledWith(
-      API.notifications.unsubscribe,
+    expect(fetchMock).toHaveBeenCalledWith(
+      apiUrl(API.notifications.unsubscribe),
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({
@@ -572,11 +576,11 @@ describe('usePushNotifications', () => {
     expect(mocks.storage.get('orbit_push_disabled:user-1')).toBe('1')
 
     await TestRenderer.act(async () => {
-      mocks.appState.listener?.('active')
-      await Promise.resolve()
+      for (const listener of mocks.appState.listeners) listener('active')
+      for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
-    expect(mocks.apiClient).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(latestResult?.registrationStatus).toBe('disabled')
   })
 
@@ -587,17 +591,17 @@ describe('usePushNotifications', () => {
     vi.mocked(notificationsModule.getDevicePushTokenAsync)
       .mockResolvedValueOnce({ type: 'fcm', data: 'account-a-token' })
       .mockResolvedValue({ type: 'fcm', data: 'account-b-token' })
-    mocks.apiClient.mockRejectedValueOnce(createApiClientError(400, {
+    fetchMock.mockResolvedValueOnce(Response.json({
       error: 'Push subscription endpoint is already registered to a different user.',
       errorCode: 'PUSH_ENDPOINT_OWNED_BY_OTHER_USER',
-    }, 'Failed with status 400'))
+    }, { status: 400 }))
 
     await renderHarness()
 
-    expect(mocks.apiClient).toHaveBeenNthCalledWith(1, API.notifications.subscribe,
+    expect(fetchMock).toHaveBeenNthCalledWith(1, apiUrl(API.notifications.subscribe),
       expect.objectContaining({ body: JSON.stringify({ endpoint: 'account-a-token', p256dh: 'fcm', auth: 'install-push-secret' }) }))
     expect(notificationsModule.unregisterForNotificationsAsync).toHaveBeenCalledTimes(1)
-    expect(mocks.apiClient).toHaveBeenNthCalledWith(2, API.notifications.subscribe,
+    expect(fetchMock).toHaveBeenNthCalledWith(2, apiUrl(API.notifications.subscribe),
       expect.objectContaining({ body: JSON.stringify({ endpoint: 'account-b-token', p256dh: 'fcm', auth: 'install-push-secret' }) }))
     expect(latestResult?.expoPushToken).toBe('account-b-token')
     expect(latestResult?.registrationStatus).toBe('registered')
@@ -610,7 +614,7 @@ describe('usePushNotifications', () => {
     expect(latestResult?.permissionStatus).toBe('undetermined')
     expect(latestResult?.registrationStatus).toBe('permission-undetermined')
     expect(latestResult?.isEnabled).toBe(false)
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('reports a permanently denied permission from the initial sync', async () => {
@@ -624,7 +628,7 @@ describe('usePushNotifications', () => {
     expect(latestResult?.permissionStatus).toBe('denied')
     expect(latestResult?.registrationStatus).toBe('permission-denied')
     expect(latestResult?.permissionCanAskAgain).toBe(false)
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('refreshes permission and registration after returning from Android Settings', async () => {
@@ -640,14 +644,14 @@ describe('usePushNotifications', () => {
       createPermissionResponse('granted'),
     )
     await TestRenderer.act(async () => {
-      mocks.appState.listener?.('active')
-      await Promise.resolve()
+      for (const listener of mocks.appState.listeners) listener('active')
+      for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
     expect(latestResult?.isSupported).toBe(true)
     expect(latestResult?.registrationStatus).toBe('registered')
     expect(latestResult?.isEnabled).toBe(true)
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.subscribe, expect.anything())
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.subscribe), expect.anything())
   })
 
   it('reports token and backend failures as supported retryable states', async () => {
@@ -671,7 +675,7 @@ describe('usePushNotifications', () => {
       type: 'fcm',
       data: 'native-token',
     })
-    mocks.apiClient.mockRejectedValue(new Error('offline'))
+    fetchMock.mockRejectedValue(new Error('offline'))
     await TestRenderer.act(async () => {
       await latestResult?.refreshPermissionStatus()
     })
@@ -680,7 +684,7 @@ describe('usePushNotifications', () => {
     expect(latestResult?.isEnabled).toBe(false)
     expect(notificationsModule.unregisterForNotificationsAsync).not.toHaveBeenCalled()
 
-    mocks.apiClient.mockResolvedValue(undefined)
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })))
     await TestRenderer.act(async () => {
       await latestResult?.refreshPermissionStatus()
     })
@@ -696,7 +700,7 @@ describe('usePushNotifications', () => {
     })
     expect(notificationsModule.requestPermissionsAsync).toHaveBeenCalledOnce()
     expect(latestResult!.isEnabled).toBe(true)
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.subscribe, expect.objectContaining({ method: 'POST' }))
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.subscribe), expect.objectContaining({ method: 'POST' }))
   })
 
   it('finishes first-use registration when the token arrives while Hoje stays focused', async () => {
@@ -722,7 +726,7 @@ describe('usePushNotifications', () => {
     await flush()
     expect(notificationsModule.requestPermissionsAsync).toHaveBeenCalledOnce()
     expect(latestResult!.isEnabled).toBe(true)
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.subscribe, expect.objectContaining({ method: 'POST' }))
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.subscribe), expect.objectContaining({ method: 'POST' }))
   })
 
   it('does not prompt or register a sixth device on first use or from settings', async () => {
@@ -732,7 +736,7 @@ describe('usePushNotifications', () => {
     await TestRenderer.act(async () => { await latestResult!.requestFirstUsePermission() })
     await TestRenderer.act(async () => { await latestResult!.requestPermission() })
     expect(notificationsModule.requestPermissionsAsync).not.toHaveBeenCalled()
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
     expect(latestResult!.isEnabled).toBe(false)
     expect(latestResult!.error).toBe('Turn off notifications on another device to use this one.')
   })
@@ -744,7 +748,7 @@ describe('usePushNotifications', () => {
     await flush()
     await TestRenderer.act(async () => { await latestResult!.requestFirstUsePermission(() => focused) })
     expect(notificationsModule.requestPermissionsAsync).not.toHaveBeenCalled()
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('asks on first use once per install, even after an askable refusal', async () => {
@@ -766,7 +770,7 @@ describe('usePushNotifications', () => {
     await TestRenderer.act(async () => { await latestResult!.requestFirstUsePermission() })
     expect(notificationsModule.requestPermissionsAsync).toHaveBeenCalledTimes(2)
     expect(latestResult!.isEnabled).toBe(true)
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.subscribe, expect.objectContaining({ method: 'POST' }))
+    expect(fetchMock).toHaveBeenCalledWith(apiUrl(API.notifications.subscribe), expect.objectContaining({ method: 'POST' }))
   })
 
   it('keeps the answered fact across provider remounts and account changes', async () => {
@@ -818,8 +822,8 @@ describe('usePushNotifications', () => {
 
     expect(outcome).toBe(true)
     expect(notificationsModule.requestPermissionsAsync).toHaveBeenCalled()
-    expect(mocks.apiClient).toHaveBeenCalledWith(
-      API.notifications.subscribe,
+    expect(fetchMock).toHaveBeenCalledWith(
+      apiUrl(API.notifications.subscribe),
       expect.objectContaining({ method: 'POST' }),
     )
     expect(latestResult?.registrationStatus).toBe('registered')
@@ -829,31 +833,35 @@ describe('usePushNotifications', () => {
   it('drops registration when the account changes while the API loads its token', async () => {
     const { setAccountId } = await import('@/lib/account-scope')
     setAccountId('user-1')
-    let finishTokenLoad!: () => void
-    let backendPostSent = false
-    mocks.apiClient.mockImplementationOnce(async (_path: string, options?: { isCurrent?: () => boolean }) => {
-      await new Promise<void>((resolve) => { finishTokenLoad = resolve })
-      if (options?.isCurrent?.() === false) throw new Error('Account changed')
-      backendPostSent = true
-    })
-    await renderHarness()
-    await flush()
+    const realGetItemAsync = SecureStore.getItemAsync.bind(SecureStore)
+    let finishTokenLoad: (() => void) | null = null
+    const getItemSpy = vi.spyOn(SecureStore, 'getItemAsync').mockImplementation((key) =>
+      key === 'auth_token'
+        ? new Promise<string | null>((resolve) => { finishTokenLoad = () => resolve('test-auth-token') })
+        : realGetItemAsync(key),
+    )
+    try {
+      await renderHarness()
+      await flush()
 
-    let registration!: Promise<unknown>
-    await TestRenderer.act(async () => {
-      registration = latestResult!.requestPermissionOutcome()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledTimes(1))
-    mocks.auth.user = { userId: 'user-2' }
-    setAccountId('user-2')
-    await TestRenderer.act(async () => {
-      finishTokenLoad()
-      await registration
-    })
+      let registration!: Promise<unknown>
+      await TestRenderer.act(async () => {
+        registration = latestResult!.requestPermissionOutcome()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      await vi.waitFor(() => expect(finishTokenLoad).toBeTypeOf('function'))
+      mocks.auth.user = { userId: 'user-2' }
+      setAccountId('user-2')
+      await TestRenderer.act(async () => {
+        finishTokenLoad?.()
+        await registration
+      })
 
-    expect(backendPostSent).toBe(false)
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      getItemSpy.mockRestore()
+    }
   })
 
   it('registers again for the same user after the session changes mid-registration', async () => {
@@ -884,13 +892,13 @@ describe('usePushNotifications', () => {
     })
     await vi.waitFor(() => expect(notificationsModule.getDevicePushTokenAsync).toHaveBeenCalledTimes(2))
     await TestRenderer.act(async () => { expect(await secondRegistration).toBe('granted') })
-    expect(mocks.apiClient).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
 
     await TestRenderer.act(async () => {
       finishFirstToken()
       expect(await firstRegistration).toBe('failed')
     })
-    expect(mocks.apiClient).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(latestResult?.registrationStatus).toBe('registered')
   })
 
@@ -932,7 +940,7 @@ describe('usePushNotifications', () => {
       expect(await firstRegistration).toBe('failed')
     })
     expect(latestResult?.isLoading).toBe(true)
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
 
     await TestRenderer.act(async () => {
       finishSecondToken()
@@ -940,7 +948,7 @@ describe('usePushNotifications', () => {
     })
     expect(latestResult?.isLoading).toBe(false)
     expect(latestResult?.registrationStatus).toBe('registered')
-    expect(mocks.apiClient).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('requests signed-out permission without registering the device', async () => {
@@ -961,7 +969,7 @@ describe('usePushNotifications', () => {
 
     expect(outcome).toBe('granted')
     expect(notificationsModule.requestPermissionsAsync).toHaveBeenCalled()
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('reports denial and registration failure as different outcomes', async () => {
@@ -982,7 +990,7 @@ describe('usePushNotifications', () => {
 
     vi.mocked(notificationsModule.requestPermissionsAsync)
       .mockResolvedValueOnce(createPermissionResponse('granted'))
-    mocks.apiClient.mockRejectedValueOnce(new Error('registration failed'))
+    fetchMock.mockRejectedValueOnce(new Error('registration failed'))
     await TestRenderer.act(async () => {
       outcome = (await latestResult?.requestPermissionOutcome()) ?? 'granted'
     })
@@ -1050,8 +1058,8 @@ describe('usePushNotifications', () => {
 
     expect(outcome).toBe(false)
     expect(latestResult?.registrationStatus).toBe('sync-failed')
-    expect(mocks.apiClient).not.toHaveBeenCalledWith(
-      API.notifications.unsubscribe,
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      apiUrl(API.notifications.unsubscribe),
       expect.anything(),
     )
   })
@@ -1078,14 +1086,14 @@ describe('usePushNotifications', () => {
     await TestRenderer.act(() => {
       notify(buildResponse('/social'))
     })
-    expect(mocks.router.push).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
 
     await TestRenderer.act(() => {
       notify(buildResponse('https://evil.example'))
       notify(buildResponse('//evil.example'))
       notify({ notification: { request: { content: {} } } })
     })
-    expect(mocks.router.push).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -1122,9 +1130,9 @@ describe('usePushNotifications', () => {
         },
       } as unknown as Parameters<typeof listener>[0])
     })
-    expect(mocks.router.push).toHaveBeenCalledWith(destination)
-    if (opensAstra) expect(mocks.setAstraConversationOpen).toHaveBeenCalledWith(true)
-    else expect(mocks.setAstraConversationOpen).not.toHaveBeenCalled()
+    await flush()
+    expect(router.push).toHaveBeenCalledWith(destination)
+    expect(useUIStore.getState().astraConversationOpen).toBe(opensAstra)
   })
 
   it('routes the Wrapped response that launched the app before listener registration', async () => {
@@ -1135,7 +1143,7 @@ describe('usePushNotifications', () => {
     await renderHarness()
     await flush()
 
-    expect(mocks.router.push).toHaveBeenCalledWith('/wrapped?period=month&year=2026&month=8')
+    expect(router.push).toHaveBeenCalledWith('/wrapped?period=month&year=2026&month=8')
   })
 
   it('keeps a startup proactive push pending until the account signs in', async () => {
@@ -1148,8 +1156,8 @@ describe('usePushNotifications', () => {
     })
     const renderer = await renderHarness()
     await flush()
-    expect(mocks.router.push).not.toHaveBeenCalled()
-    expect(mocks.setAstraConversationOpen).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(useUIStore.getState().astraConversationOpen).toBe(false)
     expect(notificationsModule.clearLastNotificationResponse).not.toHaveBeenCalled()
     mocks.auth.isAuthenticated = true
     mocks.auth.user = { userId: 'user-1' }
@@ -1157,8 +1165,8 @@ describe('usePushNotifications', () => {
       renderer.update(<PushNotificationsProvider><Harness /></PushNotificationsProvider>)
     })
     await flush()
-    expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith('/')
-    expect(mocks.setAstraConversationOpen).toHaveBeenCalledExactlyOnceWith(true)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
+    expect(useUIStore.getState().astraConversationOpen).toBe(true)
     expect(notificationsModule.clearLastNotificationResponse).toHaveBeenCalledTimes(1)
     await TestRenderer.act(() => renderer.update(<></>))
   })
@@ -1178,8 +1186,8 @@ describe('usePushNotifications', () => {
     await TestRenderer.act(() => listener(response))
 
     expect(notificationsModule.getLastNotificationResponse).toHaveBeenCalledTimes(1)
-    expect(mocks.router.push).toHaveBeenCalledTimes(1)
-    expect(mocks.router.push).toHaveBeenCalledWith('/wrapped?period=month&year=2026&month=8')
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledWith('/wrapped?period=month&year=2026&month=8')
   })
 
   it('does not replay a handled startup response after the provider remounts', async () => {
@@ -1202,8 +1210,8 @@ describe('usePushNotifications', () => {
     await flush()
 
     expect(notificationsModule.clearLastNotificationResponse).toHaveBeenCalledTimes(1)
-    expect(mocks.router.push).toHaveBeenCalledTimes(1)
-    expect(mocks.router.push).toHaveBeenCalledWith('/wrapped?period=month&year=2026&month=8')
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledWith('/wrapped?period=month&year=2026&month=8')
   })
 
   it('navigates for a startup response followed by a different live response', async () => {
@@ -1219,13 +1227,14 @@ describe('usePushNotifications', () => {
       notificationsModule.addNotificationResponseReceivedListener,
     ).mock.calls.at(-1)![0]
     await TestRenderer.act(() => listener(createNotificationResponse('chat-live', '/chat')))
+    await flush()
 
-    expect(mocks.router.push).toHaveBeenNthCalledWith(
+    expect(router.push).toHaveBeenNthCalledWith(
       1,
       '/wrapped?period=month&year=2026&month=8',
     )
-    expect(mocks.router.push).toHaveBeenNthCalledWith(2, '/')
-    expect(mocks.setAstraConversationOpen).toHaveBeenCalledWith(true)
+    expect(router.push).toHaveBeenNthCalledWith(2, '/')
+    expect(useUIStore.getState().astraConversationOpen).toBe(true)
   })
 
   it('reports unsupported and no-ops the actions when the module is unavailable', async () => {
@@ -1246,14 +1255,14 @@ describe('usePushNotifications', () => {
 
     expect(requestOutcome).toBe(false)
     expect(disableOutcome).toBe(false)
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('best-effort unsubscribes the current device token during logout', async () => {
     await pushNotificationsModule.unsubscribePushToken()
 
-    expect(mocks.apiClient).toHaveBeenCalledWith(
-      API.notifications.unsubscribe,
+    expect(fetchMock).toHaveBeenCalledWith(
+      apiUrl(API.notifications.unsubscribe),
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ endpoint: 'native-token', p256dh: 'fcm', auth: 'install-push-secret' }),
@@ -1270,8 +1279,8 @@ describe('usePushNotifications', () => {
     await pushNotificationsModule.unsubscribePushToken()
 
     expect(notificationsModule.getDevicePushTokenAsync).toHaveBeenCalledTimes(2)
-    expect(mocks.apiClient).toHaveBeenCalledWith(
-      API.notifications.unsubscribe,
+    expect(fetchMock).toHaveBeenCalledWith(
+      apiUrl(API.notifications.unsubscribe),
       expect.anything(),
     )
   })
@@ -1282,23 +1291,23 @@ describe('usePushNotifications', () => {
 
     await expect(pushNotificationsModule.unsubscribePushToken()).resolves.toBeUndefined()
 
-    expect(mocks.apiClient).not.toHaveBeenCalledWith(
-      API.notifications.unsubscribe,
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      apiUrl(API.notifications.unsubscribe),
       expect.anything(),
     )
   })
   it('handles repeat Done without opening the app', async () => {
     await renderHarness()
     await flush()
-    mocks.apiClient.mockClear()
+    fetchMock.mockClear()
     const response = createNotificationResponse('repeat-done', '/habits/habit-1')
     response.actionIdentifier = 'done'
     response.notification.request.content.data = { url: '/habits/habit-1', habitId: 'habit-1', reminderAtUtc: '2026-10-28T04:00:00Z', doneToken: 'one-use' }
     const listener = vi.mocked(notificationsModule.addNotificationResponseReceivedListener).mock.calls.at(-1)![0]
     await TestRenderer.act(() => { listener(response); listener(response) })
     await flush()
-    expect(mocks.apiClient).toHaveBeenCalledExactlyOnceWith('/api/reminders/done', expect.objectContaining({ method: 'POST', body: JSON.stringify({ token: 'one-use' }) }))
-    expect(mocks.router.push).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(apiUrl('/api/reminders/done'), expect.objectContaining({ method: 'POST', body: JSON.stringify({ token: 'one-use' }) }))
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it('opens habit detail when a recovery notification is tapped', async () => {
@@ -1306,28 +1315,28 @@ describe('usePushNotifications', () => {
     await flush()
     const listener = vi.mocked(notificationsModule.addNotificationResponseReceivedListener).mock.calls.at(-1)![0]
     await TestRenderer.act(() => listener(createNotificationResponse('recovery', '/habits/habit-1')))
-    expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith('/habits/habit-1')
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/habits/habit-1')
   })
 
   it('posts recovery on failed repeat Done and opens detail when that recovery is tapped', async () => {
     await renderHarness()
     await flush()
-    mocks.apiClient.mockClear()
+    fetchMock.mockClear()
     vi.mocked(notificationsModule.scheduleNotificationAsync).mockClear()
-    mocks.apiClient.mockRejectedValueOnce(new TypeError('Offline'))
+    fetchMock.mockRejectedValueOnce(new TypeError('Offline'))
     const response = createNotificationResponse('repeat-recovery', '/')
     response.actionIdentifier = 'done'
     response.notification.request.content.data = { habitId: 'habit-1', reminderAtUtc: '2026-10-28T04:00:00Z', doneToken: 'expired' }
     const listener = vi.mocked(notificationsModule.addNotificationResponseReceivedListener).mock.calls.at(-1)![0]
     await TestRenderer.act(() => listener(response))
     await flush()
-    expect(mocks.apiClient).toHaveBeenCalledTimes(1)
-    expect(mocks.router.push).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(router.push).not.toHaveBeenCalled()
     expect(notificationsModule.scheduleNotificationAsync).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ identifier: 'repeat-recovery', content: expect.objectContaining({ data: expect.objectContaining({ url: '/habits/habit-1' }) }) }))
     const recovery = createNotificationResponse('repeat-recovery', '/habits/habit-1')
     recovery.notification.request.content.data = { url: '/habits/habit-1', reminderAtUtc: '2026-10-28T04:00:00Z' }
     await TestRenderer.act(() => listener(recovery))
-    expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith('/habits/habit-1')
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/habits/habit-1')
   })
 
   it('opens later repeat occurrences that reuse the same notification identifier', async () => {
@@ -1339,8 +1348,8 @@ describe('usePushNotifications', () => {
       response.notification.request.content.data = { url: '/', habitId: 'habit-1', reminderAtUtc, doneToken: 'one-use' }
       await TestRenderer.act(() => listener(response))
     }
-    expect(mocks.router.push).toHaveBeenCalledTimes(2)
-    expect(mocks.router.push).toHaveBeenLastCalledWith('/habits/habit-1')
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith('/habits/habit-1')
   })
 
 })

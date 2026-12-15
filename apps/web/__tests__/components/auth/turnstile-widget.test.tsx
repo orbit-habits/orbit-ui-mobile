@@ -1,12 +1,12 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createRoot } from 'react-dom/client'
-import { captureMessage } from '@sentry/nextjs'
+import { addBreadcrumb, captureMessage } from '@sentry/nextjs'
 import { TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_LOAD_DEADLINE_MS } from '@orbit/shared/hooks/turnstile-token-core'
 import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { TurnstileWidget } from '@/components/auth/turnstile-widget'
 
-vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn() }))
+vi.mock('@sentry/nextjs', () => ({ addBreadcrumb: vi.fn(), captureMessage: vi.fn() }))
 const appLocale = vi.hoisted(() => ({ value: 'en' }))
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => appLocale.value }))
 const reducedMotion = vi.hoisted(() => ({ value: false }))
@@ -647,6 +647,8 @@ type ChallengeCallbacks = {
   'expired-callback': () => void
   'before-interactive-callback': () => void
   'after-interactive-callback': () => void
+  'timeout-callback': () => void
+  'unsupported-callback': () => void
 }
 
 async function renderWithFakeClock(quietBridge = false) {
@@ -659,12 +661,13 @@ async function renderWithFakeClock(quietBridge = false) {
   const onToken = vi.fn()
   const onStateChange = vi.fn()
   const onFailure = vi.fn()
+  const onTimeout = vi.fn()
   const { rerender } = render(quietBridge
-    ? <TurnstileWidget siteKey="site-key" resetKey={0} quiet onToken={onToken} onStateChange={onStateChange} onFailure={onFailure} />
+    ? <TurnstileWidget siteKey="site-key" resetKey={0} quiet onToken={onToken} onStateChange={onStateChange} onFailure={onFailure} onTimeout={onTimeout} />
     : <TurnstileWidget siteKey="site-key" resetKey={0} onToken={onToken} onStateChange={onStateChange} />)
   await act(async () => { await Promise.resolve() })
   expect(renderWidget, 'the loaded script renders the challenge').toHaveBeenCalledOnce()
-  return { callbacks: renderWidget.mock.calls[0]![1] as ChallengeCallbacks, reset, onToken, onStateChange, onFailure, rerender }
+  return { callbacks: renderWidget.mock.calls[0]![1] as ChallengeCallbacks, reset, onToken, onStateChange, onFailure, onTimeout, rerender }
 }
 
 function shownSentences() {
@@ -789,4 +792,66 @@ it('starts no deadline in the quiet widget, because the app and onboarding own t
   expect(onStateChange.mock.calls.map(([state]) => state)).toEqual(['interactive', 'loading'])
   expect(onFailure).not.toHaveBeenCalled()
   expect(captureMessage).not.toHaveBeenCalled()
+})
+
+it('wires every documented render callback of the widget, including unsupported-callback and timeout-callback', async () => {
+  const { callbacks } = await renderWithFakeClock()
+  const names = [
+    'after-interactive-callback', 'before-interactive-callback', 'callback',
+    'error-callback', 'expired-callback', 'timeout-callback', 'unsupported-callback',
+  ] as const
+  expect(Object.keys(callbacks).filter((key) => key === 'callback' || key.endsWith('-callback')).sort((left, right) => left.localeCompare(right))).toEqual([...names])
+  for (const name of names) expect(typeof callbacks[name], name).toBe('function')
+})
+
+it('fails at once on unsupported-callback with one unsupported Sentry event and no 60 s wait, and forwards the kind to a bridge caller', async () => {
+  const { callbacks, onToken, onStateChange } = await renderWithFakeClock()
+  act(() => callbacks['unsupported-callback']())
+  expect(shownSentences()).toEqual(failedSentence)
+  expect(screen.getByRole('button', { name: 'auth.turnstileRetry' })).toBeInTheDocument()
+  expect(onStateChange).toHaveBeenLastCalledWith('failed')
+  expect(onToken).toHaveBeenLastCalledWith(null)
+  expect(reportedFailures()).toEqual([{
+    message: 'turnstile_load_failed', operation: 'turnstile_load', kind: 'unsupported', host: 'challenges.cloudflare.com',
+    status_code: null, code: null, fingerprint: ['turnstile_load_failed', 'unsupported', ''],
+  }])
+  expect(JSON.stringify(vi.mocked(captureMessage).mock.calls)).not.toContain('site-key')
+  advance(3 * TURNSTILE_LOAD_DEADLINE_MS)
+  expect(reportedFailures()).toHaveLength(1)
+
+  const bridge = await renderWithFakeClock(true)
+  act(() => bridge.callbacks['unsupported-callback']())
+  expect(bridge.onFailure.mock.calls).toEqual([[{ kind: 'unsupported' }]])
+  expect(bridge.onStateChange).toHaveBeenLastCalledWith('failed')
+  expect(bridge.onToken).toHaveBeenLastCalledWith(null)
+  expect(captureMessage).not.toHaveBeenCalled()
+})
+
+it('leaves only a breadcrumb on timeout-callback with no event, no state change and no deadline extension, and forwards timeout to a bridge caller', async () => {
+  vi.mocked(addBreadcrumb).mockClear()
+  const { callbacks, onStateChange } = await renderWithFakeClock()
+  advance(20_000)
+  act(() => callbacks['timeout-callback']())
+  expect(vi.mocked(addBreadcrumb).mock.calls.map(([breadcrumb]) => breadcrumb)).toEqual([{
+    category: 'auth.turnstile', level: 'info', message: 'Human check challenge timeout', data: { host: 'challenges.cloudflare.com' },
+  }])
+  expect(JSON.stringify(vi.mocked(addBreadcrumb).mock.calls)).not.toContain('site-key')
+  expect(captureMessage).not.toHaveBeenCalled()
+  expect(onStateChange).not.toHaveBeenCalled()
+  expect(shownSentences()).toEqual(loadingSentence)
+  advance(TURNSTILE_LOAD_DEADLINE_MS - 20_000 - 1)
+  expect(shownSentences()).toEqual(loadingSentence)
+  advance(1)
+  expect(shownSentences(), 'timeout-callback does not extend the running 60 s deadline').toEqual(failedSentence)
+  expect(reportedFailures()).toEqual([deadlineEvent()])
+
+  vi.mocked(addBreadcrumb).mockClear()
+  const bridge = await renderWithFakeClock(true)
+  act(() => bridge.callbacks['before-interactive-callback']())
+  act(() => bridge.callbacks['timeout-callback']())
+  expect(bridge.onTimeout).toHaveBeenCalledOnce()
+  expect(addBreadcrumb).not.toHaveBeenCalled()
+  expect(bridge.onFailure).not.toHaveBeenCalled()
+  advance(3 * TURNSTILE_LOAD_DEADLINE_MS)
+  expect(bridge.onStateChange.mock.calls.map(([state]) => state)).toEqual(['interactive'])
 })

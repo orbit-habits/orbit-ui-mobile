@@ -21,6 +21,8 @@ const COMMAND_TIMEOUT_MS = 10 * 60 * 1000
 const OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024
 const WORKSPACE = /^((?:apps|packages)\/[^/]+|eslint-rules)\//
 const SOURCE = /\.[cm]?[jt]sx?$/
+const GLOBAL_LINT_CONFIG = /^eslint-rules\/|^eslint\.config\.[^/]+$|^eslint-suppressions\.json$/
+const WORKSPACE_LINT_CONFIG = /(?:^|\/)(?:eslint\.config\.[^/]+|eslint-suppressions\.json)$/
 const TOOLS_SOURCE = /^(?:tools|\.claude)\//
 const TOOLS_TESTS = "tools/__tests__"
 const WEB = "apps/web"
@@ -146,9 +148,15 @@ const vitestRuns = (top, workspace, files, spawn) => {
   return [...rest, ...browser]
 }
 
+/** True when a changed lint config, rule or suppressions file requires the full `npm run lint` of `workspace`. */
+const fullLintOf = (workspace, paths) =>
+  paths.some((path) => GLOBAL_LINT_CONFIG.test(path) || (path.startsWith(`${workspace}/`) && WORKSPACE_LINT_CONFIG.test(path)))
+
 /**
- * The gate commands for the changed paths: for each touched workspace its type check, its lint and `vitest related` on its changed
- * source files; for a diff in `tools/` or `.claude/` the tool tests of each changed module, or the whole suite for a path that no module covers; and the dash check of every changed file.
+ * The gate commands for the changed paths: for each touched workspace its type check, its lint (`eslint` on the changed source
+ * files and `tools/lint-changed.mjs`, or the full `npm run lint` when a lint config, rule or suppressions file changed) and
+ * `vitest related` on its changed source files; for a diff in `tools/` or `.claude/` the tool tests of each changed module, or
+ * the whole suite for a path that no module covers; and the dash check of every changed file.
  * `paths` holds the paths of the diff, and `exists` tells which of them are still files. A deleted file is no input to a command.
  * A command runs only when the repository holds its script or its workspace manifest, so a sibling repository gets no command it cannot pass.
  */
@@ -158,10 +166,16 @@ export const gateCommands = (top, paths, exists = (path) => existsSync(join(top,
   const workspaces = [...new Set(paths.map((path) => WORKSPACE.exec(path)?.[1]).filter(Boolean))].filter((workspace) => existsSync(join(top, workspace, "package.json"))).sort()
   for (const workspace of workspaces) {
     const scripts = scriptsOf(join(top, workspace))
-    for (const script of GATE_SCRIPTS) {
-      if (script in scripts) commands.push({ program: "npm", args: ["run", script, "-w", workspace], directory: "" })
-    }
     const related = present.filter((path) => path.startsWith(`${workspace}/`) && SOURCE.test(path)).map((path) => path.slice(workspace.length + 1))
+    for (const script of GATE_SCRIPTS) {
+      if (!(script in scripts)) continue
+      if (script !== "lint" || fullLintOf(workspace, paths)) {
+        commands.push({ program: "npm", args: ["run", script, "-w", workspace], directory: "" })
+        continue
+      }
+      if (related.length > 0) commands.push({ program: "npx", args: ["eslint", "--no-warn-ignored", ...related], directory: workspace })
+      if (existsSync(join(top, "tools", "lint-changed.mjs"))) commands.push({ program: "node", args: ["tools/lint-changed.mjs", "--workspace", workspace], directory: "" })
+    }
     // `--passWithNoTests` keeps a change that no test reaches from turning the gate red.
     const runs = related.length > 0 ? vitestRuns(top, workspace, related, spawn) : []
     for (const args of runs) commands.push({ program: "npx", args: ["vitest", ...args], directory: workspace })

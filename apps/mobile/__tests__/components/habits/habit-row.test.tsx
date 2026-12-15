@@ -450,7 +450,7 @@ describe('HabitRow status control names (mobile)', () => {
     const pressedCard = StyleSheet.flatten(
       renderer!.root.findByProps({ testID: 'habit-row' }).props.style,
     ) as Record<string, unknown>
-    const restingRing = StyleSheet.flatten(ring.props.style({ pressed: false })) as Record<string, unknown>
+    const restingRing = StyleSheet.flatten(ring.props.style) as Record<string, unknown>
     expect(pressedCard.backgroundColor).toBe('rgba(250,250,250,0.13)')
     expect(pressedCard.borderWidth ?? 0).toBe(0)
     const outline = renderer!.root.findByProps({ testID: 'habit-row-outline' })
@@ -467,7 +467,7 @@ describe('HabitRow status control names (mobile)', () => {
       renderer!.root.findByProps({ testID: 'habit-row' }).props.style,
     ) as Record<string, unknown>
     TestRenderer.act(() => ring.props.onPressIn())
-    const pressedRing = StyleSheet.flatten(ring.props.style({ pressed: true })) as Record<string, unknown>
+    const pressedRing = StyleSheet.flatten(ring.props.style) as Record<string, unknown>
     expect(restingCard.backgroundColor).toBe('rgba(250,250,250,0.04)')
     expect(pressedRing.backgroundColor).toBeUndefined()
     const fill = () => StyleSheet.flatten(renderer!.root.findByProps({ testID: 'habit-check' }).props.style)

@@ -60,7 +60,6 @@ interface ReplyLifecycleOptions {
   createMessageId: () => string
   stoppedMessage: string
   clearActivity: () => void
-  abort: () => void
 }
 
 export class ChatReplyLifecycle {
@@ -76,6 +75,7 @@ export class ChatReplyLifecycle {
   canComplete = (): boolean => !this.stopped && !this.isCancelled()
   isCancelled = (): boolean => !this.options.ownsAccount()
   isHidden = (): boolean => this.stopped || !this.ownsReply()
+  isStopped = (): boolean => this.stopped
 
   private ownsReply(): boolean {
     return !this.isCancelled() && this.options.getChat().replyRevision === this.replyRevision
@@ -90,7 +90,6 @@ export class ChatReplyLifecycle {
     if (draftMessageId) chat.transitionMessage(draftMessageId, message => ({ ...message, content: message.content || this.options.stoppedMessage }))
     else chat.addMessage({ id: this.options.createMessageId(), role: 'ai', content: this.options.stoppedMessage, timestamp: new Date() })
     this.finish(false)
-    this.options.abort()
   }
 
   async waitForReveal(reveal: Promise<void>): Promise<void> {

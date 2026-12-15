@@ -65,6 +65,10 @@ export function SelectionRing({ shape, width, color, restColor = 'transparent', 
   )
 }
 
+function forPressState(takesState: boolean, render: (state: PressableStateCallbackType) => ReactNode) {
+  return takesState ? render : render({ pressed: false })
+}
+
 export function InsetFocusPressable({
   style,
   onFocus,
@@ -90,9 +94,9 @@ export function InsetFocusPressable({
       {...props}
       onFocus={(event) => { if (event.target === event.currentTarget) setFocused(true); onFocus?.(event) }}
       onBlur={(event) => { if (event.target === event.currentTarget) setFocused(false); onBlur?.(event) }}
-      style={(state) => [typeof style === 'function' ? style(state) : style]}
+      style={typeof style === 'function' ? (state) => [style(state)] : [style]}
     >
-      {(state) => {
+      {forPressState(typeof style === 'function' || typeof children === 'function', (state) => {
         const shape = StyleSheet.flatten<ViewStyle | undefined>(typeof style === 'function' ? style(state) : style)
         return <>
           {selectionRingWidth === undefined ? null : <SelectionRing shape={shape} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
@@ -120,7 +124,7 @@ export function InsetFocusPressable({
             ]}
           /> : null}
         </>
-      }}
+      })}
     </Pressable>
   )
 }

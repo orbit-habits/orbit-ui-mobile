@@ -18,7 +18,6 @@
   "__tests__/hooks/use-onboarding-flush.test.tsx": { "local/no-cache-or-translator-spy": { "count": 10 } },
   "__tests__/hooks/use-play-billing.test.tsx": { "local/no-cache-or-translator-spy": { "count": 7 } },
   "__tests__/hooks/use-profile.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
-  "__tests__/hooks/use-push-notifications-state.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-report-event.test.tsx": { "local/no-cache-or-translator-spy": { "count": 2 } },
   "__tests__/hooks/use-tags-restore.test.ts": { "local/no-cache-or-translator-spy": { "count": 3 } },
   "__tests__/hooks/use-tags.test.ts": { "local/no-cache-or-translator-spy": { "count": 7 } },

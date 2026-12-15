@@ -1,5 +1,6 @@
 import * as WebBrowser from 'expo-web-browser'
 import * as Crypto from 'expo-crypto'
+import * as Sentry from '@sentry/react-native'
 import { Platform } from 'react-native'
 import { API } from '@orbit/shared/api'
 import { googleCodeAuthResponseSchema, type GoogleCodeAuthResponse } from '@orbit/shared/types/auth'
@@ -131,7 +132,9 @@ export async function startMobileGoogleAuth({
     return await openGoogleAuthSession(authorizeUrl, returnUrlAttemptId)
   } catch (error: unknown) {
     if (returnUrlAttemptId !== null) {
-      await clearPendingGoogleAuthSession(returnUrlAttemptId).catch(() => undefined)
+      await clearPendingGoogleAuthSession(returnUrlAttemptId).catch((cleanupError: unknown) => {
+        Sentry.captureException(cleanupError)
+      })
     }
     throw error
   } finally {
