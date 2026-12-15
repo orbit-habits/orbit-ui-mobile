@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { createTranslator } from 'next-intl'
 import { authLocales, authScreenStates, createLoginScreenFixture, type AuthScreenState } from '@orbit/shared/__tests__/auth-screen-fixtures'
@@ -8,13 +8,23 @@ import { motionDurations } from '@orbit/shared/theme'
 import { LoginContent, type LoginCallback } from '@/app/(auth)/login/login-content'
 import { AuthPageFrame } from '@/components/auth/auth-page-frame'
 import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
+import { applyPostHogGate } from '@/lib/posthog'
 
 type Locale = typeof authLocales[number]
-const mocks = vi.hoisted(() => ({ flow: {} as Record<string, unknown>, captureGuidedFlowEvent: vi.fn(), captureGuidedFlowCompleted: vi.fn(), reduced: false }))
+const mocks = vi.hoisted(() => {
+  // WHY: the analytics wrapper reads its project key once, when the module loads https://nextjs.org/docs/app/guides/environment-variables#bundling-environment-variables-for-the-browser
+  process.env.NEXT_PUBLIC_POSTHOG_KEY = 'project-key'
+  const sdk = { init: vi.fn((_key: string, options: { loaded?: () => void }) => options.loaded?.()), capture: vi.fn(), identify: vi.fn(), reset: vi.fn(),
+    get_distinct_id: vi.fn(() => 'anonymous'), opt_in_capturing: vi.fn(), opt_out_capturing: vi.fn() }
+  return { flow: {} as Record<string, unknown>, sdk, reduced: false }
+})
 vi.mock('motion/react', async (importOriginal) => ({ ...await importOriginal<typeof import('motion/react')>(), useReducedMotion: () => mocks.reduced }))
 vi.mock('@/app/(auth)/login/use-login-flow', () => ({ useLoginFlow: () => mocks.flow }))
 vi.mock('@/components/auth/turnstile-widget', () => ({ TurnstileWidget: () => <div data-turnstile="" /> }))
-vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: mocks.captureGuidedFlowEvent, captureGuidedFlowCompleted: mocks.captureGuidedFlowCompleted }))
+// WHY: the PostHog SDK is the analytics boundary; the real wrapper runs and the test reads what it sends https://posthog.com/docs/libraries/js
+vi.mock('posthog-js', () => ({ default: mocks.sdk }))
+
+const captured = (name: string) => mocks.sdk.capture.mock.calls.filter(([event]) => event === name).map(([, properties]) => properties)
 
 const handlers = {
   setEmail: vi.fn(), sendCode: vi.fn(), refuseEmptyEmail: vi.fn(), verifyCode: vi.fn(), resendCode: vi.fn(), backToEmail: vi.fn(),
@@ -43,6 +53,8 @@ function show(state: AuthScreenState, locale: Locale, options: { guided?: boolea
 function reachableControls(container: HTMLElement) {
   return [...container.querySelectorAll<HTMLElement>('button:not(:disabled), a')].map((control) => control.getAttribute('aria-label') ?? control.textContent).sort((first, second) => first.localeCompare(second))
 }
+
+beforeAll(async () => { await applyPostHogGate(true) })
 
 beforeEach(() => {
   stubMedia([])
@@ -285,27 +297,28 @@ describe('guided sign-in motion and flag', () => {
   })
 
   it('reports the flow as sign_in with two steps and sends no typed text', () => {
+    mocks.sdk.capture.mockClear()
     show('code', 'en')
-    expect(mocks.captureGuidedFlowEvent).toHaveBeenCalledWith({ name: 'guided_flow_step_viewed', properties: { flow: 'sign_in', step: 'code', step_count: 2 } })
-    expect(JSON.stringify(mocks.captureGuidedFlowEvent.mock.calls)).not.toContain('person@example.com')
+    expect(captured('guided_flow_step_viewed')).toContainEqual({ flow: 'sign_in', step: 'code', step_count: 2 })
+    expect(JSON.stringify(mocks.sdk.capture.mock.calls)).not.toContain('person@example.com')
   })
 
   it('reports the run as completed when the account came back or the session exists, and never on a step', () => {
-    mocks.captureGuidedFlowCompleted.mockClear()
+    mocks.sdk.capture.mockClear()
     const email = show('email', 'en')
     const code = show('code wrong', 'en')
-    expect(mocks.captureGuidedFlowCompleted).not.toHaveBeenCalled()
+    expect(captured('guided_flow_completed')).toEqual([])
     email.unmount()
     code.unmount()
     const account = show('account back', 'en')
-    expect(mocks.captureGuidedFlowCompleted).toHaveBeenCalledExactlyOnceWith('sign_in', 2, false)
+    expect(captured('guided_flow_completed')).toEqual([{ flow: 'sign_in', step_count: 2, used_ai_read: false }])
     account.unmount()
-    mocks.captureGuidedFlowCompleted.mockClear()
+    mocks.sdk.capture.mockClear()
     show('code', 'en', { overrides: { signedIn: true } })
-    expect(mocks.captureGuidedFlowCompleted).toHaveBeenCalledExactlyOnceWith('sign_in', 2, false)
-    mocks.captureGuidedFlowCompleted.mockClear()
+    expect(captured('guided_flow_completed')).toEqual([{ flow: 'sign_in', step_count: 2, used_ai_read: false }])
+    mocks.sdk.capture.mockClear()
     show('account back', 'en', { guided: false })
-    expect(mocks.captureGuidedFlowCompleted).not.toHaveBeenCalled()
+    expect(captured('guided_flow_completed')).toEqual([])
   })
 
   it('renders the current surface with the flag off', () => {

@@ -1,6 +1,6 @@
 import React from 'react'
 import { StyleSheet, Animated, Platform, View } from 'react-native'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setI18n } from 'react-i18next'
 import { createInstance } from 'i18next'
 import ICUCommonJs from 'i18next-icu/cjs'
@@ -13,12 +13,20 @@ import { testI18n } from '@/__tests__/support/i18n'
 import { LoginContent, type LoginCallback } from '@/components/auth/login-content'
 import { GuidedSignInContext, GuidedSignInProvider } from '@/components/auth/guided-sign-in'
 import { Input } from '@/components/ui/input'
+import { applyPostHogGate } from '@/lib/posthog'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 
 const { act, create } = require('react-test-renderer')
 type Locale = typeof authLocales[number]
 const ICU = typeof ICUCommonJs === 'function' ? ICUCommonJs : ICUCommonJs.default
-const mocks = vi.hoisted((): { flow: Record<string, unknown>; language: string; reduced: boolean; captureGuidedFlowEvent: ReturnType<typeof vi.fn>; captureGuidedFlowCompleted: ReturnType<typeof vi.fn> } => ({ flow: {}, language: 'en', reduced: false, captureGuidedFlowEvent: vi.fn(), captureGuidedFlowCompleted: vi.fn() }))
+const mocks = vi.hoisted(() => {
+  // WHY: the analytics wrapper reads its project key once, when the module loads https://docs.expo.dev/guides/environment-variables/
+  process.env.EXPO_PUBLIC_POSTHOG_KEY = 'phc_test'
+  const done = () => Promise.resolve()
+  const sdk = { capture: vi.fn((_event: string, _properties?: Record<string, unknown>) => done()), identify: vi.fn(), reset: vi.fn(), screen: vi.fn(done), optIn: vi.fn(done), optOut: vi.fn(done) }
+  const flow: Record<string, unknown> = {}
+  return { flow, language: 'en', reduced: false, sdk }
+})
 vi.mock('@/app/use-login-flow', () => ({ useLoginFlow: () => mocks.flow }))
 vi.mock('@/components/auth/turnstile-widget', () => ({ TurnstileWidget: () => React.createElement('TurnstileWidget') }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
@@ -26,7 +34,16 @@ vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: testI18n.getFixedT(mocks.language), i18n: { language: mocks.language } }),
 }))
-vi.mock('@/lib/posthog', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/posthog')>(), captureGuidedFlowEvent: mocks.captureGuidedFlowEvent, captureGuidedFlowCompleted: mocks.captureGuidedFlowCompleted }))
+// WHY: the PostHog SDK and the device storage are the analytics boundary; the real wrapper runs and the test reads what it sends https://posthog.com/docs/libraries/react-native
+vi.mock('posthog-react-native', () => ({
+  PostHog: class {
+    capture = mocks.sdk.capture; identify = mocks.sdk.identify; reset = mocks.sdk.reset; screen = mocks.sdk.screen; optIn = mocks.sdk.optIn; optOut = mocks.sdk.optOut
+  },
+  PostHogProvider: ({ children }: { children: React.ReactNode }) => children,
+}))
+vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: vi.fn(() => Promise.resolve(null)), setItem: vi.fn(() => Promise.resolve()), removeItem: vi.fn(() => Promise.resolve()), clear: vi.fn(() => Promise.resolve()) } }))
+
+const captured = (name: string) => mocks.sdk.capture.mock.calls.filter(([event]) => event === name).map(([, properties]) => properties)
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => mocks.reduced }))
 
 interface Node {
@@ -71,11 +88,13 @@ function show(state: AuthScreenState, locale: Locale, options: { guided?: boolea
 }
 function close() { if (tree) act(() => tree!.unmount()); tree = null }
 
+beforeAll(async () => { await applyPostHogGate(true) })
+
 beforeEach(() => {
   mocks.reduced = false
   vi.stubEnv('EXPO_PUBLIC_APPLE_CLIENT_ID', 'org.useorbit.app')
   for (const handler of Object.values(handlers)) handler.mockClear()
-  mocks.captureGuidedFlowEvent.mockClear()
+  mocks.sdk.capture.mockClear()
 })
 afterEach(() => { close(); vi.unstubAllEnvs() })
 
@@ -387,23 +406,23 @@ describe('guided sign-in motion, events and provider on Android', () => {
 
   it('reports the flow as sign_in with two steps and sends no typed text', () => {
     show('code', 'en')
-    expect(mocks.captureGuidedFlowEvent).toHaveBeenCalledWith({ name: 'guided_flow_step_viewed', properties: { flow: 'sign_in', step: 'code', step_count: 2 } })
-    expect(JSON.stringify(mocks.captureGuidedFlowEvent.mock.calls)).not.toContain('person@example.com')
+    expect(captured('guided_flow_step_viewed')).toContainEqual({ flow: 'sign_in', step: 'code', step_count: 2 })
+    expect(JSON.stringify(mocks.sdk.capture.mock.calls)).not.toContain('person@example.com')
   })
 
   it('reports the run as completed when the account came back, and never on a step or outside the provider', () => {
-    mocks.captureGuidedFlowCompleted.mockClear()
+    mocks.sdk.capture.mockClear()
     show('email', 'en')
     close()
     show('code wrong', 'en')
     close()
-    expect(mocks.captureGuidedFlowCompleted).not.toHaveBeenCalled()
+    expect(captured('guided_flow_completed')).toEqual([])
     show('account back', 'en')
-    expect(mocks.captureGuidedFlowCompleted).toHaveBeenCalledExactlyOnceWith('sign_in', 2, false)
+    expect(captured('guided_flow_completed')).toEqual([{ flow: 'sign_in', step_count: 2, used_ai_read: false }])
     close()
-    mocks.captureGuidedFlowCompleted.mockClear()
+    mocks.sdk.capture.mockClear()
     show('account back', 'en', { guided: false })
-    expect(mocks.captureGuidedFlowCompleted).not.toHaveBeenCalled()
+    expect(captured('guided_flow_completed')).toEqual([])
   })
 
   it('renders the one-question sign-in inside the provider with no config', () => {
