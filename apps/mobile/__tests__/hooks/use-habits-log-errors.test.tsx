@@ -201,6 +201,8 @@ describe('mobile habit hooks log tracking, log errors and offline creates', () =
     })
     expect(harness.queryClient.getQueryData(habitKeys.count())).toBe(2)
     expect(harness.queryClient.getQueryState(habitKeys.count())?.isInvalidated).toBe(false)
+    expect(harness.queryClient.getQueryState(habitKeys.list({}))?.isInvalidated).toBe(false)
+    expect(harness.queryClient.getQueryState(todayKey)?.isInvalidated).toBe(false)
     expect(useUIStore.getState().lastCreatedHabitId).toBe(tempId)
     expect(getAll()).toEqual([expect.objectContaining({ type: 'createHabit', clientEntityId: tempId })])
     expect(harness.requests).toEqual([])
