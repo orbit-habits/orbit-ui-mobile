@@ -42,7 +42,7 @@ for (const width of [320, 412, 1352]) {
   for (const locale of ['en', 'pt-BR'] as const) {
     for (const mode of ['dark', 'light'] as const) {
       test.describe(`checklist add row at ${width}px in ${locale} ${mode}`, () => {
-        test.use({ viewport: { width, height: 915 }, appLocale: locale, layoutProfile: { themePreference: mode }, guidedFlows: true })
+        test.use({ viewport: { width, height: 915 }, appLocale: locale, layoutProfile: { themePreference: mode } })
         const messages = locale === 'en' ? en : ptBR
 
         test('keeps the create field separate before and after keyboard additions', async ({ page }) => {

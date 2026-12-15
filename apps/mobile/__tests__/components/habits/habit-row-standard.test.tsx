@@ -301,7 +301,7 @@ describe('habit row standard on Android', () => {
     const check = tree!.root.findByProps({ testID: 'habit-check' })
     expect(StyleSheet.flatten(check.props.style)).toMatchObject({ width: 28, height: 28, borderRadius: 12, borderWidth: 1, borderColor: tokens.statusEmpty })
     const toggle = tree!.root.findAllByType('Pressable').find((node: { props: Record<string, unknown> }) => node.props.accessibilityLabel === 'habits.statusDot.empty, habits.logHabit: Read')!
-    expect(StyleSheet.flatten(toggle.props.style({ pressed: false }))).toMatchObject({ width: 48, minHeight: 48, borderRadius: 12 })
+    expect(StyleSheet.flatten(typeof toggle.props.style === 'function' ? toggle.props.style({ pressed: false }) : toggle.props.style)).toMatchObject({ width: 48, minHeight: 48, borderRadius: 12 })
     TestRenderer.act(() => tree.unmount())
   })
 

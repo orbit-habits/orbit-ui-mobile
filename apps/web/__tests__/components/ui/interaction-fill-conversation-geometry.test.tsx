@@ -9,7 +9,7 @@ import { INTERACTION_FILL_CLEARANCE, PADDING } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { inspectControls } from '@/e2e/layout/interaction-fill-states'
+import { ACTION_TIMEOUT_MS, inspectControls } from '@/e2e/layout/interaction-fill-states'
 import { inspectInteractionFill } from '@/e2e/layout/interaction-fill-geometry'
 import { closeChrome, registerChromeLaunchHook, setUpPage, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
@@ -116,7 +116,7 @@ describe('interaction fill guard with the mounted conversation owners', () => {
   async function mount(width: number, locale: 'en' | 'pt-BR', route: string, open: boolean, draft: string, delayed = false, settleToday: 'empty' | 'error' | false = false) {
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
-    await setUpPage(page, 2000, async () => {
+    await setUpPage(page, ACTION_TIMEOUT_MS, async () => {
       await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><div id="root"></div>
         <script id="configuration" type="application/json">${JSON.stringify({ locale, route, open, draft, delayed, settleToday })}</script></html>`)
       await page.addScriptTag({ content: script })

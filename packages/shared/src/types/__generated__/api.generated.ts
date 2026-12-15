@@ -5603,6 +5603,26 @@ export const DeleteApiEvalPendingOperationsResponse = zod.object({
 })
 
 
+export const PostApiEvalAccountsHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiEvalAccountsBody = zod.object({
+  "email": zod.string()
+})
+
+export const postApiEvalAccountsResponseWasReactivatedDefault = false;
+
+export const PostApiEvalAccountsResponse = zod.object({
+  "userId": zod.uuid(),
+  "token": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "wasReactivated": zod.boolean().default(postApiEvalAccountsResponseWasReactivatedDefault),
+  "refreshToken": zod.string().nullish()
+})
+
+
 export const GetApiEvalSnapshotHeader = zod.object({
   "api-version": zod.string().optional()
 })

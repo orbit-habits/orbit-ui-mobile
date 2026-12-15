@@ -61,7 +61,9 @@ for (const locale of ['en', 'pt-BR'] as const) {
         test('sizes the header, the question, the options and the primary action, and asks no one-option day question', async ({ page, context }) => {
           const profile = profileSchema.parse({ ...profileFixture, language: locale, themePreference: colorScheme })
           await context.grantPermissions(['notifications'])
-          await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
+          await setLayoutFixtureSession(context, [
+            { path: API.profile.get, body: profile },
+          ])
           const kind = await openReminderKindStep(page, messages)
           const flow = page.locator('[data-question-flow]')
 

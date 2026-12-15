@@ -27,7 +27,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
   for (const width of [320, 360, 384, 412, 1280]) {
     for (const theme of ['light', 'dark'] as const) {
       test.describe(`form decisions ${locale} ${width}px ${theme}`, () => {
-        test.use({ appLocale: locale, viewport: { width, height: 1000 }, layoutProfile: { themePreference: theme }, guidedFlows: true })
+        test.use({ appLocale: locale, viewport: { width, height: 1000 }, layoutProfile: { themePreference: theme } })
         test('opens an undated task from General without repetition controls', async ({ page, context }) => {
           const messages = locale === 'en' ? en : ptBR
           const { flow } = messages.habits

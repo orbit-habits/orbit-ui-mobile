@@ -30,10 +30,13 @@ export function TurnstileBridge({ siteKey, theme = 'dark', language }: Readonly<
   const postStage = useCallback((stage: TurnstileBridgeStage) => {
     window.ReactNativeWebView?.postMessage(JSON.stringify({ stage }))
   }, [])
+  const postTimeout = useCallback(() => {
+    window.ReactNativeWebView?.postMessage(JSON.stringify({ timeout: true }))
+  }, [])
 
   return <div style={{ ...resolveWebThemeVariables('orange', theme), height: '100dvh', overflow: 'hidden', display: 'flex',
     flexDirection: 'column', alignItems: 'stretch', backgroundColor: neutralColors[theme].bg, colorScheme: theme }}>
     <TurnstileWidget siteKey={siteKey} theme={theme} language={language} resetKey={0} quiet onToken={postToken} onStateChange={postState} onFailure={postFailure}
-      onScriptStage={postStage} />
+      onScriptStage={postStage} onTimeout={postTimeout} />
   </div>
 }

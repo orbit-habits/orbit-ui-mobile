@@ -39,7 +39,9 @@ for (const locale of ['en', 'pt-BR'] as const) {
 
         test('centres the block between the header row and the bottom of the column', async ({ page, context }) => {
           const profile = profileSchema.parse({ ...profileFixture, language: locale })
-          await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
+          await setLayoutFixtureSession(context, [
+            { path: API.profile.get, body: profile },
+          ])
           await page.goto(host.path)
           await expect(page.locator('[data-question-flow]').first()).toBeVisible()
           await expect(page.locator('[data-question-flow] h1').first()).toBeVisible()

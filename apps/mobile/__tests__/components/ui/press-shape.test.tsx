@@ -156,7 +156,8 @@ describe('pressed hit area shapes', () => {
       pressedFill(control, false)
       expect(fill().backgroundColor).toBe('transparent')
     })
-    expect(pressedStyle(row, 'More')).toMatchObject({ borderRadius: 999, overflow: 'hidden', backgroundColor: tokens.bgHover })
+    expect(pressedStyle(row, 'More')).toMatchObject({ borderRadius: 999, overflow: 'hidden' })
+    expect(withTree(row, (tree) => { pressedFill(findPressable(tree, 'More'), true); return StyleSheet.flatten(tree.root.findAllByProps({ testID: 'list-row-action-feedback' })[0]!.props.style as StyleProp<ViewStyle>) })).toMatchObject({ borderRadius: 999, backgroundColor: tokens.bgHover })
   })
 
   it('keeps compact and regular ListRow targets at their drawn floors', () => {

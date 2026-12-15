@@ -5,7 +5,7 @@ import { RefreshCw } from '@/components/ui/icons'
 import { useCallback, useEffect, useRef, useState, type TransitionEvent } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useReducedMotion } from 'motion/react'
-import { captureMessage } from '@sentry/nextjs'
+import { addBreadcrumb, captureMessage } from '@sentry/nextjs'
 import {
   createTurnstileLoadFailureReporter, startActiveDeadline, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS,
   type TurnstileBridgeStage,
@@ -16,7 +16,7 @@ import { SkeletonFace } from '@/components/ui/skeleton'
 
 type WidgetState = 'idle' | 'loading' | 'interactive' | 'solved' | 'failed' | 'expired'
 
-type ChallengeFailure = Readonly<{ kind: 'script' | 'script_deadline' | 'challenge' | 'run_deadline'; code?: string }>
+type ChallengeFailure = Readonly<{ kind: 'script' | 'script_deadline' | 'challenge' | 'unsupported' | 'run_deadline'; code?: string }>
 
 type ChallengeProps = Readonly<{
   siteKey: string
@@ -25,6 +25,7 @@ type ChallengeProps = Readonly<{
   onStateChange?: (state: WidgetState) => void
   onFailure?: (failure: ChallengeFailure) => void
   onScriptStage?: (stage: TurnstileBridgeStage) => void
+  onTimeout?: () => void
 }>
 
 interface TurnstileApi {
@@ -40,6 +41,8 @@ interface TurnstileApi {
     'expired-callback': () => void
     'before-interactive-callback': () => void
     'after-interactive-callback': () => void
+    'timeout-callback': () => void
+    'unsupported-callback': () => void
   }) => unknown
   reset: (widgetId: unknown) => void
   remove: (widgetId: unknown) => void
@@ -202,12 +205,12 @@ function useChallengeDeadline({ running, resetKey, runSigns, onDeadline }: Reado
   }, [running, resetKey, runSigns])
 }
 
-function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFailure, onScriptStage, theme, language, hasRunDeadline }: ChallengeProps & Readonly<{ theme: 'light' | 'dark'; language: string; hasRunDeadline: boolean }>) {
+function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFailure, onScriptStage, onTimeout, theme, language, hasRunDeadline }: ChallengeProps & Readonly<{ theme: 'light' | 'dark'; language: string; hasRunDeadline: boolean }>) {
   const { containerRef, challengeVisible } = useChallengeVisibility()
   const widgetIdRef = useRef<unknown>(null)
   const automaticRetriesRef = useRef(0)
   const retryTimerRef = useRef<number | undefined>(undefined)
-  const callbacksRef = useRef({ onToken, onStateChange })
+  const callbacksRef = useRef({ onToken, onStateChange, onTimeout })
   const handledResetKey = useRef(resetKey)
   const [state, setState] = useState<WidgetState>('idle')
   const [runSigns, setRunSigns] = useState(0)
@@ -224,8 +227,8 @@ function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFa
   })
 
   useEffect(() => {
-    callbacksRef.current = { onToken, onStateChange }
-  }, [onToken, onStateChange])
+    callbacksRef.current = { onToken, onStateChange, onTimeout }
+  }, [onToken, onStateChange, onTimeout])
 
   useEffect(() => {
     if (loaded) clearHeldFailures()
@@ -278,6 +281,15 @@ function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFa
       'expired-callback': () => update('expired'),
       'before-interactive-callback': () => update('interactive'),
       'after-interactive-callback': () => update('loading'),
+      'timeout-callback': () => {
+        if (!active) return
+        if (callbacksRef.current.onTimeout) callbacksRef.current.onTimeout()
+        else addBreadcrumb({ category: 'auth.turnstile', level: 'info', message: 'Human check challenge timeout', data: { host: TURNSTILE_CHALLENGE_HOST } })
+      },
+      'unsupported-callback': () => {
+        recordFinalFailure({ kind: 'unsupported' })
+        update('failed')
+      },
     })
 
     return () => {
@@ -354,6 +366,7 @@ export function TurnstileWidget({
   onStateChange,
   onFailure,
   onScriptStage,
+  onTimeout,
   theme,
   language,
   quiet = false,
@@ -363,7 +376,7 @@ export function TurnstileWidget({
   const appLocale = useLocale()
   const currentTheme = useCurrentTheme()
   const { containerRef, challengeVisible, state, retry } = useTurnstileChallenge({
-    siteKey, resetKey, onToken, onStateChange, onFailure, onScriptStage, theme: theme ?? currentTheme, hasRunDeadline: !quiet,
+    siteKey, resetKey, onToken, onStateChange, onFailure, onScriptStage, onTimeout, theme: theme ?? currentTheme, hasRunDeadline: !quiet,
     // WHY: Cloudflare lists Orbit's pt-BR as pt-br https://developers.cloudflare.com/turnstile/reference/supported-languages/
     language: (language ?? appLocale).toLowerCase(),
   })

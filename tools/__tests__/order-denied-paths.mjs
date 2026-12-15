@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join } from "node:path"
@@ -93,8 +94,39 @@ const templateTexts = () => [
   templateOf("gapFinding", gapFinding({ gates: "## Launch gates\n\n- A gate", date: "2026-11-01" }).body),
 ]
 
+const GATE_DIRECTORIES = ["tools", ".github/scripts"]
+
+/** Gate-named scripts whose output no code worker receives, each with the verified reason it has no `failingGate` row. */
+const EXEMPT_GATES = Object.freeze({
+  "tools/check-owner-names.mjs": "Repository-transfer sweep tool for the owner session; no workflow, hook or Stop gate runs it.",
+  "tools/check-owner-steps.mjs": "Ticket-text check called by create-ticket.mjs, update-ticket.mjs and the ticket and questions skills, which are off for code workers.",
+})
+
+const gatePath = (file) => (file.includes("/") ? file : `tools/${file}`)
+
+const gateScriptFiles = () => GATE_DIRECTORIES.flatMap((directory) =>
+  readdirSync(join(REPO_ROOT, directory))
+    .filter((entry) => entry.startsWith("check-") && entry.endsWith(".mjs") && !entry.endsWith(".test.mjs"))
+    .sort()
+    .map((entry) => `${directory}/${entry}`))
+
+const unmatchedGates = ({ scripts, covered, exempt = EXEMPT_GATES }) => {
+  const counts = new Map()
+  for (const file of covered) counts.set(file, (counts.get(file) ?? 0) + 1)
+  const hasReason = (file) => typeof exempt[file] === "string" && exempt[file].trim() !== ""
+  const missing = scripts.filter((file) => !counts.has(file) && !hasReason(file))
+  const invalid = [
+    ...Object.keys(exempt).filter((file) => !scripts.includes(file) || counts.has(file) || !hasReason(file)),
+    ...[...counts].filter(([file, count]) => !scripts.includes(file) || count > 1).map(([file]) => file),
+  ]
+  return [...new Set([...missing, ...invalid])]
+}
+
 /** One failing run of a gate on a staged input. The harness asserts the exit code, so a gate that stops failing here fails the module. */
-const failingGate = (file, argv, options = {}) => textOf(`${file} failure message`, check(file, "fails on its staged input, so its message is read", argv, { status: 1 }, options).stderr)
+const failingGate = (file, argv, options = {}) => ({
+  ...textOf(`${file} failure message`, check(file, "fails on its staged input, so its message is read", argv, { status: 1 }, { path: join(REPO_ROOT, gatePath(file)), ...options }).stderr),
+  gate: gatePath(file),
+})
 
 const stagedCopyRepository = () => {
   const repository = stageRepo("order-denied-paths-copy")
@@ -158,7 +190,28 @@ const stagedBundleArguments = () => {
   return ["--map", map, "--project", project]
 }
 
-/** The text that a gate prints to a worker: the real failure output of each `tools/check-*.mjs` gate that the Stop gate or CI runs, and the real messages of each lint rule. */
+const stagedTrackedRepository = (label, files) => {
+  const repository = join(root, "order-denied-paths", label)
+  mkdirSync(repository, { recursive: true })
+  execFileSync("git", ["init", "-q"], { cwd: repository })
+  for (const [path, content] of Object.entries(files)) stage(join("order-denied-paths", label, path), content)
+  execFileSync("git", ["add", "-A", "-f"], { cwd: repository })
+  return repository
+}
+
+const stagedPrMetadataArguments = () => {
+  const trailer = ["Co", "Authored", "By: Bot <bot@orbit.test>"].join("-")
+  const metadata = stage(join("order-denied-paths", "pr-metadata", "metadata.json"), JSON.stringify({
+    title: `A${EM_DASH}title`,
+    body: `## Remaining\n\nRemaining: a\nRemaining: b\n\n${trailer}`,
+    labels: [],
+  }))
+  const body = join(root, "order-denied-paths", "pr-metadata", "body.md")
+  const changed = stage(join("order-denied-paths", "pr-metadata", "paths.txt"), "apps/web/components/control.tsx\n")
+  return [metadata, body, "--changed-files-file", changed]
+}
+
+/** The text that a gate prints to a worker: the real failure output of each non-exempt `check-*.mjs` gate in `tools/` and `.github/scripts/`, and the real messages of each lint rule. */
 const gateTexts = () => {
   const file = stage(join("order-denied-paths", "mock-assertion.test.tsx"), [
     "const mocks = vi.hoisted(() => ({ apiClient: vi.fn() }))",
@@ -174,6 +227,9 @@ const gateTexts = () => {
     failingGate("check-android-bundle.mjs", stagedBundleArguments(), { cwd: root }),
     failingGate("check-i18n-usage.mjs", ["--root", stagedI18nRepository()]),
     failingGate("check-hermetic-web-build.mjs", ["--build-dir", stagedWebBuild()]),
+    failingGate("check-self-comparison.mjs", ["--root", stagedTrackedRepository("self-comparison", { "tools/__tests__/a.mjs": "expect(a).toBe(a)\n" })]),
+    failingGate("check-empty-catch.mjs", ["--root", stagedTrackedRepository("empty-catch", { "a.mjs": "try { a() } catch {}\n" })]),
+    failingGate(".github/scripts/check-pr-metadata.mjs", stagedPrMetadataArguments(), { env: { CHECK_DASHES: "true" } }),
   ]
   const rulesDirectory = join(REPO_ROOT, "eslint-rules")
   for (const name of readdirSync(rulesDirectory).filter((entry) => entry.endsWith(".cjs") && !entry.startsWith("_"))) {
@@ -240,6 +296,12 @@ const fixtureCases = () => {
   same("order-denied-paths: a hard path in a template fails even when the lift fires", instancesOf({ texts: [templateOf("fixture template", "Edit `.github/migration-locks.json`.")], denied: locks, lifts: () => true }).length, 1)
   same("order-denied-paths: the real lift fires for a body that names the standards file and not for one that names a lookalike", [ticketLiftsStandards(template.ticket), ticketLiftsStandards({ body: "Add the name to `CODING_STANDARD.md`.", comments: [] })], [true, false])
   same("order-denied-paths: the real lift reads a plain comment and ignores a driver note", [ticketLiftsStandards({ body: "x", comments: [{ kind: null, body: "Edit CODING_STANDARDS.md" }] }), ticketLiftsStandards({ body: "x", comments: [{ kind: "launch", body: "CODING_STANDARDS.md" }] })], [true, false])
+  same("order-denied-paths: an unlisted gate script, an empty exempt reason or a duplicate row is reported", [
+    unmatchedGates({ scripts: ["tools/check-a.mjs", "tools/check-b.mjs"], covered: ["tools/check-a.mjs"], exempt: {} }),
+    unmatchedGates({ scripts: ["tools/check-a.mjs", "tools/check-b.mjs"], covered: ["tools/check-a.mjs"], exempt: { "tools/check-b.mjs": "   " } }),
+    unmatchedGates({ scripts: ["tools/check-a.mjs"], covered: ["tools/check-a.mjs", "tools/check-a.mjs"], exempt: {} }),
+    unmatchedGates({ scripts: ["tools/check-a.mjs", "tools/check-b.mjs"], covered: ["tools/check-a.mjs"], exempt: { "tools/check-b.mjs": "Sweep tool that no gate runs." } }),
+  ], [["tools/check-b.mjs"], ["tools/check-b.mjs"], ["tools/check-a.mjs"], []])
 }
 
 const realCases = () => {
@@ -248,6 +310,8 @@ const realCases = () => {
   T(`order-denied-paths: ${texts.length} real texts are read: every order kind and runner, each template, the gate message and each lint message`, texts.length >= ORDER_KINDS.length * 2 + 6 + 6 && texts.every(({ text }) => text.length > 0))
   const gates = ["check-i18n-usage.mjs", "check-hermetic-web-build.mjs"].map((file) => `${file} failure message`)
   T("order-denied-paths: the failure message of each CI gate is read, the Guards i18n gate and the hermetic web build gate included", gates.every((name) => texts.some((text) => text.name === name)), gates.join(", "))
+  const unmatched = unmatchedGates({ scripts: gateScriptFiles(), covered: texts.map(({ gate }) => gate).filter(Boolean) })
+  T("order-denied-paths: every check-*.mjs gate script has a failingGate row or a verified EXEMPT_GATES reason", unmatched.length === 0, `${unmatched.length} unmatched gate(s):\n     ${unmatched.join("\n     ")}`)
   const found = instancesOf({ texts, denied })
   T("order-denied-paths: no real order, template or gate message tells a worker to touch a denied file", found.length === 0, `${found.length} instance(s):\n     ${report(found)}`)
   const naming = texts.filter(({ text }) => sentencesOf(text).some((sentence) => [...denied.hard, ...denied.lifted].some((path) => verdictOf(sentence, path) !== "none"))).map(({ name }) => name)

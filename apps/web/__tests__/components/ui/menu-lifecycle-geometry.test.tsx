@@ -384,4 +384,32 @@ describe('mounted headless menu lifecycle in Chromium', () => {
     expect(bounds.y).toBeGreaterThanOrEqual(0)
     expect(bounds.y + bounds.height, JSON.stringify({ before, after })).toBeLessThanOrEqual(390)
   })
+
+  it.each([160.125, 160.5, 160.59375, 160.875])('keeps an overflowing anchored menu and its focused actions within the 8px viewport inset under an anchor bottom at %spx', async (anchorBottom) => {
+    const page = await mount('frequency', 'en', 915, 412)
+    await page.locator('html').evaluate((root) => { root.style.fontSize = '200%' })
+    const trigger = page.getByRole('button', { name: en.habits.listOptions, exact: true })
+    await trigger.waitFor({ state: 'visible' })
+    await trigger.evaluate((button, bottom) => {
+      button.style.marginTop = `${bottom - button.getBoundingClientRect().bottom}px`
+    }, anchorBottom)
+    expect(await trigger.evaluate((button) => button.getBoundingClientRect().bottom)).toBe(anchorBottom)
+    await trigger.click()
+    const menu = page.getByRole('menu', { name: en.habits.listOptions, exact: true })
+    await menu.waitFor({ state: 'visible' })
+    await menu.evaluate(settleAnimations)
+    const bounds = (await menu.boundingBox())!
+    expect(bounds.y).toBeGreaterThanOrEqual(8)
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(404)
+    expect(await menu.evaluate((panel) => panel.scrollHeight > panel.clientHeight)).toBe(true)
+    const items = await menu.getByRole('menuitem').all()
+    expect(items.length).toBe(5)
+    for (const [index, item] of items.entries()) {
+      await page.keyboard.press(index === 0 ? 'Home' : 'ArrowDown')
+      await expect.poll(() => item.evaluate((element) => element === document.activeElement)).toBe(true)
+      const rectangle = (await item.boundingBox())!
+      expect(rectangle.y).toBeGreaterThanOrEqual(8)
+      expect(rectangle.y + rectangle.height).toBeLessThanOrEqual(404)
+    }
+  })
 })
