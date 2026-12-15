@@ -39,7 +39,7 @@ export function TrialExpiredDialog({ sheetRef, pausedFeatures, savingsPercent, o
           </SettingsGroup>
         </div>
         <ActionRow align="center">
-          <div className="w-full"><PillButton buttonRef={primaryRef} onClick={onSeePlans}>{t('trial.expired.subscribe')}</PillButton></div>
+          <div className="w-full"><PillButton buttonRef={primaryRef} matchedWidth onClick={onSeePlans}>{t('trial.expired.subscribe')}</PillButton></div>
           <PillButton variant="ghost" size="sm" onClick={onContinueFree}>{t('trial.expired.continueFree')}</PillButton>
         </ActionRow>
       </div>

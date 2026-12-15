@@ -72,7 +72,7 @@ export async function runComposerStream<Image, Payload>(context: ComposerStreamC
   const reply = new ChatReplyLifecycle({
     getChat, ownsAccount, getDraftMessageId: () => draftMessageId, createMessageId,
     stoppedMessage: t('shell.composer.queue.stopped'),
-    clearActivity: () => { activeStepsRef.current = []; setActiveSteps([]) }, abort: () => controller.abort(),
+    clearActivity: () => { activeStepsRef.current = []; setActiveSteps([]) },
   })
   const { isHidden, stop } = reply
   stopReply.current = stop

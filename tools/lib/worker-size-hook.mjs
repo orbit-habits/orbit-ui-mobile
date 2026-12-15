@@ -1,6 +1,7 @@
 /**
- * The size hooks of a code worker. `pre` is the PreToolUse hook: it denies a new file at the soft cap and every change at the
- * hard cap. `post` is the PostToolUse hook: it records the count and blocks a call that added a new file at the soft cap.
+ * The size hooks of a code worker. `pre` is the PreToolUse hook: it denies a new non-test file at the soft cap and any new
+ * file at the file cap. At the hard cap it denies every change. `post` is the PostToolUse hook: it records the count and blocks
+ * a call that added a disallowed new file.
  * Both measure the worktree against `origin/main` (the base of a stacked branch, `baseRefOf`) with the one count of `diff-size.mjs`.
  * The hook measures the worktree that holds the `cwd` of the call.
  */
@@ -20,6 +21,10 @@ const SHELL_TOOLS = new Set(["Bash", "Monitor"])
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
 /** The `gh pr` verbs of a worker delivery: it opens, edits and comments on its own pull request and reads its checks. */
 const DELIVERY_VERBS = new Set(["create", "edit", "comment", "checks", "view", "diff", "list", "status"])
+const TEST_PATH = /(?:^|\/)(?:__tests__|tests)\/|\.(?:test|spec)\.(?:[jt]sx?|[cm]js)$|Tests\.cs$/
+
+/** True for a test path: a `__tests__` or `tests` directory segment, a `.test.<ext>` or `.spec.<ext>` name, or `Tests.cs`. */
+export const isTestPath = (path) => TEST_PATH.test(String(path).split("\\").join("/"))
 
 const git = (cwd, args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true })
@@ -151,16 +156,18 @@ const shellAllowedAtCap = (command) => {
 
 /**
  * Why the call may not run, or null. `input` is the PreToolUse input and `counted` is the measure of its worktree, with
- * every path that it held. A new path is a path that the worktree never held. At the soft cap or at the file cap no new path
- * is allowed. At the hard cap no file in the worktree changes, and only `git`, a gate command and a `gh pr` delivery call run.
- * A file outside the worktree adds nothing to the diff, so a worker can still write the text of its pull request there.
- * During a merge, an Edit or a Write that raises a file's additions over the merge base is denied at every size. At each cap,
- * an Edit or a Write whose every path is an unmerged path is allowed when the hook measures no added lines. The post hook measures every other call of a merge.
+ * every path that it held. A new path is a path that the worktree never held. At the soft cap only a new test path is allowed,
+ * and at the file cap no new path is allowed. At the hard cap no file in the worktree changes, and only `git`, a gate command
+ * and a `gh pr` delivery call run. A file outside the worktree adds nothing to the diff, so a worker can still write the text
+ * of its pull request there. During a merge, an Edit or a Write that raises a file's additions over the merge base is denied at
+ * every size. At each cap, an Edit or a Write whose every path is an unmerged path is allowed when the hook measures no added
+ * lines. The post hook measures every other call of a merge.
  */
 export const preDenial = (input, counted) => {
   const tool = input.tool_name
   const atHardCap = counted.lines >= MAX_CHANGED_LINES
-  const atSoftCap = counted.lines >= SOFT_CHANGED_LINES || counted.files >= MAX_CHANGED_FILES
+  const atFileCap = counted.files >= MAX_CHANGED_FILES
+  const atSoftCap = counted.lines >= SOFT_CHANGED_LINES || atFileCap
   if (FILE_TOOLS.has(tool)) {
     const merging = counted.merge !== null
     if (!atSoftCap && !merging) return null
@@ -169,7 +176,8 @@ export const preDenial = (input, counted) => {
     if (growth.includes(true)) return growthText(counted)
     if (!atSoftCap) return null
     if (growth.length > 0 && growth.every((adds) => adds === false) && inside.every((path) => counted.unmerged.includes(path))) return null
-    return inside.some((path) => atHardCap || !counted.paths.includes(path)) ? capText(counted) : null
+    const testExempt = !atFileCap && !atHardCap
+    return inside.some((path) => atHardCap || (!counted.paths.includes(path) && !(testExempt && isTestPath(path)))) ? capText(counted) : null
   }
   if (SHELL_TOOLS.has(tool) && atHardCap && !shellAllowedAtCap(String(input.tool_input.command))) return capText(counted)
   return null
@@ -190,14 +198,20 @@ const heldPaths = (previous, counted) => [...new Set([...(previous?.paths ?? [])
 
 /**
  * The block reason of a PostToolUse call, or null. `before` is every path that this worktree held in the diff before the call.
- * A call that added a path at the soft cap or at the file cap gets the reason that names each added path. `previous` is the
- * record before the call: during the same merge, a call that raised `additions` gets the reason that names the growth.
+ * At the soft cap a new non-test path blocks, and at the file cap or the hard cap any new path blocks. The block reason names
+ * each disallowed path and tells the worker to shrink the module. `previous` is the record before the call: during the same
+ * merge, a call that raised `additions` gets the reason that names the growth.
  */
 export const postReason = (counted, before, previous = null) => {
   if (before === null) return null
-  const added = counted.paths.filter((path) => !before.includes(path))
-  const atCap = counted.lines >= SOFT_CHANGED_LINES || counted.files >= MAX_CHANGED_FILES
-  if (added.length > 0 && atCap) return `The diff is at ${counted.lines} lines and ${counted.files} files. Undo the change to ${added.join(", ")}. Change only files that are already in the diff.`
+  const atHardCap = counted.lines >= MAX_CHANGED_LINES
+  const atFileCap = counted.files >= MAX_CHANGED_FILES
+  const testExempt = !atFileCap && !atHardCap
+  const added = counted.paths.filter((path) => !before.includes(path) && !(testExempt && isTestPath(path)))
+  const atCap = counted.lines >= SOFT_CHANGED_LINES || atFileCap
+  if (added.length > 0 && atCap) {
+    return `The diff is at ${counted.lines} lines and ${counted.files} files. Undo the change to ${added.join(", ")}. Change only files that are already in the diff. A new module ships with its test: cut lines from the module until both fit under ${MAX_CHANGED_LINES} lines, and name the rest in the Remaining line.`
+  }
   const grew = counted.merge !== null && previous?.merge === counted.merge && counted.additions > previous.mergeLines
   return grew ? `The diff grew from ${previous.mergeLines} to ${counted.additions} lines during the merge. Undo the lines that the call added. ${MERGE_RULE}` : null
 }

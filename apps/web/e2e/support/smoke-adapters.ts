@@ -134,7 +134,8 @@ export async function createSmokeHabit(page: Page, title: string, itemType: Smok
   await handleSmokePrompts(page)
   const create = localizedRole(page, 'button', en.nav.createHabit, ptBR.nav.createHabit)
   const emptyCreate = localizedRole(page, 'button', en.habits.createManually, ptBR.habits.createManually)
-  await expect(page.locator('[data-habit-list]')).toBeVisible({ timeout: 30_000 })
+  // WHY: A streamed Suspense segment can hold a hidden second copy of the list, which breaks strict mode https://playwright.dev/docs/locators#matching-only-visible-elements
+  await expect(page.locator('[data-habit-list]').filter({ visible: true })).toBeVisible({ timeout: 30_000 })
   await create.or(emptyCreate).first().click()
   const guidedTitle = localizedRole(page, 'textbox', en.habits.flow.what.label, ptBR.habits.flow.what.label)
   await expect(guidedTitle).toBeVisible({ timeout: 30_000 })
