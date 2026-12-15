@@ -288,11 +288,11 @@ tapped element.
 | Platform | Shared owner | Consumers |
 |---|---|---|
 | Web | `.orbit-list-action-surface` and `.orbit-notification-surface` in `app/globals.css` | ListRow with an action, PickerRow, HabitBlockRow, checklist template rows, calendar import event rows and notification rows |
-| Android | `surfaceHighlighted`, `nestedControlFill` and `useNestedSlotFeedback` in `hooks/use-row-feedback.ts` | ListRow with an action, PickerRow, HabitBlockRow, checklist template rows, calendar import event rows and notification rows |
+| Android | `isSurfaceHighlighted`, `nestedPressFill` and `useSlotPressFeedback` in `hooks/use-row-feedback.ts` | ListRow with an action, PickerRow, HabitBlockRow, checklist template rows, calendar import event rows and notification rows |
 
 HabitRow already lights only from its body on both platforms. PickerRow and HabitBlockRow on
 Android light from the body alone and read their caller-rendered controls through one slot:
-`useNestedSlotFeedback` takes the slot's bubbling touch and pointer events, so a pressed or
+`useSlotPressFeedback` takes the slot's bubbling touch and pointer events, so a pressed or
 hovered check, disclosure or trailing button rests the row even while the body holds keyboard
 focus. On web, the HabitBlockRow proposed title reads `--orbit-list-row-secondary`, so it swaps
 only while the row is lit.
