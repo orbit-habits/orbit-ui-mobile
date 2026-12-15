@@ -246,6 +246,8 @@ const SWEEP_BUDGET_MS = 30 * 1000
 const SLOW_TICK_SECONDS = 120
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order that ranks above every open pull request. */
 const PLAN_WINDOW_MS = 15 * 1000
+/** The time that a tick waits for a gate review that it started. A longer review ends beside the ticks, and a later tick takes its verdict. */
+const GATE_WINDOW_MS = 5 * 1000
 const REMAINING_LINE = /^Remaining:.*$/m
 /** The line of a part pull request that stopped at the size cap: `Part remaining: <what is left of this part>`. */
 const PART_REMAINING_LINE = /^Part remaining:(.*)$/m
@@ -837,7 +839,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), gateRuns: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -2740,6 +2742,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const reviewed = gateReviewOf(pull)
     if (reviewed === null) {
       if ((mem.gateRetryUntil.get(`${item}@${pull.headSha}`) ?? 0) > now) return [...actions, { type: "none", reason: "waiting to retry the gate review" }]
+      if (mem.gateRuns.get(`${item}@${pull.headSha}`)?.done === false) return [...actions, { type: "none", reason: "the gate review runs" }]
       return [...actions, { type: "gate-review", lockedPaths, findings }]
     }
     if (reviewed.verdict === "pass") return null
@@ -3480,6 +3483,38 @@ export const runBudgets = async (env, { out }) => {
   return 0
 }
 
+const gateReviewRuns = (mem) => [...mem.gateRuns.values()].some((run) => !run.done)
+
+/**
+ * The verdict of the gate review of `key` as `{ review }` or `{ error }`, or null while a review runs. The first call starts the review and waits
+ * `GATE_WINDOW_MS` for it. A slower review wakes the driver at its end, so it holds no slot, merge or order of another item. Every review
+ * uses the one `gate-review` worktree, so one runs at a time. Only a tick writes the verdict to GitHub.
+ */
+const gateVerdictOf = async (env, mem, { item, key, start }) => {
+  let run = mem.gateRuns.get(key)
+  if (run === undefined) {
+    if (gateReviewRuns(mem)) return null
+    // A review of an earlier head of the pull request has no reader.
+    for (const old of mem.gateRuns.keys()) if (old.startsWith(`${item}@`)) mem.gateRuns.delete(old)
+    run = { done: false, late: false, outcome: null }
+    mem.gateRuns.set(key, run)
+    const ended = (outcome) => {
+      run.outcome = outcome
+      run.done = true
+      if (!run.late) return
+      log(env, item, "gate-review-end", "the next tick takes the verdict")
+      mem.woken = true
+      mem.wake()
+    }
+    const running = start().then((review) => ended({ review }), (error) => ended({ error }))
+    // Only a loop run (`selfUpdate`) has a later tick that can take the verdict, so a single run waits for the end of the review.
+    await settledWithin(running, env.selfUpdate ? env.gateWindowMs ?? GATE_WINDOW_MS : HOUR_MS)
+  }
+  if (!run.done) { run.late = true; return null }
+  mem.gateRuns.delete(key)
+  return run.outcome
+}
+
 /**
  * Runs the independent AI review pass for a pull request that changes `gate` paths. A passing review seals the pull request with
  * the `gate` label; a rework review posts its findings so the driver orders a fix worker; a review that finds a loosened safety
@@ -3492,11 +3527,10 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths, findings }) => 
   const retryKey = `${item}@${pull.headSha}`
   let review = null
   if (typeof env.reviewGatePull === "function") {
-    try {
-      review = parseGateReview(await env.reviewGatePull({ item, repoKey, pull, ticket, lockedPaths, findings }))
-    } catch (error) {
-      log(env, item, "gate-review-error", error.message)
-    }
+    const outcome = await gateVerdictOf(env, mem, { item, key: retryKey, start: async () => parseGateReview(await env.reviewGatePull({ item, repoKey, pull, ticket, lockedPaths, findings })) })
+    if (outcome === null) return
+    if (outcome.error) log(env, item, "gate-review-error", outcome.error.message)
+    else review = outcome.review
   }
   if (review === null) {
     mem.gateRetryUntil.set(retryKey, env.now() + PREPARE_RETRY_MS)
@@ -7007,7 +7041,7 @@ const reportRollback = async (env, { failedSha, previousSha, error, reason }) =>
  * process with its own pid file, launch record and worktree, so the restarted driver adopts it from them. The new commit must
  * start (`--preflight` exits 0); when it does not, the driver goes back at once and stays up. Returns true when the driver must
  * exit with code 0, so launchd starts the new version. A coordinator run is detached like a worker, so the new driver adopts it from its
- * pid file. No switch happens in a dry run, while a launch of this tick has no live pid file to adopt, or while a result of this process waits for its reap.
+ * pid file. No switch happens in a dry run, while a gate review runs, while a launch of this tick has no live pid file to adopt, or while a result of this process waits for its reap.
  * A result that lands after the reap at the start of the tick is reaped here first, so it holds the switch only when the reap cannot settle it
  * (a repository that the reap read could not see, or a failed read): that result waits for the next tick.
  */
@@ -7015,6 +7049,8 @@ const switchDriver = async (env, mem) => {
   if (!env.selfUpdate || env.dryRun) return false
   if (mem.results.size > 0) await reapExits(env, mem)
   if (mem.results.size > 0) return false
+  // A gate review is a part of this process: a restart loses its verdict and runs it again.
+  if (gateReviewRuns(mem)) return false
   const liveRuns = COORDINATOR_RUNS.filter(({ slot }) => mem[slot] !== null).map(({ stem }) => stem)
   if ([...mem.running.keys(), ...liveRuns].some((stem) => pidFileOf(env, stem) === null)) return false
   const { head, base, next } = await newerDriverCommit(env, { fetch: true })
@@ -7249,6 +7285,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     reviewGatePull: async ({ item, repoKey, pull, ticket, lockedPaths, findings }) => {
       if (pull.crossRepository) throw new Error(`Refusing to run gate review on cross-repository pull request ${item}`)
+      // The review outlives its tick, and the start of the next tick clears `env.claudeRows`: without the rows, the call takes the main row also at its limit.
+      const rows = env.claudeRows
       const repoPath = config.repos[repoKey]
       const worktree = join(dirname(repoPath), "orbit-worktrees", repoKey, "gate-review")
       await runText("git", ["-C", repoPath, "fetch", "origin", pull.baseRef, `refs/pull/${pull.number}/head`])
@@ -7278,7 +7316,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
         }
       }
       const testResult = { ok: testsOk, summary: failedSummary, output: outputs.join("\n\n") }
-      const reviewRun = await askClaude(env, {
+      const reviewRun = await askClaude({ ...env, claudeRows: rows }, {
         label: `${item} gate-review`,
         args: gateReviewArguments({ directories: [worktree] }),
         cwd: stateDir,
