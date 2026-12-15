@@ -14,12 +14,13 @@ function habitList(card, { t }) {
   return { title: t(card.read ? 'nav.habits' : card.scope === 'all' ? 'chat.habitList.allTitle' : 'chat.habitList.title'),
     count: items.length ? t('chat.habitList.count', { shown: items.length, total: card.totalCount ?? card.items.length }) : undefined,
     items: items.map((item) => ({ title: item.title, emoji: item.emoji, isSkippedOnDate: item.isSkippedOnDate ?? false,
-      status: item.isSkippedOnDate ? t('habits.statusDot.skip')
-        : localStatus(shared.habitListSnapshotStatusKey(item, Boolean(card.read)), t) })),
+      status: item.isSkippedOnDate ? t('habits.statusDot.skip') : checkState(item, t) })),
     empty: items.length ? undefined : t(card.read || card.scope === 'all' ? 'chat.habitList.allEmpty' : 'chat.habitList.todayEmpty'),
   }
 }
 const localStatus = (key, t) => key ? t(key) : undefined
+// The label of the check that both apps draw beside each habit row, also for an open habit.
+const checkState = (item, t) => t(shared.habitSnapshotCheck(item).statusKey)
 
 function goalList(card, { t, locale }) {
   return { title: t('chat.goalList.title'), items: card.items.map((item) => ({ title: item.title,
@@ -69,8 +70,7 @@ function daySummary(card, { t }) {
   const rows = (card.rows ?? []).slice(0, 20)
   return { title: t(card.read ? 'chat.readBlock.dayTitle' : 'chat.daySummary.title'),
     items: rows.map((item) => ({ title: item.title, emoji: item.emoji,
-      status: localStatus(card.read ? shared.habitReadStatusKey(item.status, item.isBadHabit)
-        : item.status === 'overdue' ? 'chat.habitList.overdue' : null, t) })),
+      status: checkState(item, t) })),
     overdue: { label: t('chat.daySummary.overdue'), value: card.overdueCount },
     streak: card.read ? undefined : { label: t('chat.daySummary.streak'), value: card.currentStreak },
     progress: card.due === 0 ? t(card.read ? 'chat.readBlock.nothingDue' : 'chat.daySummary.nothingDue')
