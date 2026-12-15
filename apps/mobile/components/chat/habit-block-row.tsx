@@ -1,4 +1,4 @@
-import { surfaceHighlighted, useNestedSlotFeedback, useRowFeedback } from '@/hooks/use-row-feedback'
+import { FeedbackView, useRowPressFeedback, useSlotPressFeedback, useSurfaceFill, useSurfaceTint } from '@/hooks/use-row-feedback'
 import { useState, type ReactNode } from 'react'
 import { View, Text, StyleSheet } from 'react-native'
 import { HabitRowLeading } from '@/components/habits/habit-row-leading'
@@ -22,21 +22,20 @@ export function HabitBlockRow({ title, emoji, meta, reason, error, label, onOpen
 }>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
-  const feedback = useRowFeedback(disabled)
-  const slot = useNestedSlotFeedback()
-  const highlighted = surfaceHighlighted(feedback.highlighted, [slot])
+  const feedback = useRowPressFeedback(disabled)
+  const slot = useSlotPressFeedback()
+  const fill = useSurfaceFill(feedback.state, [slot.state], tokens.bgHover)
+  const tint = useSurfaceTint(feedback.state, [slot.state], tokens)
   const [disclosed, setDisclosed] = useState(false)
   const open = onOpen ?? (() => setDisclosed(!disclosed))
   const shownExpanded = onOpen ? expanded : disclosed
-  let titleTone: 'fg1' | 'fg2' | 'fg3' = 'fg1'
-  if (proposed) titleTone = highlighted ? 'fg2' : 'fg3'
   const content = <><HabitRowLeading habitTitle={title} emoji={emoji ?? null} emojiSize={22} wellSize={46} wellRadius={16} tokens={tokens} monogramColor={tokens.fg3} />
-    <View style={{ flex: 1, minWidth: 0, gap: 4 }}><PersonalText expanded={shownExpanded} size="base" weight={500} tone={titleTone}>{title}</PersonalText>
+    <View style={{ flex: 1, minWidth: 0, gap: 4 }}><PersonalText expanded={shownExpanded} size="base" weight={500} tone={proposed ? 'fg3' : 'fg1'} pressTint={proposed ? tint : undefined}>{title}</PersonalText>
     {error ? <Text accessibilityRole="alert" style={{ fontSize: 12, color: tokens.statusBadText }}>{error}</Text> : null}
     {meta ? <Text style={{ fontSize: 12, lineHeight: 18, color: tokens.fg2 }}>{meta}</Text> : null}
     {reason ? <Text numberOfLines={1} accessibilityLabel={reason} style={{ fontSize: 12, lineHeight: 18, color: tokens.fg2 }}>{reason}</Text> : null}</View></>
   return <View data-slot="list-row-body" testID="habit-block-row" style={{ minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 20, backgroundColor: tokens.bgCard, padding: 8 }}>
-    <View pointerEvents="none" accessible={false} testID="habit-block-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 20, backgroundColor: highlighted ? tokens.bgHover : 'transparent' }]} />
+    <FeedbackView pointerEvents="none" accessible={false} testID="habit-block-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 20 }, fill]} />
      <InsetFocusPressable accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ disabled, expanded: shownExpanded }} disabled={disabled} onPress={open} {...feedback.handlers} style={{ minHeight: 48, minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, overflow: 'hidden', opacity: disabled ? 0.6 : 1 }}>{content}</InsetFocusPressable>
     {control ? <View testID="habit-block-control" {...slot.handlers} style={{ flexShrink: 0, alignItems: 'center' }}>{control}</View> : null}
   </View>
