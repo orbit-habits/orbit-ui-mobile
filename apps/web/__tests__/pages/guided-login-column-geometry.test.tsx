@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/login',
 }))
 
-const screens = [{ width: 320, height: 640 }, { width: 360, height: 780 }, { width: 375, height: 667 }, { width: 1352, height: 915 }]
+const screens = [{ width: 320, height: 640 }, { width: 360, height: 780 }, { width: 375, height: 667 }, { width: 412, height: 915 }, { width: 1023, height: 915 }, { width: 1352, height: 915 }]
   .flatMap((screen) => (['en', 'pt-BR'] as const).map((locale) => ({ ...screen, locale })))
 
 describe('the guided sign-in email step in Chromium', () => {
@@ -55,6 +55,7 @@ describe('the guided sign-in email step in Chromium', () => {
           field: rect(document.querySelector('[data-login-column] [data-input-root]')),
           input: rect(document.querySelector('[data-login-column] input[name="email"]')),
           column: rect(document.querySelector('[data-login-column]')),
+          block: rect(document.querySelector('[data-question-flow] [data-flow-scroll] > [role="presentation"]')),
           continue: rect(document.querySelector('[data-login-continue] button')),
           divider: rect(document.querySelector('[data-login-divider]')),
           google: rect(providers[0] ?? null),
@@ -91,6 +92,10 @@ describe('the guided sign-in email step in Chromium', () => {
       expect(parts.legalRoom.length, `the legal line holds two links: ${report}`).toBe(2)
       for (const room of parts.legalRoom) expect(room, `a legal link adds no space beside its words: ${report}`).toEqual([0, 0])
       if (width >= 1024) expect(column.right - column.left, `the column is at most 360 wide from 1024: ${report}`).toBeLessThanOrEqual(360)
+      else {
+        expect(Math.abs(column.left - parts.block!.left), `the column starts on the block edge below 1024: ${report}`).toBeLessThanOrEqual(1)
+        expect(Math.abs(column.right - parts.block!.right), `the column ends on the block edge below 1024: ${report}`).toBeLessThanOrEqual(1)
+      }
       const order = [parts.input!, parts.continue!, parts.divider!, parts.google!, parts.apple!]
       for (let index = 1; index < order.length; index += 1) {
         expect(order[index]!.top, `each part sits under the one before it: ${report}`).toBeGreaterThanOrEqual(order[index - 1]!.bottom - 0.5)

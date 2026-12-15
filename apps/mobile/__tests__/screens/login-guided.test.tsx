@@ -99,7 +99,7 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     const order = byTestID('login-column')[0]!.findAll((node) => node.type === 'TextInput' || (typeof node.type === 'string' && parts.includes(node.props.testID as string)))
       .map((node) => node.type === 'TextInput' ? 'field' : node.props.testID)
     expect(order).toEqual(['field', ...parts])
-    expect(tree!.root.findAll((node) => node.props.testID === 'question-flow-action-row')).toHaveLength(0)
+    expect(buttons().filter((node) => nameOf(node) === t('auth.sendCode')), 'the column holds the only Continue: the step pins no action').toHaveLength(1)
     expect(textOf(byTestID('login-continue')[0]!)).toBe(t('auth.sendCode'))
     press(t('auth.signInWithGoogle'))
     press(t('auth.signInWithApple'))
