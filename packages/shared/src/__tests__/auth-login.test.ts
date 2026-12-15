@@ -56,7 +56,8 @@ describe('auth login helpers', () => {
     expect(getAuthLoginErrorKeyByCode('INVALID_EMAIL')).toBe('auth.errors.invalidEmail')
     expect(getAuthLoginErrorKeyByCode('UNKNOWN_CODE')).toBeUndefined()
     expect(getAuthLoginErrorKeyByCode('VALIDATION_VERIFICATION_CODE_FORMAT')).toBe('auth.errors.codeFormat')
-    expect(Object.keys(AUTH_BACKEND_ERROR_CODE_MAP)).toHaveLength(7)
+    expect(getAuthLoginErrorKeyByCode('DISPOSABLE_EMAIL')).toBe('auth.errors.disposableEmail')
+    expect(Object.keys(AUTH_BACKEND_ERROR_CODE_MAP)).toHaveLength(8)
   })
 })
 
@@ -129,6 +130,18 @@ describe('resolveAuthLoginErrorKey', () => {
     )
   })
 
+  it.each([undefined, 'send', 'google', 'magic-code'] as const)('names a temporary email address for source %s', (source) => {
+    const refusal = createApiClientError(400, { error: 'Orbit does not accept temporary email addresses. Use a permanent one.', errorCode: 'DISPOSABLE_EMAIL' }, 'Request failed: 400')
+    expect(resolveAuthLoginErrorKey({ status: 400, raw: refusal, source })).toBe('auth.errors.disposableEmail')
+    expect(resolveAuthLoginErrorKey({ status: 401, raw: { status: 401, body: { errorCode: 'DISPOSABLE_EMAIL' } }, source })).toBe('auth.errors.disposableEmail')
+  })
+
+  it('keeps every other backend code of send and google behind their own text', () => {
+    const expired = createApiClientError(400, { errorCode: 'CODE_EXPIRED' }, 'Request failed: 400')
+    expect(resolveAuthLoginErrorKey({ status: 400, raw: expired, source: 'send' })).toBe('auth.errors.sendFailed')
+    expect(resolveAuthLoginErrorKey({ status: 401, raw: expired, source: 'google' })).toBe('auth.errors.googleError')
+  })
+
   it('falls back to googleError when source is google', () => {
     expect(resolveAuthLoginErrorKey({ source: 'google' })).toBe('auth.errors.googleError')
   })
@@ -186,8 +199,8 @@ describe('extractAuthBackendMessage', () => {
 describe('where a failure of the email step shows', () => {
   const failure = (errorKey: string | null, fieldError?: string) => deriveLoginEmailErrors({ isOnline: true, fieldError, errorKey, errorMessage: errorKey ? 'Message' : null })
 
-  it('shows an email the server refused beside the field', () => {
-    expect(failure('auth.errors.invalidEmail')).toEqual({ field: 'Message', provider: null, send: null })
+  it.each(['auth.errors.invalidEmail', 'auth.errors.disposableEmail'])('shows %s beside the field', (errorKey) => {
+    expect(failure(errorKey)).toEqual({ field: 'Message', provider: null, send: null })
   })
 
   it('shows the error of the field itself before any server message', () => {
@@ -227,6 +240,13 @@ describe('the provider callback on the sign-in surface', () => {
     expect(getAuthCallbackErrorKey('apple')).toBe('auth.errors.appleError')
     expect(getAuthCallbackErrorKey('google')).toBe('auth.errors.googleError')
     expect(getAuthCallbackErrorKey(undefined)).toBe('auth.errors.googleError')
+  })
+
+  it.each(['apple', 'google'] as const)('names a temporary email address that %s returned, and keeps the provider text for every other failure', (provider) => {
+    const refusal = createApiClientError(401, { errorCode: 'DISPOSABLE_EMAIL' }, 'Request failed: 401')
+    expect(getAuthCallbackErrorKey(provider, refusal)).toBe('auth.errors.disposableEmail')
+    expect(getAuthCallbackErrorKey(provider, { errorCode: 'DISPOSABLE_EMAIL' })).toBe('auth.errors.disposableEmail')
+    expect(getAuthCallbackErrorKey(provider, { errorCode: 'INVALID_SESSION' })).toBe(`auth.errors.${provider}Error`)
   })
 })
 
