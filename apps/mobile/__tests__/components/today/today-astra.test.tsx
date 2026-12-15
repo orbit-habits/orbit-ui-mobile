@@ -1,32 +1,41 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
+import { createMockProactiveItem, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { formatAPIDateInTimeZone } from '@orbit/shared/utils'
 import type { ProactiveItem } from '@orbit/shared/types'
+import type { Profile } from '@orbit/shared/types/profile'
 import { StyleSheet, Text, View } from 'react-native'
+import { useAuthStore } from '@/stores/auth-store'
+import { useChatStore } from '@/stores/chat-store'
+import { useUIStore } from '@/stores/ui-store'
+import { clearAllTokens, setToken } from '@/lib/secure-store'
+import { createTokensV2 } from '@/lib/theme'
 import { TodayAstra } from '@/components/today/today-astra'
 import { Shell412 } from '@/components/shell/shell-412'
-import { useUIStore } from '@/stores/ui-store'
 
 interface TodayAstraMocks {
   item: ProactiveItem | null
-  markRead: ReturnType<typeof vi.fn<(id: string) => void>>
+  openedIds: string[]
   navigateProgress: ReturnType<typeof vi.fn<(id: string) => void>>
-  profile: { id: string; timeZone: string; lastCompletionDate?: string | null; aiMessagesUsed?: number; aiMessagesLimit?: number }
+  profile: Partial<Profile>
   isOnline: boolean
 }
 
 const mocks = vi.hoisted((): TodayAstraMocks => ({
   item: null,
-  markRead: vi.fn(),
+  openedIds: [],
   navigateProgress: vi.fn(),
-  profile: { id: 'profile', timeZone: 'UTC' },
+  profile: { timeZone: 'UTC' },
   isOnline: true,
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, values?: { days: number }) =>
-    values ? `${key}:${values.days}` : key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { days: number }) => (values ? `${key}:${values.days}` : key),
+    i18n: { language: 'en', changeLanguage: vi.fn() },
+  }),
 }))
 vi.mock('expo-router', () => ({
   useRouter: () => ({ navigate: mocks.navigateProgress }),
@@ -34,46 +43,63 @@ vi.mock('expo-router', () => ({
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }))
-vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.isOnline }) }))
-vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: { hasProAccess: true, aiSummaryEnabled: false, ...mocks.profile }, isPending: false, isError: false }),
-}))
-vi.mock('@/hooks/use-proactive-item', () => ({
-  useProactiveItem: () => ({ item: mocks.item, openItem: (item: ProactiveItem) => {
-    mocks.markRead(item.id)
-    useUIStore.getState().setAstraConversationOpen(true)
-  } }),
-}))
-vi.mock('@/components/ui/orbit-mascot', () => ({ OrbitMascot: () => null }))
-vi.mock('@/lib/theme', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/lib/theme')>(),
-  createTokensV2: () => ({
-    bg: '#111111',
-    bgHover: '#333333',
-    bgWell: '#444444',
-    bgHoverOpaque: '#333333',
-    hairline: '#222222',
-    fg1: '#ffffff',
-    fg2: '#eeeeee',
-    fg3: '#aaaaaa',
-  }),
-}))
-vi.mock('@/lib/use-app-theme', () => ({
-  useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }),
+vi.mock('@react-native-community/netinfo', () => ({
+  default: {
+    addEventListener: () => () => {},
+    fetch: () => Promise.resolve({ isConnected: mocks.isOnline, isInternetReachable: mocks.isOnline }),
+  },
 }))
 
 const TestRenderer: typeof import('react-test-renderer') = require('react-test-renderer')
 type ReactTestRenderer = import('react-test-renderer').ReactTestRenderer
 
-async function renderTodayAstra(): Promise<ReactTestRenderer> {
+const tokens = createTokensV2('purple', 'dark')
+let queryClient: QueryClient
+
+function stubApi() {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url).pathname
+    const method = (init?.method ?? 'GET').toUpperCase()
+    if (method === 'GET' && path === API.profile.get) {
+      return Promise.resolve(Response.json(createMockProfile({
+        hasProAccess: true,
+        aiSummaryEnabled: false,
+        language: 'en',
+        timeZone: 'UTC',
+        ...mocks.profile,
+      }), { status: 200 }))
+    }
+    if (method === 'GET' && path === API.proactive.current) {
+      return Promise.resolve(mocks.item ? Response.json(mocks.item, { status: 200 }) : new Response(null, { status: 204 }))
+    }
+    const opened = /^\/api\/ai\/proactive\/([^/]+)\/opened$/.exec(path)
+    if (method === 'POST' && opened) {
+      mocks.openedIds.push(opened[1]!)
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
+    return Promise.reject(new Error(`Unexpected request: ${method} ${path}`))
+  })
+}
+
+async function flushTodayAstra(): Promise<void> {
+  await TestRenderer.act(async () => {
+    await vi.advanceTimersByTimeAsync(10)
+  })
+}
+
+async function renderTodayAstra(extra?: React.ReactNode): Promise<ReactTestRenderer> {
   let tree!: ReactTestRenderer
+  const today = formatAPIDateInTimeZone(new Date(), mocks.profile.timeZone ?? 'UTC')
   await TestRenderer.act(async () => {
     tree = TestRenderer.create(
-      <Shell412 tabBar={React.createElement('TabBar')}>
-        <TodayAstra today={formatAPIDateInTimeZone(new Date(), mocks.profile.timeZone)} isTodaySelected suppressed={false} />
-      </Shell412>,
+      <QueryClientProvider client={queryClient}>
+        <Shell412 tabBar={React.createElement('TabBar')}>
+          <TodayAstra today={today} isTodaySelected suppressed={false} />
+          {extra}
+        </Shell412>
+      </QueryClientProvider>,
     )
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(10)
   })
   return tree
 }
@@ -85,6 +111,30 @@ function hasText(tree: ReactTestRenderer, text: string): boolean {
 }
 
 describe('mobile Today Astra', () => {
+  beforeEach(async () => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    mocks.item = null
+    mocks.openedIds = []
+    mocks.navigateProgress.mockReset()
+    mocks.profile = { timeZone: 'UTC' }
+    mocks.isOnline = true
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
+    stubApi()
+    await setToken('access-token')
+    useAuthStore.setState({ user: { userId: 'user-1', name: 'Ada', email: 'ada@example.com' }, sessionPhase: 'signed-in', isAuthenticated: true, isLoading: false, expiresAt: null })
+    useChatStore.setState({ messages: [], proactiveEntryId: null, proactiveOutcomes: {}, isTyping: false, streamingMessageId: null })
+    useUIStore.setState({ astraConversationOpen: false })
+  })
+
+  afterEach(async () => {
+    queryClient.clear()
+    await clearAllTokens()
+    useAuthStore.setState({ user: null, sessionPhase: 'signed-out', isAuthenticated: false, isLoading: false, expiresAt: null })
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
   it.each([
     ['proactive', 'Check in', 'todayAstra.openConversation'],
     ['elapsed', 'todayAstra.returningElapsed:3', 'todayAstra.viewProgress'],
@@ -109,26 +159,17 @@ describe('mobile Today Astra', () => {
     expect(prose.props.ellipsizeMode).toBe('tail')
     expect(prose.findAll((node) => typeof node.props.onPress === 'function')).toHaveLength(0)
     await TestRenderer.act(() => { (action.props.onPress as () => void)() })
+    await flushTodayAstra()
     if (variant === 'proactive') {
-      expect(mocks.markRead).toHaveBeenCalledWith(mocks.item!.id)
+      expect(mocks.openedIds).toEqual([mocks.item!.id])
+      expect(useChatStore.getState().messages).toEqual([expect.objectContaining({ role: 'ai', content: sentence })])
       expect(useUIStore.getState().astraConversationOpen).toBe(true)
       expect(mocks.navigateProgress).not.toHaveBeenCalled()
     } else {
       expect(mocks.navigateProgress).toHaveBeenCalledWith('/progress')
-      expect(mocks.markRead).not.toHaveBeenCalled()
+      expect(mocks.openedIds).toEqual([])
       expect(useUIStore.getState().astraConversationOpen).toBe(false)
     }
-  })
-
-  beforeEach(() => {
-    mocks.item = null
-    mocks.markRead.mockReset()
-    mocks.navigateProgress.mockReset()
-    mocks.profile = { id: 'profile', timeZone: 'UTC' }
-    mocks.isOnline = true
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
-    useUIStore.setState({ astraConversationOpen: false })
   })
 
   it.each([
@@ -137,7 +178,7 @@ describe('mobile Today Astra', () => {
     ['window boundary', '2026-07-30', 'todayAstra.returningElapsed:30'],
     ['gap beyond the window', '2026-07-29', 'todayAstra.returningBounded'],
   ])('shows the profile interval for %s', async (_scenario, lastCompletionDate, expected) => {
-    mocks.profile = { id: 'profile', timeZone: 'UTC', lastCompletionDate }
+    mocks.profile = { timeZone: 'UTC', lastCompletionDate }
 
     const tree = await renderTodayAstra()
 
@@ -145,7 +186,7 @@ describe('mobile Today Astra', () => {
   })
 
   it.each([null, undefined])('shows no interval for %s completion', async (lastCompletionDate) => {
-    mocks.profile = { id: 'profile', timeZone: 'UTC', lastCompletionDate }
+    mocks.profile = { timeZone: 'UTC', lastCompletionDate }
 
     const tree = await renderTodayAstra()
 
@@ -154,24 +195,24 @@ describe('mobile Today Astra', () => {
   })
 
   it('opens Progress from the returning line without marking a notification read', async () => {
-    mocks.profile = { id: 'profile', timeZone: 'UTC', lastCompletionDate: '2026-08-26' }
+    mocks.profile = { timeZone: 'UTC', lastCompletionDate: '2026-08-26' }
 
     const tree = await renderTodayAstra()
     const action = tree.root.findAll((node) => node.props.accessibilityRole === 'link')[0]
     if (!action) throw new Error('Returning action did not render')
-    await TestRenderer.act(async () => {
+    await TestRenderer.act(() => {
       ;(action.props.onPress as () => void)()
-      await Promise.resolve()
     })
+    await flushTodayAstra()
 
     expect(mocks.navigateProgress).toHaveBeenCalledWith('/progress')
-    expect(mocks.markRead).not.toHaveBeenCalled()
+    expect(mocks.openedIds).toEqual([])
     expect(useUIStore.getState().astraConversationOpen).toBe(false)
   })
 
   it.each(['offline', 'quota exhausted'])('keeps Progress available when %s', async (state) => {
     mocks.profile = {
-      id: 'profile', timeZone: 'UTC', lastCompletionDate: '2026-08-26',
+      timeZone: 'UTC', lastCompletionDate: '2026-08-26',
       aiMessagesUsed: state === 'quota exhausted' ? 10 : 0, aiMessagesLimit: 10,
     }
     mocks.isOnline = state !== 'offline'
@@ -191,24 +232,24 @@ describe('mobile Today Astra', () => {
     const tree = await renderTodayAstra()
 
     const action = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'Check in')[0]!
-    expect(StyleSheet.flatten(action.props.style)).toMatchObject({ backgroundColor: '#444444' })
+    expect(StyleSheet.flatten(action.props.style)).toMatchObject({ backgroundColor: tokens.bgWell })
     await TestRenderer.act(() => { (action.props.onPressIn as () => void)() })
     const feedback = action.findAll((node) => node.type === View && node.props.pointerEvents === 'none')[0]!
     expect(feedback.props.accessible).toBe(false)
-    expect(StyleSheet.flatten(feedback.props.style)).toMatchObject({ backgroundColor: '#333333', borderRadius: 12, position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 })
+    expect(StyleSheet.flatten(feedback.props.style)).toMatchObject({ backgroundColor: tokens.bgHoverOpaque, borderRadius: 12, position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 })
     await TestRenderer.act(() => { (action.props.onPressOut as () => void)() })
     expect(action.findAll((node) => node.type === View && node.props.pointerEvents === 'none')).toHaveLength(0)
-    expect(StyleSheet.flatten(action.props.style)).toMatchObject({ backgroundColor: '#444444' })
-    await TestRenderer.act(async () => {
+    expect(StyleSheet.flatten(action.props.style)).toMatchObject({ backgroundColor: tokens.bgWell })
+    await TestRenderer.act(() => {
       ;(action.props.onPress as () => void)()
-      await Promise.resolve()
     })
-    expect(mocks.markRead).toHaveBeenCalledWith(mocks.item.id)
+    await flushTodayAstra()
+    expect(mocks.openedIds).toEqual([mocks.item.id])
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
   })
 
   it.each(['offline', 'quota exhausted'])('keeps the fetched item available when %s', async (state) => {
-    mocks.profile = { id: 'profile', timeZone: 'UTC', aiMessagesUsed: state === 'quota exhausted' ? 10 : 0, aiMessagesLimit: 10 }
+    mocks.profile = { timeZone: 'UTC', aiMessagesUsed: state === 'quota exhausted' ? 10 : 0, aiMessagesLimit: 10 }
     mocks.item = createMockProactiveItem()
     mocks.isOnline = state !== 'offline'
     const tree = await renderTodayAstra()
@@ -216,16 +257,9 @@ describe('mobile Today Astra', () => {
   })
 
   it('does not add retired inline Astra content to a 50 habit list', async () => {
-    let tree!: ReactTestRenderer
-    await TestRenderer.act(async () => {
-      tree = TestRenderer.create(
-        <Shell412 tabBar={React.createElement('TabBar')}>
-          <TodayAstra today={formatAPIDateInTimeZone(new Date(), mocks.profile.timeZone)} isTodaySelected suppressed={false} />
-          {Array.from({ length: 50 }, (_, index) => React.createElement('HabitRow', { key: index }))}
-        </Shell412>,
-      )
-      await Promise.resolve()
-    })
+    const tree = await renderTodayAstra(
+      Array.from({ length: 50 }, (_, index) => React.createElement('HabitRow', { key: index })),
+    )
 
     expect(tree.root.findAll((node) => String(node.type) === 'HabitRow')).toHaveLength(50)
     expect(hasText(tree, 'todayAstra.openConversation')).toBe(false)
