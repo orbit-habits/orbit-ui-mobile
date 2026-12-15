@@ -246,8 +246,8 @@ test("the binary path rule resolves the working directory, a cd, a checkout and 
   // A checkout of this repository at a path holds the root tree, and React Doctor has its own lockfile.
   assert.deepEqual(findingsOf([{ uses: "actions/checkout@v6", with: { path: "staging-smoke-source" } },
     { "working-directory": "staging-smoke-source", run: "./node_modules/.bin/playwright install chromium" }]), [])
-  assert.deepEqual(findingsOf([{ run: ".github/react-doctor/node_modules/.bin/react-doctor ." }]), [])
-  assert.match(findingsOf([{ run: ".github/react-doctor/node_modules/.bin/turbo run" }]).join("\n"), /\.github\/react-doctor\/package-lock\.json/)
+  assert.deepEqual(findingsOf([{ run: "tools/react-doctor-gate/node_modules/.bin/react-doctor ." }]), [])
+  assert.match(findingsOf([{ run: "tools/react-doctor-gate/node_modules/.bin/turbo run" }]).join("\n"), /tools\/react-doctor-gate\/package-lock\.json/)
   assert.match(findingsOf([{ run: "$HOME/node_modules/.bin/turbo run" }]).join("\n"), /outside the repository tree/)
   assert.deepEqual(findingsOf([{ run: '"$RUNNER_TEMP/turbo/node_modules/.bin/turbo" run test' }]), [])
 })

@@ -99,7 +99,7 @@ const caseModuleInputs = {
   github: [".github/required-checks.json"],
   "android-boot": ["apps/mobile/lib/api-base.ts", "packages/shared/src/i18n/en.json"],
   "check-native-module-copies and the node_modules readers": ["apps/mobile/app.json", "package-lock.json"],
-  "lockfile-floors": ["package-lock.json", "evals/astra/package-lock.json", ".github/react-doctor/package-lock.json"],
+  "lockfile-floors": ["package-lock.json", "evals/astra/package-lock.json", "tools/react-doctor-gate/package-lock.json", ".github/package.json", ".github/package-lock.json", ".github/Cargo.toml", ".github/go.mod"],
   "generate-brand-assets and build-ds-bundle": ["design/brand/orbit-lockup.svg", "design/brand/orbit-mark.svg", "design/canvas/example.svg"],
 }
 
