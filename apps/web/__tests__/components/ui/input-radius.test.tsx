@@ -24,4 +24,12 @@ describe('the field radius of Input', () => {
     expect(perimeter.style.minHeight).toBe('56px')
     expect(control.style.minHeight).toBe('56px')
   })
+
+  it('rests a field with a minimum height at that height, on the perimeter and on the control, with its text centred', () => {
+    const view = render(<Input label="Email" value="" onChange={() => {}} minimumHeight={44} />)
+    const perimeter = view.container.querySelector<HTMLElement>('[data-focus-perimeter]')!
+    const control = view.container.querySelector<HTMLInputElement>('input')!
+    expect([perimeter.style.minHeight, control.style.minHeight]).toEqual(['44px', '44px'])
+    expect(control.style.paddingBlock).not.toBe('')
+  })
 })
