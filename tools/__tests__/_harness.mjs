@@ -81,8 +81,12 @@ export const stage = (relativePath, body) => {
   return path
 }
 
-/** `kill(pid, 0)` also succeeds for a defunct child. A zombie has terminated and cannot
- * retain work or ports, so process-tree assertions must not call it alive while PID 1 delays reaping. */
+/** The state letter of a `/proc/<pid>/stat` text follows the command name. The name can hold `) `, so the last one ends it.
+ * `Z` (zombie) and `X` (dead, while the reaper removes the pid) are both terminated. */
+export const linuxStatIsRunning = (stat) => !["Z", "X"].includes(stat.charAt(stat.lastIndexOf(") ") + 2))
+
+/** `kill(pid, 0)` also succeeds for a terminated process until its reap ends. Such a process cannot
+ * retain work or ports, so process-tree assertions must not call it alive. */
 export const processIsRunning = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false
   try {
@@ -96,9 +100,7 @@ export const processIsRunning = (pid) => {
   }
   if (process.platform !== "linux") return true
   try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8")
-    const stateOffset = stat.lastIndexOf(") ") + 2
-    return stat.slice(stateOffset, stateOffset + 1) !== "Z"
+    return linuxStatIsRunning(readFileSync(`/proc/${pid}/stat`, "utf8"))
   } catch {
     return false
   }

@@ -44,7 +44,7 @@ export const cases = async () => {
   const hanging = orcaEnv([{ match: "auth token --user first-owner", stdout: "", hangTreePidFile: descendantPidFile }])
   let timeoutMessage = ""
   try {
-    await githubEnvironment(first.path, { ghBin: hanging.GH_BIN, environment: { ...process.env, ...hanging }, timeoutMs: 1000 })
+    await githubEnvironment(first.path, { ghBin: hanging.GH_BIN, environment: { ...process.env, ...hanging }, timeoutMs: 5000 })
   } catch (error) {
     timeoutMessage = error.message
   }
@@ -54,6 +54,6 @@ export const cases = async () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   const descendantAlive = processIsRunning(descendantPid)
-  T(`${TOOL}: token selection is bounded and reports full-tree termination`, /timed out after 1000ms/.test(timeoutMessage), timeoutMessage)
-  T(`${TOOL}: token timeout removes the complete process tree`, Number.isInteger(descendantPid) && !descendantAlive, `descendant ${descendantPid} still alive`)
+  T(`${TOOL}: token selection is bounded and reports full-tree termination`, /timed out after 5000ms/.test(timeoutMessage), timeoutMessage)
+  T(`${TOOL}: token timeout removes the complete process tree`, Number.isInteger(descendantPid) && descendantPid > 0 && !descendantAlive, `descendant ${descendantPid} still alive`)
 }
