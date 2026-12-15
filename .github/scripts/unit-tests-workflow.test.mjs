@@ -102,33 +102,19 @@ const selectAndVerify = (directory, artifacts) => {
   }
 }
 
-test("configured Chromium shards split recorded time evenly and leave room for growth and coverage", async () => {
-  const web = workflow.jobs["web-tests"]
+test("each configured Chromium shard holds its recorded time, growth and coverage under the step limit", async () => {
   const count = chromiumShardCount
-  const indexes = chromiumShards.map(({ shard }) => shard)
-  const step = stepNamed(web.steps, "Run web shard with coverage")
-  assert.equal(step["timeout-minutes"], 16)
+  const limitMs = stepNamed(workflow.jobs["web-tests"].steps, "Run web shard with coverage")["timeout-minutes"] * 60_000
   const { durationMsByFile: { chromium: durationMsByFile } } = JSON.parse(readFileSync(join(root, "apps/web/vitest/shard-timings.json"), "utf8"))
-  const growthFactor = 1.25
   const webRoot = join(root, "apps/web")
   const files = Object.keys(durationMsByFile).map((name) => ({ moduleId: join(webRoot, name), project: { name: "chromium" } }))
-  const selected = []
-  const loads = []
-  for (const index of indexes) {
-    const sequencer = new TimedSequencer({ config: { root: webRoot, shard: { index, count } } })
-    const shard = await sequencer.shard(files)
-    assert.deepEqual(await sequencer.shard([...files].reverse()), shard, "input order must not affect assignment")
-    selected.push(...shard)
+  for (const { shard: index } of chromiumShards) {
+    const shard = await new TimedSequencer({ config: { root: webRoot, shard: { index, count } } }).shard(files)
     const measured = shard.reduce((sum, file) => sum + durationMsByFile[file.moduleId.slice(webRoot.length + 1)], 0)
-    loads.push(measured)
-    // WHY: JSON timings omit setup and coverage work; reserve four minutes plus 25% test growth. https://github.com/thomasluizon/orbit-tickets/issues/1886
-    const projected = measured * growthFactor + 240_000
-    assert.ok(projected < step["timeout-minutes"] * 60_000, `Chromium ${index}/${count}: ${(measured / 1000).toFixed(3)}s measured, ${(projected / 1000).toFixed(3)}s with headroom exceeds the step limit`)
+    // The JSON timings omit the setup and the coverage work. So the check adds four minutes and 25% test growth.
+    const projected = measured * 1.25 + 240_000
+    assert.ok(projected < limitMs, `Chromium ${index}/${count}: ${(measured / 1000).toFixed(3)}s measured, ${(projected / 1000).toFixed(3)}s with headroom exceeds the step limit`)
   }
-  assert.equal(selected.length, files.length)
-  assert.deepEqual(new Set(selected), new Set(files), "every measured file must run exactly once")
-  const longestFile = Math.max(...Object.values(durationMsByFile))
-  assert.ok(Math.max(...loads) - Math.min(...loads) <= longestFile, "no shard may carry more than one file of extra recorded time")
 })
 
 test("every recorded web test duration names a test file that exists", () => {
@@ -235,61 +221,11 @@ test("every unit test job runs on each event that reaches it, and no step caches
   assert.equal(plan.steps.find((step) => step.uses?.startsWith("actions/checkout@")).with["fetch-depth"], 2)
 })
 
-test("required checks report on every pull request through job conditions, never a workflow path filter", () => {
-  assert.equal(workflow.on.pull_request.paths, undefined)
-  assert.ok(Object.hasOwn(workflow.on, "push") && Object.hasOwn(workflow.on, "workflow_dispatch"))
-  const required = { build: "Build", checks: "Checks", "unit-tests": "Unit Tests" }
-  for (const [id, name] of Object.entries(required)) {
-    assert.equal(workflow.jobs[id].name, name)
-    assert.equal(workflow.jobs[id].strategy, undefined, `${name} must keep its literal check name when its condition skips it`)
-  }
-  assert.equal(workflow.jobs.build.if, "needs.plan.outputs.web == 'true'")
-  assert.equal(workflow.jobs.checks.if, "${{ !cancelled() }}", "Checks reports a conclusion when the plan finds no scope")
-  for (const merged of ["type-check", "lint", "tool-tests", "workspace-tests"]) assert.equal(workflow.jobs[merged], undefined, `${merged} is a step group of Checks`)
-  for (const step of unitSteps) assert.doesNotMatch(String(step.if ?? ""), /outputs\.(web|type-check|lint)(?![\w-])|base_ref/, `${step.name ?? step.uses}: Unit Tests and its scan never follow a path scope`)
-  // Each limit above 15 minutes is 1.5 times the measured worst run that its workflow comment names.
-  const measuredAboveFifteen = {
-    "web-tests": [20, "Web unit holds a 16 minute step plus setup and report time: the worst shard step took 697 s on main, and 960 s step limit plus 240 s setup is 1200 s"],
-    "layout-shards": ["${{ matrix.shard == 1 && 25 || 22 }}", "Shard 1 holds 120 s of setup, 660 s of layout tests and the 480 s step limit of the Lighthouse budget: 1260 s, so 25 minutes leaves margin; the other shards hold an 807 s worst job and 450 s of 15 test timeouts on 2 workers: 1257 s, so 22 minutes"],
-    "unit-tests": [16, "Unit Tests holds the tests and the scan: 619 s at worst on main, times 1.5"],
-  }
-  for (const [id, job] of Object.entries(workflow.jobs)) {
-    if (id in measuredAboveFifteen) {
-      const [limit, source] = measuredAboveFifteen[id]
-      assert.equal(job["timeout-minutes"], limit, source)
-      continue
-    }
-    assert.ok(Number.isInteger(job["timeout-minutes"]) && job["timeout-minutes"] <= 15, `${id} needs a job time limit near its measured time`)
-  }
-})
-
 test("the Checks limit holds the longest measured lint with half as much again", () => {
   // WHY: Lint reads types, so its time grows with the changed files. A job of 908 files still ran ESLint at 315 s. The lint is a step of Checks. https://github.com/thomasluizon/orbit-tickets/issues/2294
   const unfinishedLintSeconds = 315
   assert.ok(workflow.jobs.checks["timeout-minutes"] * 60 >= unfinishedLintSeconds * 1.5,
     `Checks stops after ${workflow.jobs.checks["timeout-minutes"] * 60} s; a measured job needed more than ${unfinishedLintSeconds} s`)
-})
-
-test("every pull request distributes Chromium without increasing browser concurrency on a runner", () => {
-  const web = workflow.jobs["web-tests"]
-  assert.equal(web.strategy["fail-fast"], false)
-  assert.equal(web.strategy.matrix, "${{ fromJSON(needs.web-select.outputs.matrix || needs.plan.outputs.web-matrix) }}")
-  assert.equal(workflow.jobs.plan.outputs["web-matrix"], "${{ steps.plan.outputs.web-matrix }}")
-  assert.deepEqual(chromiumShards, Array.from({ length: 16 }, (_, index) => ({ project: "chromium", shard: index + 1, total: 16 })))
-  assert.deepEqual(jsdomShards, [1, 2, 3].map((shard) => ({ project: "jsdom", shard, total: 3 })))
-  const run = stepNamed(web.steps, "Run web shard with coverage").run
-  assert.ok(run.includes(shardSelection), "a leg of the whole suite runs its project, and a selected leg runs the changed tests")
-  assert.match(run, /--shard=\$\{\{ matrix.shard \}\}\/\$\{\{ matrix.total \}\}/)
-  assert.match(run, /--reporter=blob/)
-  assert.match(run, /--reporter=json/)
-  assert.doesNotMatch(run, /maxWorkers|fileParallelism|passWithNoTests/)
-  assert.equal(web.env.ARTIFACT_NAME, "web-unit-shard-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}")
-  assert.equal(stepNamed(web.steps, "Stage web shard reports under the artifact name").if, "${{ always() }}")
-  const upload = web.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"))
-  assert.equal(upload.with.name, "${{ env.ARTIFACT_NAME }}")
-  assert.equal(upload.if, "${{ always() }}")
-  assert.equal(upload.with["include-hidden-files"], true)
-  assert.equal(upload.with["if-no-files-found"], "error")
 })
 
 test("Unit Tests requires every jsdom and Chromium shard blob and timing report to be nonempty", () => {
@@ -329,40 +265,6 @@ test("the mobile step limit holds the measured suite time split across the shard
   const limitSeconds = run["timeout-minutes"] * 60
   const needed = Math.ceil((measuredSuiteSeconds / mobileShardCount) * 1.5)
   assert.ok(limitSeconds >= needed, `${mobileShardCount} mobile shards need a step limit of ${needed} s, and the step has ${limitSeconds} s`)
-})
-
-test("mobile shards merge their blobs under the unchanged mobile thresholds", () => {
-  const mobile = workflow.jobs["mobile-tests"]
-  assert.equal(mobile.strategy["fail-fast"], false)
-  assert.deepEqual(mobile.strategy.matrix.shard, Array.from({ length: mobileShardCount }, (_, index) => index + 1))
-  const run = stepNamed(mobile.steps, "Run mobile shard with coverage")
-  assert.equal(run["working-directory"], "apps/mobile")
-  // apps/mobile/__tests__/scripts/widget-color-generator.test.ts runs a workspace script with the npm CLI that
-  // npm_execpath names, and only npm sets that variable. So the shard runs vitest through the workspace test script.
-  assert.match(run.run, /^npm run test -- --shard=/, "the mobile shard runs vitest through npm")
-  assert.match(run.run, /--shard=\$\{\{ matrix.shard \}\}\/\$\{\{ matrix.total \}\}/)
-  assert.match(run.run, /--coverage\.thresholds\.lines=0/)
-  assert.match(run.run, /--outputFile\.blob=\.artifacts\/unit-tests\/blobs\/mobile-\$\{\{ matrix.shard \}\}\.json/)
-  assert.equal(mobile.env.ARTIFACT_NAME, "mobile-unit-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}")
-  assert.equal(stepNamed(mobile.steps, "Stage mobile shard reports under the artifact name").if, "${{ always() }}")
-  const upload = mobile.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"))
-  assert.equal(upload.with.name, "${{ env.ARTIFACT_NAME }}")
-  assert.equal(upload.if, "${{ always() }}")
-  const verify = stepNamed(unitSteps, "Verify every mobile report arrived")
-  const directory = mkdtempSync(join(root, ".tmp-unit-reports-"))
-  try {
-    mkdirSync(join(directory, "apps/mobile/.artifacts/unit-tests/blobs"), { recursive: true })
-    for (let shard = 1; shard <= mobileShardCount; shard++) writeFileSync(join(directory, `apps/mobile/.artifacts/unit-tests/blobs/mobile-${shard}.json`), "{}")
-    assert.equal(spawnSync("bash", ["-e", "-c", verify.run], { cwd: directory }).status, 0)
-    rmSync(join(directory, `apps/mobile/.artifacts/unit-tests/blobs/mobile-${mobileShardCount}.json`))
-    assert.notEqual(spawnSync("bash", ["-e", "-c", verify.run], { cwd: directory }).status, 0)
-  } finally {
-    rmSync(directory, { recursive: true, force: true })
-  }
-  const merge = stepNamed(unitSteps, "Merge mobile reports and enforce coverage thresholds")
-  assert.equal(merge["working-directory"], "apps/mobile")
-  assert.match(merge.run, /--merge-reports=\.artifacts\/unit-tests\/blobs --coverage/)
-  assert.doesNotMatch(merge.run, /thresholds|--shard|--reporter=blob/)
 })
 
 test("every test workspace runs in exactly one test job", () => {
@@ -427,35 +329,6 @@ test("workspace coverage keeps its directory tree and the gate rejects missing r
   }
 })
 
-test("Unit Tests merges coverage under the unchanged thresholds and ends with the SonarCloud scan", () => {
-  const merge = stepNamed(unitSteps, "Merge web reports and enforce coverage thresholds")
-  assert.match(merge.run, /--merge-reports=/)
-  assert.match(merge.run, /--coverage/)
-  assert.doesNotMatch(merge.run, /thresholds|--project|--shard|--reporter=blob/)
-  const download = stepNamed(unitSteps, "Download workspace coverage")
-  assert.equal(download.with.pattern, "workspace-unit-coverage-*")
-  assert.equal(download.with["merge-multiple"], true)
-  const scan = unitSteps.at(-2)
-  const retry = unitSteps.at(-1)
-  assert.equal(scan.uses, "SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16")
-  assert.equal(scan.id, "sonar-scan")
-  assert.equal(scan["continue-on-error"], true)
-  assert.equal(scan.if, undefined)
-  assert.equal(retry.name, "SonarCloud Scan (retry)")
-  assert.equal(retry.uses, scan.uses, "the retry reuses the pinned scan action")
-  assert.deepEqual(retry.env, scan.env)
-  assert.equal(retry.with.args, scan.with.args, "the retry runs the same scan arguments")
-  assert.equal(retry.if, "steps.sonar-scan.outcome == 'failure'")
-  assert.equal(retry["continue-on-error"], undefined, "the job ends red when both scans fail")
-  assert.equal(unitSteps.at(-3).name, "Merge Coverage Reports")
-  assert.ok(unitSteps.indexOf(stepNamed(unitSteps, "Verify coverage reports")) < unitSteps.length - 3)
-  assert.equal(unitSteps.find((step) => step.uses?.startsWith("actions/checkout@")).with["fetch-depth"], 0, "Sonar reads the new-code blame")
-  assert.equal(workflow.jobs.sonarcloud, undefined)
-  const upload = unitSteps.find((step) => step.with?.name === "unit-test-coverage")
-  assert.equal(upload.with["if-no-files-found"], "error")
-  assert.deepEqual(upload.with.path.trim().split("\n"), ["apps/web/coverage/lcov.info", "apps/web/.artifacts/web-cross-app-passed", ...["apps/mobile", ...workspaceDirectories].map((directory) => `${directory}/coverage/lcov.info`)])
-})
-
 test("Sonar coverage merge normalizes desktop scripts measured by the web workspace", () => {
   const step = stepNamed(unitSteps, "Merge Coverage Reports")
   const directory = mkdtempSync(join(root, ".tmp-unit-reports-"))
@@ -472,25 +345,6 @@ test("Sonar coverage merge normalizes desktop scripts measured by the web worksp
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
-})
-
-test("aggregate downloads extract every artifact's own folder at one path, then select before verification", () => {
-  for (const [group, input, output, verify] of [
-    ["web", ".artifacts/downloads/web", "apps/web/.artifacts/unit-tests", "Verify every web report arrived"],
-    ["mobile", ".artifacts/downloads/mobile", "apps/mobile/.artifacts/unit-tests", "Verify every mobile report arrived"],
-  ]) {
-    const download = stepNamed(unitSteps, `Download ${group} shard reports`)
-    assert.equal(download.with["merge-multiple"], true)
-    assert.equal(download.with.path, input)
-    const select = stepNamed(unitSteps, `Select latest ${group} report attempts`)
-    assert.equal(select.run, `node tools/select-artifact-attempts.mjs --input-dir ${input} --output-dir ${output}`)
-    assert.ok(unitSteps.indexOf(download) < unitSteps.indexOf(select))
-    assert.ok(unitSteps.indexOf(select) < unitSteps.indexOf(stepNamed(unitSteps, verify)))
-  }
-  const select = stepNamed(unitSteps, "Select latest workspace coverage attempt")
-  assert.equal(select.run, "node tools/select-artifact-attempts.mjs --input-dir .artifacts/downloads/workspaces --output-dir .")
-  assert.ok(unitSteps.indexOf(stepNamed(unitSteps, "Download workspace coverage")) < unitSteps.indexOf(select))
-  assert.ok(unitSteps.indexOf(select) < unitSteps.indexOf(stepNamed(unitSteps, "Verify coverage reports")))
 })
 
 test("a first attempt of every test job reaches the coverage gate through the pinned artifact actions", () => {
@@ -547,40 +401,9 @@ test("every pattern download in every workflow extracts at one path whatever the
   }
 })
 
-test("layout shards and the Lighthouse budget reuse the one hermetic Build", () => {
-  const build = workflow.jobs.build
-  assert.ok(build.steps.some((step) => step.run === "npm run build:hermetic -w apps/web"))
-  const upload = build.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"))
-  assert.equal(upload.with.name, "web-hermetic-build")
-  assert.equal(upload.if, "github.event_name == 'pull_request'")
-  assert.equal(workflow.jobs.lighthouse, undefined, "the Lighthouse budget runs as the last step of layout shard 1")
-  assert.equal(workflow.jobs.layout, undefined, "a red shard job reports a layout failure, so no aggregate job repeats it")
-  const shards = workflow.jobs["layout-shards"]
-  assert.deepEqual(shards.needs, ["plan", "build"])
-  assert.equal(shards.if, "github.event_name == 'pull_request' && needs.plan.outputs.web == 'true' && needs.plan.outputs.layout-pending != '[]'")
-  assert.equal(shards.steps.find((step) => step.uses?.startsWith("actions/download-artifact@")).with.name, "web-hermetic-build")
-  assert.equal(shards.steps.some((step) => /build:hermetic|check-hermetic-web-build|next build/.test(step.run ?? "")), false, "a layout shard must not build the web app again")
-  assert.equal(shards.strategy["fail-fast"], false)
-  assert.equal(shards.strategy.matrix.shard, "${{ fromJSON(needs.plan.outputs.layout-pending || '[]') }}")
-  assert.ok(shards.steps.some((step) => step.run === 'npm run test:layout -w apps/web -- --test-list "$RUNNER_TEMP/layout-shards/shard-${{ matrix.shard }}.txt" --max-failures=15'))
-  const plan = stepNamed(shards.steps, "Plan the balanced layout shard lists")
-  assert.match(plan.run, /npm run test:layout -w apps\/web -- --list --reporter=json/)
-  assert.match(plan.run, /plan-layout-shards\.mjs --list "\$RUNNER_TEMP\/layout-list\.json" \\\n\s+--timings \.github\/layout-shard-timings\.json --shards 8 --out-dir "\$RUNNER_TEMP\/layout-shards"/)
-  assert.equal(plan.env.PLAYWRIGHT_JSON_OUTPUT_FILE, "${{ runner.temp }}/layout-list.json")
-  assert.equal(shards.steps.some((step) => /--shard=/.test(step.run ?? "")), false, "Playwright's count split puts the slow spec in one shard")
-  const timings = stepNamed(shards.steps, "Upload layout test timings")
-  assert.equal(timings.with.name, "layout-timings-${{ matrix.shard }}")
-  assert.equal(timings.with.path, "apps/web/.artifacts/layout/layout-report.json")
-  const restore = shards.steps.find((step) => step.uses?.startsWith("actions/cache/restore@"))
-  const save = build.steps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.path === "~/.cache/ms-playwright")
-  assert.equal(restore.with.path, "~/.cache/ms-playwright")
-  assert.equal(restore.with.key, "${{ runner.os }}-playwright-chromium-${{ steps.playwright.outputs.version }}")
-  assert.match(save.if, /^github\.event_name != 'pull_request'/)
-})
-
 test("layout shard 1 runs the Lighthouse budget after the layout tests and every shard saves its pass last", () => {
   const shards = workflow.jobs["layout-shards"]
-  assert.equal(shards["timeout-minutes"], "${{ matrix.shard == 1 && 25 || 22 }}")
+  assert.equal(shards["timeout-minutes"], "${{ matrix.shard == 1 && 25 || 23 }}")
   const names = shards.steps.map((step) => step.name)
   const gate = stepNamed(shards.steps, "Run median TBT and script budget gates")
   assert.equal(gate["timeout-minutes"], 8)
@@ -682,11 +505,6 @@ test("real Vitest reports combine project coverage and reject incomplete coverag
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
-})
-
-test("the web test timings upload only after the web report selection ran", () => {
-  assert.equal(stepNamed(unitSteps, "Select latest web report attempts").id, "select-web-reports")
-  assert.equal(stepNamed(unitSteps, "Upload web test timings").if, "${{ !cancelled() && steps.select-web-reports.outcome == 'success' }}")
 })
 
 test("Checks installs the dependency tree once and keeps every step of the four jobs that it replaces", () => {

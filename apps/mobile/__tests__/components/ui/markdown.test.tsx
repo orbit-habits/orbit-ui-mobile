@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { isValidElement, type ReactElement } from 'react'
-import { Text } from 'react-native'
+import { Profiler, isValidElement, type ReactElement } from 'react'
+import { StyleSheet, Text } from 'react-native'
 import { Tokenizer } from 'marked'
 import type { useMarkdownHookOptions } from 'react-native-marked'
 import { MessageBubble } from '@/components/message-bubble'
@@ -333,15 +333,28 @@ describe('mobile Markdown wrapper', () => {
     const tokens = createTokensV2(currentScheme, currentTheme)
     const styles = props.styles as { link: { color: string } }
     const link = renderLink(renderer.link([<Text key="bold" style={styles.link}>label</Text>], 'https://orbit.app'))
-    const resting = link.props.style.at(-1)
+    const colorOf = (props: NativeLinkProps) => StyleSheet.flatten(props.style).color
+    const underlineOf = (props: NativeLinkProps) => StyleSheet.flatten(props.style).textDecorationLine
+    expect(colorOf(link.props)).toBe(tokens.fg1)
     TestRenderer.act(() => { link.props.onPressIn?.() })
-    expect(link.props.style.at(-1)).not.toEqual(resting)
-    expect(link.props.style.at(-1)).toMatchObject({ color: tokens.fg2 })
-    expect(link.nestedProps.style.at(-1)).toEqual(link.props.style.at(-1))
+    expect(colorOf(link.props)).toBe(tokens.fg2)
+    expect(colorOf(link.nestedProps)).toBe(tokens.fg2)
     TestRenderer.act(() => { link.props.onPressOut?.() })
-    expect(link.props.style.at(-1)).toEqual(resting)
-    expect(link.props.style.at(-1)?.textDecorationLine).toBe('underline')
+    expect(colorOf(link.props)).toBe(tokens.fg1)
+    expect(colorOf(link.nestedProps)).toBe(tokens.fg1)
+    expect(underlineOf(link.props)).toBe('underline')
     expect(openURL).not.toHaveBeenCalled()
+  })
+
+  it('renders nothing on press in and press out of a link', () => {
+    const props = renderMarkdown({ children: 'x' })
+    const renderer = props.renderer as CapturedRenderer
+    let renders = 0
+    const link = renderLink(<Profiler id="link" onRender={() => { renders += 1 }}>{renderer.link(['label'], 'https://orbit.app')}</Profiler>)
+    const before = renders
+    TestRenderer.act(() => { link.props.onPressIn?.() })
+    TestRenderer.act(() => { link.props.onPressOut?.() })
+    expect(renders - before).toBe(0)
   })
 
   it('renders nested text in a rejected link with the muted body treatment', () => {

@@ -11,7 +11,7 @@ const replyEmail = `${'W'.repeat(48)}@example.com`
 for (const width of [320, 360, 384, 412]) {
   for (const locale of ['en', 'pt-BR'] as const) {
     test.describe(`support labels at ${width}px in ${locale}`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 900 }, layoutProfile: { email: replyEmail }, guidedFlows: true })
+      test.use({ appLocale: locale, viewport: { width, height: 900 }, layoutProfile: { email: replyEmail } })
 
       test('keeps subjects whole and discloses the full reply email', async ({ page }) => {
         const words = (locale === 'pt-BR' ? ptBR : en).profile.support

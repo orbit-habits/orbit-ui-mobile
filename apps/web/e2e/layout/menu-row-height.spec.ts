@@ -1,6 +1,5 @@
 import { openTodayListOptions } from './hydration-guard'
 import { settleAnimations } from './settle-animations'
-import { settledRect } from './settled-rect'
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
@@ -119,19 +118,33 @@ for (const locale of ['en', 'pt-BR'] as const) {
       ])
       await page.goto('/?date=2026-09-03')
       await openTodayListOptions(page, words.habits.listOptions)
-      await page.getByRole('menuitem', { name: words.habits.refresh, exact: true }).click()
+      const listMenu = page.getByRole('menu', { name: words.habits.listOptions })
+      await listMenu.getByRole('menuitem', { name: words.habits.refresh, exact: true }).click()
+      await expect(listMenu).toHaveCount(0)
       const row = page.locator('[data-habit-title="Beber água"]')
       await expect(row).toBeVisible()
       await page.locator('html').evaluate((root) => { root.style.fontSize = '200%' })
-      await settledRect(row)
       await row.locator('[data-habit-row-control="menu"]').click()
       const menu = page.getByRole('menu', { name: habit.title })
       await expect(menu).toBeVisible()
-      await menu.evaluate(settleAnimations)
-      const bounds = await settledRect(menu)
-      expect(bounds.y).toBeGreaterThanOrEqual(8)
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(404)
-      expect(await menu.evaluate((panel) => panel.scrollHeight > panel.clientHeight)).toBe(true)
+      await expect(async () => {
+        await menu.evaluate(settleAnimations)
+        const measured = await menu.evaluate(async (panel) => {
+          const first = panel.getBoundingClientRect()
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+          const second = panel.getBoundingClientRect()
+          return {
+            settled: first.x === second.x && first.y === second.y && first.width === second.width && first.height === second.height,
+            y: second.y,
+            bottom: second.y + second.height,
+            scrollable: panel.scrollHeight > panel.clientHeight,
+          }
+        })
+        expect(measured.settled).toBe(true)
+        expect(measured.y).toBeGreaterThanOrEqual(8)
+        expect(measured.bottom).toBeLessThanOrEqual(404)
+        expect(measured.scrollable).toBe(true)
+      }).toPass({ timeout: 15_000 })
       const items = menu.getByRole('menuitem')
       await expect(items).toHaveText([
         words.habits.actions.addSubHabit, words.habits.actions.moveUnder, words.habits.actions.skip,
@@ -151,9 +164,11 @@ for (const locale of ['en', 'pt-BR'] as const) {
       for (const [index, item] of (await items.all()).entries()) {
         await page.keyboard.press(index === 0 ? 'Home' : 'ArrowDown')
         await expect(item).toBeFocused()
-        const rectangle = await settledRect(item)
-        expect(rectangle.y).toBeGreaterThanOrEqual(8)
-        expect(rectangle.y + rectangle.height).toBeLessThanOrEqual(404)
+        await expect(async () => {
+          const rectangle = (await item.boundingBox())!
+          expect(rectangle.y).toBeGreaterThanOrEqual(8)
+          expect(rectangle.y + rectangle.height).toBeLessThanOrEqual(404)
+        }).toPass({ timeout: 5_000 })
       }
       await menu.getByRole('menuitem', { name: words.common.select, exact: true }).click()
       await expect(page.getByTestId('bulk-action-bar')).toBeVisible()

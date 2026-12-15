@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -11,6 +11,7 @@ import { guardGroups } from "./_guard-groups.mjs"
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const workflow = yaml.load(readFileSync(join(repositoryRoot, ".github/workflows/guards.yml"), "utf8"))
 const testWorkflow = yaml.load(readFileSync(join(repositoryRoot, ".github/workflows/test.yml"), "utf8"))
+const prMetadataWorkflow = yaml.load(readFileSync(join(repositoryRoot, ".github/workflows/pr-metadata.yml"), "utf8"))
 const cases = [
   ["copy", "Changed copy stays inside the register", "apps/web/app/page.tsx"],
   ["i18n-usage", "Changed translation usage resolves", "apps/mobile/app/page.tsx"],
@@ -168,18 +169,176 @@ test("every diff reader lists the old path of a moved file", () => {
   }
 })
 
-test("each diff reader resolves paths before using them", () => {
-  const readers = ["mobile-styles", "dashes", "mobile-fonts", "copy", "i18n-usage",
-    "expo-pin", "test-mocks"]
-  for (const jobId of readers) {
-    const steps = guardGroups(workflow)[jobId].steps
-    const preparation = steps.findIndex((step) => step.name === "Resolve pull request changed paths")
-    assert.ok(preparation > 0, `${jobId} must prepare paths after checkout`)
-    assert.equal(steps[preparation].if, "${{ !cancelled() && (github.event_name == 'pull_request') }}")
-    assert.ok(steps.slice(preparation + 1).some((step) => step.run?.includes("$RUNNER_TEMP/changed-paths")),
-      `${jobId} must read the prepared list`)
+const RESOLVE_STEP_NAME = "Resolve pull request changed paths"
+const RESOLVE_IF = "${{ !cancelled() && (github.event_name == 'pull_request') }}"
+const WRITER_SCRIPT = /\bchanged-paths\.sh\b/
+const WRITER_DIFF = /\bgit diff\b[^#\n;|&>]*>\s*["']?[^"'\s;|&]*changed-paths[^"'\s;|&]*["']?/
+const READER_TOKEN = /(?<!guards-)changed-paths(?!\.sh\b)/g
+
+function stripShellComments(run = "") {
+  return run.replace(/^\s*#.*$/gm, "")
+}
+
+function stepTouchesChangedPaths(run = "") {
+  let writes = false
+  let reads = false
+  let readsBeforeWrite = false
+  for (const line of stripShellComments(run).replace(/\\\r?\n/g, " ").split("\n")) {
+    const scriptMatch = WRITER_SCRIPT.exec(line)
+    const diffMatch = WRITER_DIFF.exec(line)
+    const writeStart = diffMatch ? diffMatch.index : scriptMatch ? scriptMatch.index : -1
+    const writeEnd = diffMatch ? diffMatch.index + diffMatch[0].length : scriptMatch ? scriptMatch.index + scriptMatch[0].length : -1
+    for (const match of line.matchAll(READER_TOKEN)) {
+      if (match.index >= writeStart && match.index < writeEnd) continue
+      reads = true
+      if (!writes && (writeStart < 0 || match.index < writeStart)) readsBeforeWrite = true
+    }
+    if (writeStart >= 0) writes = true
   }
+  return { writes, reads, readsBeforeWrite }
+}
+
+function derivedGuardReaders(candidateWorkflow) {
+  return (candidateWorkflow?.jobs?.guards?.steps ?? []).filter(
+    (step) => step.name !== RESOLVE_STEP_NAME && stepTouchesChangedPaths(step.run ?? "").reads,
+  )
+}
+
+export function diffReaderViolations(candidateWorkflow) {
+  const violations = []
+  for (const [jobId, job] of Object.entries(candidateWorkflow?.jobs ?? {})) {
+    const steps = job?.steps ?? []
+    if (jobId === "guards") {
+      const checkoutIndex = steps.findIndex((step) => step.uses?.startsWith("actions/checkout@"))
+      const resolves = steps
+        .map((step, index) => ({ step, index }))
+        .filter(({ step }) => step.name === RESOLVE_STEP_NAME)
+      if (resolves.length !== 1) {
+        violations.push(`guards: expected 1 "${RESOLVE_STEP_NAME}" step, found ${resolves.length}`)
+      } else {
+        const [{ step: resolveStep, index: resolveIndex }] = resolves
+        if (checkoutIndex < 0 || resolveIndex <= checkoutIndex) {
+          violations.push(`guards: "${RESOLVE_STEP_NAME}" must run after checkout`)
+        }
+        if (resolveStep.if !== RESOLVE_IF) {
+          violations.push(`guards: "${RESOLVE_STEP_NAME}" must keep if: ${RESOLVE_IF}`)
+        }
+        if (!WRITER_SCRIPT.test(stripShellComments(resolveStep.run ?? ""))) {
+          violations.push(`guards: "${RESOLVE_STEP_NAME}" must run changed-paths.sh`)
+        }
+      }
+      steps.forEach((step, index) => {
+        if (step.name === RESOLVE_STEP_NAME) return
+        const { writes, reads } = stepTouchesChangedPaths(step.run ?? "")
+        const label = step.id ?? step.name ?? `step[${index}]`
+        if (writes) {
+          violations.push(`guards/${label}: writes changed-paths outside "${RESOLVE_STEP_NAME}"`)
+        }
+        if (!reads) return
+        if (resolves.length === 1 && index <= resolves[0].index) {
+          violations.push(`guards/${label}: reads changed-paths before "${RESOLVE_STEP_NAME}"`)
+        }
+        if (!String(step.if ?? "").includes("github.event_name") && !stripShellComments(step.run ?? "").includes("github.event_name")) {
+          violations.push(`guards/${label}: reads changed-paths without github.event_name in if or run`)
+        }
+      })
+      continue
+    }
+    let hasCheckout = false
+    let hasWriter = false
+    steps.forEach((step, index) => {
+      if (step.uses?.startsWith("actions/checkout@")) hasCheckout = true
+      const { writes, reads, readsBeforeWrite } = stepTouchesChangedPaths(step.run ?? "")
+      const label = step.id ?? step.name ?? `step[${index}]`
+      if (writes && !hasCheckout) {
+        violations.push(`${jobId}/${label}: writes changed-paths before checkout`)
+      }
+      if (reads && !hasWriter && (!writes || readsBeforeWrite)) {
+        violations.push(`${jobId}/${label}: reads changed-paths before a step writes it`)
+      }
+      if (writes && hasCheckout) hasWriter = true
+    })
+  }
+  return violations
+}
+
+test("each diff reader resolves paths before using them", () => {
+  assert.deepEqual(diffReaderViolations(workflow), [])
+  const readers = derivedGuardReaders(workflow)
+  const groups = new Set(readers.map((step) => step.id?.match(/^(.+)__\d+$/)?.[1] ?? step.id ?? step.name))
+  assert.ok(groups.size >= 12, `expected at least 12 derived reader groups in guards.yml, found ${groups.size}`)
   assert.doesNotMatch(readFileSync(join(repositoryRoot, ".github/workflows/guards.yml"), "utf8"), /git diff --name-only/)
+
+  assert.deepEqual(diffReaderViolations(testWorkflow), [])
+  assert.deepEqual(diffReaderViolations(prMetadataWorkflow), [])
+  for (const file of readdirSync(join(repositoryRoot, ".github/workflows")).filter((name) => name.endsWith(".yml"))) {
+    const parsed = yaml.load(readFileSync(join(repositoryRoot, ".github/workflows", file), "utf8"))
+    assert.deepEqual(diffReaderViolations(parsed), [], file)
+  }
+})
+
+test("diffReaderViolations catches unordered, unguarded and missing-resolve reader steps", () => {
+  const newReader = {
+    id: "new-guard__1",
+    name: "New Guard: Check changed paths",
+    if: "${{ !cancelled() && (github.event_name == 'pull_request') }}",
+    run: 'grep -Eq "^apps/" "$RUNNER_TEMP/changed-paths.txt" || true',
+  }
+
+  const afterWithIfGuard = structuredClone(workflow)
+  const resolveIndex = afterWithIfGuard.jobs.guards.steps.findIndex((step) => step.name === RESOLVE_STEP_NAME)
+  afterWithIfGuard.jobs.guards.steps.splice(resolveIndex + 1, 0, structuredClone(newReader))
+  assert.deepEqual(diffReaderViolations(afterWithIfGuard), [])
+  assert.ok(derivedGuardReaders(afterWithIfGuard).some((step) => step.id === "new-guard__1"))
+
+  const afterWithRunGuard = structuredClone(workflow)
+  afterWithRunGuard.jobs.guards.steps.splice(resolveIndex + 1, 0, {
+    ...newReader,
+    if: "${{ !cancelled() }}",
+    run: "if [ '${{ github.event_name }}' = 'pull_request' ]; then cat \"$RUNNER_TEMP/changed-paths.txt\"; fi",
+  })
+  assert.deepEqual(diffReaderViolations(afterWithRunGuard), [])
+
+  const beforeResolve = structuredClone(workflow)
+  beforeResolve.jobs.guards.steps.splice(resolveIndex, 0, structuredClone(newReader))
+  const beforeViolations = diffReaderViolations(beforeResolve)
+  assert.equal(beforeViolations.length, 1)
+  assert.match(beforeViolations[0], /new-guard__1/)
+
+  const withoutEventGuard = structuredClone(workflow)
+  withoutEventGuard.jobs.guards.steps.splice(resolveIndex + 1, 0, {
+    ...newReader,
+    if: "${{ !cancelled() }}",
+  })
+  const guardViolations = diffReaderViolations(withoutEventGuard)
+  assert.equal(guardViolations.length, 1)
+  assert.match(guardViolations[0], /new-guard__1/)
+
+  const withoutResolve = structuredClone(workflow)
+  withoutResolve.jobs.guards.steps = withoutResolve.jobs.guards.steps.filter((step) => step.name !== RESOLVE_STEP_NAME)
+  const missingResolveViolations = diffReaderViolations(withoutResolve)
+  assert.equal(missingResolveViolations.length, 1)
+  assert.match(missingResolveViolations[0], /Resolve pull request changed paths/)
+
+  const alteredResolveIf = structuredClone(workflow)
+  alteredResolveIf.jobs.guards.steps[resolveIndex].if = "${{ !cancelled() }}"
+  assert.equal(diffReaderViolations(alteredResolveIf).length, 1)
+
+  const metadataBeforeWrite = structuredClone(prMetadataWorkflow)
+  metadataBeforeWrite.jobs.metadata.steps.reverse()
+  assert.ok(diffReaderViolations(metadataBeforeWrite).some((item) => item.includes("Read current pull request text")))
+
+  const planWithoutWrite = structuredClone(testWorkflow)
+  const planStep = planWithoutWrite.jobs.plan.steps.find((step) => step.id === "plan")
+  planStep.run = planStep.run.split("\n").filter((line) => !line.includes("git diff")).join("\n")
+  assert.ok(diffReaderViolations(planWithoutWrite).some((item) => item.includes("plan/plan")))
+
+  const checksBeforeWrite = structuredClone(testWorkflow)
+  const checksSteps = checksBeforeWrite.jobs.checks.steps
+  const lintIndex = checksSteps.findIndex((step) => step.name === "Lint only files changed by this pull request")
+  const [lintStep] = checksSteps.splice(lintIndex, 1)
+  checksSteps.splice(1, 0, lintStep)
+  assert.ok(diffReaderViolations(checksBeforeWrite).some((item) => item.includes("Lint only files changed by this pull request")))
 })
 
 test("test-mocks: a changed test file that asserts on a repository mock fails the step", () => {

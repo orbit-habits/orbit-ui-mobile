@@ -212,7 +212,7 @@ try {
 }
 
 if (violations.length > 0) {
-  console.error("CODING_STANDARDS.md LIE-1: an assertion that compares an expression with itself cannot fail.")
+  console.error("(CODING_STANDARDS.md LIE-1): an assertion that compares an expression with itself cannot fail.")
   for (const violation of violations) console.error(violation)
   process.exit(1)
 }

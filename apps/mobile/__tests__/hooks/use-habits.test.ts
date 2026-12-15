@@ -36,17 +36,17 @@ import {
 import { useReviewReminderStore } from '@/stores/review-reminder-store'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { setAccountId } from '@/lib/account-scope'
-import { cancelQueuedSkipForUndo } from '@/lib/offline-mutations'
+import { flushQueuedMutations, cancelQueuedSkipForUndo } from '@/lib/offline-mutations'
 import { useOfflineSyncStore } from '@/stores/offline-sync-store'
-import { apiClient } from '@/lib/api-client'
 import { fetchProfile } from '@/hooks/use-profile'
-import { captureError } from '@/lib/sentry'
+import * as Sentry from '@sentry/react-native'; import { getModalError } from '@orbit/shared/stores'; import { API_BASE } from '@/lib/api-base'; import { applyPostHogGate } from '@/lib/posthog'; import { enqueue } from '@/lib/offline-queue'; import { useAppToastStore } from '@/stores/app-toast-store'; import { useUIStore } from '@/stores/ui-store'
 import type { QueuedMutation } from '@orbit/shared/types/sync'
 
 const TestRenderer = require('react-test-renderer')
 
-const { captureHabitLogged } = vi.hoisted(() => ({ captureHabitLogged: vi.fn() }))
-vi.mock('@/lib/posthog', () => ({ captureHabitLogged }))
+const { posthogCapture, fetchMock, sqliteDb } = await vi.hoisted(async () => { process.env.EXPO_PUBLIC_POSTHOG_KEY = 'phc_test'; const { DatabaseSync } = await import('node:sqlite'); return { posthogCapture: vi.fn(), fetchMock: vi.fn(), sqliteDb: new DatabaseSync(':memory:') } })
+vi.mock('posthog-react-native', () => ({ PostHog: class { optIn = vi.fn(async () => {}); optOut = vi.fn(async () => {}); identify = vi.fn(); reset = vi.fn(); capture = posthogCapture } })); vi.mock('@react-native-community/netinfo', () => ({ default: { addEventListener: () => () => {}, fetch: () => Promise.resolve({ isConnected: mocks.online, isInternetReachable: mocks.online }) } })); vi.unmock('@/lib/sentry')
+vi.mock('expo-sqlite', () => ({ openDatabaseSync: () => ({ execSync: (sql: string) => sqliteDb.exec(sql), runSync: (sql: string, params: import('node:sqlite').SQLInputValue[] = []) => { sqliteDb.prepare(sql).run(...params) }, getAllSync: (sql: string, params: import('node:sqlite').SQLInputValue[] = []) => sqliteDb.prepare(sql).all(...params), getFirstSync: (sql: string, params: import('node:sqlite').SQLInputValue[] = []) => sqliteDb.prepare(sql).get(...params) ?? null, withTransactionSync: (task: () => void) => { sqliteDb.exec('BEGIN'); try { task(); sqliteDb.exec('COMMIT') } catch (error) { sqliteDb.exec('ROLLBACK'); throw error } } }) }))
 
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
 
@@ -66,7 +66,7 @@ const storage = vi.hoisted(() => ({
 }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: storage }))
-vi.mock('@/lib/sentry', () => ({ captureError: vi.fn() }))
+await applyPostHogGate(true); const queuedMutations = (): QueuedMutation[] => { try { return (sqliteDb.prepare('SELECT * FROM mutation_queue ORDER BY sequence ASC').all() as { id: string; timestamp: number; type: string; endpoint: string; method: 'POST' | 'PUT' | 'DELETE'; payload: string; retries: number; max_retries: number; meta: string | null }[]).map((row) => ({ id: row.id, timestamp: row.timestamp, type: row.type, endpoint: row.endpoint, method: row.method, payload: JSON.parse(row.payload), retries: row.retries, maxRetries: row.max_retries, status: 'pending', dedupeKey: null, targetEntityId: null, clientEntityId: null, dependsOn: [], lastError: null, ...JSON.parse(row.meta ?? '{}') })) } catch { return [] } }
 
 describe('returning profile after other completion writes', () => {
   it.each([
@@ -92,7 +92,8 @@ vi.setSystemTime(PINNED_TEST_TIME)
 beforeEach(() => {
   advanceAccountGeneration()
   vi.setSystemTime(PINNED_TEST_TIME)
-  vi.mocked(apiClient).mockClear()
+  vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); posthogCapture.mockClear(); mocks.online = false; mocks.seq = 0; mocks.runQueuedMutation.mockReset().mockImplementation((options) => mocks.realRun!(options)); mocks.cancelQueuedDeleteForUndo.mockReset().mockImplementation((id) => mocks.realCancelDelete!(id))
+  try { sqliteDb.exec('DELETE FROM mutation_queue') } catch {}; useAppToastStore.setState({ currentToast: null, queue: [] }); useUIStore.getState().setLastCreatedHabitId(null); useUIStore.setState({ activeFilters: {}, activeCelebration: null, queuedCelebrations: [], streakCelebration: null, allDoneCelebration: false, allDoneCelebratedDate: '', dailyStreakMomentDate: '' })
 })
 afterEach(() => vi.useRealTimers())
 
@@ -179,7 +180,7 @@ const mocks = vi.hoisted(() => {
       }
     }),
     restoreHabitMutate: vi.fn(),
-    cancelQueuedDeleteForUndo: vi.fn(() => Promise.resolve<'cancelled' | 'replayed' | 'dropped' | 'uncertain'>('cancelled')),
+    cancelQueuedDeleteForUndo: vi.fn((_id: string) => Promise.resolve<'cancelled' | 'replayed' | 'dropped' | 'uncertain'>('cancelled')),
     runQueuedMutation: vi.fn(({ queuedResult, queuedResultFactory }: {
       mutation: { type: string }
       execute: (mutation: { type: string }) => Promise<unknown>
@@ -235,6 +236,7 @@ const mocks = vi.hoisted(() => {
     showError: vi.fn(),
     showInfo: vi.fn(),
     showUndoToast: vi.fn(),
+    online: false, seq: 0, realRun: null as ((options: unknown) => Promise<unknown>) | null, realCancelDelete: null as ((id: string) => Promise<'cancelled' | 'replayed' | 'dropped' | 'uncertain'>) | null,
   }
 })
 
@@ -247,53 +249,20 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useMutation: (...parameters: Parameters<typeof actual.useMutation>) => mocks.useRealQueryHooks
       ? actual.useMutation(...parameters) : mocks.useMutation(parameters[0]),
     focusManager: { setEventListener: () => {} },
-    QueryClient: class {
-      getDefaultOptions() {
-        return {}
-      }
-    },
   }
 })
 
-vi.mock('@/lib/api-client', () => ({
-  apiClient: vi.fn(),
-}))
+vi.mock('@/stores/auth-store', () => ({ getSessionGeneration: () => ({ epoch: 0, credentialVersion: 0 }), useAuthStore: Object.assign((selector: (state: { isAuthenticated: boolean; user: { userId: string } }) => unknown) => selector({ isAuthenticated: true, user: { userId: 'account-a' } }), { getState: () => ({ isAuthenticated: true, user: { userId: 'account-a' } }), subscribe: () => () => {} }) }))
 
-vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (selector: (state: { isAuthenticated: boolean }) => unknown) =>
-    selector({ isAuthenticated: true }),
-}))
-
-vi.mock('@/lib/offline-mutations', () => ({
-  runQueuedMutation: mocks.runQueuedMutation,
-  buildQueuedMutation: mocks.buildQueuedMutation,
-  createQueuedAck: mocks.createQueuedAck,
-  createTempEntityId: mocks.createTempEntityId,
-  isQueuedResult: mocks.isQueuedResult,
-  queueOrExecute: mocks.queueOrExecute,
-  OfflineMutationPreflightError: mocks.OfflineMutationPreflightError,
-  withQueuedMarker: mocks.withQueuedMarker,
-  cancelQueuedDeleteForUndo: mocks.cancelQueuedDeleteForUndo,
-  cancelQueuedSkipForUndo: vi.fn(),
-  executeSkipUndo: vi.fn(),
-}))
+vi.mock('@/lib/offline-mutations', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/offline-mutations')>()
+  mocks.realRun = (options: unknown) => actual.runQueuedMutation({ ...(options as Parameters<typeof actual.runQueuedMutation>[0]), mutation: { idempotencyKey: `mutation-${++mocks.seq}`, ...(options as { mutation: Record<string, unknown> }).mutation } as Parameters<typeof actual.runQueuedMutation>[0]['mutation'] }); mocks.realCancelDelete = actual.cancelQueuedDeleteForUndo; mocks.OfflineMutationPreflightError = actual.OfflineMutationPreflightError
+  return { ...actual, runQueuedMutation: mocks.runQueuedMutation, createTempEntityId: mocks.createTempEntityId, cancelQueuedDeleteForUndo: mocks.cancelQueuedDeleteForUndo, cancelQueuedSkipForUndo: vi.fn(), executeSkipUndo: vi.fn() }
+})
 
 vi.mock('@/lib/orbit-widget', () => ({
   syncWidgetData: mocks.syncWidgetData,
 }))
-
-vi.mock('@/stores/ui-store', async () => {
-  const actual = await vi.importActual<typeof import('@/stores/ui-store')>('@/stores/ui-store')
-  return { useUIStore: Object.assign((selector: (state: ReturnType<typeof actual.useUIStore.getState>) => unknown) => actual.useUIStore(selector), {
-    getState: () => mocks.useRealUIStore ? actual.useUIStore.getState() : ({
-      activeFilters: {},
-      showStreakMoment: actual.useUIStore.getState().showStreakMoment,
-      checkAllDoneCelebration: mocks.checkAllDoneCelebration,
-      setStreakCelebration: mocks.setStreakCelebration,
-      setLastCreatedHabitId: mocks.setLastCreatedHabitId,
-    }),
-  })}
-})
 
 vi.mock('@/lib/habit-mutation-helpers', async () => {
   const actual = await vi.importActual<typeof import('@/lib/habit-mutation-helpers')>(
@@ -306,18 +275,10 @@ vi.mock('@/lib/habit-mutation-helpers', async () => {
   }
 })
 
-vi.mock('@/hooks/use-app-toast', () => ({
-  useAppToast: () => ({
-    showSuccess: mocks.showSuccess,
-    showError: mocks.showError,
-    showQueued: vi.fn(),
-    showInfo: mocks.showInfo,
-    showToast: vi.fn(),
-  }),
-}))
+vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => useAppToastStore.getState() }))
 
 vi.mock('@/hooks/use-undo-toast', () => ({
-  useUndoToast: () => mocks.showUndoToast,
+  useUndoToast: () => (message: string, performRestore: () => void, queuedMutationId?: string) => { mocks.showUndoToast(message, performRestore, queuedMutationId); useAppToastStore.getState().showQueued(message, 'undo.action', performRestore) },
 }))
 
 type MutationConfig<TResult, TVariables, TContext> = {
@@ -509,7 +470,6 @@ function executeRestoreMutation(
 
 describe('mobile habit hooks', () => {
   beforeEach(() => {
-    captureHabitLogged.mockClear()
     seedHabitState([makeHabit()], 1)
     mocks.state.tempIds = []
     mocks.queryClient.cancelQueries.mockReset()
@@ -601,19 +561,17 @@ describe('mobile habit hooks', () => {
   })
 
   it.each(['log', 'skip'] as const)('keeps the selected parent boundary in queued bulk %s metadata', async (mode) => {
-    mocks.runQueuedMutation.mockResolvedValueOnce({ results: [{ index: 0, habitId: 'parent', status: 'Success', logId: null, error: null }] })
     const mutation = (mode === 'log' ? useBulkLogHabits : useBulkSkipHabits)({ suppressParentSettlement: true }) as unknown as MutationConfig<unknown, { habitId: string; date: string }[], unknown>
     const items = [{ habitId: 'parent', date: '2026-09-12' }]
     await mutation.mutationFn(items)
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({ mutation: expect.objectContaining({ suppressParentSettlement: true, payload: { items } }) }))
+    expect(queuedMutations()).toEqual([expect.objectContaining({ suppressParentSettlement: true, payload: { items } })])
   })
 
   it.each(['log', 'skip'] as const)('persists the remaining selected ancestors with a queued parent %s batch', async (mode) => {
-    mocks.runQueuedMutation.mockResolvedValueOnce({ results: [{ index: 0, habitId: 'parent', status: 'Success', logId: null, error: null }] })
     const mutation = (mode === 'log' ? useBulkLogHabits : useBulkSkipHabits)({ suppressParentSettlement: true }) as unknown as MutationConfig<unknown, { items: { habitId: string; date: string }[]; parentPromptContinuation: { habitId: string; date: string; mode: string }[] }, unknown>
     const input = { items: [{ habitId: 'parent', date: '2026-09-12' }], parentPromptContinuation: [{ habitId: 'root', date: '2026-09-12', mode: mode === 'log' ? 'skip' : 'log' }] }
     await mutation.mutationFn(input)
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({ mutation: expect.objectContaining({ parentPromptContinuation: input.parentPromptContinuation, payload: { items: input.items } }) }))
+    expect(queuedMutations()).toEqual([expect.objectContaining({ parentPromptContinuation: input.parentPromptContinuation, payload: { items: input.items } })])
   })
 
   it('gives queued toggles a durable habit and occurrence date key', async () => {
@@ -629,12 +587,7 @@ describe('mobile habit hooks', () => {
       intent: 'log',
     })
 
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({
-      mutation: expect.objectContaining({
-        type: 'logHabit',
-        dedupeKey: 'habit-toggle:habit-1:2026-08-29',
-      }),
-    }))
+    expect(queuedMutations()).toEqual([expect.objectContaining({ type: 'logHabit', dedupeKey: 'habit-toggle:habit-1:2026-08-29' })])
   })
 
   it('uses the pinned day for an undated queued toggle', async () => {
@@ -646,11 +599,7 @@ describe('mobile habit hooks', () => {
 
     await mutation.mutationFn({ habitId: 'habit-1', intent: 'log' })
 
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({
-      mutation: expect.objectContaining({
-        dedupeKey: 'habit-toggle:habit-1:2026-09-12',
-      }),
-    }))
+    expect(queuedMutations()).toEqual([expect.objectContaining({ dedupeKey: 'habit-toggle:habit-1:2026-09-12' })])
   })
 
   it('celebrates once after deleting a due habit before logging the last one', async () => {
@@ -1323,8 +1272,7 @@ describe('mobile habit hooks', () => {
     }, 'Request failed: 400'), variables, context)
 
     expect(getHabitList()[0]?.isCompleted).toBe(false)
-    expect(mocks.showError).toHaveBeenCalledOnce()
-    expect(mocks.showError).toHaveBeenCalledWith(enMessages.errors.api.habitNotScheduled, 'common.dismiss')
+    expect(getModalError(useAppToastStore.getState())?.toast).toMatchObject({ message: enMessages.errors.api.habitNotScheduled, actionLabel: 'common.dismiss' })
   })
 
   it('shows the generic mapped error once for a network failure', () => {
@@ -1334,8 +1282,7 @@ describe('mobile habit hooks', () => {
 
     mutation.onError?.(new Error('Network failed'), { habitId: 'habit-1' }, undefined)
 
-    expect(mocks.showError).toHaveBeenCalledOnce()
-    expect(mocks.showError).toHaveBeenCalledWith('habits.detail.logError', 'common.dismiss')
+    expect(getModalError(useAppToastStore.getState())?.toast).toMatchObject({ message: 'habits.detail.logError', actionLabel: 'common.dismiss' })
   })
 
   it('shows no error toast after a successful habit log', () => {
@@ -1347,7 +1294,7 @@ describe('mobile habit hooks', () => {
       logId: 'log-1', isFirstCompletionToday: false, currentStreak: 1,
     }, { habitId: 'habit-1' }, undefined)
 
-    expect(mocks.showError).not.toHaveBeenCalled()
+    expect(getModalError(useAppToastStore.getState())).toBeUndefined()
   })
 
   it('optimistically postpones one-time child skips instead of completing them', async () => {
@@ -1426,15 +1373,7 @@ describe('mobile habit hooks', () => {
       instances: [{ date: '2025-01-01', status: 'Pending', logId: null }],
     })
     expect(count).toBe(2)
-    expect(mocks.setLastCreatedHabitId).toHaveBeenCalledWith('offline-habit-1')
-    expect(mocks.invalidateHabitMutationQueries).not.toHaveBeenCalled()
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({
-      mutation: expect.objectContaining({
-        type: 'createHabit',
-        clientEntityId: 'offline-habit-1',
-      }),
-      queuedResultFactory: expect.any(Function),
-    }))
+    expect(useUIStore.getState().lastCreatedHabitId).toBe('offline-habit-1'); expect(listInvalidationCount()).toBe(0); expect(queuedMutations()).toEqual([expect.objectContaining({ type: 'createHabit', clientEntityId: 'offline-habit-1' })])
   })
 
   it('keeps the onboarding timezone dependency out of the habit request payload', async () => {
@@ -1446,12 +1385,7 @@ describe('mobile habit hooks', () => {
       title: 'Walk', __offlineDependsOn: ['offline-account-timezone:timezone-1'],
     })
 
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({
-      mutation: expect.objectContaining({
-        dependsOn: ['offline-account-timezone:timezone-1'],
-        payload: { title: 'Walk' },
-      }),
-    }))
+    expect(queuedMutations()).toEqual([expect.objectContaining({ dependsOn: ['offline-account-timezone:timezone-1'], payload: { title: 'Walk' } })])
   })
 
   it('rejects an overlong create description before queuing or sending', async () => {
@@ -1462,7 +1396,7 @@ describe('mobile habit hooks', () => {
     >
     await expect(mutation.mutationFn({ title: 'Test', description: 'x'.repeat(10001) }))
       .rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' })
-    expect(mocks.runQueuedMutation).not.toHaveBeenCalled()
+    expect(queuedMutations()).toEqual([])
   })
 
   it('preserves intervalWeeks in queued create and update requests', async () => {
@@ -1470,20 +1404,14 @@ describe('mobile habit hooks', () => {
     const update = useUpdateHabit() as unknown as MutationConfig<unknown, { habitId: string; data: { title: string; isBadHabit: boolean; intervalWeeks: number } }, unknown>
     await create.mutationFn({ title: 'Test', intervalWeeks: 2 })
     await update.mutationFn({ habitId: 'habit-1', data: { title: 'Test', isBadHabit: false, intervalWeeks: 2 } })
-    expect(mocks.runQueuedMutation).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      mutation: expect.objectContaining({ payload: expect.objectContaining({ intervalWeeks: 2 }) }),
-    }))
-    expect(mocks.runQueuedMutation).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      mutation: expect.objectContaining({ payload: expect.objectContaining({ intervalWeeks: 2 }) }),
-    }))
+    expect(queuedMutations().map((item) => item.payload)).toEqual([expect.objectContaining({ intervalWeeks: 2 }), expect.objectContaining({ intervalWeeks: 2 })])
   })
 
   it('keeps an offline parent reference in one update with its existing dependency list', async () => {
     const mutation = useUpdateHabit() as unknown as MutationConfig<unknown, { habitId: string; data: UpdateHabitRequest; dependsOn: string[] }, unknown>
     const request = { title: 'Read', isBadHabit: false, parentId: 'offline-habit-parent', checklistItems: [{ text: 'Same', isChecked: true }, { text: 'Same', isChecked: false }], goalIds: [], tagIds: [] }
     await mutation.mutationFn({ habitId: 'offline-habit-source', data: request, dependsOn: ['offline-habit-source'] })
-    expect(mocks.runQueuedMutation).toHaveBeenCalledOnce()
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({ mutation: expect.objectContaining({ type: 'updateHabit', endpoint: API.habits.update('offline-habit-source'), method: 'PUT', payload: request, dependsOn: ['offline-habit-source', 'offline-habit-parent'] }) }))
+    expect(queuedMutations()).toEqual([expect.objectContaining({ type: 'updateHabit', endpoint: API.habits.update('offline-habit-source'), method: 'PUT', payload: request, dependsOn: ['offline-habit-source', 'offline-habit-parent'] })])
   })
 
   it('rejects an overlong update description before queuing or sending', async () => {
@@ -1496,7 +1424,7 @@ describe('mobile habit hooks', () => {
       habitId: 'habit-1',
       data: { title: 'Test', description: 'x'.repeat(10001), isBadHabit: false },
     })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' })
-    expect(mocks.runQueuedMutation).not.toHaveBeenCalled()
+    expect(queuedMutations()).toEqual([])
   })
 
   it('falls back to today for optimistic offline creates when the payload dueDate is an empty string', async () => {
@@ -1580,15 +1508,7 @@ describe('mobile habit hooks', () => {
       (mocks.queryClient.getQueryData(habitKeys.detail('offline-parent-1')) as HabitDetail)
         .children[0],
     ).toMatchObject({ id: 'offline-habit-child-1', title: 'Warmup' })
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({
-      mutation: expect.objectContaining({
-        type: 'createSubHabit',
-        targetEntityId: 'offline-parent-1',
-        clientEntityId: 'offline-habit-child-1',
-        dependsOn: ['offline-parent-1'],
-      }),
-    }))
-    expect(mocks.invalidateHabitMutationQueries).not.toHaveBeenCalled()
+    expect(queuedMutations()).toEqual([expect.objectContaining({ type: 'createSubHabit', targetEntityId: 'offline-parent-1', clientEntityId: 'offline-habit-child-1', dependsOn: ['offline-parent-1'] })]); expect(listInvalidationCount()).toBe(0)
   })
 
   it('restores checklist state after an optimistic update fails', async () => {
@@ -1723,11 +1643,7 @@ describe('mobile habit hooks', () => {
       await TestRenderer.act(() => second.mutateAsync({ habitId: other.id, data: { title: 'Saving B', isBadHabit: false } }))
       expect(client.getQueryData(otherKey)).toEqual(saved)
       expect(refetch).toHaveBeenCalledOnce()
-      await TestRenderer.act(async () => {
-        rejectFirst(new Error('A failed'))
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      })
-      expect(first.isError).toBe(true)
+      await TestRenderer.act(() => { rejectFirst(new Error('A failed')) }); await vi.waitFor(async () => { await TestRenderer.act(async () => {}); expect(first.isError).toBe(true) })
       expect(client.getQueryData(otherKey)).toEqual(saved)
       expect(client.getQueryData(key)).toEqual(original)
     } finally {
@@ -1763,20 +1679,12 @@ describe('mobile habit hooks', () => {
       await TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(QueryClientProvider, { client }, React.createElement(Probe))) })
       const toggle = () => renderer!.root.findAll((node) => node.type === Switch)[0]!.props as { checked: boolean; onChange: (checked: boolean) => void }
       expect(toggle().checked).toBe(true)
-      await TestRenderer.act(async () => {
-        toggle().onChange(false)
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      })
-      expect(toggle().checked).toBe(false)
+      await TestRenderer.act(() => { toggle().onChange(false) }); await vi.waitFor(async () => { await TestRenderer.act(async () => {}); expect(toggle().checked).toBe(false) })
       expect(rejectWrite).toBeTypeOf('function')
       const updated = client.getQueryData<HabitDetail>(key)!
       expect(embedded ? updated.children[0] : updated).toMatchObject({ title: 'Changed', reminderEnabled: false, reminderTimes: [], scheduledReminders: [], relativeReminders: [] })
       if (!embedded) expect(updated.linkedGoals).toEqual([])
-      await TestRenderer.act(async () => {
-        rejectWrite(new Error('Update failed'))
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      })
-      expect(toggle().checked).toBe(true)
+      await TestRenderer.act(() => { rejectWrite(new Error('Update failed')) }); await vi.waitFor(async () => { await TestRenderer.act(async () => {}); expect(toggle().checked).toBe(true) })
       expect(client.getQueryData(key)).toEqual(detail)
     } finally {
       await TestRenderer.act(() => { renderer?.unmount() })
@@ -1872,14 +1780,7 @@ describe('mobile habit hooks', () => {
     const result = await mutation.mutationFn(variables)
     mutation.onSettled?.(result, null, variables, context)
 
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({
-      mutation: expect.objectContaining({
-        type: 'moveHabitParent',
-        targetEntityId: 'offline-parent-1',
-        dependsOn: ['offline-parent-1'],
-      }),
-    }))
-    expect(mocks.invalidateHabitMutationQueries).not.toHaveBeenCalled()
+    expect(queuedMutations()).toEqual([expect.objectContaining({ type: 'moveHabitParent', targetEntityId: 'offline-parent-1', dependsOn: ['offline-parent-1'] })]); expect(listInvalidationCount()).toBe(0)
 
     mutation.onError?.(new Error('Move failed'), variables, context)
 
@@ -1894,22 +1795,15 @@ describe('mobile habit hooks', () => {
     const context = await mutation.onMutate?.('habit-1')
     await mutation.onSuccess?.(undefined, 'habit-1', context)
 
-    expect(mocks.showUndoToast).toHaveBeenCalledWith('undo.habitDeleted', expect.any(Function), undefined)
+    expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ message: 'undo.habitDeleted', actionLabel: 'undo.action' })
   })
 
   it('cancels an offline single delete before Undo restores the habit locally', async () => {
     const mutation = useDeleteHabit() as unknown as AsyncMutationConfig<
       { queued: true; queuedMutationId: string }, string, { previousLists: [] }
     >
-    await mutation.onSuccess?.(
-      { queued: true, queuedMutationId: 'mutation-1' },
-      'habit-1',
-      await mutation.onMutate?.('habit-1'),
-    )
-    expect(mocks.showUndoToast).toHaveBeenCalledWith('undo.habitDeleted', expect.any(Function), 'mutation-1')
-    const performUndo = mocks.showUndoToast.mock.calls.at(-1)![1] as () => void
-    performUndo()
-    await vi.waitFor(() => expect(mocks.cancelQueuedDeleteForUndo).toHaveBeenCalledWith('mutation-1'))
+    const context = await mutation.onMutate?.('habit-1'); await mutation.onSuccess?.(await mutation.mutationFn('habit-1'), 'habit-1', context)
+    expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ message: 'undo.habitDeleted', actionLabel: 'undo.action' }); expect(queuedMutations().map((item) => item.id)).toEqual(['mutation-1']); useAppToastStore.getState().triggerAction(); await vi.waitFor(() => expect(queuedMutations()).toEqual([]))
     expect(mocks.restoreHabitMutate).not.toHaveBeenCalled()
   })
 
@@ -1961,8 +1855,7 @@ describe('mobile habit hooks', () => {
     await vi.waitFor(() => expect(listInvalidationCount()).toBe(2))
     expect(serverHasHabit).toBe(true)
     expect(getHabitList().map((habit) => habit.id)).toEqual(['habit-1'])
-    expect(mocks.showError).not.toHaveBeenCalled()
-    expect(mocks.showSuccess).toHaveBeenCalledTimes(restoreOutcome === 'success' ? 1 : 0)
+    expect(getModalError(useAppToastStore.getState())).toBeUndefined(); expect(useAppToastStore.getState().queue.at(-1)?.toast.message ?? null).toBe(restoreOutcome === 'success' ? 'undo.restored' : null)
   })
 
   it('leaves the habit count to the server when Undo cancels an offline single delete', async () => {
@@ -1971,7 +1864,7 @@ describe('mobile habit hooks', () => {
       { queued: true; queuedMutationId: string }, string, { previousLists: readonly (readonly [readonly unknown[], HabitScheduleItem[] | undefined])[] }
     >
     const context = await mutation.onMutate?.('habit-1')
-    await mutation.onSuccess?.({ queued: true, queuedMutationId: 'mutation-1' }, 'habit-1', context)
+    await mutation.onSuccess?.(await mutation.mutationFn('habit-1'), 'habit-1', context)
     const performUndo = mocks.showUndoToast.mock.calls.at(-1)![1] as () => void
     performUndo()
     await vi.waitFor(() => expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.count() }))
@@ -1979,7 +1872,7 @@ describe('mobile habit hooks', () => {
   })
 
   it('restores a habit through the queued path, targets the restore endpoint, and confirms', async () => {
-    mocks.runQueuedMutation.mockResolvedValueOnce({})
+    mocks.online = true; fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
 
     const mutation = useRestoreHabit() as unknown as MutationConfig<unknown, string, undefined>
 
@@ -1987,14 +1880,7 @@ describe('mobile habit hooks', () => {
     mutation.onSuccess?.(result, 'habit-1', undefined)
     mutation.onSettled?.(result, null, 'habit-1', undefined)
 
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({
-      mutation: expect.objectContaining({
-        type: 'restoreHabit',
-        endpoint: API.habits.restore('habit-1'),
-        method: 'POST',
-      }),
-    }))
-    expect(mocks.showSuccess).toHaveBeenCalledWith('undo.restored')
+    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}${API.habits.restore('habit-1')}`, expect.objectContaining({ method: 'POST' })); expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ kind: 'done', message: 'undo.restored' })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
   })
 
@@ -2003,7 +1889,7 @@ describe('mobile habit hooks', () => {
 
     mutation.onError?.(new Error('boom'), 'habit-1', undefined)
 
-    expect(mocks.showError).toHaveBeenCalledWith('undo.restoreFailed')
+    expect(getModalError(useAppToastStore.getState())?.toast.message).toBe('undo.restoreFailed')
   })
 
   it('invalidates lists without an error when dropped-delete restore finds a live habit', () => {
@@ -2018,7 +1904,7 @@ describe('mobile habit hooks', () => {
     mutation.onError?.(error, input, undefined)
     mutation.onSettled?.(undefined, error, input, undefined)
 
-    expect(mocks.showError).not.toHaveBeenCalled()
+    expect(getModalError(useAppToastStore.getState())).toBeUndefined()
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
   })
 
@@ -2033,13 +1919,13 @@ describe('mobile habit hooks', () => {
 
     mutation.onError?.(error, input, undefined)
 
-    expect(mocks.showError).toHaveBeenCalledWith('undo.restoreFailed')
+    expect(getModalError(useAppToastStore.getState())?.toast.message).toBe('undo.restoreFailed')
   })
 
   it('applies streak, profile, gamification, and linked-goal updates on a fresh online completion', () => {
     mocks.state.entries = [
       { key: habitKeys.list({}), value: [makeHabit({ id: 'habit-1', isBadHabit: false })] },
-      { key: habitKeys.list({ dateFrom: formatAPIDate(new Date()), dateTo: formatAPIDate(new Date()), includeOverdue: true, completeDay: true }), value: [makeHabit({ id: 'habit-1', isBadHabit: false })] },
+      { key: habitKeys.list({ dateFrom: formatAPIDate(new Date()), dateTo: formatAPIDate(new Date()), includeOverdue: true, completeDay: true }), value: [makeHabit({ id: 'habit-1', isBadHabit: false, isOverdue: true, isCompleted: true })] },
       { key: habitKeys.count(), value: 1 },
       { key: tagKeys.lists(), value: [] },
       {
@@ -2066,7 +1952,7 @@ describe('mobile habit hooks', () => {
 
     mutation.onSuccess?.(response, { habitId: 'habit-1', intent: 'log' }, undefined)
 
-    expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
+    expect(useUIStore.getState().activeCelebration?.kind).toBe('all-done')
     const profile = mocks.queryClient.getQueryData(profileKeys.detail()) as { currentStreak: number }
     expect(profile.currentStreak).toBe(3)
     const goal = (mocks.queryClient.getQueryData(goalKeys.lists()) as Goal[])[0]
@@ -2077,7 +1963,7 @@ describe('mobile habit hooks', () => {
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: gamificationKeys.all })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
-    expect(mocks.checkAllDoneCelebration).toHaveBeenCalled()
+    expect(useUIStore.getState().allDoneCelebratedDate).toBe(formatAPIDate(new Date()))
   })
 
   it('celebrates the last Today log through the real store', async () => {
@@ -2156,7 +2042,7 @@ describe('mobile habit hooks', () => {
 
     mutation.onSuccess?.(response, { habitId: 'bad-child', intent: 'log' }, undefined)
 
-    expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
+    expect(useUIStore.getState().activeCelebration).toBeNull()
     const profile = mocks.queryClient.getQueryData(profileKeys.detail()) as { currentStreak: number }
     expect(profile.currentStreak).toBe(1)
     const gamification = mocks.queryClient.getQueryData(gamificationKeys.profile()) as { totalXp: number }
@@ -2185,7 +2071,7 @@ describe('mobile habit hooks', () => {
     const gamification = mocks.queryClient.getQueryData(gamificationKeys.profile()) as { totalXp: number }
     expect(gamification.totalXp).toBe(125)
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
-    expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
+    expect(useUIStore.getState().activeCelebration).toBeNull()
   })
 
   it('banks XP and refreshes achievements for a habit that is not in the list cache', () => {
@@ -2209,7 +2095,7 @@ describe('mobile habit hooks', () => {
 
     const gamification = mocks.queryClient.getQueryData(gamificationKeys.profile()) as { totalXp: number }
     expect(gamification.totalXp).toBe(125)
-    expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
+    expect(useUIStore.getState().activeCelebration).toBeNull()
   })
 
   it.each([
@@ -2290,14 +2176,7 @@ describe('mobile habit hooks', () => {
 
     mutation.onSuccess?.(response, { habitId, intent: 'log' }, undefined)
 
-    expect(captureHabitLogged).toHaveBeenCalledOnce()
-    expect(captureHabitLogged.mock.calls[0]).toEqual([])
-
-    if (celebrates) {
-      expect(mocks.setStreakCelebration).toHaveBeenCalledWith({ streak: 7 })
-    } else {
-      expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
-    }
+    expect(posthogCapture).toHaveBeenCalledExactlyOnceWith('habit_logged'); expect(useUIStore.getState().activeCelebration?.payload ?? null).toEqual(celebrates ? { streak: 7 } : null)
     const profile = mocks.queryClient.getQueryData(profileKeys.detail()) as { currentStreak: number }
     expect(profile.currentStreak).toBe(celebrates ? 7 : 1)
   })
@@ -2317,9 +2196,7 @@ describe('mobile habit hooks', () => {
       undefined,
     )
 
-    expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
-    expect(mocks.checkAllDoneCelebration).not.toHaveBeenCalled()
-    expect(mocks.showInfo).toHaveBeenCalledWith('todayAstra.offlineLog')
+    expect(useUIStore.getState().activeCelebration).toBeNull(); expect(useUIStore.getState().allDoneCelebration).toBe(false); expect(useAppToastStore.getState().currentToast?.toast.message).toBe('todayAstra.offlineLog')
   })
 
   it('says the offline save in the first person only while the guided flows are on', () => {
@@ -2329,12 +2206,12 @@ describe('mobile habit hooks', () => {
     const mutation = useLogHabit() as unknown as MutationConfig<unknown, LogHabitVariables, unknown>
 
     mutation.onSuccess?.(queued, variables, undefined)
-    expect(mocks.showInfo).toHaveBeenLastCalledWith('todayAstra.offlineLog')
+    expect(useAppToastStore.getState().currentToast?.toast.message).toBe('todayAstra.offlineLog')
 
     enableTestFlags('orbit_guided_flows')
     const guidedMutation = useLogHabit() as unknown as MutationConfig<unknown, LogHabitVariables, unknown>
     guidedMutation.onSuccess?.(queued, variables, undefined)
-    expect(mocks.showInfo).toHaveBeenLastCalledWith('todayAstra.guided.offlineLog')
+    expect(useAppToastStore.getState().currentToast?.toast.message).toBe('todayAstra.guided.offlineLog')
   })
 
   it('updates a dated calendar row immediately and restores it when logging fails', async () => {
@@ -2393,7 +2270,7 @@ describe('mobile habit hooks', () => {
 
     mutation.onError?.(new Error('Log failed'), variables, context)
     expect(getHabitList()[0]?.isCompleted).toBe(false)
-    expect(captureHabitLogged).not.toHaveBeenCalled()
+    expect(posthogCapture).not.toHaveBeenCalled()
   })
 
   it('optimistically removes a recurring skip from the day and rolls it back on failure', async () => {
@@ -2427,7 +2304,7 @@ describe('mobile habit hooks', () => {
     const undo = mocks.useMutation.mock.calls.at(-2)![0] as MutationConfig<unknown, { habitId: string; skipId: string; previousLists: unknown[]; queuedMutationId: string }, unknown>
     vi.mocked(cancelQueuedSkipForUndo).mockResolvedValueOnce('dropped')
     await undo.mutationFn({ habitId: 'habit-1', skipId: '11111111-1111-4111-8111-111111111111', previousLists: [], queuedMutationId: 'skip-1' })
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({ mutation: expect.objectContaining({ type: 'undoSkipHabit', endpoint: API.habits.undoSkip('habit-1', '11111111-1111-4111-8111-111111111111') }) }))
+    expect(queuedMutations()).toEqual([expect.objectContaining({ type: 'undoSkipHabit', endpoint: API.habits.undoSkip('habit-1', '11111111-1111-4111-8111-111111111111') })])
   })
 
   it.each([false, true])('undoes two offline occurrences through their toast actions after a refetch removes the row %s', async (removed) => {
@@ -2541,9 +2418,7 @@ describe('mobile habit hooks', () => {
     const undo = mocks.useMutation.mock.calls.at(-2)![0] as MutationConfig<unknown, { habitId: string; skipId: string; previousLists: unknown[] }, unknown>
     const input = { habitId: 'habit-1', skipId: '11111111-1111-4111-8111-111111111111', previousLists: [] }
     undo.onError?.(new Error('Restore failed'), input, undefined)
-    expect(mocks.showUndoToast).toHaveBeenCalledWith('undo.restoreFailed', expect.any(Function))
-    const retry = mocks.showUndoToast.mock.calls.at(-1)![1] as () => void
-    retry()
+    expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ message: 'undo.restoreFailed', actionLabel: 'undo.action' }); useAppToastStore.getState().triggerAction()
     expect(mocks.restoreHabitMutate).toHaveBeenCalledWith(input)
   })
 
@@ -2560,9 +2435,9 @@ describe('mobile habit hooks', () => {
     mocks.queryClient.setQueryData.mockClear()
     undo.onSuccess?.(undefined, input, undefined)
     undo.onError?.(new Error('Account changed'), input, undefined)
-    expect(mocks.runQueuedMutation).not.toHaveBeenCalled()
+    expect(queuedMutations()).toEqual([])
     expect(mocks.queryClient.setQueryData).not.toHaveBeenCalled()
-    expect(mocks.showUndoToast).not.toHaveBeenCalled()
+    expect(useAppToastStore.getState().currentToast).toBeNull()
   })
 
   it('ignores a skip completion from a previous account generation', async () => {
@@ -2575,7 +2450,7 @@ describe('mobile habit hooks', () => {
     mocks.queryClient.invalidateQueries.mockClear()
     skip.onSuccess?.(result, input, context)
     skip.onSettled?.(result, null, input, context)
-    expect(mocks.showUndoToast).not.toHaveBeenCalled()
+    expect(useAppToastStore.getState().currentToast).toBeNull()
     expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalled()
     expect(getHabitList()[0]?.id).toBe('new-account')
   })
@@ -2962,9 +2837,7 @@ describe('mobile habit hooks', () => {
       queuedDeletes: [],
     }, ['habit-1', 'habit-2', 'habit-3'], await mutation.onMutate?.(['habit-1', 'habit-2', 'habit-3']))
 
-    expect(mocks.showUndoToast).toHaveBeenCalledWith('undo.habitsDeleted:{"count":2}', expect.any(Function))
-    const performUndo = mocks.showUndoToast.mock.calls.at(-1)![1] as () => void
-    performUndo()
+    expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ message: 'undo.habitsDeleted:{"count":2}', actionLabel: 'undo.action' }); useAppToastStore.getState().triggerAction()
     await vi.waitFor(() => expect(mocks.restoreHabitMutate).toHaveBeenCalledTimes(2))
     expect(mocks.restoreHabitMutate).toHaveBeenCalledWith('habit-1')
     expect(mocks.restoreHabitMutate).toHaveBeenCalledWith('habit-3')
@@ -2981,7 +2854,7 @@ describe('mobile habit hooks', () => {
       offlineFailureIds: [],
       queuedDeletes: [],
     }, ['habit-1'], await mutation.onMutate?.(['habit-1']))
-    expect(mocks.showUndoToast).not.toHaveBeenCalled()
+    expect(useAppToastStore.getState().currentToast).toBeNull()
   })
 
   it('restores a selected parent once when its child is also selected', async () => {
@@ -3016,15 +2889,13 @@ describe('mobile habit hooks', () => {
       string[],
       unknown
     >
-    const context = await mutation.onMutate?.(['habit-1'])
-    const result = await mutation.mutationFn(['habit-1'])
+    const ids = ['habit-1']; const context = await mutation.onMutate?.(ids)
+    const result = await mutation.mutationFn(ids)
     expect(result).toMatchObject({
       queuedDeletes: [{ habitId: 'habit-1', mutationId: 'mutation-1' }],
     })
-    await mutation.onSuccess?.(result, ['habit-1'], context)
-    const performUndo = mocks.showUndoToast.mock.calls.at(-1)![1] as () => Promise<void>
-    await performUndo()
-    expect(mocks.cancelQueuedDeleteForUndo).toHaveBeenCalledWith('mutation-1')
+    await mutation.onSuccess?.(result, ids, context)
+    useAppToastStore.getState().triggerAction(); await vi.waitFor(() => expect(queuedMutations()).toEqual([]))
     expect(mocks.restoreHabitMutate).not.toHaveBeenCalled()
   })
 
@@ -3114,8 +2985,7 @@ describe('mobile habit hooks', () => {
     await vi.waitFor(() => expect(listInvalidationCount()).toBe(3))
     expect([...serverHabits].sort((a, b) => a.localeCompare(b))).toEqual(['habit-1', 'habit-2'])
     expect(getHabitList().map((habit) => habit.id)).toEqual(['habit-1', 'habit-2'])
-    expect(mocks.showError).not.toHaveBeenCalled()
-    expect(mocks.showSuccess).toHaveBeenCalledTimes(restoreOutcome === 'success' ? 2 : 0)
+    expect(getModalError(useAppToastStore.getState())).toBeUndefined(); expect(useAppToastStore.getState().queue.at(-1)?.toast.message ?? null).toBe(restoreOutcome === 'success' ? 'undo.restored' : null)
   })
 
   it('restores rejected bulk deletes while keeping accepted items removed', async () => {
@@ -3163,9 +3033,9 @@ describe('mobile habit hooks', () => {
     }, ['parent', 'child'], context)
 
     const performUndo = mocks.showUndoToast.mock.calls.at(-1)![1] as () => void
-    performUndo()
+    enqueue({ ...mocks.buildQueuedMutation({ type: 'deleteHabit', scope: 'habits', endpoint: API.habits.delete('child'), method: 'DELETE', payload: { queuedAsChildless: true }, entityType: 'habit', targetEntityId: 'child' }), id: 'mutation-2' }); performUndo()
     expect(mocks.restoreHabitMutate).not.toHaveBeenCalled()
-    await vi.waitFor(() => expect(mocks.cancelQueuedDeleteForUndo).toHaveBeenCalledWith('mutation-2'))
+    await vi.waitFor(() => expect(queuedMutations()).toEqual([]))
     await vi.waitFor(() => expect(finishReplay).toBeTypeOf('function'))
     finishReplay()
     await vi.waitFor(() => expect(mocks.restoreHabitMutate).toHaveBeenCalled())
@@ -3181,9 +3051,7 @@ describe('mobile habit hooks', () => {
       offlineFailureIds: [],
       queuedDeletes: [],
     }, ['habit-1'], await mutation.onMutate?.(['habit-1']))
-    expect(mocks.showUndoToast).toHaveBeenCalledWith(
-      'undo.habitsDeleted:{"count":1}', expect.any(Function),
-    )
+    expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ message: 'undo.habitsDeleted:{"count":1}', actionLabel: 'undo.action' })
   })
 
   it('optimistically skips dated and undated occurrences and restores them on failure', async () => {
@@ -3764,7 +3632,6 @@ describe('bulk response chunk streak transitions', () => {
   ])('keeps response fields with their matching results: $name', async (scenario) => {
     const { useUIStore: store } = await vi.importActual<typeof import('@/stores/ui-store')>('@/stores/ui-store')
     store.setState({ activeCelebration: null, queuedCelebrations: [], dailyStreakMomentDate: '' })
-    const showStreakMoment = vi.spyOn(store.getState(), 'showStreakMoment')
     const habits = Array.from({ length: 101 }, (_, index) => makeHabit({ id: `habit-${index}`, isBadHabit: index < 100 ? scenario.badFirst : scenario.secondCurrent < scenario.secondPrevious }))
     const items = habits.map(({ id }) => ({ habitId: id }))
     const responses = [items.slice(0, 100), items.slice(100)].map((chunk, index) => ({
@@ -3783,9 +3650,8 @@ describe('bulk response chunk streak transitions', () => {
       expect(store.getState().activeCelebration?.kind ?? null).toBe(scenario.expected ? 'daily-streak' : null)
       if (scenario.expected) expect(store.getState().activeCelebration?.payload).toEqual({ streak: 1 })
       expect(store.getState().queuedCelebrations).toEqual([])
-      expect(showStreakMoment).toHaveBeenCalledExactlyOnceWith(scenario.secondCurrent, scenario.firstPrevious, expect.objectContaining({ timeZone: undefined, intent: 'log', countsTowardStreak: !scenario.badFirst }))
+      expect(store.getState().dailyStreakMomentDate).toBe(scenario.expected ? formatAPIDate(new Date()) : '')
     } finally {
-      showStreakMoment.mockRestore()
       mocks.useRealUIStore = false
     }
   })
@@ -3834,19 +3700,17 @@ it('does not attribute another bulk log extension to a cached no-op habit', asyn
 
 describe('useBulkMoveHabitParent', () => {
   it('sends three selected habits in one queued API execution', async () => {
-    const { apiClient } = await import('@/lib/api-client')
     const request = { habitIds: [
       '11111111-1111-4111-8111-111111111111',
       '22222222-2222-4222-8222-222222222222',
       '33333333-3333-4333-8333-333333333333',
     ], parentId: null }
     const response = { results: request.habitIds.map((habitId, index) => ({ index, habitId, status: 'Success' as const })) }
-    vi.mocked(apiClient).mockResolvedValue(response)
-    mocks.runQueuedMutation.mockImplementationOnce(({ mutation, execute }) => execute(mutation))
+    mocks.online = true
+    fetchMock.mockResolvedValueOnce(Response.json(response))
     const mutation = useBulkMoveHabitParent() as unknown as MutationConfig<unknown, typeof request, unknown>
     expect(await mutation.mutationFn(request)).toEqual(response)
-    expect(apiClient).toHaveBeenCalledExactlyOnceWith(API.habits.bulkParent,
-      { method: 'POST', body: JSON.stringify(request) }, expect.anything())
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${API_BASE}${API.habits.bulkParent}`, expect.objectContaining({ method: 'POST', body: JSON.stringify(request) }))
     mutation.onSuccess?.(response, request, undefined)
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.all })
   })
@@ -3888,7 +3752,8 @@ describe('API-owned bad parent slips', () => {
     const mutation = useLogHabit() as unknown as MutationConfig<LogHabitResponse, LogHabitVariables, unknown>
     const variables = { habitId: scenario.childId, date, intent: scenario.intent }
     const response = { logId: 'child-log', isFirstCompletionToday: false, currentStreak: 0 }
-    mocks.runQueuedMutation.mockResolvedValueOnce(response)
+    mocks.online = true
+    fetchMock.mockResolvedValueOnce(Response.json(response))
     try {
       const context = await mutation.onMutate?.(variables)
       const result = await mutation.mutationFn(variables)
@@ -3898,8 +3763,8 @@ describe('API-owned bad parent slips', () => {
         expect(client.getQueryData(habitKeys.logs('parent'))).toEqual(scenario.after ? [parentLog] : [])
       })
       for (const key of parentKeys) expect(client.getQueryState(key)?.isInvalidated).toBe(true)
-      expect(mocks.runQueuedMutation).toHaveBeenCalledTimes(1)
-      expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({ mutation: expect.objectContaining({ targetEntityId: scenario.childId }) }))
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${API_BASE}${API.habits.log(scenario.childId)}`, expect.anything())
+      expect(queuedMutations()).toEqual([])
     } finally {
       unsubscribe()
       client.clear()
@@ -3919,10 +3784,7 @@ describe('API-owned bad parent slips', () => {
       mutation.onSettled?.(result, null, variables, context)
     }
     expect(getHabitList()[0]?.isLoggedInRange).toBe(false)
-    expect(mocks.runQueuedMutation).toHaveBeenCalledTimes(2)
-    for (const [options] of mocks.runQueuedMutation.mock.calls) {
-      expect(options.mutation).toEqual(expect.objectContaining({ payload: { date: '2026-09-13' }, targetEntityId: expect.stringMatching(/^(first|second)$/) }))
-    }
+    expect(queuedMutations()).toEqual([expect.objectContaining({ payload: { date: '2026-09-13' }, targetEntityId: 'first' }), expect.objectContaining({ payload: { date: '2026-09-13' }, targetEntityId: 'second' })])
     expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalledWith({ queryKey: habitKeys.details() })
   })
 
@@ -3932,12 +3794,13 @@ describe('API-owned bad parent slips', () => {
     const mutation = useBulkLogHabits() as unknown as MutationConfig<unknown, { habitId: string }[], unknown>
     const variables = [{ habitId: 'first' }, { habitId: 'second' }]
     const context = await mutation.onMutate?.(variables)
-    mocks.runQueuedMutation.mockResolvedValueOnce({ results: variables.map(({ habitId }, index) => ({ index, habitId, status: 'Success', logId: 'child-log', error: null })) })
+    mocks.online = true
+    fetchMock.mockResolvedValueOnce(Response.json({ results: variables.map(({ habitId }, index) => ({ index, habitId, status: 'Success', logId: 'child-log', error: null })) }))
     const result = await mutation.mutationFn(variables)
     mutation.onSettled?.(result, null, variables, context)
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.details() })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.fullDetails() })
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({ mutation: expect.objectContaining({ payload: { items: variables.map((item) => ({ ...item, date: '2026-09-12' })) } }) }))
+    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}${API.habits.bulkLog}`, expect.objectContaining({ body: JSON.stringify({ items: variables.map((item) => ({ ...item, date: '2026-09-12' })) }) }))
   })
 })
 
@@ -3948,7 +3811,7 @@ describe('mobile log request account day', () => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
     mocks.useQueryClient.mockReturnValue(client as unknown as typeof mocks.queryClient)
     mocks.runQueuedMutation.mockClear()
-    vi.mocked(apiClient).mockReset()
+    fetchMock.mockReset()
     vi.setSystemTime(new Date('2026-09-12T23:00:00Z'))
     vi.stubEnv('TZ', 'Pacific/Kiritimati')
     expect(getAccountDay(new Date())).toBe('2026-09-13')
@@ -3963,7 +3826,7 @@ describe('mobile log request account day', () => {
 
   it.each(['single', 'bulk'] as const)('resolves an uncached profile before pinning an undated %s log', async (mode) => {
     expect(client.getQueryData(profileKeys.detail())).toBeUndefined()
-    vi.mocked(apiClient).mockResolvedValueOnce(createMockProfile({ timeZone: 'UTC' }))
+    fetchMock.mockResolvedValueOnce(Response.json(createMockProfile({ timeZone: 'UTC' })))
     const explicitDate = '2026-09-10'
     if (mode === 'single') {
       const mutation = useLogHabit() as unknown as MutationConfig<unknown, LogHabitVariables, unknown>
@@ -3972,19 +3835,15 @@ describe('mobile log request account day', () => {
       const mutation = useBulkLogHabits() as unknown as MutationConfig<unknown, { habitId: string; date?: string }[], unknown>
       await mutation.mutationFn([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: explicitDate }])
     }
-    expect(mocks.runQueuedMutation).toHaveBeenCalledOnce()
-    expect(mocks.runQueuedMutation.mock.calls[0]?.[0].mutation).toMatchObject({
-      payload: mode === 'single' ? { date: '2026-09-12' }
-        : { items: [{ habitId: 'habit-1', date: '2026-09-12' }, { habitId: 'habit-2', date: explicitDate }] },
-    })
-    expect(apiClient).toHaveBeenCalledExactlyOnceWith(API.profile.get)
+    expect(queuedMutations()).toEqual([expect.objectContaining({ payload: mode === 'single' ? { date: '2026-09-12' } : { items: [{ habitId: 'habit-1', date: '2026-09-12' }, { habitId: 'habit-2', date: explicitDate }] } })])
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${API_BASE}${API.profile.get}`, expect.anything())
     expect(client.getQueryData(profileKeys.detail())).toMatchObject({ timeZone: 'UTC' })
   })
 
   it.each(['single', 'bulk'] as const)('omits an unknown account day when the profile cannot resolve for a %s log', async (mode) => {
     const profileError = new TypeError('Network request failed')
-    vi.mocked(captureError).mockClear()
-    vi.mocked(apiClient).mockRejectedValueOnce(profileError)
+    vi.mocked(Sentry.captureException).mockClear()
+    fetchMock.mockRejectedValueOnce(profileError)
     if (mode === 'single') {
       const mutation = useLogHabit() as unknown as MutationConfig<unknown, LogHabitVariables, unknown>
       await mutation.mutationFn({ habitId: 'habit-1', intent: 'log' })
@@ -3992,13 +3851,13 @@ describe('mobile log request account day', () => {
       const mutation = useBulkLogHabits() as unknown as MutationConfig<unknown, { habitId: string; date?: string }[], unknown>
       await mutation.mutationFn([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }])
     }
-    const request = mocks.runQueuedMutation.mock.calls[0]?.[0].mutation as QueuedMutation
+    const request = queuedMutations()[0]!
     expect(request.payload).toEqual(mode === 'single' ? {}
       : { items: [{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }] })
     if (mode === 'single') expect(request.dedupeKey).toBe('habit-toggle:habit-1:2026-09-13')
     expect(JSON.stringify(request.payload)).not.toContain('2026-09-13')
-    expect(apiClient).toHaveBeenCalledExactlyOnceWith(API.profile.get)
-    expect(captureError).toHaveBeenCalledExactlyOnceWith(profileError)
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${API_BASE}${API.profile.get}`, expect.anything())
+    expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(profileError)
   })
 
   it.each([
@@ -4011,9 +3870,9 @@ describe('mobile log request account day', () => {
     const profileA = createMockProfile({ timeZone: 'UTC' })
     const profileB = createMockProfile({ timeZone: 'Pacific/Kiritimati' })
     let settleProfile: (() => void) | undefined
-    vi.mocked(apiClient).mockImplementationOnce(() => new Promise((resolve, reject) => {
+    fetchMock.mockImplementationOnce(() => new Promise((resolve, reject) => {
       settleProfile = () => profileOutcome === 'resolves'
-        ? resolve(profileA) : reject(new TypeError('Network request failed'))
+        ? resolve(Response.json(profileA)) : reject(new TypeError('Network request failed'))
     }))
     const key = habitKeys.list({})
     client.setQueryData(key, [makeHabit({ id: 'habit-1' })])
@@ -4041,7 +3900,7 @@ describe('mobile log request account day', () => {
           : bulkLog.mutateAsync([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }]))
           .catch((error: unknown) => error)
       })
-      await vi.waitFor(() => expect(apiClient).toHaveBeenCalledExactlyOnceWith(API.profile.get))
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${API_BASE}${API.profile.get}`, expect.anything()))
       await TestRenderer.act(async () => {
         advanceAccountGeneration()
         setAccountId(null)
@@ -4059,10 +3918,7 @@ describe('mobile log request account day', () => {
       })
       expect(client.getQueryData(profileKeys.detail())).toEqual(profileB)
       expect(client.getQueryData(key)).toEqual(accountBHabits)
-      expect(mocks.runQueuedMutation).not.toHaveBeenCalled()
-      expect(apiClient).toHaveBeenCalledExactlyOnceWith(API.profile.get)
-      expect(mocks.showError).not.toHaveBeenCalled()
-      expect(mocks.showInfo).not.toHaveBeenCalled()
+      expect(queuedMutations()).toEqual([]); expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${API_BASE}${API.profile.get}`, expect.anything()); expect(useAppToastStore.getState().currentToast).toBeNull()
       expect(outcome).toEqual(new Error('Account changed'))
     } finally {
       await TestRenderer.act(async () => {
@@ -4086,22 +3942,20 @@ describe('mobile log request account day', () => {
       const mutation = useBulkLogHabits() as unknown as MutationConfig<unknown, { habitId: string }[], unknown>
       await mutation.mutationFn([{ habitId: 'habit-1' }])
     }
-    expect(apiClient).not.toHaveBeenCalled()
-    const queued = mocks.runQueuedMutation.mock.calls[0]?.[0]
+    expect(fetchMock).not.toHaveBeenCalled()
+    const queued = queuedMutations()[0]
     expect(queued).toBeDefined()
     vi.setSystemTime(new Date('2026-09-13T23:00:00Z'))
     client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'Pacific/Kiritimati' }))
-    await queued!.execute(queued!.mutation)
-    expect(apiClient).toHaveBeenCalledWith(mode === 'single' ? API.habits.log('habit-1') : API.habits.bulkLog,
-      { method: 'POST', body: JSON.stringify(mode === 'single' ? { date: '2026-09-12' }
-        : { items: [{ habitId: 'habit-1', date: '2026-09-12' }] }) }, expect.anything())
-    if (mode === 'single') expect((queued!.mutation as QueuedMutation).dedupeKey).toBe('habit-toggle:habit-1:2026-09-12')
+    mocks.online = true; fetchMock.mockResolvedValueOnce(Response.json(mode === 'single' ? { logId: 'log-1', isFirstCompletionToday: false, currentStreak: 1 } : { results: [{ index: 0, habitId: 'habit-1', status: 'Success', logId: 'log-1', error: null }] })); await flushQueuedMutations()
+    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}${mode === 'single' ? API.habits.log('habit-1') : API.habits.bulkLog}`, expect.objectContaining({ method: 'POST', body: JSON.stringify(mode === 'single' ? { date: '2026-09-12' } : { items: [{ habitId: 'habit-1', date: '2026-09-12' }] }) }))
+    if (mode === 'single') expect(queued!.dedupeKey).toBe('habit-toggle:habit-1:2026-09-12')
   })
 
   it.each(['single', 'bulk'] as const)('admits an undated %s log to the queue after reconnect with an already-paused profile', async (mode) => {
     client.mount()
     onlineManager.setOnline(false)
-    vi.mocked(apiClient).mockResolvedValue(createMockProfile({ timeZone: 'UTC' }))
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json(createMockProfile({ timeZone: 'UTC' }))))
     const profileObserver = new QueryObserver(client, {
       queryKey: profileKeys.detail(),
       queryFn: fetchProfile,
@@ -4119,13 +3973,11 @@ describe('mobile log request account day', () => {
       expect(client.getQueryData(profileKeys.detail())).toBeUndefined()
       expect(profileObserver.getCurrentResult().fetchStatus).toBe('paused')
       await vi.waitFor(() => expect(observer.getCurrentResult().isPaused).toBe(true))
-      expect(mocks.runQueuedMutation).not.toHaveBeenCalled()
-      expect(apiClient).not.toHaveBeenCalled()
+      expect(queuedMutations()).toEqual([]); expect(fetchMock).not.toHaveBeenCalled()
 
       onlineManager.setOnline(true)
 
-      await vi.waitFor(() => expect(mocks.runQueuedMutation).toHaveBeenCalledOnce())
-      const request = mocks.runQueuedMutation.mock.calls[0]?.[0].mutation as QueuedMutation
+      await vi.waitFor(() => expect(queuedMutations()).toHaveLength(1)); const request = queuedMutations()[0]!
       expect(request.payload).toEqual(mode === 'single' ? {}
         : { items: [{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }] })
       if (mode === 'single') expect(request.dedupeKey).toBe('habit-toggle:habit-1:2026-09-13')
@@ -4151,16 +4003,12 @@ describe('mobile log request account day', () => {
       const mutation = useBulkLogHabits() as unknown as MutationConfig<unknown, { habitId: string; date?: string }[], unknown>
       await mutation.mutationFn([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }])
     }
-    expect(mocks.runQueuedMutation).toHaveBeenCalledOnce()
-    const request = mocks.runQueuedMutation.mock.calls[0]?.[0].mutation as QueuedMutation
-    expect(request.payload).toEqual(mode === 'single' ? {}
-      : { items: [{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }] })
-    expect(apiClient).not.toHaveBeenCalled()
+    expect(queuedMutations()).toHaveLength(1); expect(queuedMutations()[0]!.payload).toEqual(mode === 'single' ? {} : { items: [{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }] }); expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it.each(['single', 'bulk'] as const)('resolves the account day independently of a fetching profile for an undated %s log', async (mode) => {
-    vi.mocked(apiClient).mockImplementationOnce(() => new Promise(() => {}))
-      .mockResolvedValueOnce(createMockProfile({ timeZone: 'UTC' }))
+    fetchMock.mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(Response.json(createMockProfile({ timeZone: 'UTC' })))
     const profileObserver = new QueryObserver(client, { queryKey: profileKeys.detail(), queryFn: fetchProfile })
     const unsubscribeProfile = profileObserver.subscribe(() => {})
     const pending = mode === 'single'
@@ -4170,14 +4018,11 @@ describe('mobile log request account day', () => {
         .mutationFn([{ habitId: 'habit-1' }])
     try {
       expect(profileObserver.getCurrentResult().fetchStatus).toBe('fetching')
-      await vi.waitFor(() => expect(mocks.runQueuedMutation).toHaveBeenCalledOnce())
+      await vi.waitFor(() => expect(queuedMutations()).toHaveLength(1))
       await pending
-      expect(mocks.runQueuedMutation.mock.calls[0]?.[0].mutation).toMatchObject({
-        payload: mode === 'single' ? { date: '2026-09-12' } : { items: [{ habitId: 'habit-1', date: '2026-09-12' }] },
-      })
+      expect(queuedMutations()[0]).toMatchObject({ payload: mode === 'single' ? { date: '2026-09-12' } : { items: [{ habitId: 'habit-1', date: '2026-09-12' }] } })
       expect(client.getQueryData(profileKeys.detail())).toMatchObject({ timeZone: 'UTC' })
-      expect(apiClient).toHaveBeenCalledTimes(2)
-      for (const [endpoint] of vi.mocked(apiClient).mock.calls) expect(endpoint).toBe(API.profile.get)
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${API_BASE}${API.profile.get}`, `${API_BASE}${API.profile.get}`])
     } finally {
       unsubscribeProfile()
       await client.cancelQueries()
@@ -4293,19 +4138,13 @@ describe('pending habit writes across account replacement', () => {
       client.setQueryData(habitKeys.detail('habit-1'), { id: 'habit-1', title: 'Account B detail' })
       const before = client.getQueryCache().getAll().map(query => [query.queryKey, query.state])
       const invalidate = vi.spyOn(client, 'invalidateQueries')
-      mocks.showUndoToast.mockClear()
-      mocks.showSuccess.mockClear()
-      mocks.showError.mockClear()
-      mocks.showInfo.mockClear()
+      useAppToastStore.setState({ currentToast: null, queue: [] })
       settle()
       const outcome = await pending
       expect(client.getQueryData(habitKeys.list({}))).toEqual(replacement)
       expect(client.getQueryCache().getAll().map(query => [query.queryKey, query.state])).toEqual(before)
       expect(invalidate).not.toHaveBeenCalled()
-      expect(mocks.showUndoToast).not.toHaveBeenCalled()
-      expect(mocks.showSuccess).not.toHaveBeenCalled()
-      expect(mocks.showError).not.toHaveBeenCalled()
-      expect(mocks.showInfo).not.toHaveBeenCalled()
+      expect(useAppToastStore.getState().currentToast).toBeNull()
       if (!rejected) {
         expect(outcome).toHaveProperty('value')
         if (name === 'log' || name === 'update') expect(outcome).toEqual({ value: response })
@@ -4328,9 +4167,7 @@ it('stops later bulk delete batches after account replacement while returning co
   mocks.useQueryClient.mockReturnValue(client as unknown as typeof mocks.queryClient)
   setAccountId('account-a')
   const finishes: (() => void)[] = []
-  mocks.runQueuedMutation.mockReset()
-  mocks.runQueuedMutation.mockImplementation(() => finishes.length < 4
-    ? new Promise(resolve => { finishes.push(() => resolve(undefined)) }) : Promise.resolve(undefined))
+  mocks.online = true; fetchMock.mockImplementation(() => finishes.length < 4 ? new Promise(resolve => { finishes.push(() => resolve(new Response(null, { status: 204 }))) }) : Promise.resolve(new Response(null, { status: 204 })))
   const mutation = useBulkDeleteHabits() as unknown as MutationConfig<{ results: { habitId: string }[] }, string[], unknown>
   const ids = Array.from({ length: 5 }, (_, index) => `habit-${index}`)
   const pending = mutation.mutationFn(ids)
@@ -4340,7 +4177,7 @@ it('stops later bulk delete batches after account replacement while returning co
     setAccountId('account-b')
     for (const finish of finishes) finish()
     const outcome = await pending
-    expect(mocks.runQueuedMutation).toHaveBeenCalledTimes(4)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
     expect(outcome.results.map(result => result.habitId)).toEqual(ids.slice(0, 4))
   } finally {
     for (const finish of finishes) finish()

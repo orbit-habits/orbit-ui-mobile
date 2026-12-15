@@ -5,10 +5,12 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring
 import { useFlag } from '@/hooks/use-flag'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import type { CheckRowProps } from '@orbit/shared/contracts/forms'
-import { Pressable as NativePressable, StyleSheet, View, useWindowDimensions, type PressableProps, type ViewStyle } from 'react-native'
+import { Pressable as NativePressable, StyleSheet, View, useWindowDimensions, type PressableProps, type PressableStateCallbackType, type TextStyle, type ViewStyle } from 'react-native'
+import type { AnimatedStyle, SharedValue } from 'react-native-reanimated'
 import { InsetFocusPressable as Pressable } from './inset-focus-pressable'
 import { Checkbox } from './checkbox'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressColor, usePressValue } from '@/components/motion/press-value'
 import { Check, CheckCircle, Circle } from './icons'
 import { SkeletonFace } from './skeleton'
 import { Text, type TextTone } from './text'
@@ -40,8 +42,11 @@ export function CheckRow({
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { fontScale } = useWindowDimensions()
-  const [pressed, setPressed] = useState(false)
-  const colors = checkRowTextColors(proposed, checked, pressed, Boolean(error), selection)
+  const press = usePressValue()
+  const colors = checkRowTextColors(proposed, checked, false, Boolean(error), selection)
+  const down = checkRowTextColors(proposed, checked, true, Boolean(error), selection)
+  const labelTint = usePressColor(press.pressed, tokens[colors.label], tokens[down.label])
+  const descriptionTint = usePressColor(press.pressed, tokens[colors.description], tokens[down.description])
 
   if (textMode === 'personal' && onOpenLabel) return <PersonalCheckRow leading={leading} selection={selection} placement={placement} label={label} variant={variant} onOpenLabel={onOpenLabel} labelExpanded={labelExpanded} checked={checked} onChange={onChange} description={description} error={error} value={value} disabled={disabled} loading={loading} tokens={tokens} />
   if (placement === 'column') return <ColumnCheckRow label={label} checked={checked} onChange={onChange} description={description} error={error} value={value} disabled={disabled} loading={loading} tokens={tokens} />
@@ -50,8 +55,8 @@ export function CheckRow({
     <Pressable
       data-slot="list-row-body"
       focusOffset={-6}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       {...waitingControlProps(disabled, loading, checked, () => onChange(!checked))}
       accessibilityRole="checkbox"
       accessibilityLabel={label}
@@ -67,14 +72,14 @@ export function CheckRow({
       ]}
     >
       <View data-slot="check-row-control" style={{ justifyContent: 'center', minHeight: wrapLabel ? BODY_LINE * fontScale : undefined }}>
-        <PressScale pressed={pressed} disabled={disabled || loading}><Checkbox checked={checked} onChange={onChange} error={Boolean(error)} loading={loading} as="span" /></PressScale>
+        <PressScale pressed={press.pressed} disabled={disabled || loading}><Checkbox checked={checked} onChange={onChange} error={Boolean(error)} loading={loading} as="span" /></PressScale>
       </View>
-      <PressScale pressed={pressed} disabled={disabled || loading} style={styles.copy}>
-        <CheckRowLabel personal={textMode === 'personal'} tone={colors.label} wrap={wrapLabel}>{label}</CheckRowLabel>
-        {error || description ? <Text slot="check-row-description" role="secondary" tone={colors.description} fit="prose">{error ?? description}</Text> : null}
+      <PressScale pressed={press.pressed} disabled={disabled || loading} style={styles.copy}>
+        <CheckRowLabel personal={textMode === 'personal'} tone={colors.label} tint={labelTint} wrap={wrapLabel}>{label}</CheckRowLabel>
+        {error || description ? <Text slot="check-row-description" role="secondary" tone={colors.description} pressTint={descriptionTint} fit="prose">{error ?? description}</Text> : null}
       </PressScale>
       {value !== undefined ? (
-        <PressScale pressed={pressed} disabled={disabled || loading}><Text role="meta" tone="fg2" fit="label">{value}</Text></PressScale>
+        <PressScale pressed={press.pressed} disabled={disabled || loading}><Text role="meta" tone="fg2" fit="label">{value}</Text></PressScale>
       ) : null}
     </Pressable>
   )
@@ -107,14 +112,14 @@ function waitingControlProps(disabled: boolean | undefined, loading: boolean | u
 function ColumnCheckRow({ label, checked, onChange, description, error, value, disabled, loading, tokens }: Readonly<CheckRowProps & { tokens: ReturnType<typeof createTokensV2> }>) {
   const { fontScale } = useWindowDimensions()
   return <PersonalControl tokens={tokens} fillStyle={styles.columnFill} hitSlop={{ left: 16, right: 16 }} {...waitingControlProps(disabled, loading, checked, () => onChange(!checked))} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityHint={error ?? description} style={[styles.columnRow, { minHeight: error || description ? 68 : 52 }, disabled ? styles.disabled : null]}>
-    {({ pressed }) => <>
-      <PressScale pressed={pressed} disabled={Boolean(disabled || loading)} style={[styles.copy, { minHeight: Math.max(28, ROW_LINE * fontScale), justifyContent: 'center' }]}>
+    {({ press }) => <>
+      <PressScale pressed={press} disabled={Boolean(disabled || loading)} style={[styles.copy, { minHeight: Math.max(28, ROW_LINE * fontScale), justifyContent: 'center' }]}>
         <Text role="row" tone="fg1" fit="label">{label}</Text>
         {error || description ? <Text role="secondary" tone={error ? 'statusBadText' : 'fg2'} fit="prose">{error ?? description}</Text> : null}
       </PressScale>
-      {value !== undefined ? <PressScale pressed={pressed} disabled={Boolean(disabled || loading)}><Text role="meta" tone="fg2" fit="label">{value}</Text></PressScale> : null}
+      {value !== undefined ? <PressScale pressed={press} disabled={Boolean(disabled || loading)}><Text role="meta" tone="fg2" fit="label">{value}</Text></PressScale> : null}
       <View data-slot="check-row-tick" importantForAccessibility="no-hide-descendants" style={{ width: 16, minHeight: Math.max(28, ROW_LINE * fontScale), alignItems: 'center', justifyContent: 'center' }}>
-        <PressScale pressed={pressed} disabled={Boolean(disabled || loading)}><View data-slot="check-row-indicator" style={styles.columnIndicator}>
+        <PressScale pressed={press} disabled={Boolean(disabled || loading)}><View data-slot="check-row-indicator" style={styles.columnIndicator}>
           {loading ? <SkeletonFace /> : null}
           {checked ? <Check size={16} color={tokens.fg1} strokeWidth={1.5} /> : null}
         </View></PressScale>
@@ -208,15 +213,17 @@ function PersonalLeading({ leading, children }: Readonly<{ leading: CheckRowProp
   </View>
 }
 
-function PersonalControl({ tokens, fillStyle, containContent = false, children, ...props }: Readonly<PressableProps & { tokens: ReturnType<typeof createTokensV2>; fillStyle: ViewStyle; containContent?: boolean }>) {
+type PersonalControlState = PressableStateCallbackType & Readonly<{ press: SharedValue<boolean> }>
+
+function PersonalControl({ tokens, fillStyle, containContent = false, children, ...props }: Readonly<Omit<PressableProps, 'children'> & { children?: React.ReactNode | ((state: PersonalControlState) => React.ReactNode); tokens: ReturnType<typeof createTokensV2>; fillStyle: ViewStyle; containContent?: boolean }>) {
   const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
-  const [pressed, setPressed] = useState(false)
-  return <NativePressable {...props} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}>
-    {(state) => <>
-      <View pointerEvents="none" accessible={false} data-press-fill="" style={[fillStyle, { backgroundColor: !props.disabled && (state.pressed || pressed || focused || hovered) ? tokens.bgHover : 'transparent', outlineWidth: !props.disabled && focused ? 2 : 0, outlineOffset: -2, outlineStyle: 'solid', outlineColor: tokens.fg1 }]}>{containContent ? <PressScale pressed={state.pressed || pressed} disabled={Boolean(props.disabled || props.accessibilityState?.disabled)}>{typeof children === 'function' ? children(state) : children}</PressScale> : null}</View>
+  const press = usePressValue()
+  return <NativePressable {...props} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPressIn={press.onPressIn} onPressOut={press.onPressOut}>
+    {(native) => { const state = { ...native, press: press.pressed }; return <>
+      <View pointerEvents="none" accessible={false} data-press-fill="" style={[fillStyle, { backgroundColor: !props.disabled && (state.pressed || focused || hovered) ? tokens.bgHover : 'transparent', outlineWidth: !props.disabled && focused ? 2 : 0, outlineOffset: -2, outlineStyle: 'solid', outlineColor: tokens.fg1 }]}>{containContent ? <PressScale pressed={press.pressed} disabled={Boolean(props.disabled || props.accessibilityState?.disabled)}>{typeof children === 'function' ? children(state) : children}</PressScale> : null}</View>
       {containContent ? null : typeof children === 'function' ? children(state) : children}
-    </>}
+    </> }}
   </NativePressable>
 }
 
@@ -229,8 +236,8 @@ function checkRowTextColors(proposed: boolean, checked: boolean, pressed: boolea
   }
 }
 
-function CheckRowLabel({ personal, tone, wrap, children }: Readonly<{ personal: boolean; tone: TextTone; wrap: boolean; children: string }>) {
-  return personal ? <PersonalText size="base" weight={500} tone={tone} leading={wrap ? 'readable' : undefined}>{children}</PersonalText> : <Text role="body" tone={tone} fit={wrap ? 'prose' : 'label'}>{children}</Text>
+function CheckRowLabel({ personal, tone, tint, wrap, children }: Readonly<{ personal: boolean; tone: TextTone; tint: AnimatedStyle<TextStyle> | undefined; wrap: boolean; children: string }>) {
+  return personal ? <PersonalText size="base" weight={500} tone={tone} pressTint={tint} leading={wrap ? 'readable' : undefined}>{children}</PersonalText> : <Text role="body" tone={tone} pressTint={tint} fit={wrap ? 'prose' : 'label'}>{children}</Text>
 }
 
 function personalLabelPresentation(selection: boolean | undefined, placement: CheckRowProps['placement'], labelExpanded: boolean | undefined, checked: boolean) {

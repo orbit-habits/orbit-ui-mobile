@@ -8,7 +8,7 @@ import { test } from './upgrade-fixtures'
 import { measureScrollbarGutter } from './scrollbar-geometry'
 import { readExpandedControlGeometry } from './expanded-control-geometry'
 
-test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }, guidedFlows: true })
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
 const calendarMonth = calendarMonthResponseSchema.parse({ habits: [], logs: {} })
 async function waitForRoot(page: Page, root: string) {

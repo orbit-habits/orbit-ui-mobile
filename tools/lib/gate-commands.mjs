@@ -11,8 +11,8 @@ import { join } from "node:path"
 export const GATE_SCRIPTS = Object.freeze(["type-check", "lint"])
 /** The programs that `npx` runs for a gate. */
 export const GATE_PROGRAMS = Object.freeze(["tsc", "eslint", "vitest"])
-/** The tool scripts of a gate: a `check-*` script and the test runner of `tools/`. */
-export const CHECK_SCRIPT = /^(?:\.\/)?tools\/(?:check-[^/\s]+|test-tools)\.mjs$/
+/** The tool scripts of a gate: a `check-*` script, `lint-changed.mjs` and the test runner of `tools/`. */
+export const CHECK_SCRIPT = /^(?:\.\/)?tools\/(?:check-[^/\s]+|lint-changed|test-tools)\.mjs$/
 
 /** The time that the `Stop` hook of a Claude or a Gemini worker may take, in seconds: one gate run of every touched workspace. */
 export const GATE_TIMEOUT_SECONDS = 1500
