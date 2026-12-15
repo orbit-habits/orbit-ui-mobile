@@ -1,17 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
-  accountId: 'account-a',
   stored: new Map<string, string>(),
-  captureError: vi.fn(),
+  captureException: vi.fn(),
   delayedReads: new Set<string>(),
   readResolvers: new Map<string, (value: string | null) => void>(),
   delayedWrites: new Set<string>(),
   writeResolvers: new Map<string, () => void>(),
 }))
 
-vi.mock('@/lib/account-scope', () => ({ getAccountId: () => state.accountId }))
-vi.mock('@/lib/sentry', () => ({ captureError: state.captureError }))
+vi.mock('@sentry/react-native', () => ({ captureException: state.captureException }))
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: () => Promise.resolve(null),
+  setItemAsync: () => Promise.resolve(),
+  deleteItemAsync: () => Promise.resolve(),
+  getItem: () => null,
+  setItem: () => undefined,
+}))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: (key: string) => new Promise<string | null>((resolve) => {
@@ -29,19 +34,25 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 describe('bulk replay success delivery', () => {
+  async function loadSession(accountId = 'account-a') {
+    const scope = await import('@/lib/account-scope')
+    scope.setAccountId(accountId)
+    const replay = await import('@/lib/bulk-replay-events')
+    return { replay, setAccountId: scope.setAccountId }
+  }
+
   beforeEach(() => {
     vi.resetModules()
-    state.accountId = 'account-a'
     state.stored.clear()
     state.delayedReads.clear()
     state.readResolvers.clear()
     state.delayedWrites.clear()
     state.writeResolvers.clear()
-    state.captureError.mockClear()
+    state.captureException.mockClear()
   })
 
   it('delivers a confirmed replay after restart and clears its account record', async () => {
-    const firstSession = await import('@/lib/bulk-replay-events')
+    const { replay: firstSession } = await loadSession()
     const success = {
       suppressParentSettlement: true,
       mutationId: 'mutation-1',
@@ -52,7 +63,7 @@ describe('bulk replay success delivery', () => {
     expect(state.stored.get('@orbit/bulk-replay-successes:account-a')).toContain('mutation-1')
 
     vi.resetModules()
-    const nextSession = await import('@/lib/bulk-replay-events')
+    const { replay: nextSession } = await loadSession()
     const listener = vi.fn(() => true)
     const unsubscribe = nextSession.subscribeBulkReplaySuccesses(listener)
 
@@ -60,11 +71,11 @@ describe('bulk replay success delivery', () => {
     await vi.waitFor(() => expect(state.stored.get('@orbit/bulk-replay-successes:account-a'))
       .toBe('[]'))
     unsubscribe()
-    expect(state.captureError).not.toHaveBeenCalled()
+    expect(state.captureException).not.toHaveBeenCalled()
   })
 
   it('keeps delayed reads and writes with their originating account', async () => {
-    const replay = await import('@/lib/bulk-replay-events')
+    const { replay, setAccountId } = await loadSession()
     const keyA = '@orbit/bulk-replay-successes:account-a'
     const keyB = '@orbit/bulk-replay-successes:account-b'
     const successA = { mutationId: 'a', type: 'bulkLogHabits' as const, items: [{ habitId: 'a' }] }
@@ -74,7 +85,7 @@ describe('bulk replay success delivery', () => {
     state.delayedReads.add(keyA)
     const listenerA = vi.fn(() => true)
     const unsubscribeA = replay.subscribeBulkReplaySuccesses(listenerA)
-    state.accountId = 'account-b'
+    setAccountId('account-b')
     const listenerB = vi.fn(() => false)
     const unsubscribeB = replay.subscribeBulkReplaySuccesses(listenerB)
     await vi.waitFor(() => expect(listenerB).toHaveBeenCalledWith(successB))
@@ -89,7 +100,7 @@ describe('bulk replay success delivery', () => {
   })
 
   it('persists each account when storage writes finish out of order', async () => {
-    const replay = await import('@/lib/bulk-replay-events')
+    const { replay, setAccountId } = await loadSession()
     const keyA = '@orbit/bulk-replay-successes:account-a'
     const keyB = '@orbit/bulk-replay-successes:account-b'
     state.delayedWrites.add(keyA)
@@ -97,7 +108,7 @@ describe('bulk replay success delivery', () => {
       mutationId: 'write-a', type: 'bulkSkipHabits', items: [{ habitId: 'a' }],
     })
     await vi.waitFor(() => expect(state.writeResolvers.has(keyA)).toBe(true))
-    state.accountId = 'account-b'
+    setAccountId('account-b')
     await replay.notifyBulkReplaySuccess({
       mutationId: 'write-b', type: 'bulkSkipHabits', items: [{ habitId: 'b' }],
     })
@@ -109,7 +120,7 @@ describe('bulk replay success delivery', () => {
   })
 
   it('persists only the unhandled items from a mixed delivery', async () => {
-    const firstSession = await import('@/lib/bulk-replay-events')
+    const { replay: firstSession } = await loadSession()
     const success = {
       mutationId: 'partial', type: 'bulkLogHabits' as const,
       items: [{ habitId: 'present' }, { habitId: 'missing' }],
@@ -122,7 +133,7 @@ describe('bulk replay success delivery', () => {
     expect(JSON.parse(state.stored.get(key)!)[0].items).toEqual([{ habitId: 'missing' }])
 
     vi.resetModules()
-    const nextSession = await import('@/lib/bulk-replay-events')
+    const { replay: nextSession } = await loadSession()
     const listener = vi.fn(() => true)
     const unsubscribeNext = nextSession.subscribeBulkReplaySuccesses(listener)
     await vi.waitFor(() => expect(listener).toHaveBeenCalledWith({

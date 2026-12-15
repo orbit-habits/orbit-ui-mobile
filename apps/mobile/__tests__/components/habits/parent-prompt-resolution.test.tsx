@@ -176,22 +176,26 @@ it('offers the bad parent and root at once after callback logs', async () => {
   expect(queue.bulkLog.mutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date }])
 })
 
-it('writes nothing and offers no prompt after bulk child slips', async () => {
+it('offers the bad parent and root at once after bulk child slips', async () => {
   const queue = await mountQueue(true, 'today', { root: true })
   await queue.bulkLogChildren()
   expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(['first', 'second'])
-  expect(queue.current().parentPrompt).toBeNull()
-  expect(queue.bulkLog.mutateAsync).not.toHaveBeenCalled()
+  expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['parent', 'root'])
 })
 
-it.each(['log', 'skip'] as const)(
-  'writes nothing on the bad ancestors after two-branch bulk resolutions, b1=%s', async b1Mode => {
+it.each((['log', 'skip'] as const).flatMap(b1Mode => ([false, true] as const).map(dismiss => ({ b1Mode, dismiss }))))(
+  'offers the bad root after two-branch bulk resolutions confirm, b1=$b1Mode, dismiss=$dismiss', async ({ b1Mode, dismiss }) => {
     const queue = await mountQueue(true, 'today', { twoBranches: true })
     await act(async () => {
       await queue.log({ habitId: 'a1' })
       await (b1Mode === 'log' ? queue.log({ habitId: 'b1' }) : queue.skip({ habitId: 'b1' }))
       queue.current().settleBulkHabitResolutions([{ habitId: 'a1', mode: 'log' }, { habitId: 'b1', mode: b1Mode }], date)
     })
+    expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['a'])
+    await act(() => queue.current().confirmParentSettlement())
+    if (b1Mode === 'log') { expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['b']); await act(() => queue.current().confirmParentSettlement()) }
+    expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'root', isBadHabit: true }, mode: 'log' })
+    await act(async () => { if (dismiss) queue.current().cancelParentPrompt(); else await queue.current().confirmParentSettlement() })
+    expect(queue.bulkLog.mutateAsync.mock.calls.map(([input]) => (Array.isArray(input) ? input : input.items)[0]?.habitId)).toEqual([...(b1Mode === 'log' ? ['a', 'b'] : ['a']), ...(dismiss ? [] : ['root'])])
     expect(queue.current().parentPrompt).toBeNull()
-    expect(queue.bulkLog.mutateAsync).not.toHaveBeenCalled()
   })

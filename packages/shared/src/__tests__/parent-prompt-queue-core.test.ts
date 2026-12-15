@@ -135,19 +135,23 @@ describe('parent prompt controller', () => {
     expect(queue.render().parentPrompt?.habit.id).toBe(parent.id)
   })
 
-  it.each((['direct', 'callback'] as const).flatMap(path =>
+  it.each((['direct', 'callback', 'bulk', 'ancestor'] as const).flatMap(path =>
     ([false, true] as const).map(dismiss => ({ path, dismiss })),
   ))('writes a bad parent slip only on confirm across $path, dismiss=$dismiss', async ({ path, dismiss }) => {
     const queue = parentPromptHarness()
     const date = queue.inputs.selectedDateStr
-    const parent = { ...queue.parent, isBadHabit: true }
+    const root = createMockHabit({ id: 'root', isBadHabit: true, scheduledDates: [date] })
+    const slipped = createMockHabit({ id: 'slipped', parentId: root.id, isBadHabit: true, isCompleted: true, scheduledDates: [date] })
+    const parent = { ...queue.parent, isBadHabit: true, parentId: path === 'ancestor' ? root.id : null }
     const child = { ...queue.child, isBadHabit: true }
-    const habits = [parent, child]
+    const habits = path === 'ancestor' ? [root, slipped, parent, child] : [parent, child]
     queue.inputs.habitsById = new Map(habits.map(habit => [habit.id, habit]))
     queue.inputs.getChildren = id => habits.filter(habit => habit.parentId === id)
     if (path === 'direct') await queue.render().handleDirectToggle(child, 'log')
-    else queue.render().checkAndPromptParentLog(child.id)
-    const targetId = parent.id
+    else if (path === 'callback') queue.render().checkAndPromptParentLog(child.id)
+    else if (path === 'bulk') queue.render().settleBulkHabitResolutions([{ habitId: child.id, mode: 'log' }], date)
+    else { queue.render().settleBulkHabitResolutions([{ habitId: child.id, mode: 'skip' }], date); await Promise.resolve(); await Promise.resolve() }
+    const targetId = path === 'ancestor' ? root.id : parent.id
     expect(queue.render().parentPrompt).toMatchObject({ habit: { id: targetId, isBadHabit: true }, mode: 'log' })
     expect(queue.logHabit.mock.calls.map(([input]) => input.habitId)).toEqual(path === 'direct' ? [child.id] : [])
     if (dismiss) queue.render().cancelParentPrompt()
@@ -157,47 +161,24 @@ describe('parent prompt controller', () => {
     expect(queue.render().parentPrompt).toBeNull()
   })
 
-  it.each(['skip', 'log'] as const)('writes nothing on an unmarked parent after a bulk action: %s', async mode => {
-    const queue = parentPromptHarness()
-    queue.render().settleBulkHabitResolutions([{ habitId: queue.child.id, mode }], queue.inputs.selectedDateStr)
-    await Promise.resolve(); await Promise.resolve()
-    expect(queue.skipHabit).not.toHaveBeenCalled()
-    expect(queue.logHabit).not.toHaveBeenCalled()
-    expect(queue.bulkLog).not.toHaveBeenCalled()
-    expect(queue.render().parentPrompt).toBeNull()
-  })
-
-  it.each((['skip', 'log'] as const).flatMap(mode => ([false, true] as const).flatMap(isBadHabit =>
-    ([false, true] as const).map(markParents => ({ mode, isBadHabit, markParents })))))(
-    'writes only the marked habits of three levels, mode=$mode, bad=$isBadHabit, parents=$markParents', async ({ mode, isBadHabit, markParents }) => {
+  it.each((['log', 'skip'] as const).flatMap(b1Mode => ([false, true] as const).map(dismiss => ({ b1Mode, dismiss }))))(
+    'writes a bad parent slip only on confirm across two-branch bulk b1=$b1Mode, dismiss=$dismiss', async ({ b1Mode, dismiss }) => {
       const queue = parentPromptHarness()
       const date = queue.inputs.selectedDateStr
-      const root = createMockHabit({ id: 'root', isBadHabit, scheduledDates: [date] })
-      const habits = [root, ...['a', 'b'].flatMap(id => [createMockHabit({ id, parentId: root.id, isBadHabit, scheduledDates: [date] }), createMockHabit({ id: `${id}1`, parentId: id, isBadHabit, scheduledDates: [date] })])]
+      const root = createMockHabit({ id: 'root', isBadHabit: true, scheduledDates: [date] })
+      const habits = [root, ...['a', 'b'].flatMap(id => [createMockHabit({ id, parentId: root.id, isBadHabit: true, scheduledDates: [date] }), createMockHabit({ id: `${id}1`, parentId: id, isBadHabit: true, scheduledDates: [date] })])]
       queue.inputs.habitsById = new Map(habits.map(habit => [habit.id, habit]))
       queue.inputs.getChildren = id => habits.filter(habit => habit.parentId === id)
-      const marked = markParents ? ['a', 'a1', 'b', 'b1'] : ['a1', 'b1']
-      queue.render().settleBulkHabitResolutions(marked.map(habitId => ({ habitId, mode })), date)
+      queue.render().settleBulkHabitResolutions([{ habitId: 'a1', mode: 'log' }, { habitId: 'b1', mode: b1Mode }], date)
       await Promise.resolve(); await Promise.resolve()
-      expect(queue.skipHabit).not.toHaveBeenCalled()
-      expect(queue.logHabit).not.toHaveBeenCalled()
-      expect(queue.bulkLog).not.toHaveBeenCalled()
+      expect(queue.render().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['a'])
+      await queue.render().confirmParentSettlement()
+      if (b1Mode === 'log') { expect(queue.render().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['b']); await queue.render().confirmParentSettlement() }
+      expect(queue.render().parentPrompt).toMatchObject({ habit: { id: root.id, isBadHabit: true }, mode: 'log' })
+      if (dismiss) queue.render().cancelParentPrompt(); else await queue.render().confirmParentSettlement()
+      expect(queue.bulkLog.mock.calls.map(([items]) => items[0]?.habitId)).toEqual([...(b1Mode === 'log' ? ['a', 'b'] : ['a']), ...(dismiss ? [] : ['root'])])
       expect(queue.render().parentPrompt).toBeNull()
     })
-
-  it('opens the parent prompt when a row skip resolves the last child after a bulk skip', async () => {
-    const queue = parentPromptHarness()
-    const date = queue.inputs.selectedDateStr
-    const sibling = createMockHabit({ id: 'sibling', parentId: queue.parent.id, scheduledDates: [date] })
-    const habits = [queue.parent, queue.child, sibling]
-    queue.inputs.habitsById = new Map(habits.map(habit => [habit.id, habit]))
-    queue.inputs.getChildren = id => habits.filter(habit => habit.parentId === id)
-    queue.render().settleBulkHabitResolutions([{ habitId: queue.child.id, mode: 'skip' }], date)
-    expect(queue.render().parentPrompt).toBeNull()
-    await queue.render().skipFromRow(sibling)
-    expect(queue.render().parentPrompt).toMatchObject({ habit: { id: queue.parent.id }, mode: 'skip' })
-    expect(queue.skipHabit.mock.calls.map(([input]) => input.habitId)).toEqual([sibling.id])
-  })
 
   it('offers and confirms the parent after its child is logged', async () => {
     const queue = parentPromptHarness()
@@ -245,7 +226,11 @@ describe('parent prompt controller', () => {
     expect(queue.render().parentPrompt).toBeNull()
   })
 
-  it('reports a partial confirmation failure', async () => {
+  it('settles bulk resolutions automatically and reports a partial confirmation failure', async () => {
+    const queue = parentPromptHarness()
+    queue.render().settleBulkHabitResolutions([{ habitId: queue.child.id, mode: 'log' }], queue.inputs.selectedDateStr)
+    await Promise.resolve()
+    expect(queue.logHabit).toHaveBeenCalledWith({ habitId: queue.parent.id, date: queue.inputs.selectedDateStr, intent: 'log' })
     const failed = parentPromptHarness()
     failed.render().checkAndPromptParentLog(failed.child.id)
     failed.bulkLog.mockResolvedValueOnce({ results: [{ habitId: failed.parent.id, status: 'Failed' }] })

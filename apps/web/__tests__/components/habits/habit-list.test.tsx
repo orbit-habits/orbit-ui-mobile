@@ -3307,7 +3307,7 @@ describe('HabitList', () => {
     expect(bulkLogMutateAsync.mock.calls.flatMap(([items]) => items as { habitId: string; date: string }[]).filter((input) => input.habitId === 'parent')).toHaveLength(1)
   })
 
-  it('writes nothing on unmarked parents after bulk actions on the viewed historical date', async () => {
+  it('settles each bulk-resolved parent once on the viewed historical date', async () => {
     const loggedParent = createMockHabit({
       id: 'logged-parent',
       hasSubHabits: true,
@@ -3354,11 +3354,13 @@ describe('HabitList', () => {
       await Promise.resolve()
     })
 
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
-    expect(skipHabitMutateAsync).not.toHaveBeenCalled()
+    expect(logHabitMutateAsync.mock.calls.filter(([input]) => input.habitId === loggedParent.id))
+      .toEqual([[{ habitId: loggedParent.id, date: YESTERDAY, intent: 'log' }]])
+    expect(skipHabitMutateAsync.mock.calls.filter(([input]) => input.habitId === skippedParent.id))
+      .toEqual([[{ habitId: skippedParent.id, date: YESTERDAY }]])
   })
 
-  it('writes nothing on converging unmarked ancestors after a bulk log', async () => {
+  it('settles converging bulk branches and their shared grandparent once on one date', async () => {
     const grandparent = createMockHabit({
       id: 'grandparent',
       hasSubHabits: true,
@@ -3416,7 +3418,15 @@ describe('HabitList', () => {
       await Promise.resolve()
     })
 
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
+    const hierarchyMutations = logHabitMutateAsync.mock.calls
+      .map(([input]) => input)
+      .filter(({ habitId }) => [parentA.id, parentB.id, grandparent.id].includes(habitId))
+    expect(hierarchyMutations).toHaveLength(3)
+    expect(hierarchyMutations).toEqual(expect.arrayContaining([
+      { habitId: parentA.id, date: YESTERDAY, intent: 'log' },
+      { habitId: parentB.id, date: YESTERDAY, intent: 'log' },
+      { habitId: grandparent.id, date: YESTERDAY, intent: 'log' },
+    ]))
   })
 
   it('does not settle a shared grandparent from a sibling that rejects after a delay', async () => {
@@ -3486,10 +3496,16 @@ describe('HabitList', () => {
       await Promise.resolve()
     })
 
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
+    const hierarchyMutations = logHabitMutateAsync.mock.calls
+      .map(([input]) => input)
+      .filter(({ habitId }) => [parentA.id, parentB.id, grandparent.id].includes(habitId))
+    expect(hierarchyMutations).toEqual([
+      { habitId: parentA.id, date: YESTERDAY, intent: 'log' },
+      { habitId: parentB.id, date: YESTERDAY, intent: 'log' },
+    ])
   })
 
-  it('writes nothing on a shared grandparent after two overlapping bulk calls succeed', async () => {
+  it('settles a shared grandparent once after two overlapping bulk calls succeed', async () => {
     const grandparent = createMockHabit({
       id: 'grandparent',
       hasSubHabits: true,
@@ -3563,7 +3579,15 @@ describe('HabitList', () => {
       await Promise.resolve()
     })
 
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
+    const hierarchyMutations = logHabitMutateAsync.mock.calls
+      .map(([input]) => input)
+      .filter(({ habitId }) => [parentA.id, parentB.id, grandparent.id].includes(habitId))
+    expect(hierarchyMutations).toHaveLength(3)
+    expect(hierarchyMutations).toEqual(expect.arrayContaining([
+      { habitId: parentA.id, date: YESTERDAY, intent: 'log' },
+      { habitId: parentB.id, date: YESTERDAY, intent: 'log' },
+      { habitId: grandparent.id, date: YESTERDAY, intent: 'log' },
+    ]))
   })
 
   it('does not settle a shared grandparent when one of two overlapping bulk calls rejects', async () => {
@@ -3637,7 +3661,13 @@ describe('HabitList', () => {
       await Promise.resolve()
     })
 
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
+    const hierarchyMutations = logHabitMutateAsync.mock.calls
+      .map(([input]) => input)
+      .filter(({ habitId }) => [parentA.id, parentB.id, grandparent.id].includes(habitId))
+    expect(hierarchyMutations).toEqual([
+      { habitId: parentA.id, date: YESTERDAY, intent: 'log' },
+      { habitId: parentB.id, date: YESTERDAY, intent: 'log' },
+    ])
   })
 
   it('stops a deferred settlement chain when the viewed date changes', async () => {
@@ -3694,7 +3724,9 @@ describe('HabitList', () => {
       await Promise.resolve()
     })
 
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
+    expect(logHabitMutateAsync.mock.calls.map(([input]) => input)).toEqual([
+      { habitId: parent.id, date: YESTERDAY, intent: 'log' },
+    ])
   })
 
   it.each(['log', 'skip'] as const)(
@@ -3841,7 +3873,7 @@ describe('HabitList', () => {
       await Promise.allSettled([earlierParentMutation])
     })
 
-    expect(screen.getByTestId(`habit-card-${parent.id}`)).toHaveAttribute('data-state', 'empty')
+    expect(screen.getByTestId(`habit-card-${parent.id}`)).toHaveAttribute('data-state', 'done')
     expect(vi.getTimerCount()).toBe(currentOperationTimerCount)
 
     await act(async () => {
@@ -3852,7 +3884,10 @@ describe('HabitList', () => {
     expect(logHabitMutateAsync.mock.calls
       .map(([input]) => input)
       .filter(({ habitId }) => habitId === parent.id))
-      .toEqual([])
+      .toEqual([
+        { habitId: parent.id, date: YESTERDAY, intent: 'log' },
+        { habitId: parent.id, date: TODAY, intent: 'log' },
+      ])
 
     await act(async () => {
       resolveCurrentParent?.()
@@ -3909,7 +3944,7 @@ describe('HabitList', () => {
     })
 
     expect(screen.getByTestId(`habit-card-${parent.id}`)).toHaveAttribute('data-state', 'empty')
-    expect(vi.getTimerCount()).toBe(activeOperationTimerCount)
+    expect(vi.getTimerCount()).toBe(activeOperationTimerCount - 1)
 
     await act(async () => {
       ref.current?.settleBulkHabitResolutions([{ habitId: leaf.id, mode: 'log' }], TODAY)
@@ -3919,8 +3954,11 @@ describe('HabitList', () => {
     expect(logHabitMutateAsync.mock.calls
       .map(([input]) => input)
       .filter(({ habitId }) => habitId === parent.id))
-      .toEqual([])
-    expect(screen.getByTestId(`habit-card-${parent.id}`)).toHaveAttribute('data-state', 'empty')
+      .toEqual([
+        { habitId: parent.id, date: TODAY, intent: 'log' },
+        { habitId: parent.id, date: TODAY, intent: 'log' },
+      ])
+    expect(screen.getByTestId(`habit-card-${parent.id}`)).toHaveAttribute('data-state', 'done')
     renderResult.unmount()
     vi.useRealTimers()
   })
@@ -4017,7 +4055,7 @@ describe('HabitList', () => {
     })
 
     expect(logHabitMutateAsync.mock.calls.filter(([input]) => input.habitId === parent.id))
-      .toHaveLength(0)
+      .toEqual([[{ habitId: parent.id, date: TODAY, intent: 'log' }]])
   })
 
   it('does not treat a rejected sibling as logged in a mixed bulk skip', async () => {
@@ -4063,7 +4101,7 @@ describe('HabitList', () => {
     expect(logHabitMutateAsync.mock.calls.filter(([input]) => input.habitId === parent.id))
       .toHaveLength(0)
     expect(skipHabitMutateAsync.mock.calls.filter(([input]) => input.habitId === parent.id))
-      .toHaveLength(0)
+      .toEqual([[{ habitId: parent.id, date: TODAY }]])
   })
 
   it('does not settle a parent when a delayed child result arrives after account midnight', async () => {
