@@ -21,7 +21,7 @@ function canResend(outcome: ChatTurnOutcome): boolean {
 
 export async function sendChatStreamTurn<Payload>(options: ChatTurnOptions<Payload>): Promise<ChatTurnOutcome> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (options.isCancelled()) return { kind: 'cancelled' }
+    if (options.isCancelled() || options.isStopped?.()) return { kind: 'cancelled' }
     const terminal = { received: false }
     try {
       const outcome = await readChatTurn(options, terminal)

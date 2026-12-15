@@ -177,7 +177,9 @@ export function ThemeProvider({
       const detected: ThemeMode = detectedSystem === 'light' ? 'light' : 'dark'
       void Promise.resolve().then(() => setCurrentTheme(detected))
       patchProfile({ themePreference: detected })
-      persistThemePreference(detected).catch(() => {})
+      persistThemePreference(detected).catch(() => {
+        // WHY: The server profile keeps no theme preference on failure, so the next mount seeds it again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      })
     }
   }, [captureTheme, profile, patchProfile])
 

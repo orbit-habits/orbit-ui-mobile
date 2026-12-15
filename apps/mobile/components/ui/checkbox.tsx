@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import * as Primitive from '@rn-primitives/checkbox'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressValue } from '@/components/motion/press-value'
 import { selectionSettleTransition } from '@/components/motion/selection-settle'
 import Svg, { Rect } from 'react-native-svg'
 import { Check } from '@/components/ui/icons'
@@ -47,7 +48,7 @@ export function Checkbox({
   as = 'button',
 }: Readonly<CheckboxProps>) {
   const [focused, setFocused] = useState(false)
-  const [pressed, setPressed] = useState(false)
+  const press = usePressValue()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const box = <CheckboxBox checked={checked} error={error} loading={loading} />
@@ -59,8 +60,8 @@ export function Checkbox({
       checked={checked}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       focusable={!disabled}
       onCheckedChange={(next) => { if (!loading) onChange(next === true) }}
       disabled={disabled}
@@ -72,7 +73,7 @@ export function Checkbox({
       data-error={error ? '' : undefined}
       style={[styles.control, focused ? { outlineWidth: 2, outlineColor: tokens.fg1, outlineOffset: -2, outlineStyle: 'solid' } : null]}
     >
-      <PressScale pressed={pressed} disabled={disabled || loading}>{box}</PressScale>
+      <PressScale pressed={press.pressed} disabled={disabled || loading}>{box}</PressScale>
     </Primitive.Root>
   )
 }

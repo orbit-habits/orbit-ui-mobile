@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
+const { captureExceptionMock } = vi.hoisted(() => ({ captureExceptionMock: vi.fn() }))
+
+vi.mock('@sentry/react-native', () => ({ captureException: captureExceptionMock }))
 vi.mock('@/lib/sentry', () => ({ captureError: vi.fn() }))
 
 type AsyncStorageMock = {
@@ -9,6 +12,7 @@ type AsyncStorageMock = {
 
 async function loadOfflineStateModule(overrides?: Partial<AsyncStorageMock>) {
   vi.resetModules()
+  captureExceptionMock.mockReset()
 
   const asyncStorage: AsyncStorageMock = {
     getItem: overrides?.getItem ?? vi.fn(() => Promise.resolve(null)),
@@ -202,14 +206,16 @@ describe('offline-state', () => {
     expect(await getResolvedEntityId('habit', 'offline-habit-10')).toBe('offline-habit-10')
   })
 
-  it('falls back to in-memory state when storage reads or writes fail', async () => {
+  it('falls back to in-memory state and reports when storage reads or writes fail', async () => {
+    const readFailure = new Error('read failed')
+    const writeFailure = new Error('write failed')
     const {
       getResolvedEntityId,
       markOfflineTombstone,
       upsertOfflineEntity,
     } = await loadOfflineStateModule({
-      getItem: vi.fn(() => Promise.reject(new Error('read failed'))),
-      setItem: vi.fn(() => Promise.reject(new Error('write failed'))),
+      getItem: vi.fn(() => Promise.reject(readFailure)),
+      setItem: vi.fn(() => Promise.reject(writeFailure)),
     })
 
     await expect(
@@ -226,5 +232,19 @@ describe('offline-state', () => {
 
     await expect(markOfflineTombstone('tag', 'offline-tag-2')).resolves.toBeUndefined()
     await expect(getResolvedEntityId('tag', 'offline-tag-2')).resolves.toBe('offline-tag-2')
+    expect(captureExceptionMock.mock.calls).toEqual([
+      [readFailure],
+      [writeFailure],
+      [writeFailure],
+    ])
+  })
+
+  it('reports a corrupt persisted snapshot and falls back to empty state', async () => {
+    const { getResolvedEntityId } = await loadOfflineStateModule({
+      getItem: vi.fn(() => Promise.resolve('{corrupt')),
+    })
+
+    await expect(getResolvedEntityId('habit', 'offline-habit-4')).resolves.toBe('offline-habit-4')
+    expect(captureExceptionMock).toHaveBeenCalledExactlyOnceWith(expect.any(SyntaxError))
   })
 })

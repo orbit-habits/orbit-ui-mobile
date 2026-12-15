@@ -142,16 +142,14 @@ test("no tool or CI script writes a GitHub skip instruction into a commit messag
   assert.deepEqual(marked, [])
 })
 
-test("the layout pass key follows the web build hash, the layout inputs and the workflow file", () => {
+test("the layout pass key follows the web build hash, the hermetic build check and the workflow file", () => {
   const base = plan().outputs["layout-key"]
   assert.match(base, /^layout-pass-[0-9a-f]{24}-[0-9a-f]{24}$/)
   assert.equal(plan({ hashes: { ...tasks, "@orbit/web#test": "changed", "@orbit/mobile#test": "changed" } }).outputs["layout-key"], base, "a unit test hash changes no layout key")
   assert.notEqual(plan({ hashes: { ...tasks, "@orbit/web#build": "webbuild1" } }).outputs["layout-key"], base)
   assert.notEqual(plan({ workflow: "name: PR Tests\n# edited\n" }).outputs["layout-key"], base)
   assert.equal(plan({ event: "push", changedFile: false }).outputs["layout-key"], base, "every event reads the same key")
-  for (const path of ["../layout-shard-timings.json", "plan-layout-shards.mjs", "../../tools/check-hermetic-web-build.mjs"]) {
-    assert.ok(readFileSync(join(root, ".github/scripts", path), "utf8").length > 0, `the layout key reads ${path}`)
-  }
+  assert.ok(readFileSync(join(root, "tools/check-hermetic-web-build.mjs"), "utf8").length > 0, "the layout key reads tools/check-hermetic-web-build.mjs")
 })
 
 test("a missing web build task fails and a pull request needs its changed paths", () => {

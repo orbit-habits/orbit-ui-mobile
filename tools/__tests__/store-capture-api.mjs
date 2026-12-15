@@ -1,8 +1,9 @@
 import { EventEmitter } from "node:events"
 import { join } from "node:path"
+import { format } from "node:util"
 
 import { T, check, root, same, stage } from "./_harness.mjs"
-import { apiEnv, bridge, createSql, dropSql, flagsSql, parseArgs, retrospectiveBody, run } from "../store-capture-api.mjs"
+import { apiEnv, bridge, createSql, dropSql, flagsSql, listen, parseArgs, retrospectiveBody, run } from "../store-capture-api.mjs"
 
 const recap = { period: "week", metrics: { completed: 12 }, dateFrom: "2026-11-01", dateTo: "2026-11-07", insights: ["dropped"] }
 const reply = (text) => ({ ok: true, status: 200, text: async () => text, headers: { get: () => "text/plain" }, arrayBuffer: async () => new TextEncoder().encode(text).buffer })
@@ -119,6 +120,22 @@ export const cases = async () => {
   same("bridge forwards every other call with the app version and the body", [calls[1].url, calls[1].method, calls[1].headers, String(calls[1].body), post.status, post.type, String(post.body)], ["http://api/api/habits?x=1", "POST", { "x-app-version": "9.9.9", "Content-Type": "application/json" }, "{}", 200, "text/plain", "ok"])
   await handle({ method: "GET", url: "/api/habits", body: Buffer.from("{}") })
   same("bridge sends no body on a GET", calls[2].body, undefined)
+  const server = await listen(async () => {
+    throw new Error("secret-marker-/Users/x")
+  }, 0)
+  const logged = []
+  const keepError = console.error
+  console.error = (...args) => logged.push(format(...args))
+  try {
+    const failed = await fetch(`http://127.0.0.1:${server.address().port}/api/habits`)
+    const text = await failed.text()
+    same("listen answers a failed request with a fixed 502 body and no error text", [failed.status, text, text.includes("secret-marker")], [502, '{"error":"bridge request failed"}', false])
+    const stderr = logged.join("\n")
+    T("listen writes the caught error and stack to stderr", stderr.includes("store-capture-api: bridge request failed") && stderr.includes("secret-marker-/Users/x") && stderr.includes("at "), stderr)
+  } finally {
+    console.error = keepError
+    await new Promise((done) => server.close(done))
+  }
   await lifecycle()
   await readiness()
   check("store-capture-api.mjs", "prints usage on --help", ["--help"], { status: 0, stdout: /usage: store-capture-api\.mjs/ })

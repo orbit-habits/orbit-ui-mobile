@@ -26,7 +26,7 @@ const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
 for (const width of [412, 840, 1440]) {
   for (const [locale, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
     test.describe(`Habit search at ${width}px in ${locale}`, () => {
-      test.use({ viewport: { width, height: 915 }, guidedFlows: true })
+      test.use({ viewport: { width, height: 915 } })
 
       test('keeps results on the page and the wide palette in an overlay', async ({ page, context }) => {
         const profile = profileSchema.parse({ ...profileFixture, language: locale })

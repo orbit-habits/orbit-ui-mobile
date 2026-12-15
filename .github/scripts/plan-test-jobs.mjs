@@ -9,7 +9,7 @@ import { fullMatrix } from './plan-web-shards.mjs'
 const usage = `usage: plan-test-jobs.mjs --event <name> --turbo-dry <file> --workflow <file> [--changed-files <file>]
 
   Prints the PR Tests plan as GITHUB_OUTPUT lines. The layout pass key follows the @orbit/web#build hash
-  (turbo run build --dry=json), the layout shard timings, the shard planner, the hermetic build check and the workflow
+  (turbo run build --dry=json), the hermetic build check and the workflow
   file, so a layout shard that passed for the same app code needs no second run. A pull request also gets one flag per
   path scope (web, type-check, lint, tools), true when a changed path is an input of that scope. The tools scope
   holds every path except the unread documents that tool-tests-skip-paths.json lists, so a pull request that
@@ -22,7 +22,7 @@ exit codes: 0 plan printed, 1 missing Turbo task or unreadable input, 2 invalid 
 
 const workflowFile = /^\.github\/workflows\/test\.yml$/
 const scopes = {
-  web: [/^(apps\/web|packages\/shared)\//, /^(package|package-lock|turbo|tsconfig\.base)\.json$/, /^tools\/check-hermetic-web-build\.mjs$/, /^\.github\/(scripts\/plan-layout-shards\.mjs|layout-shard-timings\.json)$/],
+  web: [/^(apps\/web|packages\/shared)\//, /^(package|package-lock|turbo|tsconfig\.base)\.json$/, /^tools\/check-hermetic-web-build\.mjs$/],
   'type-check': [/^(apps|packages|eslint-rules)\/.+\.([cm]?[jt]sx?|json)$/, /(^|\/)tsconfig[^/]*\.json$/, /^(package|package-lock|turbo)\.json$/],
   lint: [/^(apps\/(web|mobile)|packages\/shared)\/.+\.[cm]?[jt]sx?$/, /^apps\/desktop\/(?!src-tauri\/).+\.[cm]?[jt]sx?$/],
 }
@@ -36,7 +36,7 @@ const webFullPatterns = [
 ]
 // A layout shard reads these files besides the app code that the @orbit/web#build hash covers.
 const layoutTask = '@orbit/web#build'
-const layoutInputs = ['../layout-shard-timings.json', 'plan-layout-shards.mjs', '../../tools/check-hermetic-web-build.mjs']
+const layoutInputs = ['../../tools/check-hermetic-web-build.mjs']
 
 function digest(text) {
   return createHash('sha256').update(text).digest('hex').slice(0, 24)
