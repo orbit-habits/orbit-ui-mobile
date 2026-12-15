@@ -171,7 +171,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       {quick('noDate', t('habits.flow.when.noDate'))}
     </>,
     free: <>
-      <Proposed proposed={keeping && guess === null} scope="field" label={proposedLabel}>
+      <Proposed keepMounted proposed={keeping && guess === null} scope="field" label={proposedLabel}>
         <Input label={t('habits.flow.when.freeLabel')} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <View accessible accessibilityLabel={t('habits.form.dateInterpreting')} accessibilityState={{ busy: true }}><OrbitMascot size={16} color={tokens.fg3} reading /></View> : undefined} onChange={typeText} onSubmit={submitText} />
       </Proposed>
       <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} />
@@ -198,7 +198,7 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       <OptionCard label={t('habits.flow.time.none')} leading={<OptionIcon icon={X} />} onSelect={() => flow.answerTime(null)} />
     </>,
     free: (
-      <Proposed proposed={proposed && !isQuickTime} scope="field" label={proposedLabel}>
+      <Proposed keepMounted proposed={proposed && !isQuickTime} scope="field" label={proposedLabel}>
         <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={flow.answerTime} onClear={() => flow.answerTime(null)} />
       </Proposed>
     ),
