@@ -24,7 +24,6 @@ export const MAX_DELETED_CHROMIUM_TESTS = 3
  */
 export const GENERATED = Object.freeze([
   /^apps\/web\/vitest\/shard-timings\.json$/,
-  /^\.github\/layout-shard-timings\.json$/,
   /(?:^|\/)package-lock\.json$/,
   /^evals\/astra\/catalog\.yaml$/,
   /(?:^|\/)__snapshots__\/[^/]*\.snap$/,

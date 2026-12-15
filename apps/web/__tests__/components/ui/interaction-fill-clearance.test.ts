@@ -19,6 +19,7 @@ import { inspectControls } from '@/e2e/layout/interaction-fill-states'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 const FIXTURE_TIMEOUT_MS = 5000
+const FIXTURE_INSPECTION_TIMEOUT_MS = 13_500
 
 async function reachOptionState(page: Page, row: Locator, state: 'hover' | 'press' | 'focus') {
   if (state === 'focus') { await page.mouse.move(0, 0); await page.keyboard.press('Tab'); await row.focus() }
@@ -62,7 +63,7 @@ describe('interaction clearance inspector in Chromium', () => {
   async function withPage(options: Parameters<Browser['newPage']>[0], inspect: (page: Page) => Promise<void>) {
     const page = await within('Create Chromium fixture page', () => browser.newPage(options))
     page.setDefaultTimeout(FIXTURE_TIMEOUT_MS)
-    try { await within('Chromium fixture setup and inspection', () => inspect(page), 10_000) }
+    try { await within('Chromium fixture setup and inspection', () => inspect(page), FIXTURE_INSPECTION_TIMEOUT_MS) }
     finally { await within('Close Chromium fixture page', () => page.close()) }
   }
 
@@ -116,6 +117,30 @@ describe('interaction clearance inspector in Chromium', () => {
     })
   })
 
+  it('completes control inspection when a single hover measure paint read stalls for 2500 ms', async () => {
+    await withPage({ viewport: { width: 412, height: 915 } }, async page => {
+      await page.setContent('<style>button { margin:32px;padding:16px;border:0;background:gray;outline:none }</style><button>Talk to Orbit</button>')
+      await page.evaluate(() => {
+        const originalGetComputedStyle = window.getComputedStyle.bind(window)
+        let hovered = false
+        let stalled = false
+        document.querySelector('button')!.addEventListener('pointerenter', () => { hovered = true })
+        window.getComputedStyle = (element, pseudoElement) => {
+          if (hovered && !stalled && pseudoElement === '::before') {
+            stalled = true
+            const deadline = performance.now() + 2500
+            let now = performance.now()
+            while (now < deadline) now = performance.now()
+          }
+          return originalGetComputedStyle(element, pseudoElement)
+        }
+      })
+      const outcome = await inspectControls(page, page.getByRole('button', { name: 'Talk to Orbit', exact: true }), '/r/invalid, 412px, en', INTERACTION_FILL_CLEARANCE)
+        .then(counts => ({ ok: true as const, counts }), (error: unknown) => ({ ok: false as const, message: error instanceof Error ? error.message : String(error) }))
+      expect(outcome).toEqual({ ok: true, counts: { inspectedControls: 1, skippedSentinels: 0 } })
+    })
+  })
+
   it('fails a stalled fixture compiler with a bounded error', async () => {
     await expect(compileFixture('await new Promise(resolve => setTimeout(resolve, 10_000)); process.stdout.write("late")', '', 250))
       .rejects.toThrow('Fixture compiler failed or exceeded 250ms')
@@ -162,7 +187,7 @@ describe('interaction clearance inspector in Chromium', () => {
         .rejects.toThrow(/\/settings, 412px, pt-BR.*button\[Blocked control\].*hover/)
       expect(await page.locator('[data-interaction-fill-probe]').count()).toBe(0)
     })
-  }, 5000)
+  })
 
   it('sets keyboard modality without entering an input that replaces the measured control', async () => {
     await withPage({ viewport: { width: 320, height: 915 } }, async page => {

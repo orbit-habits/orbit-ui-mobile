@@ -13,7 +13,9 @@ let returnUrlAttempt = uuid.v4()
 
 function queueReturnUrlMutation<T>(mutation: () => Promise<T>): Promise<T> {
   const result = returnUrlMutationTail.then(mutation, mutation)
-  returnUrlMutationTail = result.then(() => {}, () => {})
+  returnUrlMutationTail = result.then(() => {}, () => {
+    // WHY: The caller of queueReturnUrlMutation receives this rejection through result, and the tail only orders the next mutation: https://github.com/thomasluizon/orbit-tickets/issues/2704
+  })
   return result
 }
 

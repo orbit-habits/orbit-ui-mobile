@@ -8,8 +8,6 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './upgrade-fixtures'
 import { emptyCalendarMonth } from './calendar-month-fixture'
 
-test.use({ guidedFlows: true })
-
 const goals = paginatedGoalResponseSchema.parse({
   items: Array.from({ length: 3 }, (_, index) => createMockGoal({ id: `inset-goal-${index}` })),
   page: 1, pageSize: 100, totalCount: 3, totalPages: 1,

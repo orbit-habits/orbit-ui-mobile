@@ -4,6 +4,7 @@ import { ErrorState } from './error-state'
 import { PillButton } from './pill-button'
 import { useResolvedMotionPreset } from '@/lib/motion'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressColor, usePressValue } from '@/components/motion/press-value'
 import Reanimated, { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
 import * as Primitive from '@rn-primitives/toast'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
@@ -80,6 +81,7 @@ function ToastClose({ dismiss, onFocus, onBlur, color }: Readonly<{
 }
 
 const AnimatedToast = Reanimated.createAnimatedComponent(Primitive.Root)
+const AnimatedText = Reanimated.createAnimatedComponent(Text)
 
 function useToastMotion() {
   const preset = useResolvedMotionPreset('toast')
@@ -247,24 +249,23 @@ function ToastAction({ props, actionClosing, tokens, actionColor, setFocused }: 
   actionColor: string
   setFocused: (focused: boolean) => void
 }>) {
-  const [actionPressed, setActionPressed] = useState(false)
+  const press = usePressValue()
+  const tint = usePressColor(press.pressed, actionColor, resolveActionColor(props.kind, true, actionColor, tokens))
   const [actionFocused, setActionFocused] = useState(false)
   return props.actionIcon ? <Primitive.Action asChild><IconButton label={props.actionLabel} onPress={() => { actionClosing.current = true; props.onAction() }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}><RefreshCw size={20} accessible={false} /></IconButton></Primitive.Action> : <Primitive.Action asChild><Pressable
             onPress={() => { actionClosing.current = true; props.onAction() }}
-            onPressIn={() => setActionPressed(true)}
-            onPressOut={() => setActionPressed(false)}
+            onPressIn={press.onPressIn}
+            onPressOut={press.onPressOut}
             onFocus={() => { setFocused(true); setActionFocused(true) }}
-            onBlur={() => { setFocused(false); setActionPressed(false); setActionFocused(false) }}
+            onBlur={() => { setFocused(false); press.onPressOut(); setActionFocused(false) }}
             accessibilityRole="button"
             accessibilityLabel={props.actionLabel}
             style={[styles.action, resolveActionOutline(actionFocused, tokens.fg1)]}
             testID="toast-action"
           >
-            <PressScale pressed={actionPressed} disabled={false}><Text style={[styles.actionText, {
-              color: resolveActionColor(props.kind, actionPressed, actionColor, tokens),
-            }]}>
+            <PressScale pressed={press.pressed} disabled={false}><AnimatedText style={[styles.actionText, { color: actionColor }, tint]}>
               {props.actionLabel}
-            </Text></PressScale>
+            </AnimatedText></PressScale>
           </Pressable></Primitive.Action>
 }
 

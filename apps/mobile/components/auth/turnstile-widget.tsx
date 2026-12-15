@@ -22,7 +22,7 @@ type WidgetState = 'idle' | 'loading' | 'interactive' | 'solved' | 'failed' | 'e
 
 // WHY: a rate limit passes by itself, and the bridge loads again at the retry interval https://developer.mozilla.org/docs/Web/HTTP/Status/429
 const TEMPORARY_HTTP_STATUSES = new Set([429, ...TURNSTILE_BRIDGE_RETRY_STATUSES])
-const BRIDGE_FAILURE_KINDS = ['script', 'script_deadline', 'challenge'] as const
+const BRIDGE_FAILURE_KINDS = ['script', 'script_deadline', 'challenge', 'unsupported'] as const
 const STAGE_DEADLINES: Record<TurnstileBridgeStage, TurnstileLoadFailure> = {
   script_started: { kind: 'script_deadline', host: TURNSTILE_CHALLENGE_HOST },
   script_loaded: { kind: 'run_deadline', host: TURNSTILE_CHALLENGE_HOST },
@@ -33,6 +33,7 @@ const FAILURE_MESSAGES: Record<TurnstileLoadFailure['kind'], string> = {
   script: 'Human check script load error',
   script_deadline: 'Human check script load deadline',
   challenge: 'Human check challenge error',
+  unsupported: 'Human check browser unsupported',
   run_deadline: 'Human check run deadline',
   bridge_deadline: 'Human check bridge page deadline',
   message: 'Human check bridge message error',
@@ -46,7 +47,11 @@ function readBridgeFailure(message: object): BridgeFailure | null {
   const known = BRIDGE_FAILURE_KINDS.find((candidate) => candidate === kind)
   if (!known) return null
   // WHY: Cloudflare's client-side error codes are digits only, and nothing else of a bridge message may reach Sentry https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/
-  return typeof code === 'string' && /^\d{1,12}$/.test(code) ? { kind: known, code } : { kind: known }
+  return known !== 'unsupported' && typeof code === 'string' && /^\d{1,12}$/.test(code) ? { kind: known, code } : { kind: known }
+}
+
+function readBridgeTimeout(message: object): boolean {
+  return 'timeout' in message && message.timeout === true
 }
 
 function readBridgeStage(message: object): TurnstileBridgeStage | null {
@@ -158,6 +163,11 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
       recordFailure(failure)
       return
     }
+    if (failure.kind === 'unsupported') {
+      dropLoadFailures()
+      failAtOnce(failure)
+      return
+    }
     leaveBreadcrumb(failure)
     holdOnce(bridgeFailures.current, failure)
   }
@@ -210,6 +220,9 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     if (!message || typeof message !== 'object') return
     const failure = readBridgeFailure(message)
     if (failure) holdBridgeFailure({ ...failure, host: TURNSTILE_CHALLENGE_HOST })
+    if (readBridgeTimeout(message)) {
+      addBreadcrumb({ category: 'auth.turnstile', level: 'info', message: 'Human check challenge timeout', data: { host: TURNSTILE_CHALLENGE_HOST } })
+    }
     const stage = readBridgeStage(message)
     if (stage) {
       dropLoadFailures()
@@ -285,6 +298,14 @@ function useSlotMotion(closed: boolean, stackGap: number) {
   return { slotStyle, onContentLayout }
 }
 
+function shouldStartTurnstileLoad(request: Readonly<{ url: string; isTopFrame?: boolean }>): boolean {
+  const allowed = shouldLoadTurnstileFrame(request, APP_LINK_ORIGIN)
+  if (!allowed) {
+    addBreadcrumb({ category: 'auth.turnstile', level: 'info', message: 'Human check frame blocked', data: { host: urlHost(request.url) } })
+  }
+  return allowed
+}
+
 export function TurnstileWidget({
   siteKey,
   resetKey,
@@ -317,7 +338,7 @@ export function TurnstileWidget({
             key={`${resetKey}-${attempt}`}
             source={{ uri: bridgeUrl }}
             originWhitelist={TURNSTILE_ORIGIN_ALLOWLIST}
-            onShouldStartLoadWithRequest={(request) => shouldLoadTurnstileFrame(request, APP_LINK_ORIGIN)}
+            onShouldStartLoadWithRequest={shouldStartTurnstileLoad}
             accessibilityLabel={t('auth.turnstileLabel')}
             containerStyle={{ width: '100%', height: TURNSTILE_CHALLENGE_HEIGHT, flex: 0, backgroundColor: tokens.bg }}
             style={{ width: '100%', height: TURNSTILE_CHALLENGE_HEIGHT, flex: 0, backgroundColor: tokens.bg }}

@@ -166,7 +166,7 @@ async function inspectConversation(page: Page, width: number) {
 for (const width of [600, 1352]) {
   for (const mode of ['dark', 'light'] as const) {
     test.describe(`wayfinding focus at ${width}px in ${mode}`, () => {
-      test.use({ appLocale: 'pt-BR', guidedFlows: true, layoutProfile: { themePreference: mode }, viewport: { width, height: 915 } })
+      test.use({ appLocale: 'pt-BR', layoutProfile: { themePreference: mode }, viewport: { width, height: 915 } })
       test('keeps every owning focus surface quiet and control rings visible', async ({ page, context }) => {
         test.setTimeout(120_000)
         await installCollections(context)

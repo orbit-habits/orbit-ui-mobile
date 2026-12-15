@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { availableParallelism } from "node:os"
 import { join } from "node:path"
@@ -9,6 +9,7 @@ import { REPO_ROOT, T, same, stage, toolPath } from "./_harness.mjs"
 
 const DRIVER = "tools/drive.mjs"
 const HOOK = new URL("./_close-bar-mutant-hook.mjs", import.meta.url).href
+const HARNESS = new URL("./_harness.mjs", import.meta.url).href
 const CLOSE_CALLS = ["closeTicket", "closeIssue"]
 /** A mutant that never ends is a red test run, so the end of this time kills it. */
 const MUTANT_TIMEOUT_MS = 5 * 60 * 1000
@@ -142,8 +143,24 @@ const fixtureCases = async () => {
   same("close-bar-mutants: a close function that is not in the owner list fails the scan", unlistedFailures(findCloseOwners("f.mjs", "const closeStale = async (env) => {\n  await env.github.closeTicket(7)\n}")), ["f.mjs:2 closeStale closes an issue and is not in CLOSE_OWNERS"])
 }
 
+/** Runs a module with a failed and a later passed assertion as a `--module` child, with or without the mutant variable. */
+const harnessRun = (mutant) => {
+  const fixture = stage("close-bar-mutants/harness-exit.mjs", `import { T } from ${JSON.stringify(HARNESS)}\nT("x", false)\nT("y", true)\n`)
+  const env = { ...process.env }
+  delete env.ORBIT_MUTANT_SOURCE
+  if (mutant) env.ORBIT_MUTANT_SOURCE = "x"
+  const { status, stdout } = spawnSync(process.execPath, [fixture, "--module"], { env, encoding: "utf8", windowsHide: true })
+  return { status, fail: stdout.includes("FAIL x"), pass: stdout.includes("PASS y") }
+}
+
+const harnessCases = () => {
+  same("close-bar-mutants: a failed assertion of a mutant run prints its line and exits 1", harnessRun(true), { status: 1, fail: true, pass: false })
+  same("close-bar-mutants: a failed assertion of a normal run does not exit", harnessRun(false), { status: 0, fail: true, pass: true })
+}
+
 export const cases = async () => {
   await fixtureCases()
+  harnessCases()
 
   const text = readFileSync(join(REPO_ROOT, DRIVER), "utf8")
   const run = driveRunner()
