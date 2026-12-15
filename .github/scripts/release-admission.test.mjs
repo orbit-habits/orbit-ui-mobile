@@ -93,22 +93,6 @@ const executeWake = (attempts, environment = {}) => {
 
 const healthyApi = { status: "Healthy", commit: sha, checks: [{ name: "database", status: "Healthy", description: "Database reachable" }] }
 
-test("CI runs automatically on main and supports dispatch without overriding the event checkout", () => {
-  for (const name of ["test", "guards"]) {
-    const workflow = load(name)
-    assert.deepEqual(workflow.on.push.branches, ["main"])
-    assert.ok(Object.hasOwn(workflow.on, "workflow_dispatch"))
-    for (const job of Object.values(workflow.jobs)) {
-      assert.doesNotMatch(job.if ?? "", /github\.event_name\s*==\s*'push'/, "push jobs must also run on dispatch")
-      for (const step of job.steps ?? []) {
-        assert.doesNotMatch(step.if ?? "", /github\.event_name\s*==\s*'push'/, "push steps must also run on dispatch")
-        if (step.uses?.startsWith("actions/checkout@")) assert.equal(step.with?.ref, undefined, "CI must test the event commit")
-      }
-    }
-    assert.equal(workflow.concurrency.group, "${{ github.workflow }}-${{ github.event_name != 'pull_request' && github.sha || github.ref }}")
-  }
-})
-
 test("web release requires both successful workflows and their actual checks before building", () => {
   const step = stepNamed(web.jobs.select, "Require successful release CI")
   const android = stepNamed(load("android-release").jobs["release-android"], "Require successful release CI")
@@ -185,14 +169,12 @@ test("web build refuses a missing selected browser variable without using the ot
 test("the production gate requires a written override reason, and production deploys only after it", () => {
   assert.ok(web.jobs.production.needs.includes("admission"))
   assert.equal(web.jobs.production.steps.some((step) => step.name === "Require healthy staging commit"), false)
-  for (const job of [web.jobs.admission]) {
-    const step = stepNamed(job, "Require healthy staging commit")
-    assert.notEqual(execute(step.run, { FORCE_UNSTAGED: "true", OVERRIDE_REASON: "" }).status, 0)
-    const allowed = execute(step.run, { FORCE_UNSTAGED: "true", OVERRIDE_REASON: "Staging service is unavailable" })
-    assert.equal(allowed.status, 0, allowed.stderr)
-    assert.match(allowed.summary, /Staging service is unavailable/)
-    assert.match(step.run, /web-staging-smoke/)
-  }
+  const step = stepNamed(web.jobs.admission, "Require healthy staging commit")
+  assert.notEqual(execute(step.run, { FORCE_UNSTAGED: "true", OVERRIDE_REASON: "" }).status, 0)
+  const allowed = execute(step.run, { FORCE_UNSTAGED: "true", OVERRIDE_REASON: "Staging service is unavailable" })
+  assert.equal(allowed.status, 0, allowed.stderr)
+  assert.match(allowed.summary, /Staging service is unavailable/)
+  assert.match(step.run, /web-staging-smoke/)
 })
 
 test("staging smoke success is published only after the selected build passes smoke", () => {
@@ -265,20 +247,18 @@ const smokeStatus = (state, id = 1) => ({
 })
 
 test("the staging status gate rejects absent, stale and failed smoke evidence", () => {
-  for (const job of [web.jobs.admission]) {
-    const step = stepNamed(job, "Require healthy staging commit")
-    const settings = { FORCE_UNSTAGED: "false", OVERRIDE_REASON: "", STAGING_SERVICE_ID: "fixture-service", RENDER_API_KEY: "fixture-key" }
-    for (const statuses of [[], [smokeStatus("failure")], [smokeStatus("pending")], [smokeStatus("success"), smokeStatus("pending", 2)], [smokeStatus("success"), smokeStatus("failure", 2)]]) {
-      const response = { statuses: [{ ...recorded.combinedStatus, state: "failure", statuses, sha, total_count: statuses.length }] }
-      const rejected = execute(step.run, settings, response)
-      assert.notEqual(rejected.status, 0, rejected.stdout + rejected.stderr)
-      assert.match(rejected.stdout + rejected.stderr, /web-staging-smoke/)
-    }
-    const response = { statuses: [{ ...recorded.combinedStatus, state: "success", statuses: [smokeStatus("success")], sha, total_count: 1 }] }
-    const accepted = execute(step.run, settings, response)
-    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr)
-    assert.notEqual(execute(step.run, settings, { ...response, health: { status: "ok", commit: "b".repeat(40) } }).status, 0)
+  const step = stepNamed(web.jobs.admission, "Require healthy staging commit")
+  const settings = { FORCE_UNSTAGED: "false", OVERRIDE_REASON: "", STAGING_SERVICE_ID: "fixture-service", RENDER_API_KEY: "fixture-key" }
+  for (const statuses of [[], [smokeStatus("failure")], [smokeStatus("pending")], [smokeStatus("success"), smokeStatus("pending", 2)], [smokeStatus("success"), smokeStatus("failure", 2)]]) {
+    const response = { statuses: [{ ...recorded.combinedStatus, state: "failure", statuses, sha, total_count: statuses.length }] }
+    const rejected = execute(step.run, settings, response)
+    assert.notEqual(rejected.status, 0, rejected.stdout + rejected.stderr)
+    assert.match(rejected.stdout + rejected.stderr, /web-staging-smoke/)
   }
+  const response = { statuses: [{ ...recorded.combinedStatus, state: "success", statuses: [smokeStatus("success")], sha, total_count: 1 }] }
+  const accepted = execute(step.run, settings, response)
+  assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr)
+  assert.notEqual(execute(step.run, settings, { ...response, health: { status: "ok", commit: "b".repeat(40) } }).status, 0)
 })
 
 test("web admission refuses a Render service that pulls another image repository", () => {

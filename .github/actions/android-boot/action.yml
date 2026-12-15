@@ -43,38 +43,22 @@ runs:
       run: |
         test -c /dev/kvm
         sudo chmod 666 /dev/kvm
-    # One source for the system image: the install step and the emulator runner read the same three values.
-    - name: Name the emulator system image
-      id: image
-      shell: bash
-      run: |
-        {
-          echo "api-level=35"
-          echo "target=google_apis"
-          echo "arch=x86_64"
-        } >> "$GITHUB_OUTPUT"
-    # The emulator runner downloads the 1.74 GB image one time, and one corrupt download fails the job with
-    # "Error on ZipFile unknown archive". This step installs the same package first with the retry that the
-    # Android NDK install of Mobile Android Build shares. The runner then runs the same sdkmanager install command
-    # (reactivecircus/android-emulator-runner at 1dcd0090116d15e7c562f8db72807de5e036a4ed, src/sdk-installer.ts), and
-    # sdkmanager downloads nothing for an installed package: the runner's call for the three packages that the
-    # runner image holds ends in about one second. The image has no cache entry, because its size is one sixth of
-    # the repository cache limit.
+    # WHY: the emulator runner downloads the image once without retry, so this step installs and verifies it first.
     - name: Install and verify the emulator system image
       shell: bash
       env:
-        API_LEVEL: ${{ steps.image.outputs.api-level }}
-        TARGET: ${{ steps.image.outputs.target }}
-        ARCH: ${{ steps.image.outputs.arch }}
+        API_LEVEL: '35'
+        TARGET: google_apis
+        ARCH: x86_64
       run: bash .github/scripts/install-android-sdk-package.sh "system-images;android-${API_LEVEL};${TARGET};${ARCH}" system.img package.xml
     - name: Cold start the AAB-derived APK
       uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed
       env:
         BOOT_PACKAGE: ${{ inputs.package }}
       with:
-        api-level: ${{ steps.image.outputs.api-level }}
-        target: ${{ steps.image.outputs.target }}
-        arch: ${{ steps.image.outputs.arch }}
+        api-level: 35
+        target: google_apis
+        arch: x86_64
         emulator-boot-timeout: 300
         disable-linux-hw-accel: false
         emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none

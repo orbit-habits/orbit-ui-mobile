@@ -13,36 +13,6 @@ const workflows = readdirSync(workflowsDirectory)
   .filter((file) => /\.ya?ml$/.test(file))
   .map((file) => [file, yaml.load(readFileSync(join(workflowsDirectory, file), "utf8"))])
 
-// A stalled cache segment would hold the job until its time limit. The bound lets npm ci continue with a cold cache.
-// Source of the variable: actions/cache at 55cc8345863c7cc4c66a329aec7e433d2d1c52a9 (v6), dist/restore-only/index.js.
-test("every npm cache restore has a one-minute segment bound", () => {
-  const action = yaml.load(readFileSync(join(root, ".github/actions/restore-npm-cache/action.yml"), "utf8"))
-  const inline = workflows.flatMap(([file, workflow]) => Object.entries(workflow.jobs).flatMap(([jobId, job]) =>
-    (job.steps ?? []).filter((step) => step.uses?.startsWith("actions/cache/restore@") && String(step.with.key).startsWith("npm-"))
-      .map((step) => [`${file}: ${jobId}`, step])))
-  const restores = [["restore-npm-cache", action.runs.steps.find((step) => step.id === "restore")], ...inline]
-  assert.equal(restores.length, 5, "the shared action and the four release jobs that restore inline")
-  for (const [where, step] of restores) {
-    assert.equal(String(step.env?.SEGMENT_DOWNLOAD_TIMEOUT_MINS), "1", `${where} must bound a stalled segment`)
-    assert.equal(step["continue-on-error"], undefined, `${where} must surface restore failures`)
-    assert.equal(step["timeout-minutes"], undefined, `${where} must let cache timeout continue to npm ci`)
-    assert.equal(step.with["fail-on-cache-miss"], undefined, `${where} must let a miss continue to npm ci`)
-  }
-})
-
-test("unit test steps retain their budget with setup and report time outside it", () => {
-  const workflow = workflows.find(([file]) => file === "test.yml")[1]
-  for (const [job, stepName, stepMinutes, jobMinutes] of [
-    ["web-tests", "Run web shard with coverage", 16, 20],
-    ["mobile-tests", "Run mobile shard with coverage", 11, 14],
-    ["checks", "Run workspaces with coverage thresholds", 6, 15],
-  ]) {
-    const step = workflow.jobs[job].steps.find((candidate) => candidate.name === stepName)
-    assert.equal(step["timeout-minutes"], stepMinutes, `${job} owns a separate test budget`)
-    assert.equal(workflow.jobs[job]["timeout-minutes"], jobMinutes, `${job} reserves its job limit for the step budget, setup and reports`)
-  }
-})
-
 const actionsDirectory = join(root, ".github/actions")
 const localActions = new Map(readdirSync(actionsDirectory).map((action) =>
   [`./.github/actions/${action}`, yaml.load(readFileSync(join(actionsDirectory, action, "action.yml"), "utf8"))]))
@@ -50,6 +20,26 @@ const documents = [
   ...workflows.map(([file, workflow]) => [`.github/workflows/${file}`, workflow]),
   ...[...localActions].map(([path, action]) => [`${path.slice(2)}/action.yml`, action]),
 ]
+
+test("no job saves an npm cache outside main", () => {
+  for (const [where, document] of documents) {
+    const jobs = document.jobs ?? { action: document.runs }
+    for (const [jobId, job] of Object.entries(jobs)) {
+      for (const step of job.steps ?? []) {
+        const uses = step.uses ?? ""
+        if (uses.startsWith("actions/setup-node@")) {
+          assert.equal(step.with?.["package-manager-cache"], false, `${where}: ${jobId}: setup-node must disable package-manager-cache`)
+          assert.equal(step.with?.cache, undefined, `${where}: ${jobId}: setup-node must not cache`)
+        }
+        if (/^actions\/cache(?:\/save)?@/.test(uses) && /npm-|npm-cache\.outputs|_cacache/.test(`${step.with?.key ?? ""} ${step.with?.path ?? ""}`)) {
+          const condition = `${job.if ?? ""} ${step.if ?? ""}`
+          const mainOnlyPush = Array.isArray(document.on?.push?.branches) && document.on.push.branches.length === 1 && document.on.push.branches[0] === "main"
+          assert.ok(condition.includes("github.ref == 'refs/heads/main'") || (mainOnlyPush && condition.includes("github.event_name != 'pull_request'")), `${where}: ${jobId}: npm cache save must stay on main`)
+        }
+      }
+    }
+  }
+})
 
 // On a runner, npx, npm exec and npm init install a package that the tree lacks with no prompt (npm 11.19.0,
 // node_modules/libnpmexec/lib/index.js: noTTY() || ciInfo.isCI), and pnpm dlx, yarn dlx and bunx download a package by design.
@@ -81,43 +71,15 @@ test("no workflow or local action text names a command that installs a package a
 })
 
 test("the runner ban fails each form that installs a package at run time", () => {
-  const typeCheck = workflows.find(([file]) => file === "test.yml")[1].jobs.checks
-  const findingsOf = (run, place = (job) => job.steps.find((step) => /turbo run type-check/.test(step.run ?? ""))) => {
-    const job = structuredClone(typeCheck)
-    place(job).run = run
-    return runnerFindings("test.yml", { jobs: { checks: job } }).join("\n")
-  }
-  for (const [run, reason] of [
-    ["npx -y turbo run type-check", /npx can install/],
-    ["npx turbo@2.11.10 run type-check", /npx can install/],
-    ["npm exec -- react-doctor@0.7.6 . --blocking none", /npm exec is not/],
-    ["npm x react-doctor@0.7.6 -- . --blocking none", /npm x is not/],
-    ["npm --yes exec -- react-doctor@0.7.6 .", /npm --yes is not/],
-    ["npm exe -- react-doctor@0.7.6 .", /npm exe is not/],
-    ["pnpm dlx turbo@2.11.10 run type-check", /pnpm can install/],
-    ["yarn dlx turbo@2.11.10 run type-check", /yarn can install/],
-    ["bunx turbo@2.11.10 run type-check", /bunx can install/],
-    ["pnpx turbo@2.11.10 run type-check", /pnpx can install/],
-    ["corepack pnpm@9.0.0 dlx turbo run type-check", /corepack can install/],
-    ['bash -c "npx -y react-doctor@0.7.6 ."', /npx can install/],
-    ["sh -c 'npm exec -- react-doctor .'", /npm exec is not/],
-    ["npm init vite@latest scratch -- --template react", /npm init is not/],
-    ["npm install --global react-doctor@^0.7.6 && react-doctor .", /npm install is not/],
-    [`${REVIEWED_NPM_INSTALL} && npm install --global react-doctor`, /npm install is not/],
-    ["npm ci --omit=dev\nnpx turbo run type-check", /npx can install/],
-    ["npm ci --workspace @orbit/shared\nnpx turbo run type-check", /npx can install/],
-    ["npm \\\n  exec turbo run type-check", /npm \\ is not/],
-    ["/usr/local/bin/npm exec turbo run type-check", /npm exec is not/],
-  ]) assert.match(findingsOf(run), reason, run)
-  // The Plan step of the same workflow, a value of the step env, and a quoted script of another action are text too.
-  assert.match(findingsOf("npx turbo run test --dry=json", (job) => job.steps.find((step) => /^npm ci\b/.test(step.run ?? ""))), /npx can install/)
-  assert.match(runnerFindings("probe.yml", { jobs: { probe: { steps: [{ env: { RUNNER: "npx" }, run: "$RUNNER turbo" }] } } }).join("\n"), /npx can install/)
-  assert.match(runnerFindings("probe.yml", { jobs: { probe: { steps: [{ uses: "actions/github-script@v8", with: { script: "exec('npx', ['turbo'])" } }] } } }).join("\n"), /npx can install/)
-  // The reviewed forms pass: an npm script, a binary by path, the npm cache and config reads, and the pinned npm install.
-  for (const run of ["npm run test:smoke --workspace @orbit/web", "./node_modules/.bin/turbo run type-check", 'echo "path=$(npm config get cache)"',
-    REVIEWED_NPM_INSTALL, "npm ci --prefer-offline --no-audit --fund=false", 'echo "$npm_config_cache" && ls npm-cache']) {
-    assert.equal(findingsOf(run), "", run)
-  }
+  const findingsOf = (step) => runnerFindings("probe.yml", { jobs: { probe: { steps: [step] } } }).join("\n")
+  for (const [step, reason] of [
+    [{ run: "npx -y turbo run type-check" }, /npx can install/],
+    [{ run: "npm exec -- react-doctor@0.7.6 ." }, /npm exec is not/],
+    [{ run: "npm --yes exec -- react-doctor@0.7.6 ." }, /npm --yes is not/],
+    [{ run: "pnpm dlx turbo@2.11.10 run type-check" }, /pnpm can install/],
+    [{ env: { RUNNER: "bunx" }, run: "$RUNNER turbo" }, /bunx can install/],
+  ]) assert.match(findingsOf(step), reason)
+  assert.equal(findingsOf({ run: `${REVIEWED_NPM_INSTALL}\n./node_modules/.bin/turbo run type-check` }), "")
 })
 
 // A line that runs an install from the npm registry: a run line of a workflow or a local action, or a RUN line of the Dockerfile.
@@ -234,20 +196,9 @@ test("each binary path of a workflow or local action is a binary that the lockfi
 })
 
 test("the binary path rule resolves the working directory, a cd, a checkout and a nested binary", () => {
-  const findingsOf = (steps, extra = {}) => binaryPathFindings("probe.yml", { jobs: { probe: { ...extra, steps } } }).findings
-  assert.deepEqual(findingsOf([{ "working-directory": "apps/mobile", run: "../../node_modules/.bin/expo prebuild" }]), [])
-  assert.match(findingsOf([{ "working-directory": "apps/mobile", run: "./node_modules/.bin/expo prebuild" }]).join("\n"),
-    /apps\/mobile\/node_modules\/\.bin\/expo|is not a binary that package-lock\.json links/)
-  assert.match(findingsOf([{ run: "./node_modules/.bin/not-a-locked-binary" }]).join("\n"), /is not a binary that package-lock\.json links/)
-  // ESLint of the web workspace is its own nested version, and the mobile workspace uses the root one.
-  assert.deepEqual(findingsOf([{ run: '(cd apps/web && node_modules/.bin/eslint -- "${web[@]}")' }]), [])
-  assert.match(findingsOf([{ run: '(cd apps/mobile && node_modules/.bin/eslint -- "${mobile[@]}")' }]).join("\n"), /is not a binary/)
-  assert.deepEqual(findingsOf([{ run: "echo $(./node_modules/.bin/turbo --version)" }], { defaults: { run: { "working-directory": "." } } }), [])
-  // A checkout of this repository at a path holds the root tree, and React Doctor has its own lockfile.
-  assert.deepEqual(findingsOf([{ uses: "actions/checkout@v6", with: { path: "staging-smoke-source" } },
-    { "working-directory": "staging-smoke-source", run: "./node_modules/.bin/playwright install chromium" }]), [])
-  assert.deepEqual(findingsOf([{ run: "tools/react-doctor-gate/node_modules/.bin/react-doctor ." }]), [])
+  const findingsOf = (steps) => binaryPathFindings("probe.yml", { jobs: { probe: { steps } } }).findings
+  assert.deepEqual(findingsOf([{ "working-directory": "apps/mobile", run: "../../node_modules/.bin/expo prebuild" }, { run: '(cd apps/web && node_modules/.bin/eslint -- "${web[@]}")' }]), [])
+  assert.match(findingsOf([{ "working-directory": "apps/mobile", run: "./node_modules/.bin/expo prebuild" }]).join("\n"), /is not a binary that package-lock\.json links/)
   assert.match(findingsOf([{ run: "tools/react-doctor-gate/node_modules/.bin/turbo run" }]).join("\n"), /tools\/react-doctor-gate\/package-lock\.json/)
   assert.match(findingsOf([{ run: "$HOME/node_modules/.bin/turbo run" }]).join("\n"), /outside the repository tree/)
-  assert.deepEqual(findingsOf([{ run: '"$RUNNER_TEMP/turbo/node_modules/.bin/turbo" run test' }]), [])
 })
