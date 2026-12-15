@@ -158,7 +158,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
     for (const mode of ['dark', 'light'] as const) {
       for (const scale of [1, 2]) {
         test.describe(`guided habit date question ${locale} ${mode} ${width}px ${scale}x`, () => {
-          test.use({ appLocale: locale, guidedFlows: true, layoutProfile: { themePreference: mode, aiMessagesUsed: 0, aiMessagesLimit: 5 }, viewport: { width, height: 1000 } })
+          test.use({ appLocale: locale, layoutProfile: { themePreference: mode, aiMessagesUsed: 0, aiMessagesLimit: 5 }, viewport: { width, height: 1000 } })
           test('keeps the local date, the Orbit read in the field and every answer in reach', async ({ page, context }) => {
             const interpretedDate = '2026-09-27'
             const interpreted = dateInterpretationSchema.parse({ date: interpretedDate, referenceDate: LAYOUT_FIXED_TIME.slice(0, 10) })
@@ -241,7 +241,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
 for (const locale of ['pt-BR', 'en'] as const) {
   for (const unavailable of ['offline', 'allowance'] as const) {
     test.describe(`automatic habit date recovery in ${locale} when ${unavailable}`, () => {
-      test.use({ appLocale: locale, guidedFlows: true, viewport: { width: 320, height: 1000 }, layoutProfile: { aiMessagesUsed: unavailable === 'allowance' ? 5 : 0, aiMessagesLimit: 5 } })
+      test.use({ appLocale: locale, viewport: { width: 320, height: 1000 }, layoutProfile: { aiMessagesUsed: unavailable === 'allowance' ? 5 : 0, aiMessagesLimit: 5 } })
       test('keeps local parsing and manual selection without calling Astra', async ({ page, context }) => {
         const messages = locale === 'en' ? en : ptBr
         const { words, date, time, back } = await openWhenQuestion(page, messages)

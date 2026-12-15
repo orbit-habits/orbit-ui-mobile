@@ -10,7 +10,7 @@ import { expectInteractionFill } from './label-interaction-fill'
 
 for (const locale of ['en', 'pt-BR'] as const) {
   test.describe(`habit reminder permission notice in ${locale}`, () => {
-    test.use({ appLocale: locale, guidedFlows: true })
+    test.use({ appLocale: locale })
 
     for (const width of [412, 840, 1100]) {
       test(`makes the whole notice a padded settings link at ${width}px`, async ({ page, context }) => {

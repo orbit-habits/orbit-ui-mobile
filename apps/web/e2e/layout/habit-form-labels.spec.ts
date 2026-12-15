@@ -85,7 +85,7 @@ async function signIn(context: BrowserContext) {
 
 for (const width of [412, 1352]) {
   test.describe(`habit More list in the guided flow at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 }, guidedFlows: true })
+    test.use({ viewport: { width, height: 915 } })
 
     test('aligns the create rows and their fields after a habit repeat', async ({ page, context }) => {
       await signIn(context)

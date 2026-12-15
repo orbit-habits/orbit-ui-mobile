@@ -39,7 +39,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
   const messages = locale === 'en' ? en : ptBr
   for (const width of [320, 412, 600, 1352]) {
     test.describe(`habit create return in ${locale} at ${width}px`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 915 }, guidedFlows: true })
+      test.use({ appLocale: locale, viewport: { width, height: 915 } })
 
       test.beforeEach(async ({ context }) => {
         const profile = profileSchema.parse({ ...profileFixture, language: locale })

@@ -25,7 +25,7 @@ const metrics = habitMetricsSchema.parse({
 
 for (const width of [412, 1280]) {
   test.describe(`habit detail exact time at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 }, timezoneId: 'UTC', guidedFlows: true })
+    test.use({ viewport: { width, height: 915 }, timezoneId: 'UTC' })
 
     test('shows minutes and opens the picker at the stored time', async ({ page, context }) => {
       await setLayoutProfileSession(context, profile)
