@@ -1,6 +1,7 @@
 import { personalText } from '@/__tests__/support/personal-text'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { createTranslator } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
@@ -25,6 +26,12 @@ vi.mock('next-intl', async (importOriginal) => ({
     return t
   },
 }))
+
+function ProposedChecklistHarness() {
+  const [items, setItems] = React.useState<ChecklistItem[]>([{ text: 'Proposed step', isChecked: false }])
+  const [proposedCount, setProposedCount] = React.useState(1)
+  return <HabitChecklist items={items} editable proposedItemCount={proposedCount} onItemsChange={(next) => { setProposedCount(0); setItems(next) }} />
+}
 
 function makeItems(overrides?: Partial<ChecklistItem>[]): ChecklistItem[] {
   const defaults: ChecklistItem[] = [
@@ -450,6 +457,18 @@ describe('HabitChecklist', () => {
       expect(screen.getByLabelText('common.add')).toBeDisabled()
       expect(screen.getAllByLabelText('habits.form.duplicateChecklistItem')[0]).toBeDisabled()
       expect(onItemsChange).not.toHaveBeenCalled()
+    })
+
+    it('keeps a proposed checklist input mounted and focused with all typed letters when edited', async () => {
+      const user = userEvent.setup()
+      render(<ProposedChecklistHarness />)
+      const input = screen.getByDisplayValue('Proposed step') as HTMLInputElement
+      const wrapper = input.closest('fieldset')!
+      expect([wrapper.hasAttribute('data-proposed'), wrapper.className.includes('border-dashed')]).toEqual([true, true])
+      input.focus()
+      input.setSelectionRange(0, input.value.length)
+      await user.keyboard('sexta')
+      expect([screen.getByDisplayValue('sexta') === input, document.activeElement === input, input.closest('fieldset') === wrapper, wrapper.hasAttribute('data-proposed'), wrapper.className.includes('border-dashed')]).toEqual([true, true, true, false, false])
     })
   })
 })

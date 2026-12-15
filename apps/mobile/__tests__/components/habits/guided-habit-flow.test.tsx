@@ -14,7 +14,7 @@ import { useTagSelection } from '@/hooks/use-tag-selection'
 import { buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 import { i18n } from '@/lib/i18n'
 import '@/stores/auth-store'
-import { __setWindowDimensions } from '@/test-mocks/react-native'
+import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setTouchMode, __setWindowDimensions } from '@/test-mocks/react-native'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 const state = vi.hoisted(() => ({
@@ -569,6 +569,50 @@ describe.each([
     expect(heading(tree)).toBe(flowCopy().time.question)
     expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month' })
     tree.unmount()
+  })
+
+  it('keeps the words field and the time field mounted and focused with all typed letters when changing a proposal', async () => {
+    const typeFocused = async (word: string) => {
+      let current = ''
+      for (const letter of word) {
+        const tag = __getFocusedNativeTag()
+        const host = tag === null ? undefined : __getNativeHost(tag)
+        const onChangeText = host?.props.onChangeText as ((value: string) => void) | undefined
+        if (!onChangeText) break
+        current += letter
+        await act(async () => { onChangeText(current); await Promise.resolve() })
+      }
+    }
+    state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:30', subHabits: [], checklistItems: [] })
+    __setTouchMode(false)
+    const tree = renderNavigation(<Harness />)
+    try {
+      await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+      const findInput = (label: string) => tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === label)!
+      const free = findInput(flowCopy().when.freeLabel)
+      const whenWrapper = tree.hosts().find((node) => node.props.testID === 'proposed-field')!
+      expect(StyleSheet.flatten(whenWrapper.props.style as ReactNative.ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
+      const freeTag = (free.props as { __nativeTag?: number }).__nativeTag!
+      void act(() => { __focusHost(freeTag); (free.props as { onFocus?: () => void }).onFocus?.() })
+      await typeFocused('sexta')
+      const freeAfter = findInput(flowCopy().when.freeLabel)
+      expect([freeAfter === free, __getFocusedNativeTag() === freeTag, (freeAfter.props as { value?: string }).value, whenWrapper.props.testID, StyleSheet.flatten(whenWrapper.props.style as ReactNative.ViewStyle).borderStyle]).toEqual([true, true, 'sexta', undefined, undefined])
+
+      await tap(tree, flowCopy().when.everyDay)
+      expect(heading(tree)).toBe(flowCopy().time.question)
+      const timeField = findInput(flowCopy().time.freeLabel)
+      const timeWrapper = tree.hosts().find((node) => node.props.testID === 'proposed-field')!
+      expect(StyleSheet.flatten(timeWrapper.props.style as ReactNative.ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
+      const timeFieldTag = (timeField.props as { __nativeTag?: number }).__nativeTag!
+      void act(() => { __focusHost(timeFieldTag); (timeField.props as { onFocus?: () => void }).onFocus?.() })
+      await typeFocused('09')
+      await act(async () => { helpers().form.setValue('dueTime', '08:00'); await Promise.resolve() })
+      const timeAfter = findInput(flowCopy().time.freeLabel)
+      expect([timeAfter === timeField, __getFocusedNativeTag() === timeFieldTag, (timeAfter.props as { value?: string }).value, timeWrapper.props.testID, StyleSheet.flatten(timeWrapper.props.style as ReactNative.ViewStyle).borderStyle]).toEqual([true, true, '09:', undefined, undefined])
+    } finally {
+      tree.unmount()
+      __setTouchMode(true)
+    }
   })
 
   it('scenario 14: asks the When with nothing selected when the free read gives nothing', async () => {

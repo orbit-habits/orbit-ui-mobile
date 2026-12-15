@@ -1,7 +1,7 @@
 import { habitFormSchema } from '@orbit/shared/validation'
 import { buildCreateHabitRequest, formatLocaleDate } from '@orbit/shared/utils'
 import { dateInterpretationSchema } from '@orbit/shared/types/habit'
-import { formLocale, mockProfileState, mockRouterPush, setupPatch, SETUP_PROPOSAL, CHECKLIST_PROPOSAL, SUB_HABIT_PROPOSAL, COMBINED_PROPOSAL, dateRequests, createFormHelpers, createTags, renderForm } from '@/__tests__/support/habit-form-fields'
+import { formLocale, mockProfileState, mockRouterPush, setupPatch, SETUP_PROPOSAL, CHECKLIST_PROPOSAL, SUB_HABIT_PROPOSAL, COMBINED_PROPOSAL, dateRequests, createFormHelpers, createTags, renderForm, ProposedSubHabitHarness } from '@/__tests__/support/habit-form-fields'
 import userEvent from '@testing-library/user-event'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -708,6 +708,25 @@ describe('HabitFormFields', () => {
 
     act(() => resolveProposal())
     expect(screen.getByText('sub-habit-editor').closest('[data-proposed]')).toBeNull()
+  })
+
+  it.each(['section', 'granular'] as const)('keeps the sub-habit field mounted and focused with all typed letters when changing a %s proposal', async (mode) => {
+    mockProfileState.hasProAccess = true
+    const user = userEvent.setup()
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ProposedSubHabitHarness mode={mode} /></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'habits.form.askAstra' }))
+    const input = await waitFor(() => {
+      const field = screen.getByRole('textbox', { name: /habits\.form\.sub(?:Task|Habit)InputLabel/ }) as HTMLInputElement
+      expect(field.closest('[data-proposed]')).not.toBeNull()
+      return field
+    })
+    const wrapper = input.closest<HTMLFieldSetElement>('[data-proposed]')!
+    expect(wrapper.className).toContain('border-dashed')
+    input.focus()
+    input.setSelectionRange(0, input.value.length)
+    await user.keyboard('sexta')
+    expect(screen.getByRole('textbox', { name: /habits\.form\.sub(?:Task|Habit)InputLabel/ })).toBe(input)
+    expect([document.activeElement === input, input.value, wrapper.contains(input), wrapper.hasAttribute('data-proposed'), wrapper.className.includes('border-dashed')]).toEqual([true, 'sexta', true, false, false])
   })
 })
 

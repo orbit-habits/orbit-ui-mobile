@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
@@ -556,6 +557,31 @@ describe.each([
     await press(messages().continue)
     expect(heading()).toHaveTextContent(messages().time.question)
     expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month' })
+  })
+
+  it('keeps the words field and the time field mounted and focused with all typed letters when changing a proposal', async () => {
+    state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:30', subHabits: [], checklistItems: [] })
+    const user = userEvent.setup()
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+    const free = screen.getByLabelText(messages().when.freeLabel) as HTMLInputElement
+    const whenWrapper = free.closest('fieldset')!
+    expect([whenWrapper.hasAttribute('data-proposed'), whenWrapper.className.includes('border-dashed')]).toEqual([true, true])
+    free.focus()
+    free.setSelectionRange(0, free.value.length)
+    await user.keyboard('sexta')
+    expect([screen.getByLabelText(messages().when.freeLabel) === free, document.activeElement === free, free.value, free.closest('fieldset') === whenWrapper, whenWrapper.hasAttribute('data-proposed'), whenWrapper.className.includes('border-dashed')]).toEqual([true, true, 'sexta', true, false, false])
+
+    await press(messages().when.everyDay)
+    expect(heading()).toHaveTextContent(messages().time.question)
+    const timeField = screen.getByLabelText(messages().time.freeLabel) as HTMLInputElement
+    const timeWrapper = timeField.closest('fieldset')!
+    expect([timeWrapper.hasAttribute('data-proposed'), timeWrapper.className.includes('border-dashed')]).toEqual([true, true])
+    timeField.focus()
+    timeField.setSelectionRange(0, timeField.value.length)
+    await user.keyboard('09')
+    await act(async () => { helpers().form.setValue('dueTime', '08:00') })
+    expect([screen.getByLabelText(messages().time.freeLabel) === timeField, document.activeElement === timeField, timeField.value, timeField.closest('fieldset') === timeWrapper, timeWrapper.hasAttribute('data-proposed'), timeWrapper.className.includes('border-dashed')]).toEqual([true, true, '09:', true, false, false])
   })
 
   it('scenario 14: asks the When with nothing selected when the free read gives nothing', async () => {
