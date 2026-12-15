@@ -54,6 +54,7 @@ type ExpectedSingleLineVariant = {
   onCancel?: () => void
   trailing?: React.ReactNode
   radius?: 12 | 16
+  minimumHeight?: number
   multiline?: never
   rows?: never
 }

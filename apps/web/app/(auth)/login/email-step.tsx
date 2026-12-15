@@ -51,7 +51,7 @@ export function LoginProviderActions({ disabled, isGoogleLoading, isAppleLoading
   </>
 }
 
-const LEGAL_LINK_CLASS_WITH_FOCUS_ROOM = 'mx-1 whitespace-nowrap text-[var(--fg-2)] underline hover:text-[var(--fg-1)]'
+const LEGAL_LINK_CLASS_WITH_FOCUS_ROOM = '-mx-1 px-1 whitespace-nowrap text-[var(--fg-2)] underline hover:text-[var(--fg-1)]'
 
 /** The legal consent line: the one place a person agrees to anything. */
 export function LoginLegalConsent({ t }: Readonly<{ t: ReturnType<typeof useTranslations> }>) {

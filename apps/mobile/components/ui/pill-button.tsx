@@ -155,6 +155,7 @@ export function ThemedButton({
   leadingIcon,
   retainLeadingIcon = false,
   brand,
+  signInAction,
   hint,
   accessibilityRole = 'button',
   quiet = false,
@@ -171,7 +172,7 @@ export function ThemedButton({
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
 
-  const signIn = signInButtonSpec(brand)
+  const signIn = signInButtonSpec(brand, signInAction)
   const appleColors = brand === 'apple' ? APPLE_SIGN_IN_BUTTON.colors[themeMode] : null
   const readMotionAllowed = useOrbitReadMotionAllowed()
   const iconBusy = loading && loadingFace === 'icon' && readMotionAllowed

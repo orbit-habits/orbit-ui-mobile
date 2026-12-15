@@ -1,6 +1,7 @@
 'use client'
 
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
+import { SIGN_IN_BUTTON_HEIGHT } from '@orbit/shared/theme'
 import { deriveLoginEmailErrors, getAuthCallbackErrorKey, getPendingAuthProvider, loginCodeLine, loginRefusalHint } from '@orbit/shared/utils'
 import { useLayoutEffect, type ReactNode } from 'react'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
@@ -49,14 +50,14 @@ function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turn
       <div data-login-column="" className="mx-auto flex w-full flex-col gap-4 lg:max-w-[360px]">
         <form noValidate className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); submit() }}>
           <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} kind="email" name="email"
-            focusRequest={flow.emailFocusRequest} autoComplete="email" placeholder={t('auth.emailPlaceholder')} disabled={isBusy}
+            focusRequest={flow.emailFocusRequest} autoComplete="email" minimumHeight={SIGN_IN_BUTTON_HEIGHT} placeholder={t('auth.emailPlaceholder')} disabled={isBusy}
             error={errors.field ?? undefined} onSubmit={submit} />
           {turnstileWidget}
           {flow.isOnline ? null : <LoginOfflineNotice t={t} />}
           {errors.send ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{errors.send}</p> : null}
           <div data-login-continue="" className="flex flex-col">
             {/* eslint-disable-next-line local/max-button-words -- the onboarding Continue keeps the consequence of the flow-ending primary action, as DESIGN.md allows. */}
-            <PillButton loading={flow.isSubmitting} focusableWhenLoading hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={submit}>
+            <PillButton signInAction loading={flow.isSubmitting} focusableWhenLoading hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={submit}>
               {flow.fromOnboarding ? t('auth.onboarding.continue') : t('auth.sendCode')}
             </PillButton>
           </div>

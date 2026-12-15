@@ -7,7 +7,7 @@ import ICUCommonJs from 'i18next-icu/cjs'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { authLocales, authScreenStates, createLoginScreenFixture, type AuthScreenState } from '@orbit/shared/__tests__/auth-screen-fixtures'
-import { motionDurations } from '@orbit/shared/theme'
+import { motionDurations, SIGN_IN_BUTTON_HEIGHT, SIGN_IN_TITLE_SIZE } from '@orbit/shared/theme'
 import { measureSafeArea, type GeometryHost } from '@/__tests__/support/safe-area-geometry'
 import { testI18n } from '@/__tests__/support/i18n'
 import { LoginContent, type LoginCallback } from '@/components/auth/login-content'
@@ -115,6 +115,21 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     expect(style.marginHorizontal).toBe(margin)
     for (const testID of ['login-continue', 'login-providers']) {
       expect(StyleSheet.flatten(byTestID(testID)[0]!.props.style as never), testID).toMatchObject(testID === 'login-providers' ? { width: '100%' } : { alignSelf: 'stretch' })
+    }
+  })
+
+  it('gives the field, Continue, Google and Apple one resting height and the three buttons one title size', () => {
+    const t = show('email', locale)
+    const field = StyleSheet.flatten(inputs()[0]!.props.style as never) as { minHeight: number; paddingVertical: number; lineHeight: number }
+    expect(field.minHeight + 2, 'the field and its resting border').toBe(SIGN_IN_BUTTON_HEIGHT)
+    expect(field.paddingVertical * 2 + field.lineHeight).toBe(field.minHeight)
+    const actions = [t('auth.sendCode'), t('auth.signInWithGoogle'), t('auth.signInWithApple')].map((name) => button(name)!)
+    for (const action of actions) {
+      const style: unknown = action.props.style
+      const box = StyleSheet.flatten((typeof style === 'function' ? style({ pressed: false }) : style) as never) as { minHeight?: number }
+      expect(box.minHeight, nameOf(action)).toBe(SIGN_IN_BUTTON_HEIGHT)
+      const title = action.findAll((node) => node.type === 'Text' && typeof node.props.children === 'string')[0]!
+      expect(StyleSheet.flatten(title.props.style as never), nameOf(action)).toMatchObject({ fontSize: SIGN_IN_TITLE_SIZE, fontFamily: 'Geist_500Medium' })
     }
   })
 

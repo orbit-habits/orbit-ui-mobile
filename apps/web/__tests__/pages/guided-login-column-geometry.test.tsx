@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/login',
 }))
 
-const screens = [{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 1352, height: 915 }]
+const screens = [{ width: 320, height: 640 }, { width: 360, height: 780 }, { width: 375, height: 667 }, { width: 1352, height: 915 }]
   .flatMap((screen) => (['en', 'pt-BR'] as const).map((locale) => ({ ...screen, locale })))
 
 describe('the guided sign-in email step in Chromium', () => {
@@ -30,7 +30,7 @@ describe('the guided sign-in email step in Chromium', () => {
   afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(screens)('puts the field, Continue, the divider, Google and Apple in one column of one width, in that order, at $width x $height in $locale', async ({ width, height, locale }) => {
+  it.each(screens)('puts the field, Continue, the divider, Google and Apple in one column of one width and one height, in that order, with one label size and a legal line with no extra gaps, at $width x $height in $locale', async ({ width, height, locale }) => {
     vi.stubEnv('NEXT_PUBLIC_APPLE_CLIENT_ID', 'test-client')
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '')
     stubViewportMedia(width)
@@ -60,6 +60,21 @@ describe('the guided sign-in email step in Chromium', () => {
           google: rect(providers[0] ?? null),
           apple: rect(providers[1] ?? null),
           pinned: document.querySelectorAll('[data-flow-primary]').length,
+          heights: [document.querySelector('[data-login-column] [data-focus-perimeter]'), document.querySelector('[data-login-continue] button'), ...providers]
+            .map((element) => element!.getBoundingClientRect().height),
+          labels: [document.querySelector('[data-login-continue] button')!, ...providers].map((button) => {
+            const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT, { acceptNode: (node) => node.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT })
+            const text = walker.nextNode()!
+            const style = getComputedStyle(text.parentElement!)
+            const range = document.createRange()
+            range.selectNodeContents(text)
+            const lines = new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size
+            return { size: style.fontSize, weight: style.fontWeight, lines }
+          }),
+          legalRoom: [...document.querySelectorAll('[data-question-flow] p a')].map((link) => {
+            const style = getComputedStyle(link)
+            return [parseFloat(style.marginLeft) + parseFloat(style.paddingLeft), parseFloat(style.marginRight) + parseFloat(style.paddingRight)]
+          }),
         }
       })
       const report = JSON.stringify(parts)
@@ -71,6 +86,10 @@ describe('the guided sign-in email step in Chromium', () => {
         expect(Math.abs(part!.left - column.left), `${name} starts on the column edge: ${report}`).toBeLessThanOrEqual(1)
         expect(Math.abs(part!.right - column.right), `${name} ends on the column edge: ${report}`).toBeLessThanOrEqual(1)
       }
+      for (const height of parts.heights) expect(Math.abs(height - parts.heights[0]!), `the field and the three buttons share one height: ${report}`).toBeLessThanOrEqual(1)
+      for (const label of parts.labels) expect(label, `the three button labels share one size and weight on one line: ${report}`).toEqual({ ...parts.labels[0], lines: 1 })
+      expect(parts.legalRoom.length, `the legal line holds two links: ${report}`).toBe(2)
+      for (const room of parts.legalRoom) expect(room, `a legal link adds no space beside its words: ${report}`).toEqual([0, 0])
       if (width >= 1024) expect(column.right - column.left, `the column is at most 360 wide from 1024: ${report}`).toBeLessThanOrEqual(360)
       const order = [parts.input!, parts.continue!, parts.divider!, parts.google!, parts.apple!]
       for (let index = 1; index < order.length; index += 1) {

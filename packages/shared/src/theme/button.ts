@@ -62,9 +62,9 @@ export const APPLE_SIGN_IN_BUTTON = {
 
 export type SignInButtonSpec = typeof GOOGLE_SIGN_IN_BUTTON | typeof APPLE_SIGN_IN_BUTTON
 
-/** The provider pill geometry of a `brand` pill, or null for any other pill. */
-export function signInButtonSpec(brand: 'google' | 'apple' | undefined): SignInButtonSpec | null {
-  if (brand === 'google') return GOOGLE_SIGN_IN_BUTTON
+/** The provider pill geometry of a `brand` pill, the Google geometry for the card's own sign-in action, or null for any other pill. */
+export function signInButtonSpec(brand: 'google' | 'apple' | undefined, signInAction = false): SignInButtonSpec | null {
+  if (brand === 'google' || (signInAction && brand === undefined)) return GOOGLE_SIGN_IN_BUTTON
   return brand === 'apple' ? APPLE_SIGN_IN_BUTTON : null
 }
 

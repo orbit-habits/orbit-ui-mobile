@@ -28,6 +28,12 @@ function multilineControl(props: InputProps) {
   return { inputProps: { multiline: true, numberOfLines: compact ? undefined : props.rows, scrollEnabled: compact ? false : undefined, textAlignVertical: 'top' as const }, style: compact ? null : styles.multiline }
 }
 
+function restingHeightStyle(minimumHeight: number | undefined) {
+  if (minimumHeight === undefined) return null
+  const inner = minimumHeight - 2 * RESTING_BORDER_WIDTH
+  return { minHeight: inner, paddingVertical: (inner - styles.input.lineHeight) / 2 }
+}
+
 function Control({ props, tokens }: Readonly<{ props: InputProps; tokens: Tokens }>) {
   const { t } = useTranslation()
   const inputRef = useRef<TextInput>(null)
@@ -39,8 +45,8 @@ function Control({ props, tokens }: Readonly<{ props: InputProps; tokens: Tokens
     if (event.nativeEvent.key === 'Escape' && props.onCancel) { event.stopPropagation(); props.onCancel() }
   } }
   const restingBorder = { borderColor: props.error ? tokens.statusBad : tokens.borderControl }
-  return <View {...keyEvents} testID="input-control" style={[styles.control, { borderRadius: props.radius ?? 12, backgroundColor: tokens.bgField, borderColor: focusedEnabled ? tokens.primary : restingBorder.borderColor, borderWidth: focusedEnabled || props.error ? 2 : 1 }, props.disabled ? styles.disabled : null]}>
-    <TypedTextInput proposed={props.proposed} ref={inputRef} value={props.value} onChangeText={props.onChange} placeholder={props.placeholder} placeholderTextColor={tokens.fg3} editable={!props.disabled} maxLength={props.maxLength} {...multiline.inputProps} keyboardType={getKeyboardType(props.kind, props.inputMode)} autoComplete={props.autoComplete === 'off' ? 'off' : props.autoComplete} autoCapitalize={props.kind === 'email' ? 'none' : 'sentences'} autoCorrect={props.kind !== 'email'} autoFocus={props.autoFocus} onSubmitEditing={props.onSubmit} returnKeyType={props.onSubmit ? 'done' : undefined} accessibilityLabel={props.label} accessibilityState={{ disabled: props.disabled }} accessibilityHint={[props.required ? t('common.required') : undefined, props.error, props.hint].filter(Boolean).join(' ') || undefined} onFocus={() => { setFocused(true); }} onBlur={() => { setFocused(false); props.onBlur?.() }} style={[styles.input, multiline.style, { color: tokens.fg1, paddingRight: props.trailing ? SPACING.s48 : SPACING.s16, fontFamily: props.mono ? 'GeistMono_400Regular' : 'Geist_400Regular' }]} />
+  return <View {...keyEvents} testID="input-control" style={[styles.control, { borderRadius: props.radius ?? 12, backgroundColor: tokens.bgField, borderColor: focusedEnabled ? tokens.primary : restingBorder.borderColor, borderWidth: focusedEnabled || props.error ? 2 : RESTING_BORDER_WIDTH }, props.disabled ? styles.disabled : null]}>
+    <TypedTextInput proposed={props.proposed} ref={inputRef} value={props.value} onChangeText={props.onChange} placeholder={props.placeholder} placeholderTextColor={tokens.fg3} editable={!props.disabled} maxLength={props.maxLength} {...multiline.inputProps} keyboardType={getKeyboardType(props.kind, props.inputMode)} autoComplete={props.autoComplete === 'off' ? 'off' : props.autoComplete} autoCapitalize={props.kind === 'email' ? 'none' : 'sentences'} autoCorrect={props.kind !== 'email'} autoFocus={props.autoFocus} onSubmitEditing={props.onSubmit} returnKeyType={props.onSubmit ? 'done' : undefined} accessibilityLabel={props.label} accessibilityState={{ disabled: props.disabled }} accessibilityHint={[props.required ? t('common.required') : undefined, props.error, props.hint].filter(Boolean).join(' ') || undefined} onFocus={() => { setFocused(true); }} onBlur={() => { setFocused(false); props.onBlur?.() }} style={[styles.input, multiline.style, { color: tokens.fg1, paddingRight: props.trailing ? SPACING.s48 : SPACING.s16, fontFamily: props.mono ? 'GeistMono_400Regular' : 'Geist_400Regular' }, restingHeightStyle(props.minimumHeight)]} />
     {props.trailing ? <View style={styles.trailing}>{props.trailing}</View> : null}
     <Marks props={props} tokens={tokens} />
   </View>
@@ -55,6 +61,8 @@ export function Input(props: Readonly<InputProps>) {
   const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
   return <View style={styles.root} data-multiline={props.multiline ? '' : undefined} data-error={props.error ? '' : undefined}>{props.hideLabel ? null : <View style={styles.labelRow}>{props.labelIcon}<Text style={[styles.label, styles.labelWithIcon, { color: tokens.fg2 }]}>{props.label}</Text></View>}<Control props={props} tokens={tokens} /><Captions error={props.error} hint={props.hint} tokens={tokens} /></View>
 }
+
+const RESTING_BORDER_WIDTH = 1
 
 const styles = StyleSheet.create({
   root: { width: '100%', gap: 8 },

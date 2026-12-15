@@ -24,6 +24,7 @@ type InputBase = {
   onCancel?: () => void
   trailing?: React.ReactNode
   radius?: 12 | 16
+  minimumHeight?: number
 }
 
 type SingleLineInput = {

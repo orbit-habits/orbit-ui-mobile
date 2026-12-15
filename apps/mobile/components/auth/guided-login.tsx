@@ -1,5 +1,5 @@
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
-import { WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
+import { SIGN_IN_BUTTON_HEIGHT, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { deriveLoginEmailErrors, getAuthCallbackErrorKey, getPendingAuthProvider, loginCodeLine, loginRefusalHint } from '@orbit/shared/utils'
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -55,13 +55,13 @@ function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turn
     free: (
       <LoginColumn>
         <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} placeholder={t('auth.emailPlaceholder')}
-          kind="email" name="email" focusRequest={flow.emailFocusRequest} autoComplete="email" disabled={isBusy} onSubmit={submit} error={errors.field ?? undefined} />
+          kind="email" name="email" focusRequest={flow.emailFocusRequest} autoComplete="email" minimumHeight={SIGN_IN_BUTTON_HEIGHT} disabled={isBusy} onSubmit={submit} error={errors.field ?? undefined} />
         {turnstileWidget}
         {flow.isOnline ? null : <LoginOfflineNotice t={t} styles={styles} tokens={tokens} />}
         {errors.send ? <Text accessibilityRole="alert" style={styles.error}>{errors.send}</Text> : null}
         <View testID="login-continue" style={local.stretch}>
           {/* eslint-disable-next-line local/max-button-words -- the onboarding Continue keeps the consequence of the flow-ending primary action, as DESIGN.md allows. */}
-          <PillButton loading={flow.isSubmitting} focusableWhenLoading hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={submit}>
+          <PillButton signInAction loading={flow.isSubmitting} focusableWhenLoading hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={submit}>
             {flow.fromOnboarding ? t('auth.onboarding.continue') : t('auth.sendCode')}
           </PillButton>
         </View>

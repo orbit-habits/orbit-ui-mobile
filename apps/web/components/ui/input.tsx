@@ -7,7 +7,11 @@ import { useEffect, useId, useRef, type ChangeEvent } from 'react'
 const CONTROL_STYLE = { width: '100%', minWidth: 0, appearance: 'none', border: 0, background: 'transparent', outline: 'none', fontFamily: 'var(--font-sans)', fontSize: 16, lineHeight: '24px', color: 'var(--fg-1)', padding: "var(--orbit-space-12) var(--orbit-space-16)" } as const
 
 function fieldMinHeight(props: InputProps) {
-  return props.radius === 16 ? 56 : 54
+  return props.minimumHeight ?? (props.radius === 16 ? 56 : 54)
+}
+
+function fieldPaddingBlock(props: InputProps) {
+  return props.minimumHeight === undefined ? undefined : (props.minimumHeight - Number.parseInt(CONTROL_STYLE.lineHeight, 10)) / 2
 }
 
 function getDescriptionId(error: string | undefined, hint: string | undefined, errorId: string, hintId: string) {
@@ -54,7 +58,7 @@ function Control({ props, controlId, descriptionId }: Readonly<{ props: InputPro
     className: 'block resize-none placeholder:text-[var(--fg-3)]',
   } as const
   if (multiline) return <><TypedTextarea proposed={props.proposed} {...shared} ref={(control) => { inputRef.current = control }} onKeyDown={(event) => { if (!event.nativeEvent.isComposing && event.key === 'Enter' && !event.shiftKey && props.onSubmit) { event.preventDefault(); props.onSubmit() } }} rows={props.rows} style={multilineControlStyle(props.rows, props.proposed, props.mono)} /><Marks value={props.value} marks={marks} label={marksLabel} /></>
-  return <div className="flex items-center"><input {...shared} ref={(control) => { inputRef.current = control }} type={props.kind ?? 'text'} onKeyDown={(event) => { if (event.key === 'Escape' && props.onCancel) { event.preventDefault(); event.stopPropagation(); props.onCancel() } if (!event.nativeEvent.isComposing && event.key === 'Enter' && props.onSubmit) { event.preventDefault(); props.onSubmit() } }} style={{ ...CONTROL_STYLE, color: props.proposed ? 'var(--fg-3)' : CONTROL_STYLE.color, minHeight: fieldMinHeight(props), fontFamily: props.mono ? 'var(--font-mono)' : 'var(--font-sans)' }} />{props.trailing ? <span className="shrink-0 pr-4">{props.trailing}</span> : null}</div>
+  return <div className="flex items-center"><input {...shared} ref={(control) => { inputRef.current = control }} type={props.kind ?? 'text'} onKeyDown={(event) => { if (event.key === 'Escape' && props.onCancel) { event.preventDefault(); event.stopPropagation(); props.onCancel() } if (!event.nativeEvent.isComposing && event.key === 'Enter' && props.onSubmit) { event.preventDefault(); props.onSubmit() } }} style={{ ...CONTROL_STYLE, paddingBlock: fieldPaddingBlock(props), color: props.proposed ? 'var(--fg-3)' : CONTROL_STYLE.color, minHeight: fieldMinHeight(props), fontFamily: props.mono ? 'var(--font-mono)' : 'var(--font-sans)' }} />{props.trailing ? <span className="shrink-0 pr-4">{props.trailing}</span> : null}</div>
 }
 
 export function Input(props: Readonly<InputProps>) {
