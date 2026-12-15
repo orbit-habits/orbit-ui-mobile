@@ -3180,6 +3180,8 @@ const findOwnWork = async (env, mem) => {
     }],
     ["alert", async () => {
       // The end of the intake wakes the driver, so the next tick runs a finding that it queued. The ladder goes on now.
+      // A start under one hour after the saved intake skips this rung too.
+      if (mem.lastIntakeAt === null && env.now() - readLastIntake(env.stateDir) < HOUR_MS) return 0
       startIntake(env, mem)
       return 0
     }],

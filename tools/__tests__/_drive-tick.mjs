@@ -3395,6 +3395,11 @@ const intakeCases = async () => {
   same("drive: intake: its end queues the finding, saves its start time and wakes the driver", [queued(hung).map((entry) => entry.key), JSON.parse(readFileSync(join(stateDir, "intake.json"), "utf8")), hung.mem.woken, hung.mem.intake], [["sentry ORBIT-API-1Q"], { at: iso(0) }, true, null])
   const restartAt = async (at) => { const scene = slowIntake({ stateDirectory: stateDir, at }); await scene.tick(); return scene.reads.length }
   same("drive: intake: a start under one hour after the last intake reads nothing, and a start one hour after it reads", [await restartAt(NOW + 59 * MINUTE), await restartAt(NOW + 60 * MINUTE)], [0, 1])
+  const idleRestart = slowIntake({ at: NOW + 5 * MINUTE, routes: [["issue list", "[]"], ["workflow list --repo", "[]"], ["pr list --repo", "[]"]] })
+  writeFileSync(join(idleRestart.env.stateDir, "intake.json"), `${JSON.stringify({ at: iso(0) })}\n`)
+  idleRestart.mem.lastFindAt = 0
+  await idleRestart.tick()
+  same("drive: intake: an idle start 5 minutes after the last intake runs the finder and reads nothing", [idleRestart.messages.some((line) => line.includes(" finder none ")), idleRestart.reads.length, idleRestart.messages.some((line) => line.endsWith(" intake start"))], [true, 0, false])
   // A finding run ends while the intake reads the issues, so the issues of the intake do not show its ticket.
   const raced = slowIntake({ lastIntakeAt: 0, tickets: [], routes: [["issue list", () => { writeQueue(raced, []); return "[]" }]] })
   writeQueue(raced, [{ ...FINDING, key: "sentry ORBIT-API-1Q" }])
