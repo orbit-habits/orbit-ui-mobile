@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { AccessibilityInfo, StyleSheet, Text, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
