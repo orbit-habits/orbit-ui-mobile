@@ -8,6 +8,8 @@ import { BOOT_DEADLINE_MS, Providers } from '@/lib/providers'
 import { queryClient } from '@/lib/query-client'
 import { apiClient } from '@/lib/api-client'
 import { hideAsync } from 'expo-splash-screen'
+import { captureException } from '@sentry/react-native'
+import { syncWidgetData } from '@/lib/orbit-widget'
 
 const stalled = vi.hoisted(() => ({
   fontsLoaded: true,
@@ -146,5 +148,22 @@ describe('startup deadline', () => {
     await TestRenderer.act(async () => { finishAuth(); await vi.advanceTimersByTimeAsync(0) })
     expect(has(tree, 'shell-skeleton')).toBe(false)
     expect(hideAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a failed auth check and still renders the shell', async () => {
+    const authFailure = new Error('session read failed')
+    stalled.initialize = () => Promise.reject(authFailure)
+    const tree = await mountProviders()
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(captureException).toHaveBeenCalledExactlyOnceWith(authFailure)
+    expect(has(tree, 'destination')).toBe(true)
+  })
+
+  it('reports a failed widget refresh after startup', async () => {
+    const bridgeFailure = new Error('widget bridge failed')
+    vi.mocked(syncWidgetData).mockRejectedValueOnce(bridgeFailure)
+    await mountProviders()
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(captureException).toHaveBeenCalledExactlyOnceWith(bridgeFailure)
   })
 })

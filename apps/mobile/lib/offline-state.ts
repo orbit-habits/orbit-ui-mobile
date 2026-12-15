@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import * as Sentry from '@sentry/react-native'
 import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 import type { MutationEntityType } from '@orbit/shared/types/sync'
 
@@ -35,7 +36,8 @@ async function readState(): Promise<OfflineState> {
       stateCache = JSON.parse(raw) as OfflineState
       return stateCache
     }
-  } catch {
+  } catch (error) {
+    Sentry.captureException(error)
   }
 
   stateCache = { entities: {} }
@@ -47,7 +49,8 @@ async function writeState(state: OfflineState): Promise<void> {
 
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  } catch {
+  } catch (error) {
+    Sentry.captureException(error)
   }
 }
 
