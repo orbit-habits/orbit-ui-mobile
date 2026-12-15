@@ -26,11 +26,10 @@ const routes: Record<string, () => unknown> = {
 }
 
 function stubApi() {
-  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url).pathname
     const respond = routes[path]
-    if (!respond) throw new Error(`Unexpected request: ${path}`)
-    return Response.json(respond())
+    return respond ? Promise.resolve(Response.json(respond())) : Promise.reject(new Error(`Unexpected request: ${path}`))
   })
 }
 
