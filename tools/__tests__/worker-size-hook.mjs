@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path"
 
 import { workerSettings } from "../lib/worker.mjs"
-import { argumentOf, blockOutput, denyOutput, postReason, preDenial } from "../lib/worker-size-hook.mjs"
+import { argumentOf, blockOutput, denyOutput, isTestPath, postReason, preDenial } from "../lib/worker-size-hook.mjs"
 import { T, root, same, toolPath } from "./_harness.mjs"
 
 const HOOK = toolPath("lib/worker-size-hook.mjs")
@@ -45,6 +45,9 @@ const denied = (result) => {
 const capText = (count, files) =>
   `The diff is at ${count} lines and ${files} files. The cap is 400 lines and 30 files. Commit the finished work and end the run. Name the rest in the pull request text with the line "Part remaining: <what is left>" for a part, or in the Remaining line for a ticket with no parts.`
 
+const blockText = (count, files, ...added) =>
+  `The diff is at ${count} lines and ${files} files. Undo the change to ${added.join(", ")}. Change only files that are already in the diff. A new module ships with its test: cut lines from the module until both fit under 400 lines, and name the rest in the Remaining line.`
+
 const softCases = () => {
   const { directory, write, pre } = worktree("soft")
   write("a.ts", lines(299))
@@ -74,6 +77,7 @@ const hardCapCases = () => {
   T("worker-size-hook: at 399 lines an Edit of a file in the diff is allowed", denied(pre("Edit", { file_path: join(directory, "a.ts"), old_string: "a", new_string: "b" })) === null)
   write("a.ts", lines(400))
   same("worker-size-hook: at 400 lines an Edit of a file in the diff is denied", denied(pre("Edit", { file_path: join(directory, "a.ts"), old_string: "a", new_string: "b" })), capText(400, 1))
+  same("worker-size-hook: a new test file at 400 lines is denied", denied(pre("Write", { file_path: join(directory, "a.test.ts"), content: "x" })), capText(400, 1))
   T("worker-size-hook: at 400 lines a Write outside the worktree is allowed, so the pull request text can be written", denied(pre("Write", { file_path: join(root, "size-hook", "body.md"), content: "x" })) === null)
   T("worker-size-hook: at 400 lines a Write of a body file inside the worktree is denied", denied(pre("Write", { file_path: join(directory, "body.md"), content: "x" })) !== null)
   const bash = (command) => denied(pre("Bash", { command }))
@@ -84,6 +88,8 @@ const hardCapCases = () => {
     "npx eslint apps/web/a.ts",
     "npm run type-check",
     "npm run lint",
+    "node tools/lint-changed.mjs --workspace apps/web",
+    "node ./tools/lint-changed.mjs",
     "node tools/check-dashes.mjs --files a.ts",
     "git status",
     "git add a.ts && git commit -m \"a > b\"",
@@ -248,7 +254,7 @@ const postCases = () => {
   T("worker-size-hook: a change to a file of the diff at 250 lines blocks nothing", post("Edit").stdout === "")
   write("c.ts", lines(60))
   const blocked = post("Bash", { command: "node make.mjs" })
-  same("worker-size-hook: a Bash call that adds a new file at 310 lines gets a block that names the file", [blocked.status, blocked.stdout === "" ? null : JSON.parse(blocked.stdout)], [0, blockOutput("The diff is at 310 lines and 3 files. Undo the change to c.ts. Change only files that are already in the diff.")])
+  same("worker-size-hook: a Bash call that adds a new file at 310 lines gets a block that names the file", [blocked.status, blocked.stdout === "" ? null : JSON.parse(blocked.stdout)], [0, blockOutput(blockText(310, 3, "c.ts"))])
   same("worker-size-hook: the next call blocks again until the worker undoes the file", JSON.parse(post("Read").stdout).reason.includes("c.ts"), true)
   rmSync(join(directory, "c.ts"))
   const undone = post("Bash", { command: "node rm.mjs" })
@@ -260,7 +266,7 @@ const postCases = () => {
   files.post("Read")
   files.write("f29.ts", "x\n")
   const thirtieth = files.post("Bash", { command: "node make.mjs" })
-  same("worker-size-hook: a new file at 30 files gets a block", JSON.parse(thirtieth.stdout).reason, "The diff is at 30 lines and 30 files. Undo the change to f29.ts. Change only files that are already in the diff.")
+  same("worker-size-hook: a new file at 30 files gets a block", JSON.parse(thirtieth.stdout).reason, blockText(30, 30, "f29.ts"))
 }
 
 /** A path that leaves the diff for a call and comes back is not new scope: a stash and its pop, or a checkout of another commit and back. */
@@ -292,7 +298,76 @@ const returnCases = () => {
   T("worker-size-hook: at 300 lines an Edit of a held file that the restore took out of the diff is allowed", denied(pre("Edit", { file_path: join(directory, "kept.ts"), old_string: "a", new_string: "b" })) === null)
   same("worker-size-hook: at 300 lines a Write of a path that the worktree never held is still denied", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })), capText(300, 1))
   write("new.ts", lines(5))
-  same("worker-size-hook: a path that the worktree never held still gets a block after the return", JSON.parse(post("Write").stdout || "{}").reason, "The diff is at 305 lines and 2 files. Undo the change to new.ts. Change only files that are already in the diff.")
+  same("worker-size-hook: a path that the worktree never held still gets a block after the return", JSON.parse(post("Write").stdout || "{}").reason, blockText(305, 2, "new.ts"))
+}
+
+const testPathCases = () => {
+  const { directory, write, git, pre, post } = worktree("test-paths")
+  const record = () => JSON.parse(readFileSync(join(directory, git("rev-parse", "--git-dir").trim(), "orbit-size.json"), "utf8"))
+  write("kept.ts", lines(7))
+  write("big.ts", lines(280))
+  post("Write")
+  write("big.ts", lines(380))
+  post("Edit")
+  same("worker-size-hook: a new test file at 388 lines is allowed", denied(pre("Write", { file_path: join(directory, "big.test.ts"), content: lines(10) })), null)
+  same("worker-size-hook: a new non-test file at 388 lines is denied", denied(pre("Write", { file_path: join(directory, "other.ts"), content: "x\n" })), capText(388, 2))
+  write("big.ts", lines(370))
+  post("Edit")
+  write("big.test.ts", lines(10))
+  const testPost = post("Bash", { command: "node make-test.mjs" })
+  same("worker-size-hook: the post hook after a Bash call that creates big.test.ts at 388 lines prints nothing", [testPost.status, testPost.stdout, record().paths.includes("big.test.ts")], [0, "", true])
+  write("over.test.ts", lines(12))
+  same("worker-size-hook: the post hook blocks a new test file that brings the diff to 400 lines", JSON.parse(post("Bash", { command: "node make-over.mjs" }).stdout || "{}").reason, blockText(400, 4, "over.test.ts"))
+  rmSync(join(directory, "over.test.ts"))
+  post("Bash", { command: "node rm-over.mjs" })
+
+  const shrink = worktree("test-shrink")
+  shrink.write("module.ts", lines(290))
+  shrink.post("Write")
+  shrink.write("other.ts", lines(20))
+  const shrinkPost = shrink.post("Bash", { command: "node make.mjs" })
+  same("worker-size-hook: a new non-test file at 310 lines gets the block with the shrink text", [shrinkPost.status, shrinkPost.stdout === "" ? null : JSON.parse(shrinkPost.stdout)], [0, blockOutput(blockText(310, 2, "other.ts"))])
+
+  const cap = worktree("test-file-cap")
+  cap.write("f0.ts", lines(250))
+  for (let index = 1; index < 28; index++) cap.write(`f${index}.ts`, "x\n")
+  cap.post("Write")
+  cap.write("f0.ts", lines(277))
+  cap.post("Edit")
+  cap.write("f28.test.ts", "x\n")
+  same("worker-size-hook: at 29 files and 305 lines the post hook allows a new test file", cap.post("Bash", { command: "node make-test.mjs" }).stdout, "")
+  same("worker-size-hook: at 29 files and 305 lines the pre hook allows a new test file", denied(cap.pre("Write", { file_path: join(cap.directory, "f29.test.ts"), content: "x\n" })), null)
+  same("worker-size-hook: at 29 files and 305 lines the pre hook still denies a new non-test file", denied(cap.pre("Write", { file_path: join(cap.directory, "extra.ts"), content: "x\n" })), capText(305, 29))
+  cap.write("f29.test.ts", "x\n")
+  same("worker-size-hook: a new test file at 30 files is blocked", JSON.parse(cap.post("Bash", { command: "node make-30.mjs" }).stdout || "{}").reason, blockText(306, 30, "f29.test.ts"))
+  same("worker-size-hook: at 30 files a Write of a new test file is denied", denied(cap.pre("Write", { file_path: join(cap.directory, "f30.test.ts"), content: "x\n" })), capText(306, 30))
+
+  for (const path of [
+    "__tests__/unit.ts",
+    "apps/web/__tests__/hooks/use-router-seed.ts",
+    "tools/__tests__/worker-size-hook.mjs",
+    "tests/Orbit.Api.Tests/HabitsControllerTests.cs",
+    "x.spec.tsx",
+    "XTests.cs",
+    "a.test.ts",
+    "a.test.tsx",
+    "a.test.js",
+    "a.test.jsx",
+    "a.test.mjs",
+    "a.test.cjs",
+    "a.spec.ts",
+    "a.spec.js",
+    "a.spec.jsx",
+    "a.spec.mjs",
+    "a.spec.cjs",
+  ]) same(`worker-size-hook: isTestPath matches ${path}`, isTestPath(path), true)
+  for (const path of [
+    "tests-helper.ts",
+    "latest.ts",
+    "apps/web/components/contest.tsx",
+    "a.test.json",
+    "src/Orbit.Domain/HabitTest.cs",
+  ]) same(`worker-size-hook: isTestPath rejects ${path}`, isTestPath(path), false)
 }
 
 /** An EF Core migration, a model snapshot and an OpenAPI document are written by a tool in the api repository, so they count 0. */
@@ -390,6 +465,7 @@ export const cases = async () => {
   hardCapCases()
   mergeCases()
   postCases()
+  testPathCases()
   returnCases()
   generatedCases()
   entryCases()

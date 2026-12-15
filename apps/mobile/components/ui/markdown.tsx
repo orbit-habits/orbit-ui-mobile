@@ -1,4 +1,5 @@
-import { Children, cloneElement, isValidElement, useMemo, useState, type ElementType, type ReactNode } from 'react'
+import { Children, cloneElement, createElement, isValidElement, useMemo, type ElementType, type ReactNode } from 'react'
+import Animated, { type AnimatedStyle } from 'react-native-reanimated'
 import { Linking, Text, View, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import RNMarkdown, {
   MarkedTokenizer,
@@ -11,6 +12,9 @@ import { useAppTheme } from '@/lib/use-app-theme'
 import { getMarkdownImageLabel } from '@orbit/shared/utils'
 import { SPACING } from '@orbit/shared/theme'
 import { BlockCopyControl } from './block-copy-control'
+import { usePressColor, usePressValue } from '@/components/motion/press-value'
+
+const AnimatedText = Animated.createAnimatedComponent(Text)
 
 type AppTokens = ReturnType<typeof createTokensV2>
 
@@ -40,13 +44,15 @@ function resolveProseColors(tokens: AppTokens, tone: MarkdownTone): ProseColors 
 
 const SAFE_LINK_SCHEME = /^(https?:|mailto:)/i
 
-function styleTextDescendants(children: ReactNode, style: TextStyle, preserved?: ElementType): ReactNode {
+function styleTextDescendants(children: ReactNode, style: TextStyle, preserved?: ElementType, tint?: AnimatedStyle<TextStyle>): ReactNode {
   return Children.map(children, (child) => {
     if (!isValidElement<{ style?: StyleProp<TextStyle>; children?: ReactNode }>(child)) return child
     if (preserved && child.type === preserved) return child
+    const inner = styleTextDescendants(child.props.children, style, preserved, tint)
+    if (tint && child.type === Text) return createElement(AnimatedText, { ...child.props, key: child.key, style: [child.props.style, style, tint] }, inner)
     return cloneElement(child, {
       ...(child.type === Text ? { style: [child.props.style, style] } : {}),
-      children: styleTextDescendants(child.props.children, style, preserved),
+      children: inner,
     })
   })
 }
@@ -68,22 +74,24 @@ function ProseLink({ children, href, styles, colors }: Readonly<{
   styles?: TextStyle
   colors: ProseColors
 }>) {
-  const [pressed, setPressed] = useState(false)
+  const press = usePressValue()
+  const tint = usePressColor(press.pressed, colors.link, String(colors.activeLink.color))
   const safe = SAFE_LINK_SCHEME.test(href.trim())
   const style: TextStyle = safe
-    ? { color: colors.link, textDecorationLine: 'underline', ...(pressed ? colors.activeLink : {}) }
+    ? { color: colors.link, textDecorationLine: 'underline' }
     : { color: colors.body, textDecorationLine: 'none' }
+  const Host = (safe && tint ? AnimatedText : Text) as typeof AnimatedText
   return (
-    <Text
+    <Host
       selectable
       accessibilityRole={safe ? 'link' : undefined}
-      style={[styles, style]}
+      style={safe && tint ? [styles, style, tint] : [styles, style]}
       onPress={safe ? () => { void Linking.openURL(href) } : undefined}
-      onPressIn={safe ? () => setPressed(true) : undefined}
-      onPressOut={safe ? () => setPressed(false) : undefined}
+      onPressIn={safe ? press.onPressIn : undefined}
+      onPressOut={safe ? press.onPressOut : undefined}
     >
-      {styleTextDescendants(children, style)}
-    </Text>
+      {styleTextDescendants(children, style, undefined, safe ? tint : undefined)}
+    </Host>
   )
 }
 

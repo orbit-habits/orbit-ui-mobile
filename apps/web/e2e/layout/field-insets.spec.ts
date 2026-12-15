@@ -72,7 +72,7 @@ async function expectVisibleFieldInsets(page: Page, messages: Messages, scope?: 
 for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const width of [320, 412, 1352]) {
     test.describe(`${locale} field inventory at ${width}px`, () => {
-      test.use({ viewport: { width, height: 915 }, guidedFlows: true })
+      test.use({ viewport: { width, height: 915 } })
       test.beforeEach(async ({ context }) => {
         await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }])
         await setLayoutProfileSession(context, profileSchema.parse({ ...profileFixture, language: locale }))

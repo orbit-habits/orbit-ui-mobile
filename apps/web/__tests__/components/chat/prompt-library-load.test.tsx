@@ -14,8 +14,30 @@ vi.mock('@/components/chat/message-bubble', () => ({
   MessageBubble: ({ message }: { message: { content: string } }) => <p>{message.content}</p>,
 }))
 
+let firstAttempt: Promise<void>
+
+function reconnectedLibrary() {
+  let markStarted!: () => void
+  const started = new Promise<void>(resolve => { markStarted = resolve })
+  let finishImport!: () => void
+  const pendingImport = new Promise<void>(resolve => { finishImport = resolve })
+  let markReady!: () => void
+  const ready = new Promise<void>(resolve => { markReady = resolve })
+  vi.doMock('@/components/chat/prompt-library', async () => {
+    markStarted()
+    await pendingImport
+    const library = await vi.importActual('@/components/chat/prompt-library')
+    markReady()
+    return library
+  })
+  return { started, ready, finishImport }
+}
+
 beforeEach(() => {
+  let markStarted!: () => void
+  firstAttempt = new Promise<void>(resolve => { markStarted = resolve })
   vi.doMock('@/components/chat/prompt-library', () => {
+    markStarted()
     throw new Error('Library chunk connection interrupted')
   })
   useUIStore.getState().setAstraConversationOpen(true)
@@ -47,6 +69,7 @@ it('contains a rejected import inside the library and keeps the thread, Back and
   const composer = screen.getByRole('textbox', { name: 'Message' })
   const trigger = screen.getByRole('button', { name: 'Browse ideas' })
   fireEvent.click(trigger)
+  await firstAttempt
   const failure = await screen.findByRole('alert')
   const library = failure.closest('[data-prompt-library]')!
   expect(library).not.toBeNull()
@@ -70,22 +93,18 @@ it('imports again after reconnecting and renders the library on the second open'
   const thread = screen.getByRole('feed', { name: 'Orbit' })
   const trigger = screen.getByRole('button', { name: 'Browse ideas' })
   fireEvent.click(trigger)
+  await firstAttempt
   await screen.findByRole('alert')
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
   fireEvent.keyDown(document, { key: 'Escape' })
   await waitFor(() => expect(trigger).toHaveFocus())
-  let finishImport!: () => void
-  const pendingImport = new Promise<void>(resolve => { finishImport = resolve })
-  const actualLibrary = vi.importActual('@/components/chat/prompt-library')
-  vi.doMock('@/components/chat/prompt-library', async () => {
-    await pendingImport
-    return actualLibrary
-  })
+  const { started, ready, finishImport } = reconnectedLibrary()
   fireEvent.click(trigger)
+  await started
   expect(screen.getByRole('button', { name: 'Back to conversation' })).toBeEnabled()
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
   await act(async () => { finishImport() })
-  await waitForLazyContent(actualLibrary)
+  await waitForLazyContent(ready)
   expect(await screen.findByRole('button', { name: 'Plan my morning' })).toBeEnabled()
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
   expect(screen.queryByRole('alert')).toBeNull()
@@ -100,21 +119,17 @@ it.each(['en', 'pt-BR'] as const)('keeps Back available through a retry and load
   const messages = locale === 'en' ? en : ptBR
   conversation(locale)
   fireEvent.click(screen.getByRole('button', { name: messages.chat.templates.browse }))
+  await firstAttempt
   const failure = await screen.findByRole('alert')
   expect(failure).toHaveTextContent(messages.common.error)
   const heading = screen.getByRole('heading', { name: messages.chat.templates.title })
-  let finishImport!: () => void
-  const pendingImport = new Promise<void>(resolve => { finishImport = resolve })
-  const actualLibrary = vi.importActual('@/components/chat/prompt-library')
-  vi.doMock('@/components/chat/prompt-library', async () => {
-    await pendingImport
-    return actualLibrary
-  })
+  const { started, ready, finishImport } = reconnectedLibrary()
   fireEvent.click(within(failure).getByRole('button', { name: messages.common.retry }))
+  await started
   expect(screen.getByRole('button', { name: messages.chat.templates.back })).toBeEnabled()
   expect(screen.getByRole('heading', { name: messages.chat.templates.title })).toBe(heading)
   await act(async () => { finishImport() })
-  await waitForLazyContent(actualLibrary)
+  await waitForLazyContent(ready)
   expect(await screen.findByRole('searchbox', { name: messages.chat.templates.searchQuestion })).toBeEnabled()
   expect(screen.queryByRole('alert')).toBeNull()
   await waitFor(() => expect(screen.getByRole('heading', { name: messages.chat.templates.title })).toHaveFocus())

@@ -83,7 +83,9 @@ export async function setAnalyticsOptOut(next: boolean): Promise<void> {
       await AsyncStorage.setItem(PREFERENCE_KEY, String(next))
       persistedOptOut = next
     })
-    storageQueue = write.catch(() => {})
+    storageQueue = write.catch(() => {
+      // WHY: The await on the next line rethrows this rejection, and storageQueue only orders the next write: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
     await write
   } catch (error) {
     if (version === preferenceVersion) {

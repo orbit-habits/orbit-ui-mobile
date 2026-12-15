@@ -12,12 +12,25 @@ function roleMatches(root: HTMLElement, role: Role, options?: RoleOptions) {
   return queryAllByRole(root, role, { name })
 }
 
+/** Playwright fails a locator that resolves to more than one element at once, without a retry. https://playwright.dev/docs/locators#strictness */
+export class StrictModeViolation extends Error {}
+
+/** Playwright's visible test without layout: connected, and no element up the tree is hidden or display none, nor the element visibility hidden. https://playwright.dev/docs/actionability#visible */
+function rendered(element: HTMLElement): boolean {
+  if (!element.isConnected || getComputedStyle(element).visibility === 'hidden') return false
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    if (node.hidden || getComputedStyle(node).display === 'none') return false
+  }
+  return true
+}
+
 export class SmokeDomLocator {
   constructor(readonly page: SmokeDomPage, readonly description: string,
     readonly matches: () => HTMLElement[]) {}
 
   element(): HTMLElement {
     const matches = this.matches()
+    if (matches.length > 1) throw new StrictModeViolation(`strict mode violation: ${this.description} resolved to ${matches.length} elements`)
     if (matches.length !== 1) throw new Error(`Actual rendered DOM has ${matches.length} matches for ${this.description}`)
     return matches[0]!
   }
@@ -42,9 +55,12 @@ export class SmokeDomLocator {
     return new SmokeDomLocator(this.page, `first ${this.description}`, () => this.matches().slice(0, 1))
   }
 
-  filter({ has }: { has: SmokeDomLocator }) {
-    return new SmokeDomLocator(this.page, `${this.description} containing ${has.description}`,
-      () => this.matches().filter((element) => has.matches().some((child) => element !== child && element.contains(child))))
+  filter({ has, visible }: { has?: SmokeDomLocator; visible?: boolean }) {
+    const described = [this.description, has ? `containing ${has.description}` : '', visible === undefined ? '' : `visible=${visible}`]
+    return new SmokeDomLocator(this.page, described.filter(Boolean).join(' '),
+      () => this.matches().filter((element) =>
+        (!has || has.matches().some((child) => element !== child && element.contains(child))) &&
+        (visible === undefined || rendered(element) === visible)))
   }
 
   async isVisible() {
@@ -135,7 +151,14 @@ export function expectSmokeDom(subject: unknown) {
   if (!(subject instanceof SmokeDomLocator)) return expect(subject)
   const check = async (assert: () => void, options?: { timeout?: number }) => {
     await subject.page.checkpoint(subject)
-    await waitFor(assert, options)
+    let violation: StrictModeViolation | undefined
+    await waitFor(() => {
+      try { assert() } catch (error) {
+        if (!(error instanceof StrictModeViolation)) throw error
+        violation = error
+      }
+    }, options)
+    if (violation) throw violation
   }
   return {
     toBeVisible: (options?: { timeout?: number }) => check(() => expect(subject.element()).toBeVisible(), options),

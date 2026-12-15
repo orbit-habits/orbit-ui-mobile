@@ -63,7 +63,10 @@ describe('the trial expired dialog', () => {
     }
     expect(within(content).getAllByText(messages.trial.expired.paused)).toHaveLength(4)
     expect(content).toHaveTextContent('41%')
-    expect(within(content).getAllByRole('button').map((button) => button.textContent)).toEqual([seePlans, stayFree])
+    const buttons = within(content).getAllByRole('button')
+    expect(buttons.map((button) => button.textContent)).toEqual([seePlans, stayFree])
+    expect(buttons[0]).toHaveStyle({ width: '100%' })
+    expect(buttons[1]).toHaveStyle({ width: 'auto' })
   })
 
   it('moves focus to the filled action', async () => {

@@ -23,7 +23,7 @@ async function expectWholeCaption(caption: Locator, frame?: string) {
 for (const locale of ['en', 'pt-BR'] as const) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(`timing levels in ${locale}/${colorScheme}`, () => {
-      test.use({ appLocale: locale, colorScheme, guidedFlows: true, layoutProfile: profileSchema.parse({ ...profileFixture, language: locale, themePreference: colorScheme }) })
+      test.use({ appLocale: locale, colorScheme, layoutProfile: profileSchema.parse({ ...profileFixture, language: locale, themePreference: colorScheme }) })
       for (const width of [320, 1280]) {
         for (const textScale of [1, 2]) {
           test(`contains switch and chip paint at ${width}px and ${textScale} text`, async ({ page, context }) => {

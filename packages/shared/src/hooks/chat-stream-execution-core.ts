@@ -26,6 +26,7 @@ export async function executeComposerStream<Image, Payload>(
   const outcome = await sendChatStreamTurn({
     turn,
     isCancelled: reply.isCancelled,
+    isStopped: reply.isStopped,
     open,
     callbacks: createComposerStreamCallbacks(context, reply.isHidden, ensureDraftMessage, getDraftMessageId),
   })
