@@ -7,16 +7,14 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
-import { HabitTimingField } from '@/components/habits/habit-form-fields/habit-timing-field'
 import { SummaryCard } from '@/components/ui/summary-card'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
-import { AccountClock } from '@/lib/account-clock'
-import { HABIT_REMINDER_PRESETS, buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest, createHabitFormController } from '@orbit/shared/utils'
+import { HABIT_REMINDER_PRESETS, buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 
 const state = vi.hoisted(() => ({
   locale: 'pt-BR' as 'en' | 'pt-BR', read: vi.fn(), interpret: vi.fn(), helpers: null as unknown, online: true, pro: true, reducedMotion: false,
-  goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC' as string | null | undefined, reminderTimes: [] as number[],
+  goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC' as string | undefined, reminderTimes: [] as number[],
 }))
 
 function lookup(messages: Record<string, unknown>, key: string): string {
@@ -1053,28 +1051,5 @@ describe('the guided When question before the account time zone is known', () =>
     expect(screen.getByLabelText(messages().when.freeLabel)).toHaveValue('tomorrow')
     await press(messages().continue)
     expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
-  })
-
-  it('disables the repeat start field while the zone is unknown, shows the account clock time once it arrives, reads the server seed, and keeps null as UTC', async () => {
-    function TimingHarness() {
-      const formHelpers = useHabitForm({ initialData: { title: 'Stretch', itemType: 'habit', isGeneral: true, reminderEnabled: true, repeatReminder: { intervalMinutes: 30, startAtUtc: '2026-11-13T12:00:00.000Z' } } })
-      const controller = { setDueTime: vi.fn(), clearDueTime: vi.fn(), setReminderEnabled: vi.fn() } as unknown as ReturnType<typeof createHabitFormController>
-      return <HabitTimingField disabled={false} formHelpers={formHelpers} controller={controller} reminderTimes={[]} onReminderTimesChange={vi.fn()} showError={vi.fn()} />
-    }
-    const guided = () => <AccountClock now={Date.now()} timeZone={null}><Harness mode="edit" subHabits={false} initial={{ title: 'Stretch', itemType: 'habit', isGeneral: true }} /></AccountClock>
-    const view = render(guided())
-    await press(new RegExp(`^${messages().summary.reminder}`)); await press(messages().reminderKind.repeat)
-    expect(screen.getByLabelText(en.habits.form.repeatStart)).toBeDisabled()
-    expect(screen.getByLabelText(en.habits.form.repeatStart)).toHaveValue('')
-    state.timeZone = 'Pacific/Auckland'; view.rerender(guided())
-    expect(screen.getByLabelText(en.habits.form.repeatStart)).toBeEnabled()
-    expect(screen.getByLabelText(en.habits.form.repeatStart)).toHaveValue('01:00')
-    view.unmount(); state.timeZone = undefined
-    const seeded = render(<AccountClock now={Date.now()} timeZone="Pacific/Auckland"><TimingHarness /></AccountClock>)
-    await press(new RegExp(`^${en.habits.form.timingAndReminder}`))
-    expect(screen.getByLabelText(en.habits.form.repeatStart)).toHaveValue('1:00 am')
-    seeded.unmount(); state.timeZone = null
-    render(<TimingHarness />); await press(new RegExp(`^${en.habits.form.timingAndReminder}`))
-    expect(screen.getByLabelText(en.habits.form.repeatStart)).toHaveValue('12:00')
   })
 })

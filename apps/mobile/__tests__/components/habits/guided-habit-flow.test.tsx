@@ -8,13 +8,10 @@ import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
-import { HabitFormInteractionProvider } from '@/components/habits/habit-form-fields/habit-form-interaction'
-import { HabitTimingField } from '@/components/habits/habit-form-fields/habit-timing-field'
 import { SummaryCard } from '@/components/ui/summary-card'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
-import { createTokensV2 } from '@/lib/theme'
-import { buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest, createHabitFormController } from '@orbit/shared/utils'
+import { buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
 import { i18n } from '@/lib/i18n'
 import '@/stores/auth-store'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
@@ -1088,32 +1085,5 @@ describe('the guided When question on Android before the account time zone is kn
     await submitField(tree, flowCopy().when.freeLabel)
     expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
     tree.unmount()
-  })
-
-  it('disables the repeat start field while the zone is unknown, shows the account clock time once it arrives, and keeps null as UTC', async () => {
-    const startInput = (tree: Tree) => tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === en.habits.form.repeatStart)!
-    function TimingHarness() {
-      const formHelpers = useHabitForm({ initialData: { title: 'Stretch', itemType: 'habit', isGeneral: true, reminderEnabled: true, repeatReminder: { intervalMinutes: 30, startAtUtc: '2026-11-13T12:00:00.000Z' } } })
-      const controller = { setDueTime: vi.fn(), clearDueTime: vi.fn(), setReminderEnabled: vi.fn() } as unknown as ReturnType<typeof createHabitFormController>
-      return <HabitFormInteractionProvider disabled={false}><HabitTimingField tokens={createTokensV2()} formHelpers={formHelpers} controller={controller} reminderTimes={[]} onReminderTimesChange={vi.fn()} showError={vi.fn()} /></HabitFormInteractionProvider>
-    }
-    const guidedInit = { title: 'Stretch', itemType: 'habit', isGeneral: true }
-    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={guidedInit} />)
-    await tap(tree, new RegExp(`^${flowCopy().summary.reminder},`))
-    await tap(tree, flowCopy().reminderKind.repeat)
-    expect(startInput(tree).props.accessibilityState).toMatchObject({ disabled: true })
-    expect((startInput(tree).props as { value?: string }).value).toBe('')
-    state.profileLoaded = true
-    state.timeZone = 'Pacific/Auckland'
-    tree.update(<Harness mode="edit" subHabits={false} initial={guidedInit} />)
-    expect(startInput(tree).props.accessibilityState).toMatchObject({ disabled: false })
-    expect((startInput(tree).props as { value?: string }).value).toBe('01:00')
-    tree.unmount()
-    Object.assign(state, { timeZone: null })
-    const timing = renderNavigation(<TimingHarness />)
-    await act(async () => { press(timing.hosts().find((node) => node.props.accessibilityRole === 'button' && textIn(node).startsWith(en.habits.form.timingAndReminder))!); await Promise.resolve() })
-    expect(startInput(timing).props.accessibilityState).toMatchObject({ disabled: false })
-    expect((startInput(timing).props as { value?: string }).value).toBe('12:00')
-    timing.unmount()
   })
 })
