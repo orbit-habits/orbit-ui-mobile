@@ -57,7 +57,7 @@ export function TodayAstraLine({ text, destination, role = 'button', onPress, di
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const feedbackStyle = useAnimatedStyle(() => ({
-    backgroundColor: !disabled && (hovered || press.pressed.value) ? tokens.bgHoverOpaque : 'transparent',
+    backgroundColor: hovered || press.pressed.value ? tokens.bgHoverOpaque : 'transparent',
   }))
   return (
     <View style={{ paddingBottom: PADDING.sectionGap * Math.max(0, fontScale - 1) }}>
@@ -72,7 +72,7 @@ export function TodayAstraLine({ text, destination, role = 'button', onPress, di
         style={[styles.line, { backgroundColor: loading ? 'transparent' : tokens.bgWell }, focused ? { outlineStyle: 'solid', outlineWidth: 2, outlineColor: tokens.fg1, outlineOffset: -2 } : null]}
         onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        onPressIn={disabled ? undefined : press.onPressIn}
+        onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         onPress={onPress}
       >
