@@ -52,33 +52,36 @@ function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turn
   return {
     question: t('auth.email'),
     line: flow.fromOnboarding ? t('auth.line.plan', { count: flow.plannedHabitCount }) : null,
-    options: (
-      <ProviderOptions>
-        <LoginProviderActions disabled={isBusy || !flow.isOnline} isGoogleLoading={isGoogleLoading} isAppleLoading={isAppleLoading} isOnline={flow.isOnline}
-          error={errors.provider} onSignInWithGoogle={() => { onDismissCallback(); void flow.signInWithGoogle() }}
-          onSignInWithApple={() => { onDismissCallback(); void flow.signInWithApple() }} styles={styles} t={t} />
-      </ProviderOptions>
-    ),
     free: (
-      <>
+      <LoginColumn>
         <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} placeholder={t('auth.emailPlaceholder')}
           kind="email" name="email" focusRequest={flow.emailFocusRequest} autoComplete="email" disabled={isBusy} onSubmit={submit} error={errors.field ?? undefined} />
         {turnstileWidget}
         {flow.isOnline ? null : <LoginOfflineNotice t={t} styles={styles} tokens={tokens} />}
         {errors.send ? <Text accessibilityRole="alert" style={styles.error}>{errors.send}</Text> : null}
-      </>
+        <View testID="login-continue" style={local.stretch}>
+          {/* eslint-disable-next-line local/max-button-words -- the onboarding Continue keeps the consequence of the flow-ending primary action, as DESIGN.md allows. */}
+          <PillButton loading={flow.isSubmitting} focusableWhenLoading hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={submit}>
+            {flow.fromOnboarding ? t('auth.onboarding.continue') : t('auth.sendCode')}
+          </PillButton>
+        </View>
+        <View testID="login-divider" style={[styles.divider, local.dividerGap]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <View style={styles.dividerLine} /><Text style={styles.dividerText}>{t('auth.orContinueWith')}</Text><View style={styles.dividerLine} />
+        </View>
+        <View testID="login-providers" style={local.providers}>
+          <LoginProviderActions disabled={isBusy || !flow.isOnline} isGoogleLoading={isGoogleLoading} isAppleLoading={isAppleLoading} isOnline={flow.isOnline}
+            error={errors.provider} onSignInWithGoogle={() => { onDismissCallback(); void flow.signInWithGoogle() }}
+            onSignInWithApple={() => { onDismissCallback(); void flow.signInWithApple() }} styles={styles} t={t} />
+        </View>
+      </LoginColumn>
     ),
-    primary: {
-      label: flow.fromOnboarding ? t('auth.onboarding.continue') : t('auth.sendCode'),
-      onPress: submit, loading: flow.isSubmitting, hint: loginRefusalHint(t, flow.isOnline, canSubmitTurnstile),
-    },
     footer: <LoginLegalConsent styles={styles} onOpenTerms={flow.openTerms} onOpenPrivacy={flow.openPrivacyPolicy} />,
   }
 }
 
-function ProviderOptions({ children }: Readonly<{ children: ReactNode }>) {
+function LoginColumn({ children }: Readonly<{ children: ReactNode }>) {
   const { width } = useWindowDimensions()
-  return <View testID="login-providers" style={[local.providers, width >= WIDE_DESKTOP_BREAKPOINT ? local.providersWide : null]}>{children}</View>
+  return <View testID="login-column" style={[local.column, width >= WIDE_DESKTOP_BREAKPOINT ? local.columnWide : null]}>{children}</View>
 }
 
 function codeStep({ flow, canSubmitTurnstile, turnstileWidget, tokens, styles }: GuidedLoginProps): FlowStepView & { footer: ReactNode } {
@@ -212,8 +215,10 @@ function GuidedAccountBack({ t, styles, tokens, loading, continueAccount, errorM
 }
 
 const local = StyleSheet.create({
+  column: { width: '100%', gap: 12 },
+  columnWide: { maxWidth: 360, marginHorizontal: 'auto' },
+  dividerGap: { marginVertical: 4 },
   providers: { width: '100%', gap: 8 },
-  providersWide: { maxWidth: 360, marginHorizontal: 'auto' },
   codePath: { width: '100%', alignItems: 'center', gap: 12 },
   stretch: { alignSelf: 'stretch' },
   banner: { width: '100%', maxWidth: 592, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 16 },

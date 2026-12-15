@@ -89,25 +89,33 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     expect(tree!.root.findAll((node) => node.props['data-asset' as never] === 'orbit-lockup')).toHaveLength(0)
   })
 
-  it('offers Google and Apple as the options above the email field, and each one runs its handler', () => {
+  it('draws the field, Continue, the or divider, Google and Apple in that order, and each provider runs its handler', () => {
     const t = show('email', locale)
     const providers = byTestID('login-providers')[0]!
     expect(textOf(providers)).toContain(t('auth.signInWithGoogle'))
     expect(textOf(providers)).toContain(t('auth.signInWithApple'))
-    const order = tree!.root.findAll((node) => node.props.testID === 'login-providers' || node.type === 'TextInput').map((node) => node.type === 'TextInput' ? 'field' : 'providers')
-    expect(order.indexOf('providers')).toBeLessThan(order.indexOf('field'))
+    expect(textOf(byTestID('login-divider')[0]!)).toBe(t('auth.orContinueWith'))
+    const parts = ['login-continue', 'login-divider', 'login-providers']
+    const order = byTestID('login-column')[0]!.findAll((node) => node.type === 'TextInput' || (typeof node.type === 'string' && parts.includes(node.props.testID as string)))
+      .map((node) => node.type === 'TextInput' ? 'field' : node.props.testID)
+    expect(order).toEqual(['field', ...parts])
+    expect(tree!.root.findAll((node) => node.props.testID === 'question-flow-action-row')).toHaveLength(0)
+    expect(textOf(byTestID('login-continue')[0]!)).toBe(t('auth.sendCode'))
     press(t('auth.signInWithGoogle'))
     press(t('auth.signInWithApple'))
     expect(handlers.signInWithGoogle).toHaveBeenCalledOnce()
     expect(handlers.signInWithApple).toHaveBeenCalledOnce()
   })
 
-  it.each([{ width: 412, cap: undefined, margin: undefined }, { width: 1440, cap: 360, margin: 'auto' }])('keeps the provider options at most 360 wide in the centre from 1024, and as wide as the column below it ($width px)', ({ width, cap, margin }) => {
+  it.each([{ width: 412, cap: undefined, margin: undefined }, { width: 1440, cap: 360, margin: 'auto' }])('keeps the field, Continue and the providers in one column, at most 360 wide in the centre from 1024, and as wide as the block below it ($width px)', ({ width, cap, margin }) => {
     show('email', locale, { width })
-    const style = StyleSheet.flatten(byTestID('login-providers')[0]!.props.style as never) as { width?: string; maxWidth?: number; marginHorizontal?: string }
+    const style = StyleSheet.flatten(byTestID('login-column')[0]!.props.style as never) as { width?: string; maxWidth?: number; marginHorizontal?: string }
     expect(style.width).toBe('100%')
     expect(style.maxWidth).toBe(cap)
     expect(style.marginHorizontal).toBe(margin)
+    for (const testID of ['login-continue', 'login-providers']) {
+      expect(StyleSheet.flatten(byTestID(testID)[0]!.props.style as never), testID).toMatchObject(testID === 'login-providers' ? { width: '100%' } : { alignSelf: 'stretch' })
+    }
   })
 
   it('keeps the continue action enabled: an empty submit asks for the hint and a typed address sends the code', () => {

@@ -64,14 +64,17 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
     expect(container.querySelector('[data-asset="orbit-lockup"]')).toBeNull()
   })
 
-  it('offers Google and Apple as the options above the email field', () => {
+  it('draws the field, Continue, Google and Apple in that order, with no option group, and each provider runs its handler', () => {
     const { t, container } = show('email', locale)
-    const group = container.querySelector<HTMLElement>('[data-option-group]')!
-    const google = within(group).getByRole('button', { name: t('auth.signInWithGoogle') })
-    const apple = within(group).getByRole('button', { name: t('auth.signInWithApple') })
+    expect(container.querySelector('[data-option-group]')).toBeNull()
     const field = screen.getByRole('textbox')
-    expect(google.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(apple.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const action = screen.getByRole('button', { name: t('auth.sendCode') })
+    const google = screen.getByRole('button', { name: t('auth.signInWithGoogle') })
+    const apple = screen.getByRole('button', { name: t('auth.signInWithApple') })
+    const drawn = [field, action, google, apple]
+    for (let index = 1; index < drawn.length; index += 1) {
+      expect(drawn[index - 1]!.compareDocumentPosition(drawn[index]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
     fireEvent.click(google)
     fireEvent.click(apple)
     expect(handlers.signInWithGoogle).toHaveBeenCalledOnce()
