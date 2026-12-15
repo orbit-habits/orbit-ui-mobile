@@ -11,6 +11,8 @@ import { useStripeCheckoutReturn } from '@/hooks/use-stripe-checkout-return'
 import { useSubscriptionStatus } from '@/hooks/use-subscription-status'
 import { fetchJson } from '@/lib/api-fetch'
 import { useAppToastStore } from '@/stores/app-toast-store'
+import { subscriptionPlansFixture } from '@/test-support/hermetic/mock-api/fixtures/subscription-plans'
+import { billingDetailsFixture } from '@/test-support/hermetic/mock-api/fixtures/subscriptions'
 
 const { translate } = vi.hoisted(() => ({ translate: (key: string) => key }))
 vi.mock('next-intl', () => ({ useTranslations: () => translate }))
@@ -26,6 +28,8 @@ function mount() {
   const profileResponses = vi.fn<() => Promise<Profile>>().mockResolvedValue(settledProfile)
   const subscriptionStatus = subscriptionStatusSchema.parse({ ...settledProfile, source: null })
   client.setQueryData(subscriptionKeys.status(), subscriptionStatus)
+  client.setQueryData(subscriptionKeys.plans(), subscriptionPlansFixture)
+  client.setQueryData(subscriptionKeys.billing(), billingDetailsFixture)
   const subscriptionResponses = vi.fn<() => Response>(() => Response.json(subscriptionStatus))
   vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
     if (input === API.profile.get) return Response.json(await profileResponses())
@@ -77,6 +81,8 @@ describe('Stripe return', () => {
     const view = renderHook(() => useStripeCheckoutReturn(), { wrapper })
     await waitFor(() => expect(toasts()).toEqual(['upgrade.purchaseSuccess']))
     expect(subscriptionReads()).toHaveLength(1)
+    expect(client.getQueryState(subscriptionKeys.plans())?.isInvalidated).toBe(true)
+    expect(client.getQueryState(subscriptionKeys.billing())?.isInvalidated).toBe(true)
     expect(client.getQueryData(profileKeys.detail())).toEqual(settledProfile)
     expect(location.search).toBe('?keep=1')
     view.unmount(); renderHook(() => useStripeCheckoutReturn(), { wrapper })
