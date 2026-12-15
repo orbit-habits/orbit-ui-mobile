@@ -199,6 +199,7 @@ export function HabitChecklist({
             <div className="@container flex flex-col gap-1"><ListPresence>
               {items.map((item, index) => (<ListMotionItem key={sortableIds[index]} layoutMotion={false}>
                 <Proposed
+                  keepMounted
                   proposed={index >= items.length - proposedItemCount}
                   scope="row"
                   label={t('habits.detail.proposed')}

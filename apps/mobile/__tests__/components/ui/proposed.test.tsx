@@ -228,6 +228,36 @@ describe('Proposed on mobile', () => {
     expect(prop(tree.root.findByProps({ testID: 'proposed-row-label' }), 'accessibilityLabel')).toBe('Suggested')
     expect(tree.root.findByProps({ testID: 'caller-words' })).toBeDefined()
   })
+
+  it('keeps a nested TextInput mounted with the dashed border only while proposed when keepMounted is on', () => {
+    let tree!: ReturnType<typeof create>
+    void act(() => {
+      tree = create(
+        <Proposed keepMounted proposed scope="field" label="Proposed by Orbit">
+          <View>
+            <TextInput testID="nested-words" value="todo mês" />
+          </View>
+        </Proposed>,
+      )
+    })
+    const root = tree.root as unknown as TestNode
+    const wrapper = root.findByProps({ testID: 'proposed-field' })
+    const input = root.findByProps({ testID: 'nested-words' })
+    expect(flattenedStyle(wrapper)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
+
+    void act(() => {
+      tree.update(
+        <Proposed keepMounted proposed={false} scope="field" label="Proposed by Orbit">
+          <View>
+            <TextInput testID="nested-words" value="sexta" />
+          </View>
+        </Proposed>,
+      )
+    })
+    expect(root.findByProps({ testID: 'nested-words' })).toBe(input)
+    expect(prop(wrapper, 'testID')).toBeUndefined()
+    expect(flattenedStyle(wrapper).borderStyle).toBeUndefined()
+  })
 })
 
 it('paints the inset proposal marker above an opaque child without consuming layout', () => {

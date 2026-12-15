@@ -235,7 +235,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
   if (allowance !== null) writeFileSync(join(stateDir, "over-limit.json"), `${JSON.stringify(allowance)}\n`)
   mem.lastIntakeAt = NOW
   mem.lastFindAt = NOW
-  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, release: () => runReleaseTrain(env), run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
+  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, release: () => runReleaseTrain(env), run: async () => { const result = await tick(env, mem); await Promise.all([...mem.running.values(), mem.intake]); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
 }
 
 const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git denied to x.\nfatal: unable to access: The requested URL returned error: 403"
@@ -2809,6 +2809,11 @@ const ciCases = async () => {
   const conflict = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { mergeState: "DIRTY" })] } })
   await conflict.run()
   T("drive: a conflict gives a merge-forward order", conflict.launched.length === 1 && /merge-forward/.test(orderText(conflict)))
+  for (const [label, comments] of [["no rerun", [comment("ticket", "T")]], ["a spent rerun", [comment("ticket", "T"), RERAN]]]) {
+    const red = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { mergeState: "DIRTY", checks: [check("Unit Tests", "FAILURE")], comments })] }, failedSteps: ["Unit tests"] })
+    await red.run()
+    same(`drive: a red check with ${label} at a head that conflicts gives a merge-forward order and no rerun`, [only(red.calls, "rerunFailed").length, red.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1])], [0, ["merge-forward"]])
+  }
 }
 
 /** A gate job fails only because a job that it needs did not pass. The job and step names are those of `test.yml`. */
@@ -3365,6 +3370,57 @@ const intakeCases = async () => {
   longer.mem.lastIntakeAt = 0
   await longer.run()
   same("drive: an alert url that only a longer alert url contains is not held, and the exact url is", queued(longer).map((entry) => entry.body.split("\n")[2]), ["https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/3"])
+  // GUARD: a slow intake runs beside the ticks. `lastIntakeAt` null is the memory of a driver that starts, so the first tick reads the saved time.
+  const slowIntake = ({ lastIntakeAt = null, at = NOW, ...extra } = {}) => {
+    const scene = scenario({ routes: [["issue list", "[]"]], ...extra })
+    scene.mem.lastIntakeAt = lastIntakeAt
+    scene.env.now = () => at
+    scene.env.keychain = async () => "sentry-token"
+    scene.reads = []
+    scene.env.fetchJson = (url) => (url.includes("/events/latest/") ? Promise.reject(new Error("HTTP 403")) : new Promise((resolve) => { scene.reads.push(() => resolve({ body: [{ ...recorded.body[0], substatus: "ongoing" }], link: null })) }))
+    scene.tick = async () => { await tick(scene.env, scene.mem); await Promise.all(scene.mem.running.values()) }
+    return scene
+  }
+  const hung = slowIntake({ lastIntakeAt: 0, driver: {}, tickets: [ticket(7)] })
+  await hung.tick()
+  same("drive: intake: a tick with an intake that does not end starts the free ticket and ends", [hung.launched.map((entry) => entry.worktree.split("/").at(-1)), hung.reads.length, hung.mem.intake !== null], [["chore-ticket-7"], 1, true])
+  hung.env.now = () => NOW + 61 * MINUTE
+  hung.env.github.readTickets = async () => []
+  hung.mem.lastFindAt = 0
+  await hung.tick()
+  same("drive: intake: a tick an hour later, whose finder looks for work too, starts no second intake", [hung.messages.filter((line) => line.includes(" finder none ")).length, hung.reads.length, hung.messages.filter((line) => line.endsWith(" intake start")).length], [1, 1, 1])
+  const { stateDir } = hung.env
+  const cutOff = slowIntake({ stateDirectory: stateDir, at: NOW + MINUTE })
+  await cutOff.tick()
+  same("drive: intake: a start after an intake that the old process cut off reads again", cutOff.reads.length, 1)
+  hung.mem.woken = false
+  const ending = hung.mem.intake
+  hung.reads[0]()
+  await ending
+  same("drive: intake: its end queues the finding, saves its start time and wakes the driver", [queued(hung).map((entry) => entry.key), JSON.parse(readFileSync(join(stateDir, "intake.json"), "utf8")), hung.mem.woken, hung.mem.intake], [["sentry ORBIT-API-1Q"], { at: iso(0) }, true, null])
+  const restartAt = async (at) => { const scene = slowIntake({ stateDirectory: stateDir, at }); await scene.tick(); return scene.reads.length }
+  same("drive: intake: a start under one hour after the last intake reads nothing, and a start one hour after it reads", [await restartAt(NOW + 59 * MINUTE), await restartAt(NOW + 60 * MINUTE)], [0, 1])
+  const idleRestart = slowIntake({ at: NOW + 5 * MINUTE, routes: [["issue list", "[]"], ["workflow list --repo", "[]"], ["pr list --repo", "[]"]] })
+  writeFileSync(join(idleRestart.env.stateDir, "intake.json"), `${JSON.stringify({ at: iso(0) })}\n`)
+  idleRestart.mem.lastFindAt = 0
+  await idleRestart.tick()
+  same("drive: intake: an idle start 5 minutes after the last intake runs the finder and reads nothing", [idleRestart.messages.some((line) => line.includes(" finder none ")), idleRestart.reads.length, idleRestart.messages.some((line) => line.endsWith(" intake start"))], [true, 0, false])
+  const busyRestart = slowIntake({ at: NOW + 5 * MINUTE, driver: {}, tickets: [ticket(7)], routes: [["issue list", "[]"], ["workflow list --repo", "[]"], ["pr list --repo", "[]"]] })
+  writeFileSync(join(busyRestart.env.stateDir, "intake.json"), `${JSON.stringify({ at: iso(0) })}\n`)
+  busyRestart.mem.lastFindAt = 0
+  const finderRuns = () => busyRestart.messages.filter((line) => line.includes(" finder none ")).length
+  await busyRestart.tick()
+  const firstTick = [busyRestart.launched.length, finderRuns()]
+  busyRestart.env.github.readTickets = async () => []
+  await busyRestart.tick()
+  same("drive: intake: a start 5 minutes after the last intake whose first tick starts a ticket reads nothing on its idle second tick", [firstTick, finderRuns(), busyRestart.reads.length, busyRestart.messages.some((line) => line.endsWith(" intake start"))], [[1, 0], 1, 0, false])
+  // A finding run ends while the intake reads the issues, so the issues of the intake do not show its ticket.
+  const raced = slowIntake({ lastIntakeAt: 0, tickets: [], routes: [["issue list", () => { writeQueue(raced, []); return "[]" }]] })
+  writeQueue(raced, [{ ...FINDING, key: "sentry ORBIT-API-1Q" }])
+  await raced.tick()
+  raced.reads[0]()
+  await raced.mem.intake
+  same("drive: intake: a finding that a tick ends during the intake is not queued again", queued(raced), [])
   const eventScene = (answer) => {
     const scene = scenario({ tickets: [], routes: [["issue list", "[]"]] })
     scene.mem.lastIntakeAt = 0
@@ -9703,6 +9759,27 @@ const judgeAndGateReviewCases = async () => {
   single.env.gateWindowMs = 1
   await single.run()
   same("drive: gate-review: a run with no later tick waits for the end of a slow review and posts its verdict", commentsOf(single.calls, 9).filter((text) => text.startsWith(marked("gate-review", ""))).length, 1)
+
+  // 3a1b. A head that conflicts with main gets its merge-forward order before any gate review, because the merge replaces the head that the review binds to.
+  const gateConflict = (given = {}, tickets = [ticket(7)]) => scenario({ tickets, pulls: { ui: [pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint], mergeState: "DIRTY", ...given })], api: [], landing: [] }, gateReview: { verdict: "pass", summary: "Driver tests pass." } })
+  const conflictRun = async (scene) => { await scene.run(); return [scene.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1]), only(scene.calls, "reviewGatePull").length, only(scene.calls, "merge").length] }
+  const verdictAt = (verdict, extra = {}) => ({ comments: [comment("ticket", "T"), comment("gate-review", JSON.stringify({ head: HEAD, verdict, summary: "Read.", ...extra }))] })
+  const blockedHead = { reviews: [review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/drive.mjs", line: 3, body: "BLOCKING: one" }] })] }
+  for (const [label, scene, expected] of [
+    ["with no gate review gets a merge-forward order and no gate review", gateConflict(), [["merge-forward"], 0, 0]],
+    ["with a passing gate review gets a merge-forward order", gateConflict(verdictAt("pass")), [["merge-forward"], 0, 0]],
+    ["with a rework verdict gets the fix order of the verdict", gateConflict(verdictAt("rework", { findings: ["tools/drive.mjs:1: a defect"] })), [["fix"], 0, 0]],
+    ["with a blocking Pullfrog review gets the fix order of the review", gateConflict(blockedHead), [["fix"], 0, 0]],
+    ["that waits on the owner gets no order", gateConflict({ labels: ["needs:owner"] }), [[], 0, 0]],
+  ]) same(`drive: gate-review: a gate pull request that conflicts with main ${label}`, await conflictRun(scene), expected)
+  const midPull = pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] })
+  const midReview = driverScene({ tickets: [ticket(7)], pulls: { ui: [midPull], api: [], landing: [] }, gateReview: () => new Promise(() => {}) })
+  midReview.env.gateWindowMs = 1
+  await midReview.run()
+  same("drive: gate-review: the review of a head with no conflict starts and gives no order", [midReview.launched.length, only(midReview.calls, "reviewGatePull").length], [0, 1])
+  midPull.mergeState = "DIRTY"
+  await midReview.run()
+  same("drive: gate-review: a conflict that appears while the review runs gets its merge-forward order in the next tick", midReview.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1]), ["merge-forward"])
 
   // 3a2. The ticket repository has another owner than the account that posts the records: the gate review of that account still counts.
   const otherOwnerPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint], ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [REPOSITORY], body: `Tracks ${REPOSITORY}#7\n\nRemaining: none` })], api: [], landing: [] }
