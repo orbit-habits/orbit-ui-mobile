@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
+import { AccessibilityInfo, StyleSheet, Text, type ViewStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -591,24 +591,24 @@ describe.each([
       const findInput = (label: string) => tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === label)!
       const free = findInput(flowCopy().when.freeLabel)
       const whenWrapper = tree.hosts().find((node) => node.props.testID === 'proposed-field')!
-      expect(StyleSheet.flatten(whenWrapper.props.style as ReactNative.ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
+      expect(StyleSheet.flatten(whenWrapper.props.style as ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
       const freeTag = (free.props as { __nativeTag?: number }).__nativeTag!
       void act(() => { __focusHost(freeTag); (free.props as { onFocus?: () => void }).onFocus?.() })
       await typeFocused('sexta')
       const freeAfter = findInput(flowCopy().when.freeLabel)
-      expect([freeAfter === free, __getFocusedNativeTag() === freeTag, (freeAfter.props as { value?: string }).value, whenWrapper.props.testID, StyleSheet.flatten(whenWrapper.props.style as ReactNative.ViewStyle).borderStyle]).toEqual([true, true, 'sexta', undefined, undefined])
+      expect([freeAfter === free, __getFocusedNativeTag() === freeTag, (freeAfter.props as { value?: string }).value, whenWrapper.props.testID, StyleSheet.flatten(whenWrapper.props.style as ViewStyle).borderStyle]).toEqual([true, true, 'sexta', undefined, undefined])
 
       await tap(tree, flowCopy().when.everyDay)
       expect(heading(tree)).toBe(flowCopy().time.question)
       const timeField = findInput(flowCopy().time.freeLabel)
       const timeWrapper = tree.hosts().find((node) => node.props.testID === 'proposed-field')!
-      expect(StyleSheet.flatten(timeWrapper.props.style as ReactNative.ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
+      expect(StyleSheet.flatten(timeWrapper.props.style as ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
       const timeFieldTag = (timeField.props as { __nativeTag?: number }).__nativeTag!
       void act(() => { __focusHost(timeFieldTag); (timeField.props as { onFocus?: () => void }).onFocus?.() })
       await typeFocused('09')
       await act(async () => { helpers().form.setValue('dueTime', '08:00'); await Promise.resolve() })
       const timeAfter = findInput(flowCopy().time.freeLabel)
-      expect([timeAfter === timeField, __getFocusedNativeTag() === timeFieldTag, (timeAfter.props as { value?: string }).value, timeWrapper.props.testID, StyleSheet.flatten(timeWrapper.props.style as ReactNative.ViewStyle).borderStyle]).toEqual([true, true, '09:', undefined, undefined])
+      expect([timeAfter === timeField, __getFocusedNativeTag() === timeFieldTag, (timeAfter.props as { value?: string }).value, timeWrapper.props.testID, StyleSheet.flatten(timeWrapper.props.style as ViewStyle).borderStyle]).toEqual([true, true, '09:', undefined, undefined])
     } finally {
       tree.unmount()
       __setTouchMode(true)
