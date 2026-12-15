@@ -235,7 +235,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
   if (allowance !== null) writeFileSync(join(stateDir, "over-limit.json"), `${JSON.stringify(allowance)}\n`)
   mem.lastIntakeAt = NOW
   mem.lastFindAt = NOW
-  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, release: () => runReleaseTrain(env), run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
+  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, release: () => runReleaseTrain(env), run: async () => { const result = await tick(env, mem); await Promise.all([...mem.running.values(), mem.intake]); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
 }
 
 const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git denied to x.\nfatal: unable to access: The requested URL returned error: 403"
@@ -3370,6 +3370,57 @@ const intakeCases = async () => {
   longer.mem.lastIntakeAt = 0
   await longer.run()
   same("drive: an alert url that only a longer alert url contains is not held, and the exact url is", queued(longer).map((entry) => entry.body.split("\n")[2]), ["https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/3"])
+  // GUARD: a slow intake runs beside the ticks. `lastIntakeAt` null is the memory of a driver that starts, so the first tick reads the saved time.
+  const slowIntake = ({ lastIntakeAt = null, at = NOW, ...extra } = {}) => {
+    const scene = scenario({ routes: [["issue list", "[]"]], ...extra })
+    scene.mem.lastIntakeAt = lastIntakeAt
+    scene.env.now = () => at
+    scene.env.keychain = async () => "sentry-token"
+    scene.reads = []
+    scene.env.fetchJson = (url) => (url.includes("/events/latest/") ? Promise.reject(new Error("HTTP 403")) : new Promise((resolve) => { scene.reads.push(() => resolve({ body: [{ ...recorded.body[0], substatus: "ongoing" }], link: null })) }))
+    scene.tick = async () => { await tick(scene.env, scene.mem); await Promise.all(scene.mem.running.values()) }
+    return scene
+  }
+  const hung = slowIntake({ lastIntakeAt: 0, driver: {}, tickets: [ticket(7)] })
+  await hung.tick()
+  same("drive: intake: a tick with an intake that does not end starts the free ticket and ends", [hung.launched.map((entry) => entry.worktree.split("/").at(-1)), hung.reads.length, hung.mem.intake !== null], [["chore-ticket-7"], 1, true])
+  hung.env.now = () => NOW + 61 * MINUTE
+  hung.env.github.readTickets = async () => []
+  hung.mem.lastFindAt = 0
+  await hung.tick()
+  same("drive: intake: a tick an hour later, whose finder looks for work too, starts no second intake", [hung.messages.filter((line) => line.includes(" finder none ")).length, hung.reads.length, hung.messages.filter((line) => line.endsWith(" intake start")).length], [1, 1, 1])
+  const { stateDir } = hung.env
+  const cutOff = slowIntake({ stateDirectory: stateDir, at: NOW + MINUTE })
+  await cutOff.tick()
+  same("drive: intake: a start after an intake that the old process cut off reads again", cutOff.reads.length, 1)
+  hung.mem.woken = false
+  const ending = hung.mem.intake
+  hung.reads[0]()
+  await ending
+  same("drive: intake: its end queues the finding, saves its start time and wakes the driver", [queued(hung).map((entry) => entry.key), JSON.parse(readFileSync(join(stateDir, "intake.json"), "utf8")), hung.mem.woken, hung.mem.intake], [["sentry ORBIT-API-1Q"], { at: iso(0) }, true, null])
+  const restartAt = async (at) => { const scene = slowIntake({ stateDirectory: stateDir, at }); await scene.tick(); return scene.reads.length }
+  same("drive: intake: a start under one hour after the last intake reads nothing, and a start one hour after it reads", [await restartAt(NOW + 59 * MINUTE), await restartAt(NOW + 60 * MINUTE)], [0, 1])
+  const idleRestart = slowIntake({ at: NOW + 5 * MINUTE, routes: [["issue list", "[]"], ["workflow list --repo", "[]"], ["pr list --repo", "[]"]] })
+  writeFileSync(join(idleRestart.env.stateDir, "intake.json"), `${JSON.stringify({ at: iso(0) })}\n`)
+  idleRestart.mem.lastFindAt = 0
+  await idleRestart.tick()
+  same("drive: intake: an idle start 5 minutes after the last intake runs the finder and reads nothing", [idleRestart.messages.some((line) => line.includes(" finder none ")), idleRestart.reads.length, idleRestart.messages.some((line) => line.endsWith(" intake start"))], [true, 0, false])
+  const busyRestart = slowIntake({ at: NOW + 5 * MINUTE, driver: {}, tickets: [ticket(7)], routes: [["issue list", "[]"], ["workflow list --repo", "[]"], ["pr list --repo", "[]"]] })
+  writeFileSync(join(busyRestart.env.stateDir, "intake.json"), `${JSON.stringify({ at: iso(0) })}\n`)
+  busyRestart.mem.lastFindAt = 0
+  const finderRuns = () => busyRestart.messages.filter((line) => line.includes(" finder none ")).length
+  await busyRestart.tick()
+  const firstTick = [busyRestart.launched.length, finderRuns()]
+  busyRestart.env.github.readTickets = async () => []
+  await busyRestart.tick()
+  same("drive: intake: a start 5 minutes after the last intake whose first tick starts a ticket reads nothing on its idle second tick", [firstTick, finderRuns(), busyRestart.reads.length, busyRestart.messages.some((line) => line.endsWith(" intake start"))], [[1, 0], 1, 0, false])
+  // A finding run ends while the intake reads the issues, so the issues of the intake do not show its ticket.
+  const raced = slowIntake({ lastIntakeAt: 0, tickets: [], routes: [["issue list", () => { writeQueue(raced, []); return "[]" }]] })
+  writeQueue(raced, [{ ...FINDING, key: "sentry ORBIT-API-1Q" }])
+  await raced.tick()
+  raced.reads[0]()
+  await raced.mem.intake
+  same("drive: intake: a finding that a tick ends during the intake is not queued again", queued(raced), [])
   const eventScene = (answer) => {
     const scene = scenario({ tickets: [], routes: [["issue list", "[]"]] })
     scene.mem.lastIntakeAt = 0

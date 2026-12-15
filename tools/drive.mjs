@@ -839,7 +839,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), gateRuns: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: null, intake: null, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), gateRuns: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -3184,10 +3184,11 @@ const findOwnWork = async (env, mem) => {
       return queued
     }],
     ["alert", async () => {
-      const before = readFindings(env.stateDir).length
-      mem.lastIntakeAt = env.now()
-      await intake(env, mem)
-      return readFindings(env.stateDir).length - before
+      // The end of the intake wakes the driver, so the next tick runs a finding that it queued. The ladder goes on now.
+      // Under one hour after the saved intake, each tick skips this rung, not only the first tick of a start.
+      if (env.now() - readLastIntake(env.stateDir) < HOUR_MS) return 0
+      startIntake(env, mem)
+      return 0
     }],
     ["stale-pr", async () => {
       let queued = 0
@@ -6306,8 +6307,36 @@ const backfillEvidence = async (env, token, found, openNamed) => {
   }
 }
 
+const INTAKE_FILE = "intake.json"
+
+/** The start time of the last intake that ended, or 0 when no file holds a time. */
+const readLastIntake = (stateDir) => {
+  try { return Date.parse(JSON.parse(readFileSync(join(stateDir, INTAKE_FILE), "utf8")).at) || 0 } catch { return 0 }
+}
+
+/**
+ * Starts the intake beside the ticks, unless one runs. Its end saves its start time, so a restart waits for the rest of the hour, and wakes the driver.
+ * An intake that the end of the process cuts off saves no time, so the next start reads again.
+ */
+const startIntake = (env, mem) => {
+  if (mem.intake !== null) return
+  mem.lastIntakeAt = env.now()
+  const saved = `${JSON.stringify({ at: new Date(mem.lastIntakeAt).toISOString() })}\n`
+  const startedAt = env.clock()
+  const run = async () => {
+    try { await intake(env) } finally { writeFileSync(join(env.stateDir, INTAKE_FILE), saved) }
+  }
+  log(env, "intake", "start")
+  mem.intake = run().catch((error) => log(env, "intake", "error", error.message)).finally(() => {
+    log(env, "intake", "end", `${Math.round((env.clock() - startedAt) / 1000)}s`)
+    mem.intake = null
+    mem.woken = true
+    mem.wake()
+  })
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
-const intake = async (env, mem) => {
+const intake = async (env) => {
   const candidates = []
   const sentryToken = await env.keychain("orbit-sentry-token")
   // Sentry's Update an Issue endpoint needs event:write or event:admin (https://docs.sentry.io/api/events/update-an-issue/), and the read token has neither.
@@ -6331,6 +6360,8 @@ const intake = async (env, mem) => {
     }
   }
   if (candidates.length === 0) return
+  // A tick can end a queued finding while this run goes on. The issues below do not show its new ticket or notice, so this run never queues that finding again.
+  const queuedBefore = new Set(readFindings(env.stateDir).map((entry) => entry.key))
   // Open and closed tickets both count, so a closed ticket keeps its issue from coming back, unless the issue regressed after the close.
   // A driver notice names a finding but holds none, so it is no ticket here. It still counts for the bound of findingGivenUp.
   const issues = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,closedAt,createdAt,labels"]))
@@ -6350,6 +6381,7 @@ const intake = async (env, mem) => {
       log(env, "intake", "notice-held", found.label)
       continue
     }
+    if (queuedBefore.has(found.finding)) continue
     log(env, "intake", "ticket", found.label)
     // The event read happens once for a finding that no queue entry or open ticket holds, so an hourly tick does not read it again.
     const candidate = found.issue === undefined || env.dryRun || findingHeld(env, open, found.finding) ? found : await withLatestEvent(env, sentryToken, found)
@@ -6715,7 +6747,7 @@ const reviewerStoppedAt = async (env, mem, tickets, running, status) => {
   return holderStopped(paces, reviewerOf(mem), reviewer)
 }
 
-/** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and take the hourly intake. */
+/** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and start the hourly intake. */
 const runTick = async (env, mem) => {
   const startedAt = env.clock()
   const phases = []
@@ -6920,10 +6952,8 @@ const runTick = async (env, mem) => {
     await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
     markPhase("sweep")
   }
-  if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
-    mem.lastIntakeAt = env.now()
-    await intake(env, mem).catch((error) => log(env, "intake", "error", error.message))
-  }
+  mem.lastIntakeAt ??= readLastIntake(env.stateDir)
+  if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) startIntake(env, mem)
   if (!env.dryRun && env.now() - mem.lastJudgeAt >= HOUR_MS) judgeStages(env, mem)
   markPhase("intake")
   logPace(env, paces, startedAt, phases)
@@ -7467,7 +7497,7 @@ const runDriver = async (env, mem, mode, err) => {
       let result = null
       try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
       if (mode === "dry-run") { await runReleaseTrain(env); return 0 }
-      if (mode === "once") { await runReleaseTrain(env); await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
+      if (mode === "once") { await runReleaseTrain(env); await Promise.all([...mem.running.values(), ...mem.red.values(), mem.intake, ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
       if (result?.switched) return 0
       // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
       if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
