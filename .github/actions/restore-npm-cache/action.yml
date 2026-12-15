@@ -20,16 +20,12 @@ outputs:
 runs:
   using: composite
   steps:
-    # setup-node reads the same directory and saves it from every ref on a key miss, about 470 MB for each
-    # operating system: actions/setup-node at 949feb2413d6458794dcd2491c4babbbce0c15c1, src/cache-save.ts.
+    # WHY: setup-node saves this directory from every ref on a key miss.
     - name: Read the npm cache directory
       id: directory
       shell: bash
       run: echo "path=$(npm config get cache)" >> "$GITHUB_OUTPUT"
-    # A changed lockfile restores the newest main entry by prefix, and npm ci downloads only the difference.
-    # npm never removes a tarball from its cache, so a job that saves restores no older entry: its save then holds
-    # only the tarballs of this lockfile, and the entry size stays the same over lockfile changes.
-    # macOS has no entry: there npm ci took 53 to 59 s without the cache and 48 to 88 s after a 5 to 14 s restore.
+    # WHY: jobs that save skip prefix fallback so tarballs do not accumulate, and macOS skips the cache because it saved no time.
     - name: Restore the npm cache
       id: restore
       if: runner.os != 'macOS'
