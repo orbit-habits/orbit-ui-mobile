@@ -190,6 +190,23 @@ describe('PillButton (mobile)', () => {
     expect(plain.root.findByType(Copy).props.color).toBe({ primary: tokens.fgOnPrimary, secondary: tokens.bg, ghost: tokens.fg1 }[variant])
   })
 
+  it.each([
+    { size: 'sm' as const, lead: false },
+    { size: 'md' as const, lead: false },
+    { size: 'sm' as const, lead: true },
+  ])('gives a ghost and a primary pill of one label the same outer size ($size, glyph $lead)', ({ size, lead }) => {
+    const outerInsets = (variant: 'ghost' | 'primary') => {
+      const tree = renderPill(<PillButton size={size} variant={variant} leadingIcon={lead ? <Copy size={BUTTON_SIZES[size].iconSize} aria-hidden /> : undefined}>Continue</PillButton>)
+      const style = pressableStyle(tree.root.findByType('Pressable'), false)
+      const border = style.borderWidth ?? 0
+      return {
+        horizontal: (style.paddingStart ?? style.paddingHorizontal) + (style.paddingEnd ?? style.paddingHorizontal) + 2 * border,
+        vertical: style.height ?? 2 * (style.paddingVertical ?? 0) + 2 * border,
+      }
+    }
+    expect(outerInsets('ghost')).toEqual(outerInsets('primary'))
+  })
+
   it('fires onPress when pressed', () => {
     const onPress = vi.fn()
     const tree = renderPill(<PillButton onClick={onPress}>Continue</PillButton>)

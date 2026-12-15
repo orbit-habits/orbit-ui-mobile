@@ -87,17 +87,18 @@ interface PillBoxInput {
   readonly matchedWidth: boolean
   readonly hasLeadingIcon: boolean
   readonly signIn: boolean
+  readonly ringWidth: number
 }
 
-function pillBoxStyle({ sizeSpec, iconOnly, minimumHeight, edge, matchedWidth, hasLeadingIcon, signIn }: PillBoxInput): ViewStyle {
+function pillBoxStyle({ sizeSpec, iconOnly, minimumHeight, edge, matchedWidth, hasLeadingIcon, signIn, ringWidth }: PillBoxInput): ViewStyle {
   if (iconOnly) return iconOnlyStyle(minimumHeight ?? Math.max(sizeSpec.height, SMALL_PILL_VISIBLE_MIN), edge)
   return {
     height: minimumHeight === undefined && !signIn ? Math.max(sizeSpec.height, SMALL_PILL_VISIBLE_MIN) : undefined,
     minHeight: Math.max(minimumHeight ?? 0, SMALL_PILL_VISIBLE_MIN),
     width: matchedWidth ? MATCHED_PILL_WIDTH : undefined,
-    paddingVertical: SPACING.s4,
-    paddingHorizontal: sizeSpec.paddingX,
-    paddingStart: hasLeadingIcon ? sizeSpec.paddingX - 2 : sizeSpec.paddingX,
+    paddingVertical: SPACING.s4 - ringWidth,
+    paddingHorizontal: sizeSpec.paddingX - ringWidth,
+    paddingStart: (hasLeadingIcon ? sizeSpec.paddingX - 2 : sizeSpec.paddingX) - ringWidth,
     gap: sizeSpec.gap,
   }
 }
@@ -203,7 +204,7 @@ export function ThemedButton({
       style={({ pressed }) => [
         styles.base,
         retainLeadingIcon ? { maxWidth: '100%' } : null,
-        pillBoxStyle({ sizeSpec, iconOnly, minimumHeight, edge, matchedWidth, hasLeadingIcon: Boolean(leadingIcon), signIn: signIn !== null }),
+        pillBoxStyle({ sizeSpec, iconOnly, minimumHeight, edge, matchedWidth, hasLeadingIcon: Boolean(leadingIcon), signIn: signIn !== null, ringWidth: outlineWidth }),
         signIn ? signInPillStyle(signIn) : null,
         skeletonWaiting ? waitingFaceStyle(variant, outlineWidth) : variantFaceStyle({ variant, tokens, pressed: pressed && !disabled && !iconBusy, hovered: hovered && !disabled && !iconBusy, elevated, quiet, ghostBorderWidth: outlineWidth, brandFill: appleColors?.fill }),
         focused ? buttonFocusStyle(variant, appleColors?.ink ?? tokens.fg1) : null,
