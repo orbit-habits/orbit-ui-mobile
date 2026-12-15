@@ -97,7 +97,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   A stacked pull request into main whose parent merged, and whose head lacks that squash commit, only takes main: an update, or a
   merge-forward order on a conflict. It gets no review request, no size verdict and no merge before that. Each tick reads this again.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
-  conflict it goes to the re-plan run.
+  conflict it goes to the re-plan run. The order goes out before a gate review, a CI rerun and a ci-fix order of that head.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
   the end of the last review with exit 0, and on the next free tick after any other end: /ticket --auto --parked on
   claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
@@ -2750,15 +2750,19 @@ export const planPull = async (env, mem, tickContext, pull) => {
     if (reviewed.verdict === "owner") return typeof env.judgeReport === "function" && ticket !== null ? [...actions, { type: "gate-judge", lockedPaths, review: reviewed }] : [...actions, { type: "none", reason: "carries needs:owner" }]
     return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: gateBlockingFindings(reviewed) } })
   }
+  const need = reviewNeed({ pull, ticket, launches, now, runs, limits })
+  const reviewFix = () => orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: need.fix })
+  const conflictOrder = () => orderOrWait({ type: "order", kind: "merge-forward", repoKey, pull, ticket, failure: {} })
   if (gateLocked !== null) {
     if (pull.labels.includes(OWNER) || ticket.labels.includes(OWNER)) return [...actions, { type: "none", reason: "carries needs:owner" }]
+    // The merge of main replaces a head that conflicts, and the gate review binds to its head. So the order goes out first, and only a verdict that asks for work comes before it.
+    if (pull.mergeState === "DIRTY" && (gateReviewOf(pull)?.verdict ?? "pass") === "pass") return need.fix ? reviewFix() : conflictOrder()
     const round = fixedBlockingFindings(pull, answeredReviewsOf(launches))
     // A fixed head asks for its incremental pass before the gate review, so the pass runs beside it.
-    const asked = round === null || redApplies({ labels: ticket.labels, files: pull.files }) ? undefined : reviewNeed({ pull, ticket, launches, now, runs, limits }).request
+    const asked = round === null || redApplies({ labels: ticket.labels, files: pull.files }) ? undefined : need.request
     if (asked !== undefined && !runBusy) actions.push(request(asked))
     return gateStep(gateLocked.paths, round ?? []) ?? [...actions, { type: "gate-seal" }]
   }
-  const need = reviewNeed({ pull, ticket, launches, now, runs, limits })
   if (need.skip) logChange(env, mem, { scope: `review-skip ${item}`, signature: `${pull.headSha} ${need.skip}`, item, action: "review skip", reason: need.skip })
   // A fixed head keeps its threads open until the gate review passes.
   if (need.approved && (!need.round || gateReviewOf(pull)?.verdict === "pass")) {
@@ -2768,10 +2772,12 @@ export const planPull = async (env, mem, tickContext, pull) => {
       for (const thread of open) thread.resolved = true
     }
   }
-  if (need.fix) return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: need.fix })
+  if (need.fix) return reviewFix()
   // The first request of a head goes out at once, whatever its checks show. Only the red test check of a Bug ticket holds it, because that check decides whether the head owes a new test.
   const opening = need.first === true && !redApplies({ labels: ticket?.labels ?? [], files: pull.files })
   const withOpening = (plan) => (!opening || plan.some((action) => action.type === "park" || (action.type === "order" && action.kind === "replan")) ? plan : [...actions, request(need.request), ...plan.slice(actions.length)])
+  // GitHub starts no `pull_request` workflow on a head that conflicts, so no rerun and no ci-fix order comes before the merge of main.
+  if (pull.mergeState === "DIRTY") return withOpening(conflictOrder())
   const checks = await checkPlan(env, repoKey, pull)
   if (checks?.park) return park(checks.park)
   if (checks?.wait) return withOpening([...actions, { type: "none", reason: checks.wait }])
@@ -2780,7 +2786,6 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const baseMerge = await baseMergeOf(env, env.config.repos[repoKey], pull)
     return withOpening(orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) } }))
   }
-  if (pull.mergeState === "DIRTY") return withOpening(orderOrWait({ type: "order", kind: "merge-forward", repoKey, pull, ticket, failure: {} }))
   // The red test check comes before the review request, so a head that owes a new test spends no review.
   const red = redStep(env, mem, pull, ticket)
   if (red?.fact) return orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: [{ name: RED_CHECK_NAME, failedSteps: [], logLines: [red.fact] }] } })
