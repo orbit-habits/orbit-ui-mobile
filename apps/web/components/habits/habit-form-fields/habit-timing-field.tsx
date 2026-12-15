@@ -7,7 +7,7 @@ import type { RepeatReminderOptions } from '@orbit/shared/types/habit'
 import { createHabitFormController, DEFAULT_REMINDER_TIMES, formatHabitReminderLabel, getAccountDay, toTime24 } from '@orbit/shared/utils'
 import { buildHabitTimingSummary } from '@orbit/shared/utils/habit-timing-summary'
 import { validateEndTime } from '@orbit/shared/validation'
-import { useProfile } from '@/hooks/use-profile'
+import { useAccountTimeZone } from '@/hooks/use-account-time-zone'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { ListRow } from '@/components/ui/list-row'
 import { TimeField } from '@/components/ui/time-field'
@@ -64,22 +64,22 @@ export function changeHabitRepeatReminder(form: HabitFormHelpers['form'], onRemi
 /** The editor of the reminders at set times: the offsets from the time, then the clock reminders. An undated item has none. */
 export function HabitFixedReminderEditors({ formHelpers, reminderTimes, onReminderTimesChange, showError }: Readonly<Omit<HabitReminderEditorsProps, 'controller'>>) {
   const t = useTranslations()
-  const { profile } = useProfile()
+  const timeZone = useAccountTimeZone()
   const { form, isGeneral } = formHelpers
   const dueTime = form.watch('dueTime') ?? ''
   const reminderEnabled = form.watch('reminderEnabled') ?? false
   const scheduledReminders = form.watch('scheduledReminders') ?? []
   if (isGeneral) return null
-  const clockReminders = <ScheduledReminderSection reminderEnabled={reminderEnabled} scheduledReminders={scheduledReminders} offsetReminderCount={dueTime ? reminderTimes.length : 0} hideDayBefore={form.watch('itemType') === 'task' && form.watch('dueDate') === getAccountDay(new Date(), profile?.timeZone)} onSetScheduledReminders={(items) => form.setValue('scheduledReminders', items, { shouldDirty: true })} onValidationError={showError} t={t} />
+  const clockReminders = <ScheduledReminderSection reminderEnabled={reminderEnabled} scheduledReminders={scheduledReminders} offsetReminderCount={dueTime ? reminderTimes.length : 0} hideDayBefore={form.watch('itemType') === 'task' && timeZone !== undefined && form.watch('dueDate') === getAccountDay(new Date(), timeZone)} onSetScheduledReminders={(items) => form.setValue('scheduledReminders', items, { shouldDirty: true })} onValidationError={showError} t={t} />
   if (!dueTime) return clockReminders
   return <ReminderSection reminderEnabled={reminderEnabled} reminderTimes={reminderTimes} onReminderTimesChange={onReminderTimesChange} reminderLabel={(minutes) => formatHabitReminderLabel(minutes, t)} scheduledReminderCount={scheduledReminders.length} onValidationError={showError} t={t}>{clockReminders}</ReminderSection>
 }
 
 function HabitReminderEditors({ formHelpers, controller, reminderTimes, onReminderTimesChange, showError }: Readonly<HabitReminderEditorsProps>) {
-  const { profile } = useProfile()
+  const timeZone = useAccountTimeZone()
   const { form, isGeneral } = formHelpers
   const reminderEnabled = form.watch('reminderEnabled') ?? false
-  return <RepeatReminderSection value={form.watch('repeatReminder')} enabled={reminderEnabled} general={isGeneral} timeZone={profile?.timeZone} onToggle={() => controller.setReminderEnabled(!reminderEnabled)} onChange={(value) => changeHabitRepeatReminder(form, onReminderTimesChange, value)}>
+  return <RepeatReminderSection value={form.watch('repeatReminder')} enabled={reminderEnabled} general={isGeneral} timeZone={timeZone} onToggle={() => controller.setReminderEnabled(!reminderEnabled)} onChange={(value) => changeHabitRepeatReminder(form, onReminderTimesChange, value)}>
     <HabitFixedReminderEditors formHelpers={formHelpers} reminderTimes={reminderTimes} onReminderTimesChange={onReminderTimesChange} showError={showError} />
   </RepeatReminderSection>
 }
