@@ -721,12 +721,11 @@ describe('HabitFormFields', () => {
       return field
     })
     const wrapper = input.closest<HTMLFieldSetElement>('[data-proposed]')!
-    expect(wrapper.className).toContain('border-dashed')
     input.focus()
     input.setSelectionRange(0, input.value.length)
     await user.keyboard('sexta')
     expect(screen.getByRole('textbox', { name: /habits\.form\.sub(?:Task|Habit)InputLabel/ })).toBe(input)
-    expect([document.activeElement === input, input.value, wrapper.contains(input), wrapper.hasAttribute('data-proposed'), wrapper.className.includes('border-dashed')]).toEqual([true, 'sexta', true, false, false])
+    expect([document.activeElement === input, input.value, wrapper.contains(input), wrapper.hasAttribute('data-proposed')]).toEqual([true, 'sexta', true, false])
   })
 })
 

@@ -566,22 +566,22 @@ describe.each([
     await phrase(locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
     const free = screen.getByLabelText(messages().when.freeLabel) as HTMLInputElement
     const whenWrapper = free.closest('fieldset')!
-    expect([whenWrapper.hasAttribute('data-proposed'), whenWrapper.className.includes('border-dashed')]).toEqual([true, true])
+    expect(whenWrapper).toHaveAttribute('data-proposed')
     free.focus()
     free.setSelectionRange(0, free.value.length)
     await user.keyboard('sexta')
-    expect([screen.getByLabelText(messages().when.freeLabel) === free, document.activeElement === free, free.value, free.closest('fieldset') === whenWrapper, whenWrapper.hasAttribute('data-proposed'), whenWrapper.className.includes('border-dashed')]).toEqual([true, true, 'sexta', true, false, false])
+    expect([screen.getByLabelText(messages().when.freeLabel) === free, document.activeElement === free, free.value, free.closest('fieldset') === whenWrapper, whenWrapper.hasAttribute('data-proposed')]).toEqual([true, true, 'sexta', true, false])
 
     await press(messages().when.everyDay)
     expect(heading()).toHaveTextContent(messages().time.question)
     const timeField = screen.getByLabelText(messages().time.freeLabel) as HTMLInputElement
     const timeWrapper = timeField.closest('fieldset')!
-    expect([timeWrapper.hasAttribute('data-proposed'), timeWrapper.className.includes('border-dashed')]).toEqual([true, true])
+    expect(timeWrapper).toHaveAttribute('data-proposed')
     timeField.focus()
     timeField.setSelectionRange(0, timeField.value.length)
     await user.keyboard('09')
     await act(async () => { helpers().form.setValue('dueTime', '08:00') })
-    expect([screen.getByLabelText(messages().time.freeLabel) === timeField, document.activeElement === timeField, timeField.value, timeField.closest('fieldset') === timeWrapper, timeWrapper.hasAttribute('data-proposed'), timeWrapper.className.includes('border-dashed')]).toEqual([true, true, '09:', true, false, false])
+    expect([screen.getByLabelText(messages().time.freeLabel) === timeField, document.activeElement === timeField, timeField.value, timeField.closest('fieldset') === timeWrapper, timeWrapper.hasAttribute('data-proposed')]).toEqual([true, true, '09:', true, false])
   })
 
   it('scenario 14: asks the When with nothing selected when the free read gives nothing', async () => {

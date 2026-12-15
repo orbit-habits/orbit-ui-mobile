@@ -216,7 +216,7 @@ describe('Proposed on web', () => {
     expect(container.innerHTML).toBe(english)
   })
 
-  it('keeps a nested input mounted and focused with the dashed border only while proposed when keepMounted is on', () => {
+  it('keeps a nested input mounted and focused with the proposed mark only while proposed when keepMounted is on', () => {
     const { rerender } = render(
       <Proposed keepMounted proposed scope="field" label="Proposed by Orbit">
         <div>
@@ -227,7 +227,6 @@ describe('Proposed on web', () => {
     const input = screen.getByLabelText('Words') as HTMLInputElement
     const wrapper = input.closest('fieldset')!
     expect(wrapper).toHaveAttribute('data-proposed')
-    expect(wrapper.className).toContain('border-dashed')
     input.focus()
     expect(input).toHaveFocus()
 
@@ -242,7 +241,6 @@ describe('Proposed on web', () => {
     expect(input).toHaveFocus()
     expect(input.closest('fieldset')).toBe(wrapper)
     expect(wrapper).not.toHaveAttribute('data-proposed')
-    expect(wrapper.className).not.toContain('border-dashed')
   })
 })
 

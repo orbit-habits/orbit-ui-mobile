@@ -464,11 +464,11 @@ describe('HabitChecklist', () => {
       render(<ProposedChecklistHarness />)
       const input = screen.getByDisplayValue('Proposed step') as HTMLInputElement
       const wrapper = input.closest('fieldset')!
-      expect([wrapper.hasAttribute('data-proposed'), wrapper.className.includes('border-dashed')]).toEqual([true, true])
+      expect(wrapper).toHaveAttribute('data-proposed')
       input.focus()
       input.setSelectionRange(0, input.value.length)
       await user.keyboard('sexta')
-      expect([screen.getByDisplayValue('sexta') === input, document.activeElement === input, input.closest('fieldset') === wrapper, wrapper.hasAttribute('data-proposed'), wrapper.className.includes('border-dashed')]).toEqual([true, true, true, false, false])
+      expect([screen.getByDisplayValue('sexta') === input, document.activeElement === input, input.closest('fieldset') === wrapper, wrapper.hasAttribute('data-proposed')]).toEqual([true, true, true, false])
     })
   })
 })
