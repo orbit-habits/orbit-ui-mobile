@@ -25,7 +25,7 @@ export function useParentPromptQueue(inputs: ParentPromptQueueInputs) {
     const remaining = success.items.filter((item) => item.date !== selectedDateStr || !(habitsById.has(item.habitId) || additionalHabitsById?.has(item.habitId)))
     if (matched.length > 0) {
       const mode = success.type === 'bulkLogHabits' ? 'log' : 'skip'
-      settleBulkHabitResolutions(matched.map((item) => ({ habitId: item.habitId, mode })), selectedDateStr, !success.suppressParentSettlement)
+      settleBulkHabitResolutions(matched.map((item) => ({ habitId: item.habitId, mode })), selectedDateStr)
       const selection = useUIStore.getState()
       if (selection.isSelectMode) {
         const resolvedIds = new Set(matched.map((item) => item.habitId))
