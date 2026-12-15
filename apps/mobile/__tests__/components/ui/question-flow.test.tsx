@@ -1,4 +1,3 @@
-import * as ReactNative from 'react-native'
 import { AccessibilityInfo, Animated, Modal, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { motionDurations } from '@orbit/shared/theme'
 import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
@@ -8,8 +7,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { OptionCard } from '@/components/ui/option-card'
 import { QuestionFlow } from '@/components/ui/question-flow'
 import { ResultDialog } from '@/components/ui/result-dialog'
+import { renderedText } from '../../support/react-test-renderer'
 import { press, renderNavigation } from './navigation-render'
 import { __emitKeyboardEvent } from '../../../test-mocks/react-native'
+import { __getEventHost, __nextTask } from '@/__tests__/support/focus-event'
 
 const baseProps = {
   flow: 'habit_create' as const,
@@ -69,27 +70,39 @@ describe('QuestionFlow on Android', () => {
     tree.unmount()
   })
 
-  it.each([['when', 'time'], ['summary', 'type']])('sets accessibility focus once and slides once on each step change, and on a return to the first step %s', (first, second) => {
-    const findNode = vi.spyOn(ReactNative, 'findNodeHandle').mockReturnValue(42)
-    const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {})
+  it.each([['when', 'time'], ['summary', 'type']])('sets accessibility focus once and slides once on each step change, and on a return to the first step %s', async (first, second) => {
+    const headings: unknown[] = []
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation((handle) => { if (__getEventHost(handle)?.props.accessibilityRole === 'header') headings.push(handle) })
     const timing = vi.spyOn(Animated, 'timing')
     const slides = () => timing.mock.calls.filter(([, config]) => config.duration === motionDurations.slow).length
     const tree = renderNavigation(flow({ stepKey: first }))
-    expect(focus).not.toHaveBeenCalled()
+    expect(headings).toHaveLength(0)
     expect(slides()).toBe(0)
     tree.update(flow({ stepKey: second }))
-    expect(focus).toHaveBeenCalledTimes(1)
+    expect(headings).toHaveLength(0)
+    await __nextTask()
+    expect(headings).toHaveLength(1)
     expect(slides()).toBe(1)
     tree.update(flow({ stepKey: first, direction: -1 }))
-    expect(focus).toHaveBeenCalledTimes(2)
-    expect(focus).toHaveBeenLastCalledWith(42)
+    await __nextTask()
+    expect(headings).toHaveLength(2)
     expect(slides()).toBe(2)
     tree.update(flow({ stepKey: first, direction: -1, position: 1 }))
-    expect(focus).toHaveBeenCalledTimes(2)
+    await __nextTask()
+    expect(headings).toHaveLength(2)
     tree.unmount()
-    findNode.mockRestore()
     focus.mockRestore()
     timing.mockRestore()
+  })
+
+  it('sends no focus event after the flow unmounts in the task of a step change', async () => {
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
+    const tree = renderNavigation(flow({ stepKey: 'when' }))
+    tree.update(flow({ stepKey: 'time' }))
+    tree.unmount()
+    await __nextTask()
+    expect(focus).not.toHaveBeenCalled()
+    focus.mockRestore()
   })
 
   it('mounts one scroller and claims no landmark, so the screen that hosts it owns both', () => {
@@ -210,6 +223,17 @@ describe('ResultDialog on Android', () => {
     const panel = tree.hosts().find((node) => node.props.testID === 'result-dialog')!
     expect(panel.props).toMatchObject({ accessibilityLabel: 'Pronto!', accessibilityHint: 'A tarefa foi criada para amanhã às 8:00.', accessibilityViewIsModal: true })
     tree.unmount()
+  })
+
+  it('sends one Android focus event for the primary action in the task after the mount', async () => {
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+    const tree = renderNavigation(dialog())
+    expect(focus).not.toHaveBeenCalled()
+    await __nextTask()
+    const primary = tree.hosts().find((node) => typeof node.props.onPress === 'function' && renderedText(node) === 'Ver no Calendário')!
+    expect(focus).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ __nativeTag: primary.props.__nativeTag }), 'focus')
+    tree.unmount()
+    focus.mockRestore()
   })
 
   it('closes on the scrim, on Android back and never by itself', () => {

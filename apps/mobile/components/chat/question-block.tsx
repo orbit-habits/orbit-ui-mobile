@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AccessibilityInfo, findNodeHandle, Text, View } from 'react-native'
+import { AccessibilityInfo, Text, View } from 'react-native'
 import { QuestionBlockController, questionBlockStatus, type QuestionBlockProps, type QuestionControlProps, type QuestionWords } from '@orbit/shared/chat'
 import { BlockFrame } from '@/components/ui/block-frame'
 import { IconButton } from '@/components/ui/icon-button'
 import { ArrowUp, Check, Lock } from '@/components/ui/icons'
 import { focusComposerInput } from '@/lib/composer-focus'
+import { focusAfterMount } from '@/lib/focus-after-mount'
 import { focusMovedAwayFrom } from '@/lib/focus-moved-away'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -21,10 +22,7 @@ function QuestionPanel({ invalid, firstInvalid, validationAttempt, showPrompt, a
   useEffect(() => {
     if (lastValidation.current === validationAttempt) return
     lastValidation.current = validationAttempt
-    if (firstInvalid && prompt.current) {
-      const handle = findNodeHandle(prompt.current)
-      if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle)
-    }
+    if (firstInvalid) return focusAfterMount(prompt.current)
   }, [firstInvalid, validationAttempt])
   const hasPrompt = showPrompt || invalid
   return <View style={{ minWidth: 0, gap: 12 }}>
@@ -61,8 +59,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
   const focusClosed = useCallback((element: View | null) => {
     if (!element || !focusWhenClosed) return
     element.focus()
-    const handle = findNodeHandle(element)
-    if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle)
+    return focusAfterMount(element)
   }, [focusWhenClosed])
   const frameTitle = props.block.title || questions[0]!.prompt
   const titleContent = questionFrameTitle({ inView, blockTitle: props.block.title, first: questions[0]!, invalidIds: state.invalidIds, anchor: anchorQuestion, color: tokens.fg1 })

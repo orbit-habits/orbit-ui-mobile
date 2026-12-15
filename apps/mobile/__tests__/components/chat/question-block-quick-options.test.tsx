@@ -1,12 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import * as ReactNative from 'react-native'
 import { AccessibilityInfo, StyleSheet, type StyleProp, type TextStyle } from 'react-native'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { questionBlockFixture as block } from '@orbit/shared/test-support/chat-fixtures'
 import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { BlockAnswerInteraction } from '@orbit/shared/chat'
 import { QuestionBlock } from '@/components/chat/question-block'
-import { __getNativeHost } from '../../../test-mocks/react-native'
+import { __getEventHost, __nextTask } from '@/__tests__/support/focus-event'
 
 vi.unmock('react-i18next')
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
@@ -64,10 +63,10 @@ it('sets the recommended note under the quick options in the type of the Recomme
 
 it('moves screen reader focus to the new question after a quick option answer advances, and announces the position', async () => {
   enableTestFlags('orbit_guided_flows')
-  const findNode = vi.spyOn(ReactNative, 'findNodeHandle').mockReturnValue(42)
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {})
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
   try {
     await mount()
+    await __nextTask()
     expect(focus).not.toHaveBeenCalled()
     const navigation = tree!.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'question-in-view')[0]!
     const position = navigation.findAll(node => typeof node.type === 'string' && node.props.children === 'chat.choice.position')
@@ -75,33 +74,35 @@ it('moves screen reader focus to the new question after a quick option answer ad
     expect(position[0]!.props.accessibilityLiveRegion).toBe('polite')
     await renderer.act(() => optionCards().find(card => /Morning/.test(card.props.accessibilityLabel))!.props.onPress())
     expect(prompts()).toEqual(['Which activities?'])
-    expect(focus).toHaveBeenCalledTimes(1)
-    expect(focus).toHaveBeenLastCalledWith(42)
-    expect(findNode.mock.calls.at(-1)?.[0]).not.toBeNull()
-  } finally { findNode.mockRestore(); focus.mockRestore() }
+    expect(focus).not.toHaveBeenCalled()
+    await __nextTask()
+    expect(focus).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'focus')
+    expect(__getEventHost(focus.mock.calls[0]![0])).toMatchObject({ name: 'Text', children: 'Which activities?' })
+  } finally { focus.mockRestore() }
 })
 
 it('moves screen reader focus after the previous and the next control, and keeps it where it is while the flag is off', async () => {
   enableTestFlags('orbit_guided_flows')
-  const findNode = vi.spyOn(ReactNative, 'findNodeHandle').mockReturnValue(42)
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {})
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
   try {
     await mount()
     await renderer.act(() => control('chat.question.next')!.props.onPress())
+    await __nextTask()
     expect(focus).toHaveBeenCalledTimes(1)
     await renderer.act(() => control('chat.question.previous')!.props.onPress())
+    await __nextTask()
     expect(focus).toHaveBeenCalledTimes(2)
     tree!.unmount()
     resetTestFlags()
     focus.mockClear()
     await mount()
-    await renderer.act(async () => {})
+    await __nextTask()
     expect(focus).not.toHaveBeenCalled()
-  } finally { findNode.mockRestore(); focus.mockRestore() }
+  } finally { focus.mockRestore() }
 })
 
 it('does not move screen reader focus when the flag turns on or off after the block mounted', async () => {
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {})
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
   try {
     await mount()
     enableTestFlags('orbit_guided_flows')
@@ -109,20 +110,23 @@ it('does not move screen reader focus when the flag turns on or off after the bl
     expect(optionCards().length).toBeGreaterThan(0)
     resetTestFlags()
     await renderer.act(() => { tree!.update(<QuestionBlock block={block} interaction={interaction()} />) })
+    await __nextTask()
     expect(focus).not.toHaveBeenCalled()
   } finally { focus.mockRestore() }
 })
 
 it('names the node that takes screen reader focus with the prompt of the question in view, also when question 1 of an untitled block returns', async () => {
   enableTestFlags('orbit_guided_flows')
-  const taken: number[] = []
-  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation((tag) => { taken.push(tag) })
-  const focused = () => __getNativeHost(taken.at(-1)!)
+  const taken: unknown[] = []
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation((handle) => { taken.push(handle) })
+  const focused = () => __getEventHost(taken.at(-1))
   try {
     await renderer.act(() => { tree = renderer.create(<QuestionBlock block={{ ...block, title: undefined }} interaction={interaction()} />) })
     await renderer.act(() => control('chat.question.next')!.props.onPress())
+    await __nextTask()
     expect(focused()).toMatchObject({ name: 'Text', children: 'Which activities?' })
     await renderer.act(() => control('chat.question.previous')!.props.onPress())
+    await __nextTask()
     expect(taken).toHaveLength(2)
     expect(focused()).toMatchObject({ name: 'Text', children: 'When?' })
   } finally { focus.mockRestore() }
