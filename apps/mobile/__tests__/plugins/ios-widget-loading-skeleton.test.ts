@@ -5,11 +5,13 @@ import { toWidgetThemePreferences } from '@/lib/orbit-widget'
 import { generatedXml } from '../../scripts/generate-widget-colors'
 import {
   type GeneratedIosWidgetTarget,
+  androidWidgetDimension,
   generateIosWidgetTarget,
   parseXmlColors,
 } from '../support/ios-widget-project'
 
 describe('iOS widget loading state', () => {
+  const dimension = androidWidgetDimension()
   let target: GeneratedIosWidgetTarget | undefined
   let swift: string
   let swiftFallbacks: string
@@ -31,11 +33,13 @@ describe('iOS widget loading state', () => {
     expect(swift).not.toMatch(/Text\(text\("loading"\)\)/)
     const skeleton = swift.slice(swift.indexOf('private var loadingSkeleton'))
     expect(skeleton).toContain('.accessibilityLabel(text("loading"))')
-    expect(skeleton).toContain('Circle().fill(color("surface")).frame(width: 20, height: 20)')
+    expect(skeleton).toContain(`Circle().fill(color("surface")).frame(width: ${dimension('widget_status_size')}, height: ${dimension('widget_status_size')})`)
     expect(skeleton).toContain('RoundedRectangle(cornerRadius: 6).fill(color("surface"))')
-    expect(skeleton).toContain('.frame(maxWidth: widths[index], minHeight: 12, maxHeight: 12)')
-    expect(skeleton).toContain('let widths: [CGFloat] = [150, 126, 102, 78, 54]')
-    expect(skeleton).toContain('HStack(spacing: 10)')
+    const barHeight = dimension('widget_skeleton_height')
+    expect(skeleton).toContain(`.frame(maxWidth: widths[index], minHeight: ${barHeight}, maxHeight: ${barHeight})`)
+    const widths = [1, 2, 3, 4, 5].map((index) => dimension(`widget_skeleton_width_${index}`))
+    expect(skeleton).toContain(`let widths: [CGFloat] = [${widths.join(', ')}]`)
+    expect(skeleton).toContain(`HStack(spacing: ${dimension('widget_inline_gap')})`)
   })
 
   it('paints the skeleton in the colour Android calls widget_well, so no new colour enters the widget', () => {

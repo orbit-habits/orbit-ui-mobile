@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { ConfigPlugin } from '@expo/config-plugins'
 import { compileModsAsync } from '@expo/config-plugins'
 import { SaxesParser } from 'saxes'
@@ -93,4 +94,33 @@ export function parseSvgElements(svg: string): { tag: string; attributes: Record
   })
   parser.write(svg).close()
   return elements
+}
+
+const androidDimensPath = join(dirname(fileURLToPath(import.meta.url)), '../../modules/orbit-widget/android/src/main/res/values/widget_dimens.xml')
+
+export function parseXmlDimensions(xml: string): Map<string, number> {
+  const dimensions = new Map<string, number>()
+  let currentName: string | undefined
+  let currentValue = ''
+  const parser = new SaxesParser()
+  parser.on('opentag', (tag) => { if (tag.name === 'dimen') { currentName = String(tag.attributes.name); currentValue = '' } })
+  parser.on('text', (text) => { if (currentName) currentValue += text })
+  parser.on('closetag', (tag) => {
+    if (tag.name !== 'dimen' || !currentName) return
+    const match = /^(\d+(?:\.\d+)?)(?:dp|sp)$/.exec(currentValue.trim())
+    if (!match) throw new Error(`Unreadable Android dimension ${currentName}: ${currentValue}`)
+    dimensions.set(currentName, Number(match[1]))
+    currentName = undefined
+  })
+  parser.write(xml).close()
+  return dimensions
+}
+
+export function androidWidgetDimension(): (name: string) => number {
+  const dimensions = parseXmlDimensions(readFileSync(androidDimensPath, 'utf8'))
+  return (name) => {
+    const value = dimensions.get(name)
+    if (value === undefined) throw new Error(`Android widget_dimens.xml has no ${name}`)
+    return value
+  }
 }
