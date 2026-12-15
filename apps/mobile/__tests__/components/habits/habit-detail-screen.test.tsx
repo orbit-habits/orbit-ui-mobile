@@ -35,6 +35,7 @@ import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { clear as clearOfflineQueue, getAll as getQueuedMutations } from '@/lib/offline-queue'
+import { useAppToastStore } from '@/stores/app-toast-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -2015,6 +2016,20 @@ describe('HabitDetailScreen', () => {
     } else expect(useChatStore.getState().draft).toBe(prompt)
     mocks.reducedMotion = false
     mocks.realPressTokens = false
+  })
+
+  it('reports a contained log failure only through the log hook', async () => {
+    useAppToastStore.setState({ currentToast: null, queue: [] })
+    mocks.log.mockRejectedValueOnce(new Error('log failed'))
+    let tree: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => {
+      tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
+    })
+    await TestRenderer.act(async () => {
+      tree!.root.findByProps({ testID: 'header-log' }).props.onPress()
+      await Promise.resolve()
+    })
+    expect(useAppToastStore.getState().currentToast).toBeNull()
   })
 
   it.each(['2020-01-01', '2030-01-01'])('rejects an outside date before offline queueing: %s', async (date) => {
