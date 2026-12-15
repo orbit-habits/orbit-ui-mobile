@@ -50,10 +50,7 @@ it('asks before logging a date before the habit existed, then logs that date', a
   await settle(client)
   expect(writeRequests()).toEqual([])
   expect(action(tree, CONFIRM_LOG)).toHaveLength(1)
-  const text = renderedText(tree.root)
-  expect(text).toContain('habits.detail.logDateConfirmMessage')
-  expect(text).toContain('August 27, 2026')
-  expect(text).toContain('Read')
+  expect(renderedText(tree.root)).toContain('habits.detail.logDateConfirmMessage:{"name":"Read","date":"August 27, 2026"}')
   await click(action(tree, CONFIRM_LOG)[0]!)
   await settle(client)
   expect(writeRequests()).toEqual([logRequest('habit-1', '2026-08-27')])
@@ -89,6 +86,17 @@ it('blocks a child date before its own creation despite an earlier parent and du
   server.dated = [scheduleWithChild({ createdAtUtc: '2026-08-29T08:00:00Z' }, { createdAtUtc: '2026-08-01T12:00:00Z' })]
   const { tree, client } = await renderHabitDetail({ date: '2026-08-28' })
   await press(controls(childRow(tree), 'habits.logHabit')[0]!)
+  await settle(client)
+  expect(writeRequests()).toEqual([])
+  expect(action(tree, CONFIRM_LOG)).toHaveLength(0)
+  expect(renderedText(tree.root)).toContain(UNAVAILABLE)
+})
+
+it.each([['child-1', 'habit-1'], ['grandchild-1', 'child-1']])('blocks a direct %s detail log before its own creation', async (id, parentId) => {
+  server.detail = { ...makeHabitDetail(), id, createdAtUtc: '2026-08-29T08:00:00Z', children: [] }
+  const { tree, client } = await renderHabitDetail({ date: '2026-08-28', parentId })
+  expect(renderedText(tree.root)).not.toContain(UNAVAILABLE)
+  await press(controls(tree.root, LOG)[0]!)
   await settle(client)
   expect(writeRequests()).toEqual([])
   expect(action(tree, CONFIRM_LOG)).toHaveLength(0)
