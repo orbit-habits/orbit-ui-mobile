@@ -48,7 +48,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const observed = await observations
     expect(observed.every(sample => sample.count === 0 || sample.count === items.length), JSON.stringify(observed)).toBe(true)
     expect(observed.filter(sample => sample.count > 0).every(sample => Math.abs(sample.offset - 650) < 1), JSON.stringify(observed)).toBe(true)
-    expect(observed.at(-1)!.offset).toBe(0)
+    await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0)
     await expect(settle).toHaveAttribute('data-list-bulk-settle', '1')
     await expect(rows).toHaveCount(0)
   })
