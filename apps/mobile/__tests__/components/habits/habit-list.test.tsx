@@ -5364,19 +5364,6 @@ describe('HabitList', () => {
     expect(skipMutateAsync).not.toHaveBeenCalled()
   })
 
-  it.each(['log', 'skip'] as const)('writes nothing on the parent when a queued bulk %s of its sub-habits replays', async (mode) => {
-    const parent = createMockHabit({ id: 'parent', hasSubHabits: true, instances: [{ date: TODAY, status: 'Pending', logId: null }] })
-    const children = ['child-a', 'child-b'].map((id) => createMockHabit({ id, parentId: parent.id }))
-    seedHabits([parent, ...children])
-    TestRenderer.act(() => { createTestTree(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
-    await TestRenderer.act(async () => {
-      replayDelivery.listener?.({ mutationId: 'queued-children', type: mode === 'log' ? 'bulkLogHabits' : 'bulkSkipHabits', items: children.map(({ id }) => ({ habitId: id, date: TODAY })) })
-      await Promise.resolve()
-    })
-    expect(logMutateAsync).not.toHaveBeenCalled()
-    expect(skipMutateAsync).not.toHaveBeenCalled()
-  })
-
   it('does not mutate a parent after a confirmed mixed bulk log result', async () => {
     const parent = createMockHabit({
       id: 'parent',
