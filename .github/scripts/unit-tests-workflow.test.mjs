@@ -172,15 +172,15 @@ test("Unit Tests passes only when the plan, mobile and workspace tests passed an
 
 // https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators: a comparison of two types
 // casts both to a number, and null casts to 0. A skipped job has no outputs, so each output of it reads null.
-const evaluateGithub = (source, context) => {
+const githubTruthy = (value) => ![false, 0, "", null].includes(value) && !Number.isNaN(value)
+const evaluateGithubValue = (source, context) => {
   const tokens = source.replace(/^\$\{\{|\}\}$/g, "").match(/&&|\|\||==|!=|!|\(|\)|'[^']*'|[\w.-]+/g)
   const read = (path) => path.split(".").reduce((value, key) => value?.[key] ?? null, context)
   const number = (value) => (value === null ? 0 : typeof value === "boolean" ? Number(value) : value === "" ? 0 : Number(value))
   const equal = (left, right) => (typeof left === typeof right ? String(left).toLowerCase() === String(right).toLowerCase() : number(left) === number(right))
-  const truthy = (value) => ![false, 0, "", null].includes(value) && !Number.isNaN(value)
   const primary = () => {
     const token = tokens.shift()
-    if (token === "!") return !truthy(primary())
+    if (token === "!") return !githubTruthy(primary())
     if (token === "(") return [or(), tokens.shift()][0]
     return token.startsWith("'") ? token.slice(1, -1) : read(token)
   }
@@ -189,10 +189,63 @@ const evaluateGithub = (source, context) => {
     if (tokens[0] !== "==" && tokens[0] !== "!=") return left
     return (tokens.shift() === "==") === equal(left, primary())
   }
-  const and = () => { let value = comparison(); while (tokens[0] === "&&") { tokens.shift(); const next = comparison(); value = truthy(value) ? next : value } return value }
-  const or = () => { let value = and(); while (tokens[0] === "||") { tokens.shift(); const next = and(); value = truthy(value) ? value : next } return value }
-  return truthy(or())
+  const and = () => { let value = comparison(); while (tokens[0] === "&&") { tokens.shift(); const next = comparison(); value = githubTruthy(value) ? next : value } return value }
+  const or = () => { let value = and(); while (tokens[0] === "||") { tokens.shift(); const next = and(); value = githubTruthy(value) ? value : next } return value }
+  return or()
 }
+const evaluateGithub = (source, context) => githubTruthy(evaluateGithubValue(source, context))
+
+const evaluateConcurrency = (parsed, github) => ({
+  group: String(parsed.concurrency.group).replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expression) => String(evaluateGithubValue(expression, { github }) ?? "")),
+  cancelInProgress: typeof parsed.concurrency["cancel-in-progress"] === "boolean"
+    ? parsed.concurrency["cancel-in-progress"]
+    : evaluateGithub(String(parsed.concurrency["cancel-in-progress"]), { github }),
+})
+
+test("two pushes of main share one concurrency group without cancelling in-progress runs, while workflow_dispatch stays on the commit and pull_request cancels on its ref", () => {
+  const workflowsDir = resolve(root, ".github/workflows")
+  const mainPushWorkflows = readdirSync(workflowsDir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .sort()
+    .map((file) => [file, file === "test.yml" ? workflow : yaml.load(readFileSync(join(workflowsDir, file), "utf8"))])
+    .filter(([, parsed]) => Array.isArray(parsed.on) ? parsed.on.includes("push") : parsed.on && Object.hasOwn(parsed.on, "push"))
+  assert.deepEqual(mainPushWorkflows.map(([file]) => file), [
+    "desktop-acceptance-producers.yml",
+    "desktop-acceptance.yml",
+    "desktop-build.yml",
+    "guards.yml",
+    "ios-build.yml",
+    "mobile-build.yml",
+    "test.yml",
+  ])
+  for (const [file, parsed] of mainPushWorkflows) {
+    assert.ok(parsed.concurrency?.group, `${file}: missing concurrency group`)
+    const pushFirst = evaluateConcurrency(parsed, { workflow: parsed.name, event_name: "push", ref: "refs/heads/main", sha: "a".repeat(40), run_id: "1001" })
+    const pushSecond = evaluateConcurrency(parsed, { workflow: parsed.name, event_name: "push", ref: "refs/heads/main", sha: "b".repeat(40), run_id: "1002" })
+    assert.equal(pushFirst.group, pushSecond.group, `${file}: pushes to main must share one concurrency group`)
+    assert.equal(pushFirst.cancelInProgress, false, `${file}: push runs on main must keep the run in progress`)
+    assert.equal(pushSecond.cancelInProgress, false, `${file}: push runs on main must keep the run in progress`)
+    if (Object.hasOwn(parsed.on, "workflow_dispatch")) {
+      const dispatchFirst = evaluateConcurrency(parsed, { workflow: parsed.name, event_name: "workflow_dispatch", ref: "refs/heads/main", sha: "a".repeat(40), run_id: "2001" })
+      const dispatchSameCommit = evaluateConcurrency(parsed, { workflow: parsed.name, event_name: "workflow_dispatch", ref: "refs/heads/main", sha: "a".repeat(40), run_id: "2002" })
+      const dispatchOtherCommit = evaluateConcurrency(parsed, { workflow: parsed.name, event_name: "workflow_dispatch", ref: "refs/heads/main", sha: "b".repeat(40), run_id: "2003" })
+      assert.notEqual(dispatchFirst.group, pushFirst.group, `${file}: workflow_dispatch must not share the main push group`)
+      assert.equal(dispatchFirst.group, dispatchSameCommit.group, `${file}: workflow_dispatch must group by commit SHA`)
+      assert.notEqual(dispatchFirst.group, dispatchOtherCommit.group, `${file}: workflow_dispatch on different commits must not share a group`)
+      assert.equal(dispatchFirst.cancelInProgress, false, `${file}: workflow_dispatch must not cancel an in-progress run`)
+    }
+    if (Object.hasOwn(parsed.on, "pull_request")) {
+      const prFirst = evaluateConcurrency(parsed, { workflow: parsed.name, event_name: "pull_request", ref: "refs/pull/42/merge", sha: "c".repeat(40), run_id: "3001" })
+      const prSynchronize = evaluateConcurrency(parsed, { workflow: parsed.name, event_name: "pull_request", ref: "refs/pull/42/merge", sha: "d".repeat(40), run_id: "3002" })
+      const prOther = evaluateConcurrency(parsed, { workflow: parsed.name, event_name: "pull_request", ref: "refs/pull/43/merge", sha: "e".repeat(40), run_id: "3003" })
+      assert.equal(prFirst.group, prSynchronize.group, `${file}: pushes to the same pull request must share a group`)
+      assert.notEqual(prFirst.group, prOther.group, `${file}: separate pull requests must not share a group`)
+      assert.notEqual(prFirst.group, pushFirst.group, `${file}: pull_request must not share the main push group`)
+      assert.ok(prFirst.group.endsWith("-refs/pull/42/merge"), `${file}: pull_request group must stay on github.ref`)
+      assert.equal(prFirst.cancelInProgress, true, `${file}: pull_request runs must cancel in progress`)
+    }
+  }
+})
 
 test("an empty web reach passes the gate with no web report, and a failed or skipped Web select does not", () => {
   const hit = stepNamed(unitSteps, "Require every test job or its cached result").env.WEB_HIT
