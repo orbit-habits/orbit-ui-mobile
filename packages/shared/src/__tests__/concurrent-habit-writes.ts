@@ -10,7 +10,35 @@ const DAY = '2026-09-12'
 export const DAY_FILTERS = { dateFrom: DAY, dateTo: DAY, includeOverdue: true }
 const LIST_KEY = habitKeys.list({ ...DAY_FILTERS, completeDay: true })
 
-type HabitWrite = 'log' | 'skip' | 'bulkLog' | 'bulkSkip' | 'remove'
+type LoggedWrite = 'log' | 'skip' | 'bulkLog' | 'bulkSkip' | 'remove'
+export const OTHER_WRITES = ['restore', 'update', 'create', 'createSub', 'bulkCreate', 'duplicate', 'move', 'bulkMove', 'reorder', 'checklist', 'bulkDelete'] as const
+type OtherWrite = (typeof OTHER_WRITES)[number]
+type HabitWrite = LoggedWrite | OtherWrite
+
+type Mutation = { mutateAsync: (input: never) => Promise<unknown> }
+const uuidOf = (id: string) => `00000000-0000-4000-8000-00000000000${id}`
+
+const isListRead = (pathname: string, init?: RequestInit) => pathname === API.habits.list && (init?.method ?? 'GET') === 'GET'
+const writtenHabit = (pathId: string | undefined, body: string, delays: Record<string, number>) =>
+  pathId && pathId in delays ? pathId : Object.keys(delays).find((key) => body.includes(`${key}"`))
+
+/** Binds the real mutation hooks of the other habit list writes to one caller for each write. */
+export function bindOtherWrites(m: Record<OtherWrite, Mutation>): Record<OtherWrite, (id: string) => Promise<unknown>> {
+  const run = (write: OtherWrite, input: unknown) => m[write].mutateAsync(input as never)
+  return {
+    restore: (id) => run('restore', id),
+    update: (id) => run('update', { habitId: id, data: { title: 'Renamed', isBadHabit: false } }),
+    create: (id) => run('create', { title: id }),
+    createSub: (id) => run('createSub', { parentId: id, data: { title: 'Child' } }),
+    bulkCreate: (id) => run('bulkCreate', { habits: [{ title: id }] }),
+    duplicate: (id) => run('duplicate', id),
+    move: (id) => run('move', { habitId: id, data: { parentId: null } }),
+    bulkMove: (id) => run('bulkMove', { habitIds: [uuidOf(id)], parentId: null }),
+    reorder: (id) => run('reorder', { positions: [{ habitId: id, position: 0 }] }),
+    checklist: (id) => run('checklist', { habitId: id, items: [] }),
+    bulkDelete: (id) => run('bulkDelete', [id]),
+  }
+}
 
 export interface HabitWritePlatform {
   getClient: () => QueryClient
@@ -24,6 +52,7 @@ export interface HabitWritePlatform {
 export async function startHabitWrites(platform: HabitWritePlatform, ids: string, delays: Record<string, number>, failing = '') {
   const completed = new Set<string>()
   const gone = new Set<string>()
+  const rejected: unknown[] = []
   const server = { listReads: 0, items: () => [...ids].filter((id) => !gone.has(id)).map((id) => createMockHabitScheduleItem({
     id, dueDate: DAY, scheduledDates: [DAY], isCompleted: completed.has(id), isLoggedInRange: completed.has(id),
     instances: [{ date: DAY, status: completed.has(id) ? 'Completed' : 'Pending', logId: completed.has(id) ? `log-${id}` : null }],
@@ -31,21 +60,27 @@ export async function startHabitWrites(platform: HabitWritePlatform, ids: string
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input, 'https://orbit.test')
-    if (pathname === API.habits.list) {
+    if (isListRead(pathname, init)) {
       server.listReads += 1
       await wait(80)
       const items = server.items()
       return Response.json({ items, page: 1, pageSize: 50, totalCount: items.length, totalPages: 1 })
     }
     const isBulk = pathname === API.habits.bulkSkip || pathname === API.habits.bulkLog
-    const id = isBulk ? (JSON.parse(init?.body as string) as { items: [{ habitId: string }] }).items[0].habitId : pathname.split('/')[3]
-    if (!id || !(id in delays)) return Response.json({})
+    const body = typeof init?.body === 'string' ? init.body : ''
+    const pathId = pathname.split('/')[3]
+    const id = writtenHabit(pathId, body, delays)
+    if (!id) return Response.json({})
     await wait(delays[id]!)
     if (id === failing) return Response.json({ error: 'failed' }, { status: 400 })
     const isLog = pathname.endsWith('/log') || pathname === API.habits.bulkLog
-    ;(isLog ? completed : gone).add(id)
+    if (isLog) completed.add(id)
+    else if (pathname.endsWith('/restore')) gone.delete(id)
+    else if (pathname.endsWith('/skip') || pathname === API.habits.bulkSkip || init?.method === 'DELETE') gone.add(id)
     if (isBulk) return Response.json({ results: [{ index: 0, status: 'Success', habitId: id, logId: isLog ? `log-${id}` : null, error: null }] })
-    return isLog ? Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 }) : new Response(null, { status: 204 })
+    if (isLog) return Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 })
+    if (pathname.endsWith('/skip') || pathname.endsWith('/restore') || init?.method === 'DELETE') return new Response(null, { status: 204 })
+    return Response.json({ id, results: [{ index: 0, status: 'Success', habitId: uuidOf(id), title: id, error: null, field: null }] })
   })
   const client = platform.getClient()
   client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
@@ -61,9 +96,9 @@ export async function startHabitWrites(platform: HabitWritePlatform, ids: string
   client.getQueryCache().subscribe(() => { if (readVisible() !== seen.at(-1)) seen.push(readVisible()) })
   const hooks = await platform.mount()
   return {
-    server, seen, hooks, readList: () => client.getQueryData(LIST_KEY),
+    server, seen, rejected, hooks, readList: () => client.getQueryData(LIST_KEY),
     advance: (ms: number) => platform.act(async () => { await vi.advanceTimersByTimeAsync(ms) }),
-    write: (kind: HabitWrite, id: string) => platform.act(async () => { void hooks[kind](id).then(hooks.refetch).catch(() => {}) }),
+    write: (kind: HabitWrite, id: string) => platform.act(async () => { void hooks[kind](id).then(hooks.refetch).catch((error) => { if (!failing) rejected.push(error) }) }),
   }
 }
 
@@ -89,6 +124,18 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
       await write(second, 'b')
       await advance(900)
       expect(seen).toEqual(expected)
+      expect(server.listReads).toBe(1)
+      expect(readList()).toEqual(server.items())
+      hooks.unmount()
+    })
+
+    it.each(OTHER_WRITES.flatMap((other) => [[other, 'log'], ['log', other]] as const))('reads the list once for %s a in 150 ms and %s b in 600 ms', async (first, second) => {
+      const { server, rejected, hooks, readList, advance, write } = await startHabitWrites(platform, 'abc', { a: 150, b: 600 })
+      await write(first, 'a')
+      await advance(50)
+      await write(second, 'b')
+      await advance(900)
+      expect(rejected).toEqual([])
       expect(server.listReads).toBe(1)
       expect(readList()).toEqual(server.items())
       hooks.unmount()

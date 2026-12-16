@@ -17,7 +17,40 @@ interface HabitListRefetchFilters {
   refetchType?: 'all'
 }
 
-const heldRefetches = new WeakMap<QueryClient, { filters: HabitListRefetchFilters; done: Promise<void> }>()
+interface HeldListRefetch {
+  everyHabitQuery: boolean
+  replaceInFlight: boolean
+}
+
+const heldRefetches = new WeakMap<QueryClient, { held: HeldListRefetch; done: Promise<void> }>()
+
+function toHeld({ queryKey, refetchType }: HabitListRefetchFilters): HeldListRefetch {
+  return { everyHabitQuery: queryKey !== undefined, replaceInFlight: refetchType === 'all' }
+}
+
+function refetchNow(queryClient: QueryClient, { everyHabitQuery, replaceInFlight }: HeldListRefetch): Promise<void> {
+  if (everyHabitQuery && !replaceInFlight) return queryClient.invalidateQueries({ queryKey: habitKeys.all })
+  const lists = queryClient.invalidateQueries({ queryKey: habitKeys.lists(), ...(replaceInFlight && { refetchType: 'all' as const }) })
+  if (!everyHabitQuery) return lists
+  const others = queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: ({ queryKey }) => queryKey[1] !== 'list' })
+  return Promise.all([lists, others]).then(() => undefined)
+}
+
+function holdOrRefetch(queryClient: QueryClient, requested: HeldListRefetch): Promise<void> {
+  const pending = heldRefetches.get(queryClient)
+  if (pending) {
+    pending.held.everyHabitQuery ||= requested.everyHabitQuery
+    pending.held.replaceInFlight ||= requested.replaceInFlight
+    return pending.done
+  }
+  if (countHabitListWrites(queryClient) === 0) return refetchNow(queryClient, requested)
+  const done = waitForHabitListWrites(queryClient).then(() => {
+    heldRefetches.delete(queryClient)
+    return holdOrRefetch(queryClient, requested)
+  })
+  heldRefetches.set(queryClient, { held: requested, done })
+  return done
+}
 
 export function countHabitListWrites(queryClient: QueryClient): number {
   return queryClient.isMutating({ mutationKey: habitListMutationKey })
@@ -41,19 +74,7 @@ export function waitForHabitListWrites(queryClient: QueryClient): Promise<void> 
  * The promise ends with the refetch, so a write never awaits it in its own callbacks.
  */
 export function refetchHabitLists(queryClient: QueryClient, filters: HabitListRefetchFilters = {}): Promise<void> {
-  const held = heldRefetches.get(queryClient)
-  if (held) {
-    Object.assign(held.filters, filters)
-    return held.done
-  }
-  if (countHabitListWrites(queryClient) === 0) return queryClient.invalidateQueries({ queryKey: habitKeys.lists(), ...filters })
-  const heldFilters = { ...filters }
-  const done = waitForHabitListWrites(queryClient).then(() => {
-    heldRefetches.delete(queryClient)
-    return refetchHabitLists(queryClient, heldFilters)
-  })
-  heldRefetches.set(queryClient, { filters: heldFilters, done })
-  return done
+  return holdOrRefetch(queryClient, toHeld(filters))
 }
 
 function includesDate(filters: HabitsFilter, date: string): boolean {
