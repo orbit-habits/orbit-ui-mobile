@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { QueryClient } from '@tanstack/query-core'
+import { MutationObserver, QueryClient } from '@tanstack/query-core'
 import { createMockHabit, createMockHabitScheduleItem, createMockHabitScheduleChild } from './factories'
 import { gamificationKeys, habitKeys, profileKeys, type HabitListSnapshots } from '../query/keys'
 import {
@@ -10,6 +10,8 @@ import {
   getTodayHabitList,
   getCachedCalendarDayMap,
   getTodayHabitListAfterRefetch,
+  habitListMutationKey,
+  refetchHabitLists,
   invalidateHabitDependents,
   invalidateDerivedHabitLogQueries,
   restoreCachedHabitDetails,
@@ -31,7 +33,7 @@ describe('habit structure invalidation', () => {
   it('invalidates the entire habit tree after a bulk move', async () => {
     const client = new QueryClient()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    await invalidateBulkMoveParentQueries(client)
+    invalidateBulkMoveParentQueries(client)
     expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: habitKeys.all })
   })
 })
@@ -273,6 +275,28 @@ describe('habit list cache targeting', () => {
 
     expect(queryClient.getQueryData<HabitScheduleItem[]>(datedKey)?.[0]?.isCompleted).toBe(true)
     expect(queryClient.getQueryData<HabitScheduleItem[]>(allKey)?.[0]?.isCompleted).toBe(false)
+  })
+})
+
+describe('held list refetch', () => {
+  it('refetches every list and no habit query without a read function, when held calls ask for both', async () => {
+    const client = new QueryClient()
+    const read = vi.fn(async () => [])
+    await client.prefetchQuery({ queryKey: habitKeys.list({ dateFrom: '2026-09-12' }), queryFn: read })
+    client.setQueryData(habitKeys.detail('habit-1'), { id: 'habit-1' })
+    let release!: () => void
+    const started = new Promise<void>((resolve) => {
+      void new MutationObserver(client, { mutationKey: habitListMutationKey, mutationFn: () => new Promise<void>((end) => { release = end; resolve() }) }).mutate()
+    })
+    await started
+
+    void refetchHabitLists(client, { refetchType: 'all' })
+    const done = refetchHabitLists(client, { queryKey: habitKeys.all })
+    release()
+    await done
+
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(client.getQueryState(habitKeys.detail('habit-1'))?.status).toBe('success')
   })
 })
 

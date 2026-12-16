@@ -1,12 +1,14 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import { getStoreName } from '@orbit/shared/utils/store-name'
 import { LegalDocumentLayout, type LegalDocumentSection } from '@/components/legal-document-layout'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useAuthStore } from '@/stores/auth-store'
 
 function usePrivacySections(): LegalDocumentSection[] {
   const t = useTranslations()
+  const store = getStoreName('web')
   return [
     { id: 'intro', title: t('privacy.intro.title'), paragraphs: [t('privacy.intro.body')] },
     { id: 'controller', title: t('privacy.controller.title'), paragraphs: [t('privacy.controller.body')] },
@@ -26,31 +28,31 @@ function usePrivacySections(): LegalDocumentSection[] {
       t('privacy.thirdParty.openai'), t('privacy.thirdParty.ses'),
       t('privacy.thirdParty.googlePlay'),
       t('privacy.thirdParty.apple'),
-      t('privacy.thirdParty.sentry'), t('privacy.thirdParty.posthog'),
+      t('privacy.thirdParty.sentry'), t('privacy.thirdParty.posthog'), t('privacy.thirdParty.posthogBeforeAccount'),
       t('privacy.thirdParty.render'), t('privacy.thirdParty.s3'),
       t('privacy.thirdParty.turnstile'), t('privacy.thirdParty.notion'),
     ] },
     { id: 'cookies', title: t('privacy.cookies.title'), paragraphs: [
-      t('privacy.cookies.essential'), t('privacy.cookies.analytics'),
+      t('privacy.cookies.essential'), t('privacy.cookies.analytics', { store }),
       t('privacy.cookies.withdraw'),
     ] },
     { id: 'retention', title: t('privacy.retention.title'), paragraphs: [
       t('privacy.retention.intro'), t('privacy.retention.account'),
       t('privacy.retention.sessions'), t('privacy.retention.ai'),
       t('privacy.retention.reminderHistory'), t('privacy.retention.syncRecords'),
-      t('privacy.retention.calendarSuggestions'), t('privacy.retention.billingRecords'),
+      t('privacy.retention.calendarSuggestions'), t('privacy.retention.billingRecords', { store }),
       t('privacy.retention.afterDeletion'), t('privacy.retention.notion'),
     ] },
     { id: 'google-scopes', title: t('privacy.googleScopes.title'), paragraphs: [
       t('privacy.googleScopes.intro'), t('privacy.googleScopes.auth'),
       t('privacy.googleScopes.calendar'), t('privacy.googleScopes.control'),
     ] },
-    { id: 'data-residency', title: t('privacy.dataResidency.title'), paragraphs: [t('privacy.dataResidency.body')] },
+    { id: 'data-residency', title: t('privacy.dataResidency.title'), paragraphs: [t('privacy.dataResidency.body', { store })] },
     { id: 'automated-processing', title: t('privacy.automatedProcessing.title'), paragraphs: [t('privacy.automatedProcessing.body')] },
     { id: 'minors', title: t('privacy.minors.title'), paragraphs: [t('privacy.minors.body')] },
     { id: 'export', title: t('privacy.export.title'), paragraphs: [t('privacy.export.body')] },
     { id: 'no-sell', title: t('privacy.noSell.title'), paragraphs: [t('privacy.noSell.body')] },
-    { id: 'security', title: t('privacy.security.title'), paragraphs: [t('privacy.security.body')] },
+    { id: 'security', title: t('privacy.security.title'), paragraphs: [t('privacy.security.body', { store })] },
     { id: 'deletion', title: t('privacy.deletion.title'), paragraphs: [
       t('privacy.deletion.body'), t('privacy.deletion.step1'),
       t('privacy.deletion.step2'), t('privacy.deletion.step3'),

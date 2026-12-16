@@ -48,7 +48,7 @@ vi.mock('@/lib/orbit-widget', () => ({ syncWidgetData: vi.fn().mockResolvedValue
 vi.mock('@/lib/account-event-connection', () => ({ AccountEventConnection: () => null }))
 vi.mock('@/lib/session-resume', () => ({ reconcileSessionOnForeground: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/retired-persistent-reminder', () => ({ retirePersistentReminder: vi.fn().mockResolvedValue(undefined) }))
-vi.mock('@/lib/posthog', () => ({ posthog: null }))
+vi.mock('@/lib/posthog', () => ({ posthog: null, getAnalyticsOptOut: () => null, setPreAccountRelay: () => {} }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({}) }))
 
 const TestRenderer = require('react-test-renderer')

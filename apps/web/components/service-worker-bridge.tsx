@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import * as Sentry from '@sentry/nextjs'
 import { getNotificationDestination, invalidateNotificationList } from '@orbit/shared/utils'
-import { habitKeys, proactiveKeys } from '@orbit/shared/query'
+import { habitKeys, proactiveKeys, refetchHabitLists } from '@orbit/shared/query'
 import { NOTIFICATION_URL_PARAM, registerServiceWorker } from '@/lib/service-worker-registration'
 import { isDesktopPush } from '@/lib/desktop-runtime'
 import { buildConversationEntryHref } from '@/lib/conversation-entry-query'
@@ -57,7 +57,7 @@ export function ServiceWorkerBridge(): null {
   useEffect(() => {
     if (!isDesktopPush()) return
     function receive(event: Event) {
-      if (event.type === 'orbit-desktop-reminder-done') void queryClient.invalidateQueries({ queryKey: habitKeys.all })
+      if (event.type === 'orbit-desktop-reminder-done') void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
       void invalidateNotificationList(queryClient)
       void queryClient.invalidateQueries({ queryKey: proactiveKeys.current() })
     }
@@ -86,7 +86,7 @@ export function ServiceWorkerBridge(): null {
       const message = event.data
       if (typeof message !== 'object' || message === null || !('type' in message)) return
       if (message.type === 'orbit:push-received' || message.type === 'orbit:reminder-done') {
-        if (message.type === 'orbit:reminder-done') void queryClient.invalidateQueries({ queryKey: habitKeys.all })
+        if (message.type === 'orbit:reminder-done') void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
         void invalidateNotificationList(queryClient)
         void queryClient.invalidateQueries({ queryKey: proactiveKeys.current() })
       }

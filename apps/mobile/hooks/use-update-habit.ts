@@ -3,7 +3,7 @@ import { type HabitAccount,withAccountGuard } from './use-habit-mutation-shared'
 import type { HabitListSnapshots,HabitDetailUpdates } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { validateApiRequest } from '@orbit/shared'
 import type { HabitScheduleItem,UpdateHabitRequest } from '@orbit/shared/types/habit'
@@ -21,6 +21,7 @@ export function useUpdateHabit() {
     { habitId: string; data: UpdateHabitRequest; dependsOn?: string[]; account?: HabitAccount },
     { previousLists: HabitListSnapshots; previousDetails: HabitDetailUpdates; patch: Partial<HabitScheduleItem>; movesParent: boolean; account: HabitAccount }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: async (input) => {
       return withAccountGuard(async (guardedAccount) => {
         input.account ??= guardedAccount

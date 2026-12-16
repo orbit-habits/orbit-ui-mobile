@@ -314,7 +314,7 @@ vi.mock('@/lib/offline-runtime', () => ({
 }))
 vi.mock('@/lib/query-client', () => ({
   persistQueryCache: () => Promise.resolve(),
-  queryClient: { invalidateQueries: () => Promise.resolve() },
+  queryClient: { invalidateQueries: () => Promise.resolve(), isMutating: () => 0 },
 }))
 vi.mock('@/lib/offline-state', () => ({
   clearOfflineEntity: () => Promise.resolve(),

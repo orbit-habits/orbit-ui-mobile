@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import * as Sentry from '@sentry/nextjs'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys, goalKeys, profileKeys, gamificationKeys } from '@orbit/shared/query'
+import { habitKeys, goalKeys, profileKeys, gamificationKeys, refetchHabitLists } from '@orbit/shared/query'
 import { applyOnboarding } from '@/lib/actions/onboarding'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration, getSessionEpoch } from '@/lib/session-epoch'
@@ -67,7 +67,7 @@ export function useOnboardingFlush(): void {
         store.reset()
         if (!stillCurrent()) return
         patchProfile({ hasCompletedOnboarding: true })
-        void queryClient.invalidateQueries({ queryKey: habitKeys.all })
+        void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
         void queryClient.invalidateQueries({ queryKey: goalKeys.all })
         void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
         void queryClient.invalidateQueries({ queryKey: profileKeys.all })

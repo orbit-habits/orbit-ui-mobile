@@ -11,10 +11,11 @@ import AuthCallbackPage from '@/app/(auth)/auth-callback/page'
 const mocks = vi.hoisted(() => ({ cookies: vi.fn() }))
 vi.mock('next/headers', () => ({ cookies: mocks.cookies }))
 vi.mock('@/app/(auth)/auth-callback/auth-callback-content', () => ({
-  AuthCallbackContent: ({ pendingWebStates }: { pendingWebStates: Record<'apple' | 'google', string | null> }) =>
+  AuthCallbackContent: ({ pendingWebStates, connectsCalendar }: { pendingWebStates: Record<'apple' | 'google', string | null>; connectsCalendar: boolean }) =>
     <div>
       <span data-testid="apple-state">{pendingWebStates.apple ?? 'no web attempt'}</span>
       <span data-testid="google-state">{pendingWebStates.google ?? 'no web attempt'}</span>
+      <span data-testid="purpose">{connectsCalendar ? 'calendar' : 'sign-in'}</span>
     </div>,
 }))
 
@@ -91,6 +92,13 @@ describe('OAuth callback ownership', () => {
     expect(screen.getByText(state)).toBeInTheDocument()
     const verifier = JSON.parse(pending.value).verifier as string
     expect(document.body.textContent).not.toContain(verifier)
+  })
+  it.each([['calendar', 'calendar'], ['signin', 'sign-in']])('tells the callback the purpose of a %s attempt', async (purpose, shown) => {
+    const started = GET(new NextRequest(`https://app.useorbit.org/api/auth/google/start?purpose=${purpose}`))
+    const cookie = `${GOOGLE_OAUTH_COOKIE}=${encodeURIComponent(started.cookies.get(GOOGLE_OAUTH_COOKIE)!.value)}`
+    mocks.cookies.mockResolvedValue(new NextRequest('https://app.useorbit.org/auth-callback', { headers: { cookie } }).cookies)
+    render(await AuthCallbackPage())
+    expect(screen.getByTestId('purpose')).toHaveTextContent(shown)
   })
   it('keeps an Apple callback on its web handoff with a concurrent desktop Google attempt', async () => {
     const google = googleAttempt()

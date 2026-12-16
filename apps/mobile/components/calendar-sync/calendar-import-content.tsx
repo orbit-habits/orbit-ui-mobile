@@ -24,6 +24,7 @@ import {
   buildCalendarSyncImportRequest,
   calendarImportEventsKey,
   calendarImportVisibleCount,
+  createHabitsInChunks,
   isCalendarSyncEventImportable,
   isCalendarImportConnected,
   resolveCalendarImportConnectionStep,
@@ -297,7 +298,7 @@ export function CalendarImportContent({ reviewMode, initialEventId, onClose, onG
             weekStartDay,
           )
         : buildCalendarSyncImportRequest(selectedEvents, weekStartDay)
-      const result = await bulkCreateHabits.mutateAsync(request)
+      const result = await createHabitsInChunks(request.habits, (chunk) => bulkCreateHabits.mutateAsync({ ...request, habits: chunk }))
 
       const successCount = result.results.filter(
         (item) => item.status === 'Success',

@@ -2,7 +2,7 @@
 
 import { applyHabitChecklistDetails,rollbackHabitChecklistDetails } from '@orbit/shared/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys,profileKeys,rollbackCachedHabitPatch } from '@orbit/shared/query'
+import { habitKeys,profileKeys,rollbackCachedHabitPatch,habitListMutationKey } from '@orbit/shared/query'
 import { optimisticUpdateChecklist } from '@/lib/habit-optimistic-helpers'
 import type { ChecklistItem,HabitScheduleItem } from '@orbit/shared/types/habit'
 import { updateChecklist as updateChecklistAction } from '@/lib/actions/habits'
@@ -15,6 +15,7 @@ export function useUpdateChecklist() {
   const queryClient = useQueryClient()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: ({
       habitId,
       items,

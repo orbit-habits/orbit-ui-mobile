@@ -66,8 +66,8 @@ const completionWriteCases = [
   },
   {
     name: 'bulk delete',
-    route: `DELETE ${API.habits.delete('habit-1')}`,
-    response: () => new Response(null, { status: 204 }),
+    route: `DELETE ${API.habits.bulk}`,
+    response: () => Response.json({ results: [{ index: 0, status: 'Success', habitId: 'habit-1', error: null }] }),
     useRun: () => {
       const mutation = useBulkDeleteHabits()
       return () => mutation.mutateAsync(['habit-1'])

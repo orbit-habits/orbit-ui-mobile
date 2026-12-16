@@ -22,7 +22,7 @@ export default function DeleteAccountPage() {
       t('deleteAccount.inApp.step3'),
       t('deleteAccount.inApp.step4'),
     ].join(' ') },
-    { label: t('deleteAccount.grace.title'), body: t('deleteAccount.grace.body') },
+    { label: t('deleteAccount.grace.title'), body: [t('deleteAccount.grace.rule'), t('deleteAccount.grace.body')].join(' ') },
     { label: t('deleteAccount.data.title'), body: t('deleteAccount.data.body') },
   ]
 

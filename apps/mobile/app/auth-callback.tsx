@@ -15,6 +15,7 @@ import { AUTH_CALLBACK_URL, clearPendingGoogleAuthSession, completePendingGoogle
   usePendingGoogleAuthSession, type GoogleAuthCompletion } from '@/lib/google-auth-callback'
 import { completeGoogleAuthFromUrl } from '@/lib/google-auth'
 import { getSessionGeneration, useAuthStore } from '@/stores/auth-store'
+import { capturePreAccountFinished } from '@/lib/posthog'
 import { captureBuildEnabled, shouldRetainEmptyAuthCallback } from '@/lib/capture-mode'
 import { LoginContent } from '@/components/auth/login-content'
 
@@ -111,6 +112,7 @@ function GoogleAuthCallbackScreen() {
           return { status: 'reactivated', response, sessionEpoch }
         }
         failureReason = 'profile_hydration_failed'
+        capturePreAccountFinished('google')
         const isCurrentLoginSession = await login(response.token, response.refreshToken, {
           userId: response.userId, name: response.name, email: response.email,
         }, sessionEpoch)
@@ -160,6 +162,7 @@ function GoogleAuthCallbackScreen() {
       || expectedEpoch !== getSessionGeneration().epoch) return
     setLoading(true)
     try {
+      capturePreAccountFinished('google')
       const isCurrentLoginSession = await login(accountBack.token, accountBack.refreshToken, {
         userId: accountBack.userId, name: accountBack.name, email: accountBack.email,
       }, expectedEpoch)

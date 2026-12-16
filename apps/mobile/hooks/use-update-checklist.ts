@@ -2,7 +2,7 @@ import { applyHabitChecklistDetails,rollbackHabitChecklistDetails } from '@orbit
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,rollbackCachedHabitPatch } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { ChecklistItem,HabitDetail,HabitFullDetail } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
@@ -23,6 +23,7 @@ export function useUpdateChecklist() {
       previousFullDetail: HabitFullDetail | undefined
     }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: ({ habitId, items }) =>
       performQueuedApiMutation<void>({
         type: 'updateChecklist',

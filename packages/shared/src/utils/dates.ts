@@ -1,4 +1,4 @@
-import { parse, format } from 'date-fns'
+import { format } from 'date-fns'
 
 /**
  * Current instant. Single source for "now" so callers don't construct `new Date()` directly.
@@ -7,13 +7,31 @@ export function nowDate(): Date {
   return new Date()
 }
 
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+const YEAR_MONTH_DAY = /^(\d{1,4})-(\d{1,2})-(\d{1,2})\s*$/
+
+function parseYearMonthDay(dateStr: string): Date {
+  const match = YEAR_MONTH_DAY.exec(dateStr)
+  if (!match) return new Date(Number.NaN)
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const leap = year % 400 === 0 || (year % 4 === 0 && year % 100 !== 0)
+  const lastDay = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1]
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > lastDay!) return new Date(Number.NaN)
+  const date = new Date(0)
+  date.setFullYear(year, month - 1, day)
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
 /**
  * Parse a date string from the API (YYYY-MM-DD format) as a local date.
  * NEVER use new Date(dateStr) directly - it parses as UTC and causes timezone bugs.
  * Throws a descriptive error when the input is not a valid YYYY-MM-DD date.
  */
 export function parseAPIDate(dateStr: string): Date {
-  const parsed = parse(dateStr, 'yyyy-MM-dd', new Date())
+  const parsed = parseYearMonthDay(dateStr)
   if (Number.isNaN(parsed.getTime())) {
     throw new TypeError(`parseAPIDate: invalid YYYY-MM-DD date string "${dateStr}"`)
   }

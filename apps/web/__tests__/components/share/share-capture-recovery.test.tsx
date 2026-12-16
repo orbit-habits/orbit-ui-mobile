@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { createMockProfile, createMockRecap } from '@orbit/shared/__tests__/factories'
 import { buildWrappedSlides } from '@orbit/shared/utils'
 import { QueryClient } from '@tanstack/react-query'
@@ -287,6 +288,7 @@ it('keeps daily deadlines live while QR generation is pending', async () => {
   await advance(500)
   useUIStore.getState().enqueueCelebration('daily-streak', { streak: 5 })
   const daily = render(<CelebrationPanel />)
+  await waitForLazyContent()
   fireEvent.click(screen.getByRole('button', { name: 'milestoneShare.download' }))
   await advance(2280)
   expect(daily.container.querySelector('[data-daily-streak-moment]')).toHaveAttribute('data-phase', 'automatic-exit')

@@ -30,7 +30,7 @@ export function GET(request: NextRequest) {
   })
   const response = NextResponse.redirect(authorizeUrl)
   response.cookies.set(GOOGLE_OAUTH_COOKIE, JSON.stringify({
-    verifier, state, redirectUri, sessionOwner: getGoogleOAuthSessionOwner(request),
+    verifier, state, purpose, redirectUri, sessionOwner: getGoogleOAuthSessionOwner(request),
     refreshOwner: getGoogleOAuthRefreshOwner(request),
     ...(desktop?.success ? { desktop: desktop.data } : {}),
   }), {

@@ -3,6 +3,7 @@ import { mutationTypeSchema, type MutationType } from '@orbit/shared/types/sync'
 import {
   bulkCreateResponseSchema,
   bulkDeleteResponseSchema,
+  bulkRestoreResponseSchema,
   bulkLogResultSchema,
   bulkSkipResultSchema,
   bulkMoveHabitParentResultSchema,
@@ -13,6 +14,7 @@ const MUTATION_RESPONSE_SCHEMAS: Partial<Record<MutationType, ZodType>> = {
   logHabit: logHabitResponseSchema,
   bulkCreateHabits: bulkCreateResponseSchema,
   bulkDeleteHabits: bulkDeleteResponseSchema,
+  bulkRestoreHabits: bulkRestoreResponseSchema,
   bulkLogHabits: bulkLogResultSchema,
   bulkSkipHabits: bulkSkipResultSchema,
   bulkMoveHabitParent: bulkMoveHabitParentResultSchema,

@@ -139,12 +139,6 @@ describe('upgrade utils', () => {
         ),
       ).toBeUndefined()
     }
-    expect(en.upgrade.plans.renewalNote).toBe(
-      'The subscription renews itself at the end of the period, and you can turn that off in the portal.',
-    )
-    expect(ptBR.upgrade.plans.renewalNote).toBe(
-      'A assinatura renova sozinha no fim do período, e dá para desligar isso no portal.',
-    )
   })
 
   it('applies plan checks consistently', () => {

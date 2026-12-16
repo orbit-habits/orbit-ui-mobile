@@ -15,11 +15,13 @@ import { LoginContent } from '../login/login-content'
 import { getCookieValue } from '../login/login-form-helpers'
 import { hydrateProfilePresentation } from '@/lib/profile-presentation'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
+import { usePreAccountCount } from '@/hooks/use-pre-account-count'
 import { useGuidedSignIn } from '@/components/auth/guided-sign-in'
 import { Lockup } from '@/components/ui/lockup'
 import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
 import { PillLink } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
+import { capturePreAccountFinished } from '@/lib/posthog'
 import { getGoogleAuthAppIntent, resolveAuthCallbackParams } from '@/lib/google-auth-app-intent'
 import type { LoginResponse } from '@orbit/shared/types/auth'
 
@@ -40,8 +42,9 @@ function AppHandoff({ href }: Readonly<{ href: string }>) {
   )
 }
 
-export function AuthCallbackContent({ pendingWebStates }: Readonly<{
+export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false }: Readonly<{
   pendingWebStates: Readonly<Record<'apple' | 'google', string | null>>
+  connectsCalendar?: boolean
 }>) {
   const locale = useLocale()
   const [appIntent, setAppIntent] = useState<string | null>(null)
@@ -58,6 +61,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
   const [loading, setLoading] = useState(false)
   const processed = useRef(false)
   const [provider, setProvider] = useState<'apple' | 'google'>('google')
+  usePreAccountCount(params.get('provider') === 'apple' || !connectsCalendar, false)
 
   useEffect(() => {
     if (processed.current) return
@@ -115,6 +119,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
         const result = await response.json() as LoginResponse
         if (generation !== getAccountGeneration()) throw new AuthCallbackError('session_changed')
         if (!result.wasReactivated) {
+          capturePreAccountFinished(apple ? 'apple' : 'google')
           setAuth(result)
           ownedGeneration = getAccountGeneration()
         }
@@ -152,6 +157,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
     setLoading(true)
     let ownedGeneration = expectedGeneration
     try {
+      capturePreAccountFinished(provider)
       setAuth(accountBack)
       ownedGeneration = getAccountGeneration()
       await hydrateProfilePresentation()

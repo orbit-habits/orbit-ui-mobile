@@ -15,4 +15,4 @@ export {
 export { useCalendarData, useCalendarRange } from './use-calendar-data'
 export { useLogHabit, useSkipHabit } from './use-habit-logging'
 export { useCreateHabit, useUpdateHabit, useDeleteHabit, useRestoreHabit, useReorderHabits, useDuplicateHabit, useUpdateChecklist, useCreateSubHabit, useMoveHabitParent } from './use-habit-structure'
-export { useBulkCreateHabits, useBulkDeleteHabits, useBulkLogHabits, useBulkSkipHabits, useBulkMoveHabitParent } from './use-habit-bulk'
+export { useBulkCreateHabits, useBulkDeleteHabits, useBulkRestoreHabits, useBulkLogHabits, useBulkSkipHabits, useBulkMoveHabitParent } from './use-habit-bulk'

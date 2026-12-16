@@ -5,6 +5,7 @@ import {
   goalKeys,
   habitKeys,
   profileKeys,
+  refetchHabitLists,
   restoreCachedHabitLists,
   tagKeys,
   updateCachedHabitLists,
@@ -429,7 +430,7 @@ export function invalidateHabitMutationQueries(
   ]
 
   if (options?.includeLists !== false) {
-    invalidations.push(queryClient.invalidateQueries({ queryKey: habitKeys.lists() }))
+    invalidations.push(refetchHabitLists(queryClient))
   }
   invalidations.push(queryClient.invalidateQueries({ queryKey: habitKeys.searches() }))
 

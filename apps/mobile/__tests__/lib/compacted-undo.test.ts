@@ -69,7 +69,7 @@ vi.mock('@/lib/offline-state', () => ({
 }))
 vi.mock('@/lib/query-client', () => ({
   persistQueryCache: () => Promise.resolve(),
-  queryClient: { invalidateQueries: () => Promise.resolve(), getQueriesData: () => [] },
+  queryClient: { invalidateQueries: () => Promise.resolve(), isMutating: () => 0, getQueriesData: () => [] },
 }))
 vi.mock('@/lib/sentry', () => ({ captureError: vi.fn() }))
 vi.mock('@/stores/offline-sync-store', () => ({

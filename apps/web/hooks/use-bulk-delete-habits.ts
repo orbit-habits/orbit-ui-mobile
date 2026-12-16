@@ -4,25 +4,26 @@ import { selectedDescendantsInSnapshots } from '@orbit/shared/hooks'
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,goalKeys,profileKeys } from '@orbit/shared/query'
-import { plural } from '@orbit/shared/utils'
+import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,goalKeys,profileKeys,habitListMutationKey } from '@orbit/shared/query'
+import { chunkBulkItems, plural } from '@orbit/shared/utils'
 import { snapshotHabitLists } from '@/lib/habit-mutation-helpers'
 import type { BulkMutationOutcome, BulkDeleteResponse } from '@orbit/shared/types/habit'
-import { deleteHabit as deleteHabitAction } from '@/lib/actions/habits'
+import { bulkDeleteHabits as bulkDeleteHabitsAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useUndoToast } from '@/hooks/use-undo-toast'
 import { captureAccountIntent } from '@/lib/client-action'
 import { invalidateHabitInventoryQueries } from './use-habit-mutation-shared'
-import { useRestoreHabit } from './use-restore-habit'
+import { useBulkRestoreHabits } from './use-bulk-restore-habits'
 
 export function useBulkDeleteHabits() {
   const queryClient = useQueryClient()
   const t = useTranslations()
-  const restoreHabit = useRestoreHabit()
+  const restoreHabits = useBulkRestoreHabits()
   const showUndoToast = useUndoToast()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: async (
       habitIds: string[],
       intendedAccountId,
@@ -30,35 +31,27 @@ export function useBulkDeleteHabits() {
       const account = captureAccountIntent()
       const results: BulkDeleteResponse['results'] = []
       const ambiguousIds: string[] = []
-      for (let index = 0;index < habitIds.length;index += 4) {
+      const alreadyDeleted = habitIds.filter((habitId) => isCachedHabitDeleted(queryClient, habitId))
+      for (const habitId of alreadyDeleted) {
+        results.push({ index: results.length, status: 'Success', habitId, error: null })
+      }
+      const pendingIds = habitIds.filter((habitId) => !alreadyDeleted.includes(habitId))
+      for (const chunk of chunkBulkItems(pendingIds)) {
         if (!account.stillCurrent()) break
-        const chunk = habitIds.slice(index, index + 4)
-        const outcomes = await Promise.allSettled(
-          chunk.map(async (habitId) => {
-            if (isCachedHabitDeleted(queryClient, habitId)) return
-            await deleteHabitAction(habitId, intendedAccountId)
-            if (account.stillCurrent()) await removeDeletedHabitQueries(queryClient, habitId, undefined, account.stillCurrent)
-          }),
-        )
-        for (const outcome of outcomes) {
-          if (outcome.status === 'rejected' && reportsAccountChanged(outcome.reason)) {
-            throw outcome.reason
+        let response: BulkDeleteResponse
+        try {
+          response = await bulkDeleteHabitsAction(chunk, intendedAccountId)
+        } catch (error) {
+          if (reportsAccountChanged(error)) throw error
+          ambiguousIds.push(...chunk)
+          continue
+        }
+        for (const item of response.results) {
+          results.push({ ...item, index: results.length })
+          if (item.status === 'Success' && account.stillCurrent()) {
+            await removeDeletedHabitQueries(queryClient, item.habitId, undefined, account.stillCurrent)
           }
         }
-        outcomes.forEach((outcome, itemIndex) => {
-          const habitId = chunk[itemIndex]
-          if (!habitId) return
-          if (outcome.status === 'rejected') {
-            ambiguousIds.push(habitId)
-            return
-          }
-          results.push({
-            index: index + itemIndex,
-            status: 'Success',
-            habitId,
-            error: null,
-          })
-        })
       }
       return { results, ambiguousIds }
     },
@@ -81,7 +74,7 @@ export function useBulkDeleteHabits() {
       const message = plural(t('undo.habitsDeleted', { count: deleted.length }), deleted.length)
       showUndoToast(message, () => {
         if (!account.stillCurrent()) return
-        for (const habitId of restoreIds) restoreHabit.mutate(habitId)
+        if (restoreIds.length > 0) restoreHabits.mutate(restoreIds)
       })
     },
 

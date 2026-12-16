@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
   const queryClient = {
     setQueryData: vi.fn(),
     invalidateQueries: vi.fn(),
+    isMutating: () => 0,
   }
 
   return {

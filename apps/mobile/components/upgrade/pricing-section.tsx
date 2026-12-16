@@ -1,6 +1,7 @@
 import type { AstraAllowance } from '@orbit/shared/utils'
 import { useRouter } from 'expo-router'
 import { SPACING } from '@orbit/shared/theme'
+import { getStoreName } from '@orbit/shared/utils/store-name'
 import { ProPitch } from './pro-pitch'
 import { Platform, Pressable, Text, View } from 'react-native'
 import { SkeletonFace } from '@/components/ui/skeleton'
@@ -61,16 +62,17 @@ export function StayFreeLink({ disabled, onStayFree, t, tokens }: Readonly<{
 /** The notes of a purchase: cancel anytime, the renewal, the provider handoff, and the Apple terms links on iPhone and iPad. */
 export function PurchaseNotes({ t, tokens }: Readonly<{ t: UpgradeTextFn; tokens: Tokens }>) {
   const router = useRouter()
+  const store = getStoreName(Platform.OS)
   return (
     <View style={styles.reassuranceCopy}>
       <Text style={[styles.reassurancePrimary, { color: tokens.fg2 }]}>
         {t('upgrade.convert.cancelAnytime')}
       </Text>
       <Text style={[styles.renewalNote, { color: tokens.fg3 }]}>
-        {t(Platform.OS === 'ios' ? 'upgrade.appStore.autoRenewal' : 'upgrade.plans.renewalNote')}
+        {t(Platform.OS === 'ios' ? 'upgrade.appStore.autoRenewal' : 'upgrade.plans.renewalNote', { store })}
       </Text>
       <Text style={[styles.handoffNote, { color: tokens.fg3 }]}>
-        {t(Platform.OS === 'ios' ? 'upgrade.appStore.paymentNote' : 'upgrade.convert.handOff')}
+        {t(Platform.OS === 'ios' ? 'upgrade.appStore.paymentNote' : 'upgrade.convert.handOff', { store })}
       </Text>
       {Platform.OS === 'ios' ? <View style={{ gap: 8 }}>
         <Pressable accessibilityRole="link" onPress={() => router.push('/terms')}>

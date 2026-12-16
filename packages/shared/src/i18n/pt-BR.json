@@ -501,7 +501,7 @@
     "refresh": "Atualizar",
     "login": "Entrar",
     "codeDigit": "Dígito {n} de 6",
-    "legalConsent": "Ao continuar, você concorda com os <terms>Termos</terms> e a <privacy>Política de privacidade</privacy>.",
+    "legalConsent": "Ao continuar, você concorda com os <terms>Termos</terms> e a <privacy>Política de privacidade</privacy>",
     "errors": {
       "invalidEmail": "Use um e-mail completo, como nome@exemplo.com",
       "disposableEmail": "E-mail temporário não funciona aqui. Use o seu e-mail de sempre.",
@@ -2394,6 +2394,7 @@
         "updateHabits": "Alterar {count, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}",
         "rescheduleHabits": "Reagendar {count, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}",
         "deleteHabits": "Apagar {count, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}",
+        "restoreHabits": "Restaurar {count, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}",
         "updateHabitEmojis": "Alterar {count, plural, =0 {# ícones de hábitos} one {# ícone de hábito} other {# ícones de hábitos}}"
       },
       "deleteTitle": {
@@ -2447,6 +2448,7 @@
         "rescheduleHabits": "Reagendar hábitos",
         "createHabits": "Criar hábitos",
         "deleteHabits": "Apagar hábitos",
+        "restoreHabits": "Restaurar hábitos",
         "deleteTag": "Apagar tag",
         "deleteNotification": "Apagar aviso",
         "deleteAllNotifications": "Apagar todos os avisos",
@@ -2474,6 +2476,8 @@
         "setAiSummary": "Alterar resumo do Orbit",
         "setProactiveAstra": "Alterar notificações do Orbit",
         "markNotificationRead": "Marcar aviso como lido",
+        "markNotificationsRead": "Marcar avisos como lidos",
+        "restoreTags": "Restaurar tags",
         "markAllNotificationsRead": "Marcar todos os avisos como lidos",
         "subscribePush": "Ativar avisos no aparelho",
         "unsubscribePush": "Desativar avisos no aparelho",
@@ -2614,6 +2618,7 @@
       "notificationDeleted": "Notificação apagada",
       "notificationRead": "Notificação marcada como lida",
       "notificationsDeleted": "{count, plural, =0 {# notificações apagadas} one {# notificação apagada} other {# notificações apagadas}}",
+      "notificationsRead": "{count, plural, =0 {# notificações marcadas como lidas} one {# notificação marcada como lida} other {# notificações marcadas como lidas}}",
       "numberRequired": "Informe um número em {fieldName}.",
       "objectRequired": "Informe os dados de {fieldName}.",
       "onboardingCompleted": "Configuração concluída",
@@ -2664,6 +2669,25 @@
       "updatedHabit": "{hasEntityName, select, yes {Hábito atualizado: {entityName}} other {Hábito atualizado}}",
       "updatedHabits": "Atualizei {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
       "updatedHabitsPartial": "Atualizei {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "movedHabits": "Movi {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "movedHabitsPartial": "Movi {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "unloggedHabits": "Desfiz o registro de {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "unloggedHabitsPartial": "Desfiz o registro de {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "undidSkipHabits": "Desfiz o pulo de {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "undidSkipHabitsPartial": "Desfiz o pulo de {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "duplicatedHabits": "Dupliquei {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "duplicatedHabitsPartial": "Dupliquei {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "updatedChecklists": "Atualizei a checklist de {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "updatedChecklistsPartial": "Atualizei a checklist de {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "linkedGoals": "Vinculei metas a {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "linkedGoalsPartial": "Vinculei metas a {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "restoredHabits": "Restaurei {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "restoredHabitsPartial": "Restaurei {count, number} de {totalCount, plural, =0 {# hábitos} one {# hábito} other {# hábitos}}. {skippedCount, plural, =0 {Nenhum ficou de fora.} one {# ficou de fora.} other {# ficaram de fora.}}",
+      "restoredTags": "{hasEntityName, select, yes {Tags restauradas: {entityName}} other {Tags restauradas}}",
+      "unloggedHabit": "{hasEntityName, select, yes {Registro desfeito: {entityName}} other {Registro desfeito}}",
+      "updatedChecklistTemplate": "{hasEntityName, select, yes {Modelo de checklist atualizado: {entityName}} other {Modelo de checklist atualizado}}",
+      "calendarSelectionUpdated": "Seleção de calendários atualizada",
+      "nameSet": "{hasEntityName, select, yes {Nome alterado para {entityName}} other {Nome atualizado}}",
       "updatedTag": "{hasEntityName, select, yes {Tag atualizada: {entityName}} other {Tag atualizada}}",
       "weekStartDaySet": "A semana começa {weekStartDay, select, 0 {no domingo} 1 {na segunda-feira} other {no dia escolhido}}."
     },
@@ -2940,9 +2964,9 @@
     "deleteAccount": {
       "headingAreYouSure": "Isso apaga a sua conta",
       "warning": "Você tem tempo para mudar de ideia. Depois disso, a conta é apagada de vez e não dá para desfazer.",
-      "warningFree": "Sua conta será desativada e apagada de vez depois de 7 dias. Entre de novo antes disso para cancelar.",
+      "warningFree": "Quando você confirma, o Orbit desativa a sua conta. 7 dias depois que você confirma, o Orbit apaga a conta de vez. Entre de novo antes disso para cancelar.",
       "warningAppStore": "Apagar a conta do Orbit não cancela sua assinatura da App Store. Cancele nos ajustes da Apple para evitar novas cobranças.",
-      "warningPro": "Sua conta será desativada agora e apagada de vez em até 30 dias a partir de hoje. Entre de novo antes disso para cancelar.",
+      "warningPro": "Quando você confirma, o Orbit desativa a sua conta. O Orbit apaga a conta de vez 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma: em até 30 dias a partir de hoje. Entre de novo antes disso para cancelar.",
       "warningDetail": "Todos os seus dados serão apagados de vez: hábitos, histórico de conclusão, conversas com a IA e configurações. Vamos enviar um código de confirmação para o seu e-mail.",
       "sendCode": "Enviar código",
       "sendQuestion": "Mando o código por e-mail?",
@@ -3103,7 +3127,7 @@
     "close": "Fechar política de privacidade",
     "title": "Política de privacidade",
     "headerTitle": "Privacidade",
-    "lastUpdated": "Última atualização: novembro de 2026",
+    "lastUpdated": "Última atualização: dezembro de 2026",
     "intro": {
       "title": "Introdução",
       "body": "O Orbit é um aplicativo de acompanhamento de hábitos pessoais. Levamos sua privacidade a sério e temos o compromisso de proteger seus dados pessoais. Esta política explica quais dados guardamos, como os usamos e quais são os seus direitos previstos na LGPD (Lei Geral de Proteção de Dados) e em leis equivalentes de proteção de dados."
@@ -3141,6 +3165,7 @@
       "apple": "Apple: para entrar com a Apple, receber notificações push no iOS e no app para Mac pelo Apple Push Notification service e comprar assinaturas pela App Store",
       "sentry": "Sentry: para relatórios de falhas e erros. No Android e no iOS, eles incluem informações do aparelho e do sistema, um identificador aleatório da instalação e a cidade aproximada, estimada pelo endereço IP da conexão, sem nome, e-mail nem dados da conta",
       "posthog": "PostHog (nuvem nos Estados Unidos): para análises de uso do produto vinculadas a um identificador da conta e a detalhes do plano, além de análises de tráfego web e desempenho; não enviamos conteúdo de hábitos nem do chat",
+      "posthogBeforeAccount": "PostHog (nuvem nos Estados Unidos), antes de você ter uma conta: o Orbit conta que o app foi aberto, quais primeiros passos e etapas de login você viu e que você chegou a uma conta. Para isso, usa um nome aleatório que fica só na memória e some quando você fecha o app. Não guarda nenhum identificador no seu aparelho, nunca liga essas contagens à sua conta e nunca envia o que você digita. Se você desativou as análises neste aparelho, nada é enviado",
       "render": "Render (Ohio, Estados Unidos): para hospedar o aplicativo web, a API e o banco de dados",
       "s3": "Amazon S3 (us-east-2): para armazenar arquivos enviados",
       "turnstile": "Cloudflare Turnstile: para proteção contra bots durante o acesso à conta"
@@ -3148,7 +3173,7 @@
     "cookies": {
       "title": "Cookies e armazenamento no navegador",
       "essential": "O aplicativo web usa os cookies auth_token e refresh_token para manter sua sessão. Também usamos cookies e o armazenamento do navegador para lembrar preferências, como idioma e tema. No site de apresentação do Orbit, sua escolha sobre as análises fica salva no armazenamento local (orbit_analytics_consent), mesmo se você recusar.",
-      "analytics": "No site de apresentação do Orbit, as análises opcionais do PostHog usam cookies e o armazenamento do navegador só depois que você escolhe Permitir. Elas registram páginas visitadas, saídas do site e cliques nos links para o aplicativo web ou o Google Play. Um identificador do navegador pode ser compartilhado com o aplicativo web e associado à sua conta ao entrar. A gravação de sessões fica desativada.",
+      "analytics": "No site de apresentação do Orbit, as análises opcionais do PostHog usam cookies e o armazenamento do navegador só depois que você escolhe Permitir. Elas registram páginas visitadas, saídas do site e cliques nos links para o aplicativo web ou {store, select, appStore {uma loja de aplicativos} other {o Google Play}}. Um identificador do navegador pode ser compartilhado com o aplicativo web e associado à sua conta ao entrar. A gravação de sessões fica desativada.",
       "withdraw": "Para retirar o consentimento no site de apresentação, feche as abas dele e, nas configurações do navegador, apague os cookies e dados de useorbit.org e seus subdomínios. Depois, volte ao site e escolha Recusar. Isso também apaga os identificadores compartilhados das análises e encerra sua sessão no aplicativo web."
     },
     "noSell": {
@@ -3157,7 +3182,7 @@
     },
     "security": {
       "title": "Segurança dos dados",
-      "body": "Todas as conexões com o Orbit usam criptografia HTTPS. A autenticação usa sessões de atualização rotativas. As informações de pagamento são tratadas inteiramente pela Stripe e nunca passam pelos nossos servidores."
+      "body": "Todas as conexões com o Orbit usam criptografia HTTPS. A autenticação usa sessões de atualização rotativas. As informações de pagamento são tratadas inteiramente {store, select, appStore {pela Apple} googlePlay {pelo Google Play} other {pela Stripe}} e nunca passam pelos nossos servidores."
     },
     "retention": {
       "notion": "Notion: os registros das páginas compartilhadas e as credenciais criptografadas da conexão ficam guardados enquanto a conexão está ativa. Desconectar apaga tudo o que o Orbit guardou do Notion.",
@@ -3169,8 +3194,8 @@
       "reminderHistory": "Registros de lembretes enviados, alertas de deslize e congelamentos de sequência: guardados por 90 dias a partir da data do registro.",
       "syncRecords": "Registros apagados mantidos para sincronização offline: guardados por 31 dias antes da remoção permanente.",
       "calendarSuggestions": "Sugestões de importação do Google Agenda que você não aceita: guardadas por 14 dias.",
-      "billingRecords": "Registros operacionais e de cobrança: solicitações processadas e notificações de cobrança do Google Play são guardadas por 30 dias; eventos processados de webhook da Stripe são guardados por 90 dias.",
-      "afterDeletion": "Ao apagar a conta: os dados pessoais são apagados de forma permanente 7 dias após a confirmação, ou 7 dias após o fim do período pago atual, o que ocorrer por último, exceto quando a lei exige guardar registros limitados."
+      "billingRecords": "Registros operacionais e de cobrança: solicitações processadas{store, select, appStore {} other { e notificações de cobrança do Google Play}} são guardadas por 30 dias; eventos processados de webhook {store, select, appStore {de pagamento} googlePlay {de pagamento} other {da Stripe}} são guardados por 90 dias.",
+      "afterDeletion": "Ao apagar a conta: 7 dias depois que você confirma, o Orbit apaga de vez a sua conta e os seus dados. Com um plano pago ativo, o Orbit apaga tudo 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma. O Orbit guarda registros limitados só quando a lei exige."
     },
     "googleScopes": {
       "title": "Acesso à conta e ao Google Agenda",
@@ -3181,7 +3206,7 @@
     },
     "dataResidency": {
       "title": "Onde seus dados ficam guardados",
-      "body": "A Render hospeda o aplicativo web, a API e o banco de dados em Ohio, Estados Unidos. O Orbit usa a Amazon SES para e-mails transacionais e de marketing e a Amazon S3 para arquivos enviados na região us-east-2 (Ohio, Estados Unidos). O PostHog processa análises de uso do produto, tráfego web e desempenho em sua nuvem nos Estados Unidos. Outros operadores, incluindo OpenAI, Stripe, Google e Cloudflare Turnstile, podem processar dados fora do Brasil. As transferências internacionais para esses provedores se baseiam nas salvaguardas que a LGPD admite para transferências internacionais, incluindo compromissos contratuais de cada provedor."
+      "body": "A Render hospeda o aplicativo web, a API e o banco de dados em Ohio, Estados Unidos. O Orbit usa a Amazon SES para e-mails transacionais e de marketing e a Amazon S3 para arquivos enviados na região us-east-2 (Ohio, Estados Unidos). O PostHog processa análises de uso do produto, tráfego web e desempenho em sua nuvem nos Estados Unidos. Outros operadores, incluindo OpenAI, {store, select, appStore {Apple, Google} googlePlay {Google} other {Stripe, Google}} e Cloudflare Turnstile, podem processar dados fora do Brasil. As transferências internacionais para esses provedores se baseiam nas salvaguardas que a LGPD admite para transferências internacionais, incluindo compromissos contratuais de cada provedor."
     },
     "automatedProcessing": {
       "title": "IA e processamento automatizado",
@@ -3201,7 +3226,7 @@
       "step1": "1. Vá ao Perfil e selecione \"Apagar a conta\"",
       "step2": "2. Enviamos um código de confirmação para o seu e-mail",
       "step3": "3. Digite o código para confirmar que quer apagar a conta",
-      "step4": "7 dias após a confirmação, ou 7 dias após o fim do seu período pago atual, o que ocorrer por último, todos os dados são apagados de forma permanente: hábitos, histórico de conclusão, conversas com a IA e configurações. Esta ação não tem volta."
+      "step4": "7 dias depois que você confirma, o Orbit apaga de vez a sua conta e os seus dados. Com um plano pago ativo, o Orbit apaga tudo 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma. Isso inclui hábitos, histórico de conclusão, conversas com a IA e configurações. Esta ação não tem volta."
     },
     "contact": {
       "title": "Contato",
@@ -3313,10 +3338,10 @@
         "marksLabel": "Palavras que o Orbit entendeu",
         "startersTitle": "Ideias para começar",
         "starters": {
-          "water": "Beber água pela manhã",
-          "walk": "Caminhar 3 vezes por semana",
-          "read": "Ler antes de dormir",
-          "tidy": "Arrumar a casa no sábado"
+          "water": "Beber água todo dia às 8:00",
+          "walk": "Caminhar toda seg, qua e sex às 18:00",
+          "read": "Ler todo dia às 21:30",
+          "tidy": "Arrumar a casa todo sábado às 10:00"
         },
         "starterLabels": {
           "water": "Beber água",
@@ -3715,7 +3740,7 @@
       "freeHeading": "Cota de IA 7x maior.",
       "trustLine": "Sem fidelidade, e nenhum cartão fica guardado no Orbit.",
       "cancelAnytime": "Cancele quando quiser.",
-      "handOff": "O pagamento é feito pelo nosso provedor. O Orbit nunca guarda os dados do seu cartão.",
+      "handOff": "{store, select, googlePlay {O Google Play recebe o pagamento. O Orbit nunca guarda os dados do seu cartão.} other {O pagamento é feito pelo nosso provedor. O Orbit nunca guarda os dados do seu cartão.}}",
       "stayFree": "Continuar no plano grátis",
       "allowanceLabel": "Cota de IA",
       "freeAllowance": "5",
@@ -3754,7 +3779,7 @@
       "coupon": {
         "line": "Com o seu cupom, {percent}% de desconto na primeira cobrança."
       },
-      "renewalNote": "A assinatura renova sozinha no fim do período, e dá para desligar isso no portal.",
+      "renewalNote": "{store, select, googlePlay {A assinatura é renovada automaticamente até você cancelar. Gerencie ou cancele no Google Play, em Assinaturas.} other {A assinatura renova sozinha no fim do período, e dá para desligar isso no portal.}}",
       "loading": "Buscando os valores",
       "error": "Não foi possível buscar os valores agora. Verifique a conexão e tente de novo.",
       "retry": "Tentar de novo"
@@ -3781,6 +3806,7 @@
         "proBodyWeekly": "{limit, plural, =0 {Você tem # mensagens por semana, com a sincronização do calendário, a retrospectiva e os avisos do Orbit.} one {Você tem # mensagem por semana, com a sincronização do calendário, a retrospectiva e os avisos do Orbit.} other {Você tem # mensagens por semana, com a sincronização do calendário, a retrospectiva e os avisos do Orbit.}}",
         "canceledBody": "A assinatura foi cancelada e não renova. Tudo do Pro continua ligado até o fim do período.",
         "pastDueBody": "A última cobrança não passou. Tudo do Pro continua ligado enquanto o provedor tenta de novo; atualizar o cartão no portal resolve.",
+        "pastDueStoreBody": "A última cobrança não passou. Tudo do Pro continua ligado enquanto a loja tenta de novo; atualizar a forma de pagamento na sua conta da loja resolve.",
         "lifetimeBadge": "Vitalício"
       },
       "payment": {
@@ -3819,6 +3845,7 @@
       "error": "Não foi possível carregar os detalhes de cobrança",
       "retry": "Tentar novamente",
       "portalFailed": "O portal não abriu.",
+      "storeFailed": "Os ajustes da assinatura não abriram.",
       "portalReturned": "Detalhes da assinatura atualizados",
       "offline": "Você está sem conexão. Reconecte para gerenciar a cobrança.",
       "lapsed": {
@@ -3923,6 +3950,8 @@
     "habitPostponed": "Adiado para amanhã",
     "habitDeleted": "Hábito apagado",
     "habitsDeleted": "{count, plural, =0 {# hábitos apagados} one {# hábito apagado} other {# hábitos apagados}}",
+    "habitsRestored": "{count, plural, =0 {# hábitos restaurados} one {# hábito restaurado} other {# hábitos restaurados}}",
+    "habitsRestoredPartial": "{restored, plural, =0 {# hábitos restaurados} one {# hábito restaurado} other {# hábitos restaurados}}, {gone, plural, =0 {# já não existiam} one {# já não existia} other {# já não existiam}}",
     "goalDeleted": "Meta apagada",
     "tagDeleted": "Tag apagada",
     "action": "Desfazer",
@@ -4574,7 +4603,7 @@
     "close": "Fechar termos de uso",
     "title": "Termos de uso",
     "headerTitle": "Termos",
-    "lastUpdated": "Última atualização: junho de 2026",
+    "lastUpdated": "Última atualização: dezembro de 2026",
     "intro": {
       "title": "Aceitação dos termos",
       "body": "Estes termos de uso regem o seu uso do Orbit, um aplicativo de acompanhamento de hábitos pessoais. Ao criar uma conta ou usar o Orbit, você concorda com estes termos. Se não concordar, não use o aplicativo."
@@ -4593,7 +4622,7 @@
     },
     "subscription": {
       "title": "Assinaturas e cobrança",
-      "intro": "O Orbit oferece um plano gratuito e uma assinatura Pro paga, cobrada por mês ou por ano {store, select, appStore {pela App Store} googlePlay {pelo Google Play} other {pela Stripe}}.",
+      "intro": "{store, select, appStore {O Orbit oferece um plano gratuito e uma assinatura Pro paga, cobrada por mês ou por ano pela App Store.} googlePlay {O Orbit oferece um plano gratuito e uma assinatura Pro paga, cobrada por mês ou por ano pelo Google Play.} other {O Orbit oferece um plano gratuito e uma assinatura Pro paga, cobrada por mês ou por ano. As compras na web passam pela Stripe, as compras no Android pelo Google Play e as compras no iPhone pela App Store, e a renovação, o cancelamento e os reembolsos seguem as regras desse provedor.}}",
       "autoRenew": "As assinaturas pagas renovam automaticamente ao fim de cada período de cobrança, pelo preço em vigor, a menos que você cancele antes da data de renovação.",
       "cancel": "Você pode cancelar quando quiser, nas configurações de assinatura; cancelar é tão simples quanto assinar e passa a valer ao fim do período pago atual.",
       "refunds": "Exceto quando a legislação de defesa do consumidor exigir, os pagamentos não são reembolsáveis por períodos parciais. Vamos respeitar os direitos de reembolso garantidos pelo Código de Defesa do Consumidor (CDC)."
@@ -4646,8 +4675,9 @@
       "step4": "4. Digite o código para confirmar. Sua conta é desativada na hora."
     },
     "grace": {
-      "title": "Período de carência de 7 dias",
-      "body": "Depois que você confirma, a conta é desativada na hora e apagada de vez ao fim de um período de carência de 7 dias. Se entrar de novo dentro desses 7 dias, a sua conta é reativada e o pedido é cancelado."
+      "title": "Quando a sua conta é apagada",
+      "rule": "7 dias depois que você confirma, o Orbit apaga de vez a sua conta e os seus dados. Com um plano pago ativo, o Orbit apaga tudo 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma.",
+      "body": "O Orbit desativa a sua conta assim que você confirma. Entre de novo antes de a conta ser apagada para reativar a conta e cancelar o pedido."
     },
     "webFallback": {
       "title": "Pedir para apagar a conta por e-mail",
@@ -4656,7 +4686,7 @@
     },
     "data": {
       "title": "O que é apagado",
-      "body": "Apagar a conta remove os seus hábitos, o histórico de conclusão, as metas, as tags, as conversas, as configurações e o perfil da conta. Depois do fim do período de carência, esta ação não tem volta."
+      "body": "Apagar a conta remove os seus hábitos, o histórico de conclusão, as metas, as tags, as conversas, as configurações e o perfil da conta. Depois que a conta é apagada, esta ação não tem volta."
     }
   },
   "dataExport": {

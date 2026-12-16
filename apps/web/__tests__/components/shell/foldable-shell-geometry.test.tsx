@@ -26,6 +26,7 @@ import { NotFoundContent } from '@/components/ui/not-found-content'
 import { Toast } from '@/components/ui/toast'
 import { CelebrationPanel } from '@/components/gamification/celebration-panel'
 import { useUIStore } from '@/stores/ui-store'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 const windows = ([[360, 740], [412, 915], [480, 800], [600, 900], [840, 900], [1100, 900], [1200, 900], [1600, 900]] as const)
@@ -401,6 +402,7 @@ describe('Foldable shell geometry', () => {
       tabBar={<nav style={{ height: 64 }}>Tabs</nav>}>
       <NotFoundContent inShell />
     </ShellWide>)
+    await waitForLazyContent()
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height: 915 } })
     try {
       await page.setContent(`<!DOCTYPE html><style>${stylesheet}</style>${container.innerHTML}`)

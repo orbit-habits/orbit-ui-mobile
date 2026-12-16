@@ -6,7 +6,7 @@ import { randomUUID } from 'expo-crypto'
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { invalidateDerivedHabitLogQueries,habitKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch } from '@orbit/shared/query'
+import { invalidateDerivedHabitLogQueries,habitKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { findHabitInList,getAccountDay,getFriendlyErrorMessage,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import type { LogHabitResponse,CalendarMonthResponse } from '@orbit/shared/types/habit'
@@ -53,7 +53,8 @@ export function useLogHabit() {
     LogHabitMutationInput,
     LogHabitSnapshot
   >({
-    mutationFn: async ({ habitId, date }) => {
+    mutationKey: habitListMutationKey,
+    mutationFn: async ({ habitId, date, intent }) => {
       return withAccountGuard(async (guardedAccount) => {
         const account = guardedAccount
         const occurrenceTime = new Date()
@@ -70,6 +71,7 @@ export function useLogHabit() {
           entityType: 'habit',
           targetEntityId: habitId,
           dedupeKey: `habit-toggle:${habitId}:${dedupeDate}`,
+          intent,
         })
 
       })
@@ -102,6 +104,7 @@ function useUndoSkipHabit() {
   const { t } = useTranslation()
   const showUndoToast = useUndoToast()
   const undoSkip = useHabitMutation<void | QueuedMarker, Error, UndoSkipInput>({
+    mutationKey: habitListMutationKey,
     mutationFn: async (input) => {
       return withAccountGuard(async (guardedAccount) => {
         input.account ??= guardedAccount
@@ -149,6 +152,7 @@ export function useSkipHabit() {
   const { showError } = useAppToast()
   const undoSkip = useUndoSkipHabit()
   const mutation = useHabitMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: async (input: SkipHabitInput) => {
       return withAccountGuard(async (guardedAccount) => {
         input.account ??= guardedAccount
@@ -345,7 +349,7 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
       habitId, includeCount: false, includeLists: !today,
     })
     if (!today) return
-    return getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
+    void getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
       if (context?.account.stillCurrent() === false) return
       if (!habitsData) return
       const normalized = normalizeHabits(habitsData)

@@ -108,6 +108,7 @@ export function seedRenderedAccount(accountId: string): void {
   lastObservedAccountId = accountId
   setAccountId(accountId)
   setUIAccountScope(accountId)
+  identifyPostHogUser(accountId)
 }
 
 /**

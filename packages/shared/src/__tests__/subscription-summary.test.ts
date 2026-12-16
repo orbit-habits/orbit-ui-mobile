@@ -60,6 +60,10 @@ describe('subscriptionSummary', () => {
     })
   })
 
+  it.each(['play', 'app_store'] as const)('sends a %s payment failure to the store, not to a portal', (billingProvider) => {
+    expect(subscriptionSummary({ ...status, billingProvider, lapseReason: 'payment_failed' }, null).bodyKey).toBe('upgrade.billing.plan.pastDueStoreBody')
+  })
+
   it('keeps lifetime access permanent despite retained cancellation and payment details', () => {
     expect(subscriptionSummary({ ...status, isLifetimePro: true }, { ...billing, cancelAtPeriodEnd: true, status: 'past_due' })).toEqual({
       nameKey: 'upgrade.billing.plan.lifetime', bodyKey: 'upgrade.billing.plan.lifetimeHint',

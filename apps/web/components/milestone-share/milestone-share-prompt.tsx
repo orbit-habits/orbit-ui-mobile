@@ -4,6 +4,7 @@ import { PillButton } from '@/components/ui/pill-button'
 import { SPACING } from '@orbit/shared/theme'
 
 import { useEffect, useId, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import { useTranslations } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
 import { gamificationKeys, referralKeys } from '@orbit/shared/query'
@@ -22,13 +23,15 @@ import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useFlag } from '@/hooks/use-flag'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
-import {
-  MilestoneShareCard,
-  type MilestoneShareVariant,
-} from '@/components/milestone-share/milestone-share-card'
+import type { MilestoneShareVariant } from '@/components/milestone-share/milestone-share-card'
 import { MilestoneShareDialog } from '@/components/milestone-share/milestone-share-dialog'
 
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
+
+const MilestoneShareCard = dynamic(
+  () => import('@/components/milestone-share/milestone-share-card').then((module) => module.MilestoneShareCard),
+  { loading: () => null },
+)
 
 function resolveVariant(
   milestoneKey: string,

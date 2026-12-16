@@ -999,7 +999,7 @@ describe('UpgradeScreen', () => {
     const action = tree.root.findAll((node) => node.type === 'Pressable' && node.props.testID === 'button-primary-sm')[0]!
     await TestRenderer.act(() => { (action.props.onPress as () => void)() })
     expect(mocks.openURL).not.toHaveBeenCalled()
-    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === testI18n.t('upgrade.billing.portalFailed'))).toHaveLength(1)
+    expect(tree.root.findAll((node) => node.type === 'Text' && node.props.children === testI18n.t('upgrade.billing.storeFailed'))).toHaveLength(1)
     expect(tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === testI18n.t('upgrade.billing.retry'))).toHaveLength(1)
     await TestRenderer.act(() => tree.unmount())
   })

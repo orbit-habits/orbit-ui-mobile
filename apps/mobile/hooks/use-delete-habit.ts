@@ -1,16 +1,14 @@
 import { useRestoreHabit } from './use-restore-habit'
 import { type HabitAccount } from './use-habit-mutation-shared'
-import type { HabitListSnapshots,HabitDetailSnapshots } from '@orbit/shared/query'
+import type { HabitListSnapshots,HabitDetailUpdates } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries } from '@orbit/shared/query'
+import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,refetchHabitLists,habitListMutationKey,removeCachedHabitDetailChild,restoreCachedDeletedHabits,restoreCachedHabitDetails } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
-import { removeHabitDetailChild } from '@orbit/shared/utils'
-import type { HabitDetail } from '@orbit/shared/types/habit'
 import { type QueuedMarker,isQueuedResult,cancelQueuedDeleteForUndo } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticRemoveHabits } from '@/lib/habit-optimistic-helpers'
-import { finalizeHabitMutation,snapshotHabitLists,updateHabitLists,restoreHabitLists } from '@/lib/habit-mutation-helpers'
+import { finalizeHabitMutation,snapshotHabitLists,updateHabitLists } from '@/lib/habit-mutation-helpers'
 import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 import { useTranslation } from 'react-i18next'
 import { useUndoToast } from '@/hooks/use-undo-toast'
@@ -27,8 +25,9 @@ export function useDeleteHabit({ requiresConnection = false }: { requiresConnect
     void | QueuedMarker,
     Error,
     string,
-    { previousLists: HabitListSnapshots; previousDetails: HabitDetailSnapshots; deletedIds: string[]; account: HabitAccount }
+    { previousLists: HabitListSnapshots; detailUpdates: HabitDetailUpdates; deletedIds: string[]; account: HabitAccount }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: (habitId) =>
       isCachedHabitDeleted(queryClient, habitId) ? Promise.resolve() : performQueuedApiMutation<void>({
         type: requiresConnection ? 'bulkCascadeDeleteHabits' : 'deleteHabit',
@@ -46,24 +45,16 @@ export function useDeleteHabit({ requiresConnection = false }: { requiresConnect
 
       const deletedIds = cachedHabitDeletionIds(queryClient, [habitId])
       const previousLists = snapshotHabitLists(queryClient)
-      const previousDetails = queryClient.getQueriesData<HabitDetail>({
-        queryKey: habitKeys.details(),
-      })
       updateHabitLists(queryClient, (items) => optimisticRemoveHabits(items, [habitId]))
-      queryClient.setQueriesData<HabitDetail>(
-        { queryKey: habitKeys.details() },
-        (detail) => detail ? removeHabitDetailChild(detail, habitId) : detail,
-      )
+      const detailUpdates = removeCachedHabitDetailChild(queryClient, habitId)
 
-      return { previousLists, previousDetails, deletedIds, account }
+      return { previousLists, detailUpdates, deletedIds, account }
     },
 
-    onError: (_err, _vars, context) => {
+    onError: (_err, habitId, context) => {
       if (!context) return
-      restoreHabitLists(queryClient, context.previousLists)
-      for (const [queryKey, detail] of context.previousDetails) {
-        if (detail) queryClient.setQueryData(queryKey, detail)
-      }
+      restoreCachedDeletedHabits(queryClient, context.previousLists, new Set([habitId]))
+      restoreCachedHabitDetails(queryClient, context.detailUpdates)
     },
 
     onSuccess: async (data, habitId, context) => {
@@ -75,8 +66,8 @@ export function useDeleteHabit({ requiresConnection = false }: { requiresConnect
           void cancelQueuedDeleteForUndo(data.queuedMutationId).then((outcome) => {
             if (!context.account.stillCurrent()) return
             if (outcome !== 'replayed') {
-              restoreHabitLists(queryClient, context.previousLists)
-              void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+              restoreCachedDeletedHabits(queryClient, context.previousLists, new Set([habitId]))
+              void refetchHabitLists(queryClient)
               void queryClient.invalidateQueries({ queryKey: habitKeys.count() })
             }
             if (outcome === 'dropped') {
