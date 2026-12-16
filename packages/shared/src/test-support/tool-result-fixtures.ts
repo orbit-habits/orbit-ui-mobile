@@ -109,6 +109,7 @@ export const apiToolResultKeys = [
   "notificationDeleted",
   "notificationRead",
   "notificationsDeleted",
+  "notificationsRead",
   "numberRequired",
   "objectRequired",
   "onboardingCompleted",
