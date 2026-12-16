@@ -1,13 +1,16 @@
-import { render } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import DeleteAccountPage from '@/app/(public)/delete-account/page'
+import { useAuthStore } from '@/stores/auth-store'
+
+const router = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }))
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/delete-account',
-  useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
 }))
 
 const locales = [
@@ -45,4 +48,16 @@ describe.each(locales)('account deletion rule in $locale', ({ locale, messages, 
     expect(warningPro).toContain(paidPeriod)
     expect(warningPro).toContain(ceiling)
   })
+})
+
+it.each([[true, '/'], [false, '/login']])('sends the back button of a person signed in %s to %s', (isAuthenticated, path) => {
+  useAuthStore.setState({ isAuthenticated })
+  router.push.mockClear()
+  router.replace.mockClear()
+  render(<NextIntlClientProvider locale="en" messages={en}><DeleteAccountPage /></NextIntlClientProvider>)
+
+  fireEvent.click(screen.getAllByRole('button')[0]!)
+
+  expect([...router.push.mock.calls, ...router.replace.mock.calls].map(([target]) => target)).toEqual([path])
+  useAuthStore.setState({ isAuthenticated: false })
 })
