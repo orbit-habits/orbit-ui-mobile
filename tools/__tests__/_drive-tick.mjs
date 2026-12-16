@@ -1674,6 +1674,12 @@ const pushCases = async () => {
     await reviewedFix.run()
     same(`drive: a review fix over the size cap${withMark ? " with an old cap mark" : ""} is pushed, and the reviewed pull request is not closed or re-planned`, [pushesOf(reviewedFix), only(reviewedFix.calls, "closePull").length, reviewedFix.launched.filter((entry) => /re-?plan/i.test(entry.order)).length], [["push origin chore/ticket-7-30"], 0, 0])
   }
+  // The chromium deletion cap protects test coverage, so a review pass never lifts it: the fix stays unpushed and the plan splits the pull request.
+  const chromiumFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+  writeFileSync(join(chromiumFix.env.stateDir, "pushes.json"), queuedFix({}))
+  chromiumFix.env.branchOverCap = () => ["size-over-cap:450", "chromium-deletions-over-cap:4"]
+  await chromiumFix.run()
+  same("drive: a review fix with 4 deleted chromium tests is not pushed, and the replan run names only the chromium deletion reason", [pushesOf(chromiumFix), chromiumFix.launched.map((entry) => entry.order.includes("chromium-deletions-over-cap:4") && !entry.order.includes("size-over-cap:450"))], [[], [true]])
   const closedFix = scenario({ tickets: [ticket(7)], gitRoutes: [["ls-remote", ""]] })
   writeFileSync(join(closedFix.env.stateDir, "pushes.json"), queuedFix({}))
   await closedFix.run()
@@ -8581,6 +8587,27 @@ const replanCases = async () => {
   const fixedBig = scenario({ tickets: [ticket(7, { comments: [fixedLaunch] })], gateReview: { verdict: "pass", summary: "The fix commits are correct." }, pulls: { ui: [pull(30, { commits: [{ sha: fixedOld, parents: 1 }, { sha: HEAD, parents: 1 }], diffFiles: [diffFile("apps/web/a.ts", 412)], reviews: [fixedReview], comments: [comment("ticket", "T")], checks: [check("Unit Tests"), check("Checks")] })] } })
   await fixedBig.run()
   same("drive: a 412-line pull request whose review fix passed the cap and whose new head passes the gate review merges", [only(fixedBig.calls, "reviewGatePull").length, only(fixedBig.calls, "closePull").length, fixedBig.launched.length, only(fixedBig.calls, "merge").length, recordsOn(fixedBig, "parked").length], [1, 0, 0, 1, 0])
+
+  // The chromium deletion cap is no size rule: a reviewed pull request that deletes 4 chromium tests is split and never merges.
+  const chromiumRepo = join(root, "drive-chromium-cap")
+  mkdirSync(chromiumRepo, { recursive: true })
+  const runIn = (...args) => spawnSync("git", ["-C", chromiumRepo, "-c", "user.name=G", "-c", "user.email=g@o.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim()
+  runIn("init", "-q", "--initial-branch=main")
+  const chromiumPaths = [1, 2, 3, 4].map((index) => `apps/web/__tests__/visual/c${index}.test.tsx`)
+  for (const path of chromiumPaths) {
+    mkdirSync(join(chromiumRepo, path, ".."), { recursive: true })
+    writeFileSync(join(chromiumRepo, path), "import { launch } from '../support/chromium'\n")
+  }
+  runIn("add", "-A")
+  runIn("commit", "-q", "-m", "base")
+  const chromiumBase = runIn("rev-parse", "HEAD")
+  runIn("rm", "-q", ...chromiumPaths)
+  runIn("commit", "-q", "-m", "drop")
+  const chromiumHead = runIn("rev-parse", "HEAD")
+  const reviewedChromium = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }], diffFiles: chromiumPaths.map((path) => diffFile(path, 0, 1, "DELETED")), reviews: [review("APPROVED", chromiumHead)], checks: [check("Unit Tests"), check("Checks")] })] } })
+  reviewedChromium.env.config.repos.ui = chromiumRepo
+  await reviewedChromium.run()
+  same("drive: an approved, green pull request with 4 deleted chromium tests is split and does not merge", [only(reviewedChromium.calls, "merge").length, only(reviewedChromium.calls, "closePull").length, reviewedChromium.launched.filter((entry) => entry.order.includes("chromium-deletions-over-cap:4")).length], [0, 1, 1])
 
   // The owner decision of 2026-12-11: the size re-plan has its own count, a record at the close and a park when a split leaves no smaller piece.
   const sizeLaunch = (offset, from, reasons) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS, overCap: { branch: from, reasons } })

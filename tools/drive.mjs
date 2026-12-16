@@ -27,7 +27,7 @@ import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, holderStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, capAfterReview, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
@@ -2518,7 +2518,7 @@ const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, run
   if (overCap === null && replansSincePark(ticket).length >= MAX_REPLANS) {
     return { type: "park", repoKey, ticket, reason: `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans` }
   }
-  // An over-cap pull request with no review pass closes and splits, within its own bound. A reviewed pull request never closes for size. A split that leaves no smaller piece parks the ticket at once.
+  // An over-cap pull request with no review pass closes and splits, within its own bound. A reviewed pull request never closes for size or file count, but it still closes for deleted chromium tests. A split that leaves no smaller piece parks the ticket at once.
   if (overCap !== null) {
     if (sizeReplansSincePark(ticket).length >= MAX_SIZE_REPLANS) return { type: "park", repoKey, ticket, reason: `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_SIZE_REPLANS} size re-plans` }
     if (splitMadeNoProgress(ticket, branch, overCap)) return { type: "park", repoKey, ticket, reason: `the split left the piece on ${branch} over the size cap (${overCap.join(", ")}) and no smaller than the piece before it` }
@@ -2648,11 +2648,11 @@ export const planPull = async (env, mem, tickContext, pull) => {
     if (ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} is a cross-repository pull request and no open ticket tracks it`)
     return [...actions, { type: "needs-owner", ticket, pull, reason: `${item} cannot merge: it is a cross-repository pull request.`, allowJudge: false }]
   }
-  // The size cap decides only before the first review pass. A reviewed pull request stays open, and its review fixes push over the cap.
+  // The size and file caps decide only before the first review pass. A reviewed pull request stays open, and its review fixes push over them. The chromium deletion cap always applies.
   const reviewed = passesOf(pull).length > 0
   // A fix that the driver refused to push for its size leaves the pull request at its old head, so the queue entry holds the cap reasons.
   const queuedCap = readPushes(env).find((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.overCap)?.overCap ?? []
-  const cap = reviewed ? [] : [...new Set([...pullOverCap(pull, capContext), ...queuedCap])]
+  const cap = [...new Set(capAfterReview([...pullOverCap(pull, capContext), ...queuedCap], reviewed))]
   const gateLocked = locked.find((entry) => entry.label === GATE_LABEL) ?? null
   const orderOrWait = (order) => {
     // A worker order is recorded on a ticket, so a pull request with no open ticket parks.
@@ -2712,7 +2712,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
   if (cap.length > 0) return splitOverCap(cap)
   // A retarget updates the branch, so it waits while the ticket carries `owner-work`. The pull request keeps its base, so its diff stays its own.
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
-    const overMain = reviewed ? [] : await overCapOnMain(env, tickContext, pull)
+    const overMain = capAfterReview(await overCapOnMain(env, tickContext, pull), reviewed)
     if (overMain.length > 0) return splitOverCap(overMain)
     const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
     // The retarget fires `pull_request` `edited`, which runs `PR Metadata`, a required check of main, at the head again. The merge waits for that run (`settle`).
@@ -4437,12 +4437,12 @@ const markPush = (env, entry, patch) => {
  * or `{ gateRed }` for a branch whose launch ended with no green gate on this head. The cap comes first. Null lets the push go on.
  */
 const pushRefusal = async (env, entry, reviewed = false) => {
-  if (reviewed) return entry.gate === "gate green" ? null : { gateRed: true }
   const measure = env.branchOverCap ?? branchOverCap
   // The main checkout holds another branch, so a rehomed entry is counted by its branch and not by the tree.
-  const cap = entry.worktree === env.config.repos[entry.repoKey]
+  const measured = entry.worktree === env.config.repos[entry.repoKey]
     ? await measure(entry.worktree, `origin/${await pullBaseOf(env, entry.worktree, entry.branch)}`, `refs/heads/${entry.branch}`)
     : await measure(entry.worktree)
+  const cap = capAfterReview(measured, reviewed)
   if (cap.length > 0) return { overCap: cap }
   return entry.gate === "gate green" ? null : { gateRed: true }
 }
@@ -4508,15 +4508,15 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
  * Pushes one queued branch with the worker token, opens its pull request when it has none, asks for the review, and writes the
  * record comments of its commits. A branch that the remote holds already gets no push. A branch over the size cap, or with no
  * green gate on its head, gets no push: the first stays queued with its cap reasons for the re-plan, and the second stays
- * queued for the next launch. A fix of a pull request that a review pass read skips the size cap. Returns "refused" for those, "forbidden" for HTTP 403, and throws for any other failure.
+ * queued for the next launch. A fix of a pull request that a review pass read skips the size and file caps, and the chromium deletion cap still refuses it. Returns "refused" for those, "forbidden" for HTTP 403, and throws for any other failure.
  */
 const pushOne = async (env, mem, ticket, entry, context) => {
   const { repoKey, branch, worktree, head, sessionId, shas } = entry
   if (!(await remoteHolds(env, worktree, branch, head))) {
-    // A fix of a pull request that a review pass read is never refused for its size.
+    // A fix of a pull request that a review pass read is never refused for its size or its file count. The chromium deletion cap still refuses it.
     const current = entry.prNumber === null ? null : context.states.find((state) => state.repositoryKey === repoKey)?.pulls.find((pull) => pull.number === entry.prNumber) ?? null
     const reviewed = current !== null && passesOf(current).length > 0
-    if (entry.overCap && !reviewed) return "refused"
+    if (capAfterReview(entry.overCap ?? [], reviewed).length > 0) return "refused"
     const refusal = await pushRefusal(env, entry, reviewed)
     if (refusal !== null) {
       const why = refusal.overCap ? `it is over the size cap (${refusal.overCap.join(", ")})` : "its gate is not green on this head"
