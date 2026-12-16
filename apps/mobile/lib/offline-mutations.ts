@@ -59,6 +59,7 @@ import {
   update,
   updateMany,
 } from './offline-queue'
+import { bulkDeleteRefusalId } from './bulk-delete-refusal'
 import {
   JOIN_SPECS,
   buildJoinedBody,
@@ -1146,7 +1147,7 @@ async function planDeferredBulkDelete(
       }
       refused.push({
         ...describeDroppedMutation(
-          { ...mutation, id: `${mutation.id}:${habitId}`, type: 'deleteHabit', endpoint: API.habits.delete(habitId), targetEntityId: habitId, payload: { queuedAsChildless: true } },
+          { ...mutation, id: bulkDeleteRefusalId(mutation.id, habitId), type: 'deleteHabit', endpoint: API.habits.delete(habitId), targetEntityId: habitId, payload: { queuedAsChildless: true } },
           'Deferred childless deletion refused because the habit has sub-habits',
         ),
         itemName: habit.title,

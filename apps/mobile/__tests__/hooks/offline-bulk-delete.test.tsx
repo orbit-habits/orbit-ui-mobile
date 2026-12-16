@@ -643,6 +643,42 @@ describe('bulk delete and undo of 80 habits on Android', () => {
     expect(getAll()).toEqual([])
   })
 
+  it('leaves a habit that the replay refused out of the undo restore request and out of its counts', async () => {
+    await mount()
+    await deleteSelected()
+    const refused = createMockHabitScheduleItem({ id: habitIds[0], children: [createMockHabitScheduleChild()], hasSubHabits: true })
+    mocks.fetch.mockImplementation((input, options) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (options?.method === 'GET') {
+        return Promise.resolve(Response.json(habitDetailSchema.parse(url.endsWith(habitIds[0]!) ? refused : createMockHabitScheduleItem({ id: url.split('/').at(-1) }))))
+      }
+      if (options?.method === 'DELETE') {
+        return new Promise((resolve) => setTimeout(() => {
+          const { habitIds: sent } = JSON.parse(String(options.body)) as { habitIds: string[] }
+          resolve(Response.json({ results: sent.map((habitId, index) => ({ index, habitId, status: 'Success', error: null })) }))
+        }, 1000))
+      }
+      const { habitIds: sent } = JSON.parse(String(options?.body)) as { habitIds: string[] }
+      return Promise.resolve(Response.json({ results: sent.map((habitId, index) => (
+        habitId === habitIds[0]
+          ? { index, habitId, status: 'Failed', error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }
+          : { index, habitId, status: 'Success', error: null }
+      )) }))
+    })
+    mocks.online = true
+    const flush = flushQueuedMutations()
+    await vi.waitFor(() => expect(getAll()[0]?.status).toBe('syncing'))
+    const undo = mocks.showUndoToast.mock.calls[0]![1] as () => void
+    await act(async () => { undo(); await vi.advanceTimersByTimeAsync(1000) })
+    await act(async () => { await flush })
+    expect(useOfflineSyncStore.getState().drops).toHaveLength(1)
+    const restores = mocks.fetch.mock.calls.filter(([, options]) => options?.method === 'POST')
+    expect(restores).toHaveLength(1)
+    expect(JSON.parse(String(restores[0]![1]?.body))).toEqual({ habitIds: [habitIds[1]] })
+    expect(mocks.showSuccess.mock.calls).toEqual([['undo.habitsRestored{"count":1}']])
+    expect(mocks.showError).not.toHaveBeenCalled()
+  })
+
   it('settles the habit of a bulk delete that the queue dropped, when the undo restore finds it gone', async () => {
     await mount()
     await deleteSelected()

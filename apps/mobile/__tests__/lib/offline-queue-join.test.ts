@@ -86,6 +86,41 @@ describe('offline queue join on replay', () => {
     expect((bodyOf(2).items as { habitId: string }[]).map((item) => item.habitId)).toEqual(logsB)
   })
 
+  it('leaves a queued bulk delete and a queued bulk restore alone, and never joins the logs across them', async () => {
+    const logsA = ids('a', 3)
+    const logsB = ids('b', 3)
+    const logsC = ids('c', 2)
+    const doomed = ids('d', 4)
+    const bulk = (type: 'bulkDeleteHabits' | 'bulkRestoreHabits') => buildQueuedMutation({
+      type, scope: 'habits', endpoint: type === 'bulkDeleteHabits' ? API.habits.bulk : API.habits.bulkRestore,
+      method: type === 'bulkDeleteHabits' ? 'DELETE' : 'POST', payload: { habitIds: doomed }, entityType: 'habit',
+    })
+    const bulkDelete = bulk('bulkDeleteHabits')
+    const bulkRestore = bulk('bulkRestoreHabits')
+    harness.seed(
+      ...logsA.map((habitId) => log(habitId)), bulkDelete,
+      ...logsB.map((habitId) => log(habitId)), bulkRestore,
+      ...logsC.map((habitId) => log(habitId)),
+    )
+    harness.respondOnce(results(logsA))
+    harness.respondOnce(results(doomed))
+    harness.respondOnce(results(logsB))
+    harness.respondOnce(results(doomed))
+    harness.respondOnce(results(logsC))
+    const outcome = await flushQueuedMutations()
+    expect(harness.requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `POST ${API.habits.bulkLog}`, `DELETE ${API.habits.bulk}`, `POST ${API.habits.bulkLog}`,
+      `POST ${API.habits.bulkRestore}`, `POST ${API.habits.bulkLog}`,
+    ])
+    expect(harness.requests.map((request) => request.idempotencyKey).filter((key) => !key?.startsWith('join-'))).toEqual([bulkDelete.id, bulkRestore.id])
+    expect(bodyOf(1)).toEqual({ habitIds: doomed })
+    expect(bodyOf(3)).toEqual({ habitIds: doomed })
+    expect((bodyOf(0).items as { habitId: string }[]).map((item) => item.habitId)).toEqual(logsA)
+    expect((bodyOf(2).items as { habitId: string }[]).map((item) => item.habitId)).toEqual(logsB)
+    expect((bodyOf(4).items as { habitId: string }[]).map((item) => item.habitId)).toEqual(logsC)
+    expect(outcome).toMatchObject({ succeeded: 10, failed: 0, remaining: 0 })
+  })
+
   it('retries a dropped connection with the same idempotency key and the same body', async () => {
     const habits = ids('habit', 5)
     harness.seed(...habits.map((habitId) => log(habitId)))

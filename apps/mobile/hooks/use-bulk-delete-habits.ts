@@ -13,6 +13,7 @@ import { isQueuedResult,OfflineMutationPreflightError,createQueuedAck,cancelQueu
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticRemoveHabits } from '@/lib/habit-optimistic-helpers'
 import { snapshotHabitLists,updateHabitLists,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { refusedHabitIdsOfBulkDelete } from '@/lib/bulk-delete-refusal'
 import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 import { useTranslation } from 'react-i18next'
 import { useUndoToast } from '@/hooks/use-undo-toast'
@@ -202,9 +203,13 @@ function createBulkDeleteHabitsOnSuccess(context: ReturnType<typeof useBulkDelet
         for (const mutationId of outcomes.keys()) {
           if (outcomes.get(mutationId) === 'dropped') useOfflineSyncStore.getState().dismissDrop(mutationId)
         }
+        const drops = useOfflineSyncStore.getState().drops
+        const refusedByMutation = new Map([...outcomes.keys()].map((mutationId) => [mutationId, refusedHabitIdsOfBulkDelete(mutationId, drops)]))
         for (const item of deleted) {
           const mutationId = queuedByHabit.get(item.habitId)
           const outcome = mutationId ? outcomes.get(mutationId) : undefined
+          // WHY: the replay refused this habit and never deleted it, so the undo has nothing to restore for it.
+          if (mutationId && outcome === 'replayed' && refusedByMutation.get(mutationId)?.has(item.habitId)) continue
           if (!outcome) {
             serverRestoreIds.add(item.habitId)
             continue
