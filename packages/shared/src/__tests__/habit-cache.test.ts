@@ -716,6 +716,18 @@ describe('failed skip rollback', () => {
     client.clear()
   })
 
+  it('keeps the newer log of a pending day that the list already held', () => {
+    const client = new QueryClient()
+    const pending = (day: string) => ({ date: day, status: 'Pending' as const, logId: null })
+    const habit = createMockHabitScheduleItem({ frequencyUnit: 'Day', dueDate: '2026-10-16', isOverdue: true, scheduledDates: ['2026-10-16', date], instances: [pending('2026-10-16'), pending(date)] })
+    client.setQueryData(key, [habit])
+    applyCachedHabitSkip(client, habit.id, date)
+    updateCachedHabitLists(client, (items) => optimisticSetDatedCompletion(items, habit.id, '2026-10-16', true, 'other-log'))
+    rollbackCachedHabitSkip(client, [[key, [habit]]], habit.id, date)
+    expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.instances).toEqual([{ date: '2026-10-16', status: 'Completed', logId: 'other-log' }, pending(date)])
+    client.clear()
+  })
+
   it('leaves a list that the server refreshed after the skip', () => {
     const client = new QueryClient()
     const habit = createMockHabitScheduleItem({ title: 'Before' })
@@ -739,10 +751,10 @@ describe('failed edit rollback', () => {
     const patch = { title: 'Edited a', isBadHabit: true, description: undefined }
     updateCachedHabitLists(client, (items) => optimisticPatchHabit(items, 'a', patch))
     updateCachedHabitLists(client, (items) => optimisticPatchHabit(items, 'b', { isCompleted: true }))
-    updateCachedHabitLists(client, (items) => optimisticPatchHabit(items, 'a', { isBadHabit: false }))
+    updateCachedHabitLists(client, (items) => optimisticPatchHabit(items, 'a', { title: 'Newer a' }))
     rollbackCachedHabitPatch(client, snapshot, 'a', patch)
     const [restored] = client.getQueryData<HabitScheduleItem[]>(key) ?? []
-    expect(restored?.children[0]).toEqual({ ...child('a'), isBadHabit: false })
+    expect(restored?.children[0]).toEqual({ ...child('a'), title: 'Newer a' })
     expect(restored?.children[1]).toEqual({ ...child('b'), isCompleted: true })
     client.clear()
   })
