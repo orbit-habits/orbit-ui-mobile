@@ -704,27 +704,15 @@ describe('failed skip rollback', () => {
   const date = '2026-10-17'
   const key = habitKeys.list({})
 
-  it.each(['Day', null] as const)('restores an overdue habit with frequency %s and keeps its newer log of another day', (frequencyUnit) => {
+  it.each(['Day', null] as const)('restores an overdue habit with frequency %s and keeps its newer logs of other days', (frequencyUnit) => {
     const client = new QueryClient()
-    const habit = createMockHabitScheduleItem({ frequencyUnit, dueDate: '2026-10-16', isOverdue: true, scheduledDates: [date], instances: [{ date, status: 'Pending', logId: null }] })
+    const habit = createMockHabitScheduleItem({ frequencyUnit, dueDate: '2026-10-16', isOverdue: true, scheduledDates: [date], instances: ['2026-10-16', date].map((day) => ({ date: day, status: 'Pending' as const, logId: null })) })
     client.setQueryData(key, [habit])
     applyCachedHabitSkip(client, habit.id, date)
-    updateCachedHabitLists(client, (items) => optimisticSetDatedCompletion(items, habit.id, '2026-10-15', true, 'other-log'))
+    for (const day of ['2026-10-16', '2026-10-15']) updateCachedHabitLists(client, (items) => optimisticSetDatedCompletion(items, habit.id, day, true, `log-${day}`))
     rollbackCachedHabitSkip(client, [[key, [habit]]], habit.id, date)
     expect(client.getQueryData<HabitScheduleItem[]>(key)).toEqual([{ ...habit, isCompleted: true, isLoggedInRange: true,
-      instances: [...habit.instances, { date: '2026-10-15', status: 'Completed', logId: 'other-log' }] }])
-    client.clear()
-  })
-
-  it('keeps the newer log of a pending day that the list already held', () => {
-    const client = new QueryClient()
-    const pending = (day: string) => ({ date: day, status: 'Pending' as const, logId: null })
-    const habit = createMockHabitScheduleItem({ frequencyUnit: 'Day', dueDate: '2026-10-16', isOverdue: true, scheduledDates: ['2026-10-16', date], instances: [pending('2026-10-16'), pending(date)] })
-    client.setQueryData(key, [habit])
-    applyCachedHabitSkip(client, habit.id, date)
-    updateCachedHabitLists(client, (items) => optimisticSetDatedCompletion(items, habit.id, '2026-10-16', true, 'other-log'))
-    rollbackCachedHabitSkip(client, [[key, [habit]]], habit.id, date)
-    expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.instances).toEqual([{ date: '2026-10-16', status: 'Completed', logId: 'other-log' }, pending(date)])
+      instances: [{ date: '2026-10-16', status: 'Completed', logId: 'log-2026-10-16' }, habit.instances[1], { date: '2026-10-15', status: 'Completed', logId: 'log-2026-10-15' }] }])
     client.clear()
   })
 
