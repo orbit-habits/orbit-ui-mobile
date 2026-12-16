@@ -5,6 +5,8 @@ import type { QueryClient } from '@tanstack/query-core'
 import { replaceEqualDeep } from '@tanstack/query-core'
 import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
+import { removeHabitDetailChild } from '../utils/habit-detail-flow'
+import { restoreDeletedHabits } from '../utils/habit-delete-restore'
 import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
@@ -399,5 +401,32 @@ export function invalidateBulkMoveParentQueries(queryClient: QueryClient): Promi
 export function invalidateHabitParentDetails(queryClient: QueryClient, updates: HabitDetailUpdates | undefined, habitId: string): void {
   for (const { queryKey } of updates ?? []) {
     if (queryKey[2] !== habitId) void queryClient.invalidateQueries({ queryKey, exact: true })
+  }
+}
+
+/** Removes one habit from each cached detail tree and returns the writes, so a failed delete restores only the detail that still shows its own optimistic value. */
+export function removeCachedHabitDetailChild(queryClient: QueryClient, habitId: string): HabitDetailUpdates {
+  const updates: Array<HabitDetailUpdates[number]> = []
+  for (const [queryKey, previous] of queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() })) {
+    if (!previous) continue
+    const next = replaceEqualDeep(previous, removeHabitDetailChild(previous, habitId))
+    if (next === previous) continue
+    queryClient.setQueryData<HabitDetail>(queryKey, next)
+    const optimistic = queryClient.getQueryData<HabitDetail>(queryKey)
+    if (optimistic) updates.push({ queryKey, previous, optimistic })
+  }
+  return updates
+}
+
+/** Puts back only the habits whose delete failed, in each list that the delete reached, and keeps the writes of every other habit that saved meanwhile (https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query). */
+export function restoreCachedDeletedHabits(
+  queryClient: QueryClient,
+  snapshots: HabitListSnapshots,
+  failedIds: ReadonlySet<string>,
+): void {
+  for (const [key, snapshot] of snapshots) {
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    if (!snapshot || !current) continue
+    setCachedHabitList(queryClient, key, current, restoreDeletedHabits(current, snapshot, failedIds))
   }
 }
