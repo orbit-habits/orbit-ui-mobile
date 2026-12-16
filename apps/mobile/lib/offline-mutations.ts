@@ -984,6 +984,13 @@ async function dropQueuedMutation(
   return describeDroppedMutation(mutation, lastError)
 }
 
+function invalidateScopeKey(queryKey: readonly unknown[]): Promise<void> {
+  if (queryKey !== habitKeys.all && queryKey !== HABIT_LISTS_KEY) return queryClient.invalidateQueries({ queryKey })
+  const refetch = refetchHabitLists(queryClient, queryKey === habitKeys.all ? { queryKey: habitKeys.all } : {})
+  // WHY: the refetch waits for the last habit write, so a flush that still has one never waits for it.
+  return countHabitListWrites(queryClient) === 0 ? refetch : Promise.resolve()
+}
+
 async function invalidateTouchedScopes(scopes: Set<MutationScope>): Promise<void> {
   if (scopes.has('profile')) {
     await queryClient.invalidateQueries({ queryKey: profileKeys.all })
@@ -993,14 +1000,7 @@ async function invalidateTouchedScopes(scopes: Set<MutationScope>): Promise<void
   const invalidations: Promise<void>[] = []
   for (const scope of scopes) {
     if (scope === 'profile') continue
-    for (const queryKey of SCOPE_QUERY_KEYS[scope]) {
-      if (queryKey !== habitKeys.all && queryKey !== HABIT_LISTS_KEY) {
-        invalidations.push(queryClient.invalidateQueries({ queryKey }))
-        continue
-      }
-      const refetch = refetchHabitLists(queryClient, queryKey === habitKeys.all ? { queryKey: habitKeys.all } : {})
-      if (countHabitListWrites(queryClient) === 0) invalidations.push(refetch)
-    }
+    for (const queryKey of SCOPE_QUERY_KEYS[scope]) invalidations.push(invalidateScopeKey(queryKey))
   }
   await Promise.all(invalidations)
 }
