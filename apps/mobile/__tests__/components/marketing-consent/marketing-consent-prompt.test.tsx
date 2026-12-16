@@ -171,7 +171,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
   it('shows Orbit in Parado, the title and the sentence in the sheet', async () => {
     const tree = await renderArmed()
     await settle()
-    const content = tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'prompt-sheet')[0]!
+    const content = tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'prompt-sheet')[0] as any
     const mascots = content.findAll((node: any) => typeof node.type === 'string' && node.props['data-orbit-face'] === 'rig')
     expect(mascots.map((node: any) => node.props['data-orbit-state'])).toEqual(['parado'])
     for (const text of ['marketingConsent.prompt.title', 'marketingConsent.prompt.body']) {
