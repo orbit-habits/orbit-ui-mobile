@@ -167,8 +167,8 @@ describe('PrivacyScreen disclosures', () => {
   })
 
   it.each([
-    ['en', en, 'Last updated: November 2026'],
-    ['pt-BR', ptBR, 'Última atualização: novembro de 2026'],
+    ['en', en, 'Last updated: December 2026'],
+    ['pt-BR', ptBR, 'Última atualização: dezembro de 2026'],
   ])('shows the current update month in %s', (_locale, messages, lastUpdated) => {
     translations.messages = messages
     let tree: { root: TestNode } | undefined

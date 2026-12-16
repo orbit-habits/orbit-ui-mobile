@@ -260,8 +260,8 @@ describe('privacy policy disclosures', () => {
     expect(ptBR.privacy.dataResidency.body).toContain('Estados Unidos')
     expect(en.privacy.dataResidency.body).toContain('Render hosts the web application, API, and database')
     expect(ptBR.privacy.dataResidency.body).toContain('A Render hospeda o aplicativo web, a API e o banco de dados')
-    expect(en.privacy.lastUpdated).toBe('Last updated: November 2026')
-    expect(ptBR.privacy.lastUpdated).toBe('Última atualização: novembro de 2026')
+    expect(en.privacy.lastUpdated).toBe('Last updated: December 2026')
+    expect(ptBR.privacy.lastUpdated).toBe('Última atualização: dezembro de 2026')
   })
 })
 

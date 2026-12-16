@@ -5,13 +5,9 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import DeleteAccountPage from '@/app/(public)/delete-account/page'
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/delete-account' }))
-vi.mock('@/hooks/use-go-back-or-fallback', () => ({
-  useGoBackOrFallback: () => vi.fn(),
-}))
-vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (select: (state: { isAuthenticated: boolean }) => boolean) =>
-    select({ isAuthenticated: false }),
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/delete-account',
+  useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }))
 
 const locales = [
