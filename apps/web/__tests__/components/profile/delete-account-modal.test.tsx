@@ -231,7 +231,7 @@ describe('DeleteAccountModal', () => {
     expect(getHeldAccountId()).toBe('user-1')
   })
 
-  it('shows the Pro deletion upper bound without tying it to the plan ending', () => {
+  it('shows the Pro deletion rule with the paid period and the 30 day ceiling', () => {
     render(
       <DeleteAccountModal
         open
@@ -245,10 +245,9 @@ describe('DeleteAccountModal', () => {
       />,
     )
 
-    expect(screen.getByText(/up to 30 days from today/i)).toHaveTextContent(
+    expect(screen.getByText(/7 days after your paid period ends, and at most 30 days after you confirm/i)).toHaveTextContent(
       en.profile.deleteAccount.warningPro,
     )
-    expect(screen.queryByText(/after your plan ends/i)).not.toBeInTheDocument()
     expect(screen.queryByText(en.profile.deleteAccount.warningFree)).not.toBeInTheDocument()
   })
 

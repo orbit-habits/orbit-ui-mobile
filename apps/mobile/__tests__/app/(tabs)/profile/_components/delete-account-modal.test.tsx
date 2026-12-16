@@ -243,7 +243,7 @@ describe('DeleteAccountModal', () => {
     expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
   })
 
-  it('shows the Pro deletion upper bound without tying it to the plan ending', async () => {
+  it('shows the Pro deletion rule with the paid period and the 30 day ceiling', async () => {
     const tree = await renderModal(createMockProfile({
       hasProAccess: true,
       plan: 'pro',
@@ -251,8 +251,7 @@ describe('DeleteAccountModal', () => {
     }))
     const copy = textContent(tree.root)
 
-    expect(copy).toContain('em até 30 dias a partir de hoje')
-    expect(copy).not.toContain('depois que o seu plano terminar')
+    expect(copy).toContain('7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma')
     expect(copy).toContain(ptBR.profile.deleteAccount.warningPro)
     expect(copy).not.toContain(ptBR.profile.deleteAccount.warningFree)
   })
