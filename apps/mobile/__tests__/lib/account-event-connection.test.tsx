@@ -28,6 +28,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
     // WHY: the habit list refetch of a change event reads the write count, so the stand-in client answers it.
     isMutating: () => 0,
     getQueryCache: () => ({ findAll: () => [] }),
+    isMutating: () => 0,
   },
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -126,14 +127,16 @@ it('uses the bearer stream while active and closes it in background', async () =
   const stream = `event: ready\ndata: {"connectionId":"mobile"}\n\n${ownChange}event: changes\ndata: ${JSON.stringify({
     v: 1, origin: 'other', changes: [{ kind: 'habitLog', op: 'create', ids: [id] }],
   })}\n\n`
+  let open = true
   mocks.expoFetch.mockImplementation((_url: string, init: RequestInit) => Promise.resolve({
     ok: true,
     status: 200,
     body: new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new TextEncoder().encode(stream))
-        init.signal?.addEventListener('abort', () => controller.close(), { once: true })
+        init.signal?.addEventListener('abort', () => { if (open) controller.close() }, { once: true })
       },
+      cancel() { open = false },
     }),
   }))
   let view!: ReturnType<typeof TestRenderer.create>
@@ -145,8 +148,8 @@ it('uses the bearer stream while active and closes it in background', async () =
     `${API_BASE}/api/events`,
     expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer token' }) }),
   )
-  expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['habits'] })
-  expect(mocks.invalidateQueries).toHaveBeenCalledTimes(3)
+  await vi.waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['habits'] }))
+  await vi.waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalledTimes(3))
   expect(getAccountEventOrigin()).toBe('mobile')
   await act(async () => {
     mocks.onAppState('background')

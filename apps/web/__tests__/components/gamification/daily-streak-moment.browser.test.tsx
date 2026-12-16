@@ -11,6 +11,7 @@ import { ORBIT_MASCOT_BOX_HEIGHT, ORBIT_MASCOT_BOX_WIDTH } from '@orbit/shared/c
 import { CelebrationPanel } from '@/components/gamification/celebration-panel'
 import { useUIStore } from '@/stores/ui-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
@@ -31,6 +32,7 @@ describe('daily streak static and numeral geometry in Chromium', () => {
     useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] })
     useUIStore.getState().enqueueCelebration('daily-streak', { streak })
     const { container, unmount } = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}><CelebrationPanel /></NextIntlClientProvider>)
+    await waitForLazyContent()
     const markup = container.innerHTML
     unmount()
     const page = await browser.newPage()

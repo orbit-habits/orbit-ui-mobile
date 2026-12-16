@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
@@ -29,11 +30,12 @@ describe('CelebrationPanel', () => {
     useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] })
   })
 
-  it('renders the finished fact without motion when reduced motion is enabled', () => {
+  it('renders the finished fact without motion when reduced motion is enabled', async () => {
     motion.reduced = true
     useUIStore.getState().enqueueCelebration('all-done', { count: 1 })
     const { container } = render(<CelebrationPanel />)
 
+    await waitForLazyContent()
     expect(container.querySelector('[data-celebration-panel]')).toHaveAttribute('data-phase', 'hold')
     expect(container.querySelector('[data-entering]')).toBeNull()
     expect(selectPlural).toHaveBeenCalledWith('celebration.day.line:{"count":1}', 1)
