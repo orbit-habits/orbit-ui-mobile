@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ListMotionItem, ListPresence } from '@/components/motion/list-motion'
 import { useHabitListScrollAnchor } from '@/hooks/use-habit-list-scroll-anchor'
 import { motionDurations } from '@orbit/shared/theme'
+import { useUIStore } from '@/stores/ui-store'
 
 vi.mock('@/hooks/use-viewport-match', () => ({ useViewportMatch: () => false }))
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -86,5 +87,25 @@ it('starts each drill parent at the top without preserving the previous list off
   view.rerender(<List ids={['child', 'another-child']} parentId="parent" />)
   expect(scroller.scrollTop).toBe(240)
   view.rerender(<List ids={['grandchild']} parentId="child" />)
+  expect(scroller.scrollTop).toBe(0)
+})
+
+it('drops the held offset on a Hoje tap, so a viewport change does not restore it', async () => {
+  vi.useFakeTimers()
+  const callbacks: ResizeObserverCallback[] = []
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: ResizeObserverCallback) { callbacks.push(callback) }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  const view = render(<List ids={['first']} />)
+  const scroller = view.container.querySelector<HTMLElement>('[data-shell-scroller]')!
+  scroller.scrollTop = 650
+  fireEvent.scroll(scroller)
+  await act(() => vi.advanceTimersByTime(100))
+  act(() => { useUIStore.getState().resetToday() })
+  expect(scroller.scrollTop).toBe(0)
+  act(() => callbacks.forEach(callback => callback([], {} as ResizeObserver)))
   expect(scroller.scrollTop).toBe(0)
 })

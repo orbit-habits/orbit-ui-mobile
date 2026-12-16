@@ -519,6 +519,20 @@ it('takes no space and says nothing while the check runs, and tells the form eac
   expect(onStateChange.mock.calls.map(([state]) => state)).toEqual(['idle', 'loading', 'solved', 'failed'])
 })
 
+it('tells the form each state of the check', async () => {
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  const onStateChange = vi.fn()
+  await TestRenderer.act(async () => {
+    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} onStateChange={onStateChange} />)
+    await Promise.resolve()
+  })
+  onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  for (const state of ['solved', 'failed']) {
+    await TestRenderer.act(() => renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } }))
+  }
+  expect(onStateChange.mock.calls.map(([state]) => state)).toEqual(['idle', 'loading', 'solved', 'failed'])
+})
+
 function shownSentences(renderer: ReturnType<typeof TestRenderer.create>) {
   return renderer.root.findAllByType('Text').map((node: { props: { children: unknown } }) => node.props.children)
 }

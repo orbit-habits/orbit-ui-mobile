@@ -22,7 +22,7 @@ import { OnboardingProStep, type OnboardingProExit } from '@/components/onboardi
 const plans: SubscriptionPlans = { monthly: { unitAmount: 999, currency: 'usd' }, yearly: { unitAmount: 6999, currency: 'usd' }, savingsPercent: 42, currency: 'usd', couponPercentOff: null }
 const mocks = vi.hoisted(() => ({
   profile: undefined as ReturnType<typeof createMockProfile> | undefined,
-  refetch: vi.fn(), online: true, locale: 'en', plansState: 'loaded', processing: false,
+  refetch: vi.fn(), online: true, locale: 'en', plansState: 'loaded', processing: false, restoring: false,
   errorKey: null as string | null, onPurchased: undefined as (() => Promise<void>) | undefined,
   purchase: vi.fn(), showSuccess: vi.fn(),
   productQueryState: 'ready', retryProducts: vi.fn(),
@@ -46,7 +46,7 @@ vi.mock('@/hooks/store-billing-provider', async (importOriginal) => {
   return { ...actual, useStoreBilling: (options: { onPurchased: () => Promise<void> }) => {
     if (mocks.realPlayBilling) return connection.useStoreBillingConnection(options)
     mocks.onPurchased = options.onPurchased
-    return { purchase: mocks.purchase, isProcessing: mocks.processing, errorKey: mocks.errorKey, clearError: vi.fn(), monthlyOffer: null, yearlyOffer: null, isRestoring: false, restorePurchases: vi.fn(), isLoadingProducts: mocks.productQueryState === 'loading', isProductsError: mocks.productQueryState === 'failed', retryProducts: mocks.retryProducts }
+    return { purchase: mocks.purchase, isProcessing: mocks.processing, errorKey: mocks.errorKey, clearError: vi.fn(), monthlyOffer: null, yearlyOffer: null, isRestoring: mocks.restoring, restorePurchases: vi.fn(), isLoadingProducts: mocks.productQueryState === 'loading', isProductsError: mocks.productQueryState === 'failed', retryProducts: mocks.retryProducts }
   } }
 })
 vi.mock('expo-iap', async (importOriginal) => ({
@@ -83,7 +83,7 @@ beforeEach(async () => {
   setAccountId('account-1')
   mocks.profile = createMockProfile({ isTrialActive: false, hasProAccess: false, plan: 'free', trialEndsAt: null })
   mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
-  mocks.online = true; mocks.locale = 'en'; mocks.plansState = 'loaded'; mocks.processing = false; mocks.errorKey = null
+  mocks.online = true; mocks.locale = 'en'; mocks.plansState = 'loaded'; mocks.processing = false; mocks.restoring = false; mocks.errorKey = null
   mocks.productQueryState = 'ready'
   mocks.retryProducts.mockReset()
   mocks.realPlayBilling = false
@@ -231,6 +231,29 @@ describe('Android final Pro step', () => {
     await act(() => exit.current?.exit())
     expect(finish).not.toHaveBeenCalled()
   })
+
+  it.each(['free', 'trial'] as const)('leaves the %s step while the store looks for earlier purchases', async (plan) => {
+    mocks.restoring = true
+    if (plan === 'trial') mocks.profile = createMockProfile({ isTrialActive: true, hasProAccess: true, plan: 'pro', trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString() })
+    mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
+    const { tree, exit, finish } = await mount()
+    if (plan === 'free') expect(action(tree.root, en.upgrade.convert.stayFree).props.disabled).toBe(false)
+    await act(() => exit.current?.exit('/progress'))
+    expect(finish).toHaveBeenCalledExactlyOnceWith('/progress')
+  })
+
+  it('says beside the exit that the save failed, and leaves on the next press', async () => {
+    mocks.profile = createMockProfile({ isTrialActive: true, hasProAccess: true, plan: 'pro', trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString() })
+    mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
+    const { tree, finish } = await mount()
+    finish.mockRejectedValueOnce(new Error('unavailable'))
+    const footer = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'onboarding-exit-footer')[0]!
+    await act(async () => { await callback(action(footer, en.onboarding.flow.done.seeDay), 'onClick')() })
+    expect(text(footer)).toContain(en.onboarding.flow.completionFailed)
+    await act(async () => { await callback(action(footer, en.onboarding.flow.done.seeDay), 'onClick')() })
+    expect(finish).toHaveBeenCalledTimes(2)
+    expect(text(footer)).not.toContain(en.onboarding.flow.completionFailed)
+  })
 })
 
 describe('the onboarding host of the Android Pro step', () => {
@@ -254,6 +277,24 @@ describe('the onboarding host of the Android Pro step', () => {
       await act(() => tree.unmount())
     }
   })
+})
+
+it.each(['en', 'pt-BR'])('pins the exit of the trial step under its scroller at 375 x 667 in %s', async (locale) => {
+  __setWindowDimensions({ width: 375, height: 667, scale: 2, fontScale: 1 })
+  mocks.locale = locale
+  mocks.profile = createMockProfile({ isTrialActive: true, hasProAccess: true, plan: 'pro', trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString() })
+  mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
+  let tree!: ReturnType<typeof TestRenderer.create>
+  await act(async () => { tree = TestRenderer.create(<OverlayHost><OnboardingFlow finalStepOnly /></OverlayHost>); await Promise.resolve() })
+  try {
+    const scroller = tree.root.findAll((node) => node.type === ScrollView && node.findAll((inner) => inner.props.testID === 'onboarding-step-trial').length > 0).at(-1)!
+    expect(all(scroller, 'PillButton')).toHaveLength(0)
+    const footer = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'onboarding-exit-footer')
+    expect(footer).toHaveLength(1)
+    expect(all(footer[0]!, 'PillButton').map((button) => button.props.children)).toEqual([translate('onboarding.flow.done.seeDay')])
+  } finally {
+    await act(() => tree.unmount())
+  }
 })
 
 const font = require.resolve('@expo-google-fonts/space-grotesk/500Medium/SpaceGrotesk_500Medium.ttf')

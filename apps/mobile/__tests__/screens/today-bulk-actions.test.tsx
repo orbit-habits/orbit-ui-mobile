@@ -180,7 +180,7 @@ vi.mock('@/hooks/use-app-toast', () => ({
 vi.mock('@/stores/ui-store', () => ({
   useUIStore: Object.assign(
     (selector: (state: typeof mocks.store) => unknown) => selector(mocks.store),
-    { getState: () => mocks.store },
+    { getState: () => mocks.store, subscribe: () => () => {} },
   ),
 }))
 

@@ -82,6 +82,18 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
+const listBoundary = vi.hoisted(() => ({
+  unmounts: 0,
+  editHabit: (_habit: unknown) => {},
+  editedHabit: null as { id: string } | null,
+  openBulkDelete: () => {},
+  bulkDeleteOpen: false,
+}))
+function useBulkDeleteQuestion() {
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = React.useState(false)
+  listBoundary.openBulkDelete = () => setShowBulkDeleteConfirm(true)
+  return { showBulkDeleteConfirm, setShowBulkDeleteConfirm }
+}
 vi.mock('@/hooks/use-push-notifications', () => ({ usePushNotifications: () => ({ requestFirstUsePermission: mocks.firstUsePermission }) }))
 vi.mock('@/components/ui/sheet', async () => ({
   ...await import('@/__tests__/support/sheet-double'),
@@ -181,6 +193,8 @@ vi.mock('@/components/habit-list', () => ({
     props: Record<string, unknown>,
     ref: React.ForwardedRef<unknown>,
   ) {
+    React.useEffect(() => () => { listBoundary.unmounts += 1 }, [])
+    listBoundary.editHabit = props.onEditHabit as (habit: unknown) => void
     React.useImperativeHandle(ref, () => ({
       scrollToOffset: mocks.scrollToOffset,
       markRecentlyCompleted: vi.fn(),
@@ -240,7 +254,11 @@ vi.mock('@/app/(tabs)/use-today-motion', () => ({
 }))
 
 vi.mock('@/components/today/today-modals', () => ({
-  TodayModals: () => null,
+  TodayModals: (props: { editHabit: NormalizedHabit | null; showBulkDeleteConfirm: boolean }) => {
+    listBoundary.editedHabit = props.editHabit
+    listBoundary.bulkDeleteOpen = props.showBulkDeleteConfirm
+    return null
+  },
 }))
 
 vi.mock('@/lib/theme', async (importOriginal) => {
@@ -270,8 +288,7 @@ vi.mock('@/app/(tabs)/use-today-selection', () => ({
     handleOpenBulkSkip: vi.fn(),
     handleOpenBulkDelete: vi.fn(),
     clearSelection: mocks.clearSelection,
-    showBulkDeleteConfirm: false,
-    setShowBulkDeleteConfirm: vi.fn(),
+    ...useBulkDeleteQuestion(),
     confirmBulkDelete: vi.fn(),
   }),
 }))
@@ -394,6 +411,7 @@ describe('Hoje date boundaries', () => {
       mocks.routerNavigate.mockImplementation(() => { mocks.routeDate = undefined })
       mocks.routerReplace.mockImplementation(() => { mocks.routeDate = undefined })
       mocks.routerSetParams.mockImplementation(() => { mocks.routeDate = undefined })
+      listBoundary.unmounts = 0
       let pathname = from
       const surface = () => <RootScrollProvider><TodayScreen /><DestinationTabBar pathname={pathname} /></RootScrollProvider>
       let tree!: ReturnType<typeof TestRenderer.create>
@@ -421,6 +439,7 @@ describe('Hoje date boundaries', () => {
           await TestRenderer.act(() => { (tab.props.onPress as () => void)() })
           pathname = '/'
           await TestRenderer.act(() => tree.update(surface()))
+          expect.soft(listBoundary.unmounts).toBe(0)
           expect.soft(list().props.view).toBe('today')
           const selectedDate = list().props.selectedDate as Date | undefined
           expect.soft(selectedDate && formatAPIDate(selectedDate)).toBe(expectedDate)
@@ -444,6 +463,21 @@ describe('Hoje date boundaries', () => {
       }
     },
   )
+
+  it('closes the open editor and the bulk delete question on a Hoje tap, with no remount', async () => {
+    let tree!: ReturnType<typeof TestRenderer.create>
+    await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
+    listBoundary.unmounts = 0
+    await TestRenderer.act(() => { listBoundary.editHabit(pendingHabit) })
+    await TestRenderer.act(() => { listBoundary.openBulkDelete() })
+    expect(listBoundary.editedHabit).toBe(pendingHabit)
+    expect(listBoundary.bulkDeleteOpen).toBe(true)
+    await TestRenderer.act(() => { useUIStore.getState().resetToday() })
+    expect(listBoundary.editedHabit).toBeNull()
+    expect(listBoundary.bulkDeleteOpen).toBe(false)
+    expect(listBoundary.unmounts).toBe(0)
+    await TestRenderer.act(() => tree.unmount())
+  })
 
   it('dismisses the setup checklist from Today and keeps it dismissed after rehydration', async () => {
     mocks.checklistProfile = createMockProfile({ isTrialActive: false, hasCreatedFirstHabit: true })

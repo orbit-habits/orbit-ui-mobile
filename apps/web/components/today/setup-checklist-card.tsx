@@ -4,6 +4,7 @@ import { useId } from 'react'
 import { useTranslations } from 'next-intl'
 import { getSetupChecklist } from '@orbit/shared/utils'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { useProfile } from '@/hooks/use-profile'
 import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 import { PillButton } from '@/components/ui/pill-button'
@@ -19,6 +20,7 @@ export function SetupChecklistCard() {
   const preferencesReady = useUIPreferencesReadiness((state) => state.ready)
   const [pending, setPending] = useAccountScopedState(false)
   const [failed, setFailed] = useAccountScopedState(false)
+  useResetOnTodayReset(() => setFailed(false))
   const checklist = getSetupChecklist(profile)
 
   async function dismiss() {

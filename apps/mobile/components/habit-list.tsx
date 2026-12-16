@@ -25,6 +25,7 @@ import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHab
 import { useParentPromptQueue } from './habits/use-parent-prompt-queue'
 import { useHabitListConfirmations } from './habits/use-habit-list-confirmations'
 import { useHabitListDrag } from './habits/use-habit-list-drag'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 
 export interface HabitListProps {
   view?: 'today' | 'all' | 'general'
@@ -477,6 +478,19 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListRendering = createHabitListRendering({ ...parameters, ...habitListEmptyRendering, ...habitListAccount, ...habitListCompletion })
   const parentPromptQueue = useParentPromptQueue({ additionalHabitsById: habitListDrill.drill.settlementHabitsById, additionalHabitsUpdatedAtById: habitListDrill.drill.settlementUpdatedAtById, ...habitListAccount, ...habitListQueries, ...habitListVisibility, ...parameters, ...habitRecentCompletions })
   useHabitListHandle(parameters, habitListCollapse, habitListRoots, habitRecentCompletions, parentPromptQueue, habitListMoveActions, habitListQueries, habitListScroll)
+  useResetOnTodayReset(() => {
+    habitListCollapse.expandAll()
+    habitRecentCompletions.resetRecentlyCompleted()
+    habitListDrill.drill.drillReset()
+    habitListModalState.setShowSubHabitModal(false)
+    habitListModalState.setSubHabitParent(null)
+    habitListModalState.setShowRescheduleSheet(false)
+    habitListModalState.setHabitToReschedule(null)
+    confirmations.cancelDelete()
+    confirmations.cancelDuplicate()
+    habitListMoveActions.closeMoveParentDialog()
+    parentPromptQueue.dismissParentPrompts()
+  })
   const habitRowActions = useHabitRowActions(parentPromptQueue, habitListModalState, habitListCollapse, confirmations, parameters, habitListDrill, habitListMoveActions, habitListSubHabitActions, habitListQueries, habitListRoots)
   const habitRowRendering = useHabitRowRendering(habitListProgress, habitListAccount, habitListItems, habitListCollapseState, parameters, habitListSelectionState, habitRowActions)
   const habitListItemRendering = useHabitListItemRendering(habitListPresentation, parameters, habitListQueries, habitRowRendering, habitListItems, drag)
