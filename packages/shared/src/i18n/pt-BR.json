@@ -2997,8 +2997,8 @@
       "neutral": "Vem pro Orbit comigo."
     },
     "prompt": {
-      "streakTitle": "{count, plural, =0 {Sequência de # dias} one {Sequência de # dia} other {Sequência de # dias}}",
-      "levelTitle": "Você chegou ao nível {level}",
+      "streakTitle": "{count, plural, =0 {# dias seguidos} one {# dia seguido} other {# dias seguidos}}",
+      "levelTitle": "Nível {level} alcançado",
       "cta": "Convidar amigos",
       "later": "Agora não"
     },
@@ -3551,11 +3551,11 @@
       }
     },
     "wizard": {
-      "calendarTitle": "Importar do Google Agenda",
-      "calendarQuestion": "Importar do Google Agenda?",
+      "calendarTitle": "Importar agenda",
+      "calendarQuestion": "Importar agenda?",
       "calendarDescription": "Já tem eventos no Google Agenda? Importe como hábitos no Orbit de uma vez só.",
       "calendarButton": "Importar calendário",
-      "importTitle": "Importar de outro app?",
+      "importTitle": "Importar hábitos?",
       "importDescription": "Usava outro app de hábitos? O Orbit pode recriar seus hábitos. Anexe um arquivo ou cole sua lista.",
       "importButton": "Importar hábitos",
       "importNotNow": "Agora não"
