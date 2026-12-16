@@ -1,5 +1,4 @@
 import { useMutation, type DefaultError, type MutationFunctionContext, type MutateOptions, type UseMutationOptions } from '@tanstack/react-query'
-import { habitListMutationKey } from '@orbit/shared/query'
 import { withAccountGuard, type HabitAccount } from './use-habit-mutation-shared'
 
 type HabitMutationOptions<TResult, TError, TVariables, TSnapshot> = Omit<
@@ -29,7 +28,6 @@ export function useHabitMutation<TResult = unknown, TError = DefaultError, TVari
 ) {
   const current = (context: MutationFunctionContext) => habitAccounts.get(context)?.stillCurrent() !== false
   const mutation = useMutation<TResult, TError, TVariables, TSnapshot>({
-    mutationKey: habitListMutationKey,
     ...options,
     onMutate: (variables, context) => withAccountGuard((account) => {
       habitAccounts.set(context, account)

@@ -10,7 +10,7 @@ const DAY = '2026-09-12'
 export const DAY_FILTERS = { dateFrom: DAY, dateTo: DAY, includeOverdue: true }
 const LIST_KEY = habitKeys.list({ ...DAY_FILTERS, completeDay: true })
 
-type HabitWrite = 'log' | 'skip' | 'bulkSkip'
+type HabitWrite = 'log' | 'skip' | 'bulkLog' | 'bulkSkip'
 
 export interface HabitWritePlatform {
   getClient: () => QueryClient
@@ -37,14 +37,14 @@ export async function startHabitWrites(platform: HabitWritePlatform, ids: string
       const items = server.items()
       return Response.json({ items, page: 1, pageSize: 50, totalCount: items.length, totalPages: 1 })
     }
-    const isBulk = pathname === API.habits.bulkSkip
+    const isBulk = pathname === API.habits.bulkSkip || pathname === API.habits.bulkLog
     const id = isBulk ? (JSON.parse(init?.body as string) as { items: [{ habitId: string }] }).items[0].habitId : pathname.split('/')[3]
     if (!id || !(id in delays)) return Response.json({})
     await wait(delays[id]!)
     if (id === failing) return Response.json({ error: 'failed' }, { status: 400 })
-    const isLog = pathname.endsWith('/log')
+    const isLog = pathname.endsWith('/log') || pathname === API.habits.bulkLog
     ;(isLog ? completed : gone).add(id)
-    if (isBulk) return Response.json({ results: [{ index: 0, status: 'Success', habitId: id, error: null }] })
+    if (isBulk) return Response.json({ results: [{ index: 0, status: 'Success', habitId: id, logId: isLog ? `log-${id}` : null, error: null }] })
     return isLog ? Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 }) : new Response(null, { status: 204 })
   })
   const client = platform.getClient()
@@ -92,7 +92,7 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
       hooks.unmount()
     })
 
-    it.each<[HabitWrite, HabitWrite]>([['log', 'log'], ['log', 'skip'], ['skip', 'log']])('celebrates once, after the last of %s and %s', async (first, second) => {
+    it.each<[HabitWrite, HabitWrite]>([['log', 'log'], ['log', 'skip'], ['skip', 'log'], ['bulkLog', 'log']])('celebrates once, after the last of %s and %s', async (first, second) => {
       const { hooks, advance, write } = await startHabitWrites(platform, 'ab', { a: 150, b: 600 })
       await write(first, 'a')
       await advance(50)

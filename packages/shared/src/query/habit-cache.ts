@@ -20,7 +20,6 @@ interface HabitListRefetchFilters {
 const heldRefetches = new WeakMap<QueryClient, { filters: HabitListRefetchFilters; done: Promise<void> }>()
 
 export function countHabitListWrites(queryClient: QueryClient): number {
-  if (typeof queryClient.isMutating !== 'function') return 0
   return queryClient.isMutating({ mutationKey: habitListMutationKey })
 }
 
