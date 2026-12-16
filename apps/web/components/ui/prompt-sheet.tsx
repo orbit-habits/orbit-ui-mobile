@@ -26,7 +26,7 @@ function PromptActions({ primaryLabel, onPrimary, primaryBusy, secondaryLabel, o
 export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, onAttemptDismiss, children, ref, ...actions }: Readonly<PromptSheetProps & { ref?: Ref<SheetHandle> }>) {
   return (
     <Sheet ref={ref} open accessibleTitle={title} onClose={onClose} onAttemptDismiss={onAttemptDismiss} actions={<PromptActions {...actions} />}>
-      <div data-prompt-sheet="" data-orbit-state={orbitState} className="mx-auto flex w-full max-w-[420px] flex-col items-center gap-4 text-center">
+      <div data-prompt-sheet="" data-orbit-state={orbitState} className="-mt-2 mx-auto flex w-full max-w-[420px] flex-col items-center gap-3 text-center">
         <OrbitMascot size={96} state={orbitState} />
         <div className="flex flex-col gap-3">
           <p aria-hidden="true" className="font-display text-[28px] leading-[33px] text-balance text-[var(--fg-1)]">{title}</p>
