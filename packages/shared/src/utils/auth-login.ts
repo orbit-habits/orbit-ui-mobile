@@ -4,6 +4,9 @@ import type { AuthCallbackState } from './auth-callback-failure'
 
 export const VERIFICATION_CODE_LENGTH = 6
 
+const DISPOSABLE_EMAIL_CODE = 'DISPOSABLE_EMAIL'
+const DISPOSABLE_EMAIL_KEY = 'auth.errors.disposableEmail'
+
 export const AUTH_BACKEND_ERROR_CODE_MAP: Record<string, string> = {
   RATE_LIMITED: 'auth.errors.sendFailed',
   CODE_REQUEST_COOLDOWN: 'auth.errors.sendFailed',
@@ -12,6 +15,7 @@ export const AUTH_BACKEND_ERROR_CODE_MAP: Record<string, string> = {
   INVALID_VERIFICATION_CODE: 'auth.errors.invalidCode',
   INVALID_EMAIL: 'auth.errors.invalidEmail',
   VALIDATION_VERIFICATION_CODE_FORMAT: 'auth.errors.codeFormat',
+  [DISPOSABLE_EMAIL_CODE]: DISPOSABLE_EMAIL_KEY,
 }
 
 export const AUTH_BACKEND_ERROR_MAP: Record<string, string> = {
@@ -91,9 +95,10 @@ export function extractAuthBackendMessage(err: unknown): string | undefined {
  * Never returns the raw backend string.
  */
 export function resolveAuthLoginErrorKey(input: AuthLoginErrorInput): string {
+  const errorCode = extractBackendErrorCode(input.raw)
+  if (errorCode === DISPOSABLE_EMAIL_CODE) return DISPOSABLE_EMAIL_KEY
   if (input.source === 'send') return 'auth.errors.sendFailed'
   if (input.source === 'google') return 'auth.errors.googleError'
-  const errorCode = extractBackendErrorCode(input.raw)
   if (errorCode) {
     const mappedByCode = AUTH_BACKEND_ERROR_CODE_MAP[errorCode]
     if (mappedByCode) return mappedByCode
@@ -243,7 +248,9 @@ export function showsAuthCallbackLine(callback: { state: AuthCallbackState } | u
   return callback?.state === 'failed' || callback?.state === 'cancelled'
 }
 
-export function getAuthCallbackErrorKey(provider: 'apple' | 'google' | undefined): string {
+/** The text of a failed provider sign-in: the refusal of a temporary address when the API names it in `raw`, else the failure of the provider. */
+export function getAuthCallbackErrorKey(provider: 'apple' | 'google' | undefined, raw?: unknown): string {
+  if (extractBackendErrorCode(raw) === DISPOSABLE_EMAIL_CODE) return DISPOSABLE_EMAIL_KEY
   return provider === 'apple' ? 'auth.errors.appleError' : 'auth.errors.googleError'
 }
 
@@ -252,7 +259,7 @@ export function deriveLoginEmailErrors({ isOnline, fieldError, errorKey, errorMe
   isOnline: boolean; fieldError: string | undefined; errorKey: string | null; errorMessage: string | null
 }): { field: string | null; provider: string | null; send: string | null } {
   if (!isOnline) return { field: null, provider: null, send: null }
-  const field = fieldError || (errorKey === 'auth.errors.invalidEmail' ? errorMessage : null)
+  const field = fieldError || (errorKey === 'auth.errors.invalidEmail' || errorKey === DISPOSABLE_EMAIL_KEY ? errorMessage : null)
   const provider = errorKey === 'auth.errors.googleError' || errorKey === 'auth.errors.appleError' ? errorMessage : null
   return { field, provider, send: errorMessage && !field && !provider ? errorMessage : null }
 }

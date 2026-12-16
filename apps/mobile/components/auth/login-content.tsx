@@ -22,6 +22,8 @@ import { useGuidedSignIn } from './guided-sign-in'
 export interface LoginCallback {
   provider?: 'apple' | 'google'
   state: AuthCallbackState
+  /** The text key of a failed callback, when the API named the cause. */
+  errorKey?: string
   onContinue: () => void
   loading?: boolean
 }
@@ -50,7 +52,7 @@ function CurrentLoginContent({ callback }: Readonly<{ callback?: LoginCallback }
   const callbackErrorKey = getAuthCallbackErrorKey(callback?.provider)
   const googleFailed = showsAuthCallbackLine(callback) && !callbackDismissed
   const emailErrorKey = googleFailed ? callbackErrorKey : flow.errorKey
-  const emailErrorMessage = googleFailed ? t(callbackErrorKey) : flow.errorMessage
+  const emailErrorMessage = googleFailed ? t(callback?.errorKey ?? callbackErrorKey) : flow.errorMessage
   const sendCodeLabel = flow.fromOnboarding ? t('auth.onboarding.continue') : undefined
   const canSubmitTurnstile = !flow.turnstileSiteKey || Boolean(flow.turnstileToken)
   const turnstileWidget = flow.turnstileSiteKey && flow.isOnline
