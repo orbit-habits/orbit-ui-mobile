@@ -1,4 +1,3 @@
-import { PillButton } from '@/components/ui/pill-button'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
@@ -9,10 +8,8 @@ import type { ReferralDashboard } from '@orbit/shared/types/referral'
 import { canPromptEngagement, hasOpenPromptBlockingOverlay, parseMilestoneShareKey } from '@orbit/shared/stores'
 import { buildReferralUrl , SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
-import { ActionRow } from '@/components/ui/action-row'
+import { PromptActions, PromptSheet } from '@/components/ui/prompt-sheet'
 
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
 import { useShareCard } from '@/hooks/use-share-card'
 import { createTokensV2 } from '@/lib/theme'
 import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
@@ -153,22 +150,9 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
       {t('milestoneShare.shareError')}
     </Text>
   ) : null
-  const actions = (
-    <>
-      {notice}
-      <ActionRow>
-        <PromptQuietAction
-          accessibleName={t('milestoneShare.later')}
-          onClick={dismiss}
-        >
-          {t('milestoneShare.later')}
-        </PromptQuietAction>
-        <PillButton size="sm" loading={isSharing} disabled={isSharing} onClick={shareMilestone}>{t('milestoneShare.share')}</PillButton>
-      </ActionRow>
-    </>
-  )
+  const actionProps = { primaryLabel: t('milestoneShare.share'), onPrimary: shareMilestone, primaryBusy: isSharing, secondaryLabel: t('milestoneShare.later'), onSecondary: dismiss, notice }
 
-  if (guided) return celebrationInFlight ? null : <MilestoneShareDialog card={card} actions={actions} onDismiss={dismiss} />
+  if (guided) return celebrationInFlight ? null : <MilestoneShareDialog card={card} actions={<PromptActions {...actionProps} />} onDismiss={dismiss} />
 
   return (
     <PromptSheet
@@ -177,12 +161,7 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
       onClose={() => setShown(null)}
       title={t('milestoneShare.title')}
       sentence={t('milestoneShare.body')}
-      primaryLabel={t('milestoneShare.share')}
-      onPrimary={shareMilestone}
-      primaryBusy={isSharing}
-      secondaryLabel={t('milestoneShare.later')}
-      onSecondary={dismiss}
-      notice={notice}
+      {...actionProps}
     >
       <View style={styles.cardWrap}>
         {card}

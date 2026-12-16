@@ -1,6 +1,5 @@
 'use client'
 
-import { PillButton } from '@/components/ui/pill-button'
 
 import { useEffect, useId, useRef } from 'react'
 import dynamic from 'next/dynamic'
@@ -12,10 +11,8 @@ import type { ReferralDashboard } from '@orbit/shared/types/referral'
 import { canPromptEngagement, hasOpenPromptBlockingOverlay, parseMilestoneShareKey } from '@orbit/shared/stores'
 import { buildReferralUrl } from '@orbit/shared/utils'
 import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { PromptActions, PromptSheet } from '@/components/ui/prompt-sheet'
 
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { ActionRow } from '@/components/ui/action-row'
 import { useShareCard } from '@/hooks/use-share-card'
 import type { ShareCardQrHandle } from '@/components/share/share-card-qr'
 import { getPublicOrigin } from '@/lib/public-origin'
@@ -161,28 +158,13 @@ export function MilestoneSharePrompt() {
       {t('milestoneShare.shareError')}
     </p>
   ) : null
-  const actions = (
-    <>
-      {notice}
-      <ActionRow>
-        <PromptQuietAction onClick={dismiss}>
-          {t('milestoneShare.later')}
-        </PromptQuietAction>
-        <PillButton size="sm" variant={canShareFiles ? 'ghost' : 'primary'} loading={isSharing} disabled={isSharing} onClick={() => void download()}>{t('milestoneShare.download')}</PillButton>
-        {canShareFiles && (
-          <PillButton size="sm" loading={isSharing} disabled={isSharing} onClick={handleShare}>{t('milestoneShare.share')}</PillButton>
-        )}
-      </ActionRow>
-    </>
-  )
-
-  if (guided) return celebrationInFlight ? null : <MilestoneShareDialog ref={sheetRef} card={card} actions={actions} onDismiss={dismiss} />
-
   const later = t('milestoneShare.later')
   const downloadLabel = t('milestoneShare.download')
   const actionProps = canShareFiles
     ? { primaryLabel: t('milestoneShare.share'), onPrimary: handleShare, secondaryLabel: downloadLabel, onSecondary: () => void download(), secondaryBusy: isSharing, tertiaryLabel: later, onTertiary: dismiss }
     : { primaryLabel: downloadLabel, onPrimary: () => void download(), secondaryLabel: later, onSecondary: dismiss }
+
+  if (guided) return celebrationInFlight ? null : <MilestoneShareDialog ref={sheetRef} card={card} actions={<PromptActions {...actionProps} primaryBusy={isSharing} notice={notice} />} onDismiss={dismiss} />
 
   return (
     <PromptSheet
