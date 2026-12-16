@@ -466,8 +466,8 @@ export function useLoginFlow(isAuthCallback = false) {
     finally { busy.current = false; setIsSubmitting(false) }
   }
 
-  function openPrivacyPolicy() { router.push('/about') }
-  function openTerms() { router.push('/about') }
+  function openPrivacyPolicy() { router.push('/privacy') }
+  function openTerms() { router.push('/terms') }
 
   function changeEmail(value: string) {
     if (value !== email) {

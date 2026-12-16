@@ -62,11 +62,11 @@ describe.each(authLocales)('auth screen composition in %s', (locale) => {
     render(<LoginContent />)
     const links = screen.getAllByRole('link')
     const sentence = locale === 'en'
-      ? 'By continuing, you agree to the Terms and the Privacy policy.'
-      : 'Ao continuar, você concorda com os Termos e a Política de privacidade.'
+      ? 'By continuing, you agree to the Terms and the Privacy policy'
+      : 'Ao continuar, você concorda com os Termos e a Política de privacidade'
     expect(links).toHaveLength(2)
     expect(links[0]?.closest('p')).toHaveTextContent(sentence)
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/about', '/about'])
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/terms', '/privacy'])
   })
   it('keeps both legal links when the locale reverses their order', () => {
     setFixture('email', locale)
@@ -80,7 +80,7 @@ describe.each(authLocales)('auth screen composition in %s', (locale) => {
     render(<LoginContent />)
     const links = screen.getAllByRole('link')
     expect(links.map((link) => link.textContent)).toEqual([privacyLabel, termsLabel])
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/about', '/about'])
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/privacy', '/terms'])
     expect(links[0]?.closest('p')).toHaveTextContent(`First ${privacyLabel}, then ${termsLabel}.`)
   })
   it.each(['resend ready', 'code expired'] as const)('puts the busy state on resend for %s', (state) => {
@@ -211,7 +211,7 @@ function assertEmailState(state: Parameters<typeof setFixture>[0], fixture: Retu
         }
         const submit = screen.getByRole('button', { name: t(fixture.fromOnboarding ? 'auth.onboarding.continue' : 'auth.sendCode') })
         if (['sending', 'google', 'offline', 'email'].includes(state)) expect(submit).toBeDisabled()
-        expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/about', '/about'])
+        expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/terms', '/privacy'])
         if (fixture.fromOnboarding) expect(screen.getByText(t('auth.onboarding.habits', { count: 4 }))).toBeInTheDocument()
         if (state === 'referred') expect(screen.getByText(t('referral.loginBanner')).closest('[role="status"]')).toBeInTheDocument()
         if (state === 'offline') {

@@ -195,7 +195,7 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
   it('keeps the referral banner and the legal line with both links', () => {
     const { t, container } = show('referred', locale)
     expect(container).toHaveTextContent(t('referral.loginBanner'))
-    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/about', '/about'])
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/terms', '/privacy'])
   })
 
   it('shows the account that came back as one centred block with its one action', () => {
