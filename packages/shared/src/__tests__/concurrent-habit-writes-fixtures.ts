@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/query-core'
+import { focusManager, onlineManager, type QueryClient } from '@tanstack/query-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '../api'
 import { habitKeys, profileKeys } from '../query'
@@ -151,6 +151,37 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
       expect(platform.getCelebration()).toBeNull()
       await advance(700)
       expect(platform.getCelebration()).toMatchObject({ kind: 'all-done' })
+      hooks.unmount()
+    })
+
+    const wakes: [string, (client: QueryClient) => Promise<unknown>][] = [
+      ['an account event invalidation', (client) => client.invalidateQueries({ queryKey: habitKeys.all })],
+      ['a refetch of the lists', (client) => client.refetchQueries({ queryKey: habitKeys.lists() })],
+      ['a window focus on stale lists', async (client) => { await client.invalidateQueries({ queryKey: habitKeys.all, refetchType: 'none' }); focusManager.setFocused(false); focusManager.setFocused(true) }],
+      ['a reconnect on stale lists', async (client) => { await client.invalidateQueries({ queryKey: habitKeys.all, refetchType: 'none' }); onlineManager.setOnline(false); onlineManager.setOnline(true) }],
+    ]
+    it.each(wakes)('keeps a habit out of the list when %s runs between log a and log b', async (_name, wake) => {
+      const { server, seen, hooks, readList, advance, write } = await startHabitWrites(platform, 'abc', { a: 150, b: 600 })
+      await write('log', 'a')
+      await advance(50)
+      await write('log', 'b')
+      await advance(50)
+      await platform.act(async () => { void wake(platform.getClient()) })
+      await advance(1000)
+      expect(seen).toEqual(['abc', 'bc', 'c'])
+      expect(server.listReads).toBe(1)
+      expect(readList()).toEqual(server.items())
+      hooks.unmount()
+    })
+
+    it('keeps a habit out of the list when a read that started before the log ends after it', async () => {
+      const { server, seen, hooks, readList, advance, write } = await startHabitWrites(platform, 'abc', { a: 150 })
+      await platform.act(async () => { void platform.getClient().invalidateQueries({ queryKey: habitKeys.lists() }) })
+      await advance(20)
+      await write('log', 'a')
+      await advance(900)
+      expect(seen).toEqual(['abc', 'bc'])
+      expect(readList()).toEqual(server.items())
       hooks.unmount()
     })
     more?.()
