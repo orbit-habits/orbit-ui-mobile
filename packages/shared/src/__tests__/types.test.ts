@@ -56,9 +56,6 @@ import {
   mutationScopeSchema,
   mutationEntityTypeSchema,
   queuedMutationSchema,
-  syncBatchRequestSchema,
-  syncMutationResultSchema,
-  syncBatchResponseSchema,
   syncChangesV2ResponseSchema,
 } from '../types/sync'
 
@@ -1473,92 +1470,6 @@ describe('sync schemas', () => {
     })
   })
 
-  describe('syncBatchRequestSchema', () => {
-    it('parses valid batch request', () => {
-      const result = syncBatchRequestSchema.safeParse({
-        mutations: [
-          {
-            entity: 'habit',
-            action: 'delete',
-            id: 'h-1',
-          },
-          {
-            entity: 'notification',
-            action: 'read',
-            id: 'n-1',
-            data: {},
-          },
-        ],
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('accepts empty mutations array', () => {
-      const result = syncBatchRequestSchema.safeParse({ mutations: [] })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects missing mutations', () => {
-      const result = syncBatchRequestSchema.safeParse({})
-      expect(result.success).toBe(false)
-    })
-  })
-
-  describe('syncMutationResultSchema', () => {
-    it('parses success result', () => {
-      const result = syncMutationResultSchema.safeParse({
-        index: 0,
-        status: 'success',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('parses failed result with error', () => {
-      const result = syncMutationResultSchema.safeParse({
-        index: 1,
-        status: 'failed',
-        error: 'Habit not found',
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects invalid status', () => {
-      const result = syncMutationResultSchema.safeParse({
-        index: 0,
-        status: 'pending',
-      })
-      expect(result.success).toBe(false)
-    })
-  })
-
-  describe('syncBatchResponseSchema', () => {
-    it('parses valid batch response', () => {
-      const result = syncBatchResponseSchema.safeParse({
-        processed: 1,
-        failed: 0,
-        results: [{ index: 0, status: 'success' }],
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('parses response with failures', () => {
-      const result = syncBatchResponseSchema.safeParse({
-        processed: 1,
-        failed: 1,
-        results: [
-          { index: 0, status: 'success' },
-          { index: 1, status: 'failed', error: 'Server error' },
-        ],
-      })
-      expect(result.success).toBe(true)
-    })
-
-    it('rejects missing results field', () => {
-      const result = syncBatchResponseSchema.safeParse({ processed: 0, failed: 0 })
-      expect(result.success).toBe(false)
-    })
-  })
-
   describe('mutationEntityTypeSchema', () => {
     it('lists exactly the supported sync entity types', () => {
       expect([...mutationEntityTypeSchema.options].sort(compareStrings)).toEqual(
@@ -2179,7 +2090,6 @@ describe('barrel re-exports', () => {
     expect(barrel.agentCapabilitySchema).toBeDefined()
     expect(barrel.pendingAgentOperationSchema).toBeDefined()
     expect(barrel.mutationTypeSchema).toBeDefined()
-    expect(barrel.syncBatchResponseSchema).toBeDefined()
     expect(barrel.syncChangesV2ResponseSchema).toBeDefined()
     expect(barrel.planPriceSchema).toBeDefined()
     expect(barrel.billingDetailsSchema).toBeDefined()

@@ -54,7 +54,7 @@ export function useLogHabit() {
     LogHabitSnapshot
   >({
     mutationKey: habitListMutationKey,
-    mutationFn: async ({ habitId, date }) => {
+    mutationFn: async ({ habitId, date, intent }) => {
       return withAccountGuard(async (guardedAccount) => {
         const account = guardedAccount
         const occurrenceTime = new Date()
@@ -71,6 +71,7 @@ export function useLogHabit() {
           entityType: 'habit',
           targetEntityId: habitId,
           dedupeKey: `habit-toggle:${habitId}:${dedupeDate}`,
+          intent,
         })
 
       })
