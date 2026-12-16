@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => {
     connected: true,
     setConnected: null as ((connected: boolean) => void) | null,
     authUser: { userId: 'user-abc' } as { userId: string } | null,
+    signedIn: true,
   }
   return {
     state,
@@ -86,8 +87,8 @@ vi.mock('@/lib/store-products', () => ({ APP_STORE_PRODUCT_IDS: { monthly: 'orbi
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
 
 vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (selector: (state: { user: { userId: string } | null }) => unknown) =>
-    selector({ user: mocks.state.authUser }),
+  useAuthStore: (selector: (state: { user: { userId: string } | null; isAuthenticated: boolean }) => unknown) =>
+    selector({ user: mocks.state.authUser, isAuthenticated: mocks.state.signedIn }),
 }))
 
 function renderUsePlayBilling(options?: { preferReferralOffer?: boolean; onPurchased?: () => Promise<void> | void }): ReturnType<typeof useStoreBilling> {
@@ -255,6 +256,7 @@ describe('useStoreBilling', () => {
     mocks.state.subscriptions = []
     mocks.state.connected = true
     mocks.state.authUser = { userId: 'user-abc' }
+    mocks.state.signedIn = true
     mocks.apiClient.mockReset().mockResolvedValue({})
     mocks.finishTransaction.mockReset().mockResolvedValue(undefined)
     mocks.getAvailablePurchases.mockReset().mockResolvedValue([])
@@ -781,6 +783,38 @@ describe('useStoreBilling', () => {
     expect(hook.current.isRestoring).toBe(false)
     await TestRenderer.act(async () => { expect(await hook.current.purchase('monthly')).toBe(true) })
     expect(mocks.requestPurchase).toHaveBeenCalledOnce()
+  })
+
+  it('starts the recovery only after the sign-in settles, so a new account generation never holds the lock', async () => {
+    Platform.OS = 'ios'
+    mocks.state.signedIn = false
+    const holder: { current: ReturnType<typeof useStoreBilling> | null } = { current: null }
+    const Harness = () => { holder.current = useStoreBilling(); return null }
+    let view!: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { view = TestRenderer.create(<Harness />); mountedViews.push(view) })
+    await flushAsync()
+    expect(mocks.getPendingTransactionsIOS).not.toHaveBeenCalled()
+    advanceAccountGeneration()
+    mocks.state.signedIn = true
+    TestRenderer.act(() => view.update(<Harness />))
+    await flushAsync()
+    expect(mocks.getPendingTransactionsIOS).toHaveBeenCalledOnce()
+    expect(holder.current?.isRestoring).toBe(false)
+  })
+
+  it.each(['no answer', 'a new account generation'] as const)('releases the recovery lock after %s', async (cause) => {
+    vi.useFakeTimers()
+    Platform.OS = 'ios'
+    mocks.state.subscriptions = [{ id: 'orbit.monthly', displayPrice: '$4.99', price: 4.99, currency: 'USD' }]
+    let answer!: (purchases: []) => void
+    mocks.getPendingTransactionsIOS.mockReturnValueOnce(new Promise<[]>((resolve) => { answer = resolve }))
+    const hook = renderUsePlayBillingLive()
+    await TestRenderer.act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(hook.current.isRestoring).toBe(true)
+    if (cause === 'no answer') await TestRenderer.act(async () => vi.advanceTimersByTimeAsync(15_000))
+    else await TestRenderer.act(async () => { advanceAccountGeneration(); answer([]); await vi.advanceTimersByTimeAsync(0) })
+    expect(hook.current.isRestoring).toBe(false)
+    await TestRenderer.act(async () => { expect(await hook.current.purchase('monthly')).toBe(true) })
   })
 
   it('restores Apple subscriptions only after sync and verification', async () => {

@@ -23,8 +23,8 @@ export function NativeDialog({ open, onOpenChange, title, children }: Readonly<N
   </Dialog.Root>
 }
 
-const AnimatedDialogOverlay = Animated.createAnimatedComponent(Dialog.Overlay)
 const AnimatedDialogContent = Animated.createAnimatedComponent(Dialog.Content)
+const leaveTouchToContent = () => false
 
 function WindowPortal({ title, children }: Readonly<Pick<NativeDialogProps, 'title' | 'children'>>) {
   const { open, onOpenChange } = Dialog.useRootContext()
@@ -54,15 +54,16 @@ function WindowPortal({ title, children }: Readonly<Pick<NativeDialogProps, 'tit
   const topmost = topDialogId === overlayId
   if (!motion.present) return null
   return <Dialog.Portal forceMount hostName={hostName}>
-    <AnimatedDialogOverlay forceMount closeOnPress={false} style={[StyleSheet.absoluteFill, { backgroundColor: tokens.bg, opacity: motion.style.opacity }]}
+    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: tokens.bg, opacity: motion.style.opacity }]}
       pointerEvents={topmost && open ? 'auto' : 'none'} accessibilityElementsHidden={!topmost || !open}
       importantForAccessibility={topmost && open ? 'auto' : 'no-hide-descendants'}>
-      <AnimatedDialogContent forceMount ref={contentRef} style={[styles.content, { transform: motion.style.transform }]} accessibilityLabel={title} accessibilityViewIsModal
+      {/* WHY: the primitive claims each touch and iOS stops a scroll view that has a responder above it. https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm */}
+      <AnimatedDialogContent forceMount onStartShouldSetResponder={leaveTouchToContent} ref={contentRef} style={[styles.content, { transform: motion.style.transform }]} accessibilityLabel={title} accessibilityViewIsModal
         onAccessibilityEscape={() => { if (topmost) close() }}>
         <Dialog.Title style={styles.hiddenTitle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{title}</Dialog.Title>
         <OrbitOverlayLayerPortal overlay={orbitOverlay}><ShellSideInsetsContext.Provider value={false}>{children}</ShellSideInsetsContext.Provider></OrbitOverlayLayerPortal>
       </AnimatedDialogContent>
-    </AnimatedDialogOverlay>
+    </Animated.View>
   </Dialog.Portal>
 }
 
