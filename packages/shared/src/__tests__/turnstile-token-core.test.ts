@@ -68,6 +68,35 @@ it('rejects callbacks from a replaced widget without consuming its successor tok
   expect(current.onToken('replayed-token')).toBe(false)
 })
 
+it('keeps one held send until the token, and ends the wait while the check is stopped', () => {
+  let state = createTurnstileTokenState()
+  const controller = new TurnstileTokenController((next) => { state = next })
+  const view = () => controller.view(state, 'site-key')
+
+  view().holdSend(' user@test.com ')
+  expect(view().waiting).toBe(true)
+  expect(view().releaseSend('user@test.com')).toBe(true)
+  expect(view().releaseSend('user@test.com'), 'one held send releases once').toBe(false)
+  expect(view().waiting).toBe(false)
+
+  view().holdSend('user@test.com')
+  expect(view().releaseSend('other@test.com')).toBe(false)
+
+  view().holdSend('user@test.com')
+  view().checkState('failed', false)
+  expect(view().waiting).toBe(false)
+  const { resetKey } = state
+  view().holdSend('user@test.com')
+  expect(state.resetKey, 'a press starts the stopped check again').toBe(resetKey + 1)
+  expect(view().waiting).toBe(true)
+
+  controller.clear()
+  expect(view().waiting).toBe(false)
+  expect(view().releaseSend('user@test.com'), 'a lost connection drops the send').toBe(false)
+  view().checkState('loading', true)
+  expect(view().waiting, 'a complete code still waits').toBe(true)
+})
+
 it('sends one event for each different failure of one load, with the kind, the status or code, the host and the time since the load started', () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   onTestFinished(() => { vi.useRealTimers() })

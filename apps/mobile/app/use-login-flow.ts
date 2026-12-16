@@ -63,6 +63,7 @@ export function useLoginFlow(isAuthCallback = false) {
     onToken: onTurnstileToken,
     takeToken: takeTurnstileToken,
     resetToken: resetTurnstileToken,
+    waiting: turnstileWaiting, holdSend, releaseSend, dropSend, awaitCheck, checkState,
   } = useTurnstileToken(turnstileSiteKey, isOnline)
   const onboardingLocallyDone = useOnboardingDraftStore((s) => s.onboardingLocallyDone)
   const plannedHabitCount = useOnboardingDraftStore((s) => s.habits.length)
@@ -97,9 +98,6 @@ export function useLoginFlow(isAuthCallback = false) {
   const busy = useRef(false)
   const [attemptScope] = useState(() => new LoginAttemptScope())
   const pendingAutoCode = useRef<{ code: string; attempt: LoginAttempt } | null>(null)
-  const pendingSend = useRef<string | null>(null)
-  const [awaitsCheck, setAwaitsCheck] = useState(false)
-  const [checkStopped, setCheckStopped] = useState(false)
   const linkAttempt = useRef<{ attempt: LoginAttempt; submitted: boolean } | null>(null)
   const accountAttempt = useRef<LoginAttempt | null>(null)
   const committedAttempt = useRef<LoginAttempt | null>(null)
@@ -111,7 +109,7 @@ export function useLoginFlow(isAuthCallback = false) {
     if (!isOnline) return
     if (turnstileSiteKey && !turnstileToken) {
       pendingAutoCode.current = { code, attempt: attemptScope.capture(email, getSessionGeneration().epoch) }
-      setAwaitsCheck(true)
+      awaitCheck()
     } else void verifyCode(code)
   })
   const queryEmail = params.email
@@ -127,7 +125,6 @@ export function useLoginFlow(isAuthCallback = false) {
       setEmail(link.email)
       entry.setCodeDigits(link.code.split(''))
       setStep('code')
-      setAwaitsCheck(Boolean(turnstileSiteKey))
       setAccountBack(null)
       setCodeFailure(null)
     }
@@ -145,10 +142,10 @@ export function useLoginFlow(isAuthCallback = false) {
   useEffect(() => {
     if (!incomingLink) { linkAttempt.current = null; return }
     attemptScope.invalidate()
-    if (turnstileSiteKey) resetTurnstileToken()
+    if (turnstileSiteKey) { resetTurnstileToken(); awaitCheck() }
     pendingAutoCode.current = null
     linkAttempt.current = { attempt: attemptScope.capture(incomingLink.email, getSessionGeneration().epoch), submitted: false }
-  }, [attemptScope, incomingLink, resetTurnstileToken, turnstileSiteKey])
+  }, [attemptScope, awaitCheck, incomingLink, resetTurnstileToken, turnstileSiteKey])
 
   useEffect(() => {
     if (isAuthCallback || (queryEmail === undefined && queryCode === undefined)) return
@@ -178,7 +175,7 @@ export function useLoginFlow(isAuthCallback = false) {
   }, [attemptScope, incomingLink, isAuthLoading, isOnline, isSubmitting, turnstileSiteKey, turnstileToken, entry])
 
   useEffect(() => {
-    if (!isOnline) { pendingAutoCode.current = null; pendingSend.current = null }
+    if (!isOnline) pendingAutoCode.current = null
   }, [isOnline])
 
   const hydrateReturnUrl = useEffectEvent(async () => {
@@ -243,13 +240,7 @@ export function useLoginFlow(isAuthCallback = false) {
       return
     }
     const protection = takeTurnstileToken()
-    if (!protection) {
-      pendingSend.current = email.trim()
-      setAwaitsCheck(true)
-      setErrorKey(null)
-      if (checkStopped) { setCheckStopped(false); resetTurnstileToken() }
-      return
-    }
+    if (!protection) { holdSend(email); setErrorKey(null); return }
     const attempt = attemptScope.capture(email, getSessionGeneration().epoch)
     const isCurrent = () => attemptScope.owns(attempt, getSessionGeneration().epoch)
     busy.current = true
@@ -374,20 +365,11 @@ export function useLoginFlow(isAuthCallback = false) {
     if (!onTurnstileToken(token)) return
     if (token && step === 'code' && codeFailure !== 'locked' && codeFailure !== 'expired'
       && !isValidVerificationCode(entry.codeDigits.join(''))) setCodeFocusRequest((request) => request + 1)
-    if (!token || !isOnline) return
-    setAwaitsCheck(false)
-    const sendsTo = pendingSend.current
-    pendingSend.current = null
-    if (sendsTo !== null && step === 'email' && sendsTo === email.trim()) { void sendCode(); return }
-    if (!pendingAutoCode.current) return
+    if (token && isOnline && releaseSend(step === 'email' ? email : null)) { void sendCode(); return }
+    if (!token || !isOnline || !pendingAutoCode.current) return
     const pending = pendingAutoCode.current
     pendingAutoCode.current = null
     if (attemptScope.owns(pending.attempt, getSessionGeneration().epoch) && pending.attempt.email === email.trim()) void verifyCode(pending.code)
-  }
-
-  function handleTurnstileState(state: TurnstileWidgetState) {
-    setCheckStopped(state === 'failed' || state === 'expired')
-    setAwaitsCheck(pendingSend.current !== null || pendingAutoCode.current !== null || linkAttempt.current?.submitted === false)
   }
 
   function onCodeChange(value: string) {
@@ -396,7 +378,7 @@ export function useLoginFlow(isAuthCallback = false) {
       setIncomingLink(null)
     }
     setErrorKey(null)
-    if (pendingAutoCode.current?.code !== value) { pendingAutoCode.current = null; setAwaitsCheck(false) }
+    if (pendingAutoCode.current?.code !== value) { pendingAutoCode.current = null; dropSend() }
     entry.onCodeChange(value)
   }
 
@@ -436,8 +418,7 @@ export function useLoginFlow(isAuthCallback = false) {
     setErrorKey(null)
     setCodeFailure(null)
     pendingAutoCode.current = null
-    pendingSend.current = null
-    setAwaitsCheck(false)
+    dropSend()
     entry.resetCodeDigits()
   }
 
@@ -447,8 +428,7 @@ export function useLoginFlow(isAuthCallback = false) {
     const isCurrent = () => attemptScope.owns(attempt, getSessionGeneration().epoch)
     const returnUrlAttempt = getOrCreateReturnUrlAttempt(returnUrlAttemptRef,
       typeof params.returnUrl === 'string' ? params.returnUrl : undefined)
-    pendingSend.current = null
-    setAwaitsCheck(false)
+    dropSend()
     busy.current = true
     setIsAppleLoading(true)
     setErrorKey(null)
@@ -471,8 +451,7 @@ export function useLoginFlow(isAuthCallback = false) {
 
   async function signInWithGoogle() {
     if (busy.current || !isOnline) return
-    pendingSend.current = null
-    setAwaitsCheck(false)
+    dropSend()
     busy.current = true
     setIsGoogleLoading(true)
     setErrorKey(null)
@@ -508,8 +487,7 @@ export function useLoginFlow(isAuthCallback = false) {
       if (turnstileSiteKey && (step === 'code' || busy.current)) resetTurnstileToken()
       setIncomingLink(null)
       pendingAutoCode.current = null
-      pendingSend.current = null
-      setAwaitsCheck(false)
+      dropSend()
       setAccountBack(null)
     }
     setEmail(value)
@@ -528,6 +506,7 @@ export function useLoginFlow(isAuthCallback = false) {
     plannedHabitCount, isOnline, ...entry, onCodeChange, codeFailure, lockCountdown, accountBack,
     canSubmitEmail: Boolean(email.trim()) && !isSubmitting && !isGoogleLoading && !isAppleLoading && isOnline,
     canSubmitCode: entry.codeDigits.join('').length === 6 && !isSubmitting && isOnline && (!turnstileSiteKey || Boolean(turnstileToken)),
-    turnstileSiteKey, turnstileToken, turnstileResetKey, onTurnstileToken: handleTurnstileToken, onTurnstileState: handleTurnstileState, awaitsCheck: awaitsCheck && isOnline && !checkStopped,
+    turnstileSiteKey, turnstileToken, turnstileResetKey, onTurnstileToken: handleTurnstileToken, awaitsCheck: turnstileWaiting && isOnline,
+    onTurnstileState: (state: TurnstileWidgetState) => checkState(state, pendingAutoCode.current !== null || linkAttempt.current?.submitted === false),
     sendCode, refuseEmptyEmail, verifyCode, resendCode, backToEmail, signInWithGoogle, signInWithApple, continueAccount, openPrivacyPolicy, openTerms }
 }
