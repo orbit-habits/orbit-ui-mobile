@@ -1,7 +1,6 @@
 'use client'
 
 import { PillButton } from '@/components/ui/pill-button'
-import { SPACING } from '@orbit/shared/theme'
 
 import { useEffect, useId, useRef } from 'react'
 import dynamic from 'next/dynamic'
@@ -12,7 +11,8 @@ import type { GamificationProfile } from '@orbit/shared/types/gamification'
 import type { ReferralDashboard } from '@orbit/shared/types/referral'
 import { canPromptEngagement, hasOpenPromptBlockingOverlay, parseMilestoneShareKey } from '@orbit/shared/stores'
 import { buildReferralUrl } from '@orbit/shared/utils'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { useSheetHost } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 
 import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
 import { ActionRow } from '@/components/ui/action-row'
@@ -149,20 +149,21 @@ export function MilestoneSharePrompt() {
   if (shown === null) return null
 
   const card = <MilestoneShareCard key={referralUrl ? 'referral' : 'plain'} ref={captureRef} qrRef={referralUrl ? qrRef : undefined} onQrError={reportCaptureError} variant={shown} referralUrl={referralUrl} />
+  const notice = hasError ? (
+    <p
+      role="alert"
+      className="m-0 w-full"
+      style={{
+        textAlign: 'center',
+        fontSize: 14, color: 'var(--status-bad-text)',
+      }}
+    >
+      {t('milestoneShare.shareError')}
+    </p>
+  ) : null
   const actions = (
     <>
-      {hasError && (
-        <p
-          role="alert"
-          className="m-0 w-full"
-          style={{
-            textAlign: 'center',
-            fontSize: 14, color: 'var(--status-bad-text)',
-          }}
-        >
-          {t('milestoneShare.shareError')}
-        </p>
-      )}
+      {notice}
       <ActionRow>
         <PromptQuietAction onClick={dismiss}>
           {t('milestoneShare.later')}
@@ -177,30 +178,24 @@ export function MilestoneSharePrompt() {
 
   if (guided) return celebrationInFlight ? null : <MilestoneShareDialog ref={sheetRef} card={card} actions={actions} onDismiss={dismiss} />
 
+  const later = t('milestoneShare.later')
+  const downloadLabel = t('milestoneShare.download')
+  const actionProps = canShareFiles
+    ? { primaryLabel: t('milestoneShare.share'), onPrimary: handleShare, secondaryLabel: downloadLabel, onSecondary: () => void download(), secondaryBusy: isSharing, tertiaryLabel: later, onTertiary: dismiss }
+    : { primaryLabel: downloadLabel, onPrimary: () => void download(), secondaryLabel: later, onSecondary: dismiss }
+
   return (
-    <Sheet
+    <PromptSheet
       ref={sheetRef}
-      open
+      orbitState="feliz"
       onAttemptDismiss={dismiss}
       title={t('milestoneShare.title')}
-      actions={actions}
+      sentence={t('milestoneShare.body')}
+      primaryBusy={isSharing}
+      notice={notice}
+      {...actionProps}
     >
-      <div className="flex flex-col items-center" style={{ gap: 16 }}>
-          {card}
-
-          <p
-            style={{
-              margin: SPACING.s0,
-              textAlign: 'center',
-              fontFamily: 'var(--font-sans)',
-              fontSize: 16,
-              lineHeight: 1.5,
-              color: 'var(--fg-2)',
-            }}
-          >
-            {t('milestoneShare.body')}
-          </p>
-      </div>
-    </Sheet>
+      {card}
+    </PromptSheet>
   )
 }
