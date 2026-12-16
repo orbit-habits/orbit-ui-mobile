@@ -188,7 +188,7 @@ describe.each(authLocales)('mobile auth composition in %s', (locale) => {
     const sentence = locale === 'en'
       ? 'By continuing, you agree to the Terms and the Privacy policy'
       : 'Ao continuar, você concorda com os Termos e a Política de privacidade'
-    expect(renderedText(tree.root)).toContain(sentence)
+    expect(host(tree.root, 'Text').map(renderedText)).toContain(sentence)
     expect(host(tree.root, 'Text').filter((node) => node.props.accessibilityRole === 'link')).toHaveLength(2)
     act(() => tree.unmount())
   })

@@ -65,7 +65,7 @@ describe.each(authLocales)('auth screen composition in %s', (locale) => {
       ? 'By continuing, you agree to the Terms and the Privacy policy'
       : 'Ao continuar, você concorda com os Termos e a Política de privacidade'
     expect(links).toHaveLength(2)
-    expect(links[0]?.closest('p')).toHaveTextContent(sentence)
+    expect(links[0]?.closest('p')?.textContent).toBe(sentence)
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/terms', '/privacy'])
   })
   it('keeps both legal links when the locale reverses their order', () => {
