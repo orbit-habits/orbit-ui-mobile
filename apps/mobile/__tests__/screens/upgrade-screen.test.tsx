@@ -801,7 +801,7 @@ describe('UpgradeScreen', () => {
   it.each(['recovery', 'restore'] as const)('blocks checkout during delayed Apple %s and becomes usable afterward', async (operation) => {
     Platform.OS = 'ios'
     setAccountId('account-1')
-    useAuthStore.setState({ user: { userId: 'account-1', name: 'Person', email: 'person@example.test' } })
+    useAuthStore.setState({ isAuthenticated: true, user: { userId: 'account-1', name: 'Person', email: 'person@example.test' } })
     await configureSubscription({ width: 412, locale: 'en', mode: 'dark', state: 'free' })
     mocks.realPlayBilling = true
     mocks.connected = true
@@ -827,7 +827,7 @@ describe('UpgradeScreen', () => {
       expect(mocks.playBilling.purchase).toHaveBeenCalledExactlyOnceWith({ type: 'subs', request: { apple: { sku: 'orbit.yearly', appAccountToken: 'account-1' } } })
     } finally {
       TestRenderer.act(() => tree.unmount())
-      useAuthStore.setState({ user: null })
+      useAuthStore.setState({ isAuthenticated: false, user: null })
       setAccountId(null)
     }
   })

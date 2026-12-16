@@ -25,7 +25,7 @@ import { AllowanceComparison, planFactLine } from './pro-pitch'
 
 type SubscriptionInterval = 'monthly' | 'yearly'
 
-const PINNED_FOOTER_CLASS = 'sticky bottom-[calc(var(--shell-scroller-end,0px)*-1)] flex w-full flex-col items-center gap-[var(--orbit-space-8)] bg-[var(--bg)] pb-[var(--orbit-space-16)] pt-[var(--orbit-space-8)] [&_button]:w-full md:[&_button]:w-auto'
+export const PINNED_FOOTER_CLASS = 'sticky bottom-[calc(var(--shell-scroller-end,0px)*-1)] flex w-full flex-col items-center gap-[var(--orbit-space-8)] bg-[var(--bg)] pb-[var(--orbit-space-16)] pt-[var(--orbit-space-8)] [&_button]:w-full md:[&_button]:w-auto'
 const PINNED_FOOTER_CLEARANCE = 'calc(var(--touch-min) + var(--orbit-space-24))'
 type UpgradeTranslations = ReturnType<typeof useTranslations>
 type Plans = ReturnType<typeof useSubscriptionPlans>['plans']

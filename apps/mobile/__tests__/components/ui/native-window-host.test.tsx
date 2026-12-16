@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { AccessibilityInfo, Platform, Text, TextInput, View } from 'react-native'
+import { AccessibilityInfo, Platform, ScrollView, Text, TextInput, View } from 'react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { NativeDialog } from '@/components/ui/native-dialog'
@@ -61,12 +61,25 @@ it('routes Back only to the topmost dialog and uses its current close callback',
   expect(revised).toHaveBeenCalledWith(false)
   expect(second).not.toHaveBeenCalled()
   expect(first).not.toHaveBeenCalled()
-  const lower = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.importantForAccessibility === 'no-hide-descendants')
+  const lower = tree.root.findAll((node) => String(node.type) === 'View' && node.props.importantForAccessibility === 'no-hide-descendants')
   expect(lower).toHaveLength(1)
   expect(lower[0]!.props.pointerEvents).toBe('none')
   await act(() => tree.update(render(false)))
   await act(() => (windowNode().props.onRequestClose as () => void)())
   expect(first).toHaveBeenCalledWith(false)
+})
+
+it('leaves each touch to its content, so a scroll view in the dialog scrolls on iOS', async () => {
+  await act(() => { tree = create(<OverlayHost><NativeDialog open title="Long" onOpenChange={vi.fn()}><ScrollView testID="long"><Text>Long content</Text></ScrollView></NativeDialog></OverlayHost>) })
+  let above = tree.root.findAll((node) => node.type === ScrollView)[0]!.parent
+  const claims: unknown[] = []
+  for (; above; above = above.parent) {
+    if (typeof above.type !== 'string') continue
+    expect(above.type).not.toBe('Pressable')
+    const claim = above.props.onStartShouldSetResponder as (() => boolean) | undefined
+    if (claim) claims.push(claim())
+  }
+  expect(claims).toEqual([false])
 })
 
 function Draft({ unmounted }: Readonly<{ unmounted: () => void }>) {
