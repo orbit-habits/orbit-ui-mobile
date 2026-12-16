@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, vi } from 'vitest'
+import { configureAccountQueryDefaults } from '@orbit/shared/query'
 import { DAY_FILTERS, bindOtherWrites, describeConcurrentHabitWrites } from '@orbit/shared/__tests__/concurrent-habit-writes'
 import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
 import { useBulkCreateHabits, useBulkDeleteHabits, useBulkLogHabits, useBulkMoveHabitParent, useBulkSkipHabits, useCreateHabit, useCreateSubHabit, useDeleteHabit, useDuplicateHabit, useHabits, useLogHabit, useMoveHabitParent, useReorderHabits, useRestoreHabit, useSkipHabit, useUpdateChecklist, useUpdateHabit } from '@/hooks/use-habits'
@@ -15,6 +16,7 @@ vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key
 let client: QueryClient
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  configureAccountQueryDefaults(client)
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Alex', email: 'alex@example.com' })
   useUIStore.setState({ activeCelebration: null, queuedCelebrations: [], allDoneCelebratedDate: '' })
 })

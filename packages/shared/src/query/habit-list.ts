@@ -4,7 +4,7 @@ import { formatAPIDate, parseAPIDate } from '../utils/dates'
 import { habitListQueryFilters, shouldFetchAllHabitPages } from '../utils/habit-list-pagination-core'
 import { loadHabitListSchedule } from '../utils/habit-list-schedule'
 import { fetchAllPaginatedItems } from '../utils/pagination'
-import { deduplicateHabitList } from './habit-cache'
+import { countHabitListWrites, deduplicateHabitList, refetchHabitLists } from './habit-cache'
 import { habitKeys } from './keys'
 import { QUERY_STALE_TIMES } from './options'
 
@@ -33,6 +33,11 @@ export function habitListQueryOptions(
     queryFn: async ({ signal }): Promise<HabitScheduleItem[]> => {
       const generation = adapters.getAccountGeneration()
       const query = queryClient.getQueryCache().find({ queryKey, exact: true })!
+      /** https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query: a read that starts beside a habit write answers without it, so the last write to end makes the read. */
+      if (query.state.data !== undefined && countHabitListWrites(queryClient) > 0) {
+        void refetchHabitLists(queryClient)
+        throw new CancelledError({ silent: true })
+      }
       /** https://github.com/thomasluizon/orbit-tickets/issues/1985: a new read consumes the prior invalidation so another write can invalidate it. */
       query.setState({ isInvalidated: false })
       const unsubscribe = queryClient.getQueryCache().subscribe(event => {

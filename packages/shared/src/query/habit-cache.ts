@@ -81,6 +81,21 @@ export function refetchHabitLists(queryClient: HabitListClient, filters: HabitLi
   return holdOrRefetch(queryClient, toHeld(filters))
 }
 
+/**
+ * A habit write starts: a list read in flight started before the write, so its answer does not have the write.
+ * Cancel it and let the last write to end make the read: https://tanstack.com/query/latest/docs/framework/react/guides/optimistic-updates.
+ */
+export function cancelHabitListReadsOnWrite(queryClient: HabitListClient & Pick<QueryClient, 'cancelQueries' | 'isFetching'>): void {
+  queryClient.getMutationCache().subscribe((event) => {
+    if (event.type !== 'added') return
+    const key = event.mutation.options.mutationKey
+    if (key?.[0] !== habitListMutationKey[0] || key[1] !== habitListMutationKey[1]) return
+    if (queryClient.isFetching({ queryKey: habitKeys.lists() }) === 0) return
+    void queryClient.cancelQueries({ queryKey: habitKeys.lists() })
+    void refetchHabitLists(queryClient)
+  })
+}
+
 function includesDate(filters: HabitsFilter, date: string): boolean {
   if (!filters.dateFrom) return true
   return filters.dateFrom <= date && (!filters.dateTo || date <= filters.dateTo)
