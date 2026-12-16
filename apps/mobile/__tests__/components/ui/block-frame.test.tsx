@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import type { BlockFrameItem, BlockFrameProps } from '@orbit/shared/contracts/blocks'
+import { TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { act, create, type ReactTestRendererJSON } from 'react-test-renderer'
 import Yoga, { type Node as YogaNode } from 'yoga-layout'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -71,6 +72,9 @@ type LayoutStyle = ViewStyle & TextStyle
 
 function applyActionStyle(node: YogaNode, style: LayoutStyle) {
   node.setFlex(style.flex)
+  if (style.flexGrow !== undefined) node.setFlexGrow(style.flexGrow)
+  if (style.flexShrink !== undefined) node.setFlexShrink(style.flexShrink)
+  if (style.flexBasis === 'auto') node.setFlexBasisAuto()
   if (style.position === 'absolute') node.setPositionType(Yoga.POSITION_TYPE_ABSOLUTE)
   node.setWidth(style.width as number | `${number}%` | undefined)
   node.setMaxWidth(style.maxWidth as number | `${number}%` | undefined)
@@ -84,6 +88,8 @@ function applyActionStyle(node: YogaNode, style: LayoutStyle) {
   node.setPadding(Yoga.EDGE_START, style.paddingStart as number | undefined)
   node.setMargin(Yoga.EDGE_ALL, style.margin as number | undefined)
   node.setMargin(Yoga.EDGE_VERTICAL, style.marginVertical as number | undefined)
+  if (style.marginLeft === 'auto') node.setMarginAuto(Yoga.EDGE_LEFT)
+  if (style.marginStart === 'auto') node.setMarginAuto(Yoga.EDGE_START)
   applyBorderWidths(node, style)
   if (style.flexDirection === 'row') node.setFlexDirection(Yoga.FLEX_DIRECTION_ROW)
   if (style.flexWrap === 'wrap') node.setFlexWrap(Yoga.WRAP_WRAP)
@@ -176,9 +182,10 @@ describe('BlockFrame on mobile', () => {
     void act(() => tree.unmount())
   })
 
-  it.each(['done', 'acting', 'failed'] as const)('gives the words the full row width and moves the %s outcome and action below them', status => {
+  it.each(['done', 'acting', 'failed'] as const)('keeps a fitting %s row on one line and wraps an overflowing row below full-width words', status => {
     const tree = render(<BlockFrame {...frame({ stackSettledRows: true, items: [
-      { id: 'settled', wrapLabel: true, wrapMeta: true, label: 'Concert ticket', meta: 'Doors at 19:30', status, control: <Button size="sm" variant="ghost" onPress={vi.fn()}>Open</Button> },
+      { id: 'short', wrapLabel: true, wrapMeta: true, label: 'Water the plants', meta: '12/17 → 12/18/26', status, control: <Button size="sm" variant="ghost" onPress={vi.fn()}>Open</Button> },
+      { id: 'settled', wrapLabel: true, wrapMeta: true, label: TICKET_TASK_TITLE, meta: TICKET_TASK_DESCRIPTION, status, control: <Button size="sm" variant="ghost" onPress={vi.fn()}>Open</Button> },
       { id: 'waiting', wrapLabel: true, label: 'Water', control: <Pressable accessibilityLabel="Remove item"><Text>Remove</Text></Pressable> },
     ] })} />)
     const config = Yoga.Config.create()
@@ -186,12 +193,18 @@ describe('BlockFrame on mobile', () => {
     const layout = buildActionLayout(tree.toJSON(), nodes, config)
     try {
       layout.calculateLayout(412 - 32, 'auto', Yoga.DIRECTION_LTR)
+      const short = nodes.get(`block-frame-item-short-${status}`)!
       const settled = nodes.get(`block-frame-item-settled-${status}`)!
       const waiting = nodes.get('block-frame-item-waiting-pending')!
+      const shortWords = short.getChild(0)
+      const shortTrailing = short.getChild(1)
       const words = settled.getChild(0)
       const trailing = settled.getChild(1)
-      expect(StyleSheet.flatten(prop<ViewStyle>(tree.root.findByProps({ testID: `block-frame-item-settled-${status}` }), 'style')).flexDirection).toBe('column')
-      expect(StyleSheet.flatten(prop<ViewStyle>(tree.root.findByProps({ testID: 'block-frame-item-waiting-pending' }), 'style')).flexDirection).toBe('row')
+      expect(StyleSheet.flatten(prop<ViewStyle>(tree.root.findByProps({ testID: `block-frame-item-short-${status}` }), 'style')).flexWrap).toBe('wrap')
+      expect(StyleSheet.flatten(prop<ViewStyle>(tree.root.findByProps({ testID: 'block-frame-item-waiting-pending' }), 'style')).flexWrap).toBeUndefined()
+      expect(Math.abs(absoluteTop(shortWords) + shortWords.getComputedHeight() / 2 - (absoluteTop(shortTrailing) + shortTrailing.getComputedHeight() / 2))).toBeLessThanOrEqual(1)
+      expect(absoluteLeft(shortWords) + shortWords.getComputedWidth()).toBeLessThanOrEqual(absoluteLeft(shortTrailing))
+      expect(absoluteLeft(shortTrailing) + shortTrailing.getComputedWidth()).toBeCloseTo(absoluteLeft(short) + short.getComputedWidth() - 12, 1)
       expect(words.getComputedWidth()).toBeCloseTo(settled.getComputedWidth() - 24, 1)
       expect(absoluteTop(trailing)).toBeGreaterThanOrEqual(absoluteTop(words) + words.getComputedHeight())
       expect(absoluteLeft(trailing) + trailing.getComputedWidth()).toBeCloseTo(absoluteLeft(settled) + settled.getComputedWidth() - 12, 1)

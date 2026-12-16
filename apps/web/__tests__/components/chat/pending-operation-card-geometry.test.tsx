@@ -1,6 +1,6 @@
 import { measureClampedPersonalText } from '@/__tests__/support/personal-text'
 import type { Page } from '@playwright/test'
-import { makeRestartPlanPreview, makeTypedHabitsPreview, makeExistingHabitPreview, makePlacementPreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeTicketTaskPreview, TICKET_TASK_DESCRIPTION } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
+import { makeRestartPlanPreview, makeTypedHabitsPreview, makeExistingHabitPreview, makePlacementPreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeBulkUpdateExecutionResponse, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeTicketTaskPreview, TICKET_TASK_DESCRIPTION } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { IntlMessageFormat } from 'intl-messageformat'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -277,7 +277,7 @@ describe('Pending preview geometry in Chromium', () => {
         const statusRight = status ? Math.max(...[status, ...status.querySelectorAll('*')].map(element => element.getBoundingClientRect().right)) : trailingBounds.right
         const words = row.firstElementChild!.getBoundingClientRect()
         const rowStyle = getComputedStyle(row)
-        return { wordsWidth: words.width, wordsBottom: words.bottom, rowInner: rowBounds.width - parseFloat(rowStyle.paddingLeft) - parseFloat(rowStyle.paddingRight), trailingTop: trailingBounds.top, nameLeft: labelBounds.left, metaLeft: metaBounds.left, direction: getComputedStyle(row).flexDirection, branches: row.children.length, firstLineTop: labelBounds.top, firstLineBottom: labelBounds.top + parseFloat(getComputedStyle(label).lineHeight), labelHeight: labelBounds.height, labelWidth: labelBounds.width, lineHeight: parseFloat(getComputedStyle(label).lineHeight), labelRight: labelBounds.right, disclosureLeft: disclosureBounds.left, disclosureRight: disclosureBounds.right, actionLeft: actionBounds.left, actionRight: actionBounds.right, actionCenter: actionBounds.top + actionBounds.height / 2, actionBottom: actionBounds.bottom, trailingRight: trailingBounds.right, trailingBottom: trailingBounds.bottom, statusRight, statusOverflow: status ? status.scrollWidth - status.clientWidth : 0, rowLeft: rowBounds.left, rowRight: rowBounds.right, rowBottom: rowBounds.bottom }
+        return { wordsWidth: words.width, wordsBottom: words.bottom, rowInner: rowBounds.width - parseFloat(rowStyle.paddingLeft) - parseFloat(rowStyle.paddingRight), trailingTop: trailingBounds.top, nameLeft: labelBounds.left, metaLeft: metaBounds.left, direction: rowStyle.flexDirection, wrap: rowStyle.flexWrap, branches: row.children.length, firstLineTop: labelBounds.top, firstLineBottom: labelBounds.top + parseFloat(getComputedStyle(label).lineHeight), labelHeight: labelBounds.height, labelWidth: labelBounds.width, lineHeight: parseFloat(getComputedStyle(label).lineHeight), labelRight: labelBounds.right, disclosureLeft: disclosureBounds.left, disclosureRight: disclosureBounds.right, actionLeft: actionBounds.left, actionRight: actionBounds.right, actionCenter: actionBounds.top + actionBounds.height / 2, actionBottom: actionBounds.bottom, trailingRight: trailingBounds.right, trailingBottom: trailingBounds.bottom, statusRight, statusOverflow: status ? status.scrollWidth - status.clientWidth : 0, rowLeft: rowBounds.left, rowRight: rowBounds.right, rowBottom: rowBounds.bottom }
       }, { name, actionName })
       expect(geometry.nameLeft).toBeCloseTo(geometry.metaLeft, 1)
       expect(geometry.branches).toBe(2)
@@ -292,7 +292,7 @@ describe('Pending preview geometry in Chromium', () => {
         expect(geometry.labelRight).toBeLessThanOrEqual(geometry.actionLeft)
         expect(geometry.disclosureRight).toBeLessThanOrEqual(geometry.actionLeft)
       } else {
-        expect(geometry.direction).toBe('column')
+        expect(geometry.wrap).toBe('wrap')
         expect(geometry.wordsWidth).toBeCloseTo(geometry.rowInner, 1)
         expect(geometry.trailingTop).toBeGreaterThanOrEqual(geometry.wordsBottom)
         expect(geometry.disclosureRight).toBeLessThanOrEqual(geometry.rowRight)
@@ -348,6 +348,81 @@ describe('Pending preview geometry in Chromium', () => {
     expect(done.overflow).toBeLessThanOrEqual(1)
     expect(done.cardOverflow).toBeLessThanOrEqual(1)
     for (const pair of done.breaks) expect([' ', '\u00a0'], `line break inside ${JSON.stringify(pair)}`).toContain(pair[0])
+  })
+
+  it.each([320, 412, 1280].flatMap(width => locales.map(locale => ({ width, locale }))))('keeps a fitting settled row on one line without moving across states at $width in $locale', async ({ width, locale }) => {
+    const messages = locale === 'en' ? en : pt
+    const base = makeExistingHabitPreview('🪴', 'updateHabit')
+    const item = base.items![0]!
+    const field = { ...item.fields[0]!, entityName: 'Water the plants', oldValue: '2026-12-17', newValue: '2026-12-18', proposedValue: '2026-12-18' }
+    const preview = { ...base, expiresAtUtc: '2099-01-01T00:00:00Z', changes: [field], items: [{ ...item, entityName: 'Water the plants', fields: [field] }] }
+    let resolveConfirm!: (value: { ok: true; response: ReturnType<typeof makeBulkUpdateExecutionResponse> }) => void
+    const onConfirmExecute = vi.fn(() => new Promise<{ ok: true; response: ReturnType<typeof makeBulkUpdateExecutionResponse> }>(resolve => { resolveConfirm = resolve }))
+    const { container } = render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><div style={{ width: Math.min(width, 740), padding: 16 }}>
+      <PendingOperationCard pendingOperation={preview} onRevise={vi.fn()} onOpenTarget={vi.fn()} onConfirmExecute={onConfirmExecute} onPrepareStepUp={vi.fn()} onVerifyStepUp={vi.fn()} />
+    </div></NextIntlClientProvider>)
+    const measure = async () => {
+      const page = await browser.newPage({ viewport: { width, height: 915 } })
+      try {
+        await page.setContent(`<style>${stylesheet}</style><div class="dark">${container.innerHTML}</div>`)
+        await page.evaluate(() => document.fonts.ready)
+        return await page.evaluate(() => {
+          const meta = document.querySelector<HTMLElement>('[data-preview-item-meta]')!
+          let row = meta.parentElement!
+          while (getComputedStyle(row).display !== 'flex' || parseFloat(getComputedStyle(row).paddingLeft) !== 12) row = row.parentElement!
+          const rowStyle = getComputedStyle(row)
+          const rowBounds = row.getBoundingClientRect()
+          const words = row.firstElementChild!.getBoundingClientRect()
+          const trailing = row.lastElementChild as HTMLElement
+          const trailingBounds = trailing.getBoundingClientRect()
+          const status = (trailing.querySelector(':scope > span') ?? trailing) as HTMLElement
+          const statusBounds = status.getBoundingClientRect()
+          const card = row.closest('section')!
+          return {
+            meta: meta.textContent!.replace(/\u00a0/g, ' '),
+            rowTop: rowBounds.top,
+            rowInner: rowBounds.width - parseFloat(rowStyle.paddingLeft) - parseFloat(rowStyle.paddingRight),
+            contentEnd: rowBounds.right - parseFloat(rowStyle.paddingRight),
+            wordsWidth: words.width,
+            wordsRight: words.right,
+            wordsBottom: words.bottom,
+            wordsCenter: words.top + words.height / 2,
+            trailingLeft: trailingBounds.left,
+            trailingTop: trailingBounds.top,
+            trailingRight: trailingBounds.right,
+            statusCenter: statusBounds.top + statusBounds.height / 2,
+            overflow: card.scrollWidth - card.clientWidth,
+          }
+        })
+      } finally { await page.close() }
+    }
+    const pendingRow = await measure()
+    expect(pendingRow.meta).toBe(locale === 'en' ? '12/17 → 12/18/26' : '17/12 → 18/12/26')
+    fireEvent.click(container.querySelector('button[data-variant="primary"]')!)
+    await waitFor(() => expect(screen.getByText(messages.blockFrame.status.acting)).toBeInTheDocument())
+    const actingRow = await measure()
+    resolveConfirm({ ok: true, response: makeBulkUpdateExecutionResponse(1, 1) })
+    await waitFor(() => expect(screen.getByText(messages.blockFrame.status.done)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: new IntlMessageFormat(messages.chat.action.openEntity, locale).format({ name: 'Water the plants' }) as string })).toBeInTheDocument()
+    const doneRow = await measure()
+    for (const current of [pendingRow, actingRow, doneRow]) {
+      expect(current.overflow).toBeLessThanOrEqual(1)
+      expect(current.trailingRight).toBeCloseTo(current.contentEnd, 1)
+    }
+    for (const settled of [actingRow, doneRow]) {
+      if (settled.trailingTop >= settled.wordsBottom - 0.5) {
+        expect(settled.wordsWidth).toBeCloseTo(settled.rowInner, 1)
+      } else {
+        expect(settled.wordsRight).toBeLessThanOrEqual(settled.trailingLeft)
+        expect(Math.abs(settled.wordsCenter - settled.statusCenter)).toBeLessThanOrEqual(1)
+        expect(Math.abs(settled.rowTop - pendingRow.rowTop)).toBeLessThanOrEqual(1)
+      }
+    }
+    if ((width === 412 && locale === 'en') || width === 1280) {
+      expect(actingRow.trailingTop).toBeLessThan(actingRow.wordsBottom - 0.5)
+      expect(doneRow.trailingTop).toBeLessThan(doneRow.wordsBottom - 0.5)
+      expect(Math.abs(doneRow.wordsCenter - doneRow.statusCenter)).toBeLessThanOrEqual(1)
+    }
   })
 
   it.each([320, 412, 1352].flatMap(width => locales.flatMap(locale => [1, 2].map(scale => ({ width, locale, scale })))))('fits parent choices at $width in $locale with text scale $scale', async ({ width, locale, scale }) => {
@@ -412,15 +487,14 @@ describe('Pending preview geometry in Chromium', () => {
         const pill = neighbor.matches('.orbit-pill-action')
         const hitExtension = pill ? parseFloat(getComputedStyle(neighbor, '::after').left) : 0
         const hitTop = pill ? parseFloat(getComputedStyle(neighbor, '::after').top) : 0
-        return { nameLeft, metaLeft: meta?.getBoundingClientRect().left ?? row.getBoundingClientRect().left + 12, controlLeft: bounds.left, controlRight: bounds.right, controlBottom: bounds.bottom, controlHeight: bounds.height, clipLeft, clipRight, direction: getComputedStyle(row).flexDirection, neighborLeft: neighbor.getBoundingClientRect().left + hitExtension, neighborTop: neighbor.getBoundingClientRect().top + hitTop }
+        return { nameLeft, metaLeft: meta?.getBoundingClientRect().left ?? row.getBoundingClientRect().left + 12, controlLeft: bounds.left, controlRight: bounds.right, controlBottom: bounds.bottom, controlHeight: bounds.height, clipLeft, clipRight, neighborLeft: neighbor.getBoundingClientRect().left + hitExtension, neighborTop: neighbor.getBoundingClientRect().top + hitTop }
       })
       expect(geometry.nameLeft).toBeCloseTo(geometry.metaLeft, 1)
       expect(geometry.nameLeft - geometry.controlLeft).toBeCloseTo(8, 1)
       expect(geometry.controlHeight).toBeGreaterThanOrEqual(48)
       expect(geometry.controlLeft).toBeGreaterThanOrEqual(geometry.clipLeft)
       expect(geometry.controlRight).toBeLessThanOrEqual(geometry.clipRight)
-      if (geometry.direction === 'column') expect(geometry.controlBottom).toBeLessThanOrEqual(geometry.neighborTop)
-      else expect(geometry.controlRight).toBeLessThanOrEqual(geometry.neighborLeft)
+      if (geometry.neighborTop < geometry.controlBottom) expect(geometry.controlRight).toBeLessThanOrEqual(geometry.neighborLeft)
     } finally { await page.close() }
   })
 
