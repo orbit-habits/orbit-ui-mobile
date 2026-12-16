@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
 vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (selector: (state: { user: { userId: string } }) => unknown) => selector({ user: { userId: 'account-1' } }),
+  useAuthStore: (selector: (state: { user: { userId: string }; isAuthenticated: boolean }) => unknown) => selector({ user: { userId: 'account-1' }, isAuthenticated: true }),
 }))
 vi.mock('expo-iap', async (importOriginal) => ({
   ...await importOriginal<typeof import('expo-iap')>(),

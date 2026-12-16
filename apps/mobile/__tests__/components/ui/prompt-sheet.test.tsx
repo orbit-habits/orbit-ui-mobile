@@ -53,7 +53,7 @@ describe('PromptSheet on Android', () => {
   it('centres Orbit, the title and the sentence on one axis in a column of at most 420', () => {
     const tree = renderNavigation(prompt(LOCALES[0]))
     const content = tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!
-    expect(styleOf(content)).toMatchObject({ alignItems: 'center', alignSelf: 'center', maxWidth: 420, gap: 16 })
+    expect(styleOf(content)).toMatchObject({ alignItems: 'center', alignSelf: 'center', maxWidth: 420, gap: 12 })
     tree.unmount()
   })
 
