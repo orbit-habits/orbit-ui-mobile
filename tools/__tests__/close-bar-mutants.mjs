@@ -11,8 +11,8 @@ const DRIVER = "tools/drive.mjs"
 const HOOK = new URL("./_close-bar-mutant-hook.mjs", import.meta.url).href
 const HARNESS = new URL("./_harness.mjs", import.meta.url).href
 const CLOSE_CALLS = ["closeTicket", "closeIssue"]
-/** A mutant that never ends is a red test run, so the end of this time kills it. */
-const MUTANT_TIMEOUT_MS = 5 * 60 * 1000
+/** A mutant that never ends is a red test run, so the end of this time kills it. A survivor runs the whole module: 142 s alone, and more beside the other mutants on a loaded machine. The value stays under the 10 minutes of a gate command. */
+const MUTANT_TIMEOUT_MS = 8 * 60 * 1000
 
 /** The functions of the driver that close an issue, then the functions that decide a close. */
 export const CLOSE_OWNERS = [
@@ -164,8 +164,9 @@ export const cases = async () => {
 
   const text = readFileSync(join(REPO_ROOT, DRIVER), "utf8")
   const run = driveRunner()
-  // A red run on the unchanged driver would count every mutant as killed.
-  same("close-bar-mutants: the drive module passes on the unchanged driver through the hook", await run(text), 0)
+  // A red run on the unchanged driver would count every mutant as killed. It runs beside the sweep, so the module ends inside the limit of a gate command.
+  const [unchanged, survivors] = await Promise.all([run(text), sweep(text, run)])
+  same("close-bar-mutants: the drive module passes on the unchanged driver through the hook", unchanged, 0)
 
   const calls = findCloseOwners(DRIVER, text)
   const owners = new Set(calls.map((call) => call.owner))
@@ -177,5 +178,5 @@ export const cases = async () => {
 
   const bars = findCloseBars(DRIVER, text).length
   T(`close-bar-mutants: the sweep runs ${bars} mutants of ${DRIVER}`, bars >= 30, `${bars} mutants, want at least 30`)
-  same("close-bar-mutants: each close bar of the driver has a test that fails without it", keptFailures(await sweep(text, run), KEPT), [])
+  same("close-bar-mutants: each close bar of the driver has a test that fails without it", keptFailures(survivors, KEPT), [])
 }
