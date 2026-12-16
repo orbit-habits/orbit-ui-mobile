@@ -346,11 +346,13 @@ vi.mock('@/hooks/use-time-format', () => ({
   }),
 }))
 
+const hoje = vi.hoisted(() => ({ tap: () => {} }))
 vi.mock('@/stores/ui-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/stores/ui-store')>()
+  hoje.tap = () => actual.useUIStore.getState().resetToday()
   return {
     setUIAccountScope: vi.fn(),
-    useUIStore: Object.assign(() => null, { getState: () => ({ ...actual.useUIStore.getState(), setFilters: setFrequencyFilters }) }),
+    useUIStore: Object.assign(() => null, { getState: () => ({ ...actual.useUIStore.getState(), setFilters: setFrequencyFilters }), subscribe: actual.useUIStore.subscribe }),
   }
 })
 
@@ -5343,5 +5345,38 @@ describe('HabitList across an account change', () => {
     await replaceAccountWith('user-2')
 
     expect(rendered.container.querySelector('[data-content-fade]')).not.toBe(fade)
+  })
+
+  function seedParentAndChild() {
+    const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY] })
+    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY] })
+    for (const habit of [parent, child]) mockHabitsData.habitsById.set(habit.id, habit)
+    mockHabitsData.childrenByParent.set(parent.id, [child.id])
+    mockHabitsData.topLevelHabits = [parent]
+  }
+
+  it('expands collapsed rows and leaves the drill on a Hoje tap, with no remount', () => {
+    seedParentAndChild()
+    const ref = React.createRef<HabitListHandle>()
+    const onAllCollapsedChange = vi.fn()
+    const { container } = renderWithProviders(<HabitList ref={ref} filters={defaultFilters} onAllCollapsedChange={onAllCollapsedChange} />)
+    const content = container.querySelector('[data-content-fade]')
+    act(() => { ref.current!.collapseAll() })
+    expect(onAllCollapsedChange).toHaveBeenLastCalledWith(true)
+    act(() => { hoje.tap() })
+    expect(onAllCollapsedChange).toHaveBeenLastCalledWith(false)
+    expect(mockDrillState.drillReset).toHaveBeenCalledOnce()
+    expect(container.querySelector('[data-content-fade]')).toBe(content)
+  })
+
+  it.each(['delete', 'duplicate', 'edit', 'add-sub', 'move'])('closes the %s surface on a Hoje tap', async (action) => {
+    seedParentAndChild()
+    const onSurfaceOpenChange = vi.fn()
+    renderWithProviders(<HabitList filters={defaultFilters} onSurfaceOpenChange={onSurfaceOpenChange} />)
+    fireEvent.click(screen.getByTestId(`${action}-child`))
+    await act(async () => { await vi.dynamicImportSettled() })
+    expect(onSurfaceOpenChange).toHaveBeenLastCalledWith(true)
+    act(() => { hoje.tap() })
+    expect(onSurfaceOpenChange).toHaveBeenLastCalledWith(false)
   })
 })

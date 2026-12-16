@@ -13,6 +13,7 @@ import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { plural } from '@/lib/plural'
 import { EMPTY_HABITS_BY_ID, useHabits } from '@/hooks/use-habit-queries'
 import { useUIStore } from '@/stores/ui-store'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { HabitList, type HabitListHandle } from '@/components/habit-list'
 import { HabitListSkeleton } from '@/components/habit-list/habit-list-skeleton'
 import { useOpenHabit } from '@/hooks/use-open-habit'
@@ -88,7 +89,6 @@ function TodayViewHeader({ search, activeView, onChangeView, today, focused, isT
 export default function TodayScreen() {
   const { t } = useTranslation()
   const { profile, isError, refetch } = useProfile()
-  const todayResetVersion = useUIStore((state) => state.todayResetVersion)
   const setTodayFabHidden = useUIStore((state) => state.setTodayFabHidden)
   useEffect(() => () => setTodayFabHidden(false), [setTodayFabHidden])
   useEffect(() => {
@@ -110,7 +110,7 @@ export default function TodayScreen() {
           <HabitListSkeleton grouped />
         </View></>
   }
-  return <TodayScreenContent key={todayResetVersion} />
+  return <TodayScreenContent />
 }
 
 function TodayScreenContent() {
@@ -206,6 +206,13 @@ function TodayScreenContent() {
     closeSearch()
     setActiveView(nextView)
   }, [clearSelection, closeSearch, date.pinnedDateStr, router, setActiveView])
+  useResetOnTodayReset(() => {
+    closeSearch()
+    setShowCompleted(false)
+    setEditHabit(null)
+    setEditHabitOnSaved(null)
+    selection.setShowBulkDeleteConfirm(false)
+  })
   const boundaryKey = getBoundaryMessageKey(getTodayBoundary(date.dateStr, date.today), activeView)
 
   useFocusEffect(

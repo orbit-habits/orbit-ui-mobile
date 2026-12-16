@@ -526,8 +526,10 @@ vi.mock('@/hooks/use-habit-visibility', async () => {
   }
 })
 
+const hoje = vi.hoisted(() => ({ tap: () => {} }))
 vi.mock('@/stores/ui-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/stores/ui-store')>()
+  hoje.tap = () => actual.useUIStore.getState().resetToday()
   const getState = () => ({
       checkAllDoneCelebration: actual.useUIStore.getState().checkAllDoneCelebration,
       beginBulkMotion: actual.useUIStore.getState().beginBulkMotion,
@@ -539,7 +541,7 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
     })
   return { useUIStore: Object.assign(
     (selector: (state: any) => unknown) => selector(getState()),
-    { getState },
+    { getState, subscribe: actual.useUIStore.subscribe },
   ) }
 })
 
@@ -6406,5 +6408,34 @@ describe('HabitList', () => {
       expect(onScroll).toHaveBeenLastCalledWith(120)
     })
 
+  })
+
+  it('expands collapsed rows, leaves the drill and closes each sheet on a Hoje tap, with no remount', async () => {
+    const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY] })
+    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY] })
+    seedHabits([parent, child])
+    const onAllCollapsedChange = vi.fn()
+    const ref = React.createRef<HabitListHandle>()
+    let tree!: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = createTestTree(<HabitList ref={ref} view="today" filters={{}} showCompleted onCreatePress={vi.fn()} onAllCollapsedChange={onAllCollapsedChange} />) })
+    const list = () => tree.root.findByType('DraggableFlatList')
+    const mountedList = list()
+    const row = () => tree.root.findAllByType(HabitRow).filter(isInteractiveRow)
+      .find((node: { props: { habit: NormalizedHabit } }) => node.props.habit.id === parent.id)!
+    TestRenderer.act(() => { ref.current!.collapseAll() })
+    expect(onAllCollapsedChange).toHaveBeenLastCalledWith(true)
+    for (const [open, title] of [['onDelete', 'habits.deleteConfirmTitle'], ['onDuplicate', 'habits.duplicateConfirmTitle']] as const) {
+      await TestRenderer.act(async () => { row().props.actions[open](); await Promise.resolve() })
+      expect(confirmationSheets(tree, title).length).toBeGreaterThan(0)
+      await TestRenderer.act(async () => { hoje.tap(); await Promise.resolve() })
+      expect(confirmationSheets(tree, title)).toHaveLength(0)
+    }
+    TestRenderer.act(() => { row().props.actions.onAddSubHabit() })
+    expect(tree.root.findAllByProps({ testID: 'create-sub-habit' }).length).toBeGreaterThan(0)
+    TestRenderer.act(() => { hoje.tap() })
+    expect(tree.root.findAllByProps({ testID: 'create-sub-habit' })).toHaveLength(0)
+    expect(onAllCollapsedChange).toHaveBeenLastCalledWith(false)
+    expect(mockDrillState.drillReset).toHaveBeenCalled()
+    expect(list()).toBe(mountedList)
   })
 })

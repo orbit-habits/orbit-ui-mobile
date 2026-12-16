@@ -25,6 +25,7 @@ import { DeferredModal } from '@/components/ui/deferred-modal'
 import { useHabitListConfirmations,createHabitListSubHabitActions } from './use-habit-list-confirmations'
 import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHabitListMoveState,useHabitListQueries,useHabitListModalState,useHabitListProgress,useHabitRecentCompletionState,useHabitListVisibility,useHabitListEditState,useHabitListSurfaceState,useHabitListHandle } from './use-habit-list-state'
 import { useHabitListDrag,useHabitListKeyboardReorder } from './use-habit-list-drag'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 
 const CreateHabitModal = dynamic(() =>
   import('./create-habit-modal').then((module) => module.CreateHabitModal),
@@ -477,6 +478,21 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const parentPromptQueue = useParentPromptQueue({ additionalHabitsById: habitListVisibility.drill.settlementHabitsById, additionalHabitsUpdatedAtById: habitListVisibility.drill.settlementUpdatedAtById, ...habitListQueries, ...habitListVisibility, ...parameters, ...habitRecentCompletions })
   useHabitListSurfaceState(habitRecentCompletions, confirmations, habitListVisibility, habitListModalState, parentPromptQueue, habitListMoveState, parameters)
   useHabitListHandle(parameters, habitListCollapse, habitListRoots, habitRecentCompletions, parentPromptQueue, habitListMoveState, drag)
+  useResetOnTodayReset(() => {
+    habitListCollapse.expandAll()
+    habitRecentCompletions.resetRecentlyCompleted()
+    habitListVisibility.drill.drillReset()
+    habitListEditState.handleEditModalOpenChange(false)
+    habitListModalState.setShowSubHabitModal(false)
+    habitListModalState.setSubHabitParent(null)
+    habitListModalState.setRefusedSubHabitParentId(null)
+    habitListModalState.setShowRescheduleSheet(false)
+    habitListModalState.setHabitToReschedule(null)
+    confirmations.cancelDelete()
+    confirmations.cancelDuplicate()
+    habitListMoveState.closeMoveParentPicker()
+    parentPromptQueue.dismissParentPrompts()
+  })
   const habitListRendering = createHabitListRendering({ ...habitListModalState, ...habitListQueries, ...habitListProgress, ...habitRecentCompletionState, drag, ...parameters, ...habitListCollapse, ...parentPromptQueue, confirmations, ...habitListVisibility, ...habitListMoveState, ...habitListActions, ...habitListEditState, ...habitListKeyboardReorder, ...habitListRoots, ...habitListCompletion })
   return { queries: habitListQueries, modals: habitListModalState, move: habitListMoveState,
     edit: habitListEditState, parentPrompts: parentPromptQueue, rendering: habitListRendering, drag, confirmations }

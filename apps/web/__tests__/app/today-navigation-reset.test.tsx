@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { formatAPIDate, getAccountDay, normalizeHabitQueryData } from '@orbit/shared/utils'
@@ -10,6 +11,7 @@ import { ShellScrollerProvider } from '@/components/shell/shell-scroller-context
 import { useUIStore } from '@/stores/ui-store'
 
 const navigation = vi.hoisted(() => ({ pathname: '/', date: null as string | null, timeZone: 'UTC', width: 600, push: vi.fn() }))
+const screenBoundary = vi.hoisted(() => ({ unmounts: 0, setShowBulkDeleteConfirm: vi.fn() }))
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
   useParams: () => ({}),
@@ -33,12 +35,14 @@ vi.mock('@/app/(app)/use-today-habits-data', () => ({ useTodayHabitsData: () => 
   ...normalizeHabitQueryData([createMockHabitScheduleItem()]),
   filters: {}, hasFetched: true, habitsCount: 1,
 }) }))
-vi.mock('@/app/(app)/use-today-selection', () => ({ useTodaySelection: () => ({ showBulkDeleteConfirm: false }) }))
+vi.mock('@/app/(app)/use-today-selection', () => ({ useTodaySelection: () => ({ showBulkDeleteConfirm: false, setShowBulkDeleteConfirm: screenBoundary.setShowBulkDeleteConfirm }) }))
 vi.mock('@/components/habits/selection-tray', () => ({ SelectionTray: () => null }))
 vi.mock('@/components/habits/habit-list', () => ({
-  HabitList: (props: { view: string; selectedDate?: Date; searchQuery: string; showCompleted: boolean }) =>
-    <output data-testid="list" data-view={props.view} data-date={props.selectedDate && formatAPIDate(props.selectedDate)}
-      data-search={props.searchQuery} data-completed={String(props.showCompleted)} />,
+  HabitList: function MockHabitList(props: { view: string; selectedDate?: Date; searchQuery: string; showCompleted: boolean }) {
+    useEffect(() => () => { screenBoundary.unmounts += 1 }, [])
+    return <output data-testid="list" data-view={props.view} data-date={props.selectedDate && formatAPIDate(props.selectedDate)}
+      data-search={props.searchQuery} data-completed={String(props.showCompleted)} />
+  },
 }))
 
 const queryClient = new QueryClient()
@@ -51,6 +55,7 @@ function Surface() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  screenBoundary.unmounts = 0
   vi.setSystemTime(new Date('2026-09-12T01:30:00Z'))
   navigation.pathname = '/'
   navigation.date = '2026-09-09'
@@ -88,6 +93,8 @@ it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap
       const nav = document.querySelector<HTMLElement>(width >= 1024 ? '[data-shell-sidebar] nav' : '[data-shell-tab-bar] nav')!
       fireEvent.click(nav.querySelector<HTMLAnchorElement>('a[href="/"]')!)
       rendered.rerender(<Surface />)
+      expect.soft(screenBoundary.unmounts).toBe(0)
+      expect.soft(screenBoundary.setShowBulkDeleteConfirm).toHaveBeenCalledWith(false)
       const list = screen.getByTestId('list')
       expect.soft(list).toHaveAttribute('data-view', 'today')
       expect.soft(list).toHaveAttribute('data-date', expectedDate)

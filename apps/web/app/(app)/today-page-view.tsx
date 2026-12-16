@@ -14,6 +14,7 @@ import { TodayDateControl } from './today-shell'
 import { useShellComposerSlot } from '@/components/shell/destination-shell'
 import { useOffline } from '@/hooks/use-offline'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import type { TodayView } from './use-today-page'
 
 const SelectionTray = dynamic(
@@ -93,6 +94,7 @@ export function TodayHabitsPanel({ view }: Readonly<{ view: TodayView }>) {
   const { isOnline } = useOffline()
   const [showCreateRefusal, setShowCreateRefusal] = useAccountScopedState(false)
   useEffect(() => { if (isOnline) setShowCreateRefusal(false) }, [isOnline, setShowCreateRefusal])
+  useResetOnTodayReset(() => setShowCreateRefusal(false))
   const {
     data,
     habitListRef,

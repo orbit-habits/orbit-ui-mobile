@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { getSetupChecklist } from '@orbit/shared/utils'
 import { PADDING, SPACING } from '@orbit/shared/theme'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { useProfile } from '@/hooks/use-profile'
 import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 import { Check, Circle, X } from '@/components/ui/icons'
@@ -20,6 +21,7 @@ export function SetupChecklistCard() {
   const preferencesReady = useUIPreferencesReadiness((state) => state.ready)
   const [pending, setPending] = useAccountScopedState(false)
   const [failed, setFailed] = useAccountScopedState(false)
+  useResetOnTodayReset(() => setFailed(false))
   const checklist = getSetupChecklist(profile)
 
   async function dismiss() {

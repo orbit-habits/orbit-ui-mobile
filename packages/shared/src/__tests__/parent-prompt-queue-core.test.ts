@@ -63,6 +63,16 @@ function promptFixture(date = '2026-09-12'): ParentPromptChain {
   return { ...ancestors[0]!, childId: child.id, date, ancestors, selectedCount: 1 }
 }
 
+it('closes each open parent question on a dismissal and offers it again on the next log', async () => {
+  const queue = parentPromptHarness()
+  await queue.render().handleDirectToggle(queue.child, 'log')
+  expect(queue.render().parentPrompt?.habit.id).toBe(queue.parent.id)
+  queue.render().dismissParentPrompts()
+  expect(queue.render().parentPrompt).toBeNull()
+  queue.render().checkAndPromptParentLog(queue.child.id)
+  expect(queue.render().parentPrompt?.habit.id).toBe(queue.parent.id)
+})
+
 describe('parent prompt transitions', () => {
   it('enqueues in order and starts a new queue for another date', () => {
     const prompt = promptFixture()
