@@ -281,7 +281,7 @@ export function checkTodayAllDoneOrDefer(
   check: (habitsById: Map<string, NormalizedHabit>, childrenByParent: Map<string, string[]>, date: string) => void,
 ): boolean {
   if (loggedDate && loggedDate !== today) return false
-  if (hadPendingListRefetch || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0) return true
+  if (hadPendingListRefetch || countHabitListWrites(queryClient) > 1 || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0) return true
   const items = getTodayHabitList(queryClient, today)
   if (!items) return true
   const normalized = normalizeHabits(items)

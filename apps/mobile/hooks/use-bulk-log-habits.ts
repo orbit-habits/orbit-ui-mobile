@@ -6,7 +6,7 @@ import { getBulkCompletionReplay, normalizeBulkCompletionInput, type BulkComplet
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { profileKeys,habitKeys,getTodayHabitList,invalidateDerivedHabitLogQueries } from '@orbit/shared/query'
+import { profileKeys,habitKeys,getTodayHabitList,invalidateDerivedHabitLogQueries,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { getAccountDay,deriveBulkLogStreakTransition,findHabitInList,buildSuccessfulLogPatch,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import type { BulkLogResult,BulkLogItemRequest } from '@orbit/shared/types/habit'
@@ -229,8 +229,12 @@ function createBulkLogHabitsOnSuccess(context: ReturnType<typeof useBulkLogHabit
         context.previousLists.flatMap(([, habits]) => habits ?? []),
       )
       if (currentStreak !== undefined) showStreakMoment(currentStreak, previousStreak, { date: today, timeZone: profile.timeZone, intent: 'log', countsTowardStreak })
-      checkTodayCompletionAfterLogs(queryClient, today,
-        (habits, children, date) => checkAllDoneCelebration(habits, children, date, profile.timeZone))
+      const checkAllDone = () => {
+        if (context.account.stillCurrent()) checkTodayCompletionAfterLogs(queryClient, today,
+          (habits, children, date) => checkAllDoneCelebration(habits, children, date, profile.timeZone))
+      }
+      if (countHabitListWrites(queryClient) > 1) return waitForHabitListWrites(queryClient).then(checkAllDone)
+      checkAllDone()
     }).catch((error: unknown) => captureError(error))
   }
   return callback
