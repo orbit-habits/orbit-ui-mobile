@@ -6,7 +6,7 @@ import { settleBulkSkippedHabits,checkCompletionAfterSkip } from '@orbit/shared/
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,profileKeys,applyCachedHabitSkip } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey,profileKeys,applyCachedHabitSkip } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { getAccountDay } from '@orbit/shared/utils'
 import type { BulkSkipResult,BulkSkipItemRequest } from '@orbit/shared/types/habit'
@@ -46,6 +46,7 @@ export function useBulkSkipHabits(options: { suppressParentSettlement?: boolean;
     BulkCompletionInput<BulkSkipItemRequest>,
     { previousLists: HabitListSnapshots; occurrenceDate: string; account: HabitAccount }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: async (input) => {
       const account = withAccountGuard(account => account)
       const { items, parentPromptContinuation } = normalizeBulkCompletionInput(input)

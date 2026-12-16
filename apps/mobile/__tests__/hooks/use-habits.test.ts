@@ -115,6 +115,7 @@ const mocks = vi.hoisted(() => {
     removeQueries: vi.fn(),
     invalidateQueries: vi.fn(async (_filters?: { queryKey: readonly unknown[] }) => {}),
     isFetching: vi.fn(() => 0),
+    isMutating: vi.fn(() => 0),
     getQueriesData: vi.fn((filters: { queryKey: readonly unknown[] }) =>
       state.entries
         .filter((entry) => matchesPrefix(entry.key, filters.queryKey))

@@ -6,7 +6,7 @@ import { getBulkCompletionReplay, normalizeBulkCompletionInput, type BulkComplet
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { profileKeys,habitKeys,getTodayHabitList,invalidateDerivedHabitLogQueries,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
+import { profileKeys,habitKeys,habitListMutationKey,getTodayHabitList,invalidateDerivedHabitLogQueries,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { getAccountDay,deriveBulkLogStreakTransition,findHabitInList,buildSuccessfulLogPatch,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import type { BulkLogResult,BulkLogItemRequest } from '@orbit/shared/types/habit'
@@ -64,6 +64,7 @@ export function useBulkLogHabits(options: { suppressParentSettlement?: boolean; 
     BulkCompletionInput<BulkLogItemRequest>,
     { previousLists: HabitListSnapshots; occurrenceDate: string; account: HabitAccount }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: createBulkLogHabitsMutationFn(context),
 
     onMutate: async (input) => {
