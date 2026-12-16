@@ -13,7 +13,7 @@ import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readPull, readRepositor
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
-import { directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
+import { ceilingLeftMs, directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -155,7 +155,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
       readWorkerToken: async () => token,
       readOwnerToken: async () => ownerToken,
       launch: (options) => { launched.push(options); return Promise.resolve({ exitCode: 0, killed: null, sessionId: "s1", utilization: 0.2, resetsAt: RESETS_AT, status: "allowed", result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null }, ...(limit ?? {}) }) },
-      KILL_REASONS, WORKER_LIMITS,
+      ceilingLeftMs, KILL_REASONS, WORKER_LIMITS,
       questionsInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       findingInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-sonnet-5-5", "finding"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       harnessReviewInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5", "harness-review"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
@@ -5469,6 +5469,22 @@ const orphanClockCases = async () => {
   await young.scene.run()
   await young.scene.run()
   same("drive: a worker that outlived a restart inside every clock is left alone", [signals(young.scene), existsSync(young.record)], [[], true])
+
+  // A linked worktree names its git directory in a `.git` file.
+  const gatedTree = (name, run, ageMinutes) => {
+    const worktree = join(root, name)
+    mkdirSync(join(root, `${name}-git`), { recursive: true })
+    mkdirSync(worktree, { recursive: true })
+    writeFileSync(join(worktree, ".git"), `gitdir: ${join(root, `${name}-git`)}\n`)
+    writeFileSync(join(root, `${name}-git`, "orbit-gate.json"), JSON.stringify({ run, head: HEAD, green: false, failures: [], blocks: 0, earlierMs: 0, startedAt: iso(-ageMinutes * MINUTE), endedAt: null, at: null }))
+    return worktree
+  }
+  for (const [label, age, gateAge, expected] of [["46 minutes old with a live gate of 4 minutes is left alone", 46, 4, []], ["71 minutes old with a gate past 1500 s gets SIGTERM", 71, 26, ["SIGTERM"]]]) {
+    const scene = orphan(age).scene
+    writeFileSync(join(scene.env.stateDir, "chore-ticket-7.pid"), JSON.stringify({ pid: process.pid, worktree: gatedTree(`orphan-gate-${age}`, "left", gateAge), run: "left", startedAt: iso(-age * MINUTE) }))
+    await scene.run()
+    same(`drive: a worker that outlived a restart, ${label}`, signals(scene), expected)
+  }
 
   const stalled = orphan(20)
   let clock = NOW

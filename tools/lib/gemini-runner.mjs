@@ -22,10 +22,11 @@ export const geminiHomeDirectory = (home) => join(home, ".gemini")
  * The command of a Gemini worker. `useG1Credits: false` keeps paid AI credits off after the plan quota ends, and it is passed
  * for this run only because `agy` rewrites its `settings.json`. The order goes in on stdin as one `user` event (`geminiOrder`):
  * a `-p` prompt is dropped in `stream-json` input mode, and a `-p` that holds the order would show it in the process list.
+ * The command sets no `--print-timeout`: `agy` 1.5.29 then waits for the turn, and the clocks of `launch` end the run. That limit counts the gate too.
  */
 export const geminiCommand = ({ model }) => ({
   executable: "agy",
-  args: ["--input-format", "stream-json", "--output-format", "stream-json", "--model", model, "--dangerously-skip-permissions", "--print-timeout", "45m", "--settings", '{"useG1Credits":false}'],
+  args: ["--input-format", "stream-json", "--output-format", "stream-json", "--model", model, "--dangerously-skip-permissions", "--settings", '{"useG1Credits":false}'],
 })
 
 /** The stdin of a Gemini worker: one `user` event. A clean close of stdin ends the run after its turn. */

@@ -40,7 +40,7 @@ const readingCases = () => {
 
 const commandCases = () => {
   const { executable, args } = geminiCommand({ model: "m-1" })
-  same("lib/gemini-runner.mjs: the command reads stream-json on stdin, keeps AI credits off for the run and holds no order", [executable, args.slice(0, 5), args.slice(-2), args.includes("-p")], ["agy", ["--input-format", "stream-json", "--output-format", "stream-json", "--model"], ["--settings", "{\"useG1Credits\":false}"], false])
+  same("lib/gemini-runner.mjs: the command reads stream-json on stdin, keeps AI credits off for the run, sets no print timeout and holds no order", [executable, args.slice(0, 5), args.slice(-2), args.includes("-p"), args.includes("--print-timeout")], ["agy", ["--input-format", "stream-json", "--output-format", "stream-json", "--model"], ["--settings", "{\"useG1Credits\":false}"], false, false])
   same("lib/gemini-runner.mjs: the order is one user event on one line", [JSON.parse(geminiOrder("do it\nnow")), geminiOrder("a\nb").split("\n").length], [{ event: "user", message: { content: "do it\nnow" } }, 2])
   same("lib/gemini-runner.mjs: the environment drops the Claude and driver variables and the keys, and keeps the rest", geminiEnvironment({ PATH: "/bin", CLAUDE_CONFIG_DIR: "/c", ORBIT_WORKER_RUN: "r", GEMINI_API_KEY: "k", GOOGLE_API_KEY: "k", GH_TOKEN: "t" }), { PATH: "/bin", GH_TOKEN: "t" })
   same("lib/gemini-runner.mjs: the home is ~/.gemini", geminiHomeDirectory("/home/x"), "/home/x/.gemini")
@@ -54,7 +54,7 @@ const OWNER_HOOKS = `${JSON.stringify({ "browser-tabs": { Stop: [{ type: "comman
 
 const hookFileCases = () => {
   const group = geminiHooksGroup({ adapterPath: ADAPTER, blockLogPath: "/home/x/.gemini/orbit-hook-blocks.log" })
-  same("lib/gemini-runner.mjs: the driver group runs the adapter on the shell and file tools before and after a call, on the read tool before a call, and at the stop", [group.PreToolUse[0].matcher, group.PostToolUse[0].matcher, group.PreToolUse[0].hooks[0].command, group.Stop[0].command], [`${GEMINI_GUARDED_TOOLS}|${GEMINI_READ_TOOLS}`, GEMINI_GUARDED_TOOLS, `node ${ADAPTER} PreToolUse --block-log /home/x/.gemini/orbit-hook-blocks.log`, `node ${ADAPTER} Stop --block-log /home/x/.gemini/orbit-hook-blocks.log`])
+  same("lib/gemini-runner.mjs: the driver group runs the adapter on the shell and file tools before and after a call, on the read tool before a call, and at the stop with the 1500 s gate limit", [group.PreToolUse[0].matcher, group.PostToolUse[0].matcher, group.PreToolUse[0].hooks[0].command, group.Stop[0].command, group.Stop[0].timeout], [`${GEMINI_GUARDED_TOOLS}|${GEMINI_READ_TOOLS}`, GEMINI_GUARDED_TOOLS, `node ${ADAPTER} PreToolUse --block-log /home/x/.gemini/orbit-hook-blocks.log`, `node ${ADAPTER} Stop --block-log /home/x/.gemini/orbit-hook-blocks.log`, 1500])
   same("lib/gemini-runner.mjs: a path with a space cannot go in an agy hook command", (() => { try { geminiHooksGroup({ adapterPath: "/a b/hook.mjs", blockLogPath: "/l" }); return "written" } catch (error) { return error.message.includes("holds a space") } })(), true)
   const merged = JSON.parse(mergeGeminiHooks(OWNER_HOOKS, group))
   same("lib/gemini-runner.mjs: the merge sets the driver group and keeps every other group as it was", [Object.keys(merged), JSON.stringify({ "browser-tabs": merged["browser-tabs"], "orca-status": merged["orca-status"] }, null, 2) === JSON.stringify(JSON.parse(OWNER_HOOKS), null, 2), merged[GEMINI_HOOK_GROUP]], [["browser-tabs", "orca-status", GEMINI_HOOK_GROUP], true, group])
