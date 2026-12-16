@@ -29,22 +29,16 @@ let arrive: () => void
 
 function stubApi() {
   const read = new Promise<Response>((done) => { arrive = () => done(Response.json(MONTHLY_AT_HALF_PAST_SEVEN)) })
-  const routes: Record<string, () => Response | Promise<Response>> = {
-    [API.habits.readPhrase]: () => read,
-    [API.profile.get]: () => Response.json(createMockProfile({ timeZone: 'UTC' })),
-    [API.tags.list]: () => Response.json([]),
-  }
+  const routes: Record<string, () => Response | Promise<Response>> = { [API.habits.readPhrase]: () => read, [API.profile.get]: () => Response.json(createMockProfile({ timeZone: 'UTC' })), [API.tags.list]: () => Response.json([]) }
   vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
-    const respond = routes[path]
-    return respond ? Promise.resolve(respond()) : Promise.reject(new Error(`Unexpected request: ${path}`))
+    return routes[path] ? Promise.resolve(routes[path]()) : Promise.reject(new Error(`Unexpected request: ${path}`))
   })
 }
 
 function CreateFlow({ height }: Readonly<{ height: number }>) {
   const formHelpers = useHabitForm({ initialData: { title: 'send money' } })
-  const tags = useTagSelection()
-  const fields: GuidedHabitFields = { tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn() }
+  const fields: GuidedHabitFields = { tags: useTagSelection(), selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn() }
   return (
     <div style={{ height, display: 'flex', flexDirection: 'column' }}>
       <GuidedHabitFlow mode="create" formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false} saveError={null} createLabel="" onSubmit={vi.fn()} onClose={vi.fn()} />
@@ -56,10 +50,7 @@ let browserLaunch: BrowserLaunch | undefined
 let browser: Browser
 let stylesheet: string
 registerChromeLaunchHook(beforeAll, async (launch) => { browserLaunch = launch; browser = await launch })
-beforeAll(async () => {
-  const source = resolve('app/globals.css')
-  stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-})
+beforeAll(async () => { const source = resolve('app/globals.css'); stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css })
 beforeEach(stubApi)
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
@@ -75,10 +66,8 @@ it.each([{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 1352
     const places = async () => {
       await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
       await loadAppFonts(page)
-      return page.evaluate(() => [...document.querySelectorAll('h1, [data-option-card], [data-flow-scroll] input, [data-flow-primary] button')].map((node) => {
-        const box = node.getBoundingClientRect()
-        return [node.tagName, Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)].join(' ')
-      }))
+      return page.evaluate(() => [...document.querySelectorAll('h1, [data-option-card], [data-flow-scroll] input, [data-flow-primary] button')]
+        .map((node) => { const box = node.getBoundingClientRect(); return [node.tagName, ...[box.left, box.top, box.width, box.height].map(Math.round)].join(' ') }))
     }
     try {
       await press(flow.continue)

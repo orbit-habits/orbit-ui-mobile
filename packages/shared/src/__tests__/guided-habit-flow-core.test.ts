@@ -75,21 +75,17 @@ describe('shared guided habit flow', () => {
     it('opens the When at once with a read that never answers, and two presses start one read', async () => {
       const { mounted, read } = await leaveWithOpenRead()
       expect(read.readPhrase).toHaveBeenCalledTimes(1)
-      expect(mounted.flow.current.step).toBe('when')
-      expect(mounted.flow).toMatchObject({ reading: true, awaitsProposal: true })
+      expect(mounted.flow).toMatchObject({ current: { step: 'when' }, reading: true, awaitsProposal: true })
       mounted.unmount()
     })
 
     it('proposes the late repeat and time on an untouched When, starts the repeat and keeps the step', async () => {
       const { mounted, read } = await leaveWithOpenRead()
       await act(async () => { read.arrive(DAILY_AT_SEVEN) })
-      expect(mounted.flow.current.step).toBe('when')
-      expect(mounted.flow.proposals).toMatchObject({ schedule: true, time: true })
+      expect(mounted.flow).toMatchObject({ current: { step: 'when' }, proposals: { schedule: true, time: true }, reading: false, awaitsProposal: true })
       expect(mounted.values.dueDate).not.toBe('')
-      expect(mounted.flow).toMatchObject({ reading: false, awaitsProposal: true })
       void act(() => mounted.flow.keepProposedWhen())
-      expect(mounted.flow.current.step).toBe('time')
-      expect(mounted.flow.awaitsProposal).toBe(false)
+      expect(mounted.flow).toMatchObject({ current: { step: 'time' }, awaitsProposal: false })
       mounted.unmount()
     })
 
@@ -110,8 +106,7 @@ describe('shared guided habit flow', () => {
 
     it('drops the read of an old title and keeps the newer read open', async () => {
       const { mounted, read } = await leaveWithOpenRead()
-      void act(() => { mounted.flow.back() })
-      void act(() => mounted.flow.changeTitle('call John'))
+      void act(() => { mounted.flow.back(); mounted.flow.changeTitle('call John') })
       await act(async () => { void mounted.flow.leavePhrase() })
       expect(read.readPhrase).toHaveBeenCalledTimes(2)
       await act(async () => { read.arriveFirst(DAILY_AT_SEVEN) })

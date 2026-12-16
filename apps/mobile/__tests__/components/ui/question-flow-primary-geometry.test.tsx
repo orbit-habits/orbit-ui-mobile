@@ -18,6 +18,7 @@ afterEach(async () => { if (tree) await act(() => tree!.unmount()); tree = null 
 type Primary = { label: string; onPress: () => void; variant?: 'ghost'; reserved?: boolean }
 
 async function measure(width: number, primary: Primary = { label: 'Continuar', onPress: () => {} }) {
+  if (tree) { await act(() => tree!.unmount()); tree = null }
   __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
   await act(() => {
     tree = create(
@@ -54,7 +55,6 @@ describe('the primary action of the question flow on Android', () => {
 
   it.each([360, 1352])('holds the place of a reserved Continue, hidden and out of reach, where the shown Continue lands at %i px', async (width) => {
     const shown = await measure(width)
-    await act(() => tree!.unmount()); tree = null
     const held = await measure(width, { label: 'Continuar', onPress: () => {}, reserved: true })
     expect(held.primary).toEqual(shown.primary)
     expect(held.reserved, 'the reserved action has its own hidden wrapper').toBeDefined()
@@ -65,7 +65,6 @@ describe('the primary action of the question flow on Android', () => {
 
   it.each([360, 1352])('keeps one box when the ghost Continue of the When step turns primary at %i px', async (width) => {
     const ghost = await measure(width, { label: 'Continuar', onPress: () => {}, variant: 'ghost' })
-    await act(() => tree!.unmount()); tree = null
     const filled = await measure(width)
     expect(ghost.primary).toEqual(filled.primary)
   })
