@@ -16,6 +16,8 @@ import {
   invalidateBulkMoveParentQueries,
   restoreCachedHabitLists,
   restoreCachedHabitSkip,
+  rollbackCachedHabitPatch,
+  rollbackCachedHabitSkip,
   rollbackDatedHabitLists,
   updateCachedHabitDetails,
   updateCachedHabitLists,
@@ -694,6 +696,54 @@ describe('derived parent slip reads', () => {
     invalidateDerivedHabitLogQueries(client)
     for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true)
     expect(client.getQueryState(habitKeys.count())?.isInvalidated).toBe(false)
+    client.clear()
+  })
+})
+
+describe('failed skip rollback', () => {
+  const date = '2026-10-17'
+  const key = habitKeys.list({})
+
+  it.each(['Day', null] as const)('restores an overdue habit with frequency %s and keeps its newer log of another day', (frequencyUnit) => {
+    const client = new QueryClient()
+    const habit = createMockHabitScheduleItem({ frequencyUnit, dueDate: '2026-10-16', isOverdue: true, scheduledDates: [date], instances: [{ date, status: 'Pending', logId: null }] })
+    client.setQueryData(key, [habit])
+    applyCachedHabitSkip(client, habit.id, date)
+    updateCachedHabitLists(client, (items) => optimisticSetDatedCompletion(items, habit.id, '2026-10-15', true, 'other-log'))
+    rollbackCachedHabitSkip(client, [[key, [habit]]], habit.id, date)
+    expect(client.getQueryData<HabitScheduleItem[]>(key)).toEqual([{ ...habit, isCompleted: true, isLoggedInRange: true,
+      instances: [...habit.instances, { date: '2026-10-15', status: 'Completed', logId: 'other-log' }] }])
+    client.clear()
+  })
+
+  it('leaves a list that the server refreshed after the skip', () => {
+    const client = new QueryClient()
+    const habit = createMockHabitScheduleItem({ title: 'Before' })
+    const refreshed = [{ ...habit, title: 'After' }]
+    client.setQueryData(key, refreshed)
+    rollbackCachedHabitSkip(client, [[key, [habit]]], habit.id, date)
+    expect(client.getQueryData(key)).toBe(refreshed)
+    client.clear()
+  })
+})
+
+describe('failed edit rollback', () => {
+  const key = habitKeys.list({})
+
+  it('restores only the fields that the edit wrote and keeps the newer write of another habit', () => {
+    const client = new QueryClient()
+    const child = (id: string) => createMockHabitScheduleChild({ id, title: `Before ${id}`, isCompleted: false })
+    const parent = createMockHabitScheduleItem({ id: 'parent', hasSubHabits: true, children: [child('a'), child('b')] })
+    client.setQueryData(key, [parent])
+    const snapshot: HabitListSnapshots = [[key, [parent]]]
+    const patch = { title: 'Edited a', isBadHabit: true, description: undefined }
+    updateCachedHabitLists(client, (items) => optimisticPatchHabit(items, 'a', patch))
+    updateCachedHabitLists(client, (items) => optimisticPatchHabit(items, 'b', { isCompleted: true }))
+    updateCachedHabitLists(client, (items) => optimisticPatchHabit(items, 'a', { isBadHabit: false }))
+    rollbackCachedHabitPatch(client, snapshot, 'a', patch)
+    const [restored] = client.getQueryData<HabitScheduleItem[]>(key) ?? []
+    expect(restored?.children[0]).toEqual({ ...child('a'), isBadHabit: false })
+    expect(restored?.children[1]).toEqual({ ...child('b'), isCompleted: true })
     client.clear()
   })
 })

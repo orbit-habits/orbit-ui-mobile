@@ -2,7 +2,7 @@
 
 import { applyHabitStructurePatch } from '@orbit/shared/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys,restoreCachedHabitDetails,invalidateHabitParentDetails,invalidateHabitDependents,profileKeys } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails,invalidateHabitDependents,profileKeys } from '@orbit/shared/query'
 import { snapshotHabitLists,buildOptimisticHabitPatch,restoreHabitLists } from '@/lib/habit-mutation-helpers'
 import type { UpdateHabitRequest } from '@orbit/shared/types/habit'
 import { updateHabit as updateHabitAction } from '@/lib/actions/habits'
@@ -29,13 +29,14 @@ export function useUpdateHabit() {
       const patch = buildOptimisticHabitPatch(queryClient, data)
       const previousDetails = applyHabitStructurePatch(queryClient, habitId, data, patch)
 
-      return { previousLists, previousDetails }
+      return { previousLists, previousDetails, patch, movesParent: data.parentId != null || data.clearParent === true }
     },
 
-    onError: (_err, _vars, context) => {
-      if (context?.previousLists) {
+    onError: (_err, { habitId }, context) => {
+      if (context?.movesParent) {
         restoreHabitLists(queryClient, context.previousLists)
-      }
+        void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+      } else if (context) rollbackCachedHabitPatch(queryClient, context.previousLists, habitId, context.patch)
       if (context?.previousDetails) restoreCachedHabitDetails(queryClient, context.previousDetails)
     },
 
