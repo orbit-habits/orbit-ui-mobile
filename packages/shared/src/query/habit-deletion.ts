@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/query-core'
 import type { CalendarMonthResponse, HabitDetail, HabitFullDetail, HabitScheduleItem, PaginatedResponse } from '../types/habit'
 import { optimisticRemoveHabits } from '../utils/habit-optimistic'
-import { removeHabitDetailChild } from '../utils/habit-detail-flow'
+import { removeHabitDetailChild } from '../utils/habit-detail-children'
 import { habitKeys } from './keys'
 import { updateCachedHabitLists } from './habit-cache'
 

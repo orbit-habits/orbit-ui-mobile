@@ -14,8 +14,7 @@ export const ONBOARDING_WHEN_STEP = 1
 export const ONBOARDING_REMIND_STEP = 2
 export const ONBOARDING_DONE_STEP = 3
 export const ONBOARDING_PRO_STEP = 4
-export const ONBOARDING_PRO_PENDING_KEY = 'orbit_onboarding_pro_pending'
-export const TRIAL_EXPIRED_SEEN_KEY = 'orbit_trial_expired_seen'
+export { ONBOARDING_PRO_PENDING_KEY, TRIAL_EXPIRED_SEEN_KEY } from './onboarding-keys'
 
 export function resolveOnboardingPlan(profile: Profile | null | undefined, refreshFailed = false, now = new Date()): 'Free' | 'Pro' | 'Trial' | null {
   if (!profile) return null
