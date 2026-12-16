@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/query-core'
 import { replaceEqualDeep } from '@tanstack/query-core'
 import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
-import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
+import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, optimisticSkipMarker, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
 
@@ -314,6 +314,51 @@ export function rollbackDatedHabitLists(
       }
       return restoredItems
     })
+  }
+}
+
+/** Restores the fields that the optimistic skip of one habit wrote, in each list where that skip still shows, so a newer write of another habit or another day stays. */
+export function rollbackCachedHabitSkip(
+  queryClient: QueryClient,
+  previousLists: HabitListSnapshots,
+  habitId: string,
+  date: string,
+): void {
+  for (const [key, previousItems] of previousLists) {
+    const previous = previousItems && findHabitInList(previousItems, habitId)
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    const skipped: (HabitTreeNode & { [optimisticSkipMarker]?: string }) | null | undefined = current && findHabitInList(current, habitId)
+    if (!previous || !current || skipped?.[optimisticSkipMarker] !== date) continue
+    const { dueDate, scheduledDates, isOverdue, flexibleTarget } = previous
+    const instances = [
+      ...previous.instances.map((instance) => skipped.instances.find((newer) => newer.date === instance.date) ?? instance),
+      ...skipped.instances.filter((newer) => newer.logId !== null && !previous.instances.some((instance) => instance.date === newer.date)),
+    ]
+    setCachedHabitList(queryClient, key, current, clearOptimisticSkipMarker(
+      optimisticPatchHabit(current, habitId, { dueDate, scheduledDates, instances, isOverdue, flexibleTarget }), habitId, date))
+  }
+}
+
+/** True when the cached value still equals the value that an optimistic write put there. */
+export function isCachedValueUnchanged(current: unknown, written: unknown): boolean {
+  return replaceEqualDeep(current, written) === current
+}
+
+/** Restores the fields that the optimistic edit of one habit wrote, in each list, only while a field still holds the value of that edit, so a newer write of any habit or field stays. */
+export function rollbackCachedHabitPatch(
+  queryClient: QueryClient,
+  previousLists: HabitListSnapshots,
+  habitId: string,
+  patch: Partial<HabitScheduleItem>,
+): void {
+  const written = Object.entries(patch)
+  for (const [key, previousItems] of previousLists) {
+    const previous: Record<string, unknown> | null | undefined = previousItems && findHabitInList(previousItems, habitId)
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    const edited: Record<string, unknown> | null | undefined = current && findHabitInList(current, habitId)
+    if (!previous || !current || !edited) continue
+    const restored = Object.fromEntries(written.filter(([field, value]) => isCachedValueUnchanged(edited[field], value)).map(([field]) => [field, previous[field]]))
+    if (Object.keys(restored).length > 0) setCachedHabitList(queryClient, key, current, optimisticPatchHabit(current, habitId, restored))
   }
 }
 

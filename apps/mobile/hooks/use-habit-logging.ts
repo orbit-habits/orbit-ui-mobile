@@ -6,7 +6,7 @@ import { randomUUID } from 'expo-crypto'
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { invalidateDerivedHabitLogQueries,habitKeys,profileKeys,applyCachedHabitSkip,rollbackDatedHabitLists,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch } from '@orbit/shared/query'
+import { invalidateDerivedHabitLogQueries,habitKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { findHabitInList,getAccountDay,getFriendlyErrorMessage,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import type { LogHabitResponse,CalendarMonthResponse } from '@orbit/shared/types/habit'
@@ -15,7 +15,7 @@ import type { HabitLog } from '@orbit/shared/types/calendar'
 import { cancelQueuedSkipForUndo,executeSkipUndo,isQueuedResult,type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticSetDatedCompletion } from '@/lib/habit-optimistic-helpers'
-import { finalizeHabitMutation,restoreHabitLists,snapshotHabitLists,updateHabitListsForDate } from '@/lib/habit-mutation-helpers'
+import { finalizeHabitMutation,snapshotHabitLists,updateHabitListsForDate } from '@/lib/habit-mutation-helpers'
 import { getReviewMomentStreakKey } from '@orbit/shared/stores'
 import { isReviewMomentEligible,useReviewReminderStore } from '@/stores/review-reminder-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -193,7 +193,7 @@ export function useSkipHabit() {
     onError: (error, input, context) => {
       const account = context?.account ?? input.account
       if (account && !account.stillCurrent()) return
-      if (context) restoreHabitLists(queryClient, context.previousLists)
+      if (context) rollbackCachedHabitSkip(queryClient, context.previousLists, input.habitId, context.skippedDate)
       showError(getFriendlyErrorMessage(error, t, 'undo.skipFailed'))
     },
     onSettled: (result, error, input, context) => {

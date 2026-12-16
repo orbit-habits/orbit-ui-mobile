@@ -3,10 +3,10 @@ import { type HabitAccount,withAccountGuard } from './use-habit-mutation-shared'
 import type { HabitListSnapshots,HabitDetailUpdates } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,restoreCachedHabitDetails,invalidateHabitParentDetails } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { validateApiRequest } from '@orbit/shared'
-import type { UpdateHabitRequest } from '@orbit/shared/types/habit'
+import type { HabitScheduleItem,UpdateHabitRequest } from '@orbit/shared/types/habit'
 import { type QueuedMarker,isQueuedResult } from '@/lib/offline-mutations'
 import { queuedHabitUpdateRequestSchema } from '@/lib/habit-update-request'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
@@ -19,7 +19,7 @@ export function useUpdateHabit() {
     void | QueuedMarker,
     Error,
     { habitId: string; data: UpdateHabitRequest; dependsOn?: string[]; account?: HabitAccount },
-    { previousLists: HabitListSnapshots; previousDetails: HabitDetailUpdates; account: HabitAccount }
+    { previousLists: HabitListSnapshots; previousDetails: HabitDetailUpdates; patch: Partial<HabitScheduleItem>; movesParent: boolean; account: HabitAccount }
   >({
     mutationFn: async (input) => {
       return withAccountGuard(async (guardedAccount) => {
@@ -57,16 +57,15 @@ export function useUpdateHabit() {
         const patch = buildOptimisticHabitPatch(queryClient, data)
         const previousDetails = applyHabitStructurePatch(queryClient, habitId, data, patch)
 
-        return { previousLists, previousDetails, account }
+        return { previousLists, previousDetails, patch, movesParent: data.parentId != null || data.clearParent === true, account }
 
       }, input.account)
     },
 
-    onError: (_err, _variables, context) => {
+    onError: (_err, { habitId }, context) => {
       if (context && !context.account.stillCurrent()) return
-      if (context?.previousLists) {
-        restoreHabitLists(queryClient, context.previousLists)
-      }
+      if (context?.movesParent) restoreHabitLists(queryClient, context.previousLists)
+      else if (context) rollbackCachedHabitPatch(queryClient, context.previousLists, habitId, context.patch)
       if (context?.previousDetails) restoreCachedHabitDetails(queryClient, context.previousDetails)
     },
 
