@@ -9,6 +9,7 @@ import { DayCell } from '@/components/dates/day-cell'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
 import { OnboardingCreateHabit } from '@/components/onboarding/onboarding-create-habit'
 import { GoalCard } from '@/components/progress/goals/goal-card'
+import { TodayAstraLine } from '@/components/today/today-astra-line'
 import { createTokensV2 } from '@/lib/theme'
 
 type Host = ReactTestRenderer['root']
@@ -110,5 +111,26 @@ describe('press state of the screens', () => {
     await press('onPressOut')
     expect(renders() - before).toBe(0)
     expect(faces(tree.root).map(scaleOf)).toEqual([1])
+  })
+
+  it('lights the Today Orbit line overlay on press with no React render and keeps a disabled line unlit', async () => {
+    const litFills = (root: Host) => byTestId(root, 'today-astra-slot')
+      .findAll((node) => node.type === View && node.props.pointerEvents === 'none')
+      .map((node) => styleOf(node).backgroundColor)
+      .filter((color) => Boolean(color && color !== 'transparent'))
+    const { tree, renders, press } = await mount(<TodayAstraLine text="Check in" destination="Open conversation" onPress={vi.fn()} />)
+    expect(litFills(tree.root)).toEqual([])
+    const before = renders()
+    await press('onPressIn')
+    expect(litFills(tree.root)).toEqual([tokens.bgHoverOpaque])
+    await press('onPressOut')
+    expect(litFills(tree.root)).toEqual([])
+    expect(renders() - before).toBe(0)
+
+    const disabled = await mount(<TodayAstraLine text="Loading" destination="Loading" disabled loading />)
+    const disabledBefore = disabled.renders()
+    await act(() => { (byTestId(disabled.tree.root, 'today-astra-slot').props.onPressIn as (() => void) | undefined)?.() })
+    expect(litFills(disabled.tree.root)).toEqual([])
+    expect(disabled.renders() - disabledBefore).toBe(0)
   })
 })
