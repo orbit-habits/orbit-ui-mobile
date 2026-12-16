@@ -1659,13 +1659,27 @@ const pushCases = async () => {
   await stoppedRestart.run()
   same("drive: the next tick after the Reviewer row stop ends posts the Pullfrog request", commentsOf(stoppedRestart.calls, 40).map((body) => body.split("\n")[1]), ["Ticket thomasluizon/orbit-tickets#7: Ticket 7", PLAIN])
 
-  // An open pull request whose fix the driver refused for its size goes to the replan run, not to another fix.
+  // An open pull request with no review pass whose fix the driver refused for its size goes to the replan run, not to another fix.
   const queuedFix = (extra) => JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green", ...extra }])
-  const capFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+  const capFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [], comments: [] })] }, gitRoutes: [["ls-remote", ""]] })
   writeFileSync(join(capFix.env.stateDir, "pushes.json"), queuedFix({}))
   capFix.env.branchOverCap = () => ["size-over-cap:450"]
   await capFix.run()
-  same("drive: a fix that the driver refused for its size starts the replan run with the pull request as its source and no fix order", [pushesOf(capFix), capFix.launched.map((entry) => entry.order.includes("size-over-cap:450") && entry.order.includes("pull/30/head"))], [[], [true]])
+  same("drive: a fix of an unreviewed pull request that the driver refused for its size starts the replan run with the pull request as its source and no fix order", [pushesOf(capFix), capFix.launched.map((entry) => entry.order.includes("size-over-cap:450") && entry.order.includes("pull/30/head"))], [[], [true]])
+  // The size cap decides only before the first review pass: a review fix that passes the cap is pushed, and the pull request stays open.
+  for (const withMark of [false, true]) {
+    const reviewedFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+    writeFileSync(join(reviewedFix.env.stateDir, "pushes.json"), queuedFix(withMark ? { overCap: ["size-over-cap:450"] } : {}))
+    reviewedFix.env.branchOverCap = () => ["size-over-cap:450"]
+    await reviewedFix.run()
+    same(`drive: a review fix over the size cap${withMark ? " with an old cap mark" : ""} is pushed, and the reviewed pull request is not closed or re-planned`, [pushesOf(reviewedFix), only(reviewedFix.calls, "closePull").length, reviewedFix.launched.filter((entry) => /re-?plan/i.test(entry.order)).length], [["push origin chore/ticket-7-30"], 0, 0])
+  }
+  // The chromium deletion cap protects test coverage, so a review pass never lifts it: the fix stays unpushed and the plan splits the pull request.
+  const chromiumFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+  writeFileSync(join(chromiumFix.env.stateDir, "pushes.json"), queuedFix({}))
+  chromiumFix.env.branchOverCap = () => ["size-over-cap:450", "chromium-deletions-over-cap:4"]
+  await chromiumFix.run()
+  same("drive: a review fix with 4 deleted chromium tests is not pushed, and the replan run names only the chromium deletion reason", [pushesOf(chromiumFix), chromiumFix.launched.map((entry) => entry.order.includes("chromium-deletions-over-cap:4") && !entry.order.includes("size-over-cap:450"))], [[], [true]])
   const closedFix = scenario({ tickets: [ticket(7)], gitRoutes: [["ls-remote", ""]] })
   writeFileSync(join(closedFix.env.stateDir, "pushes.json"), queuedFix({}))
   await closedFix.run()
@@ -8512,16 +8526,33 @@ const replanCases = async () => {
 
   const hugeRed = scenario({
     tickets: [ticket(7)],
-    pulls: { ui: [pull(30, { reviews: [finding], checks: [check("Unit Tests", "FAILURE"), check("PR Metadata", "FAILURE")], mergeState: "DIRTY", comments: [RERAN], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] },
+    pulls: { ui: [pull(30, { reviews: [], checks: [check("Unit Tests", "FAILURE"), check("PR Metadata", "FAILURE")], mergeState: "DIRTY", comments: [RERAN], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] },
   })
   await hugeRed.run()
-  same("drive: a 59,000 line pull request with blocking findings, red checks and conflicts gets one replan run and no fix, ci-fix or merge-forward", [
+  same("drive: an unreviewed 59,000 line pull request with red checks and conflicts gets one replan run and no ci-fix or merge-forward", [
     hugeRed.launched.length,
     JSON.parse(recordsOn(hugeRed, "launch")[0] ?? "{}").kind,
     requestsOf(hugeRed.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
   ], [1, "replan", 0])
 
-  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
+  // A pull request of more than 100 files reads its files from git, so these fixtures need a real repository.
+  const chromiumRepo = join(root, "drive-chromium-cap")
+  mkdirSync(chromiumRepo, { recursive: true })
+  const runIn = (...args) => spawnSync("git", ["-C", chromiumRepo, "-c", "user.name=G", "-c", "user.email=g@o.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim()
+  runIn("init", "-q", "--initial-branch=main")
+  const chromiumPaths = [1, 2, 3, 4].map((index) => `apps/web/__tests__/visual/c${index}.test.tsx`)
+  for (const path of chromiumPaths) {
+    mkdirSync(join(chromiumRepo, path, ".."), { recursive: true })
+    writeFileSync(join(chromiumRepo, path), "import { launch } from '../support/chromium'\n")
+  }
+  runIn("add", "-A")
+  runIn("commit", "-q", "-m", "base")
+  const chromiumBase = runIn("rev-parse", "HEAD")
+  runIn("rm", "-q", ...chromiumPaths)
+  runIn("commit", "-q", "-m", "drop")
+  const chromiumHead = runIn("rev-parse", "HEAD")
+  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [], baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }] })] } })
+  overHundred.env.config.repos.ui = chromiumRepo
   await overHundred.run()
   same("drive: a 101-file pull request does not merge and goes to replan with files-over-cap:101", [
     only(overHundred.calls, "merge").length,
@@ -8529,7 +8560,8 @@ const replanCases = async () => {
     JSON.parse(recordsOn(overHundred, "launch")[0] ?? "{}").kind,
     overHundred.launched[0]?.order.includes("files-over-cap:101"),
   ], [0, 1, "replan", true])
-  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
+  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [], baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }] })] } })
+  closeHundred.env.config.repos.ui = chromiumRepo
   await closeHundred.run()
   same("drive: an open over-cap pull request on the branch of a replan record closes through close-stuck", [only(closeHundred.calls, "closePull").map((entry) => entry.slice(1)), closeHundred.launched.length], [[["ui", 30]], 0])
 
@@ -8544,11 +8576,11 @@ const replanCases = async () => {
     only(approved400.calls, "merge").length,
   ], [0, true, 1])
 
-  const orphanOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  const orphanOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { reviews: [], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await orphanOverCap.run()
   same("drive: an over-cap pull request with no open ticket parks and does not merge", [only(orphanOverCap.calls, "merge").length, only(orphanOverCap.calls, "editLabels").map((entry) => entry.slice(1, 3))], [0, [["ui", 30]]])
 
-  const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { reviews: [], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await spentOverCap.run()
   same("drive: an over-cap pull request after MAX_REPLANS is closed and split again, never parked", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked").length, only(spentOverCap.calls, "deleteBranch").length], [1, [["ui", 30]], 0, 0])
 
@@ -8561,6 +8593,24 @@ const replanCases = async () => {
     only(api1121.calls, "closePull").length, api1121.launched.map((entry) => entry.order.includes("## This order (replan)") && entry.order.includes("`Plan: split`")),
     only(at380.calls, "closePull").length, at380.launched.length, recordsOn(at380, "replan").length,
   ], [1, [true], 0, 0, 0])
+
+  // A reviewed pull request over the cap is neither closed nor re-planned: the cap decides only before the first review pass.
+  // The merge bar applies the same rule, so a green, approved, reviewed pull request over the cap merges.
+  const reviewedBig = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)], reviews: [review("APPROVED")], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await reviewedBig.run()
+  same("drive: an approved, green 500-line pull request is neither closed nor re-planned, and it merges", [only(reviewedBig.calls, "closePull").length, reviewedBig.launched.filter((entry) => /re-?plan/i.test(entry.order)).length, recordsOn(reviewedBig, "replan").length, only(reviewedBig.calls, "merge").length, recordsOn(reviewedBig, "parked").length], [0, 0, 0, 1, 0])
+  const fixedOld = "e".repeat(40)
+  const fixedReview = review(CHANGES_REQUESTED, fixedOld, -60 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })
+  const fixedLaunch = comment("launch", JSON.stringify({ kind: "fix", part: null, branch: "chore/ticket-7-30", at: iso(-59 * MINUTE), reviewAt: fixedReview.submittedAt }))
+  const fixedBig = scenario({ tickets: [ticket(7, { comments: [fixedLaunch] })], gateReview: { verdict: "pass", summary: "The fix commits are correct." }, pulls: { ui: [pull(30, { commits: [{ sha: fixedOld, parents: 1 }, { sha: HEAD, parents: 1 }], diffFiles: [diffFile("apps/web/a.ts", 412)], reviews: [fixedReview], comments: [comment("ticket", "T")], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await fixedBig.run()
+  same("drive: a 412-line pull request whose review fix passed the cap and whose new head passes the gate review merges", [only(fixedBig.calls, "reviewGatePull").length, only(fixedBig.calls, "closePull").length, fixedBig.launched.length, only(fixedBig.calls, "merge").length, recordsOn(fixedBig, "parked").length], [1, 0, 0, 1, 0])
+
+  // The chromium deletion cap is no size rule: a reviewed pull request that deletes 4 chromium tests is split and never merges.
+  const reviewedChromium = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }], diffFiles: chromiumPaths.map((path) => diffFile(path, 0, 1, "DELETED")), reviews: [review("APPROVED", chromiumHead)], checks: [check("Unit Tests"), check("Checks")] })] } })
+  reviewedChromium.env.config.repos.ui = chromiumRepo
+  await reviewedChromium.run()
+  same("drive: an approved, green pull request with 4 deleted chromium tests is split and does not merge", [only(reviewedChromium.calls, "merge").length, only(reviewedChromium.calls, "closePull").length, reviewedChromium.launched.filter((entry) => entry.order.includes("chromium-deletions-over-cap:4")).length], [0, 1, 1])
 
   // The owner decision of 2026-12-11: the size re-plan has its own count, a record at the close and a park when a split leaves no smaller piece.
   const sizeLaunch = (offset, from, reasons) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS, overCap: { branch: from, reasons } })
