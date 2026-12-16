@@ -137,12 +137,15 @@ it('holds an early Continue as a loading button and sends the code by itself whe
   expect(result.current.awaitsCheck).toBe(false)
 })
 
-it('drops the held send when the person changes the address', async () => {
+it.each([
+  ['the person changes the address', (flow: ReturnType<typeof useLoginFlow>) => flow.setEmail('other@test.com')],
+  ['the person starts Google', (flow: ReturnType<typeof useLoginFlow>) => flow.signInWithGoogle()],
+])('drops the held send when %s', async (_name, change) => {
   vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
   const { result } = renderHook(() => useLoginFlow())
   act(() => result.current.setEmail('user@test.com'))
   await act(async () => { await result.current.sendCode() })
-  act(() => result.current.setEmail('other@test.com'))
+  act(() => change(result.current))
   expect(result.current.awaitsCheck).toBe(false)
   await act(async () => { result.current.onTurnstileToken('late-token') })
   expect(sentCodes()).toEqual([])

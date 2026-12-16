@@ -815,6 +815,23 @@ describe('email-link attempt ownership', () => {
   const link = (email = 'user@test.com', code = '123456') => new URLSearchParams({ email, code, returnUrl: '/progress' }).toString()
   const verificationCount = () => fetchMock.mock.calls.filter(([url]) => toUrlString(url).includes('/api/auth/verify-code')).length
 
+  it('shows the loading button of an unsent link again after a lost connection, and verifies it once with the next token', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
+    mocks.search = link()
+    window.history.replaceState(null, '', `/login?${mocks.search}`)
+    const { result, rerender } = renderHook(() => useLoginFlow())
+    expect(result.current.awaitsCheck).toBe(true)
+    mocks.isOnline = false
+    rerender()
+    expect(result.current.awaitsCheck).toBe(false)
+    mocks.isOnline = true
+    rerender()
+    expect(result.current.awaitsCheck).toBe(true)
+    expect(verificationCount()).toBe(0)
+    act(() => result.current.onTurnstileToken('fresh-widget-token'))
+    await waitFor(() => expect(verificationCount()).toBe(1))
+  })
+
   it('waits for protection, strips the secret, and ignores rerendered and repeated deliveries', async () => {
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
     mocks.search = link()

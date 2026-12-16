@@ -1,7 +1,7 @@
 import { API } from '@orbit/shared/api'
 import { unmappedBackendFormError } from '@orbit/shared/hooks'
 import { extractBackendFieldErrors, extractBackendErrorDetails, extractBackendErrorCode, getBackendFieldError } from '@orbit/shared/utils'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useReducedMotion } from 'motion/react'
 import { useTranslations, useLocale } from 'next-intl'
@@ -78,9 +78,11 @@ export function useLoginFlow(isAuthCallback = false) {
   const pendingHabitCount = useOnboardingDraftStore((state) => state.habits.length)
 
   useEffect(() => { void useOnboardingDraftStore.persist.rehydrate() }, [])
+  const reportCheckState = useEffectEvent((state: TurnstileWidgetState) => checkState(state, pendingAutoCode.current !== null || linkAttempt.current?.submitted === false))
   useEffect(() => {
     if (!isOnline) pendingAutoCode.current = null
-  }, [isOnline])
+    else if (turnstileSiteKey) reportCheckState('loading')
+  }, [isOnline, turnstileSiteKey])
   useEffect(() => {
     if (isValidReferralCode(referralParam)) {
       document.cookie = `referral_code=${encodeURIComponent(referralParam)};max-age=${7 * 24 * 60 * 60};path=/;samesite=strict;secure`
