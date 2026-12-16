@@ -70,6 +70,23 @@ describeConcurrentHabitWrites(platform, () => {
     hooks.unmount()
   })
 
+  it('keeps a habit out of the list when a flush ends beside a quick log', async () => {
+    netState.online = false
+    const { server, seen, hooks, readList, advance, write } = await startHabitWrites(platform, 'abc', { a: 150, b: 600 })
+    await platform.act(async () => { await hooks.skip('a') })
+    netState.online = true
+    const flush = flushQueuedMutations()
+    await advance(50)
+    await write('log', 'b')
+    await advance(900)
+    expect((await flush).succeeded).toBe(1)
+    expect(seen).toEqual(['abc', 'bc', 'c'])
+    expect(server.listReads).toBe(1)
+    expect(readList()).toEqual(server.items())
+    cancelScheduledFlush()
+    hooks.unmount()
+  })
+
   it('ends the flush when a habit write waits for the flush result', async () => {
     netState.online = false
     const { server, hooks, advance } = await startHabitWrites(platform, 'abc', { a: 150 })
