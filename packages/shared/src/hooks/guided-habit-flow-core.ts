@@ -31,7 +31,6 @@ import type { habitFormSchema } from '../validation'
 import type { StateHook, StateSetter } from './state-adapter'
 
 const CORE_ORDER: readonly HabitFlowStepKey[] = ['what', 'when', 'time', 'reminder', 'summary']
-const PHRASE_STEP: HabitFlowStepKey = 'what'
 
 type HabitFormInput = z.input<typeof habitFormSchema>
 type DeliberateType = 'task' | 'habit' | null
@@ -122,6 +121,10 @@ export interface GuidedHabitFlowState {
   position: ReturnType<typeof habitFlowPosition>
   proposals: GuidedHabitProposals
   reading: boolean
+  /** A phrase read ran while the open step was on the screen, so a proposal can arrive there. The step keeps the place of each control that a proposal adds. */
+  awaitsProposal: boolean
+  /** The person types a time that is not complete yet. A read that arrives later proposes no time. */
+  touchTime: () => void
   /** Reads the words of the date step and answers it. Null when the words answered or the account day is unknown; else the refusal the step states. */
   readWhenWords: (text: string) => WhenRefusal | null
   /** Asks Orbit to read the words that the device refused as unresolved. It answers the step when Orbit finds the date. */
@@ -161,6 +164,7 @@ interface PhraseReadInput {
   typedDate: HabitPhraseDate | null
   setProposals: StateSetter<GuidedHabitProposals>
   emojiChosen: { current: boolean }
+  touched: { current: HabitFlowAnswers }
   advance: (nextSteps?: readonly HabitFlowStepKey[], nextAnswers?: HabitFlowAnswers) => void
   stepsAfter: (nextAnswers: HabitFlowAnswers) => HabitFlowStepId[]
   startRepeat: () => void
@@ -181,6 +185,7 @@ interface FlowAnswerInput {
   stepsAfter: (nextAnswers: HabitFlowAnswers) => HabitFlowStepId[]
   startRepeat: () => void
   releasePhraseDate: () => void
+  touched: { current: HabitFlowAnswers }
 }
 
 function missedRead(): null {
@@ -373,7 +378,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     return { current, position: habitFlowPosition(current, steps), advance, back, open, replace }
   }
 
-  function useFlowAnswers({ options, controller, deliberateType, step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate }: FlowAnswerInput) {
+  function useFlowAnswers({ options, controller, deliberateType, step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, touched }: FlowAnswerInput) {
     const { form, mode, locale, timeZone, isOnline, atOrbitLimit, interpretDate } = options
     const dateRead = useRef(0)
     const [interpretingDate, setInterpretingDate] = useState(false)
@@ -445,13 +450,14 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     }, [atOrbitLimit, chooseDate, interpretDate, isOnline, locale, mode, today])
     const previewWhenWords = useCallback((text: string): WhenPreview | null => {
       dateRead.current += 1
+      touched.current = { ...touched.current, when: true }
       setInterpretingDate(false)
       if (isShortWeekdayWord(text)) return null
       const words = readWords(text)
       if (words?.kind === 'repeat') return { kind: 'repeat', text: text.trim() }
       if (words?.kind !== 'date' || deliberateType === 'habit') return null
       return { kind: 'date', date: words.date }
-    }, [deliberateType, readWords])
+    }, [deliberateType, readWords, touched])
     const keepProposedWhen = useCallback(() => {
       setProposals((value) => ({ ...value, schedule: false }))
       answerStep('when')
@@ -475,24 +481,26 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     return live
   }
 
-  function usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, emojiChosen, advance, stepsAfter, startRepeat }: PhraseReadInput) {
+  function usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, emojiChosen, touched, advance, stepsAfter, startRepeat }: PhraseReadInput) {
     const { form, mode, lockedGeneral, isOnline, locale, readPhrase, applySchedule, watched } = options
-    const [reading, setReading] = useState(false)
+    const [readingPhrase, setReadingPhrase] = useState(false)
+    const [readingEmoji, setReadingEmoji] = useState(false)
     const [usedAiRead, setUsedAiRead] = useState(false)
     const lastReadPhrase = useRef<string | null>(null)
-    const leaving = useRef(false)
+    const phraseRead = useRef(0)
+    useEffect(() => () => { phraseRead.current += 1 }, [])
     const title = watched.title
     const hasDate = Boolean(watched.dueDate)
-    const latest = useRef({ typedDate, stepsAfter, startRepeat })
-    useEffect(() => { latest.current = { typedDate, stepsAfter, startRepeat } }, [typedDate, stepsAfter, startRepeat])
+    const latest = useRef({ typedDate, startRepeat })
+    useEffect(() => { latest.current = { typedDate, startRepeat } }, [typedDate, startRepeat])
 
     const applyFreeRead = useCallback((response: HabitPhraseReadResponse, typed: ReturnType<typeof readHabitPhraseValues>) => {
       const { answers, deliberateType } = live.current
       const { dueTime: timeBefore, dueEndTime, emoji: emojiBefore, isGeneral } = form.getValues()
       const patch = guardHabitReadPatch(buildHabitFormPatchFromSuggestion(response), {
         deliberateType,
-        whenSet: answers.when,
-        timeSet: answers.time || Boolean(dueEndTime),
+        whenSet: answers.when || touched.current.when,
+        timeSet: answers.time || touched.current.time || Boolean(dueEndTime),
         emojiSet: emojiChosen.current,
         typed,
         undated: lockedGeneral === true || isGeneral === true,
@@ -510,37 +518,45 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         time: gaveTime || (value.time && timeAfter === timeBefore),
         emoji: gaveEmoji || (value.emoji && emojiAfter === emojiBefore),
       }))
-    }, [applySchedule, emojiChosen, form, live, lockedGeneral, setProposals, switches])
+    }, [applySchedule, emojiChosen, form, live, lockedGeneral, setProposals, switches, touched])
 
     const leavePhrase = useCallback(async () => {
-      if (leaving.current) return
       const phrase = title.trim()
       const asksReader = mode === 'create' && isOnline && phrase !== lastReadPhrase.current && phraseLeavesWordsUnread(phrase, localRead, hasDate)
-      if (!asksReader) { startRepeat(); advance(stepsAfter(live.current.answers)); return }
+      startRepeat()
+      advance(stepsAfter(live.current.answers))
+      if (!asksReader) return
       lastReadPhrase.current = phrase
-      leaving.current = true
-      setReading(true)
+      phraseRead.current += 1
+      const ticket = phraseRead.current
+      setReadingPhrase(true)
       const response = await readPhrase({ phrase, language: locale }).catch(missedRead)
-      leaving.current = false
-      setReading(false)
-      if (form.getValues().title.trim() !== phrase || live.current.step !== PHRASE_STEP) return
-      if (response) applyFreeRead(response, readHabitPhraseValues(phrase, localRead, latest.current.typedDate))
+      if (ticket !== phraseRead.current) return
+      setReadingPhrase(false)
+      if (!response || form.getValues().title.trim() !== phrase) return
+      applyFreeRead(response, readHabitPhraseValues(phrase, localRead, latest.current.typedDate))
       latest.current.startRepeat()
-      advance(latest.current.stepsAfter(live.current.answers))
     }, [advance, applyFreeRead, form, hasDate, isOnline, live, locale, localRead, mode, readPhrase, startRepeat, stepsAfter, title])
 
     const suggestEmoji = useCallback(async () => {
       const phrase = title.trim()
       if (!phrase || !isOnline) return
-      setReading(true)
+      setReadingEmoji(true)
       const response = await readPhrase({ phrase, language: locale }).catch(missedRead)
-      setReading(false)
+      setReadingEmoji(false)
       if (form.getValues().title.trim() !== phrase) return
       const applied = applyHabitEmojiSuggestion(response?.emoji ?? null, form.getValues().emoji, (emoji) => form.setField('emoji', emoji))
       if (applied) setProposals((value) => ({ ...value, emoji: true }))
     }, [form, isOnline, locale, readPhrase, setProposals, title])
 
-    return { leavePhrase, suggestEmoji, reading, usedAiRead }
+    return { leavePhrase, suggestEmoji, readingPhrase, reading: readingPhrase || readingEmoji, usedAiRead }
+  }
+
+  function useAwaitsProposal(step: HabitFlowStepKey, readingPhrase: boolean): boolean {
+    const [awaitingStep, setAwaitingStep] = useState<HabitFlowStepKey | null>(null)
+    const next = readingPhrase || awaitingStep === step ? step : null
+    if (next !== awaitingStep) setAwaitingStep(next)
+    return next !== null
   }
 
   function useAccountDayArrival(today: string | null, apply: () => void) {
@@ -633,6 +649,8 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const { current, position, advance, back, open, replace } = useNavigation(mode, steps, answers)
     const live = useLiveFlow(current.step, answers, deliberateType)
 
+    const touched = useRef<HabitFlowAnswers>({ when: false, time: false })
+    const touchTime = useCallback(() => { touched.current = { ...touched.current, time: true } }, [])
     const repeatAwaitsStart = useRef(false)
     const startRepeat = useCallback(() => {
       if (!habitRepeatLacksStart(form.getValues())) return
@@ -646,7 +664,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       }
       if (repeatAwaitsStart.current) startRepeat()
     }, [holdPhraseDate, localRead, readAnswers, setProposals, startRepeat, typedDate]))
-    const { answerWhen, keepProposedWhen, chooseDate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerReminder } = useFlowAnswers({ options, controller, deliberateType, step: current.step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate })
+    const { answerWhen, keepProposedWhen, chooseDate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerReminder } = useFlowAnswers({ options, controller, deliberateType, step: current.step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, touched })
     const markTypeDeliberate = useCallback((type: 'task' | 'habit') => {
       if (form.getValues().itemType !== type) setProposals((value) => (value.schedule ? { ...value, schedule: false } : value))
       setDeliberateType(type)
@@ -658,14 +676,15 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       setProposals((value) => ({ ...value, emoji: false }))
     }, [controller])
 
-    const { leavePhrase, suggestEmoji, reading, usedAiRead } = usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, emojiChosen, advance, stepsAfter, startRepeat })
+    const { leavePhrase, suggestEmoji, reading, readingPhrase, usedAiRead } = usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, emojiChosen, touched, advance, stepsAfter, startRepeat })
+    const awaitsProposal = useAwaitsProposal(current.step, readingPhrase)
     useFieldErrorSteps(helpers, open)
     const answeredController = useAnsweredScheduleController(controller, setProposals, setAnswers, releasePhraseDate)
     const shownProposals = useMemo(() => (proposals.time && !watched.dueTime ? { ...proposals, time: false } : proposals), [proposals, watched.dueTime])
 
     return {
       answers, answerReminder, keepProposedWhen, chooseDate, chooseEmoji, chooseItemType: switches.chooseItemType, changeTitle, controller: answeredController, markTypeDeliberate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerWhen, advance, back, current, leavePhrase,
-      localRead, mode, offline: !isOnline, open, position, proposals: shownProposals, reading, replace, steps, suggestEmoji, today, usedAiRead,
+      localRead, mode, offline: !isOnline, open, position, proposals: shownProposals, reading, awaitsProposal, replace, steps, suggestEmoji, today, touchTime, usedAiRead,
     }
   }
 }

@@ -19,6 +19,8 @@ import { LoginHeader, ReferralBanner, LoginStepStage, LoginValidationMessage } f
 export interface LoginCallback {
   provider?: 'apple' | 'google'
   state: AuthCallbackState
+  /** The text key of a failed callback, when the API named the cause. */
+  errorKey?: string
   onContinue: () => void
   loading?: boolean
 }
@@ -85,7 +87,7 @@ function LoginEmailStep({ flow, callback, callbackDismissed, onDismissCallback, 
     isAppleLoading={flow.isAppleLoading || pendingProvider === 'apple'}
     errorKey={providerCallbackFailed ? callbackErrorKey : flow.errorKey}
     fieldError={flow.emailFieldError}
-    errorMessage={providerCallbackFailed ? callback?.provider === 'apple' ? t('auth.errors.appleError') : t('auth.errors.googleError') : flow.errorMessage}
+    errorMessage={providerCallbackFailed ? t(callback?.errorKey ?? callbackErrorKey) : flow.errorMessage}
     isOnline={flow.isOnline} t={t} emailFocusRequest={flow.emailFocusRequest}
     canSubmitTurnstile={canSubmitTurnstile} turnstileWidget={turnstileWidget}
     onSendCode={() => { onDismissCallback(); void flow.sendCode() }}

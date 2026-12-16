@@ -356,7 +356,7 @@ test("test-mocks: a changed test file that asserts on a repository mock fails th
       "it('lists the keys', () => { expect(mocks.apiClient).toHaveBeenCalledWith('/api/api-keys') })",
     ].join("\n"))
     writeFileSync(join(directory, "changed-paths-present.nul"), `${fixture}\0`)
-    return spawnSync("bash", ["-e", "-c", gate.run], { cwd: repositoryRoot, env: { ...process.env, RUNNER_TEMP: directory }, encoding: "utf8" })
+    return spawnSync("bash", ["-e", "-c", gate.run], { cwd: repositoryRoot, env: { ...process.env, RUNNER_TEMP: directory, BASE_REF: "main" }, encoding: "utf8" })
   }
   try {
     for (const name of ["advanced-api-keys.test.ts", "advanced-api-keys.test.tsx"]) {

@@ -27,7 +27,9 @@ describe('ConfirmSheet controlled close', () => {
     const actions: ReactTestInstance[] = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && ['button-ghost-sm', 'button-primary-sm'].includes(String(node.props.testID)))
     const [cancel, confirm] = actions.map((node) => pressableStyle(node, false))
     expect(actions[0]!.findAll((node) => String(node.type) === 'Text' && node.props.children === 'common.cancel')).toHaveLength(1)
-    expect(cancel).toMatchObject({ height: 44, paddingStart: BUTTON_SIZES.sm.paddingX, paddingHorizontal: BUTTON_SIZES.sm.paddingX, borderWidth: 1.5 })
+    const innerPadding = BUTTON_SIZES.sm.paddingX - 1.5
+    expect(cancel).toMatchObject({ height: 44, paddingStart: innerPadding, paddingHorizontal: innerPadding, borderWidth: 1.5 })
+    expect(confirm).toMatchObject({ paddingStart: BUTTON_SIZES.sm.paddingX, paddingHorizontal: BUTTON_SIZES.sm.paddingX })
     expect(cancel!.height).toBe(confirm!.height)
   })
   it.each([[undefined, 'common.notNow'], ['Agora não', 'Agora não']])('puts the dismiss answer first and the confirm answer last in the question form with cancelLabel=%s', (cancelLabel, first) => {

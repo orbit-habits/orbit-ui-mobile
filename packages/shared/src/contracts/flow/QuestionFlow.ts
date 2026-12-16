@@ -40,8 +40,10 @@ export interface QuestionFlowProps {
     /** Off while the step cannot act yet, such as an edit whose stored values did not load. The step states the reason. */
     disabled?: boolean
     hint?: string
-    /** The tone of a step that deletes, such as the typed confirmation of a fresh start. Default primary. */
-    variant?: 'caution' | 'destructive'
+    /** Caution and destructive are the tones of a step that deletes, such as the typed confirmation of a fresh start. Ghost is the continue of a free path. Default primary. */
+    variant?: 'caution' | 'destructive' | 'ghost'
+    /** Keeps the place of the action and shows nothing, so the block does not move when the action arrives. */
+    reserved?: boolean
   }
   /** One secondary action of the primary action row. It renders as a ghost small pill before the primary, 12 apart, and needs a `primary`. */
   secondary?: {

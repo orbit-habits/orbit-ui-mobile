@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { makeAgentOperationResult, makePendingAgentOperation, makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
+import { TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { selectMessageOperationBlocks } from '@orbit/shared/chat'
 import { daySummaryCardSchema } from '@orbit/shared/types/chat'
 import { DaySummaryCard } from '@/components/chat/day-summary-card'
@@ -104,21 +105,47 @@ describe('Block action row geometry in Chromium', () => {
     } finally { await page.close() }
   })
 
-  it.each(cases)('keeps a plain acting row with a count beside its label unless the frame stacks settled rows at $width in $locale', async ({ width, locale }) => {
+  it.each(cases)('keeps fitting acting rows on one line and wraps overflowing settled rows at $width in $locale', async ({ width, locale }) => {
     const messages = locale === 'en' ? en : pt
-    const frameItems = [{ id: 'due', label: messages.chat.daySummary.overdue, control: <span>3</span> }]
+    const shortItems = [{ id: 'due', label: messages.chat.daySummary.overdue, control: <span>3</span> }]
+    const settledItems = [
+      ...shortItems,
+      { id: 'long', wrapLabel: true, wrapMeta: true, label: TICKET_TASK_TITLE, meta: TICKET_TASK_DESCRIPTION, control: <span>{messages.chat.action.open}</span> },
+    ]
     const { container } = render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
       <div style={{ width: Math.min(width, 600), padding: 16 }}>
-        <BlockFrame state="acting" title={messages.chat.daySummary.title} items={frameItems} />
-        <BlockFrame state="acting" title={messages.chat.daySummary.title} items={frameItems} stackSettledRows />
+        <BlockFrame state="acting" title={messages.chat.daySummary.title} items={shortItems} />
+        <BlockFrame state="acting" title={messages.chat.daySummary.title} items={settledItems} stackSettledRows />
       </div>
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {
       await page.setContent(`<style>${stylesheet}</style><div class="dark">${container.innerHTML}</div>`)
       await loadAppFonts(page)
-      const directions = await page.locator('[data-status="acting"]').evaluateAll(rows => rows.map(row => getComputedStyle(row).flexDirection))
-      expect(directions).toEqual(['row', 'column'])
+      const rows = await page.locator('[data-status="acting"]').evaluateAll(elements => elements.map(row => {
+        const style = getComputedStyle(row)
+        const bounds = row.getBoundingClientRect()
+        const words = row.firstElementChild!.getBoundingClientRect()
+        const trailing = row.lastElementChild!.getBoundingClientRect()
+        return {
+          wrap: style.flexWrap,
+          rowInner: bounds.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          contentEnd: bounds.right - parseFloat(style.paddingRight),
+          wordsWidth: words.width,
+          wordsBottom: words.bottom,
+          wordsCenter: words.top + words.height / 2,
+          trailingTop: trailing.top,
+          trailingRight: trailing.right,
+          trailingCenter: trailing.top + trailing.height / 2,
+        }
+      }))
+      expect(rows.map(row => row.wrap)).toEqual(['nowrap', 'wrap', 'wrap'])
+      expect(Math.abs(rows[0]!.wordsCenter - rows[0]!.trailingCenter)).toBeLessThanOrEqual(1)
+      expect(Math.abs(rows[1]!.wordsCenter - rows[1]!.trailingCenter)).toBeLessThanOrEqual(1)
+      expect(rows[1]!.trailingRight).toBeCloseTo(rows[1]!.contentEnd, 1)
+      expect(rows[2]!.wordsWidth).toBeCloseTo(rows[2]!.rowInner, 1)
+      expect(rows[2]!.trailingTop).toBeGreaterThanOrEqual(rows[2]!.wordsBottom)
+      expect(rows[2]!.trailingRight).toBeCloseTo(rows[2]!.contentEnd, 1)
     } finally { await page.close() }
   })
 

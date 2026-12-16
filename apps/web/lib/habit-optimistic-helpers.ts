@@ -5,45 +5,6 @@ import type {
 
 export { optimisticPatchHabit } from '@orbit/shared/utils'
 
-function toggleHabitCompletion(item: HabitScheduleItem): HabitScheduleItem {
-  const wasCompleted = item.isCompleted
-  const updated = { ...item, isCompleted: !item.isCompleted }
-  if (!wasCompleted && item.frequencyUnit && item.checklistItems.length > 0) {
-    updated.checklistItems = item.checklistItems.map((i) => ({ ...i, isChecked: false }))
-  }
-  return updated
-}
-
-function toggleChildCompletion(
-  item: HabitScheduleItem,
-  habitId: string,
-): HabitScheduleItem {
-  return {
-    ...item,
-    children: item.children.map((c) => {
-      if (c.id !== habitId) return c
-      const wasCompleted = c.isCompleted
-      const updated = { ...c, isCompleted: !c.isCompleted }
-      if (!wasCompleted && c.frequencyUnit && c.checklistItems.length > 0) {
-        updated.checklistItems = c.checklistItems.map((i) => ({ ...i, isChecked: false }))
-      }
-      return updated
-    }),
-  }
-}
-
-/** Optimistically toggle completion for a habit in a list (parent or child) */
-export function optimisticToggleCompletion(
-  items: HabitScheduleItem[],
-  habitId: string,
-): HabitScheduleItem[] {
-  return items.map((item) => {
-    if (item.id === habitId) return toggleHabitCompletion(item)
-    if (item.children.some((c) => c.id === habitId)) return toggleChildCompletion(item, habitId)
-    return item
-  })
-}
-
 /** Optimistically update checklist items for a habit in a list */
 export function optimisticUpdateChecklist(
   items: HabitScheduleItem[],
