@@ -72,16 +72,9 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
       {reason && !inGroup ? <span className="text-center text-xs text-[var(--fg-3)]">{reason}</span> : null}
     </>
   )
-  if (proposed) {
-    return (
-      <fieldset aria-label={proposed.label} data-option-wide={wide || undefined} className={`m-0 flex min-w-0 flex-col gap-1 border-0 p-0${wide ? ' col-span-full' : ''}`}>
-        {content}
-      </fieldset>
-    )
-  }
   return (
-    <div data-option-wide={wide || undefined} className={`flex min-w-0 flex-col gap-1${wide ? ' col-span-full' : ''}`}>
+    <fieldset role={proposed ? undefined : 'presentation'} aria-label={proposed?.label} data-option-wide={wide || undefined} className={`m-0 flex min-w-0 flex-col gap-1 border-0 p-0${wide ? ' col-span-full' : ''}`}>
       {content}
-    </div>
+    </fieldset>
   )
 }

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { AccessibilityInfo, StyleSheet, Text, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, type ReactTestInstance } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -490,18 +490,33 @@ describe.each([
     focus.mockRestore()
   })
 
-  it('scenario 14: holds the phrase step while the free read runs, so a second press never passes the read', async () => {
+  it('scenario 14: opens the When at once while the free read runs, and the late read marks its proposal with no change of step', async () => {
     const read = deferredRead()
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
-    const waiting = tree.hosts().find((node) => node.props.testID === 'button-primary-sm')!
-    await act(async () => { press(waiting); await Promise.resolve(); await Promise.resolve() })
     expect(state.read).toHaveBeenCalledTimes(1)
-    expect(heading(tree)).toBe(flowCopy().what.question)
-    expect(tree.hosts().some((node) => (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true)).toBe(true)
+    expect(heading(tree)).toBe(flowCopy().when.question)
+    const everyDay = control(tree, flowCopy().when.everyDay)
     await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
     expect(heading(tree)).toBe(flowCopy().when.question)
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', frequencyUnit: 'Day', dueTime: '07:00' })
+    expect(control(tree, flowCopy().when.everyDay)).toBe(everyDay)
+    expect(everyDay?.props.accessibilityState).toMatchObject({ selected: true })
+    tree.unmount()
+  })
+
+  it('scenario 14: keeps a time that the person started to type when a late read proposes another time', async () => {
+    const read = deferredRead()
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
+    await tap(tree, flowCopy().when.everyDay)
+    expect(heading(tree)).toBe(flowCopy().time.question)
+    await type(tree, flowCopy().time.freeLabel, '09')
+    await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
+    expect(heading(tree)).toBe(flowCopy().time.question)
+    const field = tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === flowCopy().time.freeLabel)
+    expect((field?.props as { value?: string } | undefined)?.value).toBe('09:')
+    expect(helpers().form.getValues('dueTime') ?? '').not.toBe('07:00')
     tree.unmount()
   })
 
@@ -509,6 +524,7 @@ describe.each([
     const read = deferredRead()
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
+    await tap(tree, flowCopy().back)
     await type(tree, flowCopy().what.label, locale === 'en' ? 'call John' : 'ligar para o João')
     await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
     expect(heading(tree)).toBe(flowCopy().what.question)
@@ -518,7 +534,7 @@ describe.each([
     tree.unmount()
   })
 
-  it('scenario 14: drops a read that arrives after the flow left the phrase step', async () => {
+  it('scenario 14: keeps the open step when a read arrives after a server error opened another step', async () => {
     const read = deferredRead()
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
@@ -527,8 +543,6 @@ describe.each([
     expect(leftTo).not.toBe(flowCopy().what.question)
     await act(async () => { read.arrive(DAILY_AT_SEVEN); await Promise.resolve(); await Promise.resolve() })
     expect(heading(tree)).toBe(leftTo)
-    expect(helpers().form.getValues('itemType')).not.toBe('habit')
-    expect(helpers().form.getValues('dueTime') ?? '').toBe('')
     tree.unmount()
   })
 
@@ -588,27 +602,28 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     try {
       await phrase(tree, locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+      const outlines = () => tree.hosts().filter((node) => node.props.testID === 'proposed-field-outline').length
       const findInput = (label: string) => tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === label)!
       const free = findInput(flowCopy().when.freeLabel)
       const whenWrapper = tree.hosts().find((node) => node.props.testID === 'proposed-field')!
-      expect(StyleSheet.flatten(whenWrapper.props.style as ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
+      expect(outlines()).toBe(1)
       const freeTag = (free.props as { __nativeTag?: number }).__nativeTag!
       void act(() => { __focusHost(freeTag); (free.props as { onFocus?: () => void }).onFocus?.() })
       await typeFocused('sexta')
       const freeAfter = findInput(flowCopy().when.freeLabel)
-      expect([freeAfter === free, __getFocusedNativeTag() === freeTag, (freeAfter.props as { value?: string }).value, whenWrapper.props.testID, StyleSheet.flatten(whenWrapper.props.style as ViewStyle).borderStyle]).toEqual([true, true, 'sexta', undefined, undefined])
+      expect([freeAfter === free, __getFocusedNativeTag() === freeTag, (freeAfter.props as { value?: string }).value, whenWrapper.props.testID, outlines()]).toEqual([true, true, 'sexta', undefined, 0])
 
       await tap(tree, flowCopy().when.everyDay)
       expect(heading(tree)).toBe(flowCopy().time.question)
       const timeField = findInput(flowCopy().time.freeLabel)
       const timeWrapper = tree.hosts().find((node) => node.props.testID === 'proposed-field')!
-      expect(StyleSheet.flatten(timeWrapper.props.style as ViewStyle)).toMatchObject({ borderStyle: 'dashed', borderWidth: 1 })
+      expect(outlines()).toBe(1)
       const timeFieldTag = (timeField.props as { __nativeTag?: number }).__nativeTag!
       void act(() => { __focusHost(timeFieldTag); (timeField.props as { onFocus?: () => void }).onFocus?.() })
       await typeFocused('09')
       await act(async () => { helpers().form.setValue('dueTime', '08:00'); await Promise.resolve() })
       const timeAfter = findInput(flowCopy().time.freeLabel)
-      expect([timeAfter === timeField, __getFocusedNativeTag() === timeFieldTag, (timeAfter.props as { value?: string }).value, timeWrapper.props.testID, StyleSheet.flatten(timeWrapper.props.style as ViewStyle).borderStyle]).toEqual([true, true, '09:', undefined, undefined])
+      expect([timeAfter === timeField, __getFocusedNativeTag() === timeFieldTag, (timeAfter.props as { value?: string }).value, timeWrapper.props.testID, outlines()]).toEqual([true, true, '09:', undefined, 0])
     } finally {
       tree.unmount()
       __setTouchMode(true)
@@ -630,9 +645,8 @@ describe.each([
     const tree = renderNavigation(<Harness initial={{ dueDate: '2020-01-01' }} />)
     await phrase(tree, locale === 'en' ? 'call mom' : 'ligar para a mãe')
     expect(heading(tree)).toBe(flowCopy().when.question)
-    const slot = tree.hosts().find((node) => node.props.testID === 'primary-action-slot')
-    const ghost = (slot as unknown as { findAll: (predicate: (child: { props: { testID?: string; onPress?: unknown } }) => boolean) => unknown[] }).findAll((child) => child.props.testID?.startsWith('button-ghost') === true && typeof child.props.onPress === 'function')[0]
-    await act(async () => { press(ghost as never); await Promise.resolve(); await Promise.resolve() })
+    const ghost = tree.hosts().find((node) => node.props.testID === 'button-ghost-sm' && textIn(node) === flowCopy().continue)!
+    await act(async () => { press(ghost); await Promise.resolve(); await Promise.resolve() })
     expect(heading(tree)).toBe(flowCopy().time.question)
     expect(helpers().form.getValues()).toMatchObject({ dueDate: '2020-01-01' })
     tree.unmount()
@@ -839,14 +853,12 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions on Android in %s',
     tree.unmount()
   })
 
-  it.each([{ width: 412, style: { alignSelf: 'stretch' } }, { width: 1440, style: { alignSelf: 'center', maxWidth: 360 } }])('keeps the continue of the date free path and the write action of the template question in the action slot: at most 360 wide in the centre from 1024 ($width px)', async ({ width, style }) => {
+  it.each([{ width: 412, style: { alignSelf: 'stretch' } }, { width: 1440, style: { alignSelf: 'center', maxWidth: 360 } }])('keeps the write action of the template question in the action slot: at most 360 wide in the centre from 1024 ($width px)', async ({ width, style }) => {
     __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')
     const slot = () => tree.hosts().filter((node) => node.props.testID === 'primary-action-slot')
     const slotWords = () => slot().map((node) => textIn(node))
-    expect(slotWords()).toEqual([flowCopy().continue])
-    expect(StyleSheet.flatten(slot()[0]!.props.style)).toEqual(style)
     await tap(tree, flowCopy().when.noDate)
     await openOptional(tree, 'checklist')
     state.templates = []

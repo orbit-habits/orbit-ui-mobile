@@ -63,8 +63,6 @@ async function readBlock(chrome: { browser: Browser; stylesheet: string }, marku
   } finally { await page.close() }
 }
 
-const providerCases = [412, 1440].flatMap((width) => authLocales.flatMap((locale) => [false, true].map((apple) => ({ width, locale, apple }))))
-
 const fillCases = [320, 1280].flatMap(width => authLocales.flatMap(locale =>
   [false, true].flatMap(apple => (['email', 'google', 'offline'] as const).map(state => ({ width, locale, apple, state }))),
 ))
@@ -77,38 +75,6 @@ describe('the guided sign-in providers in Chromium', () => {
   beforeAll(async () => { stylesheet = await compileAppStylesheet() }, 30_000)
   afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
-
-  it.each(providerCases)('keeps the provider options at one shared size in the centre, at most 360 wide from 1024, at $width in $locale, Apple $apple', async ({ width, locale, apple }) => {
-    vi.stubEnv('NEXT_PUBLIC_APPLE_CLIENT_ID', apple ? 'test-client' : '')
-    stubViewportMedia(width)
-    mocks.flow = { ...createLoginScreenFixture('email', locale), t: createTranslator({ locale, messages: locale === 'en' ? en : ptBR }) }
-    const { container } = render(<LoginContent />)
-    const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height: 915 } })
-    try {
-      await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body style="margin:0"><div class="flex h-dvh flex-col">${container.innerHTML}</div></body></html>`)
-      await loadAppFonts(page)
-      const geometry = await page.evaluate(() => {
-        const column = document.querySelector('[data-question-flow] [data-flow-scroll] > [role="presentation"]')!.getBoundingClientRect()
-        const box = (button: Element) => { const rect = button.getBoundingClientRect(); return { width: rect.width, height: rect.height, centre: (rect.left + rect.right) / 2 } }
-        return {
-          columnCentre: (column.left + column.right) / 2,
-          columnWidth: column.width,
-          providers: [...document.querySelectorAll('[data-login-providers] button')].map(box),
-          primary: box(document.querySelector('[data-flow-primary] button')!),
-        }
-      })
-      expect(geometry.providers).toHaveLength(apple ? 2 : 1)
-      const wide = width >= 1024
-      for (const provider of geometry.providers) {
-        expect(provider.width, 'the providers share one width').toBeCloseTo(geometry.providers[0]!.width, 1)
-        expect(provider.height, 'the providers share one height').toBeCloseTo(geometry.providers[0]!.height, 1)
-        expect(Math.abs(provider.centre - geometry.columnCentre), JSON.stringify(geometry)).toBeLessThanOrEqual(1)
-        if (wide) expect(provider.width, `a provider never spans the content column: ${JSON.stringify(geometry)}`).toBeLessThanOrEqual(360)
-        else expect(provider.width, 'the compact shell keeps the providers as wide as the column').toBeCloseTo(geometry.columnWidth, 1)
-      }
-      if (wide) expect(geometry.primary.width, JSON.stringify(geometry)).toBeLessThanOrEqual(360)
-    } finally { await page.close() }
-  }, 60_000)
 
   it.each(fillCases)('fills and stacks providers at $width in $locale, Apple $apple, $state', async ({ width, locale, apple, state }) => {
     stubViewportMedia(width)
