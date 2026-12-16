@@ -6417,32 +6417,39 @@ describe('HabitList', () => {
 
   it('expands collapsed rows, leaves the drill and closes each sheet on a Hoje tap, with no remount', async () => {
     drillOwner.actual = true
+    useActualHabitVisibility = true
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY] })
-    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY] })
-    seedHabits([parent, child])
+    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY], isOverdue: true })
+    seedHabits([parent, child, createMockHabit({ id: 'done', isCompleted: true, scheduledDates: [TODAY] })])
     const onAllCollapsedChange = vi.fn()
     const ref = React.createRef<HabitListHandle>()
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = createTestTree(<QueryClientProvider client={client}>
-      <HabitList ref={ref} view="today" filters={{}} showCompleted onCreatePress={vi.fn()} onAllCollapsedChange={onAllCollapsedChange} />
+      <HabitList ref={ref} view="today" filters={{}} showCompleted={false} onCreatePress={vi.fn()} onAllCollapsedChange={onAllCollapsedChange} />
     </QueryClientProvider>) })
     const list = () => tree.root.findByType('DraggableFlatList')
     const mountedList = list()
     const rows = () => tree.root.findAllByType(HabitRow).filter(isInteractiveRow)
-    const row = () => rows().find((node: { props: { habit: NormalizedHabit } }) => node.props.habit.id === parent.id)!
+    const row = (id = parent.id) => rows().find((node: { props: { habit: NormalizedHabit } }) => node.props.habit.id === id)!
     TestRenderer.act(() => { ref.current!.collapseAll() })
     expect(onAllCollapsedChange).toHaveBeenLastCalledWith(true)
-    for (const [open, title] of [['onDelete', 'habits.deleteConfirmTitle'], ['onDuplicate', 'habits.duplicateConfirmTitle']] as const) {
-      await TestRenderer.act(async () => { row().props.actions[open](); await Promise.resolve() })
-      expect(confirmationSheets(tree, title).length).toBeGreaterThan(0)
+    const sheetOpen = (title: string) => () => confirmationSheets(tree, title).length > 0
+    for (const [id, open, isOpen] of [
+      ['parent', 'onDelete', sheetOpen('habits.deleteConfirmTitle')], ['parent', 'onDuplicate', sheetOpen('habits.duplicateConfirmTitle')],
+      ['parent', 'onAddSubHabit', () => tree.root.findAllByProps({ testID: 'create-sub-habit' }).length > 0],
+      ['child', 'onReschedule', () => tree.root.findByType('RescheduleSheet').props.open],
+      ['child', 'onMoveParent', () => tree.root.findByType(MoveParentDialog).props.visible], ['child', 'onLog', sheetOpen('habits.autoLogParentTitle')],
+    ] as const) {
+      await TestRenderer.act(async () => { row(id).props.actions[open](); await Promise.resolve() })
+      expect(isOpen(), open).toBe(true)
       await TestRenderer.act(async () => { hoje.tap(); await Promise.resolve() })
-      expect(confirmationSheets(tree, title)).toHaveLength(0)
+      expect(isOpen(), open).toBe(false)
     }
-    TestRenderer.act(() => { row().props.actions.onAddSubHabit() })
-    expect(tree.root.findAllByProps({ testID: 'create-sub-habit' }).length).toBeGreaterThan(0)
+    TestRenderer.act(() => { ref.current!.markRecentlyCompleted('done') })
+    expect(row('done')).toBeDefined()
     TestRenderer.act(() => { hoje.tap() })
-    expect(tree.root.findAllByProps({ testID: 'create-sub-habit' })).toHaveLength(0)
+    expect(row('done')).toBeUndefined()
     expect(onAllCollapsedChange).toHaveBeenLastCalledWith(false)
     expect(list()).toBe(mountedList)
     await TestRenderer.act(async () => { row().props.actions.onDrillInto(); await Promise.resolve() })

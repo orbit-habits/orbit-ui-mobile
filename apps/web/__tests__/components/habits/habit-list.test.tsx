@@ -446,6 +446,7 @@ vi.mock('@/components/habits/habit-row', async (importOriginal) => {
         duplicate
       </button>
       <button data-testid={`move-${habit.id}`} onClick={actions?.onMoveParent}>Move</button>
+      <button data-testid={`reschedule-${habit.id}`} onClick={actions?.onReschedule}>Reschedule</button>
       <button data-testid={`drill-${habit.id}`} onClick={actions?.onDrillInto}>
         drill
       </button>
@@ -1965,6 +1966,8 @@ describe('HabitList', () => {
       fireEvent.click(screen.getByTestId('add-sub-offline-parent'))
       expect(screen.getByText('offline.create.reason')).toBeVisible()
       expect(screen.queryByRole('dialog', { name: 'Create habit' })).toBeNull()
+      act(() => { hoje.tap() })
+      expect(screen.queryByText('offline.create.reason')).toBeNull()
     } finally {
       Reflect.deleteProperty(navigator, 'onLine')
     }
@@ -5358,7 +5361,7 @@ describe('HabitList across an account change', () => {
 
   function seedParentAndChild() {
     const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY] })
-    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY] })
+    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY], isOverdue: true })
     for (const habit of [parent, child]) mockHabitsData.habitsById.set(habit.id, habit)
     mockHabitsData.childrenByParent.set(parent.id, [child.id])
     mockHabitsData.topLevelHabits = [parent]
@@ -5371,9 +5374,11 @@ describe('HabitList across an account change', () => {
     const onAllCollapsedChange = vi.fn()
     const { container } = renderWithProviders(<HabitList ref={ref} filters={defaultFilters} onAllCollapsedChange={onAllCollapsedChange} />)
     const content = container.querySelector('[data-content-fade]')
-    act(() => { ref.current!.collapseAll() })
+    act(() => { ref.current!.collapseAll(); ref.current!.markRecentlyCompleted('parent') })
     expect(onAllCollapsedChange).toHaveBeenLastCalledWith(true)
+    expect(screen.getByTestId('recent-parent')).toHaveTextContent('yes')
     act(() => { hoje.tap() })
+    expect(screen.getByTestId('recent-parent')).toHaveTextContent('no')
     expect(onAllCollapsedChange).toHaveBeenLastCalledWith(false)
     expect(container.querySelector('[data-content-fade]')).toBe(content)
     await act(async () => { fireEvent.click(screen.getByTestId('drill-parent')) })
@@ -5382,7 +5387,7 @@ describe('HabitList across an account change', () => {
     expect(await screen.findByTestId('habit-card-parent')).toBeInTheDocument()
   })
 
-  it.each(['delete', 'duplicate', 'edit', 'add-sub', 'move'])('closes the %s surface on a Hoje tap', async (action) => {
+  it.each(['delete', 'duplicate', 'edit', 'add-sub', 'move', 'reschedule', 'log'])('closes the %s surface on a Hoje tap', async (action) => {
     seedParentAndChild()
     const onSurfaceOpenChange = vi.fn()
     renderWithProviders(<HabitList filters={defaultFilters} onSurfaceOpenChange={onSurfaceOpenChange} />)
