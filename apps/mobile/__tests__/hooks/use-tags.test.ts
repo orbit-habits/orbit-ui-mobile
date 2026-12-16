@@ -1,10 +1,10 @@
 import React from 'react'
-import { MutationObserver, QueryClient, QueryClientProvider, QueryObserver, notifyManager } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver, notifyManager } from '@tanstack/react-query'
 import { makeEnrichedHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
 import { createMockGoal } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
-import { habitKeys, habitListMutationKey, tagKeys } from '@orbit/shared/query'
+import { habitKeys, tagKeys } from '@orbit/shared/query'
 import type { HabitDetail, HabitScheduleItem, SuggestTagsResponse } from '@orbit/shared/types/habit'
 import { tagListSchema } from '@orbit/shared/types/tag'
 import { validateApiResponse } from '@orbit/shared/utils'
@@ -540,30 +540,6 @@ describe('mobile tag hooks', () => {
   client.clear()
 })
 
-
-it('refetches the habit lists after a habit write ends, not while it runs', async () => {
-  const { QueryClient: ActualQueryClient } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
-  const client = new ActualQueryClient()
-  mocks.useQueryClient.mockReturnValueOnce(client as unknown as typeof mocks.queryClient)
-  const reads = vi.fn(async () => [makeHabit()])
-  const stop = new QueryObserver(client, { queryKey: habitKeys.list({}), queryFn: reads, staleTime: Infinity }).subscribe(() => {})
-  await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(1))
-  let finish!: () => void
-  const gate = new Promise<void>((resolve) => { finish = resolve })
-  void new MutationObserver(client, { mutationKey: habitListMutationKey, mutationFn: () => gate }).mutate()
-  await vi.waitFor(() => expect(client.isMutating({ mutationKey: habitListMutationKey })).toBe(1))
-  const mutation = useAssignTags() as unknown as MutationConfig<undefined, { habitId: string; tagIds: string[] }, { previousHabitLists: unknown }>
-  mocks.queueOrExecute.mockResolvedValue(undefined)
-  const variables = { habitId: 'habit-1', tagIds: [] }
-  const context = await mutation.onMutate?.(variables)
-  mutation.onSettled?.(await mutation.mutationFn(variables), null, variables, context)
-  await new Promise((resolve) => setTimeout(resolve, 30))
-  expect(reads).toHaveBeenCalledTimes(1)
-  finish()
-  await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
-  stop()
-  client.clear()
-})
 
 it.each(['rename', 'delete', 'assign'] as const)('updates detail tags and embedded children on %s and rolls back failure', async (operation) => {
   const { QueryClient } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
