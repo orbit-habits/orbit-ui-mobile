@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/query-core'
 import { replaceEqualDeep } from '@tanstack/query-core'
 import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
-import { buildOptimisticSkipPatch, optimisticSetDatedCompletion, clearOptimisticSkipMarker, findHabitInList, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
+import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, optimisticSkipMarker, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
 
@@ -346,41 +346,87 @@ export function invalidateDerivedHabitLogQueries(queryClient: QueryClient): void
   ]) void queryClient.invalidateQueries({ queryKey })
 }
 
+function isDatedCompletionApplied(habit: HabitTreeNode, date: string, intent: 'log' | 'unlog', optimisticLogId: string): boolean {
+  const occurrence = habit.instances.find((instance) => instance.date === date)
+  if (intent === 'log') return occurrence?.logId === optimisticLogId
+  return occurrence ? occurrence.status !== 'Completed' : !habit.isCompleted
+}
+
+/** Restores one occurrence of the failed habit, in each list that its optimistic write reached, while that write still shows: a newer write of any habit stays. A write with no `date` also reached the lists that have no date filter (https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query). */
 export function rollbackDatedHabitLists(
   queryClient: QueryClient,
-  previousLists: HabitListSnapshots,
-  habitId: string,
-  date: string,
-  optimisticLogId: string,
+  { previousLists, occurrenceDate, optimisticLogId }: { previousLists: HabitListSnapshots; occurrenceDate: string; optimisticLogId: string },
+  { habitId, date, intent }: { habitId: string; date?: string; intent: 'log' | 'unlog' },
 ): void {
   for (const [key, previousItems] of previousLists) {
+    const filters = key[2] as HabitsFilter
+    if ((date && !filters.dateFrom) || !includesDate(filters, occurrenceDate)) continue
     const previousHabit = previousItems && findHabitInList(previousItems, habitId)
     if (!previousHabit) continue
-    const previousOccurrence = previousHabit.instances.find((instance) => instance.date === date)
+    const previousOccurrence = previousHabit.instances.find((instance) => instance.date === occurrenceDate)
 
     queryClient.setQueryData<HabitScheduleItem[]>(key, (currentItems) => {
-      if (!currentItems) return currentItems
-      const currentHabit = findHabitInList(currentItems, habitId)
-      const currentOccurrence = currentHabit?.instances.find((instance) => instance.date === date)
-      const previousCompleted = previousOccurrence?.status === 'Completed'
-      const patchStillApplied = previousCompleted
-        ? currentOccurrence?.status !== 'Completed'
-        : currentOccurrence?.logId === optimisticLogId
-      if (!patchStillApplied) return currentItems
-
-      const restoredItems = optimisticSetDatedCompletion(
-        currentItems,
-        habitId,
-        date,
-        previousCompleted,
-        previousOccurrence?.logId ?? '',
-      )
+      const currentHabit = currentItems && findHabitInList(currentItems, habitId)
+      if (!currentItems || !currentHabit || !isDatedCompletionApplied(currentHabit, occurrenceDate, intent, optimisticLogId)) return currentItems
+      const instances = currentHabit.instances.flatMap((instance) => instance.date !== occurrenceDate ? [instance] : previousOccurrence ? [previousOccurrence] : [])
+      if (previousOccurrence && !instances.includes(previousOccurrence)) instances.push(previousOccurrence)
+      const completedBefore = previousHabit.instances.some((instance) => instance.status === 'Completed')
+      const restoredItems = optimisticPatchHabit(currentItems, habitId, {
+        isCompleted: previousHabit.isCompleted,
+        isLoggedInRange: instances.some((instance) => instance.status === 'Completed') || (!completedBefore && previousHabit.isLoggedInRange === true),
+        instances,
+      })
       const restoredHabit = findHabitInList(restoredItems, habitId)
       if (restoredHabit && previousHabit.isLoggedInRange === undefined) {
         delete restoredHabit.isLoggedInRange
       }
       return restoredItems
     })
+  }
+}
+
+/** Restores the fields that the optimistic skip of one habit wrote, in each list where that skip still shows, so a newer write of another habit or another day stays. */
+export function rollbackCachedHabitSkip(
+  queryClient: QueryClient,
+  previousLists: HabitListSnapshots,
+  habitId: string,
+  date: string,
+): void {
+  for (const [key, previousItems] of previousLists) {
+    const previous = previousItems && findHabitInList(previousItems, habitId)
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    const skipped: (HabitTreeNode & { [optimisticSkipMarker]?: string }) | null | undefined = current && findHabitInList(current, habitId)
+    if (!previous || !current || skipped?.[optimisticSkipMarker] !== date) continue
+    const { dueDate, scheduledDates, isOverdue, flexibleTarget } = previous
+    const instances = [
+      ...previous.instances.map((instance) => skipped.instances.find((newer) => newer.date === instance.date) ?? instance),
+      ...skipped.instances.filter((newer) => newer.logId !== null && !previous.instances.some((instance) => instance.date === newer.date)),
+    ]
+    setCachedHabitList(queryClient, key, current, clearOptimisticSkipMarker(
+      optimisticPatchHabit(current, habitId, { dueDate, scheduledDates, instances, isOverdue, flexibleTarget }), habitId, date))
+  }
+}
+
+/** True when the cached value still equals the value that an optimistic write put there. */
+export function isCachedValueUnchanged(current: unknown, written: unknown): boolean {
+  return replaceEqualDeep(current, written) === current
+}
+
+/** Restores the fields that the optimistic edit of one habit wrote, in each list, only while a field still holds the value of that edit, so a newer write of any habit or field stays. */
+export function rollbackCachedHabitPatch(
+  queryClient: QueryClient,
+  previousLists: HabitListSnapshots,
+  habitId: string,
+  patch: Partial<HabitScheduleItem>,
+): void {
+  const written = Object.entries(patch)
+  for (const [key, previousItems] of previousLists) {
+    const previous: Record<string, unknown> | null | undefined = previousItems && findHabitInList(previousItems, habitId)
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    const edited: Record<string, unknown> | null | undefined = current && findHabitInList(current, habitId)
+    if (!previous || !current || !edited) continue
+    const restored = Object.fromEntries(written.filter(([field, value]) => isCachedValueUnchanged(edited[field], value)).map(([field]) => [field, previous[field]]))
+    if (Object.keys(restored).length > 0) setCachedHabitList(queryClient, key, current, optimisticPatchHabit(current, habitId, restored))
   }
 }
 

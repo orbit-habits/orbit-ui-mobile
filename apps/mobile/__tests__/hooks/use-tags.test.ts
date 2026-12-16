@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => {
     getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
     invalidateQueries: vi.fn(async () => {}),
+    isMutating: () => 0,
     getQueriesData: vi.fn((filters: { queryKey: readonly unknown[] }) => {
       if (JSON.stringify(filters.queryKey) === JSON.stringify(tagKeys.lists())) {
         return state.tags.map((entry) => [entry.key, entry.value] as const)

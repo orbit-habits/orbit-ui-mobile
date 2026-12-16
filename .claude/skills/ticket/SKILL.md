@@ -117,7 +117,7 @@ Each build part ships one pull request. Never write a part for a step of the own
 ## Commands
 
 - Create: `node tools/create-ticket.mjs --title "<t>" --body-file <file> --label "<label>" [--label ...] [--blocked-by "#<N>"]`
-- The `launch` label puts a ticket in the launch pack. Add `--label launch --stops-use` only when the ticket stops a person from using the app. For any other ticket, add no `launch` label.
+- `priority:first` is the one label that puts a ticket in the launch pack. Only the owner sets it. Add no priority label to a ticket that you file.
 - Add a part: `gh issue comment <N> --repo thomasluizon/orbit-tickets --body-file <file>`
 - Fix a body: `gh issue edit <N> --repo thomasluizon/orbit-tickets --body-file <file>`
 

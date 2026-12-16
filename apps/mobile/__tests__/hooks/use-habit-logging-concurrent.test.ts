@@ -42,7 +42,7 @@ const platform: HabitWritePlatform = {
     let current!: ReturnType<typeof useWrites>
     const Probe = () => { current = useWrites(); return null }
     let tree!: { unmount: () => void }
-    await TestRenderer.act(async () => { tree = TestRenderer.create(React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(Probe))) })
+    await TestRenderer.act(() => { tree = TestRenderer.create(React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(Probe))) })
     return {
       unmount: () => TestRenderer.act(() => tree.unmount()), refetch: () => current.habits.refetch(),
       log: (habitId) => current.log.mutateAsync({ habitId, intent: 'log' }),

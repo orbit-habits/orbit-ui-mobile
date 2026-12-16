@@ -36,6 +36,8 @@ export {
   clearCachedOptimisticSkip,
   restoreCachedHabitLists,
   rollbackDatedHabitLists,
+  rollbackCachedHabitSkip,
+  rollbackCachedHabitPatch,
   restoreCachedHabitSkip,
   getTodayHabitList,
   getCachedCalendarDayMap,

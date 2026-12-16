@@ -53,7 +53,7 @@ function FlowPrimaryAction({ primary, secondary }: Readonly<{ primary: NonNullab
       <PillButton variant={primary.variant} loading={primary.loading} disabled={primary.disabled} focusableWhenLoading hint={primary.hint} onClick={primary.onPress}>{primary.label}</PillButton>
     </PrimaryActionSlot>
   )
-  if (!secondary) return <div data-flow-primary="" className="w-full">{action}</div>
+  if (!secondary) return <div data-flow-primary="" inert={primary.reserved || undefined} aria-hidden={primary.reserved || undefined} className={`w-full${primary.reserved ? ' invisible' : ''}`}>{action}</div>
   return (
     <div data-flow-primary="" className="w-full">
       <div data-flow-action-row="" className="flex w-full items-center gap-3 lg:justify-center">

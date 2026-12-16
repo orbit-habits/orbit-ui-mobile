@@ -5,7 +5,7 @@ import { API } from '@orbit/shared/api'
 import { MutationObserver, onlineManager, QueryClient, QueryObserver, type MutationFunctionContext, type MutationOptions } from '@tanstack/query-core'
 import { QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
-import { createMockGoal, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
+import { createMockGoal, createMockHabitScheduleChild, createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import { createApiClientError } from '@orbit/shared'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { buildCalendarDayMap, buildChildrenIndex, buildHabitHistoryMonth, formatAPIDate, getAccountDay, getAllDoneOnDate, hasHabitScheduleOnDate, isHabitCompletedOnDate, normalizeHabits } from '@orbit/shared/utils'
@@ -1264,9 +1264,10 @@ describe('mobile habit hooks', () => {
   it('rolls back a rejected habit log and shows the mapped error once', async () => {
     seedHabitState([makeHabit({ id: 'habit-1', isCompleted: false })])
     const mutation = useLogHabit() as unknown as MutationConfig<
-      unknown, { habitId: string }, HabitSnapshotContext
+      unknown, LogHabitVariables, HabitSnapshotContext
     >
-    const variables = { habitId: 'habit-1' }
+    const variables = { habitId: 'habit-1', intent: 'log' as const }
+    const before = getHabitList()
     const context = await mutation.onMutate?.(variables)
     expect(getHabitList()[0]?.isCompleted).toBe(true)
 
@@ -1274,7 +1275,7 @@ describe('mobile habit hooks', () => {
       error: 'Not scheduled on date', errorCode: 'NOT_SCHEDULED_ON_DATE',
     }, 'Request failed: 400'), variables, context)
 
-    expect(getHabitList()[0]?.isCompleted).toBe(false)
+    expect(getHabitList()).toEqual(before)
     expect(getModalError(useAppToastStore.getState())?.toast).toMatchObject({ message: enMessages.errors.api.habitNotScheduled, actionLabel: 'common.dismiss' })
   })
 
@@ -3825,6 +3826,85 @@ describe('mobile log request account day', () => {
     mocks.useQueryClient.mockReturnValue(mocks.queryClient)
     vi.unstubAllEnvs()
     onlineManager.setOnline(true)
+  })
+
+  it.each(['log', 'unlog', 'bulk log', 'bulk skip'] as const)('keeps a saved sibling log when the undated %s of the other sub-habit fails later', async (operation) => {
+    const today = '2026-09-12'
+    const key = habitKeys.list({ dateFrom: today, dateTo: today })
+    const child = (id: string, done: boolean) => createMockHabitScheduleChild({ id, frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: today, scheduledDates: [today],
+      isCompleted: done, isLoggedInRange: done, instances: [{ date: today, status: done ? 'Completed' : 'Pending', logId: done ? 'log-a' : null }] })
+    const before = [createMockHabitScheduleItem({ id: 'parent', dueDate: today, scheduledDates: [today], hasSubHabits: true, children: [child('a', operation === 'unlog'), child('b', false)] })]
+    client.setQueryData(key, before)
+    client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
+    mocks.online = true
+    let failA: (() => void) | undefined
+    fetchMock.mockImplementation((url: string) => url.endsWith(API.habits.log('b'))
+      ? Promise.resolve(Response.json({ logId: 'log-b', isFirstCompletionToday: false, currentStreak: 1 }))
+      : new Promise((resolve) => { failA = () => resolve(Response.json({ error: 'A failed' }, { status: 400 })) }))
+    const send = (write: unknown, input: unknown) => new MutationObserver(client, write as MutationConfig<unknown, unknown, unknown>).mutate(input)
+    const log = useLogHabit()
+    const [write, input] = {
+      log: [log, { habitId: 'a', intent: 'log' }], unlog: [log, { habitId: 'a', intent: 'unlog' }],
+      'bulk log': [useBulkLogHabits(), [{ habitId: 'a' }]], 'bulk skip': [useBulkSkipHabits(), [{ habitId: 'a' }]],
+    }[operation]
+
+    const pendingA = send(write, input).then(() => 'settled', () => 'rejected')
+    await vi.waitFor(() => expect(failA).toBeTypeOf('function'))
+    await send(log, { habitId: 'b', intent: 'log' })
+    failA?.()
+    expect(await pendingA).toBe(operation.startsWith('bulk') ? 'settled' : 'rejected')
+
+    const list = client.getQueryData<HabitScheduleItem[]>(key)!
+    expect(list[0]?.children[0]).toEqual(before[0]?.children[0])
+    expect(list[0]?.children[1]).toMatchObject({ isCompleted: true, instances: [{ date: today, status: 'Completed' }] })
+    expect(normalizeHabits(list).get('b')?.isCompleted).toBe(true)
+    expect(useAppToastStore.getState().queue).toEqual([])
+    expect(getModalError(useAppToastStore.getState()) !== undefined).toBe(!operation.startsWith('bulk'))
+  })
+
+  it.each(['skip', 'edit', 'checklist'] as const)('keeps a saved log of the other sub-habit when the %s of a sub-habit fails later', async (operation) => {
+    const today = '2026-09-12'
+    const key = habitKeys.list({ dateFrom: today, dateTo: today })
+    const child = (id: string) => createMockHabitScheduleChild({ id, title: `Habit ${id}`, frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: today, scheduledDates: [today],
+      instances: [{ date: today, status: 'Pending', logId: null }] })
+    const before = [createMockHabitScheduleItem({ id: 'parent', dueDate: today, scheduledDates: [today], hasSubHabits: true, children: [child('a'), child('b')] })]
+    client.setQueryData(key, before)
+    client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
+    mocks.online = true
+    let failA: (() => void) | undefined
+    fetchMock.mockImplementation((url: string) => url.endsWith(API.habits.log('b'))
+      ? Promise.resolve(Response.json({ logId: 'log-b', isFirstCompletionToday: false, currentStreak: 1 }))
+      : new Promise((resolve) => { failA = () => resolve(Response.json({ error: 'A failed' }, { status: 400 })) }))
+    const send = (write: unknown, input: unknown) => new MutationObserver(client, write as MutationConfig<unknown, unknown, unknown>).mutate(input)
+    const [write, input] = {
+      skip: [useSkipHabit(), { habitId: 'a' }],
+      edit: [useUpdateHabit(), { habitId: 'a', data: { title: 'Edited a', isBadHabit: false } }],
+      checklist: [useUpdateChecklist(), { habitId: 'a', items: [{ text: 'Step', isChecked: false }] }],
+    }[operation]
+
+    const pendingA = send(write, input).then(() => 'settled', () => 'rejected')
+    await vi.waitFor(() => expect(failA).toBeTypeOf('function'))
+    await send(useLogHabit(), { habitId: 'b', intent: 'log' })
+    failA?.()
+    expect(await pendingA).toBe('rejected')
+
+    const list = client.getQueryData<HabitScheduleItem[]>(key)!
+    expect(list[0]?.children[0]).toEqual(before[0]?.children[0])
+    expect(list[0]?.children[1]).toMatchObject({ isCompleted: true, instances: [{ date: today, status: 'Completed' }] })
+    expect(normalizeHabits(list).get('b')?.isCompleted).toBe(true)
+    if (operation === 'skip') expect(getModalError(useAppToastStore.getState())).toBeDefined()
+  })
+
+  it('restores the whole list when a failed edit changed the parent', async () => {
+    const key = habitKeys.list({})
+    const before = [createMockHabitScheduleItem({ id: 'parent', children: [] }), createMockHabitScheduleItem({ id: 'a' })]
+    client.setQueryData(key, before)
+    mocks.online = true
+    fetchMock.mockResolvedValue(Response.json({ error: 'Move failed' }, { status: 400 }))
+
+    await expect(new MutationObserver(client, useUpdateHabit() as unknown as MutationConfig<unknown, unknown, unknown>)
+      .mutate({ habitId: 'a', data: { title: 'Habit', isBadHabit: false, parentId: 'parent' } })).rejects.toBeDefined()
+    expect(client.getQueryData(key)).toEqual(before)
   })
 
   it.each(['single', 'bulk'] as const)('resolves an uncached profile before pinning an undated %s log', async (mode) => {

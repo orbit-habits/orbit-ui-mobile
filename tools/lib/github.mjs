@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
-import { overCap } from "./diff-size.mjs"
+import { gitFiles, overCap } from "./diff-size.mjs"
 import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
@@ -70,21 +70,11 @@ export const REMAINING_NONE = /^Remaining: none\s*$/m
 const BUG_LABEL = "Bug"
 /** The labels of the owner that unlock a locked path, a feature flag or first priority. On a driver-filed ticket, one stays only for the pull request and paths that the owner approved with Sim in Ecliptic. */
 const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
-/** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
+/** The owner label that means "must be ready before the store launch". It puts a ticket ahead of every other ticket. */
 export const PRIORITY_LABEL = "priority:first"
-/** The label that puts a ticket in the launch pack. The launch waits on every open ticket that holds it. */
-export const LAUNCH_LABEL = "launch"
-
 /** Why `labels` may not hold `priority:first`, or null. Only the owner sets first priority. */
 export const priorityLabelProblem = (labels) =>
   labels.includes(PRIORITY_LABEL) ? `The \`${PRIORITY_LABEL}\` label is an owner label: only the owner sets first priority` : null
-
-/**
- * Why `labels` may not hold the `launch` label, or null. The driver and the ticket tools add it only for a ticket that stops a
- * person from using the app, and the caller says so with `stopsUse: true`. The owner sets the label of the other tickets by hand.
- */
-export const launchLabelProblem = (labels, stopsUse) =>
-  labels.includes(LAUNCH_LABEL) && stopsUse !== true ? `The \`${LAUNCH_LABEL}\` label needs stopsUse: only a ticket that stops a person from using the app joins the launch pack` : null
 
 /** A driver notice is an issue and not a ticket: no check applies to it, and it holds no finding. */
 const NOTICE_LABEL = "notice"
@@ -1107,7 +1097,9 @@ const diffFailures = (pull, context) => {
  * empty list. GitHub cuts `files(first: 100)` at 100, so a pull request with more than 100 files is over the cap.
  */
 export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pull.headSha } = {}) => {
-  const files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  let files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  // GitHub gives the first 100 files only. A deleted chromium test past them shows in the full git diff, so a pull request of more than 100 files reads it there.
+  if (cwd && Math.max(pull.changedFiles ?? 0, files.length) > PULL_FILES_LIMIT) files = gitFiles({ cwd, base, head })
   const reasons = overCap(files, { ...(proved ? { proved } : {}), ...(cwd ? { cwd, base, head } : {}) })
   const totalFiles = Math.max(pull.changedFiles ?? 0, files.length)
   if (totalFiles > PULL_FILES_LIMIT && !reasons.some((reason) => reason.startsWith("files-over-cap:"))) {
@@ -1115,6 +1107,12 @@ export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pul
   }
   return reasons
 }
+
+/**
+ * The cap reasons that still count once a review pass read the pull request. The size and file reasons decide only before the first
+ * review pass. The chromium deletion reason protects test coverage, so it counts with or without a review pass.
+ */
+export const capAfterReview = (reasons, reviewed) => (reviewed ? reasons.filter((reason) => reason.startsWith("chromium-deletions-over-cap:")) : reasons)
 
 /** True when a changed file is one of the paths, or sits under one that ends in a slash. */
 export const touchesPath = (files, paths) => paths.some((path) => files.some((file) => file === path || (path.endsWith("/") && file.startsWith(path))))
@@ -1214,7 +1212,8 @@ export const mergeBar = (pull, context = {}) => {
   if (pull.requiredChecksChange?.head === null) failed.push("required-checks-invalid")
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
-  failed.push(...pullOverCap(pull, context))
+  // The size and file caps decide only before the first review pass, the same rule as the plan. The chromium deletion cap always applies.
+  failed.push(...capAfterReview(pullOverCap(pull, context), newestReview(pull) !== null))
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)
@@ -1473,9 +1472,9 @@ const listLabels = async (api, repositoryKey) => {
 }
 
 /** Adds and removes labels on a pull request or a ticket; an unknown label is refused before any change. */
-export const editLabels = async (repositoryKey, number, { add = [], remove = [], stopsUse = false } = {}, seams = {}) => {
+export const editLabels = async (repositoryKey, number, { add = [], remove = [] } = {}, seams = {}) => {
   const api = bind(seams)
-  const labelProblem = repositoryKey === "tickets" ? priorityLabelProblem(add) ?? launchLabelProblem(add, stopsUse) : null
+  const labelProblem = repositoryKey === "tickets" ? priorityLabelProblem(add) : null
   if (labelProblem !== null) throw new Error(labelProblem)
   const wanted = [...new Set([...add, ...remove])]
   if (wanted.length === 0) throw new Error("editLabels needs at least one label to add or remove")
@@ -1540,7 +1539,7 @@ export const closeTicket = async (number, seams = {}) => {
  * Creates a ticket, adds its Projects card, sets its Status and writes its blockedBy links. GitHub CLI prints exactly
  * the created issue URL on stdout after a successful create (pkg/cmd/issue/create/create.go, `fmt.Fprintln(opts.IO.Out, newIssue.URL)`).
  */
-export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [], stopsUse = false }, seams = {}) => {
+export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [] }, seams = {}) => {
   const api = bind(seams)
   const { tickets } = api.config
   const ticketRepository = api.slugOf("tickets")
@@ -1548,7 +1547,7 @@ export const createTicket = async ({ title, body, labels, milestone = null, stat
   nonEmpty(title, "Ticket title")
   nonEmpty(body, "Ticket body")
   if (!Array.isArray(labels) || labels.length === 0) throw new Error("Ticket labels must be a non-empty array")
-  const labelProblem = priorityLabelProblem(labels) ?? launchLabelProblem(labels, stopsUse)
+  const labelProblem = priorityLabelProblem(labels)
   if (labelProblem !== null) throw new Error(labelProblem)
   if (status === "Done" || tickets.statusOptions[status] === undefined) throw new Error(`A new ticket cannot start at ${JSON.stringify(status)}`)
   const available = await listLabels(api, "tickets")

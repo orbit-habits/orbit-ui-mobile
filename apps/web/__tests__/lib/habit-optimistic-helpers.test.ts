@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   optimisticPatchHabit,
-  optimisticToggleCompletion,
   optimisticUpdateChecklist,
 } from '@/lib/habit-optimistic-helpers'
 import type { HabitScheduleItem, HabitScheduleChild, ChecklistItem } from '@orbit/shared/types/habit'
@@ -44,57 +43,6 @@ function makeHabit(overrides: Partial<HabitScheduleItem> = {}): HabitScheduleIte
     ...overrides,
   } as unknown as HabitScheduleItem
 }
-
-describe('optimisticToggleCompletion', () => {
-  it('toggles a top-level habit from incomplete to complete', () => {
-    const items = [makeHabit({ id: 'h1', isCompleted: false })]
-    const result = optimisticToggleCompletion(items, 'h1')
-    expect(result[0]!.isCompleted).toBe(true)
-  })
-
-  it('toggles a top-level habit from complete to incomplete', () => {
-    const items = [makeHabit({ id: 'h1', isCompleted: true })]
-    const result = optimisticToggleCompletion(items, 'h1')
-    expect(result[0]!.isCompleted).toBe(false)
-  })
-
-  it('resets checklist items when completing a recurring habit', () => {
-    const items = [
-      makeHabit({
-        id: 'h1',
-        isCompleted: false,
-        frequencyUnit: 'Day' as const,
-        checklistItems: [
-          { text: 'Step 1', isChecked: true },
-          { text: 'Step 2', isChecked: true },
-        ],
-      }),
-    ]
-    const result = optimisticToggleCompletion(items, 'h1')
-    expect(result[0]!.isCompleted).toBe(true)
-    expect(result[0]!.checklistItems[0]!.isChecked).toBe(false)
-    expect(result[0]!.checklistItems[1]!.isChecked).toBe(false)
-  })
-
-  it('toggles a child habit', () => {
-    const child = makeHabit({ id: 'child1', isCompleted: false })
-    const parent = makeHabit({
-      id: 'parent1',
-      children: [child] as unknown as HabitScheduleChild[],
-    })
-    const result = optimisticToggleCompletion([parent], 'child1') as HabitScheduleItem[]
-    expect(result[0]!.children[0]!.isCompleted).toBe(true)
-  })
-
-  it('does not modify unrelated items', () => {
-    const items = [
-      makeHabit({ id: 'h1', isCompleted: false }),
-      makeHabit({ id: 'h2', isCompleted: true }),
-    ]
-    const result = optimisticToggleCompletion(items, 'h1')
-    expect(result[1]!.isCompleted).toBe(true)
-  })
-})
 
 describe('optimisticUpdateChecklist', () => {
   it('updates checklist items on a top-level habit', () => {
