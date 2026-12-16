@@ -5,10 +5,13 @@ import { createVitest } from 'vitest/node'
 import config from '../vitest.config'
 
 /* WHY: https://github.com/thomasluizon/orbit-tickets/issues/2469
-   The Mobile unit shard step timed out at its 660 s limit when each test file loaded 6258 @tabler/icons-react-native modules separately.
-   The SSR dependency optimizer bundles @tabler/icons-react-native into one module (https://vitest.dev/config/deps#deps-optimizer).
-   CI shard step on test.yml before: shard 1 mean 477 s, worst 672 s (4 timeouts in 60 runs; 522 s on run 46858085722); shard 2 mean 455 s, worst 577 s (438 s on run 46858085722).
-   CI shard step on test.yml after: shard 1 298 s, 281 s and 360 s; shard 2 212 s, 255 s and 188 s (runs 47685363361, 47728177243 and 47738392684, worst 360 s, under the 440 s target). */
+   The Mobile unit shard step has a 660 s limit and a 440 s target. It missed both when test files loaded the 6258 icon modules of @tabler/icons-react-native separately.
+   The SSR dependency optimizer bundles the package into one module (https://vitest.dev/config/deps#deps-optimizer).
+   Step `Run mobile shard with coverage` on test.yml, before:
+   2 shards, 60 runs: shard 1 worst 672 s (4 timeouts). 3 shards, 90 runs to 2026-12-16: worst passes 494 s, 401 s and 435 s.
+   After:
+   3 shards, run 49699340098: shard 1 142 s, shard 3 145 s.
+   2 shards, runs 47685363361, 47728177243, 47738392684 and 48374294697: worst 360 s. */
 describe('mobile vitest config', () => {
   it('serves @tabler/icons-react-native as one pre-bundled SSR module', async () => {
     const root = path.resolve(__dirname, '..')
