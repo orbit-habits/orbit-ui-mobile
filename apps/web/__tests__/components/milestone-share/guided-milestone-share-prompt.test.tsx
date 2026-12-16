@@ -19,6 +19,7 @@ vi.mock('@/hooks/use-share-card', () => ({
 
 import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-share-prompt'
 import { holdAccount } from '@/__tests__/support/account-change'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -35,6 +36,7 @@ async function openPrompt(locale: (typeof LOCALES)[number] = LOCALES[0]) {
     useEngagementPromptStore.getState().armMilestoneSharePrompt('share-streak-7')
     await Promise.resolve()
   })
+  await waitForLazyContent()
   await act(async () => { await vi.advanceTimersByTimeAsync(SETTLE_DELAY_MS) })
   vi.useRealTimers()
   return { ...view, copy: locale.messages.milestoneShare }

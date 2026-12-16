@@ -16,7 +16,7 @@ const sheetCancelOwners = ['web', 'mobile'].flatMap(platform => [
 ])
 const drawnFooterActions = ['web', 'mobile'].flatMap(platform => [
   { filename: `/repo/apps/${platform}/components/referral/referral-drawer.tsx`, labels: footerMessages.map(messages => messages.referral.drawer.share) },
-  { filename: `/repo/apps/${platform}/components/milestone-share/milestone-share-prompt.tsx`, labels: footerMessages.flatMap(messages => platform === 'web' ? [messages.milestoneShare.share, messages.milestoneShare.download] : [messages.milestoneShare.share]) },
+  { filename: `/repo/apps/${platform}/components/milestone-share/milestone-share-${platform === 'web' ? 'view' : 'prompt'}.tsx`, labels: footerMessages.flatMap(messages => platform === 'web' ? [messages.milestoneShare.share, messages.milestoneShare.download] : [messages.milestoneShare.share]) },
   { filename: `/repo/apps/${platform}/components/navigation/notification-detail-modal.tsx`, labels: footerMessages.map(messages => messages.notifications.delete) },
 ])
 
