@@ -5213,6 +5213,25 @@ const branchKeyCases = async () => {
   const dryFinished = scenario({ tickets: [ticket(7)], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: none")])], dryRun: true })
   await dryFinished.run()
   same("drive: a dry run with a finished ticket makes no closeTicket call, comment or notice", ["closeTicket", "comment", "notify"].map((name) => only(dryFinished.calls, name).length), [0, 0, 0])
+
+  // A joined pull request names ticket 7 on a later `Tracks` line, so its merge bar checked the first ticket only.
+  const joinedClose = async (tracked, { body = "Do the work.", labels = ["repo:ui"], measured = "", changed = "", createdAt = iso(-24 * 3600 * 1000) } = {}) => {
+    const pullBody = `${tracked.map((number) => `Tracks ${REPOSITORY}#${number}`).join("\n")}\n\n${measured}Remaining: none`
+    const scene = scenario({ tickets: [ticket(7, { labels, body, createdAt })], routes: [mergedRoute(7, [{ ...mergedPull(7, "chore/ticket-5", ""), body: pullBody }])], gitRoutes: [["--since=", changed]] })
+    await scene.run()
+    return [only(scene.calls, "closeTicket").length, addedLabels(scene)]
+  }
+  const unfixed = { labels: ["repo:ui", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }
+  const noSection = { labels: ["repo:ui", "Bug"] }
+  const otherMeasure = { ...realMeasure, measured: `Measured: 8 of 8 ideas on main\nMeasured: 2 s on the Pixel 7 (#${71})\n\n` }
+  const ownMeasure = { ...realMeasure, measured: "Measured: 8 of 8 ideas on main\r\nMeasured: 1.6 s on the Pixel 7 (#7)\r\n\r\n" }
+  same("drive: a joined merge holds a Bug ticket with no Permanent fix section", await joinedClose([5, 7], noSection), [0, [OWNER_LABEL]])
+  same("drive: a joined merge holds a Bug ticket whose Permanent fix path never changed on main", await joinedClose([5, 7], unfixed), [0, [OWNER_LABEL]])
+  same("drive: a joined merge closes a Bug ticket whose Permanent fix path changed on main", await joinedClose([5, 7], { ...unfixed, changed: "tools/x.mjs\n" }), [1, []])
+  same("drive: a joined merge holds a real Measure ticket when no Measured line names it", await joinedClose([5, 7], otherMeasure), [0, ["owner-work"]])
+  same("drive: a joined merge closes a real Measure ticket when a Measured line names it", await joinedClose([5, 7], ownMeasure), [1, []])
+  same("drive: a merge that names the Bug ticket first closes it, because its merge bar checked it", await joinedClose([7, 5], noSection), [1, []])
+  same("drive: a merge that names the real Measure ticket first closes it on a Measured line with no number", await joinedClose([7, 5], otherMeasure), [1, []])
   const reopened = passScene(sessionStep, [])
   reopened.mem.merged.set(7, { at: NOW, history: [mergedPull(7, "chore/ticket-7", "Remaining: none")] })
   await reopened.run()
