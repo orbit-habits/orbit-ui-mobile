@@ -1,4 +1,5 @@
 export type { SheetProps } from './Sheet'
+export type { PromptSheetProps } from './PromptSheet'
 export type {
   AnchoredMenuProps,
   AutomaticMenuProps,
