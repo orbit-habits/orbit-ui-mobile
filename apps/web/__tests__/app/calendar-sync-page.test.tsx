@@ -43,12 +43,12 @@ vi.mock('@/hooks/use-profile', () => ({
 }))
 
 vi.mock('@/hooks/use-habits', () => ({
-  useBulkCreateHabits: () => ({ mutate: bulkMutateMock }),
+  useBulkCreateHabits: () => ({ mutateAsync: bulkMutateMock }),
 }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 
-return { useBulkCreateHabits: () => ({ mutate: bulkMutateMock }) }
+return { useBulkCreateHabits: () => ({ mutateAsync: bulkMutateMock }) }
 })
 
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({
@@ -123,6 +123,7 @@ describe('CalendarSyncPage pagination', () => {
   beforeEach(() => {
     useCalendarEventsMock.mockReset()
     bulkMutateMock.mockReset()
+    bulkMutateMock.mockReturnValue(new Promise(() => {}))
     dismissMutateMock.mockReset()
     vi.mocked(toastError).mockReset()
     pageState.reviewMode = false
@@ -375,7 +376,7 @@ describe('CalendarSyncPage pagination', () => {
     const onImported = vi.fn()
     pageState.onImported = onImported
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(2) }, isLoading: false, isError: false, refetch: vi.fn() })
-    bulkMutateMock.mockImplementation((_request, options) => { options.onSuccess({ results }) })
+    bulkMutateMock.mockResolvedValue({ results })
     renderPage()
     const selectAll = screen.queryByRole('checkbox', { name: /calendar\.selectAll/ }) ?? screen.queryByRole('button', { name: /calendar\.selectAll/ })
     if (selectAll) fireEvent.click(selectAll)
@@ -392,7 +393,7 @@ describe('CalendarSyncPage pagination', () => {
 
   it('keeps the in-sheet done stage when the guided flows are off', async () => {
     useCalendarEventsMock.mockReturnValue({ data: { status: 'connected', events: buildEvents(1) }, isLoading: false, isError: false, refetch: vi.fn() })
-    bulkMutateMock.mockImplementation((_request, options) => { options.onSuccess({ results: [{ status: 'Success', habitId: 'h0', title: 'Event 0' }] }) })
+    bulkMutateMock.mockResolvedValue({ results: [{ status: 'Success', habitId: 'h0', title: 'Event 0' }] })
     renderPage()
     fireEvent.click(screen.getByText('calendar.importButton({"count":1})'))
     await waitFor(() => expect(screen.getByText('calendar.importDone')).toBeInTheDocument())
@@ -405,9 +406,7 @@ describe('CalendarSyncPage pagination', () => {
       isError: false,
       refetch: vi.fn(),
     })
-    bulkMutateMock.mockImplementation((_request, options) => {
-      options.onError(new ApiClientError(403, 'Forbidden'))
-    })
+    bulkMutateMock.mockRejectedValue(new ApiClientError(403, 'Forbidden'))
 
     renderPage()
     fireEvent.click(screen.getByText('calendar.importButton({"count":1})'))
@@ -450,9 +449,7 @@ describe('CalendarSyncPage pagination', () => {
   it('shows text-bearing recovery when a review suggestion import is blocked', async () => {
     pageState.reviewMode = true
     pageState.suggestions = [{ id: 'suggestion-1', event: buildEvents(1)[0] }]
-    bulkMutateMock.mockImplementation((_request, options) => {
-      options.onError(new ApiClientError(403, 'Forbidden'))
-    })
+    bulkMutateMock.mockRejectedValue(new ApiClientError(403, 'Forbidden'))
     useCalendarEventsMock.mockReturnValue({
       data: undefined,
       isLoading: false,
