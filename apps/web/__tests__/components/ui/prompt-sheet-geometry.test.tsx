@@ -60,10 +60,10 @@ describe('measured prompt sheet in Chromium', () => {
         const centre = (element: Element) => { const box = element.getBoundingClientRect(); return box.left + box.width / 2 }
         const body = prompt.closest('[data-slot="sheet-body"]')!
         const titlesThatWrap = () => {
-          const heading = prompt.querySelector('p')!
+          const heading = prompt.querySelector('span[aria-hidden]')!
           return (window as unknown as { promptTitles: string[] }).promptTitles.filter((title) => {
             heading.textContent = title
-            return heading.getBoundingClientRect().height > 33
+            return heading.getBoundingClientRect().height > 37
           })
         }
         const close = dialog.querySelector('.orbit-sheet-close')!.getBoundingClientRect()
