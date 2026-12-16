@@ -38,7 +38,7 @@ function chart(series, locale) {
 }
 
 function metrics(card, { t, locale }) {
-  return { title: card.habitId && card.habitTitle?.trim()
+  return { title: card.habitTitle?.trim()
     ? t('chat.metrics.habitTitle', { name: card.habitTitle.trim() }) : t('chat.metrics.title'),
     window: !card.read && card.periodMetrics ? shared.formatReadWindow(card.periodMetrics.window, locale) : undefined,
     empty: card.hasData ? undefined : t('chat.metrics.empty'),
@@ -50,7 +50,8 @@ function metrics(card, { t, locale }) {
 }
 
 function periodTotal(card, { t, locale }) {
-  return { title: t(`chat.readBlock.metric.${card.metric}`), value: new Intl.NumberFormat(locale).format(card.value),
+  return { title: t(`chat.readBlock.metric.${card.metric}`), ...(card.habitTitle?.trim() ? { habit: card.habitTitle.trim() } : {}),
+    value: new Intl.NumberFormat(locale).format(card.value),
     unit: t(`chat.readBlock.unit.${card.unit}`, { count: card.value }), window: shared.formatReadWindow(card.metrics.window, locale) }
 }
 function periodComparison(card, { t, locale }) {
