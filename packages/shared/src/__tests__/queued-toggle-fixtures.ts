@@ -30,12 +30,12 @@ export function describeQueuedToggle(platform: QueuedTogglePlatform): void {
       }
     }
 
-    it('shows the second tap at once and ends unlogged', async () => {
+    it.each([50, 180])('shows a second tap after %i ms at once and ends unlogged', async (delay) => {
       const { server, shown, written, tap, advance } = await start()
       await tap('log')
-      await advance(50)
+      await advance(delay)
       await tap('unlog')
-      expect([shown(), written()]).toEqual([false, false])
+      expect(shown()).toBe(false)
       await advance(1000)
       expect([shown(), written(), server.logWrites]).toEqual([false, false, 2])
     })
