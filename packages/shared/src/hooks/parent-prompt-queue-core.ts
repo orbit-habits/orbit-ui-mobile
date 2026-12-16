@@ -8,6 +8,8 @@ import type { StateHook,StateSetter } from './state-adapter'
 
 interface Current<Value> { current: Value }
 
+interface ToggleInput { habitId: string; date?: string; intent: 'log' | 'unlog' }
+
 export interface ParentPromptInputs {
   selectedDateStr: string
   selectedDate?: Date
@@ -19,7 +21,9 @@ export interface ParentPromptInputs {
   visibility: ParentSettlementData['visibility']
   view: 'today' | 'all' | 'general'
   updatedAt: number
-  logHabit: (input: { habitId: string; date?: string; intent: 'log' | 'unlog' }) => Promise<unknown>
+  logHabit: (input: ToggleInput) => Promise<unknown>
+  /** Writes the state of an intent to the caches at once, with no request. */
+  showToggle: (input: ToggleInput) => void
   skipHabit: (input: { habitId: string; date?: string; onUndo?: () => void }) => Promise<unknown>
   bulkLog: Parameters<typeof settleParentPromptChain>[1]['log']
   bulkSkip: Parameters<typeof settleParentPromptChain>[1]['skip']
@@ -28,14 +32,13 @@ export interface ParentPromptInputs {
   showError: (message: string) => void
   t: (key: string, values?: Record<string, string | number | Date>) => string
   refetch: () => Promise<unknown>
-  toggleKey: (habitId: string, date: string) => string
 }
 
 interface ParentPromptContext extends ParentPromptInputs {
   promptDataRef: Current<ParentSettlementData | null>
   promptedParentIdsRef: Current<Set<string>>
   confirmedResolutionsRef: Current<ConfirmedResolutionRecord>
-  pendingToggleHabitIdsRef: Current<Set<string>>
+  toggleIntentsRef: Current<Map<string, ToggleInput['intent']>>
   parentPrompt: ParentPromptChain | null
   setParentPromptQueue: StateSetter<ParentPromptQueue>
 }
@@ -496,8 +499,32 @@ function handleLogged(context: ParentPromptContext, habitId: string, markAsRecen
   checkAndPromptParentLog(context, habitId)
 }
 
+function toggleInput({ selectedDate, selectedDateStr }: ParentPromptContext, habitId: string, intent: ToggleInput['intent']): ToggleInput {
+  return selectedDate ? { habitId, date: selectedDateStr, intent } : { habitId, intent }
+}
+
+async function writeToggleIntents(context: ParentPromptContext, habit: NormalizedHabit, key: string, firstIntent: ToggleInput['intent'], record: ConfirmedResolutionRecord): Promise<boolean> {
+  const intents = context.toggleIntentsRef.current
+  let intent = firstIntent
+  try {
+    for (;;) {
+      await context.logHabit(toggleInput(context, habit.id, intent))
+      const wanted = intents.get(key)
+      if (intent === 'unlog' && wanted !== 'log') releaseParentResolution(context, habit.id, record, habit.parentId)
+      if (!wanted || wanted === intent) return true
+      context.showToggle(toggleInput(context, habit.id, intent))
+      intent = wanted
+    }
+  } catch {
+    if (intent === 'log') releaseParentResolution(context, habit.id, record, habit.parentId)
+    return false
+  } finally {
+    intents.delete(key)
+  }
+}
+
 async function handleDirectToggle(context: ParentPromptContext, habit: NormalizedHabit, intent: 'log' | 'unlog') {
-  const { profile, selectedDateStr, selectedDate, pendingToggleHabitIdsRef, confirmedResolutionsRef, markRecentlyCompleted, logHabit, refetch, toggleKey } = context
+  const { profile, selectedDateStr, selectedDate, toggleIntentsRef, confirmedResolutionsRef, markRecentlyCompleted, clearRecentlyCompleted, showToggle, refetch } = context
 
   if (!profile) return
   const currentDate = new Date()
@@ -506,33 +533,25 @@ async function handleDirectToggle(context: ParentPromptContext, habit: Normalize
   const habitId = habit.id
   if (boundary === 'read-only' || (!selectedDate && selectedDateStr !== accountToday) ||
     (boundary === 'future' && !canLogHabitOnDate(habit, selectedDateStr, accountToday))) return
-  const pendingHabitIds = pendingToggleHabitIdsRef.current
-  const key = toggleKey(habitId, selectedDateStr)
-  if (pendingHabitIds.has(key)) return
-
-  pendingHabitIds.add(key)
-  const confirmedResolutions = confirmedResolutionsRef.current
+  const key = `${habitId}:${selectedDateStr}`
+  const inFlight = toggleIntentsRef.current.has(key)
+  toggleIntentsRef.current.set(key, intent)
   if (intent === 'log') {
     markRecentlyCompleted(habitId)
     handleLogged(context, habitId, false)
   }
-  let mutationSucceeded = false
-
-  try {
-    const mutation = logHabit(
-      selectedDate ? { habitId, date: selectedDateStr, intent } : { habitId, intent },
-    )
-    confirmedResolutions.pending.set(habitId, Promise.resolve(mutation).then(() => true, () => false))
-    await mutation
-    mutationSucceeded = true
-    if (intent === 'unlog') releaseParentResolution(context, habitId, confirmedResolutions, habit.parentId)
-    await refetch()
-  } catch {
-    if (!mutationSucceeded && intent === 'log') releaseParentResolution(context, habitId, confirmedResolutions, habit.parentId)
-  } finally {
-    confirmedResolutions.pending.delete(habitId)
-    pendingHabitIds.delete(key)
+  if (inFlight) {
+    if (intent === 'unlog') clearRecentlyCompleted(habitId, selectedDateStr)
+    showToggle(toggleInput(context, habitId, intent))
+    return
   }
+
+  const record = confirmedResolutionsRef.current
+  const writes = writeToggleIntents(context, habit, key, intent, record)
+  record.pending.set(habitId, writes)
+  const written = await writes
+  record.pending.delete(habitId)
+  if (written) await refetch().catch(() => undefined)
 }
 
 function createParentPromptController(context: Current<ParentPromptContext>) {
@@ -601,14 +620,14 @@ interface ParentPromptAdapters {
 export function createUseParentPromptQueue({ useState, useRef, useEffect, useLayoutEffect, useResetOnAccountChange }: ParentPromptAdapters) {
   return function useParentPromptQueue(inputs: ParentPromptInputs) {
     const { selectedDateStr, getChildren, visibility, habitsById, additionalHabitsById, additionalHabitsUpdatedAtById, view, updatedAt } = inputs
-    const pendingToggleHabitIdsRef = useRef(new Set<string>())
+    const toggleIntentsRef = useRef(new Map<string, ToggleInput['intent']>())
     const promptedParentIdsRef = useRef(new Set<string>())
     const confirmedResolutionsRef = useRef(createConfirmedResolutionRecord(selectedDateStr))
     const promptDataRef = useRef<ParentSettlementData | null>(null)
     const [queue, setParentPromptQueue] = useState(() => createParentPromptQueue(selectedDateStr))
     const parentPrompt = getCurrentParentPrompt(queue, selectedDateStr)
     useResetOnAccountChange(() => {
-      pendingToggleHabitIdsRef.current.clear()
+      toggleIntentsRef.current.clear()
       promptedParentIdsRef.current.clear()
       confirmedResolutionsRef.current = createConfirmedResolutionRecord(selectedDateStr)
       promptDataRef.current = null
@@ -633,7 +652,7 @@ export function createUseParentPromptQueue({ useState, useRef, useEffect, useLay
       if (settlement) setParentPromptQueue(current => reconcileParentPromptQueue(current, record, settlement))
     }, [updatedAt, parentPrompt !== null, selectedDateStr, additionalHabitsById, additionalHabitsUpdatedAtById])
     const context = { ...inputs, promptDataRef, promptedParentIdsRef,
-      confirmedResolutionsRef, pendingToggleHabitIdsRef, parentPrompt, setParentPromptQueue }
+      confirmedResolutionsRef, toggleIntentsRef, parentPrompt, setParentPromptQueue }
     const latestContext = useRef(context)
     useLayoutEffect(() => { latestContext.current = context }, [context])
     useLayoutEffect(() => {

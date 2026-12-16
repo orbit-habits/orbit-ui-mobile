@@ -2850,7 +2850,7 @@ describe('HabitList', () => {
     })
   })
 
-  it('guards only the settling habit until its refetch completes', async () => {
+  it('sends an undo tap while the refetch of its log still runs', async () => {
     const firstHabit = createMockHabit({ id: 'habit-1', title: 'Exercise' })
     const secondHabit = createMockHabit({ id: 'habit-2', title: 'Read' })
     seedHabits([firstHabit, secondHabit])
@@ -2899,7 +2899,9 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       findHabitCard(firstHabit.id)?.props.actions.onUnlog()
     })
-    expect(logMutateAsync).toHaveBeenCalledTimes(1)
+    expect(logMutateAsync).toHaveBeenLastCalledWith(
+      expect.objectContaining({ habitId: firstHabit.id, intent: 'unlog' }),
+    )
 
     TestRenderer.act(() => {
       findHabitCard(secondHabit.id)?.props.actions.onLog()
