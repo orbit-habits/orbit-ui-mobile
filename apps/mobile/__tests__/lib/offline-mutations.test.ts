@@ -257,6 +257,7 @@ vi.mock('@/lib/query-client', () => ({
     setQueriesData: vi.fn(),
     cancelQueries: mocks.cancelQueries,
     invalidateQueries: mocks.invalidateQueries,
+    isMutating: vi.fn(() => 0),
     setQueryData: mocks.setQueryData,
     getQueriesData: vi.fn(() => []),
   },

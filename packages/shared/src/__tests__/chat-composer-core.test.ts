@@ -191,6 +191,7 @@ describe('invalidateAgentQueries', () => {
       invalidateQueries: async ({ queryKey }: { queryKey: readonly unknown[] }) => {
         invalidatedKeys.push(queryKey)
       },
+      isMutating: () => 0,
     }
     await invalidateAgentQueries(queryClient as never)
     const retiredQueryKey = ['user', 'Facts'].join('')
