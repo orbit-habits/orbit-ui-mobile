@@ -3,7 +3,7 @@ import { MutationObserver, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { habitListMutationKey } from '@orbit/shared/query'
 import { DAY_FILTERS, describeConcurrentHabitWrites, startHabitWrites, type HabitWritePlatform } from '@orbit/shared/__tests__/concurrent-habit-writes'
-import { useBulkSkipHabits, useDeleteHabit, useHabits, useLogHabit, useSkipHabit } from '@/hooks/use-habits'
+import { useBulkLogHabits, useBulkSkipHabits, useDeleteHabit, useHabits, useLogHabit, useSkipHabit } from '@/hooks/use-habits'
 import { setAccountId } from '@/lib/account-scope'
 import { cancelScheduledFlush, flushQueuedMutations, subscribeFlushResults } from '@/lib/offline-mutations'
 import { queryClient } from '@/lib/query-client'
@@ -29,7 +29,7 @@ const platform: HabitWritePlatform = {
   act: (action) => TestRenderer.act(action),
   mount: async () => {
     function useWrites() {
-      return { habits: useHabits(DAY_FILTERS, { completeDay: true }), log: useLogHabit(), skip: useSkipHabit(), bulkSkip: useBulkSkipHabits(), remove: useDeleteHabit() }
+      return { habits: useHabits(DAY_FILTERS, { completeDay: true }), log: useLogHabit(), skip: useSkipHabit(), bulkLog: useBulkLogHabits(), bulkSkip: useBulkSkipHabits(), remove: useDeleteHabit() }
     }
     let current!: ReturnType<typeof useWrites>
     const Probe = () => { current = useWrites(); return null }
@@ -39,6 +39,7 @@ const platform: HabitWritePlatform = {
       unmount: () => TestRenderer.act(() => tree.unmount()), refetch: () => current.habits.refetch(),
       log: (habitId) => current.log.mutateAsync({ habitId, intent: 'log' }),
       skip: (habitId) => current.skip.mutateAsync({ habitId }),
+      bulkLog: (habitId) => current.bulkLog.mutateAsync([{ habitId }]),
       bulkSkip: (habitId) => current.bulkSkip.mutateAsync([{ habitId }]),
       remove: (habitId) => current.remove.mutateAsync(habitId),
     }
