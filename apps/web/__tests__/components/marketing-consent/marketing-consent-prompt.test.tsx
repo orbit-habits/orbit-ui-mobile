@@ -50,7 +50,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 function renderPrompt() {
   const client = new QueryClient({
@@ -131,19 +131,30 @@ describe('MarketingConsentPrompt', () => {
     await armConsent()
     await settle()
 
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['marketingConsent.prompt.decline', 'marketingConsent.prompt.accept'])
-    expectSmallSheetActions()
+    expect(sheetSlotButtons('sheet-actions')).toEqual(['marketingConsent.prompt.accept', 'marketingConsent.prompt.decline'])
+    expectStackedSheetActions()
     expect(sheetActionsUseActionPair()).toBe(true)
     expect(sheetSlotButtons('sheet-body')).toEqual([])
   })
 
-  it('uses a quiet ghost pill for Decline', async () => {
+  it('shows Orbit in Parado, the title and the sentence, centred, above the actions', async () => {
+    renderPrompt()
+    await armConsent()
+    await settle()
+
+    const prompt = document.querySelector('[data-prompt-sheet]')!
+    expect(prompt).toHaveAttribute('data-orbit-state', 'parado')
+    expect(prompt.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('aria-hidden', 'true')
+    expect(prompt).toHaveTextContent('marketingConsent.prompt.title')
+    expect(prompt).toHaveTextContent('marketingConsent.prompt.body')
+  })
+
+  it('uses a ghost pill for Decline', async () => {
     renderPrompt()
     await armConsent()
     await settle()
 
     expect(screen.getByRole('button', { name: 'marketingConsent.prompt.decline' })).toHaveAttribute('data-variant', 'ghost')
-    expect(screen.getByRole('button', { name: 'marketingConsent.prompt.decline' }).style.color).toBe('var(--fg-2)')
   })
 
   it('shows after the settle delay and records markEngagementPrompted', async () => {

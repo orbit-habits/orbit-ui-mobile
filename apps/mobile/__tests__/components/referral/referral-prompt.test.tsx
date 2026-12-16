@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
 import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { sheetTestControls } from '@/__tests__/support/sheet-double'
 
 const rewardState = vi.hoisted(() => ({ locale: '', stats: undefined as { rewardType?: string; proDaysPerReferral?: number; discountPercent?: number } | undefined }))
@@ -30,7 +30,7 @@ vi.mock('@/components/referral/referral-drawer', () => ({
 
 vi.mock('@/components/ui/pill-button', () => ({
   PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
-    React.createElement('PillButtonStub', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName }, children),
+    React.createElement('PillButtonStub', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName ?? (typeof children === 'string' ? children : undefined) }, children),
 }))
 
 const TestRenderer = require('react-test-renderer')
@@ -121,8 +121,8 @@ describe('ReferralPrompt (mobile)', () => {
       await vi.advanceTimersByTimeAsync(500)
     })
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['referral.prompt.later', 'referral.prompt.cta'])
-    expectSmallSheetActions(tree.root)
+    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['referral.prompt.cta', 'referral.prompt.later'])
+    expectStackedSheetActions(tree.root)
     expect(sheetActionsUseActionPair(tree.root)).toBe(true)
     expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
   })
@@ -194,14 +194,16 @@ describe('ReferralPrompt (mobile)', () => {
     expect(findByType(tree, 'ReferralDrawerOpen')).toHaveLength(1)
   })
 
-  it('holds no Orbit line and no live mascot with the guided flows on', async () => {
+  it('shows one live Orbit in Feliz and no Orbit line with the guided flows on', async () => {
     enableTestFlags('orbit_guided_flows')
     const tree = await renderArmed('level-3')
     await TestRenderer.act(async () => {
       await vi.advanceTimersByTimeAsync(500)
     })
     expect(findByType(tree, 'Sheet')).toHaveLength(1)
-    expect(tree.root.findAll((node) => (node.props as Record<string, unknown>)['data-orbit-face'] === 'rig')).toHaveLength(0)
+    const mascots = tree.root.findAll((node) => typeof node.type === 'string' && (node.props as Record<string, unknown>)['data-orbit-face'] === 'rig')
+    expect(mascots).toHaveLength(1)
+    expect(mascots[0]!.props['data-orbit-state']).toBe('feliz')
     expect(tree.root.findAll((node) => { const { testID } = node.props as { testID?: unknown }; return typeof testID === 'string' && testID.endsWith('orbit-line') })).toHaveLength(0)
   })
 

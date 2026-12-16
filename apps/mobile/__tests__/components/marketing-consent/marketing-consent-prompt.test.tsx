@@ -5,7 +5,7 @@ import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing
 import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -55,7 +55,7 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 
 vi.mock('@/components/ui/pill-button', () => ({
   PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
-    React.createElement('PillButtonStub', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName }, children),
+    React.createElement('PillButtonStub', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName ?? (typeof children === 'string' ? children : undefined) }, children),
 }))
 
 const TestRenderer = require('react-test-renderer')
@@ -162,19 +162,18 @@ describe('MarketingConsentPrompt (mobile)', () => {
     const tree = await renderArmed()
     await settle()
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['marketingConsent.prompt.decline', 'marketingConsent.prompt.accept'])
-    expectSmallSheetActions(tree.root)
+    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['marketingConsent.prompt.accept', 'marketingConsent.prompt.decline'])
+    expectStackedSheetActions(tree.root)
     expect(sheetActionsUseActionPair(tree.root)).toBe(true)
     expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
   })
 
-  it('uses a quiet ghost pill for Decline', async () => {
+  it('uses a ghost pill for Decline', async () => {
     const tree = await renderArmed()
     await settle()
     const quiet = tree.root.findAll((node: any) =>
       typeof node.type === 'string' && node.props.accessibilityLabel === 'marketingConsent.prompt.decline')[0]!
     expect(quiet.props.variant).toBe('ghost')
-    expect(quiet.props.quiet).toBe(true)
   })
 
   it('stays hidden while a celebration is in flight', async () => {

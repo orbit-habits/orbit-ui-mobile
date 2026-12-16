@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Platform, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { referralKeys } from '@orbit/shared/query'
@@ -11,12 +11,8 @@ import {
   parseReferralMilestoneKey,
 } from '@orbit/shared/stores'
 import { ReferralDrawer } from '@/components/referral/referral-drawer'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { ActionRow } from '@/components/ui/action-row'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import { useSheetHost } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -24,12 +20,6 @@ import { useUIStore } from '@/stores/ui-store'
 /** One-shot milestone nudge that hands off to the referral drawer. */
 export function ReferralPrompt({ suppressed }: Readonly<{ suppressed: boolean }>) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
   const queryClient = useQueryClient()
   const armedPrompt = useReferralPromptStore((state) => state.armedPrompt)
   const markEngagementPrompted = useReferralPromptStore(
@@ -120,46 +110,21 @@ export function ReferralPrompt({ suppressed }: Readonly<{ suppressed: boolean }>
   return (
     <>
       {visibleKey !== null ? (
-        <Sheet
+        <PromptSheet
           ref={sheetRef}
-          open
-          onClose={() => setVisibleKey(null)}
-          title={title}
           key={visibleKey}
-          actions={(
-            <ActionRow>
-              <PromptQuietAction
-                accessibleName={t('referral.prompt.later')}
-                onClick={() => closeSheet()}
-              >
-                {t('referral.prompt.later')}
-              </PromptQuietAction>
-              <PillButton size="sm" onClick={openDrawer}>{t('referral.prompt.cta')}</PillButton>
-            </ActionRow>
-          )}
-        >
-          <View style={styles.content}>
-            <Text style={styles.body}>{body}</Text>
-          </View>
-        </Sheet>
+          onClose={() => setVisibleKey(null)}
+          orbitState="feliz"
+          title={title}
+          sentence={body}
+          primaryLabel={t('referral.prompt.cta')}
+          onPrimary={openDrawer}
+          secondaryLabel={t('referral.prompt.later')}
+          onSecondary={() => closeSheet()}
+        />
       ) : null}
       <ReferralDrawer open={showDrawer} onClose={() => setShowDrawer(false)} />
     </>
   )
 }
 
-function createStyles(tokens: ReturnType<typeof createTokensV2>) {
-  return StyleSheet.create({
-    content: {
-      alignItems: 'center',
-    },
-    body: {
-      maxWidth: 420,
-      fontFamily: 'Geist_400Regular',
-      fontSize: 16,
-      lineHeight: 24,
-      textAlign: 'center',
-      color: tokens.fg2,
-    },
-  })
-}

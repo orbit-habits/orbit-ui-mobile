@@ -32,7 +32,7 @@ import { ReferralPrompt } from '@/components/referral/referral-prompt'
 import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 function resetStores() {
   useReferralPromptStore.setState({
@@ -101,8 +101,8 @@ describe('ReferralPrompt', () => {
     await arm('streak-7')
     await settle()
 
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['referral.prompt.later', 'referral.prompt.cta'])
-    expectSmallSheetActions()
+    expect(sheetSlotButtons('sheet-actions')).toEqual(['referral.prompt.cta', 'referral.prompt.later'])
+    expectStackedSheetActions()
     expect(sheetActionsUseActionPair()).toBe(true)
     expect(sheetSlotButtons('sheet-body')).toEqual([])
   })
@@ -179,13 +179,15 @@ describe('ReferralPrompt', () => {
     expect(await screen.findByTestId('referral-drawer')).toBeInTheDocument()
   })
 
-  it('holds no Orbit line and no live mascot with the guided flows on', async () => {
+  it('shows one live Orbit in Feliz and no Orbit line with the guided flows on', async () => {
     enableTestFlags('orbit_guided_flows')
     render(<ReferralPrompt />)
     await arm('level-3')
     await settle()
     expect(screen.getByText('referral.prompt.cta')).toBeInTheDocument()
-    expect(document.querySelector('[data-orbit-face="rig"]')).toBeNull()
+    const mascots = document.querySelectorAll('[data-orbit-face="rig"]')
+    expect(mascots).toHaveLength(1)
+    expect(mascots[0]).toHaveAttribute('data-orbit-state', 'feliz')
     expect(document.querySelector('[data-upgrade-orbit-line], [data-testid$="orbit-line"]')).toBeNull()
   })
 
