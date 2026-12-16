@@ -34,7 +34,7 @@ jobs:
       # The root action installs the newest npm release in its range, so only the pinned action keeps the release of its SHA.
       - name: Run agent
         id: claude
-        uses: pullfrog/pullfrog/pinned@3d7318c167f71faca9a3f0382a6ee33d9039b201 # release 0.1.179
+        uses: pullfrog/pullfrog/pinned@21fb78036565ad10b0bab8cfece5d95e9bcf704a # release 0.1.175
         with:
           prompt: ${{ inputs.prompt }}
           model: anthropic/claude-opus-5-5
