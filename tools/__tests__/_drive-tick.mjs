@@ -5128,6 +5128,10 @@ const branchKeyCases = async () => {
   const otherPull = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, `Merged in #${mergedPull(7, "", "").number + 1}.`), partComment(2, 2)] })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: an emulator check")])] })
   await otherPull.run()
   same("drive: a Merged in line that names no merged pull request of the ticket leaves the part to build", otherPull.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-1"])
+  const joinedPull = { ...mergedPull(5, "chore/ticket-5", ""), body: `Tracks ${REPOSITORY}#5\nTracks ${REPOSITORY}#7\n\nRemaining: owner-work: post the measures` }
+  const joined = scenario({ tickets: [ticket(7, { comments: splitAfter })], routes: [mergedRoute(7, [joinedPull])] })
+  await joined.run()
+  same("drive: a Merged in line counts a merged pull request whose first Tracks line names another ticket, so the part is done", joined.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
 
   const addedLabels = (scene) => only(scene.calls, "editLabels").flatMap((entry) => entry[3].add ?? [])
   const lastPart = (remaining) => scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, `Merged in #${mergedPull(7, "", "").number}.`), partComment(2, 2)] })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7-part-2", remaining)])] })
