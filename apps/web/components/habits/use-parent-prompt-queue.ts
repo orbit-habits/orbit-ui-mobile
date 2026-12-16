@@ -15,6 +15,6 @@ export function useParentPromptQueue(inputs: ParentPromptQueueInputs) {
   return useSharedParentPromptQueue({ ...inputs, updatedAt: inputs.habitsQuery.dataUpdatedAt,
     logHabit: inputs.logHabit.mutateAsync, skipHabit: inputs.skipHabit.mutateAsync,
     bulkLog: (items) => inputs.bulkLog.mutateAsync(items), bulkSkip: (items) => inputs.bulkSkip.mutateAsync(items),
-    refetch: inputs.habitsQuery.refetch, toggleKey: (id) => id,
+    refetch: inputs.habitsQuery.refetch, showToggle: inputs.logHabit.showToggle,
   })
 }

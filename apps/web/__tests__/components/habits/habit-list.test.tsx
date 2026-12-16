@@ -2598,7 +2598,7 @@ describe('HabitList', () => {
     })
   })
 
-  it('guards only the settling habit until its refetch completes', async () => {
+  it('does not block another habit while the refetch of a log runs', async () => {
     const firstHabit = createMockHabit({ id: 'h-1', title: 'Exercise' })
     const secondHabit = createMockHabit({ id: 'h-2', title: 'Read' })
     mockHabitsData.habitsById.set(firstHabit.id, firstHabit)
@@ -2628,9 +2628,6 @@ describe('HabitList', () => {
       await firstMutation
     })
     expect(habitListRefetch).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByTestId('unlog-h-1'))
-    expect(logHabitMutateAsync).toHaveBeenCalledTimes(1)
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('log-h-2'))

@@ -9,7 +9,7 @@ export { createParentPromptQueue, transitionParentPromptQueue } from '@orbit/sha
 
 const useSharedParentPromptQueue = createUseParentPromptQueue({ useState, useEffect, useLayoutEffect, useRef, useResetOnAccountChange })
 
-type ParentPromptQueueInputs = Pick<ParentPromptInputs, 'additionalHabitsById' | 'additionalHabitsUpdatedAtById'> & Pick<ReturnType<typeof useHabitListAccount>, 'selectedDateStr' | 'settlementDateIsReadOnly' | 't' | 'profile' | 'accountTimeZone' | 'selectedDate'> & Pick<ReturnType<typeof useHabitListQueries>, 'getChildren' | 'habitsById' | 'habitsQuery' | 'skipMutation' | 'logMutateAsync' | 'bulkLog' | 'bulkSkip' | 'showError' | 'refetch'> & Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitRecentCompletions>, 'markRecentlyCompleted' | 'clearRecentlyCompleted'>
+type ParentPromptQueueInputs = Pick<ParentPromptInputs, 'additionalHabitsById' | 'additionalHabitsUpdatedAtById'> & Pick<ReturnType<typeof useHabitListAccount>, 'selectedDateStr' | 'settlementDateIsReadOnly' | 't' | 'profile' | 'accountTimeZone' | 'selectedDate'> & Pick<ReturnType<typeof useHabitListQueries>, 'getChildren' | 'habitsById' | 'habitsQuery' | 'skipMutation' | 'logMutateAsync' | 'showToggle' | 'bulkLog' | 'bulkSkip' | 'showError' | 'refetch'> & Pick<ReturnType<typeof useHabitListVisibility>, 'visibility'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitRecentCompletions>, 'markRecentlyCompleted' | 'clearRecentlyCompleted'>
 
 export function useParentPromptQueue(inputs: ParentPromptQueueInputs) {
   const { habitsById, additionalHabitsById, selectedDateStr } = inputs
@@ -17,7 +17,6 @@ export function useParentPromptQueue(inputs: ParentPromptQueueInputs) {
     logHabit: inputs.logMutateAsync, skipHabit: inputs.skipMutation.mutateAsync,
     bulkLog: (items, parentPromptContinuation) => inputs.bulkLog.mutateAsync(parentPromptContinuation.length > 0 ? { items, parentPromptContinuation } : items),
     bulkSkip: (items, parentPromptContinuation) => inputs.bulkSkip.mutateAsync(parentPromptContinuation.length > 0 ? { items, parentPromptContinuation } : items),
-    toggleKey: (id, date) => `${id}:${date}`,
   })
   const { settleBulkHabitResolutions } = queue
   useEffect(() => subscribeBulkReplaySuccesses((success) => {

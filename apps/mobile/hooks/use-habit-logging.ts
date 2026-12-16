@@ -1,4 +1,4 @@
-import { applyHabitLogSuccess,checkTodayCompletionAfterLog,setOptimisticCalendarHabitLog,rollbackHabitLogCalendars,setOptimisticHabitLogs,rollbackOptimisticHabitLogsCache,optimisticHabitLogId } from '@orbit/shared/hooks'
+import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,writeOptimisticHabitLog } from '@orbit/shared/hooks'
 import { withAccountGuard,type HabitAccount } from './use-habit-mutation-shared'
 import type { UseMutationOptions } from '@tanstack/react-query'
 import { checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
@@ -14,8 +14,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import { cancelQueuedSkipForUndo,executeSkipUndo,isQueuedResult,type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { optimisticSetDatedCompletion } from '@/lib/habit-optimistic-helpers'
-import { finalizeHabitMutation,snapshotHabitLists,updateHabitListsForDate } from '@/lib/habit-mutation-helpers'
+import { finalizeHabitMutation,snapshotHabitLists } from '@/lib/habit-mutation-helpers'
 import { getReviewMomentStreakKey } from '@orbit/shared/stores'
 import { isReviewMomentEligible,useReviewReminderStore } from '@/stores/review-reminder-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -47,7 +46,7 @@ type LogHabitSnapshot = {
 export function useLogHabit() {
   const context = useLogHabitContext()
   const { queryClient } = context
-  return useHabitMutation<
+  const mutation = useHabitMutation<
     LogHabitResponse | QueuedMarker,
     Error,
     LogHabitMutationInput,
@@ -85,6 +84,7 @@ export function useLogHabit() {
 
     onSettled: createLogHabitOnSettled(context),
   })
+  return { ...mutation, showToggle: (variables: LogHabitMutationInput) => { writeOptimisticHabitLog(queryClient, variables) } }
 }
 
 type SkipHabitInput = { habitId: string; date?: string; onUndo?: () => void; account?: HabitAccount }
@@ -256,25 +256,10 @@ type HabitLogOptions = UseMutationOptions<LogHabitResponse | QueuedMarker, Error
 
 function createLogHabitOnMutate(context: ReturnType<typeof useLogHabitContext>) {
   const { queryClient } = context
-  const callback: NonNullable<HabitLogOptions['onMutate']> = ({ habitId, date, intent }) => {
-    return withAccountGuard((guardedAccount) => {
-      const account = guardedAccount
-      const occurrenceDate = date ?? getAccountDay(new Date(), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
+  const callback: NonNullable<HabitLogOptions['onMutate']> = (variables) => {
+    return withAccountGuard((account) => {
       const hadPendingListRefetch = queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0
-      void queryClient.cancelQueries({ queryKey: habitKeys.lists() })
-      void queryClient.cancelQueries({ queryKey: habitKeys.calendarPrefix() })
-
-      const previousLists = snapshotHabitLists(queryClient)
-      const previousCalendars = queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix() })
-      const completed = intent === 'log'
-      const createdAtUtc = new Date().toISOString()
-      const previousLogs = setOptimisticHabitLogs(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
-      setOptimisticCalendarHabitLog(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
-      const optimisticLogId = optimisticHabitLogId(habitId, occurrenceDate)
-      updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed, optimisticLogId), { includeUnfiltered: !date })
-
-      return { account, occurrenceDate, optimisticLogId, previousLists, previousLogs, previousCalendars, hadPendingListRefetch, retryAllDoneDate: null }
-
+      return { account, ...writeOptimisticHabitLog(queryClient, variables), hadPendingListRefetch, retryAllDoneDate: null }
     })
   }
   return callback

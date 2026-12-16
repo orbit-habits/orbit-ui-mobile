@@ -7,8 +7,9 @@ import type { HabitLog } from '../types/calendar'
 import type { UIStoreState } from '../stores/ui-store'
 import { getMilestoneShareStreakKey } from '../stores/engagement-prompt-store'
 import { isStreakCelebrationMilestone } from '../stores/celebration-queue'
-import { applyLinkedGoalUpdates,buildSuccessfulLogPatch,findHabitInList,getAccountDay,optimisticPatchHabit,optimisticSetCalendarHabitLog,optimisticSetHabitLogs,rollbackOptimisticCalendarHabitLog,rollbackOptimisticHabitLogs } from '../utils'
+import { applyLinkedGoalUpdates,buildSuccessfulLogPatch,findHabitInList,getAccountDay,optimisticPatchHabit,optimisticSetCalendarHabitLog,optimisticSetDatedCompletion,optimisticSetHabitLogs,rollbackOptimisticCalendarHabitLog,rollbackOptimisticHabitLogs } from '../utils'
 import { checkTodayAllDoneOrDefer,updateHabitListsForDate,habitKeys,profileKeys,gamificationKeys,goalKeys } from '../query'
+import type { HabitListKey, HabitListSnapshots } from '../query'
 
 export interface HabitLogVariables { habitId: string; date?: string; intent: 'log' | 'unlog' }
 
@@ -115,6 +116,25 @@ export function rollbackHabitLogCalendars(queryClient: QueryClient, previousCale
     queryClient.setQueryData<CalendarMonthResponse>(key, currentCalendar => currentCalendar
       ? rollbackOptimisticCalendarHabitLog(currentCalendar, previousCalendar, habitId, date, optimisticHabitLogId(habitId, date)) : currentCalendar)
   }
+}
+
+/** Writes one log intent to each cache that a screen reads. The result holds the snapshots that a rollback restores. */
+export function writeOptimisticHabitLog(queryClient: QueryClient, { habitId, date, intent }: HabitLogVariables) {
+  const occurrenceDate = date ?? getAccountDay(new Date(), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
+  void queryClient.cancelQueries({ queryKey: habitKeys.lists() })
+  void queryClient.cancelQueries({ queryKey: habitKeys.calendarPrefix() })
+
+  const previousLists: HabitListSnapshots = queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
+    .filter((entry): entry is [HabitListKey, HabitScheduleItem[] | undefined] => entry[0][0] === 'habits' && entry[0][1] === 'list')
+  const previousCalendars = queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix() })
+  const completed = intent === 'log'
+  const createdAtUtc = new Date().toISOString()
+  const previousLogs = setOptimisticHabitLogs(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
+  const optimisticLogId = optimisticHabitLogId(habitId, occurrenceDate)
+  updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed, optimisticLogId), { includeUnfiltered: !date })
+  setOptimisticCalendarHabitLog(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
+
+  return { occurrenceDate, optimisticLogId, previousLists, previousLogs, previousCalendars }
 }
 
 /**
