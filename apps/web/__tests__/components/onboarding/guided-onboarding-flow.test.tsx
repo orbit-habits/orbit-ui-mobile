@@ -214,6 +214,24 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     expect(screen.getByRole('group', { name: guided.summary.question })).toHaveTextContent(flow.what.starters.walk.split(' ')[0]!)
   })
 
+  it('reaches the reminder offer from the water starter with its 8:00 time', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount(locale, messages)
+    await act(async () => { press(flow.what.starterLabels.water) })
+    expect(heading()).toBe(guided.summary.question)
+    const summary = screen.getByRole('group', { name: guided.summary.question })
+    expect(within(summary).getByRole('button', { name: new RegExp(`^${guided.summary.what}`) }).textContent).toBe(`${guided.summary.what}${locale === 'en' ? 'Drink water' : 'Beber água'}`)
+    expect(summary).toHaveTextContent(/8:00\sAM|08:00/)
+    await act(async () => { press(flow.create) })
+    expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({
+      title: locale === 'en' ? 'Drink water' : 'Beber água',
+      dueTime: '08:00',
+    }))
+    expect(heading()).toMatch(new RegExp(guided.remind.question.replace('{time}', '(7:45\\sAM|07:45)').replace('?', '\\?')))
+    expect(screen.getByRole('button', { name: guided.remind.allow })).toBeInTheDocument()
+    expect(screen.queryByText(flow.remind.noTimeTitle)).toBeNull()
+  })
+
   it('opens the step of a summary value and returns to the summary with the answer', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)

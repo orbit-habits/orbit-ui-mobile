@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import en from '../i18n/en.json'
+import ptBR from '../i18n/pt-BR.json'
 import type { HabitSetupSuggestion } from '../types/habit'
 import type { OnboardingSchedule } from '../utils/onboarding'
 import {
@@ -51,6 +53,34 @@ function findScheduleViolations(
 describe('onboarding helpers', () => {
   it('exposes the four sentence starters', () => {
     expect(ONBOARDING_STARTERS).toEqual(['water', 'walk', 'read', 'tidy'])
+  })
+
+  it.each([
+    ['en', en.onboarding.flow.what.starters, { water: 'Drink water', walk: 'Walk', read: 'Read', tidy: 'Tidy the house' }],
+    ['pt-BR', ptBR.onboarding.flow.what.starters, { water: 'Beber água', walk: 'Caminhar', read: 'Ler', tidy: 'Arrumar a casa' }],
+  ] as const)('gives each %s starter a day, a time and an action-only title', (locale, starters, titles) => {
+    const instants: Record<string, string> = {
+      Monday: '2026-09-14T12:00:00.000Z',
+      Tuesday: '2026-09-15T12:00:00.000Z',
+      Wednesday: '2026-09-16T12:00:00.000Z',
+      Thursday: '2026-09-17T12:00:00.000Z',
+      Friday: '2026-09-18T12:00:00.000Z',
+      Saturday: '2026-09-19T12:00:00.000Z',
+      Sunday: '2026-09-20T12:00:00.000Z',
+    }
+    for (const key of ONBOARDING_STARTERS) {
+      const phrase = starters[key]
+      for (const guided of [false, true]) {
+        const schedule = buildOnboardingScheduleFromPhrase(phrase, locale, guided)
+        expect(schedule.isGeneral, `${locale} ${key} guided=${guided}`).toBe(false)
+        expect(schedule.days.length, `${locale} ${key} guided=${guided}`).toBeGreaterThan(0)
+        expect(schedule.dueTime, `${locale} ${key} guided=${guided}`).toMatch(/^\d{2}:\d{2}$/u)
+        for (const day of schedule.days) {
+          expect(isOnboardingHabitDueToday(schedule, new Date(instants[day]!), 'UTC'), `${locale} ${key} on ${day}`).toBe(true)
+        }
+      }
+      expect(getHabitPhraseTitle(phrase, locale), `${locale} ${key} title`).toBe(titles[key])
+    }
   })
 
   it('never spends an Astra message signed out or at the ceiling', () => {

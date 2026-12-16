@@ -195,7 +195,7 @@ describe('guided flow label fit in Chromium', () => {
 
   it.each(FLOW_WIDTHS)('draws each Chip label as one whole app label that no box clips, at %s px', async (width) => {
     stubViewportMedia(width)
-    const labels = [...Object.values(en.chat.templates.categories), ...Object.values(ptBR.chat.templates.categories), ...Object.values(ptBR.onboarding.flow.what.starters)]
+    const labels = [...Object.values(en.chat.templates.categories), ...Object.values(ptBR.chat.templates.categories), ...Object.values(en.onboarding.flow.what.starters), ...Object.values(ptBR.onboarding.flow.what.starters)]
     const view = render(
       <div className="px-4" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {labels.map((label) => <Chip key={label} whole onClick={() => {}}>{label}</Chip>)}

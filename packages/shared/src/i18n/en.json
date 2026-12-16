@@ -3313,10 +3313,10 @@
         "marksLabel": "Words Orbit understood",
         "startersTitle": "If you want a start",
         "starters": {
-          "water": "Drink water in the morning",
-          "walk": "Walk 3 times a week",
-          "read": "Read before bed",
-          "tidy": "Tidy the house on Saturday"
+          "water": "Drink water every day at 8:00",
+          "walk": "Walk every Mon, Wed and Fri at 18:00",
+          "read": "Read every day at 21:30",
+          "tidy": "Tidy the house every Saturday at 10:00"
         },
         "starterLabels": {
           "water": "Drink water",
