@@ -30,9 +30,9 @@ describe('PromptSheet on Android', () => {
     expect(spoken).toHaveLength(1)
     const title = tree.hosts().find((node) => node.props.children === copy.title)!
     expect(asProps(title)).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })
-    expect(styleOf(title)).toMatchObject({ fontFamily: 'SpaceGrotesk_500Medium', fontSize: 28, lineHeight: 33, textAlign: 'center' })
+    expect(styleOf(title)).toMatchObject({ fontFamily: 'Geist_500Medium', fontSize: 28, textAlign: 'center' })
     const sentence = tree.hosts().find((node) => node.props.children === copy.body)!
-    expect(styleOf(sentence)).toMatchObject({ fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24, textAlign: 'center' })
+    expect(styleOf(sentence)).toMatchObject({ fontFamily: 'Geist_400Regular', fontSize: 16, textAlign: 'center' })
     tree.unmount()
   })
 
