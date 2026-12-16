@@ -28,21 +28,23 @@ describe('the legal consent line keeps room for the focus fill of each link', ()
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(['en', 'pt-BR'] as const)('gives each link an inline margin that does not depend on the font in %s', async (locale) => {
+  it.each(['en', 'pt-BR'] as const)('gives each link a focus room in its own padding that adds no space beside its words in %s', async (locale) => {
     const t = createTranslator({ locale, messages: locale === 'en' ? en : ptBR })
     const markup = renderToStaticMarkup(<LoginLegalConsent t={t} />)
     const page = await browser.newPage({ viewport: { width: 1024, height: 600 } })
     try {
       await page.setContent(`<html><style>${stylesheet}</style>${markup}</html>`)
-      const margins = await page.getByRole('link').evaluateAll((links) => links.map((link) => {
+      const sides = await page.getByRole('link').evaluateAll((links) => links.map((link) => {
         const style = getComputedStyle(link)
-        return { left: Number.parseFloat(style.marginLeft), right: Number.parseFloat(style.marginRight) }
+        const px = (value: string) => Number.parseFloat(value)
+        return { left: [px(style.paddingLeft), px(style.marginLeft)], right: [px(style.paddingRight), px(style.marginRight)] }
       }))
-      expect(margins).toHaveLength(2)
-      const [first, second] = margins
-      expect(first!.right + second!.left).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE - FOCUS_RING_REACH)
-      expect(first!.left).toBeGreaterThanOrEqual((INTERACTION_FILL_CLEARANCE - FOCUS_RING_REACH) / 2)
-      expect(second!.right).toBeGreaterThanOrEqual((INTERACTION_FILL_CLEARANCE - FOCUS_RING_REACH) / 2)
+      expect(sides).toHaveLength(2)
+      for (const side of sides.flatMap(({ left, right }) => [left, right])) {
+        const [padding, margin] = side
+        expect(padding, 'the focus fill reaches past the words by a fixed padding').toBeGreaterThanOrEqual((INTERACTION_FILL_CLEARANCE - FOCUS_RING_REACH) / 2)
+        expect(padding! + margin!, 'the padding adds no space beside the words').toBe(0)
+      }
     } finally { await page.close() }
   })
 

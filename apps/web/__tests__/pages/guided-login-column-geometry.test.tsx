@@ -91,8 +91,10 @@ describe('the guided sign-in email step in Chromium', () => {
       for (const label of parts.labels) expect(label, `the three button labels share one size and weight on one line: ${report}`).toEqual({ ...parts.labels[0], lines: 1 })
       expect(parts.legalRoom.length, `the legal line holds two links: ${report}`).toBe(2)
       for (const room of parts.legalRoom) expect(room, `a legal link adds no space beside its words: ${report}`).toEqual([0, 0])
-      if (width >= 1024) expect(column.right - column.left, `the column is at most 360 wide from 1024: ${report}`).toBeLessThanOrEqual(360)
-      else {
+      if (width >= 1024) {
+        expect(column.right - column.left, `the column is at most 360 wide from 1024: ${report}`).toBeLessThanOrEqual(360)
+        expect(Math.abs((column.left + column.right) / 2 - (parts.block!.left + parts.block!.right) / 2), `the column sits in the centre of the block from 1024: ${report}`).toBeLessThanOrEqual(1)
+      } else {
         expect(Math.abs(column.left - parts.block!.left), `the column starts on the block edge below 1024: ${report}`).toBeLessThanOrEqual(1)
         expect(Math.abs(column.right - parts.block!.right), `the column ends on the block edge below 1024: ${report}`).toBeLessThanOrEqual(1)
       }
