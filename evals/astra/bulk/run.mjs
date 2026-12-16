@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { healthyApi, readCredentials, refreshCredential, safeFailureMessage } from '../credentials.mjs'
 import { createAccountPool, poolKeysOf } from '../core/account-pool.mjs'
 import { clientContextOf, openConversation, sendTurn } from '../core/client-turn.mjs'
