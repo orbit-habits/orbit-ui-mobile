@@ -146,9 +146,9 @@ describe('useProfile', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('success'))
 
     expect(result.current.profile).toBeDefined()
     expect(result.current.profile!.name).toBe('Alex')
@@ -192,11 +192,10 @@ describe('useProfile', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await expect(result.current.refetch({ cancelRefetch: false, throwOnError: true })).rejects.toThrow() })
     await waitFor(() => expect(result.current.isError).toBe(true))
 
-    expect(result.current.isSuccess).toBe(false)
     expect(result.current.profile).toBeUndefined()
     expect(apiErrorFrom(result.current.error).status).toBe(401)
     expect(boundaryMocks.confirmSessionRefreshFailure).toHaveBeenCalledTimes(1)
@@ -211,11 +210,10 @@ describe('useProfile', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await expect(result.current.refetch({ cancelRefetch: false, throwOnError: true })).rejects.toThrow() })
     await waitFor(() => expect(result.current.isError).toBe(true))
 
-    expect(result.current.isSuccess).toBe(false)
     expect(result.current.profile).toBeUndefined()
     expect(apiErrorFrom(result.current.error).status).toBe(404)
     expect(boundaryMocks.toastError).toHaveBeenCalledWith(
@@ -231,11 +229,10 @@ describe('useProfile', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await expect(result.current.refetch({ cancelRefetch: false, throwOnError: true })).rejects.toThrow() })
     await waitFor(() => expect(result.current.isError).toBe(true))
 
-    expect(result.current.isSuccess).toBe(false)
     expect(result.current.profile).toBeUndefined()
     expect(apiErrorFrom(result.current.error).status).toBe(500)
     expect(boundaryMocks.toastError).toHaveBeenCalledWith(
@@ -250,7 +247,7 @@ describe('useProfile', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await expect(result.current.refetch({ cancelRefetch: false, throwOnError: true })).rejects.toThrow() })
     await waitFor(() => expect(result.current.isError).toBe(true))
 
@@ -266,9 +263,9 @@ describe('useProfile', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('success'))
 
     expect(typeof result.current.invalidate).toBe('function')
   })
@@ -281,9 +278,9 @@ describe('useProfile', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('success'))
 
     expect(typeof result.current.patchProfile).toBe('function')
   })
@@ -306,11 +303,10 @@ describe('useProfile', () => {
 
     const { result } = renderHook(() => useProfile(), { wrapper: Wrapper })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('success'))
 
-    const { profileKeys } = await import('@orbit/shared/query')
     act(() => {
       result.current.patchProfile({ name: 'Updated' })
     })

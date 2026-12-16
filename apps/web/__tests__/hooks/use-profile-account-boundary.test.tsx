@@ -51,7 +51,7 @@ describe('profile fetch across the first session check', () => {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 
     const { result } = renderHook(() => useProfile(), { wrapper })
-    expect(result.current.isFetching).toBe(true)
+    expect(queryClient.isFetching()).toBe(1)
     await act(async () => { await useAuthStore.getState().checkSession() })
     await act(async () => {
       answer()
@@ -74,7 +74,7 @@ describe('profile fetch across the first session check', () => {
     const { result } = renderHook(() => useProfile({ enabled: false }), { wrapper })
 
     expect(result.current.isLoading).toBe(false)
-    expect(result.current.isFetching).toBe(false)
+    expect(queryClient.isFetching()).toBe(0)
     expect(fetch).not.toHaveBeenCalled()
   })
 

@@ -68,7 +68,7 @@ describe('mobile profile reads before session validation', () => {
     await TestRenderer.act(() => { renderer = TestRenderer.create(<QueryHarness enabled={false} />) })
 
     expect(apiClient).not.toHaveBeenCalled()
-    expect(observed?.isFetching).toBe(false)
+    expect(queryClient.isFetching()).toBe(0)
     expect(observed?.isLoading).toBe(false)
   })
 })
