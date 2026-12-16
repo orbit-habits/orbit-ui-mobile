@@ -154,3 +154,11 @@ it('parses a bulk restore answer with the item names of the API', async () => {
     ],
   }).results[1]).toMatchObject({ errorCode: 'HABIT_NOT_FOUND', error: 'Habit not found.' })
 })
+
+it('keeps the optional skip id of each bulk skip item and refuses an id that is not a UUID', async () => {
+  const { bulkSkipItemRequestSchema } = await import('../types/habit')
+  const item = { habitId: 'habit-1', date: '2026-09-12', skipId: '11111111-1111-4111-8111-111111111111' }
+  expect(bulkSkipItemRequestSchema.parse(item)).toEqual(item)
+  expect(bulkSkipItemRequestSchema.parse({ habitId: 'habit-1' })).toEqual({ habitId: 'habit-1' })
+  expect(bulkSkipItemRequestSchema.safeParse({ habitId: 'habit-1', skipId: 'not-a-uuid' }).success).toBe(false)
+})

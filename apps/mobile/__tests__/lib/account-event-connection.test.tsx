@@ -25,7 +25,6 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...await importOriginal<typeof import('@tanstack/react-query')>(),
   useQueryClient: () => mocks.queryClient ?? {
     invalidateQueries: mocks.invalidateQueries,
-    // WHY: the habit list refetch of a change event reads the write count, so the stand-in client answers it.
     isMutating: () => 0,
     getQueryCache: () => ({ findAll: () => [] }),
   },

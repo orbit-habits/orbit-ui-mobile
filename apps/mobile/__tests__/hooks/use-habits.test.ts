@@ -2931,13 +2931,14 @@ describe('mobile habit hooks', () => {
     const { useUIStore } = await vi.importActual<typeof import('@/stores/ui-store')>('@/stores/ui-store')
     seedHabitState([makeHabit({ id: 'habit-1' }), makeHabit({ id: 'habit-2' })], 2)
     const restore = useBulkRestoreHabits() as unknown as AsyncMutationConfig<unknown, { habitIds: string[]; reconcileNotFoundIds?: string[] }, undefined>
-    mocks.runQueuedMutation.mockImplementationOnce(() => Promise.resolve({
+    mocks.online = true
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({
       results: ['habit-1', 'habit-2'].map((habitId, index) => restoreOutcome === 'not-found'
         ? { index, status: 'Failed', habitId, error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }
         : { index, status: 'Success', habitId }),
-    }))
+    })))
     mocks.restoreHabitMutate.mockImplementationOnce((input: { habitIds: string[]; reconcileNotFoundIds?: string[] }) => {
-      void restore.mutationFn(input).then((result) => { restore.onSuccess?.(result, input, undefined); restore.onSettled?.(result, null, input, undefined) })
+      void restore.mutationFn(input).then((result) => { void restore.onSuccess?.(result, input, undefined); void restore.onSettled?.(result, null, input, undefined) })
     })
     const mutation = useBulkDeleteHabits() as unknown as AsyncMutationConfig<
       { results: { status: 'Success'; habitId: string }[]; offlineFailureIds: string[]; queuedDeletes: { habitId: string; mutationId: string }[] },
@@ -2978,9 +2979,9 @@ describe('mobile habit hooks', () => {
       '@orbit/offline-sync-notices', expect.stringContaining('"drops":[]'),
     ])
     expect(mocks.restoreHabitMutate).toHaveBeenCalledExactlyOnceWith({ habitIds: ['habit-1', 'habit-2'], reconcileNotFoundIds: ['habit-1', 'habit-2'] })
-    expect(mocks.runQueuedMutation).toHaveBeenCalledWith(expect.objectContaining({
-      mutation: expect.objectContaining({ type: 'bulkRestoreHabits', endpoint: API.habits.bulkRestore, payload: { habitIds: ['habit-1', 'habit-2'] } }),
-    }))
+    const restoreRequests = fetchMock.mock.calls.filter(([url]) => String(url).endsWith(API.habits.bulkRestore))
+    expect(restoreRequests).toHaveLength(1)
+    expect(restoreRequests[0]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ habitIds: ['habit-1', 'habit-2'] }) })
     expect(getHabitList().map((habit) => habit.id)).toEqual(['habit-1', 'habit-2'])
     expect(getModalError(useAppToastStore.getState())).toBeUndefined(); expect(useAppToastStore.getState().queue.at(-1)?.toast.message ?? null).toBe(restoreOutcome === 'success' ? 'undo.habitsRestored:{"count":2}' : null)
   })
@@ -4311,7 +4312,7 @@ it('stops later bulk delete requests after account replacement while returning c
   const finishes: (() => void)[] = []
   mocks.online = true
   fetchMock.mockImplementation((_url: unknown, init?: RequestInit) => {
-    const { habitIds } = JSON.parse(String(init?.body)) as { habitIds: string[] }
+    const { habitIds } = JSON.parse(typeof init?.body === 'string' ? init.body : '') as { habitIds: string[] }
     return new Promise(resolve => { finishes.push(() => resolve(Response.json({ results: habitIds.map((habitId, index) => ({ index, status: 'Success', habitId, error: null })) }))) })
   })
   const mutation = useBulkDeleteHabits() as unknown as MutationConfig<{ results: { habitId: string }[] }, string[], unknown>

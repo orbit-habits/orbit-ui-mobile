@@ -31,6 +31,7 @@ const initialServer = () => ({
   habits: [] as HabitScheduleItem[], general: [] as HabitScheduleItem[], details: new Map<string, HabitDetail>(),
   profile: createMockProfile({ timeZone: 'UTC', hasProAccess: true, weekStartDay: 1, language: 'en', themePreference: 'dark' }) as Profile,
   handleWrite: undefined as ((req: RecordedRequest) => Response | Promise<Response> | undefined) | undefined,
+  handleRead: undefined as ((req: RecordedRequest) => Response | Promise<Response> | undefined) | undefined,
 })
 function findDetailInTree(nodes: readonly (HabitScheduleItem | HabitScheduleChild)[], targetId: string, parentId: string | null = null): HabitDetail | null {
   for (const node of nodes) {
@@ -57,6 +58,8 @@ function defaultWriteResponse(req: RecordedRequest): Response | null {
 }
 function respond(req: RecordedRequest, url: URL): Response | Promise<Response> | null {
   if (req.method !== 'GET') return server.handleWrite?.(req) ?? defaultWriteResponse(req)
+  const read = server.handleRead?.(req)
+  if (read) return read
   if (url.pathname === API.habits.list) {
     const items = url.searchParams.get('isGeneral') === 'true' ? server.general : server.habits
     return Response.json({ items, page: 1, pageSize: 200, totalCount: items.length, totalPages: 1 })

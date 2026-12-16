@@ -31,19 +31,17 @@ interface JoinSpec {
   endpoint: string
   method: 'POST' | 'DELETE'
   body: (items: JoinItem[]) => unknown
-  /** A failed item that the single form also counted as done. */
   failureIsSuccess: (result: JoinedItemResult) => boolean
 }
 
 const itemsBody = (items: JoinItem[]) => ({ items: items.map(({ habitId, date }) => ({ habitId, date })) })
+const skipBody = (items: JoinItem[]) => ({ items: items.map(({ habitId, date, skipId }) => ({ habitId, date, skipId })) })
 const idsBody = (items: JoinItem[]) => ({ habitIds: items.map((item) => item.habitId) })
 
-// WHY: the routes and the JSON names come from the habit controller and its request records in orbit-api.
 export const JOIN_SPECS: Record<JoinKind, JoinSpec> = {
   log: { endpoint: API.habits.bulkLog, method: 'POST', body: itemsBody, failureIsSuccess: () => false },
   unlog: { endpoint: '/api/habits/bulk/unlog', method: 'POST', body: itemsBody, failureIsSuccess: () => false },
-  skip: { endpoint: API.habits.bulkSkip, method: 'POST', body: itemsBody, failureIsSuccess: () => false },
-  // The single delete counted HABIT_NOT_FOUND as done, and the only failure of the bulk delete is a missing habit.
+  skip: { endpoint: API.habits.bulkSkip, method: 'POST', body: skipBody, failureIsSuccess: () => false },
   delete: { endpoint: API.habits.bulk, method: 'DELETE', body: idsBody, failureIsSuccess: () => true },
   undoSkip: {
     endpoint: '/api/habits/bulk/skip/undo',
@@ -86,41 +84,72 @@ function parseDate(payload: unknown, allowed: readonly string[]): { date?: strin
   return typeof date === 'string' ? { date } : null
 }
 
+function parseSkipPayload(payload: unknown): { date?: string; skipId?: string } | null {
+  const parsed = parseDate(payload, ['date', 'skipId'])
+  if (!parsed) return null
+  const skipId = isPlainObject(payload) ? payload.skipId : undefined
+  if (skipId === undefined) return parsed
+  return typeof skipId === 'string' ? { ...parsed, skipId } : null
+}
+
 function habitIdFrom(endpoint: string, suffix: string): string | null {
   if (!endpoint.startsWith(HABIT_PATH) || !endpoint.endsWith(suffix)) return null
   const id = endpoint.slice(HABIT_PATH.length, endpoint.length - suffix.length)
   return id.length > 0 && !id.includes('/') && !id.startsWith('offline-') ? id : null
 }
 
+const isEmptyPayload = (payload: unknown): boolean => payload === null || payload === undefined
+
+type JoinEntryBuilder = (mutation: PersistedQueuedMutation) => JoinEntry | null
+
+function logJoinEntry(mutation: PersistedQueuedMutation): JoinEntry | null {
+  const { endpoint, method, payload, intent } = mutation
+  if (method !== 'POST' || (intent !== 'log' && intent !== 'unlog')) return null
+  const habitId = habitIdFrom(endpoint, '/log')
+  const parsed = parseDate(payload, ['date'])
+  return habitId && parsed ? { kind: intent, mutation, item: { habitId, ...parsed } } : null
+}
+
+function skipJoinEntry(mutation: PersistedQueuedMutation): JoinEntry | null {
+  if (mutation.method !== 'POST') return null
+  const habitId = habitIdFrom(mutation.endpoint, '/skip')
+  const parsed = parseSkipPayload(mutation.payload)
+  return habitId && parsed ? { kind: 'skip', mutation, item: { habitId, ...parsed } } : null
+}
+
+function deleteJoinEntry(mutation: PersistedQueuedMutation): JoinEntry | null {
+  if (mutation.method !== 'DELETE' || !isEmptyPayload(mutation.payload)) return null
+  const habitId = habitIdFrom(mutation.endpoint, '')
+  return habitId ? { kind: 'delete', mutation, item: { habitId } } : null
+}
+
+function restoreJoinEntry(mutation: PersistedQueuedMutation): JoinEntry | null {
+  if (mutation.method !== 'POST' || !isEmptyPayload(mutation.payload)) return null
+  const habitId = habitIdFrom(mutation.endpoint, '/restore')
+  return habitId ? { kind: 'restore', mutation, item: { habitId } } : null
+}
+
+function undoSkipJoinEntry(mutation: PersistedQueuedMutation): JoinEntry | null {
+  if (mutation.method !== 'POST') return null
+  const match = /^\/api\/habits\/([^/]+)\/skip\/([^/]+)\/undo$/.exec(mutation.endpoint)
+  const habitId = match?.[1]
+  const skipId = match?.[2]
+  return habitId && skipId && !habitId.startsWith('offline-')
+    ? { kind: 'undoSkip', mutation, item: { habitId, skipId } }
+    : null
+}
+
+const JOIN_ENTRY_BUILDERS: Record<string, JoinEntryBuilder> = {
+  logHabit: logJoinEntry,
+  skipHabit: skipJoinEntry,
+  deleteHabit: deleteJoinEntry,
+  restoreHabit: restoreJoinEntry,
+  undoSkipHabit: undoSkipJoinEntry,
+}
+
 function toJoinEntry(mutation: PersistedQueuedMutation): JoinEntry | null {
-  const { type, endpoint, method, payload } = mutation
-  if (type === 'logHabit' && method === 'POST' && (mutation.intent === 'log' || mutation.intent === 'unlog')) {
-    const habitId = habitIdFrom(endpoint, '/log')
-    const parsed = parseDate(payload, ['date'])
-    return habitId && parsed ? { kind: mutation.intent, mutation, item: { habitId, ...parsed } } : null
-  }
-  if (type === 'skipHabit' && method === 'POST') {
-    const habitId = habitIdFrom(endpoint, '/skip')
-    const parsed = parseDate(payload, ['date', 'skipId'])
-    return habitId && parsed ? { kind: 'skip', mutation, item: { habitId, ...parsed } } : null
-  }
-  if (type === 'deleteHabit' && method === 'DELETE' && (payload === null || payload === undefined)) {
-    const habitId = habitIdFrom(endpoint, '')
-    return habitId ? { kind: 'delete', mutation, item: { habitId } } : null
-  }
-  if (type === 'restoreHabit' && method === 'POST' && (payload === null || payload === undefined)) {
-    const habitId = habitIdFrom(endpoint, '/restore')
-    return habitId ? { kind: 'restore', mutation, item: { habitId } } : null
-  }
-  if (type === 'undoSkipHabit' && method === 'POST') {
-    const match = /^\/api\/habits\/([^/]+)\/skip\/([^/]+)\/undo$/.exec(endpoint)
-    const habitId = match?.[1]
-    const skipId = match?.[2]
-    return habitId && skipId && !habitId.startsWith('offline-')
-      ? { kind: 'undoSkip', mutation, item: { habitId, skipId } }
-      : null
-  }
-  return null
+  const build = Object.hasOwn(JOIN_ENTRY_BUILDERS, mutation.type) ? JOIN_ENTRY_BUILDERS[mutation.type] : undefined
+  return build ? build(mutation) : null
 }
 
 /**
@@ -174,9 +203,14 @@ function hash64(text: string, seed: number): string {
   return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0')
 }
 
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1
+  return a > b ? 1 : 0
+}
+
 /** The idempotency key of a joined request: the same set of mutation ids gives the same key, in any order. */
 export function deriveJoinKey(kind: JoinKind, mutationIds: readonly string[]): string {
-  const text = [...mutationIds].sort().join('|')
+  const text = [...mutationIds].sort(compareCodeUnits).join('|')
   return `join-${kind}-${mutationIds.length}-${hash64(text, 0)}${hash64(text, 0x9e3779b9)}`
 }
 

@@ -718,6 +718,7 @@ export type BulkLogItemRequest = z.infer<typeof bulkLogItemRequestSchema>
 export const bulkSkipItemRequestSchema = z.object({
   habitId: z.string(),
   date: z.string().optional(),
+  skipId: z.string().uuid().optional(),
 })
 
 export type BulkSkipItemRequest = z.infer<typeof bulkSkipItemRequestSchema>

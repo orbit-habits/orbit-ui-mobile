@@ -907,29 +907,41 @@ function applySuccessfulProfileMutation(mutation: PersistedQueuedMutation): void
   )
 }
 
+async function applyBulkDeleteResults(response: unknown): Promise<void> {
+  const deleted = bulkDeleteResponseSchema.safeParse(response)
+  for (const item of deleted.success ? deleted.data.results : []) {
+    if (item.status === 'Success') await removeDeletedHabitQueries(queryClient, item.habitId)
+  }
+}
+
+function applyBulkRestoreResults(response: unknown): void {
+  const restored = bulkRestoreResponseSchema.safeParse(response)
+  for (const item of restored.success ? restored.data.results : []) {
+    if (item.status === 'Success') restoreDeletedHabitQueries(queryClient, item.habitId)
+  }
+}
+
+async function applyBulkHabitResults(mutation: PersistedQueuedMutation, response: unknown): Promise<void> {
+  if (mutation.type === 'bulkDeleteHabits') await applyBulkDeleteResults(response)
+  else if (mutation.type === 'bulkRestoreHabits') applyBulkRestoreResults(response)
+}
+
+async function applySingleHabitDeleteOrRestore(mutation: PersistedQueuedMutation): Promise<void> {
+  if (!mutation.targetEntityId) return
+  if (mutation.type === 'deleteHabit' && mutation.method === 'DELETE') {
+    await removeDeletedHabitQueries(queryClient, mutation.targetEntityId)
+  } else if (mutation.type === 'restoreHabit') {
+    restoreDeletedHabitQueries(queryClient, mutation.targetEntityId)
+  }
+}
+
 async function finalizeSuccessfulFlush(
   mutation: PersistedQueuedMutation,
   response: unknown,
   touchedScopes: Set<MutationScope>,
 ): Promise<void> {
-  if (mutation.type === 'bulkDeleteHabits') {
-    const deleted = bulkDeleteResponseSchema.safeParse(response)
-    for (const item of deleted.success ? deleted.data.results : []) {
-      if (item.status === 'Success') await removeDeletedHabitQueries(queryClient, item.habitId)
-    }
-  } else if (mutation.type === 'bulkRestoreHabits') {
-    const restored = bulkRestoreResponseSchema.safeParse(response)
-    for (const item of restored.success ? restored.data.results : []) {
-      if (item.status === 'Success') restoreDeletedHabitQueries(queryClient, item.habitId)
-    }
-  }
-  if (mutation.targetEntityId) {
-    if (mutation.type === 'deleteHabit' && mutation.method === 'DELETE') {
-      await removeDeletedHabitQueries(queryClient, mutation.targetEntityId)
-    } else if (mutation.type === 'restoreHabit') {
-      restoreDeletedHabitQueries(queryClient, mutation.targetEntityId)
-    }
-  }
+  await applyBulkHabitResults(mutation, response)
+  await applySingleHabitDeleteOrRestore(mutation)
   addTouchedScope(touchedScopes, mutation)
   applySuccessfulProfileMutation(mutation)
   if (mutation.type === 'setTimeZone') {
@@ -1025,7 +1037,6 @@ async function dropQueuedMutation(
 function invalidateScopeKey(queryKey: readonly unknown[]): Promise<void> {
   if (queryKey !== habitKeys.all && queryKey !== HABIT_LISTS_KEY) return queryClient.invalidateQueries({ queryKey })
   const refetch = refetchHabitLists(queryClient, queryKey === habitKeys.all ? { queryKey: habitKeys.all } : {})
-  // WHY: the refetch waits for the last habit write, so a flush that still has one never waits for it.
   return countHabitListWrites(queryClient) === 0 ? refetch : Promise.resolve()
 }
 
@@ -1130,7 +1141,6 @@ async function refuseQueuedCascadeDelete(
   return { ...dropped, itemName: habit.title }
 }
 
-/** Reads each habit of a deferred childless bulk delete: one that gained sub-habits is refused, one that is gone is skipped. */
 async function planDeferredBulkDelete(
   mutation: PersistedQueuedMutation,
 ): Promise<{ habitIds: string[]; refused: DroppedMutation[]; goneIds: string[] }> {
@@ -1296,7 +1306,6 @@ function notifyNewDrops(totals: FlushTotals): void {
   totals.notified = totals.dropped.length
 }
 
-// A bulk route that answered 404 or 405 is missing on this server: the replay sends the singles until the app restarts.
 const unavailableJoinKinds = new Set<JoinKind>()
 
 async function takeJoinableRun(
@@ -1400,6 +1409,34 @@ async function processJoinedRequest(
   return totals
 }
 
+async function flushPendingFrom(
+  pending: PersistedQueuedMutation[],
+  index: number,
+  totals: FlushTotals,
+  touchedScopes: Set<MutationScope>,
+): Promise<number> {
+  const run = isJoinableType(pending[index]!.type) ? await takeJoinableRun(pending, index) : null
+  if (!run) {
+    addStep(totals, await processQueuedMutationFlush(pending[index]!, touchedScopes))
+    notifyNewDrops(totals)
+    return index + 1
+  }
+  for (const segment of run.segments) {
+    if (segment.length < 2) {
+      addStep(totals, await processQueuedMutationFlush(segment[0]!.mutation, touchedScopes))
+    } else {
+      const joined = await processJoinedRequest(segment, touchedScopes)
+      totals.succeeded += joined.succeeded
+      totals.failed += joined.failed
+      totals.dropped.push(...joined.dropped)
+      totals.stopReason ??= joined.stopReason
+    }
+    notifyNewDrops(totals)
+    if (totals.stopReason) break
+  }
+  return index + run.consumed
+}
+
 async function runQueueFlush(): Promise<FlushOutcome> {
   const totals = emptyTotals()
   const touchedScopes = new Set<MutationScope>()
@@ -1417,28 +1454,7 @@ async function runQueueFlush(): Promise<FlushOutcome> {
 
   let index = 0
   while (index < pending.length && !totals.stopReason) {
-    // WHY: one request that changes many items makes one call, so a run of one kind joins into the bulk route.
-    const run = isJoinableType(pending[index]!.type) ? await takeJoinableRun(pending, index) : null
-    if (!run) {
-      addStep(totals, await processQueuedMutationFlush(pending[index]!, touchedScopes))
-      notifyNewDrops(totals)
-      index += 1
-      continue
-    }
-    index += run.consumed
-    for (const segment of run.segments) {
-      if (segment.length < 2) {
-        addStep(totals, await processQueuedMutationFlush(segment[0]!.mutation, touchedScopes))
-      } else {
-        const joined = await processJoinedRequest(segment, touchedScopes)
-        totals.succeeded += joined.succeeded
-        totals.failed += joined.failed
-        totals.dropped.push(...joined.dropped)
-        totals.stopReason ??= joined.stopReason
-      }
-      notifyNewDrops(totals)
-      if (totals.stopReason) break
-    }
+    index = await flushPendingFrom(pending, index, totals, touchedScopes)
   }
   const droppedMutations = totals.dropped
 

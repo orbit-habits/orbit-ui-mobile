@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
-import { buildQueuedMutation, flushQueuedMutations, subscribeDroppedMutations, type DroppedMutation } from '@/lib/offline-mutations'
-import { deriveJoinKey, segmentJoinRun, type JoinEntry } from '@/lib/offline-queue-join'
+import { buildQueuedMutation, cancelQueuedSkipForUndo, flushQueuedMutations, subscribeDroppedMutations, type DroppedMutation } from '@/lib/offline-mutations'
+import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
+import {
+  buildJoinedBody, deriveJoinKey, isJoinableType, joinEntryOf, segmentJoinRun, type JoinEntry, type JoinKind,
+} from '@/lib/offline-queue-join'
+import { logHabitRequestSchema, skipHabitRequestSchema, updateHabitRequestSchema } from '@orbit/shared/types/habit'
+import { updateGoalProgressRequestSchema, updateGoalRequestSchema, updateGoalStatusRequestSchema } from '@orbit/shared/types/goal'
 import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 import { startOfflineReplayHarness, type OfflineReplayHarness } from '../support/offline-replay-harness'
 
@@ -9,13 +14,13 @@ vi.mock('expo-sqlite', async () => (await import('../support/offline-replay-harn
 vi.mock('@react-native-async-storage/async-storage', async () => (await import('../support/offline-replay-harness')).asyncStorageBoundary)
 vi.mock('@react-native-community/netinfo', async () => (await import('../support/offline-replay-harness')).netInfoBoundary)
 vi.mock('expo-crypto', async () => ({ randomUUID: (await import('node:crypto')).randomUUID }))
-vi.mock('@/lib/orbit-widget', () => ({ syncWidgetData: async () => {} }))
 
 const DATE = '2026-09-12'
 const SKIP_ID = '11111111-1111-4111-8111-111111111111'
 
 let harness: OfflineReplayHarness
 beforeEach(async () => {
+  __setOrbitWidgetModuleForTests({ saveToken: async () => {}, clearToken: async () => {}, syncTheme: async () => {}, syncWidgetData: async () => {} })
   harness = await startOfflineReplayHarness()
   harness.setOnline(true)
 })
@@ -26,8 +31,8 @@ const log = (habitId: string, intent: 'log' | 'unlog' = 'log') => buildQueuedMut
   type: 'logHabit', scope: 'habits', endpoint: API.habits.log(habitId), method: 'POST', payload: { date: DATE },
   entityType: 'habit', targetEntityId: habitId, dedupeKey: `habit-toggle:${habitId}:${DATE}`, intent,
 })
-const skip = (habitId: string) => buildQueuedMutation({
-  type: 'skipHabit', scope: 'habits', endpoint: API.habits.skip(habitId), method: 'POST', payload: { date: DATE, skipId: SKIP_ID },
+const skip = (habitId: string, skipId = SKIP_ID) => buildQueuedMutation({
+  type: 'skipHabit', scope: 'habits', endpoint: API.habits.skip(habitId), method: 'POST', payload: { date: DATE, skipId },
   entityType: 'habit', targetEntityId: habitId,
 })
 const remove = (habitId: string) => buildQueuedMutation({
@@ -76,7 +81,7 @@ describe('offline queue join on replay', () => {
     const logsA = ids('a', 5)
     const skips = ids('s', 3)
     const logsB = ids('b', 2)
-    harness.seed(...logsA.map((habitId) => log(habitId)), ...skips.map(skip), ...logsB.map((habitId) => log(habitId)))
+    harness.seed(...logsA.map((habitId) => log(habitId)), ...skips.map((habitId) => skip(habitId)), ...logsB.map((habitId) => log(habitId)))
     harness.respondOnce(results(logsA))
     harness.respondOnce(results(skips))
     harness.respondOnce(results(logsB))
@@ -151,7 +156,6 @@ describe('offline queue join on replay', () => {
     expect(dropped[0]).toMatchObject({ id: failedMutationId, type: 'logHabit', lastError: 'Habit is not scheduled on this date.' })
     expect(useOfflineSyncStore.getState().drops.map((entry) => entry.id)).toEqual([failedMutationId])
 
-    // The single form of the same failure takes the same path.
     const single = log('habit-42')
     harness.seed(single)
     harness.respondOnce(Response.json({ error: 'Habit is not scheduled on this date.', code: 'NOT_SCHEDULED_ON_DATE' }, { status: 400 }))
@@ -268,9 +272,33 @@ describe('offline queue join on replay', () => {
     expect(outcome).toMatchObject({ succeeded: 2, remaining: 0 })
   })
 
+  it('keeps the client skip id of each joined skip, so that the Undo of one of them reaches the skip that the server stored', async () => {
+    const skipIds = { 'habit-1': '22222222-2222-4222-8222-222222222222', 'habit-2': '33333333-3333-4333-8333-333333333333' }
+    const skipped = Object.entries(skipIds).map(([habitId, skipId]) => skip(habitId, skipId))
+    harness.seed(...skipped)
+    harness.respondOnce(results(Object.keys(skipIds)))
+    await flushQueuedMutations()
+    expect(harness.requests[0]).toMatchObject({ path: API.habits.bulkSkip, method: 'POST' })
+    const carried = bodyOf(0).items as { habitId: string; date: string; skipId: string }[]
+    expect(carried).toEqual([
+      { habitId: 'habit-1', date: DATE, skipId: skipIds['habit-1'] },
+      { habitId: 'habit-2', date: DATE, skipId: skipIds['habit-2'] },
+    ])
+
+    await expect(cancelQueuedSkipForUndo(skipped[1]!.id)).resolves.toBe('replayed')
+    const undoneSkipId = carried.find((item) => item.habitId === 'habit-2')!.skipId
+    harness.seed(buildQueuedMutation({
+      type: 'undoSkipHabit', scope: 'habits', endpoint: API.habits.undoSkip('habit-2', undoneSkipId), method: 'POST', payload: undefined,
+      entityType: 'habit', targetEntityId: 'habit-2',
+    }))
+    harness.respondOnce(new Response(null, { status: 204 }))
+    await flushQueuedMutations()
+    expect(harness.requests[1]).toMatchObject({ path: `/api/habits/habit-2/skip/${skipIds['habit-2']}/undo`, method: 'POST' })
+  })
+
   it('sends a mutation that the response does not answer as a single request', async () => {
     const habits = ids('habit', 3)
-    harness.seed(...habits.map(skip))
+    harness.seed(...habits.map((habitId) => skip(habitId)))
     harness.respondOnce(Response.json({ results: [{ index: 0, status: 'Success', habitId: 'habit-1', error: null }] }))
     await flushQueuedMutations()
     expect(harness.requests.map((request) => request.path)).toEqual([
@@ -327,5 +355,80 @@ describe('join planning', () => {
     expect(segmentJoinRun([entry('a'), entry('b'), entry('a'), entry('c')]).map((segment) => segment.length)).toEqual([2, 2])
     expect(segmentJoinRun([entry('a', 'k1'), entry('b', 'k1'), entry('c'), entry('d')]).map((segment) => segment.length)).toEqual([2, 2])
     expect(segmentJoinRun([])).toEqual([])
+  })
+})
+
+describe('every field of each single payload reaches the joined body, or the payload stays a single request', () => {
+  const habitEndpoint = (suffix: string) => `/api/habits/habit-1${suffix}`
+  const queued = (type: string, endpoint: string, method: 'POST' | 'PUT' | 'DELETE', payload: unknown, intent?: 'log' | 'unlog') => buildQueuedMutation({
+    type: type as Parameters<typeof buildQueuedMutation>[0]['type'], scope: 'habits', endpoint, method, payload, intent,
+    entityType: 'habit', targetEntityId: 'habit-1',
+  })
+  const sample = (key: string) => (key === 'skipId' ? SKIP_ID : key === 'date' ? DATE : key.endsWith('Utc') ? '2026-09-12T10:00:00Z' : 'x')
+  const bodyItem = (mutation: ReturnType<typeof queued>) => {
+    const entry = joinEntryOf(mutation, new Set())
+    return entry ? (JSON.parse(buildJoinedBody(entry.kind, [entry.item])) as Record<string, unknown>) : null
+  }
+  const joinedField = (mutation: ReturnType<typeof queued>, field: string) => {
+    const body = bodyItem(mutation)
+    return (body?.items as Record<string, unknown>[] | undefined)?.[0]?.[field]
+  }
+
+  const keysOf = (schema: { shape: Record<string, unknown> }) => Object.keys(schema.shape)
+
+  const kept: { name: string; build: (key: string) => ReturnType<typeof queued>; keys: string[]; field: string; kind: JoinKind }[] = [
+    { name: 'log', build: (key) => queued('logHabit', habitEndpoint('/log'), 'POST', { [key]: sample(key) }, 'log'), keys: ['date'], field: 'date', kind: 'log' },
+    { name: 'unlog', build: (key) => queued('logHabit', habitEndpoint('/log'), 'POST', { [key]: sample(key) }, 'unlog'), keys: ['date'], field: 'date', kind: 'unlog' },
+    { name: 'skip date', build: (key) => queued('skipHabit', habitEndpoint('/skip'), 'POST', { [key]: sample(key) }), keys: ['date'], field: 'date', kind: 'skip' },
+    { name: 'skip skipId', build: (key) => queued('skipHabit', habitEndpoint('/skip'), 'POST', { [key]: sample(key) }), keys: ['skipId'], field: 'skipId', kind: 'skip' },
+  ]
+
+  it.each(kept)('joined $name keeps $keys in the body', ({ build, keys, field }) => {
+    for (const key of keys) expect(joinedField(build(key), field)).toBe(sample(key))
+  })
+
+  it('covers each key of the single log and skip request schemas', () => {
+    const decided = new Set(['date', 'skipId', 'takenAtUtc', 'reminderAtUtc'])
+    for (const key of [...keysOf(logHabitRequestSchema), ...keysOf(skipHabitRequestSchema)]) expect(decided.has(key)).toBe(true)
+  })
+
+  it.each(['takenAtUtc', 'reminderAtUtc', 'note', 'value'])('keeps a log payload with %s as a single request', (key) => {
+    expect(bodyItem(queued('logHabit', habitEndpoint('/log'), 'POST', { date: DATE, [key]: sample(key) }, 'log'))).toBeNull()
+    expect(bodyItem(queued('logHabit', habitEndpoint('/log'), 'POST', { date: DATE, [key]: sample(key) }, 'unlog'))).toBeNull()
+  })
+
+  it('keeps a skip payload with another field as a single request', () => {
+    expect(bodyItem(queued('skipHabit', habitEndpoint('/skip'), 'POST', { date: DATE, skipId: SKIP_ID, note: 'x' }))).toBeNull()
+  })
+
+  it('sends the habit id and the skip id of an undo in the joined body', () => {
+    const undo = queued('undoSkipHabit', API.habits.undoSkip('habit-1', SKIP_ID), 'POST', undefined)
+    expect(joinedField(undo, 'habitId')).toBe('habit-1')
+    expect(joinedField(undo, 'skipId')).toBe(SKIP_ID)
+  })
+
+  it('joins a delete and a restore that have no payload, and keeps one with a payload as a single request', () => {
+    const del = queued('deleteHabit', habitEndpoint(''), 'DELETE', null)
+    const res = queued('restoreHabit', habitEndpoint('/restore'), 'POST', null)
+    expect(bodyItem(del)).toEqual({ habitIds: ['habit-1'] })
+    expect(bodyItem(res)).toEqual({ habitIds: ['habit-1'] })
+    expect(bodyItem(queued('deleteHabit', habitEndpoint(''), 'DELETE', { cascade: true }))).toBeNull()
+    expect(bodyItem(queued('restoreHabit', habitEndpoint('/restore'), 'POST', { reason: 'x' }))).toBeNull()
+  })
+
+  const apart: { name: string; type: string; endpoint: string; method: 'POST' | 'PUT' | 'DELETE'; keys: string[] }[] = [
+    { name: 'update', type: 'updateHabit', endpoint: habitEndpoint(''), method: 'PUT', keys: keysOf(updateHabitRequestSchema) },
+    { name: 'checklist', type: 'updateChecklist', endpoint: habitEndpoint('/checklist'), method: 'PUT', keys: ['checklistItems'] },
+    { name: 'tags', type: 'assignTags', endpoint: '/api/tags/assign/habit-1', method: 'PUT', keys: ['tagIds'] },
+    { name: 'goal update', type: 'updateGoal', endpoint: '/api/goals/goal-1', method: 'PUT', keys: keysOf(updateGoalRequestSchema) },
+    { name: 'goal progress', type: 'updateGoalProgress', endpoint: '/api/goals/goal-1/progress', method: 'PUT', keys: keysOf(updateGoalProgressRequestSchema) },
+    { name: 'goal status', type: 'updateGoalStatus', endpoint: '/api/goals/goal-1/status', method: 'PUT', keys: keysOf(updateGoalStatusRequestSchema) },
+    { name: 'goal link', type: 'linkGoalHabits', endpoint: '/api/goals/goal-1/habits', method: 'PUT', keys: ['habitIds'] },
+  ]
+
+  it.each(apart)('never joins $name, so none of its fields is lost', ({ type, endpoint, method, keys }) => {
+    expect(isJoinableType(type)).toBe(false)
+    expect(keys.length).toBeGreaterThan(0)
+    for (const key of keys) expect(bodyItem(queued(type, endpoint, method, { [key]: sample(key) }))).toBeNull()
   })
 })
