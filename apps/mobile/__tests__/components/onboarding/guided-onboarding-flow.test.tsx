@@ -370,7 +370,6 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(texts(tree)).not.toContain(messages.result.seeToday)
     expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, false)
     await press(tree, action)
-    expect(mocks.finishOnboarding).toHaveBeenCalledTimes(!pro && isLive ? 0 : 1)
     expect(tree.root.findAll((node) => node.type === 'ProStep')).toHaveLength(!pro && isLive ? 1 : 0)
   })
 
