@@ -32,7 +32,6 @@ it('loads the script again every 2 s after a load failure until the shared load 
   const scripts = [await failScriptLoad()]
   for (let elapsed = 0; elapsed + TURNSTILE_RETRY_INTERVAL_MS < TURNSTILE_LOAD_DEADLINE_MS; elapsed += TURNSTILE_RETRY_INTERVAL_MS) {
     expect(screen.getByRole('alert')).toBeEmptyDOMElement()
-    expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading')
     expect(onStateChange).toHaveBeenLastCalledWith('loading')
     expect(onToken).toHaveBeenLastCalledWith(null)
     act(() => { vi.advanceTimersByTime(TURNSTILE_RETRY_INTERVAL_MS - 1) })
@@ -42,7 +41,7 @@ it('loads the script again every 2 s after a load failure until the shared load 
     scripts.push(await failScriptLoad())
   }
   expect(scripts).toHaveLength(TURNSTILE_LOAD_DEADLINE_MS / TURNSTILE_RETRY_INTERVAL_MS)
-  expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading')
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   act(() => { vi.advanceTimersByTime(TURNSTILE_RETRY_INTERVAL_MS - 1) })
   expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   act(() => { vi.advanceTimersByTime(1) })
@@ -83,7 +82,7 @@ it('fails a script load that never ends at the shared load deadline, and a late 
   await act(async () => { render(<FreshWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} onStateChange={onStateChange} />) })
   const script = document.querySelector<HTMLScriptElement>(SCRIPT)!
   act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading')
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   act(() => { vi.advanceTimersByTime(1) })
   expect(screen.getByRole('alert')).toHaveTextContent('auth.turnstileFailed')
 
@@ -110,7 +109,6 @@ it('sends a new script request on Retry after a script load that never ends, und
   expect(requested, 'one script request runs after Retry').toHaveLength(1)
   expect(requested[0], 'Retry sends a new request and does not wait on the stalled one').not.toBe(stalled)
   act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading')
   expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   act(() => { vi.advanceTimersByTime(1) })
   expect(screen.getByRole('alert'), 'Retry starts a new load deadline').toHaveTextContent('auth.turnstileFailed')
@@ -130,7 +128,7 @@ it('sends a new script request under a new load deadline when the form asks for 
   const requested = [...document.querySelectorAll<HTMLScriptElement>(SCRIPT)]
   expect(requested, 'the new challenge sends one script request').toHaveLength(1)
   expect(requested[0], 'the new challenge does not wait on the stalled request').not.toBe(stalled)
-  expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading')
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
   expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   act(() => { vi.advanceTimersByTime(1) })
