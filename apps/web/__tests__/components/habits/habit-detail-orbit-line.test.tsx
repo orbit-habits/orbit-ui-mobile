@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { IntlMessageFormat } from 'intl-messageformat'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { HabitDayValue } from '@orbit/shared/contracts/dates'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
@@ -30,6 +33,14 @@ describe('web habit detail Orbit line', () => {
     fireEvent.click(screen.getByRole('button', { name: 'habits.detail.orbit.lastSevenDays:5' }))
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
     expect(useChatStore.getState().draft).toBe('habits.detail.askAstraSeedDefault')
+  })
+
+  it('says that the person avoided a habit to avoid, and never that they did it', () => {
+    enableTestFlags('orbit_guided_flows')
+    render(<HabitDetailOrbitLine habit={{ ...habit, isBadHabit: true }} days={week(7)} />)
+    expect(screen.getByRole('button', { name: 'habits.detail.orbit.lastSevenDaysFree:7' })).toBeInTheDocument()
+    expect(new IntlMessageFormat(ptBR.habits.detail.orbit.lastSevenDaysFree, 'pt-BR').format({ done: 7 })).toBe('Você evitou isso em 7 dos últimos 7 dias.')
+    expect(new IntlMessageFormat(en.habits.detail.orbit.lastSevenDaysFree, 'en').format({ done: 7 })).toBe('You avoided this on 7 of the last 7 days.')
   })
 
   it('never counts a miss: a week with nothing done shows the review label and no number', () => {

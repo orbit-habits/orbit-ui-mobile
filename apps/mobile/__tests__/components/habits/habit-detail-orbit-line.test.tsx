@@ -44,6 +44,12 @@ describe('Android habit detail Orbit line', () => {
     expect(useChatStore.getState().draft).toBe('habits.detail.askAstraSeedDefault')
   })
 
+  it('says that the person avoided a habit to avoid, and never that they did it', async () => {
+    enableTestFlags('orbit_guided_flows')
+    const tree = await mount(<HabitDetailOrbitLine habit={{ ...habit, isBadHabit: true }} days={week(7)} />)
+    expect(row(tree)[0]!.props.accessibilityLabel).toBe('habits.detail.orbit.lastSevenDaysFree:7')
+  })
+
   it('never counts a miss: a week with nothing done shows the review label and no number', async () => {
     enableTestFlags('orbit_guided_flows')
     const tree = await mount(<HabitDetailOrbitLine habit={habit} days={week(0)} />)

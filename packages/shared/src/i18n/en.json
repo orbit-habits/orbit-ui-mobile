@@ -953,6 +953,7 @@
       "repeatMore": "Repeat more often",
       "proposedByAstra": "Proposed by Orbit",
       "moreDetails": "More details",
+      "fewerDetails": "Fewer details",
       "exactTime": "At what time?",
       "reminders": "Reminders",
       "endDatePlaceholder": "31/12/2026",
@@ -1193,6 +1194,7 @@
       "askAstraSeedDefault": "How am I doing with my habit \"{title}\"? Give me your read and one tip to improve.",
       "orbit": {
         "lastSevenDays": "{done, plural, one {You did this on # of the last 7 days.} other {You did this on # of the last 7 days.}}",
+        "lastSevenDaysFree": "{done, plural, one {You avoided this on # of the last 7 days.} other {You avoided this on # of the last 7 days.}}",
         "loadError": "I could not load this habit.",
         "slippingLine": "This habit has slowed down. A new date might fit it better."
       },
@@ -1219,6 +1221,7 @@
       "linkedGoals": "Goals",
       "askAstra": "Review habit",
       "moreDetails": "More details",
+      "fewerDetails": "Fewer details",
       "schedule": "Frequency",
       "noValue": "Not set",
       "delete": "Delete habit",
