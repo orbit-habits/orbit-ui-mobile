@@ -91,7 +91,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const subscriptionState of ['free', 'trial'] as const) {
     for (const width of [320, 412, 640, 1440] as const) {
       test.describe(`${locale} ${subscriptionState} at ${width}px`, () => {
-        test.use({ appLocale: locale, subscriptionState, viewport: { width, height: 1400 }, guidedFlows: true })
+        test.use({ appLocale: locale, subscriptionState, viewport: { width, height: 1400 } })
 
         test('keeps copy and actions inside the layout', async ({ page }) => {
           await page.goto('/upgrade')
@@ -171,7 +171,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const subscriptionState of ['stripe', 'play', 'playCanceled', 'lifetime', 'canceled', 'pastDue', 'lapsed', 'loading', 'loadFailed', 'offline', 'portalOpening', 'portalFailed'] as const) {
     for (const width of [320, 412, 640] as const) {
       test.describe(`${locale} ${subscriptionState} at ${width}px`, () => {
-        test.use({ appLocale: locale, subscriptionState, viewport: { width, height: 1400 }, guidedFlows: true })
+        test.use({ appLocale: locale, subscriptionState, viewport: { width, height: 1400 } })
 
         test('keeps subscription management copy inside its box', async ({ page }) => {
           await page.goto('/upgrade')

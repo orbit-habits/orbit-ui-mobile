@@ -19,7 +19,12 @@ export function getBodyReader(body: BodySource | null | undefined): BodyReader {
   return body ? body.getReader() : EMPTY_BODY_READER
 }
 
-/** Yields each chunk of a response body, and yields none for a missing body. */
+/**
+ * Yields each chunk of a response body, and yields none for a missing body. A consumer that stops
+ * early (a terminal event, a stop, a throw) cancels the body, so a later abort of the request finds
+ * a closed stream and rejects no promise that nobody holds. The cancel carries its own handler, as
+ * `account-event-stream.ts` and the Sentry fetch instrumentation do.
+ */
 export async function* readBodyChunks(body: BodySource | null | undefined): AsyncGenerator<Uint8Array> {
   const reader = getBodyReader(body)
   try {
@@ -29,6 +34,7 @@ export async function* readBodyChunks(body: BodySource | null | undefined): Asyn
       result = await reader.read()
     }
   } finally {
+    void reader.cancel?.().catch(() => {})
     reader.releaseLock()
   }
 }

@@ -435,7 +435,7 @@ function controlledSseStreamResponse() {
     },
     enqueue: (sseFrame: string) => streamController.enqueue(encoder.encode(sseFrame)),
     enqueueBytes: (bytes: Uint8Array) => streamController.enqueue(bytes),
-    close: () => streamController.close(),
+    close: () => { try { streamController.close() } catch { return } },
     fail: (error: Error) => streamController.error(error),
   }
 }

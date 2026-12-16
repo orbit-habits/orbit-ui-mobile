@@ -41,7 +41,7 @@ for (const width of [320, 1352]) {
         const child = habitScheduleItemSchema.parse(makeHabitScheduleItem({ id: 'child-habit', title: 'Read', children: [], hasSubHabits: false, dueDate: day, scheduledDates: [day] }))
         const parent = habitScheduleItemSchema.parse(makeHabitScheduleItem({ id: 'parent-habit', title: name, children: [child], hasSubHabits: true, dueDate: day, scheduledDates: [day] }))
         const habits = createPaginatedSchema(habitScheduleItemSchema).parse({ ...emptyHabitsPageFixture, items: [parent], totalCount: 1 })
-        test.use({ appLocale: locale, layoutProfile: profile, layoutTags: [tags, { scope: 'test' }], viewport: { width, height: 915 }, guidedFlows: true })
+        test.use({ appLocale: locale, layoutProfile: profile, layoutTags: [tags, { scope: 'test' }], viewport: { width, height: 915 } })
         test.beforeEach(async ({ context }) => {
           await context.route((url) => url.pathname === API.goals.list, (route) => route.fulfill({ json: goals }))
           await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habits }])

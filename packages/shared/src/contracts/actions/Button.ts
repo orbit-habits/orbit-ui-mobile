@@ -19,6 +19,8 @@ interface ButtonBase {
 export interface LabelledButtonProps extends ButtonBase {
   children: string
   brand?: 'google' | 'apple'
+  /** The card's own action beside the provider pills: it takes their height and title size, so every action on the sign-in card reads alike. */
+  signInAction?: boolean
   /** Decorative leading glyph; the visible label remains the accessible name. */
   leadingIcon?: React.ReactNode
   /** Optional fuller name when nearby context is not part of the control's accessible name. */
@@ -38,6 +40,7 @@ export interface IconOnlyButtonProps extends ButtonBase {
   accessibleName?: never
   leadingIcon?: never
   brand?: never
+  signInAction?: never
 }
 
 /** Discriminated on `iconOnly`: a nameless icon-only button does not compile. */

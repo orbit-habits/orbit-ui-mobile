@@ -52,7 +52,7 @@ export function SubHabitEditor({
       {subHabits.length > 0 ? (
         <View style={styles.subHabitsList}>
           {subHabits.map((entry, index) => (
-            <Proposed key={entry.id} proposed={index >= subHabits.length - proposedItemCount} scope="row" label={t('habits.detail.proposed')}>
+            <Proposed key={entry.id} keepMounted proposed={index >= subHabits.length - proposedItemCount} scope="row" label={t('habits.detail.proposed')}>
             <View style={[styles.subHabitRow, {
               borderColor: focusedId === entry.id ? tokens.primary : tokens.borderControl,
               borderWidth: focusedId === entry.id ? 2 : 1,

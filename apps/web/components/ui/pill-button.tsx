@@ -18,9 +18,9 @@ function buttonDescriptionIds(descriptionId: string | undefined, hintId: string,
   return [descriptionId, hint ? hintId : undefined].filter(Boolean).join(' ') || undefined
 }
 
-function buttonStyle(size: ButtonSize, withinRow: boolean, { minimumHeight, iconOnly, matchedWidth, leadingIcon, brand, variant, quiet, edge }: Readonly<Pick<ButtonProps, 'minimumHeight' | 'iconOnly' | 'matchedWidth' | 'leadingIcon' | 'brand' | 'variant' | 'edge'> & { quiet: boolean }>): CSSProperties {
+function buttonStyle(size: ButtonSize, withinRow: boolean, { minimumHeight, iconOnly, matchedWidth, leadingIcon, brand, signInAction, variant, quiet, edge }: Readonly<Pick<ButtonProps, 'minimumHeight' | 'iconOnly' | 'matchedWidth' | 'leadingIcon' | 'brand' | 'signInAction' | 'variant' | 'edge'> & { quiet: boolean }>): CSSProperties {
   const sizeSpec = BUTTON_SIZES[size]
-  const signIn = signInButtonSpec(brand)
+  const signIn = signInButtonSpec(brand, signInAction)
   return {
     ...actionStyle(size, iconOnly, matchedWidth, Boolean(leadingIcon), withinRow, minimumHeight),
     height: minimumHeight === undefined ? sizeSpec.height : undefined,
@@ -57,6 +57,7 @@ const APPLE_SIGN_IN_COLOURS: CSSProperties = {
 
 function ButtonLead({ signIn, children }: Readonly<{ signIn: SignInButtonSpec | null; children: ReactNode }>) {
   if (!signIn) return children
+  if (children === undefined || children === null) return null
   return <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0, alignItems: 'center', alignSelf: 'flex-start', height: signInLeadHeight(signIn, 0) }}>{children}</span>
 }
 
@@ -103,6 +104,7 @@ export function Button({
   leadingIcon,
   retainLeadingIcon = false,
   brand,
+  signInAction,
   formId,
   descriptionId,
   hint,
@@ -147,9 +149,9 @@ export function Button({
       data-loading={loading || undefined}
       data-borderless={borderless || undefined}
       className={actionClasses(variant, size, 'button', waiting, quiet, elevated, borderless)}
-      style={persistentButtonStyle(buttonStyle(size, withinRow, { minimumHeight, iconOnly, matchedWidth, leadingIcon, brand, variant, quiet, edge }), retainLeadingIcon)}
+      style={persistentButtonStyle(buttonStyle(size, withinRow, { minimumHeight, iconOnly, matchedWidth, leadingIcon, brand, signInAction, variant, quiet, edge }), retainLeadingIcon)}
     >
-      <ButtonContent size={size} skeletonWaiting={skeletonWaiting} iconOnly={iconOnly} leadingIcon={leadingIcon} signIn={signInButtonSpec(brand)}>{children}</ButtonContent>
+      <ButtonContent size={size} skeletonWaiting={skeletonWaiting} iconOnly={iconOnly} leadingIcon={leadingIcon} signIn={signInButtonSpec(brand, signInAction)}>{children}</ButtonContent>
     </button>{hint ? <span id={hintId} hidden>{hint}</span> : null}</>
   )
 }

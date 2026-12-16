@@ -3,7 +3,7 @@ import { CreateHabitModal } from '@/components/habits/create-habit-modal'
 import { EditHabitModal } from '@/components/habits/edit-habit-modal'
 import { appConfigSchema } from '@orbit/shared/types/config'
 import { createMockConfigResponse, createMockHabit } from '@orbit/shared/__tests__/factories'
-import React from 'react'
+import React, { useRef, useState } from 'react'
 import type { HabitTag } from '@orbit/shared/types/habit'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { HabitFormFields } from '@/components/habits/habit-form-fields'
+import { SubHabitEditor } from '@/components/habits/create-habit-modal/sub-habit-editor'
 import { buildHabitFormPatchFromSuggestion } from '@orbit/shared/utils'
 import type { HabitFormProposal } from '@orbit/shared/utils'
 import { type HabitFormHelpers } from '@/hooks/use-habit-form'
@@ -216,7 +217,16 @@ function renderForm(
 
 afterEach(() => { formLocale.realController = false; connection.isOnline = true })
 
-export { tagCollection, tagMutations, formLocale, mockProfileState, mockRouterPush, modalFeedback, setupPatch, SETUP_PROPOSAL, CHECKLIST_PROPOSAL, SUB_HABIT_PROPOSAL, COMBINED_PROPOSAL, dateRequests, connection, createFormHelpers, createTags, renderForm }
+function ProposedSubHabitHarness({ mode }: Readonly<{ mode: 'section' | 'granular' }>) {
+  const [helpers] = useState(() => createFormHelpers({ title: 'Run' }))
+  const [tags] = useState(() => createTags())
+  const [value, setValue] = useState('Proposed step')
+  const resolveRef = useRef(() => {})
+  const editor = (count: number) => <SubHabitEditor subHabits={[{ id: 'sub-1', value }]} proposedItemCount={count} onUpdateSubHabit={(_id, next) => { resolveRef.current(); setValue(next) }} onRemoveSubHabit={vi.fn()} onAddSubHabit={vi.fn()} />
+  return <HabitFormFields formHelpers={helpers} tags={tags} selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={vi.fn()} reminderTimes={[]} onReminderTimesChange={vi.fn()} onSuggestSetup={() => SUB_HABIT_PROPOSAL} defaultExpanded onResolveSubHabitProposalReady={(resolve) => { resolveRef.current = resolve }}>{mode === 'granular' ? editor : editor(0)}</HabitFormFields>
+}
+
+export { tagCollection, tagMutations, formLocale, mockProfileState, mockRouterPush, modalFeedback, setupPatch, SETUP_PROPOSAL, CHECKLIST_PROPOSAL, SUB_HABIT_PROPOSAL, COMBINED_PROPOSAL, dateRequests, connection, createFormHelpers, createTags, renderForm, ProposedSubHabitHarness }
 
 export function setupHabitModalSubmit(owner: 'create' | 'edit') {
   const closed = vi.fn()

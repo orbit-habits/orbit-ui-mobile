@@ -410,7 +410,7 @@ test("Dependency Review runs inside Guards only when a dependency input changes"
       rmSync(directory, { recursive: true, force: true })
     }
   }
-  for (const path of ["package.json", "package-lock.json", "apps/web/package.json", ".github/react-doctor/package-lock.json",
+  for (const path of ["package.json", "package-lock.json", "apps/web/package.json", "tools/react-doctor-gate/package-lock.json",
     ".github/workflows/test.yml", ".github/actions/setup/action.yml",
     "apps/desktop/src-tauri/Cargo.lock", "apps/desktop/src-tauri/Cargo.toml"]) {
     assert.equal(selected(["README.md", path]), "changed=true", path)

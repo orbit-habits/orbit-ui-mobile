@@ -1,23 +1,13 @@
 name: Cache Budget
 
-# The repository cache has a 10 GB limit. Above it, GitHub evicts the least recently read entries, and the first to
-# go are the pass markers that let a pull request skip a native compile or an emulator boot. This sweep keeps the
-# total under the cap in .github/scripts/sweep-actions-caches.mjs, so that eviction never starts.
-# The end of each CodeQL run on main starts it, because that run saves a new overlay base database, so at most
-# one replaced base exists between two sweeps. The schedule clears the entries of every closed pull request, the
-# other entries that main replaced since the last sweep and a missed event.
+# Deletes cache entries on closed pull request refs each hour so the 10 GB repository cache does not evict pass markers.
 on:
-  workflow_run:
-    workflows: [CodeQL]
-    types: [completed]
-    branches: [main]
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions: {}
 
-# One sweep at a time: two sweeps that read the same list send the same delete twice.
 concurrency:
   group: cache-budget
   cancel-in-progress: false
@@ -26,22 +16,24 @@ jobs:
   sweep:
     name: Sweep the Actions cache
     runs-on: ubuntu-latest
-    # The job is one sparse checkout and three list requests, then one delete request for each selected entry.
     timeout-minutes: 3
     permissions:
-      # DELETE /repos/{owner}/{repo}/actions/caches/{cache_id} needs the Actions write permission:
-      # https://docs.github.com/en/rest/actions/cache#delete-a-github-actions-cache-for-a-repository-using-a-cache-id
       actions: write
-      contents: read
       pull-requests: read
     steps:
-      # The sweep script always comes from main, so a pull request cannot change the code that holds the write token.
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - name: Delete the entries that are over the budget
+      - name: Delete cache entries of closed pull request refs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/scripts/sweep-actions-caches.mjs --repository "$GITHUB_REPOSITORY"
+        run: |
+          set -euo pipefail
+          open=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq 'add // [] | map(.number)')
+          ids=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" | jq -r --argjson open "$open" '
+            map(.actions_caches[])
+            | .[]
+            | (.ref | capture("^refs/pull/(?<pr>[0-9]+)/merge$")? // null) as $m
+            | select($m != null and (($m.pr | tonumber) as $n | ($open | index($n)) == null))
+            | .id
+          ')
+          for id in $ids; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"
+          done

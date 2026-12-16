@@ -25,7 +25,10 @@ function HabitMenus() {
     <h2>{title}</h2>
     <div style={{ height: depth === 0 ? 0 : 250 }} />
     {depth < 2 ? <HabitRow key={depth} habit={createMockHabit({ id: String(depth), title })} hasSubHabits hasChildren
-      childProgress={{ done: 0, total: 2 }} actions={{ onDrillInto: () => setDepth(depth + 1), onEdit: () => {}, onDelete: () => {} }} /> : <output>Deepest child</output>}
+      childProgress={{ done: 0, total: 2 }} actions={{
+        onAddSubHabit: () => {}, onMoveParent: () => {}, onSkip: () => {}, onEdit: () => {},
+        onDuplicate: () => {}, onEnterSelectMode: () => {}, onDrillInto: () => setDepth(depth + 1), onDelete: () => {},
+      }} /> : <output>Deepest child</output>}
   </main>
 }
 

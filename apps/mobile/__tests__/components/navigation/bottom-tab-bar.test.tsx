@@ -1,9 +1,3 @@
-import {
-  Children,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
@@ -14,7 +8,6 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { __focusHost, __getFocusedNativeTag, __resetTestHostConfig, __setTouchMode, __setWindowDimensions } from '../../../test-mocks/react-native'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
-import { PressScale } from '@/components/motion/press-scale'
 import { createTokensV2 } from '@/lib/theme'
 import { press, renderNavigation } from '../ui/navigation-render'
 
@@ -27,19 +20,16 @@ vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => theme }))
 
 const items = [{ id: 'today', label: 'Hoje' }, { id: 'calendar', label: 'Calendário' }, { id: 'progress', label: 'Progresso' }, { id: 'profile', label: 'Perfil' }]
 
-function getTabChildStyle(tab: { props: { children?: unknown }; parent?: { props: { children?: unknown } } }, pressed: boolean, childType: typeof Text | typeof View = Text): unknown {
-  const renderContent = tab.parent?.props.children
-  if (typeof renderContent !== 'function') throw new Error('Tab content does not use Pressable state')
-  const content: unknown = renderContent({ pressed })
-  if (!isValidElement<{ children?: ReactNode }>(content)) {
-    throw new Error('Tab content does not return an element')
-  }
-  const children = Children.toArray(content.props.children).flatMap((node) => isValidElement<{ children?: ReactNode }>(node) && node.type === PressScale ? Children.toArray(node.props.children) : [node])
-  const label = children.find(
-    (node): node is ReactElement<{ style?: unknown }> => isValidElement(node) && node.type === childType,
-  )
-  if (!label) throw new Error('Tab content does not include its label')
-  return label.props.style
+type TabHost = ReturnType<ReturnType<typeof renderNavigation>['hosts']>[number]
+
+function getTabChildStyle(tab: TabHost, pressed: boolean, childType: typeof Text | typeof View = Text): unknown {
+  const { onPressIn, onPressOut } = tab.props as { onPressIn?: () => void; onPressOut?: () => void }
+  void act(() => { (pressed ? onPressIn : onPressOut)?.() })
+  const child = childType === View
+    ? tab.findAll((node) => node.type === View && Boolean(node.props.testID?.startsWith('tab-indicator-')))[0]
+    : tab.findAll((node) => node.type === Text).at(-1)
+  if (!child) throw new Error('Tab does not render its label or indicator')
+  return child.props.style
 }
 
 describe('BottomTabBar', () => {
@@ -127,7 +117,7 @@ describe('BottomTabBar', () => {
     const indicator = tree.hosts().find((node) => node.props.testID === 'tab-indicator-progress')
     expect(StyleSheet.flatten(indicator?.props.style)).toMatchObject({ width: 56, height: 32 })
     if (!tab) throw new Error('Progress tab was not rendered')
-    expect(StyleSheet.flatten(getTabChildStyle(tab, false, View))).not.toHaveProperty('backgroundColor')
+    expect(StyleSheet.flatten(getTabChildStyle(tab, false, View))).toMatchObject({ backgroundColor: 'transparent' })
     expect(StyleSheet.flatten(getTabChildStyle(tab, true, View))).toMatchObject({ backgroundColor: createTokensV2('orange', theme.currentTheme).bgHover })
     tree.unmount()
   })

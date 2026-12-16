@@ -1,8 +1,9 @@
-import { nestedControlFill, surfaceHighlighted, useRowFeedback } from '@/hooks/use-row-feedback'
+import { FeedbackView, isSurfaceHighlighted, nestedPressFill, useRowPressFeedback, useSurfaceFill, useSurfaceTint } from '@/hooks/use-row-feedback'
 import { PersonalText } from '@/components/ui/personal-text'
 import { useDateFormat } from '@/hooks/use-date-format'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { Pressable, Text, View, StyleSheet } from 'react-native'
+import { useAnimatedStyle } from 'react-native-reanimated'
 import { useState } from 'react'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { Bell, ChevronDown, X } from '@/components/ui/icons'
@@ -19,20 +20,22 @@ import { RadioGlyph } from '@/components/ui/select-check'
 import { Badge } from '@/components/ui/badge'
 import type { CalendarSyncStyles } from '@/components/calendar-sync/calendar-import-styles'
 
-function importIssueVisuals(hasImportIssue: boolean, highlighted: boolean) {
-  return hasImportIssue
-    ? { titleTone: highlighted ? 'fg2' as const : 'fg3' as const, selectorOpacity: 0.5 }
-    : { titleTone: 'fg1' as const, selectorOpacity: 1 }
+function eventTimeLabel(event: CalendarSyncEvent, displayTime: (time: string) => string) {
+  if (!event.startTime) return ''
+  const endTimeSuffix = event.endTime ? ` - ${displayTime(event.endTime)}` : ''
+  return `${displayTime(event.startTime)}${endTimeSuffix}`
 }
 
-function eventRowBackground(
-  hasImportIssue: boolean,
-  highlighted: boolean,
-  selectedBackground: string,
-  tokens: AppTokensV2,
-) {
-  if (highlighted) return 'transparent'
-  return hasImportIssue ? tokens.bgElev : selectedBackground
+function useEventRowFeedback(hasImportIssue: boolean, selected: boolean, dismissPending: boolean, tokens: AppTokensV2) {
+  const body = useRowPressFeedback(hasImportIssue)
+  const dismiss = useRowPressFeedback(dismissPending)
+  const disclosure = useRowPressFeedback()
+  const nested = [dismiss.state, disclosure.state]
+  const restFill = hasImportIssue ? tokens.bgElev : selected ? tintFromPrimary(tokens, 0.06) : 'transparent'
+  const surfaceFill = useSurfaceFill(body.state, nested, tokens.bgHover)
+  const issueTint = useSurfaceTint(body.state, nested, tokens)
+  const rowFill = useAnimatedStyle(() => ({ backgroundColor: isSurfaceHighlighted(body.state, nested) ? 'transparent' : restFill }))
+  return { body, dismiss, disclosure, surfaceFill, rowFill, issueTint: hasImportIssue ? issueTint : undefined, titleTone: hasImportIssue ? 'fg3' as const : 'fg1' as const, selectorOpacity: hasImportIssue ? 0.5 : 1 }
 }
 
 function eventAccessibleLabel(event: CalendarSyncEvent, displayDate: ReturnType<typeof useDateFormat>['displayDate'], timeLabel: string, recurrenceLabel: string, importIssueLabel: string | null) {
@@ -45,8 +48,8 @@ function eventContentProps(expanded: boolean) {
     : { pointerEvents: 'none' as const, importantForAccessibility: 'no-hide-descendants' as const }
 }
 
-function EventRowFeedback({ highlighted, focused, tokens }: Readonly<{ highlighted: boolean; focused: boolean; tokens: AppTokensV2 }>) {
-  return <View pointerEvents="none" accessible={false} testID="calendar-event-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: highlighted ? tokens.bgHover : 'transparent', outlineWidth: focused ? 2 : 0, outlineColor: tokens.fg1, outlineStyle: 'solid', outlineOffset: -2 }]} />
+function EventRowFeedback({ fill, focused, tokens }: Readonly<{ fill: ReturnType<typeof useSurfaceFill>; focused: boolean; tokens: AppTokensV2 }>) {
+  return <FeedbackView pointerEvents="none" accessible={false} testID="calendar-event-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 12, outlineWidth: focused ? 2 : 0, outlineColor: tokens.fg1, outlineStyle: 'solid', outlineOffset: -2 }, fill]} />
 }
 
 interface CalendarSyncEventRowProps {
@@ -79,9 +82,6 @@ export function CalendarSyncEventRow({
   onDismiss,
 }: Readonly<CalendarSyncEventRowProps>) {
   const [expanded, setExpanded] = useState(initiallyExpanded)
-  const bodyFeedback = useRowFeedback()
-  const dismissFeedback = useRowFeedback(dismissPending)
-  const disclosureFeedback = useRowFeedback()
   const disclosureLabel = [event.title, event.calendarName].filter(Boolean).join(', ')
   const { displayTime } = useTimeFormat()
   const { displayDate } = useDateFormat()
@@ -103,37 +103,33 @@ export function CalendarSyncEventRow({
       pluralize: plural,
     },
   )
-  const endTimeSuffix = event.endTime ? ` - ${displayTime(event.endTime)}` : ''
-  const timeLabel = event.startTime ? `${displayTime(event.startTime)}${endTimeSuffix}` : ''
-  const selectedBackground = selected ? tintFromPrimary(tokens, 0.06) : 'transparent'
+  const timeLabel = eventTimeLabel(event, displayTime)
   const hasImportIssue = importIssue !== null
-  const highlighted = surfaceHighlighted(!hasImportIssue && bodyFeedback.highlighted, [dismissFeedback, disclosureFeedback])
-  const issueVisuals = importIssueVisuals(hasImportIssue, highlighted)
-  const focused = bodyFeedback.focused
+  const feedback = useEventRowFeedback(hasImportIssue, selected, dismissPending, tokens)
   const accessibleLabel = eventAccessibleLabel(event, displayDate, timeLabel, recurrenceLabel, importIssueLabel)
 
   return (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 16, borderRadius: 12, marginHorizontal: -8, paddingHorizontal: 8 }}>
-      <EventRowFeedback highlighted={highlighted} focused={focused} tokens={tokens} />
+      <EventRowFeedback fill={feedback.surfaceFill} focused={feedback.body.state.focused} tokens={tokens} />
       <View style={{ flex: 1, minWidth: 0 }}>
       <Pressable
         hitSlop={{ left: 16, right: 16 }}
-        {...bodyFeedback.handlers}
+        {...feedback.body.handlers}
         onPress={() => onToggle(event.id)}
-        disabled={importIssue !== null}
+        disabled={hasImportIssue}
         accessibilityRole="checkbox"
         accessibilityLabel={accessibleLabel}
-        accessibilityState={{ checked: selected, disabled: importIssue !== null }}
+        accessibilityState={{ checked: selected, disabled: hasImportIssue }}
         accessibilityHint={importIssueLabel ?? undefined}
         style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 12 }}
       >
-        <View pointerEvents="none" accessible={false} testID="calendar-event-fill" style={{ position: 'absolute', top: 0, bottom: 0, left: -12, right: -12, borderRadius: 12, overflow: 'hidden', backgroundColor: eventRowBackground(hasImportIssue, highlighted, selectedBackground, tokens) }} />
+        <FeedbackView pointerEvents="none" accessible={false} testID="calendar-event-fill" style={[{ position: 'absolute', top: 0, bottom: 0, left: -12, right: -12, borderRadius: 12, overflow: 'hidden' }, feedback.rowFill]} />
       </Pressable>
       <View {...eventContentProps(expanded)} style={styles.eventRow}>
         <View pointerEvents="box-none" style={styles.eventBody}>
           <PersonalText
-            size="md" weight={500} tone={issueVisuals.titleTone}
+            size="md" weight={500} tone={feedback.titleTone} pressTint={feedback.issueTint}
             expanded={expanded}>{event.title}</PersonalText>
           <View pointerEvents="box-none" style={styles.eventMetaRow}>
             {event.startDate ? (
@@ -171,22 +167,22 @@ export function CalendarSyncEventRow({
             </Text></View>
           ) : null}
         </View>
-        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{ opacity: issueVisuals.selectorOpacity }}>
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{ opacity: feedback.selectorOpacity }}>
           <RadioGlyph selected={selected} size={24} tokens={tokens} />
         </View>
       </View>
       </View>
       {isReviewMode && suggestionId ? (
         <MotionPressable
-          {...dismissFeedback.handlers}
+          {...feedback.dismiss.handlers}
           onPress={() => onDismiss(suggestionId)}
           disabled={dismissPending}
           accessibilityRole="button"
           accessibilityLabel={t('calendar.autoSync.dismissSuggestion')}
-          style={[styles.dismissButton, { backgroundColor: nestedControlFill(dismissFeedback, tokens) }, dismissPending && styles.quietActionDim]}
+          style={({ pressed }) => [styles.dismissButton, { backgroundColor: nestedPressFill(feedback.dismiss.state, tokens, pressed) }, dismissPending ? styles.quietActionDim : null]}
         ><X size={20} color={tokens.fg3} strokeWidth={2} /></MotionPressable>
       ) : null}
-      <MotionPressable focusInset {...disclosureFeedback.handlers} accessibilityRole="button" accessibilityLabel={t('contextMenu.viewDetails')} accessibilityHint={disclosureLabel} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={{ minHeight: 48, minWidth: 48, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', borderRadius: 12, overflow: 'hidden', backgroundColor: nestedControlFill(disclosureFeedback, tokens) }}><ChevronDown size={20} strokeWidth={1.5} color={tokens.fg3} accessible={false} /></MotionPressable>
+      <MotionPressable focusInset {...feedback.disclosure.handlers} accessibilityRole="button" accessibilityLabel={t('contextMenu.viewDetails')} accessibilityHint={disclosureLabel} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={({ pressed }) => ({ minHeight: 48, minWidth: 48, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', borderRadius: 12, overflow: 'hidden', backgroundColor: nestedPressFill(feedback.disclosure.state, tokens, pressed) })}><ChevronDown size={20} strokeWidth={1.5} color={tokens.fg3} accessible={false} /></MotionPressable>
       </View>
     </View>
   )

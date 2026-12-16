@@ -235,7 +235,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
   if (allowance !== null) writeFileSync(join(stateDir, "over-limit.json"), `${JSON.stringify(allowance)}\n`)
   mem.lastIntakeAt = NOW
   mem.lastFindAt = NOW
-  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, release: () => runReleaseTrain(env), run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
+  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, release: () => runReleaseTrain(env), run: async () => { const result = await tick(env, mem); await Promise.all([...mem.running.values(), mem.intake]); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
 }
 
 const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git denied to x.\nfatal: unable to access: The requested URL returned error: 403"
@@ -813,6 +813,91 @@ const ticketCheckCases = async () => {
   same("drive: ticket check: a repeat of a class that misses the earlier code gets the first step and no needs:owner", [repeat.scene.launched.length, repeat.labels, repeat.reports.length, repeat.order.includes('The class "a-class" repeats #3'), repeat.order.includes("eslint-rules/earlier.mjs"), repeat.order.includes("Change only the body lines")], [1, [], 0, true, true, true])
   const locked = await checked({ tickets: [bug({ labels: ["repo:ui", "Bug", "design-system"], body: `Filed by: driver\n\n${fixed("a-class", "eslint-rules/earlier.mjs")}` })] })
   same("drive: ticket check: a lock label on a ticket that the driver filed is removed by the driver, with no needs:owner", [locked.scene.launched.length, locked.labels, locked.reports.length, only(locked.scene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? [])], [1, [], 0, ["design-system"]])
+  const eclipticQuestion = "Add the `design-system` label to open ui#30 (apps/mobile/eslint.config.js)?"
+  const readGrants = (scene) => { try { return JSON.parse(readFileSync(join(scene.env.stateDir, "lock-grants.json"), "utf8")) } catch { return [] } }
+  const decideHq = (scene, id, decision) => scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id, decision, note: null, via: "ecliptic" })
+  for (const [label, comments] of [
+    ["a projectOwner owner-answer comment with no HQ line", [comment("owner-answer", `2026-12-13: Decided in Ecliptic: yes. Question: ${eclipticQuestion}`)]],
+    ["an orbit-decision note", [comment(null, "<!-- orbit-decision -->\nThe `design-system` label is added.")]],
+    ["an orbit-owner note", [comment(null, "<!-- orbit-owner -->\nThe `design-system` label is added.")]],
+    ["a judge note", [comment(null, "<!-- orbit-decision -->\n- 2026-12-13: Decided by judge: The `design-system` label is added.")]],
+  ]) {
+    const stripped = await checked({ tickets: [bug({ labels: ["repo:ui", "Bug", "design-system"], body: `Filed by: driver\n\n${fixed("a-class", "eslint-rules/earlier.mjs")}`, comments })] })
+    same(`drive: ticket check: ${label} gives no grant and strips design-system on a driver-filed ticket`, [readGrants(stripped.scene), stripped.scene.launched.length, only(stripped.scene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? [])], [[], 1, ["design-system"]])
+  }
+
+  const grantBoard = () => [ticket(7, { labels: ["repo:ui", "Improvement", "parity:no"], body: `Filed by: driver\n\nClass: lint-rule${PROVEN}`, comments: [partComment(1, 2, "Paths: apps/mobile/eslint.config.js"), partComment(2, 2, "Paths: apps/web/eslint.config.mjs")] })]
+  const greenChecks = () => [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })]
+  const pendingChecks = () => [check("Unit Tests", null, { status: "IN_PROGRESS" })]
+  const partPull = (number, partNumber, files, checks, extra = {}) => pull(number, { headRef: `chore/ticket-7-part-${partNumber}`, body: `Tracks ${REPOSITORY}#7\n\nRemaining: ${partNumber === 1 ? "Part 2 of 2" : "none"}`, files, checks, ...extra })
+
+  const lifeBoard = grantBoard()
+  const lifePulls = { ui: [partPull(30, 1, ["apps/mobile/eslint.config.js"], pendingChecks())] }
+  const lifeScene = scenario({ tickets: lifeBoard, pulls: lifePulls })
+  keepWrites(lifeScene, lifeBoard, lifePulls)
+  await lifeScene.run()
+  const firstReq = lifeScene.hq.lines.find((line) => line.kind === "request")
+  decideHq(lifeScene, firstReq.id, "yes")
+  lifeScene.calls.length = 0
+  lifeScene.launched.length = 0
+  await lifeScene.run()
+  const afterYesGrants = readGrants(lifeScene)
+  const afterYesOrder = orderText(lifeScene)
+  const afterYesRemovals = only(lifeScene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? []).filter((label) => label !== OWNER_LABEL)
+  lifeScene.calls.length = 0
+  await lifeScene.run()
+  same("drive: ticket check: an HQ decision yes for a lock request writes a grant, keeps the label with 0 removals, and gives no never carries problem", [
+    afterYesGrants.map((entry) => [entry.ticket, entry.repoKey, entry.pull, entry.labels, entry.paths, entry.id === firstReq.id]),
+    lifeBoard[0].labels.includes("design-system"), afterYesRemovals, only(lifeScene.calls, "editLabels").length, afterYesOrder.includes("never carries"), afterYesOrder.includes(FIRST_STEP),
+  ], [[[7, "ui", 30, ["design-system"], ["apps/mobile/eslint.config.js"], true]], true, [], 0, false, false])
+
+  lifePulls.ui.push(partPull(31, 2, ["apps/web/eslint.config.mjs"], greenChecks()))
+  lifeScene.calls.length = 0
+  await lifeScene.run()
+  same("drive: ticket check: a granted ui#30 does not open ui#31 of the same driver-filed ticket", [only(lifeScene.calls, "merge").length, commentsOf(lifeScene.calls, 7).some((text) => text.includes("ui#31 cannot merge") && text.includes("`design-system`"))], [0, true])
+
+  const widenBoard = grantBoard()
+  const widenPulls = { ui: [partPull(30, 1, ["apps/mobile/eslint.config.js"], pendingChecks())] }
+  const widenScene = scenario({ tickets: widenBoard, pulls: widenPulls })
+  keepWrites(widenScene, widenBoard, widenPulls)
+  await widenScene.run()
+  const widenReq1 = widenScene.hq.lines.findLast((line) => line.kind === "request")
+  decideHq(widenScene, widenReq1.id, "yes")
+  await widenScene.run()
+  widenPulls.ui[0] = partPull(30, 1, ["apps/mobile/eslint.config.js", "eslint-rules/x.cjs"], greenChecks(), { headSha: NEXT_HEAD, commits: [{ sha: NEXT_HEAD, parents: 1 }], reviews: [review("APPROVED", NEXT_HEAD)] })
+  widenScene.calls.length = 0
+  await widenScene.run()
+  const widenReq2 = widenScene.hq.lines.findLast((line) => line.kind === "request")
+  same("drive: ticket check: a new locked path pushed to ui#30 outside grant.paths gives lock:design-system and asks Ecliptic again", [only(widenScene.calls, "merge").length, commentsOf(widenScene.calls, 7).some((text) => text.includes("ui#30 cannot merge") && text.includes("eslint-rules/x.cjs")), widenReq2.id !== widenReq1.id], [0, true, true])
+  decideHq(widenScene, widenReq2.id, "no")
+  widenScene.calls.length = 0
+  await widenScene.run()
+  same("drive: ticket check: an Ecliptic no after a yes removes the matching grant and strips the label", [readGrants(widenScene), widenBoard[0].labels.includes("design-system"), only(widenScene.calls, "editLabels").some((entry) => entry[1] === "ui" && entry[2] === 30 && entry[3].add?.includes("parked"))], [[], false, true])
+
+  const mergeBoard = [ticket(7, { labels: ["repo:ui", "Improvement", "parity:no"], body: `Filed by: driver\n\nClass: lint-rule${PROVEN}` })]
+  const mergePulls = { ui: [pull(30, { headRef: "chore/ticket-7", body: `Tracks ${REPOSITORY}#7\n\nRemaining: Part 2`, files: ["apps/mobile/eslint.config.js"], checks: greenChecks() })] }
+  const mergeScene = scenario({ tickets: mergeBoard, pulls: mergePulls })
+  keepWrites(mergeScene, mergeBoard, mergePulls)
+  await mergeScene.run()
+  decideHq(mergeScene, mergeScene.hq.lines.find((line) => line.kind === "request").id, "yes")
+  mergeScene.calls.length = 0
+  await mergeScene.run()
+  const mergedOnYes = only(mergeScene.calls, "merge").map((entry) => [entry[1], entry[2]])
+  const grantsAfterMerge = readGrants(mergeScene)
+  mergePulls.ui.length = 0
+  mergeScene.calls.length = 0
+  await mergeScene.run()
+  same("drive: ticket check: merging ui#30 drops the grant, and the label is stripped on the next tick", [mergedOnYes, grantsAfterMerge, only(mergeScene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? []), mergeBoard[0].labels.includes("design-system")], [[["ui", 30]], [], ["design-system"], false])
+
+  const gateGrantBoard = [ticket(7, { labels: ["repo:ui", "Improvement", "parity:no", OWNER_LABEL], body: `Filed by: driver\n\nClass: gate-rule${PROVEN}`, comments: [comment("needs-owner", "ui#30 cannot merge: it changes tools/drive.mjs (needs the `gate` label).\n<!-- orbit-drive-key:1111222233334444 -->", -10 * MINUTE)] })]
+  const gateGrantPulls = { ui: [partPull(30, 1, ["tools/drive.mjs"], pendingChecks()), partPull(31, 2, ["tools/drive.mjs"], greenChecks())] }
+  const gateGrantScene = scenario({ tickets: gateGrantBoard, pulls: gateGrantPulls, gateReview: null })
+  keepWrites(gateGrantScene, gateGrantBoard, gateGrantPulls)
+  await gateGrantScene.run()
+  decideHq(gateGrantScene, gateGrantScene.hq.lines.find((line) => line.kind === "request").id, "yes")
+  gateGrantScene.calls.length = 0
+  await gateGrantScene.run()
+  same("drive: ticket check: a granted gate ticket label on ui#30 does not satisfy gateSealHolds for ui#31", [gateGrantBoard[0].labels.includes("gate"), only(gateGrantScene.calls, "merge").length, gateGrantScene.messages.some((line) => line.includes("ui#31 gate-review-hold"))], [true, 0, true])
   same("drive: ticket check: a repeat that names the earlier code launches", outcome(await checked({ tickets: [bug({ body: fixed("a-class", "eslint-rules/earlier.mjs") })], board: earlier })), [1, [], false])
 
   const unread = scenario({ tickets: [bug()] })
@@ -1574,13 +1659,27 @@ const pushCases = async () => {
   await stoppedRestart.run()
   same("drive: the next tick after the Reviewer row stop ends posts the Pullfrog request", commentsOf(stoppedRestart.calls, 40).map((body) => body.split("\n")[1]), ["Ticket thomasluizon/orbit-tickets#7: Ticket 7", PLAIN])
 
-  // An open pull request whose fix the driver refused for its size goes to the replan run, not to another fix.
+  // An open pull request with no review pass whose fix the driver refused for its size goes to the replan run, not to another fix.
   const queuedFix = (extra) => JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green", ...extra }])
-  const capFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+  const capFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [], comments: [] })] }, gitRoutes: [["ls-remote", ""]] })
   writeFileSync(join(capFix.env.stateDir, "pushes.json"), queuedFix({}))
   capFix.env.branchOverCap = () => ["size-over-cap:450"]
   await capFix.run()
-  same("drive: a fix that the driver refused for its size starts the replan run with the pull request as its source and no fix order", [pushesOf(capFix), capFix.launched.map((entry) => entry.order.includes("size-over-cap:450") && entry.order.includes("pull/30/head"))], [[], [true]])
+  same("drive: a fix of an unreviewed pull request that the driver refused for its size starts the replan run with the pull request as its source and no fix order", [pushesOf(capFix), capFix.launched.map((entry) => entry.order.includes("size-over-cap:450") && entry.order.includes("pull/30/head"))], [[], [true]])
+  // The size cap decides only before the first review pass: a review fix that passes the cap is pushed, and the pull request stays open.
+  for (const withMark of [false, true]) {
+    const reviewedFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+    writeFileSync(join(reviewedFix.env.stateDir, "pushes.json"), queuedFix(withMark ? { overCap: ["size-over-cap:450"] } : {}))
+    reviewedFix.env.branchOverCap = () => ["size-over-cap:450"]
+    await reviewedFix.run()
+    same(`drive: a review fix over the size cap${withMark ? " with an old cap mark" : ""} is pushed, and the reviewed pull request is not closed or re-planned`, [pushesOf(reviewedFix), only(reviewedFix.calls, "closePull").length, reviewedFix.launched.filter((entry) => /re-?plan/i.test(entry.order)).length], [["push origin chore/ticket-7-30"], 0, 0])
+  }
+  // The chromium deletion cap protects test coverage, so a review pass never lifts it: the fix stays unpushed and the plan splits the pull request.
+  const chromiumFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+  writeFileSync(join(chromiumFix.env.stateDir, "pushes.json"), queuedFix({}))
+  chromiumFix.env.branchOverCap = () => ["size-over-cap:450", "chromium-deletions-over-cap:4"]
+  await chromiumFix.run()
+  same("drive: a review fix with 4 deleted chromium tests is not pushed, and the replan run names only the chromium deletion reason", [pushesOf(chromiumFix), chromiumFix.launched.map((entry) => entry.order.includes("chromium-deletions-over-cap:4") && !entry.order.includes("size-over-cap:450"))], [[], [true]])
   const closedFix = scenario({ tickets: [ticket(7)], gitRoutes: [["ls-remote", ""]] })
   writeFileSync(join(closedFix.env.stateDir, "pushes.json"), queuedFix({}))
   await closedFix.run()
@@ -2724,6 +2823,11 @@ const ciCases = async () => {
   const conflict = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { mergeState: "DIRTY" })] } })
   await conflict.run()
   T("drive: a conflict gives a merge-forward order", conflict.launched.length === 1 && /merge-forward/.test(orderText(conflict)))
+  for (const [label, comments] of [["no rerun", [comment("ticket", "T")]], ["a spent rerun", [comment("ticket", "T"), RERAN]]]) {
+    const red = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { mergeState: "DIRTY", checks: [check("Unit Tests", "FAILURE")], comments })] }, failedSteps: ["Unit tests"] })
+    await red.run()
+    same(`drive: a red check with ${label} at a head that conflicts gives a merge-forward order and no rerun`, [only(red.calls, "rerunFailed").length, red.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1])], [0, ["merge-forward"]])
+  }
 }
 
 /** A gate job fails only because a job that it needs did not pass. The job and step names are those of `test.yml`. */
@@ -3280,6 +3384,57 @@ const intakeCases = async () => {
   longer.mem.lastIntakeAt = 0
   await longer.run()
   same("drive: an alert url that only a longer alert url contains is not held, and the exact url is", queued(longer).map((entry) => entry.body.split("\n")[2]), ["https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/3"])
+  // GUARD: a slow intake runs beside the ticks. `lastIntakeAt` null is the memory of a driver that starts, so the first tick reads the saved time.
+  const slowIntake = ({ lastIntakeAt = null, at = NOW, ...extra } = {}) => {
+    const scene = scenario({ routes: [["issue list", "[]"]], ...extra })
+    scene.mem.lastIntakeAt = lastIntakeAt
+    scene.env.now = () => at
+    scene.env.keychain = async () => "sentry-token"
+    scene.reads = []
+    scene.env.fetchJson = (url) => (url.includes("/events/latest/") ? Promise.reject(new Error("HTTP 403")) : new Promise((resolve) => { scene.reads.push(() => resolve({ body: [{ ...recorded.body[0], substatus: "ongoing" }], link: null })) }))
+    scene.tick = async () => { await tick(scene.env, scene.mem); await Promise.all(scene.mem.running.values()) }
+    return scene
+  }
+  const hung = slowIntake({ lastIntakeAt: 0, driver: {}, tickets: [ticket(7)] })
+  await hung.tick()
+  same("drive: intake: a tick with an intake that does not end starts the free ticket and ends", [hung.launched.map((entry) => entry.worktree.split("/").at(-1)), hung.reads.length, hung.mem.intake !== null], [["chore-ticket-7"], 1, true])
+  hung.env.now = () => NOW + 61 * MINUTE
+  hung.env.github.readTickets = async () => []
+  hung.mem.lastFindAt = 0
+  await hung.tick()
+  same("drive: intake: a tick an hour later, whose finder looks for work too, starts no second intake", [hung.messages.filter((line) => line.includes(" finder none ")).length, hung.reads.length, hung.messages.filter((line) => line.endsWith(" intake start")).length], [1, 1, 1])
+  const { stateDir } = hung.env
+  const cutOff = slowIntake({ stateDirectory: stateDir, at: NOW + MINUTE })
+  await cutOff.tick()
+  same("drive: intake: a start after an intake that the old process cut off reads again", cutOff.reads.length, 1)
+  hung.mem.woken = false
+  const ending = hung.mem.intake
+  hung.reads[0]()
+  await ending
+  same("drive: intake: its end queues the finding, saves its start time and wakes the driver", [queued(hung).map((entry) => entry.key), JSON.parse(readFileSync(join(stateDir, "intake.json"), "utf8")), hung.mem.woken, hung.mem.intake], [["sentry ORBIT-API-1Q"], { at: iso(0) }, true, null])
+  const restartAt = async (at) => { const scene = slowIntake({ stateDirectory: stateDir, at }); await scene.tick(); return scene.reads.length }
+  same("drive: intake: a start under one hour after the last intake reads nothing, and a start one hour after it reads", [await restartAt(NOW + 59 * MINUTE), await restartAt(NOW + 60 * MINUTE)], [0, 1])
+  const idleRestart = slowIntake({ at: NOW + 5 * MINUTE, routes: [["issue list", "[]"], ["workflow list --repo", "[]"], ["pr list --repo", "[]"]] })
+  writeFileSync(join(idleRestart.env.stateDir, "intake.json"), `${JSON.stringify({ at: iso(0) })}\n`)
+  idleRestart.mem.lastFindAt = 0
+  await idleRestart.tick()
+  same("drive: intake: an idle start 5 minutes after the last intake runs the finder and reads nothing", [idleRestart.messages.some((line) => line.includes(" finder none ")), idleRestart.reads.length, idleRestart.messages.some((line) => line.endsWith(" intake start"))], [true, 0, false])
+  const busyRestart = slowIntake({ at: NOW + 5 * MINUTE, driver: {}, tickets: [ticket(7)], routes: [["issue list", "[]"], ["workflow list --repo", "[]"], ["pr list --repo", "[]"]] })
+  writeFileSync(join(busyRestart.env.stateDir, "intake.json"), `${JSON.stringify({ at: iso(0) })}\n`)
+  busyRestart.mem.lastFindAt = 0
+  const finderRuns = () => busyRestart.messages.filter((line) => line.includes(" finder none ")).length
+  await busyRestart.tick()
+  const firstTick = [busyRestart.launched.length, finderRuns()]
+  busyRestart.env.github.readTickets = async () => []
+  await busyRestart.tick()
+  same("drive: intake: a start 5 minutes after the last intake whose first tick starts a ticket reads nothing on its idle second tick", [firstTick, finderRuns(), busyRestart.reads.length, busyRestart.messages.some((line) => line.endsWith(" intake start"))], [[1, 0], 1, 0, false])
+  // A finding run ends while the intake reads the issues, so the issues of the intake do not show its ticket.
+  const raced = slowIntake({ lastIntakeAt: 0, tickets: [], routes: [["issue list", () => { writeQueue(raced, []); return "[]" }]] })
+  writeQueue(raced, [{ ...FINDING, key: "sentry ORBIT-API-1Q" }])
+  await raced.tick()
+  raced.reads[0]()
+  await raced.mem.intake
+  same("drive: intake: a finding that a tick ends during the intake is not queued again", queued(raced), [])
   const eventScene = (answer) => {
     const scene = scenario({ tickets: [], routes: [["issue list", "[]"]] })
     scene.mem.lastIntakeAt = 0
@@ -8371,16 +8526,33 @@ const replanCases = async () => {
 
   const hugeRed = scenario({
     tickets: [ticket(7)],
-    pulls: { ui: [pull(30, { reviews: [finding], checks: [check("Unit Tests", "FAILURE"), check("PR Metadata", "FAILURE")], mergeState: "DIRTY", comments: [RERAN], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] },
+    pulls: { ui: [pull(30, { reviews: [], checks: [check("Unit Tests", "FAILURE"), check("PR Metadata", "FAILURE")], mergeState: "DIRTY", comments: [RERAN], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] },
   })
   await hugeRed.run()
-  same("drive: a 59,000 line pull request with blocking findings, red checks and conflicts gets one replan run and no fix, ci-fix or merge-forward", [
+  same("drive: an unreviewed 59,000 line pull request with red checks and conflicts gets one replan run and no ci-fix or merge-forward", [
     hugeRed.launched.length,
     JSON.parse(recordsOn(hugeRed, "launch")[0] ?? "{}").kind,
     requestsOf(hugeRed.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
   ], [1, "replan", 0])
 
-  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
+  // A pull request of more than 100 files reads its files from git, so these fixtures need a real repository.
+  const chromiumRepo = join(root, "drive-chromium-cap")
+  mkdirSync(chromiumRepo, { recursive: true })
+  const runIn = (...args) => spawnSync("git", ["-C", chromiumRepo, "-c", "user.name=G", "-c", "user.email=g@o.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim()
+  runIn("init", "-q", "--initial-branch=main")
+  const chromiumPaths = [1, 2, 3, 4].map((index) => `apps/web/__tests__/visual/c${index}.test.tsx`)
+  for (const path of chromiumPaths) {
+    mkdirSync(join(chromiumRepo, path, ".."), { recursive: true })
+    writeFileSync(join(chromiumRepo, path), "import { launch } from '../support/chromium'\n")
+  }
+  runIn("add", "-A")
+  runIn("commit", "-q", "-m", "base")
+  const chromiumBase = runIn("rev-parse", "HEAD")
+  runIn("rm", "-q", ...chromiumPaths)
+  runIn("commit", "-q", "-m", "drop")
+  const chromiumHead = runIn("rev-parse", "HEAD")
+  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [], baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }] })] } })
+  overHundred.env.config.repos.ui = chromiumRepo
   await overHundred.run()
   same("drive: a 101-file pull request does not merge and goes to replan with files-over-cap:101", [
     only(overHundred.calls, "merge").length,
@@ -8388,7 +8560,8 @@ const replanCases = async () => {
     JSON.parse(recordsOn(overHundred, "launch")[0] ?? "{}").kind,
     overHundred.launched[0]?.order.includes("files-over-cap:101"),
   ], [0, 1, "replan", true])
-  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
+  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [], baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }] })] } })
+  closeHundred.env.config.repos.ui = chromiumRepo
   await closeHundred.run()
   same("drive: an open over-cap pull request on the branch of a replan record closes through close-stuck", [only(closeHundred.calls, "closePull").map((entry) => entry.slice(1)), closeHundred.launched.length], [[["ui", 30]], 0])
 
@@ -8403,11 +8576,11 @@ const replanCases = async () => {
     only(approved400.calls, "merge").length,
   ], [0, true, 1])
 
-  const orphanOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  const orphanOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { reviews: [], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await orphanOverCap.run()
   same("drive: an over-cap pull request with no open ticket parks and does not merge", [only(orphanOverCap.calls, "merge").length, only(orphanOverCap.calls, "editLabels").map((entry) => entry.slice(1, 3))], [0, [["ui", 30]]])
 
-  const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { reviews: [], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await spentOverCap.run()
   same("drive: an over-cap pull request after MAX_REPLANS is closed and split again, never parked", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked").length, only(spentOverCap.calls, "deleteBranch").length], [1, [["ui", 30]], 0, 0])
 
@@ -8420,6 +8593,24 @@ const replanCases = async () => {
     only(api1121.calls, "closePull").length, api1121.launched.map((entry) => entry.order.includes("## This order (replan)") && entry.order.includes("`Plan: split`")),
     only(at380.calls, "closePull").length, at380.launched.length, recordsOn(at380, "replan").length,
   ], [1, [true], 0, 0, 0])
+
+  // A reviewed pull request over the cap is neither closed nor re-planned: the cap decides only before the first review pass.
+  // The merge bar applies the same rule, so a green, approved, reviewed pull request over the cap merges.
+  const reviewedBig = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)], reviews: [review("APPROVED")], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await reviewedBig.run()
+  same("drive: an approved, green 500-line pull request is neither closed nor re-planned, and it merges", [only(reviewedBig.calls, "closePull").length, reviewedBig.launched.filter((entry) => /re-?plan/i.test(entry.order)).length, recordsOn(reviewedBig, "replan").length, only(reviewedBig.calls, "merge").length, recordsOn(reviewedBig, "parked").length], [0, 0, 0, 1, 0])
+  const fixedOld = "e".repeat(40)
+  const fixedReview = review(CHANGES_REQUESTED, fixedOld, -60 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })
+  const fixedLaunch = comment("launch", JSON.stringify({ kind: "fix", part: null, branch: "chore/ticket-7-30", at: iso(-59 * MINUTE), reviewAt: fixedReview.submittedAt }))
+  const fixedBig = scenario({ tickets: [ticket(7, { comments: [fixedLaunch] })], gateReview: { verdict: "pass", summary: "The fix commits are correct." }, pulls: { ui: [pull(30, { commits: [{ sha: fixedOld, parents: 1 }, { sha: HEAD, parents: 1 }], diffFiles: [diffFile("apps/web/a.ts", 412)], reviews: [fixedReview], comments: [comment("ticket", "T")], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await fixedBig.run()
+  same("drive: a 412-line pull request whose review fix passed the cap and whose new head passes the gate review merges", [only(fixedBig.calls, "reviewGatePull").length, only(fixedBig.calls, "closePull").length, fixedBig.launched.length, only(fixedBig.calls, "merge").length, recordsOn(fixedBig, "parked").length], [1, 0, 0, 1, 0])
+
+  // The chromium deletion cap is no size rule: a reviewed pull request that deletes 4 chromium tests is split and never merges.
+  const reviewedChromium = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }], diffFiles: chromiumPaths.map((path) => diffFile(path, 0, 1, "DELETED")), reviews: [review("APPROVED", chromiumHead)], checks: [check("Unit Tests"), check("Checks")] })] } })
+  reviewedChromium.env.config.repos.ui = chromiumRepo
+  await reviewedChromium.run()
+  same("drive: an approved, green pull request with 4 deleted chromium tests is split and does not merge", [only(reviewedChromium.calls, "merge").length, only(reviewedChromium.calls, "closePull").length, reviewedChromium.launched.filter((entry) => entry.order.includes("chromium-deletions-over-cap:4")).length], [0, 1, 1])
 
   // The owner decision of 2026-12-11: the size re-plan has its own count, a record at the close and a park when a split leaves no smaller piece.
   const sizeLaunch = (offset, from, reasons) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS, overCap: { branch: from, reasons } })
@@ -9589,6 +9780,56 @@ const judgeAndGateReviewCases = async () => {
     only(passingGate.calls, "merge").map((entry) => [entry[1], entry[2]]),
     requests(passingGate).length,
   ], [1, true, true, true, [["ui", 9]], 0])
+
+  // 3a1. A slow review runs beside the ticks: the tick ends, another ticket starts, a second pull request waits, and the tick after the verdict merges.
+  const slowTickets = [ticket(7), ticket(8), ticket(12)]
+  const slowPulls = { ui: [pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] }), pull(10, { tracks: 8, headRef: "chore/ticket-8", files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint], body: `Tracks ${REPOSITORY}#8\n\nRemaining: none` })], api: [], landing: [] }
+  const ends = []
+  const slowGate = driverScene({ tickets: slowTickets, pulls: slowPulls, gateReview: () => new Promise((resolve) => { ends.push(resolve) }) })
+  keepWrites(slowGate, slowTickets, slowPulls)
+  slowGate.env.gateWindowMs = 1
+  const reviewed = () => only(slowGate.calls, "reviewGatePull").map((entry) => entry[1])
+  const firstTick = await slowGate.run()
+  same("drive: gate-review: a slow review ends no slot: the tick ends, starts the free ticket and runs one review", [slowGate.launched.map((entry) => entry.worktree.split("/").at(-1)), reviewed(), only(slowGate.calls, "merge").length], [["chore-ticket-12"], ["ui#9"], 0])
+  const secondTick = await slowGate.run()
+  same("drive: gate-review: the next tick starts no second review and waits with a reason", [reviewed(), slowGate.messages.some((line) => line.includes("ui#9 wait (the gate review runs)"))], [["ui#9"], true])
+  same("drive: gate-review: a newer driver commit switches no driver while a review runs", [firstTick.switched, secondTick.switched, slowGate.checkouts()], [false, false, []])
+  slowGate.mem.woken = false
+  ends[0]({ verdict: "pass", summary: "Driver tests pass." })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  same("drive: gate-review: the end of a slow review wakes the driver and writes nothing", [slowGate.mem.woken, commentsOf(slowGate.calls, 9).filter((text) => text.startsWith(marked("gate-review", ""))).length], [true, 0])
+  await slowGate.run()
+  same("drive: gate-review: the tick after the verdict posts it, merges, and starts the review that waited", [commentsOf(slowGate.calls, 9).filter((text) => text.startsWith(marked("gate-review", ""))).length, only(slowGate.calls, "merge").map((entry) => entry[2]), reviewed()], [1, [9], ["ui#9", "ui#10"]])
+  ends[1](Promise.reject(new Error("the claude call failed")))
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await slowGate.run()
+  same("drive: gate-review: a slow review that fails logs its error, merges nothing and retries later", [slowGate.messages.some((line) => line.includes("ui#10 gate-review-error (the claude call failed)")), only(slowGate.calls, "merge").some((entry) => entry[2] === 10), reviewed().length], [true, false, 2])
+
+  const single = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }, gateReview: () => new Promise((resolve) => { setTimeout(() => resolve({ verdict: "pass", summary: "Driver tests pass." }), 30) }) })
+  single.env.gateWindowMs = 1
+  await single.run()
+  same("drive: gate-review: a run with no later tick waits for the end of a slow review and posts its verdict", commentsOf(single.calls, 9).filter((text) => text.startsWith(marked("gate-review", ""))).length, 1)
+
+  // 3a1b. A head that conflicts with main gets its merge-forward order before any gate review, because the merge replaces the head that the review binds to.
+  const gateConflict = (given = {}, tickets = [ticket(7)]) => scenario({ tickets, pulls: { ui: [pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint], mergeState: "DIRTY", ...given })], api: [], landing: [] }, gateReview: { verdict: "pass", summary: "Driver tests pass." } })
+  const conflictRun = async (scene) => { await scene.run(); return [scene.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1]), only(scene.calls, "reviewGatePull").length, only(scene.calls, "merge").length] }
+  const verdictAt = (verdict, extra = {}) => ({ comments: [comment("ticket", "T"), comment("gate-review", JSON.stringify({ head: HEAD, verdict, summary: "Read.", ...extra }))] })
+  const blockedHead = { reviews: [review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/drive.mjs", line: 3, body: "BLOCKING: one" }] })] }
+  for (const [label, scene, expected] of [
+    ["with no gate review gets a merge-forward order and no gate review", gateConflict(), [["merge-forward"], 0, 0]],
+    ["with a passing gate review gets a merge-forward order", gateConflict(verdictAt("pass")), [["merge-forward"], 0, 0]],
+    ["with a rework verdict gets the fix order of the verdict", gateConflict(verdictAt("rework", { findings: ["tools/drive.mjs:1: a defect"] })), [["fix"], 0, 0]],
+    ["with a blocking Pullfrog review gets the fix order of the review", gateConflict(blockedHead), [["fix"], 0, 0]],
+    ["that waits on the owner gets no order", gateConflict({ labels: ["needs:owner"] }), [[], 0, 0]],
+  ]) same(`drive: gate-review: a gate pull request that conflicts with main ${label}`, await conflictRun(scene), expected)
+  const midPull = pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] })
+  const midReview = driverScene({ tickets: [ticket(7)], pulls: { ui: [midPull], api: [], landing: [] }, gateReview: () => new Promise(() => {}) })
+  midReview.env.gateWindowMs = 1
+  await midReview.run()
+  same("drive: gate-review: the review of a head with no conflict starts and gives no order", [midReview.launched.length, only(midReview.calls, "reviewGatePull").length], [0, 1])
+  midPull.mergeState = "DIRTY"
+  await midReview.run()
+  same("drive: gate-review: a conflict that appears while the review runs gets its merge-forward order in the next tick", midReview.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1]), ["merge-forward"])
 
   // 3a2. The ticket repository has another owner than the account that posts the records: the gate review of that account still counts.
   const otherOwnerPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint], ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [REPOSITORY], body: `Tracks ${REPOSITORY}#7\n\nRemaining: none` })], api: [], landing: [] }

@@ -202,6 +202,24 @@ it('retains a minimal pending result while excluding arbitrary payload and crede
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
 
+it('keeps the change, path and code of each change list error, and drops its message and candidates', () => {
+  const call = toolCall('bulk_delete_habits', { habit_ids: ['a', 'b'] }, 'Failed')
+  Object.assign(call.result, { success: false, error: 'changes_not_prepared' })
+  // Producer: orbit-api ChangeListCompiler.SharedRecordErrors, a record_in_two_changes error with its candidates.
+  call.result.payload = { error: 'changes_not_prepared', errors: [{ change: 'call-2', path: 'arguments', code: 'record_in_two_changes',
+    message: 'private-error-message', candidates: ['private-candidate'] }] }
+  const output = parseResponse(chatResponse('request', [call]), '', { response: {
+    status: 200, headers: { 'x-orbit-request-id': 'request' },
+  } })
+  const directory = mkdtempSync(join(tmpdir(), 'astra-error-evidence-'))
+  try {
+    writeResults([{ testCase: { metadata: { id: 'failed' } }, response: { output }, success: false }], directory)
+    const contents = readFileSync(join(directory, 'attempts/failed-r1.json'), 'utf8')
+    expect(JSON.parse(contents).toolCalls[0].result.payload.errors).toEqual([{ change: 'call-2', path: 'arguments', code: 'record_in_two_changes' }])
+    expect(contents).not.toMatch(/private-(?:error-message|candidate)/)
+  } finally { rmSync(directory, { recursive: true, force: true }) }
+})
+
 // The path of a launch corpus run (trace-policy.mjs runPathOf). The API sends other tool declarations on each path,
 // so one verdict holds the windows of one path.
 it('states the path of the run in each window summary, in the merged report and in both report files', () => {

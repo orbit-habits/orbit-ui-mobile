@@ -126,7 +126,7 @@ function SubHabitSection({
   return (
     <View style={{ gap: 8 }}>
       <FormSectionLabel>{task ? t('habits.form.subTasksQuestion') : t('habits.form.subHabitsQuestion')}</FormSectionLabel>
-      <Proposed proposed={proposed} scope="field" label={t('habits.detail.proposed')}>
+      <Proposed keepMounted proposed={proposed} scope="field" label={t('habits.detail.proposed')}>
         {children}
       </Proposed>
     </View>

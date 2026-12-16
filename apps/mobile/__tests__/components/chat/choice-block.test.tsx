@@ -15,6 +15,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { Button } from '@/components/ui/pill-button'
 import { Input } from '@/components/ui/input'
 import { registerComposerInput } from '@/lib/composer-focus'
+import { __getEventHost, __nextTask } from '@/__tests__/support/focus-event'
 import { i18n } from '@/lib/i18n'
 
 vi.unmock('react-i18next')
@@ -55,11 +56,12 @@ describe('Android choice and pick list answers', () => {
     await press(radios[2]!)
     expect(state(roles('radio')[2]!).checked).toBe(true)
     expect(context.send).not.toHaveBeenCalled()
-    const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
     await submit()
     expect(context.send).toHaveBeenCalledExactlyOnceWith({ kind: 'choice', answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'] }, labels: [choiceBlockFixture.options[2]!.label] })
     expect(content()).toContain(`Você escolheu ${choiceBlockFixture.options[2]!.label}`)
     expect(roles('radiogroup')).toHaveLength(0)
+    await __nextTask()
     expect(focus).toHaveBeenCalled()
     focus.mockRestore()
   })
@@ -99,10 +101,11 @@ describe('Android choice and pick list answers', () => {
     } else expect(content()).toContain(status === 409 ? words.alreadyAnswered : words.closed)
   })
   it('closes when a later message exists and moves no focus', async () => {
-    const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
     const context = interaction()
     await mount(choice(context))
     await renderer.act(() => tree.update(choice(context, false, true)))
+    await __nextTask()
     expect(focus).not.toHaveBeenCalled()
     focus.mockRestore()
     expect(content()).toContain(words.closed)
@@ -241,7 +244,7 @@ it.each(['en', 'pt-BR'] as const)('closes a choice card with the X in %s, shows 
   await i18n.changeLanguage(locale)
   const copy = locale === 'en' ? en : pt
   const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility')
-  const focusNode = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const focusNode = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   const composer = { current: { focus: vi.fn() } as unknown as TextInput }
   const unregister = registerComposerInput(composer)
   const close = vi.fn(() => Promise.resolve({ ok: true as const }))
@@ -257,6 +260,7 @@ it.each(['en', 'pt-BR'] as const)('closes a choice card with the X in %s, shows 
   expect(closeButton(copy.chat.question.close)).toBeUndefined()
   expect(composer.current.focus).toHaveBeenCalledTimes(1)
   expect(announce).toHaveBeenCalledWith(copy.chat.choice.closed)
+  await __nextTask()
   expect(focusNode).not.toHaveBeenCalled()
   unregister()
   announce.mockRestore()
@@ -293,13 +297,14 @@ it('shows no X without close or on a pick list, and disables it offline and whil
 })
 
 it('renders closedAtUtc closed and closes an open card when a reply is typed in the composer', async () => {
-  const focusNode = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const focusNode = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
   const close = vi.fn(() => Promise.resolve({ ok: true as const }))
   await mount(<ChoiceBlock block={{ ...choiceBlockFixture, closedAtUtc: '2026-11-27T10:00:00Z' }} interaction={interaction({ close })} />)
   expect(content()).toContain(words.closed)
   expect(tree.root.findAll(node => node.type === Lock)).toHaveLength(1)
   expect(closeButton()).toBeUndefined()
   expect(roles('radio')).toHaveLength(0)
+  await __nextTask()
   expect(focusNode).not.toHaveBeenCalled()
   await renderer.act(() => tree.unmount())
 
@@ -311,6 +316,24 @@ it('renders closedAtUtc closed and closes an open card when a reply is typed in 
   expect(content()).toContain(words.closed)
   expect(tree.root.findAll(node => node.type === Lock)).toHaveLength(1)
   expect(close).not.toHaveBeenCalled()
+  await __nextTask()
   expect(focusNode).not.toHaveBeenCalled()
   focusNode.mockRestore()
+})
+
+it('sends the Android focus event for the closed line in a later task when the saved answer draws it before its own send resolves', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+  let finish!: (value: { ok: true }) => void
+  const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
+  await mount(choice(context))
+  await press(roles('radio')[0]!)
+  await submit()
+  await renderer.act(() => tree.update(<ChoiceBlock block={{ ...choiceBlockFixture, multiSelect: false }} interaction={context} savedAnswer={{ text: 'Resposta salva', answered: true }} />))
+  await renderer.act(async () => { finish({ ok: true }); await Promise.resolve() })
+  expect(focus).not.toHaveBeenCalled()
+  vi.runOnlyPendingTimers()
+  vi.useRealTimers()
+  expect(focus).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'focus')
+  expect(__getEventHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toBe('Resposta salva')
 })

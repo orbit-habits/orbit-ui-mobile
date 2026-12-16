@@ -5,6 +5,7 @@ import { PROFILE_SUBMENUS } from '@orbit/shared/utils/profile-navigation'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { expectLabelsFit, markRequiredLabels, markUserText } from './label-fit-contract'
 import { expectInteractionFill } from './label-interaction-fill'
+import { countVisibleLines } from './title-word-geometry'
 import { test } from './upgrade-fixtures'
 
 const name = 'W'.repeat(60)
@@ -41,16 +42,18 @@ for (const width of [320, 360, 384, 412, 1024, 1100, 1352, 1440]) {
         for (const value of [name, email]) {
           const field = account.getByText(value, { exact: true })
           await expect(field).toBeVisible()
-          const geometry = await field.evaluate((element) => {
-            const style = getComputedStyle(element)
-            return { lines: element.clientHeight / Number.parseFloat(style.lineHeight),
-              clamp: style.webkitLineClamp, clipped: element.scrollWidth > element.clientWidth,
-              width: element.getBoundingClientRect().width, availableWidth: element.parentElement!.clientWidth }
-          })
-          expect(geometry.lines).toBeCloseTo(1, 0)
-          expect(geometry.clamp).toBe('none')
-          expect(geometry.clipped).toBe(true)
-          expect(geometry.width).toBeCloseTo(geometry.availableWidth, 0)
+          await expect(async () => {
+            const geometry = await field.evaluate((element) => {
+              const style = getComputedStyle(element)
+              return { clamp: style.webkitLineClamp, clipped: element.scrollWidth > element.clientWidth,
+                width: element.getBoundingClientRect().width, availableWidth: element.parentElement!.clientWidth }
+            })
+            const lines = await field.evaluate(countVisibleLines)
+            expect(lines).toBe(1)
+            expect(geometry.clamp).toBe('none')
+            expect(geometry.clipped).toBe(true)
+            expect(geometry.width).toBeCloseTo(geometry.availableWidth, 0)
+          }).toPass({ timeout: 15_000 })
         }
         await markUserText(page, [name, email])
         await expectLabelsFit(page, sidebar, [name, email])

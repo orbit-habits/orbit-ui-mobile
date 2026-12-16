@@ -185,7 +185,7 @@ describe('habit row standard on Android', () => {
       expect(geometry.filter((part) => part.host.props.testID === 'habit-row-meta')).toHaveLength(1)
       const count = tree!.root.findAllByType('View').find((node: import('react-test-renderer').ReactTestInstance) => node.props.testID === 'habit-row-checklist')!
       expect(count.findByType('Text').props.children).toBe('50/50')
-      expect(count.findByType('Svg').props).toMatchObject({ width: 16, strokeWidth: 1.5 })
+      expect(count.findAllByType('Svg')[0]!.props).toMatchObject({ width: 16, strokeWidth: 1.5 })
     }
     TestRenderer.act(() => tree.unmount())
   })

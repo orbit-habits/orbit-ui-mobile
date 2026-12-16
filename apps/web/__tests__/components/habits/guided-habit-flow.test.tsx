@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
@@ -458,23 +459,42 @@ describe.each([
     expect(state.read).toHaveBeenCalledTimes(2)
   })
 
-  it('scenario 14: holds the phrase step while the free read runs, so a second press never passes the read', async () => {
+  it('scenario 14: opens the When at once while the free read runs, and the late read marks its proposal with no change of step', async () => {
     const read = deferredRead()
     render(<Harness />)
     await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
-    await press(messages().continue)
     expect(state.read).toHaveBeenCalledTimes(1)
-    expect(heading()).toHaveTextContent(messages().what.question)
-    expect(screen.getByRole('button', { name: messages().continue })).toHaveAttribute('aria-busy', 'true')
+    expect(heading()).toHaveTextContent(messages().when.question)
+    const everyDay = screen.getByRole('button', { name: messages().when.everyDay })
+    const next = screen.getByRole('button', { name: messages().continue })
+    everyDay.focus()
+    expect(document.querySelector('[data-question-flow]')).toHaveAttribute('data-orbit-state', 'pensando')
     await act(async () => { read.arrive(DAILY_AT_SEVEN) })
     expect(heading()).toHaveTextContent(messages().when.question)
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', frequencyUnit: 'Day', dueTime: '07:00' })
+    expect(everyDay).toHaveAttribute('aria-pressed', 'true')
+    expect(everyDay).toHaveFocus()
+    expect(screen.getByRole('button', { name: messages().continue })).toBe(next)
+  })
+
+  it('scenario 14: keeps a time that the person started to type when a late read proposes another time', async () => {
+    const read = deferredRead()
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
+    await press(messages().when.everyDay)
+    expect(heading()).toHaveTextContent(messages().time.question)
+    await type(messages().time.freeLabel, '09')
+    await act(async () => { read.arrive(DAILY_AT_SEVEN) })
+    expect(heading()).toHaveTextContent(messages().time.question)
+    expect(screen.getByLabelText(messages().time.freeLabel)).toHaveValue('09:')
+    expect(helpers().form.getValues('dueTime') ?? '').not.toBe('07:00')
   })
 
   it('scenario 14: drops a read that arrives after the person changed the phrase', async () => {
     const read = deferredRead()
     render(<Harness />)
     await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
+    await press(messages().back)
     await type(messages().what.label, locale === 'en' ? 'call John' : 'ligar para o João')
     await act(async () => { read.arrive(DAILY_AT_SEVEN) })
     expect(heading()).toHaveTextContent(messages().what.question)
@@ -483,7 +503,7 @@ describe.each([
     expect(helpers().form.getValues('dueTime') ?? '').toBe('')
   })
 
-  it('scenario 14: drops a read that arrives after the flow left the phrase step', async () => {
+  it('scenario 14: keeps the open step when a read arrives after a server error opened another step', async () => {
     const read = deferredRead()
     render(<Harness />)
     await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
@@ -492,8 +512,6 @@ describe.each([
     expect(leftTo).not.toBe(messages().what.question)
     await act(async () => { read.arrive(DAILY_AT_SEVEN) })
     expect(heading().textContent).toBe(leftTo)
-    expect(helpers().form.getValues('itemType')).not.toBe('habit')
-    expect(helpers().form.getValues('dueTime') ?? '').toBe('')
   })
 
   it('scenario 14: asks the When and the time with the free read proposed on each, keeps both with one press, and keeps a deliberate task on a later read', async () => {
@@ -556,6 +574,31 @@ describe.each([
     await press(messages().continue)
     expect(heading()).toHaveTextContent(messages().time.question)
     expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month' })
+  })
+
+  it('keeps the words field and the time field mounted and focused with all typed letters when changing a proposal', async () => {
+    state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:30', subHabits: [], checklistItems: [] })
+    const user = userEvent.setup()
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+    const free = screen.getByLabelText(messages().when.freeLabel) as HTMLInputElement
+    const whenWrapper = free.closest('fieldset')!
+    expect(whenWrapper).toHaveAttribute('data-proposed')
+    free.focus()
+    free.setSelectionRange(0, free.value.length)
+    await user.keyboard('sexta')
+    expect([screen.getByLabelText(messages().when.freeLabel) === free, document.activeElement === free, free.value, free.closest('fieldset') === whenWrapper, whenWrapper.hasAttribute('data-proposed')]).toEqual([true, true, 'sexta', true, false])
+
+    await press(messages().when.everyDay)
+    expect(heading()).toHaveTextContent(messages().time.question)
+    const timeField = screen.getByLabelText(messages().time.freeLabel) as HTMLInputElement
+    const timeWrapper = timeField.closest('fieldset')!
+    expect(timeWrapper).toHaveAttribute('data-proposed')
+    timeField.focus()
+    timeField.setSelectionRange(0, timeField.value.length)
+    await user.keyboard('09')
+    await act(async () => { helpers().form.setValue('dueTime', '08:00') })
+    expect([screen.getByLabelText(messages().time.freeLabel) === timeField, document.activeElement === timeField, timeField.value, timeField.closest('fieldset') === timeWrapper, timeWrapper.hasAttribute('data-proposed')]).toEqual([true, true, '09:', true, false])
   })
 
   it('scenario 14: asks the When with nothing selected when the free read gives nothing', async () => {

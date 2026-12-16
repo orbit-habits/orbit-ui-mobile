@@ -13,7 +13,7 @@ const MAX_PANEL_HEIGHT = VIEWPORT.height * 0.85
 const SAFE_AREA_BOTTOM = 34
 const BODY_PADDING = 24
 
-test.use({ appLocale: 'pt-BR', viewport: VIEWPORT, guidedFlows: true })
+test.use({ appLocale: 'pt-BR', viewport: VIEWPORT })
 
 /**
  * Headless Chromium reports no safe area, so a sheet that reserves nothing measures like one that does.

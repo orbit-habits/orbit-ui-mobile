@@ -1,4 +1,5 @@
 import { settleAnimations } from './settle-animations'
+import { countVisibleLines } from './title-word-geometry'
 import { expect, type Locator } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { createMockCalendarSyncEvent } from '@orbit/shared/__tests__/factories'
@@ -86,7 +87,7 @@ for (const width of [320, 412, 1352]) {
           await expect(row.getByRole('heading')).toHaveText(`${count} ${locale === 'pt-BR' ? 'eventos' : 'events'}`)
           await expect(row.getByRole('button', { name: words.calendar.deselectAll, exact: true })).toBeVisible()
           await expectHeadingAlignment(row)
-          expect(await row.getByRole('heading').evaluate((element) => element.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(element).lineHeight))).toBeCloseTo(1, 1)
+          await expect.poll(() => row.getByRole('heading').evaluate(countVisibleLines)).toBe(1)
           await doubleSheetText(sheet)
           await expectHeadingAlignment(row)
         })

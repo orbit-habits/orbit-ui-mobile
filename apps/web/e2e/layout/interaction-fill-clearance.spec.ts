@@ -10,8 +10,6 @@ import { installInteractionFillFixtures } from './interaction-fill-fixtures'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
-test.use({ guidedFlows: true })
-
 for (const width of [320, 360, 384, 412, 600, 1024, 1352]) {
   for (const locale of ['en', 'pt-BR'] as const) {
     for (const mode of ['light', 'dark'] as const) {

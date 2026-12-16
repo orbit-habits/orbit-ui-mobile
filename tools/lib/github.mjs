@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
-import { overCap } from "./diff-size.mjs"
+import { gitFiles, overCap } from "./diff-size.mjs"
 import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
@@ -68,7 +68,7 @@ export const OWNER_FIX_FAILURES = new Set(["permanent-fix-missing", "permanent-f
 export const REMAINING_NONE = /^Remaining: none\s*$/m
 
 const BUG_LABEL = "Bug"
-/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed never carries one. */
+/** The labels of the owner that unlock a locked path, a feature flag or first priority. On a driver-filed ticket, one stays only for the pull request and paths that the owner approved with Sim in Ecliptic. */
 const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
 /** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
 export const PRIORITY_LABEL = "priority:first"
@@ -500,8 +500,49 @@ const samePath = (first, second) => first === second || (first.endsWith("/") && 
 
 const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
 
-/** The lock labels that a ticket filed by the driver carries. The driver removes them itself, because only the owner adds one. */
-export const driverLockedLabels = (ticket) => (!isNotice(ticket) && FILED_BY_DRIVER.test(lf(ticket.body)) ? (ticket.labels ?? []).filter((label) => LOCK_LABELS.includes(label)) : [])
+const splitGrantPaths = (paths) => (Array.isArray(paths) ? paths : []).flatMap((entry) => String(entry ?? "").split(", ").map((path) => path.trim()).filter(Boolean))
+
+const validTicketGrants = (ticket, grants) => {
+  if (!Array.isArray(grants) || typeof ticket?.number !== "number") return []
+  return grants.filter((grant) =>
+    grant !== null && typeof grant === "object" && grant.open !== false
+    && grant.ticket === ticket.number
+    && typeof grant.repoKey === "string" && grant.repoKey !== ""
+    && Number.isInteger(grant.pull) && grant.pull > 0
+    && Array.isArray(grant.labels) && splitGrantPaths(grant.paths).length > 0)
+}
+
+/**
+ * The lock labels on a ticket filed by the driver that have no open Ecliptic grant in `grants`.
+ * A lock label on a driver-filed ticket stays only for the pull request and paths that the owner approved with Sim in Ecliptic, and no comment or note grants it.
+ */
+export const driverLockedLabels = (ticket, grants = []) => {
+  if (isNotice(ticket) || !FILED_BY_DRIVER.test(lf(ticket.body))) return []
+  const present = (ticket.labels ?? []).filter((label) => LOCK_LABELS.includes(label))
+  if (present.length === 0) return []
+  const granted = new Set(validTicketGrants(ticket, grants).flatMap((grant) => grant.labels).filter((label) => LOCK_LABELS.includes(label)))
+  return present.filter((label) => !granted.has(label))
+}
+
+/**
+ * The `ticketLabels` and `grantedPaths` of `lockReport` for one pull request (`repoKey` and `pull`).
+ * On a driver-filed ticket, a lock label stays in `ticketLabels` only when `grants` holds an open grant for this pull request and label, limited to its `paths`.
+ */
+export const pullLockGrant = (ticket, { repoKey, pull, grants = [] } = {}) => {
+  if (!ticket) return { ticketLabels: [], grantedPaths: null }
+  if (isNotice(ticket) || !FILED_BY_DRIVER.test(lf(ticket.body))) return { ticketLabels: ticket.labels ?? [], grantedPaths: null }
+  const grantedPaths = {}
+  for (const grant of validTicketGrants(ticket, grants)) {
+    if (grant.repoKey !== repoKey || grant.pull !== pull) continue
+    const paths = splitGrantPaths(grant.paths)
+    for (const label of grant.labels) {
+      if (!LOCK_LABELS.includes(label)) continue
+      grantedPaths[label] = [...new Set([...(grantedPaths[label] ?? []), ...paths])]
+    }
+  }
+  const ticketLabels = (ticket.labels ?? []).filter((label) => !LOCK_LABELS.includes(label) || Object.hasOwn(grantedPaths, label))
+  return { ticketLabels, grantedPaths }
+}
 
 /** True for a refusal about the part comments of a ticket. A worker writes the body only, so it cannot clear this refusal. */
 export const isPartProblem = (problem) => /^(?:The comment |Part \d+ has two live comments|The part heading |The edit changes the number of part )/.test(problem)
@@ -511,7 +552,7 @@ export const isPartProblem = (problem) => /^(?:The comment |Part \d+ has two liv
  * `ticket`: `{ number, body, labels, comments, edits }`. `edits` lists `{ before, after }` texts of the part comments that a write changes.
  * `board`: the other tickets, open or closed, with `number` and `body`. `readBoardFor` reads them. `primitives` replaces the list that `lint-changed.mjs` gives.
  */
-export const checkTicket = (ticket, board = [], { primitives = primitiveList() } = {}) => {
+export const checkTicket = (ticket, board = [], { primitives = primitiveList(), grants = [] } = {}) => {
   if (isNotice(ticket)) return []
   const problems = []
   const comments = (ticket.comments ?? []).filter((entry) => (entry.kind ?? null) === null)
@@ -561,7 +602,7 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
   }
   {
-    const locked = driverLockedLabels(ticket)
+    const locked = driverLockedLabels(ticket, grants)
     if (locked.length > 0) problems.push(`A ticket that the driver filed never carries ${locked.map((label) => `\`${label}\``).join(" or ")}. Only the owner adds that label.`)
   }
   return problems
@@ -1066,7 +1107,9 @@ const diffFailures = (pull, context) => {
  * empty list. GitHub cuts `files(first: 100)` at 100, so a pull request with more than 100 files is over the cap.
  */
 export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pull.headSha } = {}) => {
-  const files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  let files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  // GitHub gives the first 100 files only. A deleted chromium test past them shows in the full git diff, so a pull request of more than 100 files reads it there.
+  if (cwd && Math.max(pull.changedFiles ?? 0, files.length) > PULL_FILES_LIMIT) files = gitFiles({ cwd, base, head })
   const reasons = overCap(files, { ...(proved ? { proved } : {}), ...(cwd ? { cwd, base, head } : {}) })
   const totalFiles = Math.max(pull.changedFiles ?? 0, files.length)
   if (totalFiles > PULL_FILES_LIMIT && !reasons.some((reason) => reason.startsWith("files-over-cap:"))) {
@@ -1074,6 +1117,12 @@ export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pul
   }
   return reasons
 }
+
+/**
+ * The cap reasons that still count once a review pass read the pull request. The size and file reasons decide only before the first
+ * review pass. The chromium deletion reason protects test coverage, so it counts with or without a review pass.
+ */
+export const capAfterReview = (reasons, reviewed) => (reviewed ? reasons.filter((reason) => reason.startsWith("chromium-deletions-over-cap:")) : reasons)
 
 /** True when a changed file is one of the paths, or sits under one that ends in a slash. */
 export const touchesPath = (files, paths) => paths.some((path) => files.some((file) => file === path || (path.endsWith("/") && file.startsWith(path))))
@@ -1131,19 +1180,23 @@ export const gateSealHolds = (pull, ticketLabels = []) => {
 
 /**
  * The locked paths of a pull request that its ticket or seal does not open, as `[{ failure, label, paths }]`. `pull.files` is the list of `git diff --name-only --no-renames`.
- * A label that lacks its seal gives `lock:<label>`: `design-system` reads `ticketLabels` only, while `gate` reads `gateSealHolds`. On a Bug ticket the `design-system` label
+ * A label that lacks its seal gives `lock:<label>`: `design-system` reads `ticketLabels` only, while `gate` reads `gateSealHolds`. When `grantedPaths` names a label, any locked
+ * path of that label outside `grantedPaths[label]` still gives `lock:<label>` (including `gate`). On a Bug ticket the `design-system` label
  * opens only the locked paths that `fixPaths` (the paths of its `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a
  * primitive. Any other locked path gives `lock-unnamed:design-system`. `pathLock` comes from `pathLockOf` and defaults to true so a call with no repository fails closed.
  * The `flag:approved` lock (`lock.flag`) holds in every repository, so a false `pathLock` keeps it.
  */
-export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
+export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], grantedPaths = null, primitives = primitiveList() } = {}) => {
   if (!Array.isArray(pull.files)) return []
   const bug = ticketLabels.includes(BUG_LABEL)
   const names = (path) => fixPaths.some((own) => samePath(own, path))
   const opensLint = fixPaths.some((path) => path.startsWith("eslint-rules/") || isPrimitive(path, primitives))
   return Object.entries(lockedPathsOf(pull.files, lock)).filter(([label]) => pathLock || label === FLAG_LABEL).flatMap(([label, paths]) => {
-    const sealed = label === GATE_LABEL ? gateSealHolds(pull, ticketLabels) : ticketLabels.includes(label)
-    if (!sealed) return [{ failure: `lock:${label}`, label, paths }]
+    const allowed = grantedPaths?.[label]
+    const ungranted = Array.isArray(allowed) ? paths.filter((path) => !allowed.some((own) => samePath(own, path))) : []
+    const labels = ungranted.length > 0 ? ticketLabels.filter((entry) => entry !== label) : ticketLabels
+    const sealed = label === GATE_LABEL ? gateSealHolds(pull, labels) : labels.includes(label)
+    if (!sealed) return [{ failure: `lock:${label}`, label, paths: ungranted.length > 0 ? ungranted : paths }]
     const unnamed = label === DESIGN_LABEL && bug ? paths.filter((path) => !names(path) && !(opensLint && CLASS_LINT_PATHS.includes(path))) : []
     return unnamed.length === 0 ? [] : [{ failure: `lock-unnamed:${label}`, label, paths: unnamed }]
   })
@@ -1169,7 +1222,8 @@ export const mergeBar = (pull, context = {}) => {
   if (pull.requiredChecksChange?.head === null) failed.push("required-checks-invalid")
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
-  failed.push(...pullOverCap(pull, context))
+  // The size and file caps decide only before the first review pass, the same rule as the plan. The chromium deletion cap always applies.
+  failed.push(...capAfterReview(pullOverCap(pull, context), newestReview(pull) !== null))
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)

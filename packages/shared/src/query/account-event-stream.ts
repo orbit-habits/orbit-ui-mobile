@@ -172,7 +172,11 @@ async function readEvents(
   const reader = getBodyReader(body)
   const decoder = new TextDecoder()
   const parser = createAccountEventParser()
-  const cancel = () => { void reader.cancel?.().catch(() => {}) }
+  const cancel = () => {
+    void reader.cancel?.().catch(() => {
+      // WHY: An abort or the end of the read loop already decided the outcome, so a failed cancel changes nothing: https://developer.mozilla.org/en-US/docs/Web/API/ReadableStreamDefaultReader/cancel
+    })
+  }
   signal.addEventListener('abort', cancel, { once: true })
   try {
     for (;;) {

@@ -106,13 +106,13 @@ describe('DayCell', () => {
     expect(activate).toBeTypeOf('function')
     TestRenderer.act(() => { (activate as () => void)() })
     expect(circleStyle().backgroundColor).toBe(selected ? tokens.selectionBg : 'transparent')
-    const fills = tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'day-press-fill')
-    expect(fills).toHaveLength(selected ? 0 : 1)
-    for (const fill of fills) expect(StyleSheet.flatten(fill.props.style as StyleProp<ViewStyle>).backgroundColor).toBe(tokens.bgHover)
+    const fills = () => tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'day-press-fill')
+      .map((fill) => StyleSheet.flatten(fill.props.style as StyleProp<ViewStyle>).backgroundColor)
+    expect(fills()).toEqual(selected ? [] : [tokens.bgHover])
     expect(StyleSheet.flatten(tree.root.findByProps({ testID: 'day-today-ring' }).props.style as StyleProp<ViewStyle>)).toMatchObject({ borderColor: tokens.primary, borderWidth: 2 })
     TestRenderer.act(() => { (deactivate as () => void)() })
     expect(circleStyle().backgroundColor).toBe(selected ? tokens.selectionBg : tokens.bgWell)
-    expect(tree.root.findAllByProps({ testID: 'day-press-fill' })).toHaveLength(0)
+    expect(fills()).toEqual(selected ? [] : ['transparent'])
   })
 
   it.each([
