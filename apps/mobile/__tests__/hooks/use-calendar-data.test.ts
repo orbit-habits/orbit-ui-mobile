@@ -2,6 +2,7 @@ import reminderWire from '@orbit/shared/test-support/fixtures/habit-reminder-wir
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { habitKeys } from '@orbit/shared/query'
+import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { CalendarMonthResponse } from '@orbit/shared/types/habit'
@@ -279,7 +280,7 @@ it('decodes source-serialized clock reminders in the calendar query', async () =
 
 it('marks an open day as missed after midnight with the same calendar data', () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2025, 0, 16, 23, 59) })
-  mocks.data = { habits: [buildHabit()], logs: {} } as unknown as CalendarMonthResponse
+  mocks.data = { habits: [createMockHabitScheduleItem({ scheduledDates: ['2025-01-16'] })], logs: {} }
   const month = new Date(2025, 0, 1)
   let result!: CalendarDataResult
   function Probe() {
