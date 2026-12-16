@@ -58,9 +58,10 @@ type ExpectedSingleLineVariant = {
   multiline?: never
   rows?: never
 }
-type ExpectedMultilineBase = Omit<ExpectedSingleLineVariant, 'multiline' | 'rows'> & {
+type ExpectedMultilineBase = Omit<ExpectedSingleLineVariant, 'multiline' | 'rows' | 'minimumHeight'> & {
   multiline: true
   rows?: number
+  minimumHeight?: never
 }
 type ExpectedMultilineVariant = ExpectedMultilineBase & {
   marks?: never
@@ -89,6 +90,9 @@ type MarkedMultilineFits = Assert<MarkedMultilineInput extends InputProps ? true
 type FalseMultiline = Exact<InputBase & { multiline: false }, InputProps>
 // @ts-expect-error rows only describe a multiline field
 type RowsWithoutMultiline = Exact<InputBase & { rows: 4 }, InputProps>
+type MinimumHeightInput = Exact<InputBase & { minimumHeight: 44 }, InputProps>
+// @ts-expect-error only a single-line field rests at a minimum height
+type MultilineMinimumHeight = Exact<InputBase & { multiline: true; minimumHeight: 44 }, InputProps>
 // @ts-expect-error marks require a localized accessible label
 type MarksWithoutLabel = Exact<InputBase & { multiline: true; marks: readonly [] }, InputProps>
 
@@ -247,6 +251,8 @@ export type FormContractAssertions =
   | MarkedMultilineFits
   | FalseMultiline
   | RowsWithoutMultiline
+  | MinimumHeightInput
+  | MultilineMinimumHeight
   | MarksWithoutLabel
   | Otp
   | OtpWithoutChange

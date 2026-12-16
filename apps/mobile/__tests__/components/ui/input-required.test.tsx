@@ -36,7 +36,7 @@ describe.each([false, true])('Input required state with multiline %s', (multilin
 })
 
 describe('Input minimum height', () => {
-  it('rests the field at the minimum height: the control border and the text box add up to it', async () => {
+  it('rests the field at the minimum height: the text box with its padding and the control border add up to 44', async () => {
     let tree: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => {
       tree = TestRenderer.create(<Input label="Email" value="" onChange={vi.fn()} minimumHeight={44} />)
@@ -45,6 +45,9 @@ describe('Input minimum height', () => {
     const flat = (style: unknown): Record<string, number | undefined> => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) as Record<string, number | undefined>
     const control = flat(tree!.root.findByProps({ testID: 'input-control' }).props.style)
     const text = flat(tree!.root.findByType('TextInput').props.style)
-    expect((text.minHeight ?? 0) + 2 * (control.borderWidth ?? 0)).toBe(44)
+    const padding = (text.paddingTop ?? text.paddingVertical ?? text.padding ?? 0) + (text.paddingBottom ?? text.paddingVertical ?? text.padding ?? 0)
+    const restingText = Math.max(text.minHeight ?? 0, text.height ?? 0, (text.lineHeight ?? 0) + padding)
+    const restingBox = Math.max(control.minHeight ?? 0, control.height ?? 0, restingText + 2 * (control.borderWidth ?? 0) + (control.paddingTop ?? control.paddingVertical ?? 0) + (control.paddingBottom ?? control.paddingVertical ?? 0))
+    expect(restingBox).toBe(44)
   })
 })
