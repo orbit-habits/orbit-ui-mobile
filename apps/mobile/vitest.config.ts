@@ -18,7 +18,7 @@ export default defineConfig({
     name: 'rn-primitives-jsx',
     enforce: 'pre',
     transform(source, id) {
-      if (!/\/node_modules\/@rn-primitives\/(portal|slot|dropdown-menu|dialog|select|toast|tabs|checkbox|switch|radio-group|slider|toggle)\/dist\/(index|slider|dropdown-menu|dialog|select|toast|tabs|checkbox|switch|radio-group|slider|toggle)\.m?js$/.test(id)) return
+      if (!/\/node_modules\/@rn-primitives\/(portal|slot|dropdown-menu|dialog|select|toast|tabs|checkbox|switch|radio-group|slider|toggle)\/dist\/(index|slider|dropdown-menu|dialog|select|toast|tabs|checkbox|switch|radio-group|slider|toggle)\.m?js(?:\?v=\w+)?$/.test(id)) return
       return transformWithOxc(source, id, { lang: 'jsx' })
     },
   }],
@@ -27,6 +27,11 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     setupFiles: ['./test-setup-expo-runtime.ts', './test-setup.ts'],
+    deps: {
+      optimizer: {
+        ssr: { enabled: true, include: ['@tabler/icons-react-native'] },
+      },
+    },
     server: {
       deps: {
         inline: ['@tabler/icons-react-native', /@rn-primitives\//, /react-native-gesture-handler/],

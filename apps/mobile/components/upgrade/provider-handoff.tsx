@@ -46,7 +46,7 @@ export function ProviderHandoff({ provider, state, onManage, t, tokens }: Readon
         ? [styles.billingWell, { backgroundColor: tokens.bgWell }]
         : { position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>
         {failed ? <>
-          <Text style={[styles.billingBody, { color: tokens.fg1 }]}>{t('upgrade.billing.portalFailed')}</Text>
+          <Text style={[styles.billingBody, { color: tokens.fg1 }]}>{t(provider === 'stripe' ? 'upgrade.billing.portalFailed' : 'upgrade.billing.storeFailed')}</Text>
           <Text style={[styles.billingSecondary, { color: tokens.fg2 }]}>{t('upgrade.billing.portalFix')}</Text>
         </> : null}
       </View>

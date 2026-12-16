@@ -90,6 +90,20 @@ describe('Portuguese ICU zero plurals', () => {
     ['chat.toolResult.updatedEmojisPartial', 'Atualizei os emojis de 0 de 0 hábitos. Nenhum ficou de fora.'],
     ['chat.toolResult.updatedHabits', 'Atualizei 0 de 0 hábitos. Nenhum ficou de fora.'],
     ['chat.toolResult.updatedHabitsPartial', 'Atualizei 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.movedHabits', 'Movi 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.movedHabitsPartial', 'Movi 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.unloggedHabits', 'Desfiz o registro de 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.unloggedHabitsPartial', 'Desfiz o registro de 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.undidSkipHabits', 'Desfiz o pulo de 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.undidSkipHabitsPartial', 'Desfiz o pulo de 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.duplicatedHabits', 'Dupliquei 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.duplicatedHabitsPartial', 'Dupliquei 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.updatedChecklists', 'Atualizei a checklist de 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.updatedChecklistsPartial', 'Atualizei a checklist de 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.linkedGoals', 'Vinculei metas a 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.linkedGoalsPartial', 'Vinculei metas a 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.restoredHabits', 'Restaurei 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['chat.toolResult.restoredHabitsPartial', 'Restaurei 0 de 0 hábitos. Nenhum ficou de fora.'],
   ])
 
   it('requires an explicit zero arm in every Portuguese plural, including nested arguments', () => {

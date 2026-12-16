@@ -1,6 +1,6 @@
 /**
  * The gate hook of a code worker, on the `Stop` event. It runs the gate on the worktree, writes `<git dir>/orbit-gate.json`
- * (`{ run, head, green, failures, blocks, at }`) and, for a red gate, returns `decision: "block"` so the worker fixes it.
+ * (the record of `readGate`, once at the start and once at the end) and, for a red gate, returns `decision: "block"` so the worker fixes it.
  * It blocks at most `MAX_BLOCKS` times in one run. The next stop ends the run with `green: false`.
  * The gate commands come from `gate-commands.mjs`, the list that the size hook allows at the hard cap.
  */
@@ -11,7 +11,7 @@ import { dirname, join, relative, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { escapeRegex } from "./escape-regex.mjs"
-import { GATE_SCRIPTS, GATE_TIMEOUT_SECONDS, readGate, recordFile } from "./gate-commands.mjs"
+import { GATE_SCRIPTS, GATE_TIMEOUT_SECONDS, gateTimeMs, readGate, recordFile } from "./gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS } from "./git-worktrees.mjs"
 import { argumentOf, measure } from "./worker-size-hook.mjs"
 
@@ -219,13 +219,17 @@ export const blockOutput = (reason) => ({ decision: "block", reason })
  * Runs the gate and writes the record. Returns the Stop output, or null when the run may end. `run` names the launch: a record
  * of another run starts the count of blocks again. `baseline` is the head at the launch. `execute` runs one gate command with the time
  * it may take. A command that starts after the time limit of the hook is red and does not run, so the record is written before the hook stops.
+ * The record of the start lets the driver keep the time of the gate out of the hard ceiling of the worker.
  */
 export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date(), execute = run, clock = Date.now }) => {
+  const started = clock()
   const counted = measure(cwd)
   const head = git(counted.top, ["rev-parse", "HEAD"])
   const previous = readGate(counted.gitDir)
   const blocks = previous !== null && previous.run === runName ? previous.blocks : 0
-  const finish = (record) => writeGate(counted.gitDir, { run: runName, head, ...record, at: now.toISOString() })
+  const times = { earlierMs: gateTimeMs(previous, runName, started), startedAt: new Date(started).toISOString() }
+  const finish = (record) => writeGate(counted.gitDir, { run: runName, head, ...record, ...times, endedAt: new Date(clock()).toISOString(), at: now.toISOString() })
+  writeGate(counted.gitDir, { run: runName, head, green: false, failures: [], blocks, ...times, endedAt: null, at: null })
   // The gate tests the files of the worktree and the record names a commit, so a file that no commit holds is a failure.
   const status = worktreeStatus(counted.top)
   if (untouched(counted.top, head, baseline, status)) {
@@ -233,7 +237,7 @@ export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date
     return null
   }
   const dirty = status === "" ? [] : [{ command: `git ${CLEAN_STATUS_ARGUMENTS.join(" ")}`, tail: tailOf(status) }]
-  const deadline = clock() + GATE_TIMEOUT_SECONDS * 1000 - RECORD_MARGIN_MS
+  const deadline = started + GATE_TIMEOUT_SECONDS * 1000 - RECORD_MARGIN_MS
   const results = gateCommands(counted.top, counted.paths).map((entry) => {
     const left = deadline - clock()
     return left <= 0 ? { command: textOf(entry), ok: false, tail: "not run: the gate spent the time limit of the Stop hook" } : execute(counted.top, entry, Math.min(COMMAND_TIMEOUT_MS, left))

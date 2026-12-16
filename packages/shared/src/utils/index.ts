@@ -60,7 +60,6 @@ export {
   STAT_VALUE_SIZER,
   mergeHabitDetailWithScopedHabit,
   parseHabitHistoryDate,
-  removeHabitDetailChild,
   shouldResetHabitChecklist,
   shouldShowHabitMetrics,
   type HabitHistoryDay,
@@ -131,7 +130,9 @@ export {
 } from './error-utils'
 export { isFeatureEnabled, lastKnownFlagsOf, resolveFlag } from './config'
 export type { LastKnownFlags } from './config'
-export { getMarkdownImageLabel, stripInlineMarkdown } from './markdown'
+export { getMarkdownImageLabel } from './markdown-image-label'
+export { stripInlineMarkdown } from './markdown'
+export { removeHabitDetailChild } from './habit-detail-children'
 export { splitDescriptionLinks } from './description-links'
 export {
   resolveShellDestination,
@@ -663,6 +664,7 @@ export {
   withChildren,
 } from './habit-optimistic'
 export type { HabitTreeNode } from './habit-optimistic'
+export { restoreDeletedHabits } from './habit-delete-restore'
 export { initialsOf } from './name-initials'
 export { ABOUT_DESTINATIONS } from './about-navigation'
 export {
@@ -933,9 +935,9 @@ export type { ParentPromptChain } from './parent-prompt-chain'
 
 export { SETTLE_DELAY_MS } from './engagement-prompt-timing'
 export { AuthRefreshNetworkError, isNetworkUnavailableError } from './network-error'
-export { buildBulkCompletionChunks, getBulkCompletionReplay, normalizeBulkCompletionInput, isBulkGatewayFailure } from './bulk-completion'
+export { buildBulkCompletionChunks, chunkBulkItems, createHabitsInChunks, getBulkCompletionReplay, normalizeBulkCompletionInput, isBulkGatewayFailure } from './bulk-completion'
 export type { BulkCompletionInput, BulkRetryChunk } from './bulk-completion'
-export { subscribeOrbitLoop, getOrbitLoopVersion, setOrbitMotionEnabled, isOrbitMotionEnabled, pauseOrbitLoopForOverlay, claimOrbitLiveSlot, mayOrbitRunLoop, runOrbitLoopClock, runOrbitReadClock, turnOrbitPage, getOrbitPageTurns } from './orbit-mascot-loop'
+export { subscribeOrbitLoop, setOrbitMotionEnabled, isOrbitMotionEnabled, pauseOrbitLoopForOverlay, claimOrbitLiveSlot, mayOrbitRunLoop, runOrbitLoopClock, runOrbitReadClock, turnOrbitPage, getOrbitPageTurns } from './orbit-mascot-loop'
 export type { OrbitFrameScheduler, OrbitOverlay } from './orbit-mascot-loop'
 export {
   remainingHabitFlowSteps, proposedWhenChoice,
@@ -990,5 +992,7 @@ export {
   type GuidedFlowSink,
   type GuidedFlowTracker,
 } from './guided-flow-events'
+export { PRE_ACCOUNT_FLOWS, PRE_ACCOUNT_SIGN_IN_METHODS, toPreAccountStepEvent, createPreAccountSession } from './guided-flow-events'
+export type { PreAccountEvent, PreAccountFlow, PreAccountSignInMethod, PreAccountTransport, PreAccountSession, PreAccountSessionDeps } from './guided-flow-events'
 
 export { parseDatePhrase, type DatePhraseContext, type DatePhraseResult } from './date-phrase-parser'

@@ -3,13 +3,13 @@
 import { spawn, spawnSync } from "node:child_process"
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { delimiter, join, resolve } from "node:path"
+import { basename, delimiter, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { runBounded } from "./bounded-process.mjs"
 import { workerEnvironment } from "./config.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
-import { GATE_TIMEOUT_SECONDS } from "./gate-commands.mjs"
+import { GATE_TIMEOUT_SECONDS, worktreeGateMs } from "./gate-commands.mjs"
 import { GEMINI_STANDARDS_VARIABLE, GEMINI_WORKER_MARK, geminiAccountOf, geminiBlockLogFile, geminiCliLog, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiUsageReading, writeGeminiHome } from "./gemini-runner.mjs"
 import { doneEvidenceOf } from "./order.mjs"
 
@@ -29,7 +29,7 @@ const READ_CHUNK_BYTES = 1024 * 1024
 /** Skill folders sit at most three directories under the skills root: `synced/<account>/<skill>`. */
 const SKILL_DEPTH = 3
 
-/** The worker's clocks: a hard ceiling, a stall limit, a log cap and the sampling step. */
+/** The worker's clocks: a hard ceiling on the work (the time of the `Stop` hook gates does not count), a stall limit, a log cap and the sampling step. */
 export const WORKER_LIMITS = Object.freeze({
   hardCeilingMs: 45 * 60 * 1000,
   noProgressMs: 10 * 60 * 1000,
@@ -600,6 +600,12 @@ const defaultLogSize = (logFile) => {
   try { return statSync(logFile).size } catch { return null }
 }
 
+/**
+ * The work time that a worker has left before its hard ceiling. The time of its `Stop` hook gates does not count. `run` is the name
+ * of the launch, which its gate record holds. The driver calls it for a worker that it did not start.
+ */
+export const ceilingLeftMs = ({ worktree, run, startedAt }, now, limits = WORKER_LIMITS) => limits.hardCeilingMs + worktreeGateMs(worktree, run, now) - (now - startedAt)
+
 export const KILL_REASONS = Object.freeze({ "hard-ceiling": "passed its hard ceiling", "no-progress": "made no progress", "log-cap": "wrote past the log cap" })
 
 /** Kills the whole process group of a worker. The driver calls it for a worker that it did not start. */
@@ -738,7 +744,14 @@ export const launch = ({ invocation, worktree, order, logFile, pidFile, clock = 
       kill(child.pid, "SIGTERM")
       escalation = clock.setTimeout(() => kill(child.pid, "SIGKILL"), KILL_GRACE_MS)
     }
-    const ceiling = clock.setTimeout(() => stop("hard-ceiling"), limits.hardCeilingMs)
+    const runName = basename(logFile, ".log")
+    const checkCeiling = () => {
+      const left = ceilingLeftMs({ worktree, run: runName, startedAt }, clock.now(), limits)
+      if (left <= 0) stop("hard-ceiling")
+      // A live gate holds `left` at one value, so a small value must not start a timer loop.
+      else ceiling = clock.setTimeout(checkCeiling, Math.max(left, limits.sampleMs))
+    }
+    let ceiling = clock.setTimeout(checkCeiling, limits.hardCeilingMs)
     const sample = async () => {
       if (sampling || killed !== null || finished) return
       sampling = true
@@ -764,7 +777,7 @@ export const launch = ({ invocation, worktree, order, logFile, pidFile, clock = 
     }
     child.on("error", (error) => finish(null, null, error.message))
     child.on("exit", (code, signal) => finish(code, signal))
-    if (Number.isInteger(child.pid)) writeFileSync(pidFile, `${JSON.stringify({ pid: child.pid, worktree, startedAt: new Date(startedAt).toISOString() })}\n`)
+    if (Number.isInteger(child.pid)) writeFileSync(pidFile, `${JSON.stringify({ pid: child.pid, worktree, run: runName, startedAt: new Date(startedAt).toISOString() })}\n`)
     child.stdin?.on("error", () => { /* a worker that exits before it reads the order reports its own exit */ })
     child.stdin?.end(invocation.gemini ? geminiOrder(order) : order)
   })

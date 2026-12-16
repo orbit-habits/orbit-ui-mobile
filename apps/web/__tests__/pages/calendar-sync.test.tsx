@@ -76,19 +76,20 @@ vi.mock('@/hooks/use-profile', () => ({
 }))
 
 const mockBulkMutate = vi.fn()
-vi.mock('@/hooks/use-habits', () => ({
-  useBulkCreateHabits: () => ({
-    mutate: mockBulkMutate,
-    isPending: false,
+const bulkCreateMock = () => ({
+  mutate: mockBulkMutate,
+  mutateAsync: (variables: unknown) => new Promise((resolve, reject) => {
+    mockBulkMutate(variables, { onSuccess: resolve, onError: reject })
   }),
+  isPending: false,
+})
+vi.mock('@/hooks/use-habits', () => ({
+  useBulkCreateHabits: () => bulkCreateMock(),
 }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 
-return { useBulkCreateHabits: () => ({
-    mutate: mockBulkMutate,
-    isPending: false,
-  }) }
+return { useBulkCreateHabits: () => bulkCreateMock() }
 })
 
 vi.mock('@orbit/shared/api', () => ({

@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useCallback, useMemo, useState } from 'react'
 import { useLocale } from 'next-intl'
-import { profileKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
+import { pickQueryFields, profileKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { Profile } from '@orbit/shared/types/profile'
 import {
@@ -88,13 +88,12 @@ export function useProfile(options?: { enabled?: boolean; initialData?: Profile 
     [queryClient],
   )
 
-  return {
-    ...query,
+  return pickQueryFields(query, ['error', 'isError', 'refetch'], {
     profile,
     isLoading: (!isClient && !initialData) || query.isLoading,
     invalidate,
     patchProfile,
-  }
+  })
 }
 
 /** Computed: does the user currently have Pro-level access? */

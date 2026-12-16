@@ -58,8 +58,8 @@ export function LoginLegalConsent({ t }: Readonly<{ t: ReturnType<typeof useTran
   return (
     <p className="text-xs leading-[2.5] text-[var(--fg-3)]">
       {t.rich('auth.legalConsent', {
-        terms: (chunks) => <Link href="/about" className={LEGAL_LINK_CLASS_WITH_FOCUS_ROOM}>{chunks}</Link>,
-        privacy: (chunks) => <Link href="/about" className={LEGAL_LINK_CLASS_WITH_FOCUS_ROOM}>{chunks}</Link>,
+        terms: (chunks) => <Link href="/terms" className={LEGAL_LINK_CLASS_WITH_FOCUS_ROOM}>{chunks}</Link>,
+        privacy: (chunks) => <Link href="/privacy" className={LEGAL_LINK_CLASS_WITH_FOCUS_ROOM}>{chunks}</Link>,
       })}
     </p>
   )

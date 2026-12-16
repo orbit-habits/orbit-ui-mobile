@@ -39,10 +39,9 @@ describe('store names in the subscription terms and the rating prompt', () => {
     }
   })
 
-  it.each(['en', 'pt-BR'])('keeps Stripe in the subscription terms of the web in %s', async (locale) => {
+  it.each(['en', 'pt-BR'])('names the provider of every platform in the subscription terms of the web in %s', async (locale) => {
     await i18n.changeLanguage(locale)
     const text = renderText('terms.subscription.intro', {}, 'web')
-    expect(text).toContain('Stripe')
-    expect(text).not.toMatch(/App Store|Google Play/)
+    for (const provider of ['Stripe', 'Google Play', 'App Store']) expect(text).toContain(provider)
   })
 })

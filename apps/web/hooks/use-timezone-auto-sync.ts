@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { useTranslations } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
-import { gamificationKeys, habitKeys, profileKeys } from '@orbit/shared/query'
+import { gamificationKeys, habitKeys, profileKeys, refetchHabitLists } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import { updateTimezone } from '@/lib/actions/profile'
 import { getHeldAccountId } from '@/stores/auth-store'
@@ -30,7 +30,7 @@ async function syncTimezoneIfNeeded(
       old ? { ...old, timeZone: detected } : old,
     )
     void queryClient.invalidateQueries({ queryKey: gamificationKeys.all, refetchType: 'none' })
-    void queryClient.invalidateQueries({ queryKey: habitKeys.all })
+    void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
   } catch (error) {
     if (reportsAccountChanged(error)) onAccountChanged()
   }

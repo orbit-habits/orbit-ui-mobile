@@ -27,7 +27,7 @@ import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, holderStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, capAfterReview, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, capAfterReview, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, tracksOf, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
@@ -103,10 +103,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
   parked item and removes parked. A park closes the open pull requests of the ticket and keeps their branches. A branch that launched before a park counts as used, so the new plan takes a new branch.
 
-  The launch pack is each open ticket with the launch label. The driver takes a priority:first ticket first, then a launch
-  ticket, then each unparked ticket in the chain of a launch ticket, then Bug, then the longest open chain, then the lowest
-  number. Only the owner sets priority:first. The driver and the ticket tools add the launch label only for a ticket that
-  stops a person from using the app (stopsUse), and a call without it throws. The owner sets the label of any other ticket.
+  The launch pack is each open ticket with priority:first. The driver takes a priority:first ticket first, then each unparked
+  ticket in the chain of a priority:first ticket, then Bug, then the longest open chain, then the lowest number. Only the
+  owner sets priority:first.
 
   The driver never sits idle with budget. A tick with a free main slot, no admissible order and an empty finding queue looks for
   work on a ladder, at most every 10 minutes, and queues each hit of the first rung that has one as a finding: a failing
@@ -423,8 +422,8 @@ const chainLengths = (tickets) => {
   return lengths
 }
 
-/** The numbers of every open ticket that blocks a launch ticket, directly or through other open tickets. A launch ticket is not in the set unless a launch ticket blocks it. */
-const launchChain = (tickets) => {
+/** The numbers of every open ticket that blocks a `priority:first` ticket, directly or through other open tickets. A `priority:first` ticket is not in the set unless another one blocks it. */
+const priorityChain = (tickets) => {
   const byNumber = new Map(tickets.map((ticket) => [ticket.number, ticket]))
   const chain = new Set()
   const walk = (ticket) => {
@@ -435,27 +434,27 @@ const launchChain = (tickets) => {
       if (next !== undefined) walk(next)
     }
   }
-  for (const ticket of tickets) if (ticket.labels.includes(LAUNCH_LABEL)) walk(ticket)
+  for (const ticket of tickets) if (ticket.labels.includes(PRIORITY_LABEL)) walk(ticket)
   return chain
 }
 
-/** A `priority:first` ticket first, then a `launch` ticket, then an unparked ticket in the chain of a launch ticket, then `Bug`, then the longest open chain, then the lowest number. */
+/** A `priority:first` ticket first, then an unparked ticket in the chain of a `priority:first` ticket, then `Bug`, then the longest open chain, then the lowest number. */
 export const rankTickets = (tickets) => {
   const lengths = chainLengths(tickets)
-  const chain = launchChain(tickets)
-  const tier = (ticket) => (ticket.labels.includes(PRIORITY_LABEL) ? 0 : ticket.labels.includes(LAUNCH_LABEL) ? 1 : chain.has(ticket.number) && !ticket.labels.includes(PARKED) ? 2 : 3)
+  const chain = priorityChain(tickets)
+  const tier = (ticket) => (ticket.labels.includes(PRIORITY_LABEL) ? 0 : chain.has(ticket.number) && !ticket.labels.includes(PARKED) ? 1 : 2)
   return [...tickets].sort((left, right) => tier(left) - tier(right) || Number(right.labels.includes("Bug")) - Number(left.labels.includes("Bug")) || lengths.get(right.number) - lengths.get(left.number) || left.number - right.number)
 }
 
 /**
- * Each open launch ticket whose chain of open blockers reaches a parked ticket, the store-launch ticket (`launchNumber`) or itself, with the
- * first such chain as ticket numbers. A parked launch ticket is its own chain. Such a ticket can never start, so the driver reports it as its own fault.
+ * Each open `priority:first` ticket whose chain of open blockers reaches a parked ticket, the store-launch ticket (`launchNumber`) or itself, with the
+ * first such chain as ticket numbers. A parked `priority:first` ticket is its own chain. Such a ticket can never start, so the driver reports it as its own fault.
  */
-export const launchBlocked = (tickets, launchNumber = null) => {
+export const priorityBlocked = (tickets, launchNumber = null) => {
   const byNumber = new Map(tickets.map((ticket) => [ticket.number, ticket]))
   const parked = (number, labels) => (byNumber.get(number)?.labels ?? labels ?? []).includes(PARKED)
   const faults = []
-  for (const start of tickets.filter((ticket) => ticket.labels.includes(LAUNCH_LABEL))) {
+  for (const start of tickets.filter((ticket) => ticket.labels.includes(PRIORITY_LABEL))) {
     if (start.labels.includes(PARKED)) {
       faults.push({ ticket: start.number, reason: "is parked", chain: [start.number] })
       continue
@@ -4631,6 +4630,9 @@ const pidFileOf = (env, stem) => {
   }
 }
 
+/** True when the run of a pid file spent its hard ceiling. The time of its `Stop` hook gates does not count. */
+const pastCeiling = (env, file) => env.worker.ceilingLeftMs({ ...file, startedAt: Date.parse(file.startedAt) }, env.now()) <= 0
+
 /**
  * A worker that this process did not start has no timer here, so each tick checks its three clocks from its pid file, its
  * launch record and its log: the hard ceiling, the log cap and the no-progress window. It gets SIGTERM at a clock and
@@ -4646,7 +4648,7 @@ const enforceOrphanClocks = async (env, mem) => {
       const entry = mem.orphans.get(stem) ?? { watch: env.worker.progressWatch({ worktree: record.worktree, logFile: record.logFile, startedAt: env.now(), clock: { now: env.now } }), reason: null }
       mem.orphans.set(stem, entry)
       if (entry.reason !== null) { env.worker.killWorkerTree(file.pid, "SIGKILL"); continue }
-      const reason = env.now() - Date.parse(file.startedAt) >= env.worker.WORKER_LIMITS.hardCeilingMs ? "hard-ceiling" : await entry.watch()
+      const reason = pastCeiling(env, file) ? "hard-ceiling" : await entry.watch()
       if (reason === null) continue
       entry.reason = reason
       log(env, `ticket#${record.ticketNumber}`, "kill", `a worker that this process did not start ${env.worker.KILL_REASONS[reason]}: ${record.branch}`)
@@ -4666,7 +4668,7 @@ const enforceRunCeiling = (env, mem, { stem, slot }) => {
   const file = pidFileOf(env, stem)
   if (file === null) return void mem.orphans.delete(stem)
   if (mem.orphans.has(stem)) return env.worker.killWorkerTree(file.pid, "SIGKILL")
-  if (env.now() - Date.parse(file.startedAt) < env.worker.WORKER_LIMITS.hardCeilingMs) return
+  if (!pastCeiling(env, file)) return
   mem.orphans.set(stem, { reason: "hard-ceiling" })
   log(env, stem, "kill", `a run that this process did not start ${env.worker.KILL_REASONS["hard-ceiling"]}`)
   env.worker.killWorkerTree(file.pid, "SIGTERM")
@@ -5511,6 +5513,8 @@ const remainingEnded = (ticket, history, open) => {
 }
 const waitCloseRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
 const waitClosed = (ticket, last) => waitCloseRecord(ticket, last) !== undefined
+/** True when the first `Tracks` mention of a pull request is this ticket, so its merge bar checked this ticket. A joined pull request names it on a later line. */
+const tracksFirst = (env, ticket, pull) => tracksOf(pull.body, env.config.tickets.repository, env.config.tickets.formerRepositories) === ticket.number
 
 const waitRepoKey = (env, token) => {
   const lower = token.replace(/^[`"']+|[`"']+$/g, "").toLowerCase()
@@ -5916,12 +5920,19 @@ const holdClose = async (env, ticket, last) => {
   return false
 }
 
+/** The text of a `Remaining: none` merge that can prove the measure of a ticket: the whole body, or for a joined pull request only the `Measured:` lines that name the ticket as `#<N>`. */
+const measureEvidence = (env, ticket, pull) => {
+  if (tracksFirst(env, ticket, pull)) return [pull.body]
+  const named = new RegExp(`#${ticket.number}(?!\\d)`)
+  return pull.body.split("\n").filter((line) => named.test(line))
+}
+
 /** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. Returns false when the Measure bar holds the close. */
 const closeFinished = async (env, mem, ticket, merged) => {
   const last = merged.at(-1)
   const waitRecord = waitCloseRecord(ticket, last)
   const sessionRecord = ownerWorkRecord(ticket, last)
-  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).map((pull) => pull.body), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
+  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).flatMap((pull) => measureEvidence(env, ticket, pull)), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
   if (!holdsMeasureBar(ticket, evidence)) return holdClose(env, ticket, last)
   const recorded = waitRecord !== undefined
   const unfinished = !recorded && !ticketIsFinished(ticket, merged)
@@ -5962,12 +5973,14 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
       if (!finishedIn(merged)) continue
       // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
       if (finishedChangeOf(ticket, merged) !== null) { logChange(env, mem, { scope: `close-held ticket#${ticket.number}`, signature: "change", item: `ticket#${ticket.number}`, action: "close-held", reason: "a newer ticket change is not in a merged pull request" }); continue }
-      // A Remaining line with every item met ends the ticket as a `Remaining: none` merge would, so the permanent fix rule holds here too.
-      if (!ticketIsFinished(ticket, merged) && !waitClosed(ticket, merged.at(-1))) {
+      // A `Remaining: none` merge that names this ticket first met the permanent fix rule at its merge bar. A met Remaining line and a joined merge meet it here.
+      const finished = ticketIsFinished(ticket, merged)
+      const barred = finished && merged.some((pull) => REMAINING_NONE.test(pull.body) && tracksFirst(env, ticket, pull))
+      if (!barred && !waitClosed(ticket, merged.at(-1))) {
         const ending = { number: merged.at(-1).number, body: "Remaining: none" }
         const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
         const failures = fixFailures(ending, fix)
-        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, "close on a met Remaining line") }); continue }
+        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, finished ? "close on a joined pull request" : "close on a met Remaining line") }); continue }
       }
       if (await closeFinished(env, mem, ticket, merged)) closed.add(ticket.number)
     } catch (error) {
@@ -5977,10 +5990,10 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   return closed
 }
 
-/** Writes each launch ticket that can never start as `launch-blocked` with its chain, once, and again when its chain changes. */
-const reportLaunchBlocked = (env, mem, tickets) => {
-  for (const fault of launchBlocked(tickets, env.config.launchTicket ?? null)) {
-    logChange(env, mem, { scope: `launch-blocked ${fault.ticket}`, signature: fault.chain.join(">"), item: `ticket#${fault.ticket}`, action: "launch-blocked", reason: `${fault.reason}: ${fault.chain.map((number) => `#${number}`).join(" -> ")}` })
+/** Writes each `priority:first` ticket that can never start as `priority-blocked` with its chain, once, and again when its chain changes. */
+const reportPriorityBlocked = (env, mem, tickets) => {
+  for (const fault of priorityBlocked(tickets, env.config.launchTicket ?? null)) {
+    logChange(env, mem, { scope: `priority-blocked ${fault.ticket}`, signature: fault.chain.join(">"), item: `ticket#${fault.ticket}`, action: "priority-blocked", reason: `${fault.reason}: ${fault.chain.map((number) => `#${number}`).join(" -> ")}` })
   }
 }
 
@@ -6903,7 +6916,7 @@ const runTick = async (env, mem) => {
   if (mem.health.failure === null) mem.health.read = { openPulls: states.reduce((total, state) => total + state.pulls.length, 0) }
   await settleReads(env, mem, { failed: false })
   await ownerWorkNotices(env, mem, tickets)
-  reportLaunchBlocked(env, mem, tickets)
+  reportPriorityBlocked(env, mem, tickets)
   markPhase("plan")
   mem.mergedReadsLeft = MERGED_READS_PER_TICK
   mem.mergedReadThisTick.clear()

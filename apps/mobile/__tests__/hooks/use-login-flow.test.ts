@@ -721,10 +721,10 @@ describe('useLoginFlow (mobile)', () => {
     const harness = await renderLoginFlow()
 
     await act(() => harness.current.openPrivacyPolicy())
-    expect(mocks.push).toHaveBeenCalledWith('/about')
+    expect(mocks.push).toHaveBeenLastCalledWith('/privacy')
 
     await act(() => harness.current.openTerms())
-    expect(mocks.push).toHaveBeenCalledWith('/about')
+    expect(mocks.push).toHaveBeenLastCalledWith('/terms')
   })
 })
 

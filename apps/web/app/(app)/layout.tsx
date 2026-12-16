@@ -173,6 +173,26 @@ function useDestinationIntentPrefetch(router: ReturnType<typeof useRouter>) {
   }, [router])
 }
 
+// WHY: The prefetch of every shell root loads the loading boundary chunks of the other destinations. Those chunks compete with the first screen, so they load after it settles. The intent prefetch above still serves a tap or a hover at once. Precedent: quicklink prefetches in an idle callback after the load event. https://github.com/GoogleChromeLabs/quicklink
+const SHELL_PREFETCH_DELAY_MS = 3000
+function scheduleAfterFirstScreen(run: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let idle: number | undefined
+  const start = () => {
+    timer = setTimeout(() => {
+      if (typeof requestIdleCallback === 'function') idle = requestIdleCallback(run, { timeout: 2000 })
+      else run()
+    }, SHELL_PREFETCH_DELAY_MS)
+  }
+  if (document.readyState === 'complete') start()
+  else globalThis.addEventListener('load', start, { once: true })
+  return () => {
+    globalThis.removeEventListener('load', start)
+    clearTimeout(timer)
+    if (idle !== undefined) cancelIdleCallback(idle)
+  }
+}
+
 function subscribeToGeneralPreference() { return () => {} }
 function readServerGeneralPreference() { return false }
 
@@ -213,11 +233,9 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     return cleanup
   }, [])
 
-  useEffect(() => {
-    for (const tabRoute of SHELL_ROOT_PATHS) {
-      router.prefetch(tabRoute)
-    }
-  }, [router])
+  useEffect(() => scheduleAfterFirstScreen(() => {
+    for (const tabRoute of SHELL_ROOT_PATHS) router.prefetch(tabRoute)
+  }), [router])
   useDestinationIntentPrefetch(router)
   const activeView = useUIStore((s) => s.activeView)
   const todayFabHidden = useUIStore((s) => s.todayFabHidden)

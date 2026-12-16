@@ -1,3 +1,5 @@
+'use no memo' // WHY: React Compiler would cache form reads on the stable form object, so the fields would keep old values. https://react.dev/reference/eslint-plugin-react-hooks/lints/incompatible-library
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createUseGuidedHabitFlow, type GuidedHabitFlowForm } from '@orbit/shared/hooks/guided-habit-flow-core'

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createUseDelayedLoading } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { CancelledError, hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
-import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
+import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   buildHabitQueryString,
@@ -64,12 +64,13 @@ export function useHabits(filters: HabitsFilter, options: HabitListOptions = {})
   })
   const showLoading = useDelayedLoading(query.isLoading, hashKey(habitKeys.list(filters)))
   const { completeDay, prefetchAroundToday, enabled } = options
+  const prefetchStamp = prefetchAroundToday && enabled !== false && query.isSuccess && !query.isFetching ? query.dataUpdatedAt : null
   useEffect(() => {
-    if (!prefetchAroundToday || enabled === false || !query.isSuccess || query.isFetching) return
+    if (!prefetchAroundToday || prefetchStamp === null) return
     for (const neighbour of adjacentHabitDayFilters(filters, prefetchAroundToday)) {
       void queryClient.prefetchQuery(habitListQueryOptions(neighbour, { completeDay }, queryClient, habitListAdapters))
     }
-  }, [completeDay, enabled, filters, prefetchAroundToday, query.isFetching, query.isSuccess, query.dataUpdatedAt, queryClient])
+  }, [completeDay, filters, prefetchAroundToday, prefetchStamp, queryClient])
 
   const getChildren = useCallback(
     (parentId: string): NormalizedHabit[] => {
@@ -84,11 +85,17 @@ export function useHabits(filters: HabitsFilter, options: HabitListOptions = {})
     [query.data],
   )
 
-  return {
-    ...query,
+  const { refetch: refetchQuery } = query
+  const refetch = useCallback<typeof refetchQuery>(async (refetchOptions) => {
+    await waitForHabitListWrites(queryClient)
+    return refetchQuery({ cancelRefetch: false, ...refetchOptions })
+  }, [queryClient, refetchQuery])
+
+  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], {
+    refetch,
     showLoading,
     getChildren,
-  }
+  })
 }
 
 /** The detail read of one habit. The retry drops a stale deleted marker of that habit first: an edit opens for a habit the list shows, the marker disables the read, and a silent cancel would leave a forced read in flight forever. */
@@ -108,7 +115,7 @@ export function useHabitDetail(id: string | null) {
     if (id) dropStaleHabitDeletion(queryClient, id)
     return refetch()
   }, [id, queryClient, refetch])
-  return { ...query, retry }
+  return pickQueryFields(query, ['data', 'error', 'fetchStatus', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch'], { retry })
 }
 
 export function useHabitMetrics(id: string | null) {
@@ -123,11 +130,10 @@ export function useHabitMetrics(id: string | null) {
     staleTime: QUERY_STALE_TIMES.habits,
   })
 
-  return {
-    ...query,
+  return pickQueryFields(query, ['data', 'error', 'isError', 'isFetching', 'isLoading', 'isSuccess', 'refetch'], {
     weeklyPercentage: query.data?.weeklyCompletionRate ?? 0,
     monthlyPercentage: query.data?.monthlyCompletionRate ?? 0,
-  }
+  })
 }
 
 export function useHabitLogs(id: string | null) {

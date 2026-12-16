@@ -497,7 +497,7 @@ describe('subscription dashboards (mobile)', () => {
 
   it.each([
     ['opening', true, 'upgrade.billing.actions.managePlay'],
-    ['failed', true, 'upgrade.billing.portalFailed'],
+    ['failed', true, 'upgrade.billing.storeFailed'],
     ['idle', false, 'upgrade.billing.actions.managePlay'],
   ] as const)('renders the %s Play portal outcome online=%s', (portalState, isOnline, expectedText) => {
     const tree = render(

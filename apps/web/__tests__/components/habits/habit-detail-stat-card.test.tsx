@@ -146,6 +146,21 @@ describe('habit detail stat card', () => {
     expect(card.querySelectorAll('[data-habit-detail-stat-row]')).toHaveLength(3)
   })
 
+  it.each(['en', 'pt-BR'])('shows the days and the record of a habit to avoid that has no slip yet in %s', (language) => {
+    mocks.language = language
+    mocks.detail = { ...makeHabitDetail(), isBadHabit: true, children: [] }
+    mocks.metrics = habitMetricsSchema.parse({ currentStreak: 113, longestStreak: 113, weeklyCompletionRate: 100, monthlyCompletionRate: 100, totalCompletions: 0, lastCompletedDate: null })
+    const { container } = renderDetail()
+    expect(screen.queryByText(translate('habits.detail.noDataYet'))).toBeNull()
+    const rows = container.querySelectorAll('[data-habit-detail-stat-row]')
+    expect(Array.from(rows, (row) => `${row.querySelector('[data-habit-detail-stat-label]')!.textContent}${row.querySelector('[data-habit-detail-stat-value]')!.textContent}`)).toEqual([
+      `${translate('habits.detail.daysFree')}113`,
+      `${translate('habits.detail.longestStreak')}113`,
+      `${translate('habits.detail.monthlyRate')}100%`,
+    ])
+    expect(screen.getByRole('button', { name: translate('habits.detail.fewerDetails') })).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it.each(['missing', 'empty', 'error'])('renders one no data line for %s metrics', (state) => {
     if (state === 'missing') mocks.metrics = undefined
     if (state === 'empty') mocks.metrics = { ...mocks.metrics!, totalCompletions: 0 }

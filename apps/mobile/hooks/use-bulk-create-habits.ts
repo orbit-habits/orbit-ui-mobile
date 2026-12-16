@@ -1,7 +1,7 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { BulkCreateResponse,BulkCreateRequest } from '@orbit/shared/types/habit'
 import { createTempEntityId,type QueuedMarker } from '@/lib/offline-mutations'
@@ -20,6 +20,7 @@ export function useBulkCreateHabits() {
     BulkCreateHabitMutationInput,
     { previousLists: HabitListSnapshots; createdCount: number }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: async (input) => {
       const { __offlineTempIds, ...data } = input
       const tempIds =

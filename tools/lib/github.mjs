@@ -70,21 +70,11 @@ export const REMAINING_NONE = /^Remaining: none\s*$/m
 const BUG_LABEL = "Bug"
 /** The labels of the owner that unlock a locked path, a feature flag or first priority. On a driver-filed ticket, one stays only for the pull request and paths that the owner approved with Sim in Ecliptic. */
 const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
-/** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
+/** The owner label that means "must be ready before the store launch". It puts a ticket ahead of every other ticket. */
 export const PRIORITY_LABEL = "priority:first"
-/** The label that puts a ticket in the launch pack. The launch waits on every open ticket that holds it. */
-export const LAUNCH_LABEL = "launch"
-
 /** Why `labels` may not hold `priority:first`, or null. Only the owner sets first priority. */
 export const priorityLabelProblem = (labels) =>
   labels.includes(PRIORITY_LABEL) ? `The \`${PRIORITY_LABEL}\` label is an owner label: only the owner sets first priority` : null
-
-/**
- * Why `labels` may not hold the `launch` label, or null. The driver and the ticket tools add it only for a ticket that stops a
- * person from using the app, and the caller says so with `stopsUse: true`. The owner sets the label of the other tickets by hand.
- */
-export const launchLabelProblem = (labels, stopsUse) =>
-  labels.includes(LAUNCH_LABEL) && stopsUse !== true ? `The \`${LAUNCH_LABEL}\` label needs stopsUse: only a ticket that stops a person from using the app joins the launch pack` : null
 
 /** A driver notice is an issue and not a ticket: no check applies to it, and it holds no finding. */
 const NOTICE_LABEL = "notice"
@@ -259,11 +249,15 @@ const LIST_ITEM = /^(\s*)(?:[-*+]|\d\.)\s/
 /**
  * The merged-pull-request search for one ticket under the ticket repository and each former name: one quoted
  * `Tracks <name>#<N>` phrase for each name, joined with OR, and the body test that keeps only a real match.
+ * A merged pull request counts for the ticket of its first `Tracks` mention and for each ticket that a whole
+ * `Tracks <name>#<N>` line names, so a joined pull request counts for every ticket that it ships.
  */
 export const trackedSearch = ({ repository, formerRepositories = [] }, ticketNumber) => {
-  const phrases = ticketNames(repository, formerRepositories).map((name) => `"Tracks ${name}#${ticketNumber}"`)
+  const names = ticketNames(repository, formerRepositories)
+  const phrases = names.map((name) => `"Tracks ${name}#${ticketNumber}"`)
   const search = phrases.length === 1 ? `${phrases[0]} in:body` : `(${phrases.join(" OR ")}) in:body`
-  return { search, tracks: (body) => tracksOf(body, repository, formerRepositories) === ticketNumber }
+  const wholeLine = new RegExp(`^Tracks ${namesPattern(names)}#${ticketNumber}$`, "m")
+  return { search, tracks: (body) => tracksOf(body, repository, formerRepositories) === ticketNumber || wholeLine.test(body) }
 }
 
 /**
@@ -1368,7 +1362,7 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
 }
 
 /**
- * The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null.
+ * The merge commit of the newest merged pull request that counts for the ticket by the test of `trackedSearch`, or null.
  * GitHub search does not index every pull request, so the 100 recent merged pull requests of a plain list join the search result.
  */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
@@ -1482,9 +1476,9 @@ const listLabels = async (api, repositoryKey) => {
 }
 
 /** Adds and removes labels on a pull request or a ticket; an unknown label is refused before any change. */
-export const editLabels = async (repositoryKey, number, { add = [], remove = [], stopsUse = false } = {}, seams = {}) => {
+export const editLabels = async (repositoryKey, number, { add = [], remove = [] } = {}, seams = {}) => {
   const api = bind(seams)
-  const labelProblem = repositoryKey === "tickets" ? priorityLabelProblem(add) ?? launchLabelProblem(add, stopsUse) : null
+  const labelProblem = repositoryKey === "tickets" ? priorityLabelProblem(add) : null
   if (labelProblem !== null) throw new Error(labelProblem)
   const wanted = [...new Set([...add, ...remove])]
   if (wanted.length === 0) throw new Error("editLabels needs at least one label to add or remove")
@@ -1549,7 +1543,7 @@ export const closeTicket = async (number, seams = {}) => {
  * Creates a ticket, adds its Projects card, sets its Status and writes its blockedBy links. GitHub CLI prints exactly
  * the created issue URL on stdout after a successful create (pkg/cmd/issue/create/create.go, `fmt.Fprintln(opts.IO.Out, newIssue.URL)`).
  */
-export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [], stopsUse = false }, seams = {}) => {
+export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [] }, seams = {}) => {
   const api = bind(seams)
   const { tickets } = api.config
   const ticketRepository = api.slugOf("tickets")
@@ -1557,7 +1551,7 @@ export const createTicket = async ({ title, body, labels, milestone = null, stat
   nonEmpty(title, "Ticket title")
   nonEmpty(body, "Ticket body")
   if (!Array.isArray(labels) || labels.length === 0) throw new Error("Ticket labels must be a non-empty array")
-  const labelProblem = priorityLabelProblem(labels) ?? launchLabelProblem(labels, stopsUse)
+  const labelProblem = priorityLabelProblem(labels)
   if (labelProblem !== null) throw new Error(labelProblem)
   if (status === "Done" || tickets.statusOptions[status] === undefined) throw new Error(`A new ticket cannot start at ${JSON.stringify(status)}`)
   const available = await listLabels(api, "tickets")

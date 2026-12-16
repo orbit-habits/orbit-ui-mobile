@@ -138,6 +138,7 @@ function StreakFreezeDetails({ freeze, repair, timeZone, longestStreak, currentS
   currentStreak: number
   repairOnScreen: boolean
 }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const locale = useLocale()
   const isDesktop = useIsDesktop()
@@ -241,6 +242,7 @@ function StreakErrorSection({ headingId, onRetry }: Readonly<{ headingId: string
 
 /** The current streak figure and the 14-day strip, with the skeleton in its place while the streak loads. */
 export function StreakStrip({ streak }: Readonly<{ streak: StreakScreen }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const locale = useLocale()
   const isDesktop = useIsDesktop()

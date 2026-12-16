@@ -13,6 +13,7 @@ import type {
   BulkCreateRequest,
   BulkCreateResponse,
   BulkDeleteResponse,
+  BulkRestoreResponse,
   BulkLogItemRequest,
   BulkLogResult,
   BulkSkipItemRequest,
@@ -30,6 +31,7 @@ import {
   logHabitResponseSchema,
   bulkCreateResponseSchema,
   bulkDeleteResponseSchema,
+  bulkRestoreResponseSchema,
   bulkLogResultSchema,
   bulkSkipResultSchema,
   bulkMoveHabitParentRequestSchema,
@@ -185,6 +187,21 @@ export async function bulkDeleteHabits(
     },
     intendedAccountId,
     bulkDeleteResponseSchema,
+  ))
+}
+
+export async function bulkRestoreHabits(
+  habitIds: string[],
+  intendedAccountId: string | null,
+): Promise<ServerActionResult<BulkRestoreResponse>> {
+  return wrapServerAction(() => serverAuthMutate(
+    API.habits.bulkRestore,
+    {
+      method: 'POST',
+      body: JSON.stringify({ habitIds }),
+    },
+    intendedAccountId,
+    bulkRestoreResponseSchema,
   ))
 }
 

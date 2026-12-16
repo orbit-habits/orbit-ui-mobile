@@ -11,12 +11,13 @@ import { useTranslations } from 'next-intl'
 import { AnimatePresence } from 'motion/react'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
+import { loadToast } from '@/lib/load-toast'
 
 export function AppToastHost({ placement = 'slot', modalId }: Readonly<{ placement?: 'slot' | 'page' | 'modal'; modalId?: string }>) {
   const [presentation, setPresentation] = useState<typeof import('@/components/ui/toast') | null>(null)
   useEffect(() => {
     let mounted = true
-    void import('@/components/ui/toast').then(module => {
+    void loadToast().then(module => {
       if (mounted) setPresentation(module)
     }).catch((error: unknown) => {
       window.dispatchEvent(new ErrorEvent('error', { error, message: String(error), cancelable: true }))

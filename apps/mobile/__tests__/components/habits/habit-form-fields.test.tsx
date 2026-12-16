@@ -422,14 +422,14 @@ describe('HabitFormFields mobile', () => {
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<HabitFormFields formHelpers={createFormHelpers()} tags={createTags()} selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={vi.fn()} onUpgrade={vi.fn()} reminderTimes={[]} onReminderTimesChange={vi.fn()} />)
     })
-    const disclosure = () => tree!.root.findAllByType(ListRow)
-      .find((node: { props: { title: string } }) => node.props.title === 'habits.form.moreDetails')
+    const disclosure = (title = 'habits.form.moreDetails') => tree!.root.findAllByType(ListRow)
+      .find((node: { props: { title: string } }) => node.props.title === title)
       .find((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')
 
     expect(disclosure().props.accessibilityState.expanded).toBe(false)
     await TestRenderer.act(() => disclosure().props.onPress())
-    expect(disclosure().props.accessibilityState.expanded).toBe(true)
-    await TestRenderer.act(() => disclosure().props.onPress())
+    expect(disclosure('habits.form.fewerDetails').props.accessibilityState.expanded).toBe(true)
+    await TestRenderer.act(() => disclosure('habits.form.fewerDetails').props.onPress())
     expect(disclosure().props.accessibilityState.expanded).toBe(false)
     await TestRenderer.act(() => tree!.unmount())
   })
@@ -1234,10 +1234,10 @@ describe('habit tag suggestions', () => {
   })
 
   async function collapseAndReopenDetails() {
-    const details = () => tree.root.findAllByType(ListRow).find((node: { props: Record<string, unknown> }) => node.props.title === 'habits.form.moreDetails')!
-    await TestRenderer.act(() => details().props.onClick())
+    const details = (title: string) => tree.root.findAllByType(ListRow).find((node: { props: Record<string, unknown> }) => node.props.title === title)!
+    await TestRenderer.act(() => details('habits.form.fewerDetails').props.onClick())
     expect(tree.root.findAllByType(ListRow).some((node: { props: Record<string, unknown> }) => node.props.title === 'habits.form.tags')).toBe(false)
-    await TestRenderer.act(() => details().props.onClick())
+    await TestRenderer.act(() => details('habits.form.moreDetails').props.onClick())
     const picker = tree.root.findAllByType(ListRow).find((node: { props: Record<string, unknown> }) => node.props.title === 'habits.form.tags')!
     await TestRenderer.act(() => picker.props.onClick())
   }

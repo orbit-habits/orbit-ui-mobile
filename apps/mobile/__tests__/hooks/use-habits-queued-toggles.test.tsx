@@ -28,7 +28,7 @@ describe('mobile habit hooks queued toggles and completion celebrations', () => 
     expect(getAll()).toEqual([expect.objectContaining({ type: 'logHabit', dedupeKey: 'habit-toggle:habit-1:2026-09-12' })])
   })
 
-  it('celebrates once after deleting a due habit before logging the last one', async () => {
+  it('shows no celebration while a delete runs, and none after the delete fails', async () => {
     const today = formatAPIDate(new Date())
     const filters = { dateFrom: today, dateTo: today, includeOverdue: true }
     const key = habitKeys.list({ ...filters, completeDay: true })
@@ -44,11 +44,36 @@ describe('mobile habit hooks queued toggles and completion celebrations', () => 
     await act(() => { pendingDelete = hook.current.deletion.mutateAsync('deleted') })
     await vi.waitFor(() => expect(harness.queryClient.getQueryData(countKey)).toBe(1))
     await act(async () => { await hook.current.log.mutateAsync({ habitId: 'last', intent: 'log' }) })
-    expect(useUIStore.getState().activeCelebration?.payload).toEqual({ count: 1 })
+    expect(useUIStore.getState().activeCelebration).toBeNull()
     expect(useUIStore.getState().queuedCelebrations).toHaveLength(0)
 
     await act(async () => { deleteGate.release(); await expect(pendingDelete).rejects.toThrow() })
     expect(harness.queryClient.getQueryData(countKey)).toBe(2)
+    expect(useUIStore.getState().activeCelebration).toBeNull()
+    expect(useUIStore.getState().queuedCelebrations).toHaveLength(0)
+  })
+
+  it('celebrates once after a delete that runs beside the last log succeeds', async () => {
+    const today = formatAPIDate(new Date())
+    const filters = { dateFrom: today, dateTo: today, includeOverdue: true }
+    const key = habitKeys.list({ ...filters, completeDay: true })
+    harness.queryClient.setQueryData(key, [makeHabit({ id: 'deleted', dueDate: today }), makeHabit({ id: 'last', dueDate: today })])
+    harness.queryClient.setQueryData(habitKeys.listTotalCount(filters), 2)
+    const deleteGate = createGate()
+    harness.setRoute(`DELETE ${API.habits.delete('deleted')}`, () => deleteGate.promise.then(() => new Response(null, { status: 204 })))
+    harness.setRoute(`GET ${API.habits.list}`, () => Response.json(makeHabitPage([makeHabit({ id: 'last', dueDate: today, isLoggedInRange: true })], 1)))
+    harness.setRoute(`POST ${API.habits.log('last')}`, () => Response.json(makeLogResponse('log-last')))
+    const hook = await harness.renderHook(() => ({ habits: useHabits(filters, { completeDay: true }), deletion: useDeleteHabit(), log: useLogHabit() }))
+
+    let pendingDelete!: Promise<unknown>
+    await act(() => { pendingDelete = hook.current.deletion.mutateAsync('deleted') })
+    await vi.waitFor(() => expect(harness.queryClient.getQueryData(habitKeys.listTotalCount(filters))).toBe(1))
+    await act(async () => { await hook.current.log.mutateAsync({ habitId: 'last', intent: 'log' }) })
+    expect(useUIStore.getState().activeCelebration).toBeNull()
+
+    await act(async () => { deleteGate.release(); await pendingDelete })
+    await vi.waitFor(() => expect(useUIStore.getState().activeCelebration?.payload).toEqual({ count: 1 }))
+    expect(useUIStore.getState().queuedCelebrations).toHaveLength(0)
   })
 
   it('does not celebrate a logged habit while a recurring skip is pending', async () => {

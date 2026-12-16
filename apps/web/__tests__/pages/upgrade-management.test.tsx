@@ -166,6 +166,11 @@ function UsageStatsWithoutProfile() {
   return <UsageStats usagePercent={0} profile={null} t={t} />
 }
 
+function portalFailureCopy(state: string, source: string) {
+  if (state !== 'portal-failed') return null
+  return source === 'stripe' ? 'upgrade.billing.portalFailed' : 'upgrade.billing.storeFailed'
+}
+
 describe('UpgradePage subscription management', () => {
   it('keeps outcomes inside the plan cards', async () => {
     mockPlans = { monthly: { unitAmount: 999 }, yearly: { unitAmount: 6999 }, currency: 'usd', savingsPercent: 42, couponPercentOff: null }
@@ -308,6 +313,8 @@ describe('UpgradePage subscription management', () => {
       }))
     }
     await waitFor(() => expect(document.querySelector('[data-upgrade-screen]')).toHaveAttribute('data-state', state))
+    const failureCopy = document.querySelector('[data-provider] [role="alert"] .t-body')?.textContent ?? null
+    expect(failureCopy).toBe(portalFailureCopy(state, source))
     const hasProviderGuidance = !['lifetime', 'lapsed', 'loading', 'load-failed'].includes(state)
     expect(screen.queryAllByText('upgrade.billing.actions.providerNote')).toHaveLength(Number(hasProviderGuidance))
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)

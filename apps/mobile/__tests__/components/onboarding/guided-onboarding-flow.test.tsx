@@ -177,6 +177,19 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(heading(tree)).toBe(guided.summary.question)
   })
 
+  it('reaches the reminder offer from the water starter with its 8:00 time', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount()
+    await press(tree, flow.what.starterLabels.water)
+    expect(heading(tree)).toBe(guided.summary.question)
+    expect(summaryRow(tree, guided.summary.what)?.props.accessibilityLabel).toBe(`${guided.summary.what}, ${language === 'en' ? 'Drink water' : 'Beber água'}`)
+    expect(String(summaryRow(tree, guided.summary.time)?.props.accessibilityLabel)).toMatch(/8:00\sAM|08:00/)
+    await press(tree, flow.create)
+    expect(heading(tree)).toMatch(new RegExp(guided.remind.question.replace('{time}', '(7:45\\sAM|07:45)').replace('?', '\\?')))
+    expect(optionCards(tree)).toEqual([guided.remind.allow, flow.remind.deny])
+    expect(texts(tree)).not.toContain(flow.remind.noTimeTitle)
+  })
+
   it('opens the step of a summary value and returns to the summary with the answer', async () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()

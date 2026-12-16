@@ -5,7 +5,6 @@ import { mascotMotion } from '../theme'
 import {
   advanceOrbitLoopClock,
   claimOrbitLiveSlot,
-  getOrbitLoopVersion,
   joinOrbitLoopClock,
   mayOrbitRunLoop,
   pauseOrbitLoopForOverlay,
@@ -200,13 +199,11 @@ describe('Orbit idle loop permission', () => {
     releaseSummary()
   })
 
-  it('notifies subscribers and changes its version on each change', () => {
+  it('notifies subscribers on each change', () => {
     let calls = 0
     const stop = subscribeOrbitLoop(() => { calls += 1 })
-    const before = getOrbitLoopVersion()
     setOrbitMotionEnabled(false)
     expect(calls).toBe(1)
-    expect(getOrbitLoopVersion()).toBeGreaterThan(before)
     stop()
     setOrbitMotionEnabled(true)
     expect(calls).toBe(1)

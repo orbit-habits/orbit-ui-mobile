@@ -4,11 +4,13 @@ import {
   removeDeletedHabitQueries, restoreDeletedHabitQueries,
   apiKeyKeys,
   calendarKeys,
+  countHabitListWrites,
   gamificationKeys,
   goalKeys,
   habitKeys,
   notificationKeys,
   profileKeys,
+  refetchHabitLists,
   tagKeys,
 } from '@orbit/shared/query'
 import type {
@@ -33,7 +35,7 @@ import {
   updateTimezoneRequestSchema,
   type Profile,
 } from '@orbit/shared/types/profile'
-import { bulkLogItemRequestSchema, bulkLogResultSchema, bulkSkipItemRequestSchema, bulkSkipResultSchema, habitDetailSchema, reorderHabitsRequestSchema, type HabitScheduleItem } from '@orbit/shared/types/habit'
+import { bulkDeleteResponseSchema, bulkLogItemRequestSchema, bulkLogResultSchema, bulkRestoreResponseSchema, bulkSkipItemRequestSchema, bulkSkipResultSchema, habitDetailSchema, reorderHabitsRequestSchema, type HabitScheduleItem } from '@orbit/shared/types/habit'
 import { z } from 'zod'
 import { ApiClientError, getBulkCompletionReplay, isBulkGatewayFailure, isNetworkUnavailableError, extractBackendErrorCode, findHabitInList } from '@orbit/shared/utils'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -55,7 +57,24 @@ import {
   replaceEntityReferences,
   subscribeQueueClear,
   update,
+  updateMany,
 } from './offline-queue'
+import { bulkDeleteRefusalId } from './bulk-delete-refusal'
+import {
+  JOIN_SPECS,
+  buildJoinedBody,
+  deriveJoinKey,
+  findJoinedResult,
+  joinEntryOf,
+  joinedItemError,
+  isJoinableType,
+  joinedResultSchema,
+  refusedJoinedRequest,
+  segmentJoinRun,
+  type JoinEntry,
+  type JoinKind,
+  type JoinedResult,
+} from './offline-queue-join'
 import { clearOfflineEntity, getResolvedEntityId, markOfflineTombstone, resolveOfflineEntity, setOfflineEntityStatus, upsertOfflineEntity } from './offline-state'
 import { getCurrentConnectivity } from './offline-runtime'
 import { setPendingIdempotencyKey } from './idempotency-key'
@@ -68,10 +87,11 @@ export { subscribeBulkReplaySuccesses } from './bulk-replay-events'
 
 type InvalidationQueryKey = readonly unknown[]
 
+const HABIT_LISTS_KEY = habitKeys.lists()
 const SCOPE_QUERY_KEYS: Record<MutationScope, readonly InvalidationQueryKey[]> = {
   habits: [habitKeys.all, goalKeys.all, profileKeys.all, gamificationKeys.all],
-  goals: [goalKeys.all, habitKeys.lists()],
-  tags: [tagKeys.all, habitKeys.lists(), habitKeys.searches()],
+  goals: [goalKeys.all, HABIT_LISTS_KEY],
+  tags: [tagKeys.all, HABIT_LISTS_KEY, habitKeys.searches()],
   notifications: [notificationKeys.all],
   profile: [profileKeys.all],
   apiKeys: [apiKeyKeys.all, profileKeys.all],
@@ -98,6 +118,13 @@ const AUTOMATIC_REPLAY_BLOCKED_TYPES = new Set<string>([
 
 export function isAutomaticReplayBlocked(type: string): boolean {
   return AUTOMATIC_REPLAY_BLOCKED_TYPES.has(type)
+}
+
+export function wasBulkHabitDeleteQueuedAsChildless(mutation: PersistedQueuedMutation): boolean {
+  const payload = mutation.payload
+  return mutation.type === 'bulkDeleteHabits' && mutation.method === 'DELETE' &&
+    typeof payload === 'object' && payload !== null &&
+    'queuedAsChildless' in payload && payload.queuedAsChildless === true
 }
 
 export function wasHabitDeleteQueuedAsChildless(mutation: PersistedQueuedMutation): boolean {
@@ -176,6 +203,7 @@ export interface QueuedMutationBuildOptions {
   clientEntityId?: string | null
   dependsOn?: string[]
   maxRetries?: number
+  intent?: 'log' | 'unlog'
 }
 
 let queuedMutationSequence = 0
@@ -294,6 +322,7 @@ export function buildQueuedMutation({
   clientEntityId = null,
   dependsOn = [],
   maxRetries = 3,
+  intent,
 }: QueuedMutationBuildOptions): QueuedMutation {
   return {
     ...(parentPromptContinuation ? { parentPromptContinuation } : {}),
@@ -314,6 +343,7 @@ export function buildQueuedMutation({
     clientEntityId,
     dependsOn,
     lastError: null,
+    ...(intent ? { intent } : {}),
   }
 }
 
@@ -656,7 +686,7 @@ const MUTATION_SCOPES = {
   logHabit: 'habits', skipHabit: 'habits', undoSkipHabit: 'habits', reorderHabits: 'habits', updateChecklist: 'habits',
   duplicateHabit: 'habits', moveHabitParent: 'habits', createSubHabit: 'habits',
   bulkCreateHabits: 'habits', bulkDeleteHabits: 'habits', bulkCascadeDeleteHabits: 'habits',
-  bulkLogHabits: 'habits', bulkSkipHabits: 'habits', bulkMoveHabitParent: 'habits',
+  bulkRestoreHabits: 'habits', bulkLogHabits: 'habits', bulkSkipHabits: 'habits', bulkMoveHabitParent: 'habits',
   createGoal: 'goals', updateGoal: 'goals', deleteGoal: 'goals', restoreGoal: 'goals',
   updateGoalProgress: 'goals', updateGoalStatus: 'goals', reorderGoals: 'goals', linkGoalHabits: 'goals',
   createTag: 'tags', updateTag: 'tags', deleteTag: 'tags', restoreTag: 'tags', assignTags: 'tags',
@@ -877,18 +907,41 @@ function applySuccessfulProfileMutation(mutation: PersistedQueuedMutation): void
   )
 }
 
+async function applyBulkDeleteResults(response: unknown): Promise<void> {
+  const deleted = bulkDeleteResponseSchema.safeParse(response)
+  for (const item of deleted.success ? deleted.data.results : []) {
+    if (item.status === 'Success') await removeDeletedHabitQueries(queryClient, item.habitId)
+  }
+}
+
+function applyBulkRestoreResults(response: unknown): void {
+  const restored = bulkRestoreResponseSchema.safeParse(response)
+  for (const item of restored.success ? restored.data.results : []) {
+    if (item.status === 'Success') restoreDeletedHabitQueries(queryClient, item.habitId)
+  }
+}
+
+async function applyBulkHabitResults(mutation: PersistedQueuedMutation, response: unknown): Promise<void> {
+  if (mutation.type === 'bulkDeleteHabits') await applyBulkDeleteResults(response)
+  else if (mutation.type === 'bulkRestoreHabits') applyBulkRestoreResults(response)
+}
+
+async function applySingleHabitDeleteOrRestore(mutation: PersistedQueuedMutation): Promise<void> {
+  if (!mutation.targetEntityId) return
+  if (mutation.type === 'deleteHabit' && mutation.method === 'DELETE') {
+    await removeDeletedHabitQueries(queryClient, mutation.targetEntityId)
+  } else if (mutation.type === 'restoreHabit') {
+    restoreDeletedHabitQueries(queryClient, mutation.targetEntityId)
+  }
+}
+
 async function finalizeSuccessfulFlush(
   mutation: PersistedQueuedMutation,
   response: unknown,
   touchedScopes: Set<MutationScope>,
 ): Promise<void> {
-  if (mutation.targetEntityId) {
-    if (mutation.type === 'deleteHabit' && mutation.method === 'DELETE') {
-      await removeDeletedHabitQueries(queryClient, mutation.targetEntityId)
-    } else if (mutation.type === 'restoreHabit') {
-      restoreDeletedHabitQueries(queryClient, mutation.targetEntityId)
-    }
-  }
+  await applyBulkHabitResults(mutation, response)
+  await applySingleHabitDeleteOrRestore(mutation)
   addTouchedScope(touchedScopes, mutation)
   applySuccessfulProfileMutation(mutation)
   if (mutation.type === 'setTimeZone') {
@@ -981,6 +1034,12 @@ async function dropQueuedMutation(
   return describeDroppedMutation(mutation, lastError)
 }
 
+function invalidateScopeKey(queryKey: readonly unknown[]): Promise<void> {
+  if (queryKey !== habitKeys.all && queryKey !== HABIT_LISTS_KEY) return queryClient.invalidateQueries({ queryKey })
+  const refetch = refetchHabitLists(queryClient, queryKey === habitKeys.all ? { queryKey: habitKeys.all } : {})
+  return countHabitListWrites(queryClient) === 0 ? refetch : Promise.resolve()
+}
+
 async function invalidateTouchedScopes(scopes: Set<MutationScope>): Promise<void> {
   if (scopes.has('profile')) {
     await queryClient.invalidateQueries({ queryKey: profileKeys.all })
@@ -990,9 +1049,7 @@ async function invalidateTouchedScopes(scopes: Set<MutationScope>): Promise<void
   const invalidations: Promise<void>[] = []
   for (const scope of scopes) {
     if (scope === 'profile') continue
-    for (const queryKey of SCOPE_QUERY_KEYS[scope]) {
-      invalidations.push(queryClient.invalidateQueries({ queryKey }))
-    }
+    for (const queryKey of SCOPE_QUERY_KEYS[scope]) invalidations.push(invalidateScopeKey(queryKey))
   }
   await Promise.all(invalidations)
 }
@@ -1084,12 +1141,65 @@ async function refuseQueuedCascadeDelete(
   return { ...dropped, itemName: habit.title }
 }
 
+async function planDeferredBulkDelete(
+  mutation: PersistedQueuedMutation,
+): Promise<{ habitIds: string[]; refused: DroppedMutation[]; goneIds: string[] }> {
+  const { habitIds } = z.object({ habitIds: z.array(z.string()) }).parse(mutation.payload)
+  const keep: string[] = []
+  const refused: DroppedMutation[] = []
+  const goneIds: string[] = []
+  for (const habitId of habitIds) {
+    try {
+      const habit = await apiClient(API.habits.get(habitId), { method: 'GET' }, habitDetailSchema)
+      if (habit.children.length === 0) {
+        keep.push(habitId)
+        continue
+      }
+      refused.push({
+        ...describeDroppedMutation(
+          { ...mutation, id: bulkDeleteRefusalId(mutation.id, habitId), type: 'deleteHabit', endpoint: API.habits.delete(habitId), targetEntityId: habitId, payload: { queuedAsChildless: true } },
+          'Deferred childless deletion refused because the habit has sub-habits',
+        ),
+        itemName: habit.title,
+      })
+    } catch (error) {
+      if (!(error instanceof ApiClientError && error.status === 404 && error.code === 'HABIT_NOT_FOUND')) throw error
+      goneIds.push(habitId)
+    }
+  }
+  return { habitIds: keep, refused, goneIds }
+}
+
+async function deliverDeferredBulkDelete(
+  mutation: PersistedQueuedMutation,
+  touchedScopes: Set<MutationScope>,
+): Promise<FlushStepResult> {
+  const plan = await planDeferredBulkDelete(mutation)
+  for (const refusal of plan.refused.slice(1)) notifyDroppedMutation(refusal)
+  const dropped = plan.refused[0] ?? null
+  const failedDelta = dropped ? 1 : 0
+  for (const habitId of plan.goneIds) await removeDeletedHabitQueries(queryClient, habitId)
+  if (plan.habitIds.length === 0) {
+    remove(mutation.id)
+    addTouchedScope(touchedScopes, mutation)
+    return { failedDelta, stopReason: null, succeededDelta: dropped ? 0 : 1, dropped }
+  }
+  const response = await apiClient<unknown>(
+    mutation.endpoint,
+    { method: 'DELETE', body: JSON.stringify({ habitIds: plan.habitIds }), idempotencyKey: mutation.id },
+    getMutationResponseSchema(mutation.type),
+  )
+  await finalizeSuccessfulFlush(mutation, response, touchedScopes)
+  return { failedDelta, stopReason: null, succeededDelta: 1, dropped }
+}
+
 async function deliverQueuedMutation(
   mutation: PersistedQueuedMutation,
   touchedScopes: Set<MutationScope>,
   accountId: string | null,
 ): Promise<FlushStepResult> {
   validateResolvedHabitReferences(mutation.type, mutation.payload)
+  if (wasBulkHabitDeleteQueuedAsChildless(mutation)) return deliverDeferredBulkDelete(mutation, touchedScopes)
   if (wasHabitDeleteQueuedAsChildless(mutation)) {
     const dropped = await refuseQueuedCascadeDelete(mutation, touchedScopes)
     if (dropped) return { failedDelta: 1, stopReason: null, succeededDelta: 0, dropped }
@@ -1178,11 +1288,157 @@ type FlushOutcome = {
   droppedMutations: DroppedMutation[]
 }
 
+type FlushTotals = { succeeded: number; failed: number; stopReason: FlushStopReason; dropped: DroppedMutation[]; notified: number }
+
+function emptyTotals(): FlushTotals {
+  return { succeeded: 0, failed: 0, stopReason: null, dropped: [], notified: 0 }
+}
+
+function addStep(totals: FlushTotals, step: FlushStepResult): void {
+  totals.succeeded += step.succeededDelta
+  totals.failed += step.failedDelta
+  if (step.dropped) totals.dropped.push(step.dropped)
+  totals.stopReason ??= step.stopReason
+}
+
+function notifyNewDrops(totals: FlushTotals): void {
+  for (const dropped of totals.dropped.slice(totals.notified)) notifyDroppedMutation(dropped)
+  totals.notified = totals.dropped.length
+}
+
+const unavailableJoinKinds = new Set<JoinKind>()
+
+async function takeJoinableRun(
+  pending: PersistedQueuedMutation[],
+  start: number,
+): Promise<{ segments: JoinEntry[][]; consumed: number } | null> {
+  const live = new Map(getAll().map((mutation) => [mutation.id, mutation]))
+  const entries: JoinEntry[] = []
+  let index = start
+  for (; index < pending.length; index += 1) {
+    const current = live.get(pending[index]!.id)
+    if (!current) continue
+    if (!isJoinableType(current.type)) break
+    const resolved = await resolveMutationReferences(current)
+    const entry = getPendingOfflineDependencies(resolved).length === 0 ? joinEntryOf(resolved, unavailableJoinKinds) : null
+    if (!entry || (entries.length > 0 && entry.kind !== entries[0]!.kind)) break
+    entries.push(entry)
+  }
+  return entries.length < 2 ? null : { segments: segmentJoinRun(entries), consumed: index - start }
+}
+
+async function replayAsSingles(
+  members: PersistedQueuedMutation[],
+  touchedScopes: Set<MutationScope>,
+): Promise<FlushTotals> {
+  const totals = emptyTotals()
+  for (const member of members) {
+    addStep(totals, await processQueuedMutationFlush(member, touchedScopes))
+    if (totals.stopReason) break
+  }
+  return totals
+}
+
+async function failJoinedRequest(
+  kind: JoinKind,
+  members: PersistedQueuedMutation[],
+  error: unknown,
+  touchedScopes: Set<MutationScope>,
+): Promise<FlushTotals> {
+  const refusedStatus = refusedJoinedRequest(error)
+  if (refusedStatus !== null) {
+    if (refusedStatus === 404 || refusedStatus === 405) unavailableJoinKinds.add(kind)
+    updateMany(members.map((member) => member.id), { status: 'pending', joinKey: undefined })
+    return replayAsSingles(members, touchedScopes)
+  }
+  const totals = emptyTotals()
+  for (const member of members) {
+    const failure = await handleFlushFailure({ ...member, endpoint: JOIN_SPECS[kind].endpoint }, error, touchedScopes)
+    addStep(totals, {
+      failedDelta: failure.incrementFailed ? 1 : 0, stopReason: failure.stopReason, succeededDelta: 0, dropped: failure.dropped,
+    })
+  }
+  return totals
+}
+
+async function processJoinedRequest(
+  segment: JoinEntry[],
+  touchedScopes: Set<MutationScope>,
+): Promise<FlushTotals> {
+  const kind = segment[0]!.kind
+  const spec = JOIN_SPECS[kind]
+  const members = segment.map((entry) => entry.mutation)
+  const joinKey = deriveJoinKey(kind, members.map((member) => member.id))
+  updateMany(members.map((member) => member.id), { status: 'syncing', lastError: null, joinKey })
+
+  let response: JoinedResult | undefined
+  try {
+    response = await apiClient(spec.endpoint, {
+      method: spec.method,
+      body: buildJoinedBody(kind, segment.map((entry) => entry.item)),
+      idempotencyKey: joinKey,
+    }, joinedResultSchema)
+  } catch (error: unknown) {
+    return failJoinedRequest(kind, members, error, touchedScopes)
+  }
+
+  const totals = emptyTotals()
+  const unanswered: PersistedQueuedMutation[] = []
+  for (const [index, entry] of segment.entries()) {
+    const result = findJoinedResult(response, index, entry.item)
+    if (!result) {
+      unanswered.push(entry.mutation)
+    } else if (result.status === 'Success' || spec.failureIsSuccess(result)) {
+      await finalizeSuccessfulFlush(entry.mutation, undefined, touchedScopes)
+      totals.succeeded += 1
+    } else {
+      const failure = await handleFlushFailure(entry.mutation, joinedItemError(result), touchedScopes)
+      addStep(totals, {
+        failedDelta: failure.incrementFailed ? 1 : 0, stopReason: failure.stopReason, succeededDelta: 0, dropped: failure.dropped,
+      })
+    }
+  }
+  if (unanswered.length > 0) {
+    updateMany(unanswered.map((member) => member.id), { status: 'pending', joinKey: undefined })
+    const rest = await replayAsSingles(unanswered, touchedScopes)
+    totals.succeeded += rest.succeeded
+    totals.failed += rest.failed
+    totals.dropped.push(...rest.dropped)
+    totals.stopReason ??= rest.stopReason
+  }
+  return totals
+}
+
+async function flushPendingFrom(
+  pending: PersistedQueuedMutation[],
+  index: number,
+  totals: FlushTotals,
+  touchedScopes: Set<MutationScope>,
+): Promise<number> {
+  const run = isJoinableType(pending[index]!.type) ? await takeJoinableRun(pending, index) : null
+  if (!run) {
+    addStep(totals, await processQueuedMutationFlush(pending[index]!, touchedScopes))
+    notifyNewDrops(totals)
+    return index + 1
+  }
+  for (const segment of run.segments) {
+    if (segment.length < 2) {
+      addStep(totals, await processQueuedMutationFlush(segment[0]!.mutation, touchedScopes))
+    } else {
+      const joined = await processJoinedRequest(segment, touchedScopes)
+      totals.succeeded += joined.succeeded
+      totals.failed += joined.failed
+      totals.dropped.push(...joined.dropped)
+      totals.stopReason ??= joined.stopReason
+    }
+    notifyNewDrops(totals)
+    if (totals.stopReason) break
+  }
+  return index + run.consumed
+}
+
 async function runQueueFlush(): Promise<FlushOutcome> {
-  let succeeded = 0
-  let failed = 0
-  let stopReason: FlushStopReason = null
-  const droppedMutations: DroppedMutation[] = []
+  const totals = emptyTotals()
   const touchedScopes = new Set<MutationScope>()
   const mutations = getAll()
   const pending = [...mutations]
@@ -1196,24 +1452,16 @@ async function runQueueFlush(): Promise<FlushOutcome> {
     pending.splice(dependencyIndex, 0, mutation)
   }
 
-  for (const originalMutation of pending) {
-    const step = await processQueuedMutationFlush(originalMutation, touchedScopes)
-    succeeded += step.succeededDelta
-    failed += step.failedDelta
-    if (step.dropped) {
-      droppedMutations.push(step.dropped)
-      notifyDroppedMutation(step.dropped)
-    }
-    if (step.stopReason) {
-      stopReason = step.stopReason
-      break
-    }
+  let index = 0
+  while (index < pending.length && !totals.stopReason) {
+    index = await flushPendingFrom(pending, index, totals, touchedScopes)
   }
+  const droppedMutations = totals.dropped
 
   await invalidateTouchedScopes(touchedScopes)
   await persistQueryCache()
 
-  return { succeeded, failed, remaining: count(), stopReason, droppedMutations }
+  return { succeeded: totals.succeeded, failed: totals.failed, remaining: count(), stopReason: totals.stopReason, droppedMutations }
 }
 
 export async function flushQueuedMutations(): Promise<OfflineFlushResult> {

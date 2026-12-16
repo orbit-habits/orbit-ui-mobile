@@ -1,14 +1,14 @@
-import { applyHabitChecklistDetails } from '@orbit/shared/hooks'
+import { applyHabitChecklistDetails,rollbackHabitChecklistDetails } from '@orbit/shared/hooks'
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { ChecklistItem,HabitDetail,HabitFullDetail } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticUpdateChecklist } from '@/lib/habit-optimistic-helpers'
-import { snapshotHabitLists,updateHabitLists,restoreHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,updateHabitLists,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 
 export function useUpdateChecklist() {
   const queryClient = useQueryClient()
@@ -23,6 +23,7 @@ export function useUpdateChecklist() {
       previousFullDetail: HabitFullDetail | undefined
     }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: ({ habitId, items }) =>
       performQueuedApiMutation<void>({
         type: 'updateChecklist',
@@ -53,15 +54,10 @@ export function useUpdateChecklist() {
       return { previousLists, previousDetail, previousFullDetail }
     },
 
-    onError: (_err, { habitId }, context) => {
+    onError: (_err, { habitId, items }, context) => {
       if (!context) return
-      restoreHabitLists(queryClient, context.previousLists)
-      if (context.previousDetail) {
-        queryClient.setQueryData(habitKeys.detail(habitId), context.previousDetail)
-      }
-      if (context.previousFullDetail) {
-        queryClient.setQueryData(habitKeys.fullDetail(habitId), context.previousFullDetail)
-      }
+      rollbackCachedHabitPatch(queryClient, context.previousLists, habitId, { checklistItems: items })
+      rollbackHabitChecklistDetails(queryClient, habitId, items, context)
     },
 
     onSettled: (data, error, variables) =>

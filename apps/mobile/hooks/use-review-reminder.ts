@@ -16,6 +16,8 @@ const FALLBACK_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=o
  * Dismissing snoozes for 120 days; accepting never re-prompts.
  */
 export function useReviewReminder(profile?: Profile | null) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so the day would not advance. https://react.dev/reference/react-compiler/directives/use-no-memo
+  const today = formatAPIDate(new Date())
   const completionCount = useReviewReminderStore((s) => s.completionCount)
   const activeDays = useReviewReminderStore((s) => s.activeDays)
   const dismissedUntil = useReviewReminderStore((s) => s.dismissedUntil)
@@ -28,7 +30,7 @@ export function useReviewReminder(profile?: Profile | null) {
       isReviewMomentEligible(
         { completionCount, activeDays, dismissedUntil, acceptedAt },
         profile?.hasCompletedOnboarding ?? false,
-        formatAPIDate(new Date()),
+        today,
       ),
     [
       acceptedAt,
@@ -36,6 +38,7 @@ export function useReviewReminder(profile?: Profile | null) {
       completionCount,
       dismissedUntil,
       profile?.hasCompletedOnboarding,
+      today,
     ],
   )
 

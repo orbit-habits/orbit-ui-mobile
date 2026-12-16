@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { useTranslations } from 'next-intl'
 import { motionDurations } from '@orbit/shared/theme'
 import { resolveUpgradeOrbitLine, type AstraAllowance } from '@orbit/shared/utils'
+import { getStoreName } from '@orbit/shared/utils/store-name'
 import { Badge } from '@/components/ui/badge'
 import { ErrorState } from '@/components/ui/error-state'
 import { IconButton } from '@/components/ui/icon-button'
@@ -154,8 +155,8 @@ function UpgradeSupport({ profile, trialDaysLeft, dateHint, showNotes, t }: Read
       <ProBenefits heading t={t} />
       {showNotes ? <div className="flex flex-col items-start gap-2">
         <p className="text-pretty text-sm leading-[1.55] text-[var(--fg-2)]">{t('upgrade.convert.cancelAnytime')}</p>
-        <p className="max-w-[52ch] text-pretty text-sm leading-[1.55] text-[var(--fg-3)]">{t('upgrade.plans.renewalNote')}</p>
-        <p className="max-w-[52ch] text-pretty text-sm leading-[1.55] text-[var(--fg-3)]">{t('upgrade.convert.handOff')}</p>
+        <p className="max-w-[52ch] text-pretty text-sm leading-[1.55] text-[var(--fg-3)]">{t('upgrade.plans.renewalNote', { store: getStoreName('web') })}</p>
+        <p className="max-w-[52ch] text-pretty text-sm leading-[1.55] text-[var(--fg-3)]">{t('upgrade.convert.handOff', { store: getStoreName('web') })}</p>
       </div> : null}
     </div>
   )

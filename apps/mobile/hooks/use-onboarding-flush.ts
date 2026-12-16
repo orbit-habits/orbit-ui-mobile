@@ -1,7 +1,7 @@
 import { setOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys, goalKeys, profileKeys, gamificationKeys } from '@orbit/shared/query'
+import { habitKeys, goalKeys, profileKeys, gamificationKeys, refetchHabitLists } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import { useAuthStore } from '@/stores/auth-store'
 import {
@@ -71,8 +71,8 @@ export function useOnboardingFlush(): void {
         queryClient.setQueryData<Profile>(profileKeys.detail(), (old) =>
           old ? { ...old, hasCompletedOnboarding: true } : old,
         )
+        void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
         await Promise.all([
-          queryClient.invalidateQueries({ queryKey: habitKeys.all }),
           queryClient.invalidateQueries({ queryKey: goalKeys.all }),
           queryClient.invalidateQueries({ queryKey: gamificationKeys.all }),
           queryClient.invalidateQueries({ queryKey: profileKeys.all }),

@@ -3,7 +3,7 @@
 import { captureException } from '@sentry/nextjs'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useQueryClient } from '@tanstack/react-query'
-import { profileKeys,habitKeys,updateHabitListsForDate,getTodayHabitList,invalidateDerivedHabitLogQueries,goalKeys,gamificationKeys } from '@orbit/shared/query'
+import { profileKeys,habitKeys,updateHabitListsForDate,getTodayHabitList,invalidateDerivedHabitLogQueries,goalKeys,gamificationKeys,habitListMutationKey,countHabitListWrites,waitForHabitListWrites } from '@orbit/shared/query'
 import { ApiClientError,buildUnresolvedBulkFailures,getBulkCompletionReplay,normalizeBulkCompletionInput,isBulkGatewayFailure,type BulkCompletionInput,type BulkRetryChunk,getAccountDay,findHabitInList,buildSuccessfulLogPatch,deriveBulkLogStreakTransition,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import { optimisticPatchHabit } from '@/lib/habit-optimistic-helpers'
 import { snapshotHabitLists,updateHabitLists,restoreHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
@@ -49,6 +49,7 @@ export function useBulkLogHabits() {
   const { checkAllDoneCelebration, showStreakMoment } = useUIStore.getState()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: async (input: BulkCompletionInput<BulkLogItemRequest>, intendedAccountId) => {
       const { items } = normalizeBulkCompletionInput(input)
       const ambiguousIds: string[] = []
@@ -147,11 +148,14 @@ export function useBulkLogHabits() {
           context.previousLists.flatMap(([, habits]) => habits ?? []),
         )
         if (currentStreak !== undefined) showStreakMoment(currentStreak, previousStreak, { date: today, timeZone: profile.timeZone, intent: 'log', countsTowardStreak })
-        const habitsData = getTodayHabitList(queryClient, today)
-        if (habitsData) {
+        const checkAllDone = () => {
+          const habitsData = context.account.stillCurrent() ? getTodayHabitList(queryClient, today) : undefined
+          if (!habitsData) return
           const normalized = normalizeHabits(habitsData)
           checkAllDoneCelebration(normalized, buildChildrenIndex(normalized), today, profile.timeZone)
         }
+        if (countHabitListWrites(queryClient) > 1) return waitForHabitListWrites(queryClient).then(checkAllDone)
+        checkAllDone()
       }).catch((error: unknown) => captureException(error))
     },
 

@@ -1,7 +1,7 @@
 import { type RestoreHabitInput } from './use-habit-mutation-shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { restoreDeletedHabitQueries,habitKeys } from '@orbit/shared/query'
+import { restoreDeletedHabitQueries,habitKeys,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { extractBackendErrorCode } from '@orbit/shared'
 import { type QueuedMarker,isQueuedResult } from '@/lib/offline-mutations'
@@ -16,6 +16,7 @@ export function useRestoreHabit() {
   const { showSuccess, showError } = useAppToast()
 
   return useHabitMutation<void | QueuedMarker, Error, RestoreHabitInput>({
+    mutationKey: habitListMutationKey,
     mutationFn: (input) =>
       performQueuedApiMutation<void>({
         type: 'restoreHabit',
@@ -30,7 +31,7 @@ export function useRestoreHabit() {
     onSuccess: (result, input) => {
       if (!isQueuedResult(result)) {
         restoreDeletedHabitQueries(queryClient, typeof input === 'string' ? input : input.habitId)
-        void queryClient.invalidateQueries({ queryKey: habitKeys.all })
+        void queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: ({ queryKey }) => queryKey[1] !== 'list' })
       }
       showSuccess(t('undo.restored'))
     },

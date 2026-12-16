@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { calendarKeys, gamificationKeys, habitKeys } from '@orbit/shared/query'
+import { calendarKeys, gamificationKeys, habitKeys, refetchHabitLists } from '@orbit/shared/query'
 import { resolveSystemLocale } from '@orbit/shared/utils'
 import { useProfile } from '@/hooks/use-profile'
 import { useMascotMotionSwitch } from '@/hooks/use-mascot-motion'
@@ -78,7 +78,7 @@ export function usePreferenceControls() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: habitKeys.calendarPrefix() })
-      void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+      void refetchHabitLists(queryClient)
       void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })
     },
   })
@@ -124,7 +124,7 @@ export function usePreferenceControls() {
       await queryClient.cancelQueries({ queryKey: calendarKeys.all })
       await queryClient.invalidateQueries({ queryKey: calendarKeys.all })
       await queryClient.invalidateQueries({ queryKey: gamificationKeys.all, refetchType: 'none' })
-      await queryClient.invalidateQueries({ queryKey: habitKeys.all })
+      void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
     },
   })
 

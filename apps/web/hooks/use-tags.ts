@@ -4,7 +4,7 @@ import type { HabitDetailUpdates, HabitListKey, HabitListSnapshots } from '@orbi
 import { snapshotHabitLists, restoreHabitLists } from '@/lib/habit-mutation-helpers'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { habitKeys, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails } from '@orbit/shared/query'
+import { habitKeys, refetchHabitLists, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails } from '@orbit/shared/query'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import type { Tag } from '@orbit/shared/types/tag'
 import {
@@ -66,10 +66,10 @@ function restoreTagMutationContext(
 }
 
 async function invalidateTagMutationQueries(queryClient: TagQueryClient): Promise<void> {
+  void refetchHabitLists(queryClient)
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: tagKeys.all }),
     queryClient.invalidateQueries({ queryKey: habitKeys.details() }),
-    queryClient.invalidateQueries({ queryKey: habitKeys.lists() }),
     queryClient.invalidateQueries({ queryKey: habitKeys.searches() }),
   ])
 }

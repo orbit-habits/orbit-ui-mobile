@@ -8,7 +8,11 @@ const testPath = new URL('./tag-selection-core.test.ts', import.meta.url).pathna
 describe('shared source import boundary', () => {
   let eslint: ESLint
   beforeAll(async () => {
-    eslint = new ESLint({ cwd: packageRoot })
+    eslint = new ESLint({
+      cwd: packageRoot,
+      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-imports' || ruleId === 'no-restricted-syntax',
+      overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+    })
     await eslint.lintText('', { filePath: sourcePath })
   }, 60_000)
 

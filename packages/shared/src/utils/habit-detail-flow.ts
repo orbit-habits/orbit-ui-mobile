@@ -435,18 +435,7 @@ export function appendHabitDetailChild(
   return { ...detail, children: [...detail.children, child] }
 }
 
-function removeDetailChild(
-  children: readonly HabitDetailChild[],
-  habitId: string,
-): HabitDetailChild[] {
-  return children.flatMap((child) => child.id === habitId
-    ? []
-    : [{ ...child, children: removeDetailChild(child.children, habitId) }])
-}
-
-export function removeHabitDetailChild(detail: HabitDetail, habitId: string): HabitDetail {
-  return { ...detail, children: removeDetailChild(detail.children, habitId) }
-}
+export { removeHabitDetailChild } from './habit-detail-children'
 
 export function buildHabitDetailUpdateRequest(
   habit: NormalizedHabit,

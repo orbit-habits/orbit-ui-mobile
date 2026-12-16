@@ -4,10 +4,9 @@ import { useRestoreHabit } from './use-restore-habit'
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries } from '@orbit/shared/query'
-import { optimisticRemoveHabits,removeHabitDetailChild } from '@orbit/shared/utils'
-import { snapshotHabitLists,updateHabitLists,restoreHabitLists } from '@/lib/habit-mutation-helpers'
-import type { HabitDetail } from '@orbit/shared/types/habit'
+import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,habitListMutationKey,removeCachedHabitDetailChild,restoreCachedDeletedHabits,restoreCachedHabitDetails } from '@orbit/shared/query'
+import { optimisticRemoveHabits } from '@orbit/shared/utils'
+import { snapshotHabitLists,updateHabitLists } from '@/lib/habit-mutation-helpers'
 import { deleteHabit as deleteHabitAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { captureAccountIntent } from '@/lib/client-action'
@@ -23,6 +22,7 @@ export function useDeleteHabit() {
   const showUndoToast = useUndoToast()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: (habitId: string, intendedAccountId) =>
       isCachedHabitDeleted(queryClient, habitId) ? Promise.resolve() : deleteHabitAction(habitId, intendedAccountId),
 
@@ -32,22 +32,14 @@ export function useDeleteHabit() {
       if (!account.stillCurrent()) throw new Error('Account changed')
       const deletedIds = cachedHabitDeletionIds(queryClient, [habitId])
       const previousLists = snapshotHabitLists(queryClient)
-      const previousDetails = queryClient.getQueriesData<HabitDetail>({
-        queryKey: habitKeys.details(),
-      })
       updateHabitLists(queryClient, (items) => optimisticRemoveHabits(items, [habitId]))
-      queryClient.setQueriesData<HabitDetail>(
-        { queryKey: habitKeys.details() },
-        (detail) => detail ? removeHabitDetailChild(detail, habitId) : detail,
-      )
-      return { previousLists, previousDetails, deletedIds }
+      const detailUpdates = removeCachedHabitDetailChild(queryClient, habitId)
+      return { previousLists, detailUpdates, deletedIds }
     },
 
-    onError: (_error, _habitId, context) => {
-      if (context?.previousLists) restoreHabitLists(queryClient, context.previousLists)
-      for (const [queryKey, detail] of context?.previousDetails ?? []) {
-        if (detail) queryClient.setQueryData(queryKey, detail)
-      }
+    onError: (_error, habitId, context) => {
+      if (context?.previousLists) restoreCachedDeletedHabits(queryClient, context.previousLists, new Set([habitId]))
+      if (context?.detailUpdates) restoreCachedHabitDetails(queryClient, context.detailUpdates)
     },
 
     onSuccess: async (_data, habitId, context) => {

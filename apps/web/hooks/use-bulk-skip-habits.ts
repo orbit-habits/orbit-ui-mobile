@@ -3,7 +3,7 @@
 import { settleBulkSkippedHabits,checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys,profileKeys,applyCachedHabitSkip } from '@orbit/shared/query'
+import { habitKeys,profileKeys,applyCachedHabitSkip,habitListMutationKey } from '@orbit/shared/query'
 import { getAccountDay, getBulkCompletionReplay, normalizeBulkCompletionInput, type BulkCompletionInput, type BulkRetryChunk } from '@orbit/shared/utils'
 import { snapshotHabitLists,restoreHabitLists } from '@/lib/habit-mutation-helpers'
 import type { BulkSkipItemRequest,BulkSkipResult } from '@orbit/shared/types/habit'
@@ -19,6 +19,7 @@ export function useBulkSkipHabits() {
   const queryClient = useQueryClient()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: async (
       input: BulkCompletionInput<BulkSkipItemRequest>,
       intendedAccountId,

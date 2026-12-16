@@ -1,7 +1,7 @@
 'use client'
 
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys } from '@orbit/shared/query'
+import { habitKeys, habitListMutationKey } from '@orbit/shared/query'
 import { appendHabitDetailChild } from '@orbit/shared/utils'
 import type { CreateSubHabitRequest,HabitDetail } from '@orbit/shared/types/habit'
 import { createSubHabit as createSubHabitAction } from '@/lib/actions/habits'
@@ -20,6 +20,7 @@ export function useCreateSubHabit() {
   const queryClient = useQueryClient()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: ({
       parentId,
       data,

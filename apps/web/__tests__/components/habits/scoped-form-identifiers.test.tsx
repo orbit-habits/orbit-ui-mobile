@@ -144,7 +144,7 @@ async function renderParent(context: Context = 'create') {
 }
 
 async function openChild(parent: HTMLElement, user: User, words: typeof en) {
-  const details = within(parent).getByRole('button', { name: words.habits.form.moreDetails })
+  const details = within(parent).getByRole('button', { name: new RegExp(`^(${words.habits.form.moreDetails}|${words.habits.form.fewerDetails})$`) })
   if (details.getAttribute('aria-expanded') !== 'true') await user.click(details)
   await user.click(within(parent).getByRole('button', { name: new RegExp(`^${words.habits.form.goals}`) }))
   const goals = await screen.findByRole('dialog', { name: words.habits.form.goals })

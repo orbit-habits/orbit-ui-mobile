@@ -23,7 +23,7 @@ The granted Orbit conversation canvas defines the item rows, action order and ou
 | Revised preview | Removal and editing update the action count, irreversible marks and deletion count from the returned items. |
 | Terminal operation outcomes | Failed, denied and policy-blocked outcomes retain their status and recovery without pending deletion marks or notes. |
 | Busy, saved and failed preview | Every mutation action disables during work, every row shows progress and the frame announces busy. Completed-target navigation and retry remain available. |
-| Settled item row | In the pending operation card and the breakdown suggestion, an acting, completed or failed row gives its title and summary the full row width. Its outcome and any Open action sit on one line below the words, at the trailing edge, inside the row. Acting and completed rows use the same layout, so the row does not move when the write completes. Pending rows keep their controls beside the title's first line. |
+| Settled item row | In the pending operation card and the breakdown suggestion, an acting, completed or failed row wraps only when its content does not fit. The words, any Open action and the outcome sit centred on one line when they fit. Otherwise, the words take the full row width and the trailing group wraps to a line of its own at the trailing edge. Pending rows keep their controls beside the title's first line. |
 | Stale preview | One sentence describes staleness, a failed refresh or an unavailable preview, with Refresh while the intent can still be previewed. |
 | Empty preview | An unsettled preview with an explicit zero target count or an empty item list without a count renders one localized notice without a frame or approval action. Settled operations retain their outcome and recovery. Previews without item details retain their plain confirmation. |
 | Repeated operation | One operation id renders once, with its original reply and saved operation state. |
@@ -231,15 +231,16 @@ editor and batch revision path. Shared and paired component cases cover unchange
 overdue habits kept today, deferred dates, single-item reschedules and one-item editing in
 English and Brazilian Portuguese. The account-day cases run across the UTC day boundary.
 
-## Settled item rows (#2048)
+## Settled item rows (#2048, #2789)
 
 The paired BlockFrame owners in `components/ui/block-frame.tsx` decide the settled layout.
 A frame opts in with `stackSettledRows`. Only frames whose acting state ends in a per-row
 outcome set it: the pending operation card, through `PendingOperationFrameBase`, and the
-breakdown suggestion. In those frames, a row with an acting, done or failed status uses a
-column: the words first, then one wrapping line with the row control and the status at the
-trailing edge. Acting and the outcome use the same column, so the write does not move the
-row. A pending row keeps the row direction and its trailing group beside the first line.
+breakdown suggestion. In those frames, a row with an acting, done or failed status uses
+flex wrap and centred alignment. When the words and the trailing group fit on one line,
+they stay side by side and align on their vertical centres. When they do not fit, the words
+take the full row width and the trailing group wraps to the trailing edge. A pending row
+does not wrap the trailing group and aligns it beside the first line.
 
 Read blocks, the day summary and action chips do not opt in. Their acting state returns to
 resting after a refresh, a page or a log, so their rows keep the row direction in every
@@ -254,12 +255,14 @@ default, so it breaks inside a word only when an unbreakable run is wider than t
 A whole summary token bound with no-break spaces gave that run, and the breaks inside
 words and numbers followed.
 
-`makeTicketTaskPreview` supplies the captured ticket task. The Android geometry suite lays
-it out with Yoga and the shipped Geist metrics at 320 and 412 in both locales and at two
-text scales. The Chromium geometry suite and the `astra-preview-done-row` layout guard
-measure the same row on web. Each suite requires that the completed summary is at least
-its pending width and that each line breaks only at a space. Native text rendering on a
-device remains a release verification boundary.
+`makeTicketTaskPreview` supplies the captured ticket task, which wraps its trailing group
+below the full-width words. Short rows such as "Water the plants" keep their words, Open
+and Done on one line with matching vertical centres. The Android geometry suite lays both
+cases out with Yoga and the shipped Geist metrics in both locales. The Chromium geometry
+suite and the `astra-preview-done-row` layout guard measure the same rows on web. Each
+suite requires that the completed summary of the long task is at least its pending width
+and that each line breaks only at a space. Native text rendering on a device remains a
+release verification boundary.
 
 ## Restored done block (#2048, #2053)
 
@@ -267,7 +270,7 @@ A reopened conversation reads each preview outcome from `previewOutcomesJson`. A
 outcome can carry `Execution`, the operation object that the live confirm response returned.
 `restoreConversationPage` in `packages/shared/src/chat/conversation-restore.ts` passes that
 object through `pendingOperationExecutionPatch`, the same patch the live confirm uses. The
-restored card then shows the same done block on web and Android: the stacked settled rows,
+restored card then shows the same done block on web and Android: the settled rows,
 the per-row outcome and Open.
 
 When an execution exceeds its stored budget, the API keeps a compact payload. A bulk result keeps

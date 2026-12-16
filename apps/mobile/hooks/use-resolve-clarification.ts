@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
 import { API, MAX_CLARIFICATION_VALUE_LENGTH } from '@orbit/shared/api'
-import { habitKeys } from '@orbit/shared/query'
+import { habitKeys, refetchHabitLists } from '@orbit/shared/query'
 import type { AgentExecuteOperationResponse } from '@orbit/shared/types'
 
 export function useResolveClarification() {
@@ -25,7 +25,7 @@ export function useResolveClarification() {
     onSuccess: (response) => {
       if (response.operation.status !== 'Succeeded') return
 
-      void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+      void refetchHabitLists(queryClient)
       void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
       void queryClient.invalidateQueries({ queryKey: habitKeys.count() })
       void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })

@@ -30,7 +30,7 @@ export function ProviderHandoff({ provider, state, onManage, t }: Readonly<{
       </div>
       <div role="alert" className={failed ? 'flex flex-col gap-3 rounded-[var(--r-well)] bg-[var(--bg-well)] p-4' : 'sr-only'}>
         {failed ? <>
-          <p className="t-body">{t('upgrade.billing.portalFailed')}</p>
+          <p className="t-body">{t(provider === 'stripe' ? 'upgrade.billing.portalFailed' : 'upgrade.billing.storeFailed')}</p>
           <p className="t-secondary">{t('upgrade.billing.portalFix')}</p>
         </> : null}
       </div>

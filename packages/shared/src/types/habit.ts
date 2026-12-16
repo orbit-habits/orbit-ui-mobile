@@ -614,6 +614,7 @@ const bulkDeleteItemResultSchema = z.object({
   status: bulkItemStatusSchema,
   habitId: z.string(),
   error: z.string().nullable(),
+  cascadedHabitIds: z.array(z.string()).nullish(),
 })
 
 export const bulkDeleteResponseSchema = z.object({
@@ -621,6 +622,27 @@ export const bulkDeleteResponseSchema = z.object({
 })
 
 export type BulkDeleteResponse = z.infer<typeof bulkDeleteResponseSchema>
+
+export const bulkRestoreRequestSchema = z.object({
+  habitIds: z.array(z.string().uuid()).min(1).max(MAX_BULK_OPERATION_SIZE),
+})
+
+export type BulkRestoreRequest = z.infer<typeof bulkRestoreRequestSchema>
+
+const bulkRestoreItemResultSchema = z.object({
+  index: z.number(),
+  status: bulkItemStatusSchema,
+  habitId: z.string(),
+  error: z.string().nullish(),
+  errorCode: z.string().nullish(),
+  cascadedHabitIds: z.array(z.string()).nullish(),
+})
+
+export const bulkRestoreResponseSchema = z.object({
+  results: z.array(bulkRestoreItemResultSchema),
+})
+
+export type BulkRestoreResponse = z.infer<typeof bulkRestoreResponseSchema>
 
 export type BulkMutationOutcome<TResponse> = TResponse & {
   ambiguousIds: string[]
@@ -696,6 +718,7 @@ export type BulkLogItemRequest = z.infer<typeof bulkLogItemRequestSchema>
 export const bulkSkipItemRequestSchema = z.object({
   habitId: z.string(),
   date: z.string().optional(),
+  skipId: z.string().uuid().optional(),
 })
 
 export type BulkSkipItemRequest = z.infer<typeof bulkSkipItemRequestSchema>

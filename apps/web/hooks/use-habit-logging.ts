@@ -1,6 +1,6 @@
 'use client'
 
-import { applyHabitLogSuccess,checkTodayCompletionAfterLog,setOptimisticCalendarHabitLog,rollbackHabitLogCalendars,setOptimisticHabitLogs,rollbackOptimisticHabitLogsCache,optimisticHabitLogId } from '@orbit/shared/hooks'
+import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,writeOptimisticHabitLog } from '@orbit/shared/hooks'
 
 import type { UseMutationOptions } from '@tanstack/react-query'
 import type { LogHabitResponse } from '@orbit/shared/types/habit'
@@ -9,9 +9,9 @@ import type { LogHabitResponse } from '@orbit/shared/types/habit'
 import { checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackDatedHabitLists,updateHabitListsForDate,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch } from '@orbit/shared/query'
-import { findHabitInList,getAccountDay,normalizeHabits,buildChildrenIndex,optimisticSetDatedCompletion,getFriendlyErrorMessage } from '@orbit/shared/utils'
-import { restoreHabitLists,snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
+import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey } from '@orbit/shared/query'
+import { findHabitInList,getAccountDay,normalizeHabits,buildChildrenIndex,getFriendlyErrorMessage } from '@orbit/shared/utils'
+import { snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
 import type { CalendarMonthResponse } from '@orbit/shared/types/habit'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import type { Profile } from '@orbit/shared/types/profile'
@@ -27,7 +27,8 @@ import { captureAccountIntent,reportAccountChanged } from '@/lib/client-action'
 
 export function useLogHabit() {
   const context = useLogHabitContext()
-  return useAccountScopedMutation({
+  const mutation = useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: ({
       habitId,
       date,
@@ -45,6 +46,7 @@ export function useLogHabit() {
 
     onSettled: createLogHabitOnSettled(context),
   })
+  return { ...mutation, showToggle: (variables: HabitLogVariables) => { writeOptimisticHabitLog(context.queryClient, variables) } }
 }
 
 export function useSkipHabit() {
@@ -54,6 +56,7 @@ export function useSkipHabit() {
   const { showError } = useAppToast()
   type UndoInput = { habitId: string; skipId: string; previousLists: HabitListSnapshots; occurrence: { date: string; postponed: boolean }; onUndo?: () => void; intent: ReturnType<typeof captureAccountIntent> }
   const undoSkip = useAccountScopedMutation<void, Error, UndoInput>({
+    mutationKey: habitListMutationKey,
     mutationFn: (input, intendedAccountId) =>
       undoSkipHabitAction(input.habitId, input.skipId, intendedAccountId),
     onSuccess: (_result, { habitId, previousLists, occurrence, onUndo }) => {
@@ -73,6 +76,7 @@ export function useSkipHabit() {
   })
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: async ({ habitId, date }: { habitId: string; date?: string; onUndo?: () => void }, intendedAccountId) => {
       const skipId = crypto.randomUUID()
       await skipHabitAction(habitId, { date, skipId }, intendedAccountId)
@@ -99,8 +103,8 @@ export function useSkipHabit() {
         })
       })
     },
-    onError: (error, _variables, context) => {
-      if (context) restoreHabitLists(queryClient, context.previousLists)
+    onError: (error, { habitId }, context) => {
+      if (context) rollbackCachedHabitSkip(queryClient, context.previousLists, habitId, context.skippedDate)
       showError(getFriendlyErrorMessage(error, t, 'undo.skipFailed'))
     },
     onSettled: (_result, error, { habitId }, context) => {
@@ -132,22 +136,9 @@ type HabitLogOptions = UseMutationOptions<LogHabitResponse, Error, HabitLogVaria
 
 function createLogHabitOnMutate(context: ReturnType<typeof useLogHabitContext>) {
   const { queryClient } = context
-  const callback: NonNullable<HabitLogOptions['onMutate']> = ({ habitId, date, intent }) => {
-    const occurrenceDate = date ?? getAccountDay(new Date(), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
+  const callback: NonNullable<HabitLogOptions['onMutate']> = (variables) => {
     const hadPendingListRefetch = queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0
-    void queryClient.cancelQueries({ queryKey: habitKeys.lists() })
-    void queryClient.cancelQueries({ queryKey: habitKeys.calendarPrefix() })
-
-    const previousLists = snapshotHabitLists(queryClient)
-    const previousCalendars = queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix() })
-    const completed = intent === 'log'
-    const createdAtUtc = new Date().toISOString()
-    const previousLogs = setOptimisticHabitLogs(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
-    const optimisticLogId = optimisticHabitLogId(habitId, occurrenceDate)
-    updateHabitListsForDate(queryClient, occurrenceDate, (items) => optimisticSetDatedCompletion(items, habitId, occurrenceDate, completed, optimisticLogId), { includeUnfiltered: !date })
-    setOptimisticCalendarHabitLog(queryClient, habitId, occurrenceDate, completed, createdAtUtc)
-
-    return { occurrenceDate, optimisticLogId, previousLists, previousLogs, previousCalendars, hadPendingListRefetch, retryAllDoneDate: null as string | null }
+    return { ...writeOptimisticHabitLog(queryClient, variables), hadPendingListRefetch, retryAllDoneDate: null as string | null }
   }
   return callback
 }
@@ -191,7 +182,7 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
     }
     const today = context.retryAllDoneDate
     invalidateHabitDependents(queryClient, habitId, false)
-    return getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
+    void getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
       if (!habitsData) return
       const normalized = normalizeHabits(habitsData)
       checkAllDoneCelebration(normalized, buildChildrenIndex(normalized), today, queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)

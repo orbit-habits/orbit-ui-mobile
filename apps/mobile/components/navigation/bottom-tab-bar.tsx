@@ -58,7 +58,7 @@ export function BottomTabBar({ items, activeId, onSelect, label }: Readonly<TabB
             onLayout={(event) => { const bounds = event.nativeEvent.layout; setTabBounds((previous) => JSON.stringify(previous[item.id]) === JSON.stringify(bounds) ? previous : { ...previous, [item.id]: bounds }) }}
             onHoverIn={() => setHoveredId(item.id)} onHoverOut={() => setHoveredId(null)}
             onLongPress={fontScale > TAB_BAR_LABEL_MAX_FONT_SCALE ? () => setPreviewId(item.id) : undefined}
-            // WHY: the press look runs on a shared value in BottomTab. This state only closes the long press preview. https://github.com/thomasluizon/orbit-tickets/issues/2372
+            // eslint-disable-next-line local/no-state-on-press -- WHY: the press look runs on a shared value in BottomTab. This state only closes the long press preview, and React skips the render when none is open. https://github.com/thomasluizon/orbit-tickets/issues/2372
             onPressOut={() => setPreviewId(null)}
             onPress={() => onSelect(item.id)} onFocus={() => setFocusedId(item.id)}
             onBlur={() => { setFocusedId(null); setPreviewId(null) }} />

@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, priorityBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { baseConfigKey } from "../lib/diff-size.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
@@ -13,7 +13,7 @@ import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readPull, readRepositor
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
-import { directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
+import { ceilingLeftMs, directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -155,7 +155,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
       readWorkerToken: async () => token,
       readOwnerToken: async () => ownerToken,
       launch: (options) => { launched.push(options); return Promise.resolve({ exitCode: 0, killed: null, sessionId: "s1", utilization: 0.2, resetsAt: RESETS_AT, status: "allowed", result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null }, ...(limit ?? {}) }) },
-      KILL_REASONS, WORKER_LIMITS,
+      ceilingLeftMs, KILL_REASONS, WORKER_LIMITS,
       questionsInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       findingInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-sonnet-5-5", "finding"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       harnessReviewInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5", "harness-review"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
@@ -362,34 +362,34 @@ const admissionCases = async () => {
   await runsLast("does not hold a runs-last:repo ticket for another runs-last:repo ticket", [sweep(), sweep({ number: 8, labels: ["repo:ui", "runs-last:repo"] })], "admit build on fix/ticket-9")
   same("drive: rank puts the head of the longest chain before the lowest number", rankTickets([ticket(5), ticket(9), ticket(10, { blockedBy: [blocker(9)] }), ticket(11, { blockedBy: [blocker(10)] })]).map((entry) => entry.number), [9, 10, 5, 11])
   same("drive: rank breaks a tie on the lowest number", rankTickets([ticket(9), ticket(4), ticket(6)]).map((entry) => entry.number), [4, 6, 9])
-  same("drive: rank puts a launch ticket before a Bug ticket, a longer chain and a lower number", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: ["repo:ui", "Improvement", "launch"] }), ticket(41, { labels: ["repo:ui", "Bug", "launch"] })]).map((entry) => entry.number), [41, 40, 1, 2, 3])
-  same("drive: rank puts a priority:first ticket before every other launch ticket, then orders priority:first by Bug, chain and number", rankTickets([
+  same("drive: rank puts a priority:first ticket before a Bug ticket, a longer chain and a lower number", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: ["repo:ui", "Improvement", "priority:first"] }), ticket(41, { labels: ["repo:ui", "Bug", "priority:first"] })]).map((entry) => entry.number), [41, 40, 1, 2, 3])
+  same("drive: rank gives a launch label no weight, and orders priority:first by Bug, chain and number", rankTickets([
     ticket(10, { labels: ["repo:ui", "Bug", "launch"] }),
-    ticket(11, { labels: ["repo:ui", "Bug", "launch"] }),
-    ticket(12, { labels: ["repo:ui", "Improvement", "launch"], blockedBy: [blocker(11)] }),
-    ticket(2267, { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }),
-    ticket(2392, { labels: ["repo:ui", "Bug", "launch", "priority:first"] }),
-    ticket(2242, { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }),
+    ticket(11, { labels: ["repo:ui", "Bug"] }),
+    ticket(12, { labels: ["repo:ui", "Improvement"], blockedBy: [blocker(11)] }),
+    ticket(2267, { labels: ["repo:ui", "Improvement", "priority:first"] }),
+    ticket(2392, { labels: ["repo:ui", "Bug", "priority:first"] }),
+    ticket(2242, { labels: ["repo:ui", "Improvement", "priority:first"] }),
   ]).map((entry) => entry.number), [2392, 2242, 2267, 11, 10, 12])
 
-  const LAUNCH = ["repo:ui", "Improvement", "launch"]
+  const FIRST = ["repo:ui", "Improvement", "priority:first"]
   const chainText = (...numbers) => numbers.map((number) => `#${number}`).join(" -> ")
-  same("drive: rank puts the open blockers of a launch ticket, through other tickets, before a Bug ticket and a longer chain", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(51)] }), ticket(51)]).map((entry) => entry.number), [40, 51, 50, 1, 2, 3])
-  same("drive: rank leaves a parked blocker of a launch ticket and a closed blocker in the normal order", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(60, { labels: ["repo:ui", "parked"] }), ticket(61), ticket(40, { labels: LAUNCH, blockedBy: [blocker(60), blocker(61, false)] })]).map((entry) => entry.number), [40, 1, 60, 61])
-  same("drive: launchBlocked names the chain to a parked ticket", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(60)] }), ticket(60, { labels: ["repo:ui", "parked"] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 50, 60] }])
-  same("drive: launchBlocked reads a parked label that only the blocker carries", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(60, true, ["parked"])] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 60] }])
-  same("drive: launchBlocked names the chain to the launch ticket", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(70)] }), ticket(70, { labels: [...LAUNCH, "owner-work"] })], 70), [{ ticket: 40, reason: "waits on the launch ticket", chain: [40, 50, 70] }])
-  same("drive: launchBlocked names the cycle of a launch ticket", launchBlocked([ticket(70, { labels: LAUNCH, blockedBy: [blocker(71)] }), ticket(71, { blockedBy: [blocker(70)] })], 70), [{ ticket: 70, reason: "is in a cycle", chain: [70, 71, 70] }])
-  same("drive: launchBlocked names a parked launch ticket", launchBlocked([ticket(40, { labels: [...LAUNCH, "parked"] })]), [{ ticket: 40, reason: "is parked", chain: [40] }])
-  same("drive: launchBlocked names no ticket of a clean chain, a closed blocker or a ticket with no launch label", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50), blocker(60, false)] }), ticket(50), ticket(80, { blockedBy: [blocker(90)] }), ticket(90, { labels: ["repo:ui", "parked"] })], 70), [])
-  const faulty = scenario({ tickets: [ticket(40, { labels: LAUNCH, blockedBy: [blocker(60, true, ["parked"])] }), ticket(60, { labels: ["repo:ui", "parked"] })] })
+  same("drive: rank puts the open blockers of a priority:first ticket, through other tickets, before a Bug ticket and a longer chain", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: FIRST, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(51)] }), ticket(51)]).map((entry) => entry.number), [40, 51, 50, 1, 2, 3])
+  same("drive: rank leaves a parked blocker of a priority:first ticket and a closed blocker in the normal order", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(60, { labels: ["repo:ui", "parked"] }), ticket(61), ticket(40, { labels: FIRST, blockedBy: [blocker(60), blocker(61, false)] })]).map((entry) => entry.number), [40, 1, 60, 61])
+  same("drive: priorityBlocked names the chain to a parked ticket", priorityBlocked([ticket(40, { labels: FIRST, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(60)] }), ticket(60, { labels: ["repo:ui", "parked"] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 50, 60] }])
+  same("drive: priorityBlocked reads a parked label that only the blocker carries", priorityBlocked([ticket(40, { labels: FIRST, blockedBy: [blocker(60, true, ["parked"])] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 60] }])
+  same("drive: priorityBlocked names the chain to the launch ticket", priorityBlocked([ticket(40, { labels: FIRST, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(70)] }), ticket(70, { labels: [...FIRST, "owner-work"] })], 70), [{ ticket: 40, reason: "waits on the launch ticket", chain: [40, 50, 70] }])
+  same("drive: priorityBlocked names the cycle of a priority:first ticket", priorityBlocked([ticket(70, { labels: FIRST, blockedBy: [blocker(71)] }), ticket(71, { blockedBy: [blocker(70)] })], 70), [{ ticket: 70, reason: "is in a cycle", chain: [70, 71, 70] }])
+  same("drive: priorityBlocked names a parked priority:first ticket", priorityBlocked([ticket(40, { labels: [...FIRST, "parked"] })]), [{ ticket: 40, reason: "is parked", chain: [40] }])
+  same("drive: priorityBlocked names no ticket of a clean chain, a closed blocker or a ticket with no priority:first label", priorityBlocked([ticket(40, { labels: FIRST, blockedBy: [blocker(50), blocker(60, false)] }), ticket(50), ticket(80, { blockedBy: [blocker(90)] }), ticket(90, { labels: ["repo:ui", "parked"] })], 70), [])
+  const faulty = scenario({ tickets: [ticket(40, { labels: FIRST, blockedBy: [blocker(60, true, ["parked"])] }), ticket(60, { labels: ["repo:ui", "parked"] })] })
   await faulty.run()
   await faulty.run()
-  same("drive: a launch ticket that waits on a parked ticket is logged once as launch-blocked with its chain", faulty.messages.filter((line) => line.includes("launch-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 launch-blocked (waits on a parked ticket: ${chainText(40, 60)})`])
-  const onLaunch = scenario({ tickets: [ticket(40, { labels: LAUNCH, blockedBy: [blocker(70)] }), ticket(70, { labels: [...LAUNCH, "owner-work"] })] })
+  same("drive: a priority:first ticket that waits on a parked ticket is logged once as priority-blocked with its chain", faulty.messages.filter((line) => line.includes("priority-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 priority-blocked (waits on a parked ticket: ${chainText(40, 60)})`])
+  const onLaunch = scenario({ tickets: [ticket(40, { labels: FIRST, blockedBy: [blocker(70)] }), ticket(70, { labels: [...FIRST, "owner-work"] })] })
   onLaunch.env.config.launchTicket = 70
   await onLaunch.run()
-  same("drive: the store-launch ticket of the config makes a launch ticket that waits on it a launch-blocked fault", onLaunch.messages.filter((line) => line.includes("launch-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 launch-blocked (waits on the launch ticket: ${chainText(40, 70)})`])
+  same("drive: the store-launch ticket of the config makes a priority:first ticket that waits on it a priority-blocked fault", onLaunch.messages.filter((line) => line.includes("priority-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 priority-blocked (waits on the launch ticket: ${chainText(40, 70)})`])
 
   const notice = scenario({ tickets: [ticket(40, { labels: ["repo:ui", "owner-work"], blockedBy: [blocker(5, false)] })] })
   await notice.run()
@@ -923,7 +923,7 @@ const ticketCheckCases = async () => {
   const filed = only(alarm.calls, "createTicket")[0]?.[1]
   const own = await checked({ tickets: [ticket(7, { title: filed.title, body: filed.body, labels: filed.labels })] })
   same("drive: ticket check: a restart notice carries the notice label and launches no build", [filed.labels, outcome(own)], [NOTICE_BUG, [0, [], false]])
-  same("drive: the driver files its restart notice with no launch label and no stopsUse", [filed.labels.includes("launch"), filed.stopsUse], [false, undefined])
+  same("drive: the driver files its restart notice with no priority label", filed.labels.includes("priority:first"), false)
 }
 
 const OWNER_LABEL = "needs:owner"
@@ -4595,7 +4595,7 @@ const planSpeedCases = async () => {
   same("drive: the draft pull request of a higher ticket holds no early launch back", quietBeforePlan, ["8 build"])
 
   // The ticket of a priority:first label ranks above a lower ticket whose pull request needs a fix: the one free slot is the build order of the first, the fix order waits.
-  const priorityOne = { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }
+  const priorityOne = { labels: ["repo:ui", "Improvement", "priority:first"] }
   const rankedSlot = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   await rankedSlot.run()
   same("drive: with one free slot a build order of a priority:first ticket goes before the fix order of a lower ticket", launchesIn(rankedSlot), ["8 build"])
@@ -5128,6 +5128,10 @@ const branchKeyCases = async () => {
   const otherPull = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, `Merged in #${mergedPull(7, "", "").number + 1}.`), partComment(2, 2)] })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: an emulator check")])] })
   await otherPull.run()
   same("drive: a Merged in line that names no merged pull request of the ticket leaves the part to build", otherPull.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-1"])
+  const joinedPull = { ...mergedPull(5, "chore/ticket-5", ""), body: `Tracks ${REPOSITORY}#5\nTracks ${REPOSITORY}#7\n\nRemaining: owner-work: post the measures` }
+  const joined = scenario({ tickets: [ticket(7, { comments: splitAfter })], routes: [mergedRoute(7, [joinedPull])] })
+  await joined.run()
+  same("drive: a Merged in line counts a merged pull request whose first Tracks line names another ticket, so the part is done", joined.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
 
   const addedLabels = (scene) => only(scene.calls, "editLabels").flatMap((entry) => entry[3].add ?? [])
   const lastPart = (remaining) => scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, `Merged in #${mergedPull(7, "", "").number}.`), partComment(2, 2)] })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7-part-2", remaining)])] })
@@ -5209,6 +5213,25 @@ const branchKeyCases = async () => {
   const dryFinished = scenario({ tickets: [ticket(7)], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: none")])], dryRun: true })
   await dryFinished.run()
   same("drive: a dry run with a finished ticket makes no closeTicket call, comment or notice", ["closeTicket", "comment", "notify"].map((name) => only(dryFinished.calls, name).length), [0, 0, 0])
+
+  // A joined pull request names ticket 7 on a later `Tracks` line, so its merge bar checked the first ticket only.
+  const joinedClose = async (tracked, { body = "Do the work.", labels = ["repo:ui"], measured = "", changed = "", createdAt = iso(-24 * 3600 * 1000) } = {}) => {
+    const pullBody = `${tracked.map((number) => `Tracks ${REPOSITORY}#${number}`).join("\n")}\n\n${measured}Remaining: none`
+    const scene = scenario({ tickets: [ticket(7, { labels, body, createdAt })], routes: [mergedRoute(7, [{ ...mergedPull(7, "chore/ticket-5", ""), body: pullBody }])], gitRoutes: [["--since=", changed]] })
+    await scene.run()
+    return [only(scene.calls, "closeTicket").length, addedLabels(scene)]
+  }
+  const unfixed = { labels: ["repo:ui", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }
+  const noSection = { labels: ["repo:ui", "Bug"] }
+  const otherMeasure = { ...realMeasure, measured: `Measured: 8 of 8 ideas on main\nMeasured: 2 s on the Pixel 7 (#${71})\n\n` }
+  const ownMeasure = { ...realMeasure, measured: "Measured: 8 of 8 ideas on main\r\nMeasured: 1.6 s on the Pixel 7 (#7)\r\n\r\n" }
+  same("drive: a joined merge holds a Bug ticket with no Permanent fix section", await joinedClose([5, 7], noSection), [0, [OWNER_LABEL]])
+  same("drive: a joined merge holds a Bug ticket whose Permanent fix path never changed on main", await joinedClose([5, 7], unfixed), [0, [OWNER_LABEL]])
+  same("drive: a joined merge closes a Bug ticket whose Permanent fix path changed on main", await joinedClose([5, 7], { ...unfixed, changed: "tools/x.mjs\n" }), [1, []])
+  same("drive: a joined merge holds a real Measure ticket when no Measured line names it", await joinedClose([5, 7], otherMeasure), [0, ["owner-work"]])
+  same("drive: a joined merge closes a real Measure ticket when a Measured line names it", await joinedClose([5, 7], ownMeasure), [1, []])
+  same("drive: a merge that names the Bug ticket first closes it, because its merge bar checked it", await joinedClose([7, 5], noSection), [1, []])
+  same("drive: a merge that names the real Measure ticket first closes it on a Measured line with no number", await joinedClose([7, 5], otherMeasure), [1, []])
   const reopened = passScene(sessionStep, [])
   reopened.mem.merged.set(7, { at: NOW, history: [mergedPull(7, "chore/ticket-7", "Remaining: none")] })
   await reopened.run()
@@ -5469,6 +5492,22 @@ const orphanClockCases = async () => {
   await young.scene.run()
   await young.scene.run()
   same("drive: a worker that outlived a restart inside every clock is left alone", [signals(young.scene), existsSync(young.record)], [[], true])
+
+  // A linked worktree names its git directory in a `.git` file.
+  const gatedTree = (name, run, ageMinutes) => {
+    const worktree = join(root, name)
+    mkdirSync(join(root, `${name}-git`), { recursive: true })
+    mkdirSync(worktree, { recursive: true })
+    writeFileSync(join(worktree, ".git"), `gitdir: ${join(root, `${name}-git`)}\n`)
+    writeFileSync(join(root, `${name}-git`, "orbit-gate.json"), JSON.stringify({ run, head: HEAD, green: false, failures: [], blocks: 0, earlierMs: 0, startedAt: iso(-ageMinutes * MINUTE), endedAt: null, at: null }))
+    return worktree
+  }
+  for (const [label, age, gateAge, expected] of [["46 minutes old with a live gate of 4 minutes is left alone", 46, 4, []], ["71 minutes old with a gate past 1500 s gets SIGTERM", 71, 26, ["SIGTERM"]]]) {
+    const scene = orphan(age).scene
+    writeFileSync(join(scene.env.stateDir, "chore-ticket-7.pid"), JSON.stringify({ pid: process.pid, worktree: gatedTree(`orphan-gate-${age}`, "left", gateAge), run: "left", startedAt: iso(-age * MINUTE) }))
+    await scene.run()
+    same(`drive: a worker that outlived a restart, ${label}`, signals(scene), expected)
+  }
 
   const stalled = orphan(20)
   let clock = NOW

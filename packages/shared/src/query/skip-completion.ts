@@ -3,8 +3,7 @@ import type { BulkSkipItemRequest } from '../types/habit'
 import type { UIStoreState } from '../stores/ui-store'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
 import { getAccountDay } from '../utils/dates'
-import { getTodayHabitList } from './habit-cache'
-import { clearCachedOptimisticSkip, restoreCachedHabitSkip } from './habit-cache'
+import { clearCachedOptimisticSkip, countHabitListWrites, getTodayHabitList, restoreCachedHabitSkip, waitForHabitListWrites } from './habit-cache'
 import { findHabitInList } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 
@@ -15,6 +14,10 @@ export function checkCompletionAfterSkip(
   check: UIStoreState['checkAllDoneCelebration'],
   snapshots: HabitListSnapshots,
 ): void {
+  if (countHabitListWrites(queryClient) > 1) {
+    void waitForHabitListWrites(queryClient).then(() => checkCompletionAfterSkip(queryClient, confirmed, timeZone, check, snapshots))
+    return
+  }
   const today = getAccountDay(new Date(), timeZone)
   const skippedIds = new Set(confirmed.filter((item) => !item.date || item.date === today).map((item) => item.habitId))
   if (skippedIds.size === 0) return

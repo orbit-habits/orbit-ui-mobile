@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
     invalidateQueries: vi.fn(async () => {}),
+    isMutating: () => 0,
     cancelQueries: vi.fn(async () => {}),
     getQueriesData: vi.fn(() => []),
     setQueriesData: vi.fn(),

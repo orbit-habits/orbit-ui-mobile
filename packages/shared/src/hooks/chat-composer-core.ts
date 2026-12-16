@@ -13,6 +13,7 @@ import {
   subscriptionKeys,
   tagKeys,
 } from '../query/keys'
+import { refetchHabitLists, waitForHabitListWrites } from '../query/habit-cache'
 import type {
   ActionResult,
 } from '../types/index'
@@ -80,12 +81,13 @@ const AGENT_INVALIDATION_KEY_FAMILIES: readonly (readonly unknown[])[] = [
 export async function invalidateAgentQueries(queryClient: QueryClient): Promise<void> {
   await Promise.all(
     AGENT_INVALIDATION_KEY_FAMILIES.map((queryKey) =>
-      queryClient.invalidateQueries({ queryKey }),
+      queryKey === habitKeys.all ? refetchHabitLists(queryClient, { queryKey: habitKeys.all }) : queryClient.invalidateQueries({ queryKey }),
     ),
   )
 }
 
 export async function reconcileAgentQueries(queryClient: QueryClient): Promise<void> {
+  await waitForHabitListWrites(queryClient)
   await Promise.all(
     AGENT_INVALIDATION_KEY_FAMILIES.map((queryKey) =>
       queryClient.invalidateQueries({ queryKey, refetchType: 'all' }, { throwOnError: true }),
@@ -167,7 +169,7 @@ export async function settleChatResponse(queryClient: QueryClient, response: Cha
   const invalidations = selectActionInvalidations(response.actions)
   if (invalidations.habits || invalidations.tags) void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   if (invalidations.habits) {
-    void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+    void refetchHabitLists(queryClient)
     void queryClient.invalidateQueries({ queryKey: profileKeys.all })
   }
   if (invalidations.goals) void queryClient.invalidateQueries({ queryKey: goalKeys.lists() })

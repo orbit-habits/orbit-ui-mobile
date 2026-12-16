@@ -101,3 +101,64 @@ it('distinguishes network failures from definitive rejections', async () => {
     expect(isBulkGatewayFailure(error)).toBe(false)
   }
 })
+
+it('chunks any list at the bulk limit', async () => {
+  const { chunkBulkItems } = await import('../utils/bulk-completion')
+  expect(chunkBulkItems([])).toEqual([])
+  expect(chunkBulkItems(Array.from({ length: 100 }, (_, index) => index)).map(chunk => chunk.length)).toEqual([100])
+  expect(chunkBulkItems(Array.from({ length: 101 }, (_, index) => index)).map(chunk => chunk.length)).toEqual([100, 1])
+  expect(chunkBulkItems([1, 2, 3], 2)).toEqual([[1, 2], [3]])
+})
+
+it('creates 101 habits in two requests and merges the results in order', async () => {
+  const { createHabitsInChunks } = await import('../utils/bulk-completion')
+  const habits = Array.from({ length: 101 }, (_, index) => ({ title: `habit-${index}` }))
+  const send = vi.fn(async (chunk: { title: string }[]) => ({
+    results: chunk.map((habit, index) => ({ index, status: 'Success' as const, habitId: `id-${habit.title}`, title: habit.title, error: null, field: null })),
+  }))
+  const merged = await createHabitsInChunks(habits, send)
+  expect(send.mock.calls.map(([chunk]) => chunk.length)).toEqual([100, 1])
+  expect(merged.results).toHaveLength(101)
+  expect(merged.results.map(item => item.index)).toEqual(habits.map((_, index) => index))
+  expect(merged.results[100]).toMatchObject({ habitId: 'id-habit-100', title: 'habit-100' })
+})
+
+it('marks only the habits of a failed request as failed and keeps the earlier results', async () => {
+  const { createHabitsInChunks } = await import('../utils/bulk-completion')
+  const habits = Array.from({ length: 101 }, (_, index) => ({ title: `habit-${index}` }))
+  const send = vi.fn(async (chunk: { title: string }[]) => {
+    if (chunk.length === 1) throw new Error('Network request failed')
+    return { results: chunk.map((habit, index) => ({ index, status: 'Success' as const, habitId: `id-${index}`, title: habit.title, error: null, field: null })) }
+  })
+  const merged = await createHabitsInChunks(habits, send)
+  expect(merged.results.filter(item => item.status === 'Success')).toHaveLength(100)
+  expect(merged.results[100]).toMatchObject({ status: 'Failed', title: 'habit-100', error: 'Network request failed', habitId: null })
+})
+
+it('throws the first error when no request succeeds, and sends nothing for an empty list', async () => {
+  const { createHabitsInChunks } = await import('../utils/bulk-completion')
+  const failure = new Error('refused')
+  await expect(createHabitsInChunks([{ title: 'a' }], async () => { throw failure })).rejects.toBe(failure)
+  const send = vi.fn()
+  expect(await createHabitsInChunks([], send)).toEqual({ results: [] })
+  expect(send).not.toHaveBeenCalled()
+  await expect(createHabitsInChunks([{ title: 'a' }], () => Promise.reject(new Error('plain')))).rejects.toThrow('plain')
+})
+
+it('parses a bulk restore answer with the item names of the API', async () => {
+  const { bulkRestoreResponseSchema } = await import('../types/habit')
+  expect(bulkRestoreResponseSchema.parse({
+    results: [
+      { index: 0, status: 'Success', habitId: 'a', cascadedHabitIds: ['b'] },
+      { index: 1, status: 'Failed', habitId: 'c', error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' },
+    ],
+  }).results[1]).toMatchObject({ errorCode: 'HABIT_NOT_FOUND', error: 'Habit not found.' })
+})
+
+it('keeps the optional skip id of each bulk skip item and refuses an id that is not a UUID', async () => {
+  const { bulkSkipItemRequestSchema } = await import('../types/habit')
+  const item = { habitId: 'habit-1', date: '2026-09-12', skipId: '11111111-1111-4111-8111-111111111111' }
+  expect(bulkSkipItemRequestSchema.parse(item)).toEqual(item)
+  expect(bulkSkipItemRequestSchema.parse({ habitId: 'habit-1' })).toEqual({ habitId: 'habit-1' })
+  expect(bulkSkipItemRequestSchema.safeParse({ habitId: 'habit-1', skipId: 'not-a-uuid' }).success).toBe(false)
+})

@@ -3,7 +3,7 @@
 import { mediaQueryMatches } from '@/lib/media-query'
 
 import type { CaptureResult } from 'posthog-js'
-import { markGuidedFlowCompleted, type GuidedFlowEvent, type GuidedFlowId } from '@orbit/shared/utils'
+import { markGuidedFlowCompleted, type GuidedFlowEvent, type GuidedFlowId, type PreAccountSignInMethod } from '@orbit/shared/utils'
 
 type PostHogClient = typeof import('posthog-js')['default']
 
@@ -80,6 +80,43 @@ let pendingEvents: Array<'habit_logged' | 'pwa_installed'> = []
 let pendingReset = false
 let identityReady = false
 
+export interface PreAccountRelay {
+  step: (event: GuidedFlowEvent) => void
+  finish: (method: PreAccountSignInMethod) => void
+  close: () => void
+}
+
+const PRE_ACCOUNT_BACKLOG_LIMIT = 24
+let preAccountRelay: PreAccountRelay | null = null
+let preAccountBacklog: GuidedFlowEvent[] | null = null
+let preAccountPendingFinish: PreAccountSignInMethod | null = null
+
+/** A person with no account is here. The steps wait until the count before the account loads. */
+export function expectPreAccount(): void {
+  preAccountBacklog ??= []
+}
+
+export function setPreAccountRelay(relay: PreAccountRelay | null): void {
+  preAccountRelay = relay
+  if (!relay) return
+  for (const event of preAccountBacklog?.splice(0) ?? []) relay.step(event)
+  if (preAccountPendingFinish) relay.finish(preAccountPendingFinish)
+  preAccountPendingFinish = null
+}
+
+export function endPreAccount(): void {
+  preAccountBacklog = null
+  preAccountPendingFinish = null
+  preAccountRelay?.close()
+  preAccountRelay = null
+}
+
+/** The sign-in gave an account. Call it before the account is set, so the count ends with its method. */
+export function capturePreAccountFinished(method: PreAccountSignInMethod): void {
+  if (preAccountRelay) preAccountRelay.finish(method)
+  else if (preAccountBacklog) preAccountPendingFinish = method
+}
+
 function activatePostHog(client: PostHogClient): void {
   if (!analyticsEnabled) {
     client.opt_out_capturing()
@@ -154,11 +191,13 @@ export function subscribeAnalyticsOptOut(listener: () => void): () => void {
 export async function setAnalyticsOptOut(next: boolean): Promise<void> {
   localStorage.setItem(PREFERENCE_KEY, String(next))
   optedOut = next
+  if (next) endPreAccount()
   preferenceListeners.forEach((listener) => listener())
   await applyPostHogGate(serverEnabled)
 }
 
 export function identifyPostHogUser(userId: string): void {
+  endPreAccount()
   const previousAccountId = accountId
   accountId = userId.toLowerCase()
   if (posthog && analyticsEnabled) {
@@ -197,6 +236,8 @@ export function capturePwaInstalled(): void {
 }
 
 export function captureGuidedFlowEvent(event: GuidedFlowEvent): void {
+  if (preAccountRelay) preAccountRelay.step(event)
+  else if (preAccountBacklog && preAccountBacklog.length < PRE_ACCOUNT_BACKLOG_LIMIT) preAccountBacklog.push(event)
   if (!key || !analyticsEnabled) return
   if (posthog) posthog.capture(event.name, event.properties)
 }

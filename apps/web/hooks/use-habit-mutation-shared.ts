@@ -1,10 +1,10 @@
 'use client'
 
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys, goalKeys, profileKeys } from '@orbit/shared/query'
+import { habitKeys, goalKeys, profileKeys, refetchHabitLists } from '@orbit/shared/query'
 
 export function invalidateHabitListQueries(queryClient: ReturnType<typeof useQueryClient>): void {
-  void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+  void refetchHabitLists(queryClient)
   void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   void queryClient.invalidateQueries({ queryKey: habitKeys.calendarPrefix() })
 }

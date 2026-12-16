@@ -1,6 +1,7 @@
 import { AppleAuthCallback } from '@/components/auth/apple-auth-callback'
 import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import { AuthCallbackError, createAuthCallbackFailureReporter, isAuthCallbackCancel, readAuthCallbackInput, type AuthCallbackFailureReason } from '@orbit/shared/utils/auth-callback-failure'
+import { getAuthCallbackErrorKey } from '@orbit/shared/utils'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLinkingURL } from 'expo-linking'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -14,6 +15,7 @@ import { AUTH_CALLBACK_URL, clearPendingGoogleAuthSession, completePendingGoogle
   usePendingGoogleAuthSession, type GoogleAuthCompletion } from '@/lib/google-auth-callback'
 import { completeGoogleAuthFromUrl } from '@/lib/google-auth'
 import { getSessionGeneration, useAuthStore } from '@/stores/auth-store'
+import { capturePreAccountFinished } from '@/lib/posthog'
 import { captureBuildEnabled, shouldRetainEmptyAuthCallback } from '@/lib/capture-mode'
 import { LoginContent } from '@/components/auth/login-content'
 
@@ -39,6 +41,7 @@ function GoogleAuthCallbackScreen() {
   const returnUrlAttemptRef = useRef<string | null>(null)
   const accountBackEpochRef = useRef<number | null>(null)
   const [state, setState] = useState<'pending' | 'failed' | 'account'>('pending')
+  const [failureKey, setFailureKey] = useState<string | undefined>()
   const [accountBack, setAccountBack] = useState<BackendLoginResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [checkedLink, setCheckedLink] = useState(false)
@@ -47,6 +50,7 @@ function GoogleAuthCallbackScreen() {
   if (outcomeAttemptId !== sessionReturnUrlAttemptId) {
     setOutcomeAttemptId(sessionReturnUrlAttemptId)
     setState('pending')
+    setFailureKey(undefined)
     setAccountBack(null)
     setLoading(false)
     setCheckedLink(false)
@@ -108,6 +112,7 @@ function GoogleAuthCallbackScreen() {
           return { status: 'reactivated', response, sessionEpoch }
         }
         failureReason = 'profile_hydration_failed'
+        capturePreAccountFinished('google')
         const isCurrentLoginSession = await login(response.token, response.refreshToken, {
           userId: response.userId, name: response.name, email: response.email,
         }, sessionEpoch)
@@ -123,13 +128,13 @@ function GoogleAuthCallbackScreen() {
         reportFailure(error instanceof AuthCallbackError ? error.reason : failureReason)
         if (!ownsReturnUrl(() => sessionEpoch === getSessionGeneration().epoch, returnUrlAttemptId)) return
         await clearPendingGoogleAuthSession(returnUrlAttemptId)
-        return { status: 'failed' }
+        return { status: 'failed', errorKey: getAuthCallbackErrorKey('google', error) }
       }
     }
     void completePendingGoogleAuthSession(returnUrlAttemptId, () => handleCallback(sessionCallbackUrl))
       .then((outcome) => {
         if (!outcome || !ownsReturnUrl(() => sessionEpoch === getSessionGeneration().epoch, returnUrlAttemptId)) return
-        if (outcome.status === 'failed') { setState('failed'); return }
+        if (outcome.status === 'failed') { setFailureKey(outcome.errorKey); setState('failed'); return }
         accountBackEpochRef.current = outcome.sessionEpoch
         setAccountBack(outcome.response)
         setState('account')
@@ -157,6 +162,7 @@ function GoogleAuthCallbackScreen() {
       || expectedEpoch !== getSessionGeneration().epoch) return
     setLoading(true)
     try {
+      capturePreAccountFinished('google')
       const isCurrentLoginSession = await login(accountBack.token, accountBack.refreshToken, {
         userId: accountBack.userId, name: accountBack.name, email: accountBack.email,
       }, expectedEpoch)
@@ -177,5 +183,5 @@ function GoogleAuthCallbackScreen() {
   }
 
   const cancelled = state === 'failed' && candidateUrl !== null && isAuthCallbackCancel(extractGoogleAuthParams(candidateUrl).error)
-  return <LoginContent callback={{ state: cancelled ? 'cancelled' : state, onContinue: () => void continueAccount(), loading }} />
+  return <LoginContent callback={{ state: cancelled ? 'cancelled' : state, errorKey: failureKey, onContinue: () => void continueAccount(), loading }} />
 }

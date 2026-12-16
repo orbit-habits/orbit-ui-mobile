@@ -39,7 +39,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@tanstack/react-query', () => ({
   useMutation: vi.fn((config: unknown) => config),
-  useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
+  useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries, isMutating: () => 0 }),
 }))
 
 vi.mock('@/hooks/use-profile', () => ({

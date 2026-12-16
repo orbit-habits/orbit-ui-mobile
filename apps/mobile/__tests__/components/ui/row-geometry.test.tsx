@@ -263,7 +263,7 @@ describe('canonical row geometry in Yoga', () => {
     const form = await mount(<QueryClientProvider client={queryClient}><View style={{ paddingHorizontal: 16 }}><HabitFormFields defaultExpanded formHelpers={createFormHelpers({ isBadHabit: true })} tags={createTags()} selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={vi.fn()} onUpgrade={vi.fn()} reminderTimes={[]} onReminderTimesChange={vi.fn()} /></View></QueryClientProvider>)
     try {
       const rows = form.root.findAll((node) => node.type === ListRow)
-      for (const title of ['moreDetails', 'habitTypeAvoid', 'tags', 'goals', 'useTemplate', 'slipAlert']) {
+      for (const title of ['fewerDetails', 'habitTypeAvoid', 'tags', 'goals', 'useTemplate', 'slipAlert']) {
         const key = `habits.form.${title}`
         expect(rows.some((row) => row.props.title === key), key).toBe(true)
       }

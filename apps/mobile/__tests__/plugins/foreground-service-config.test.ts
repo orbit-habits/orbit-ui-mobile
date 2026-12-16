@@ -16,6 +16,13 @@ function pluginOptions(name: string): Record<string, unknown> {
   return entry[1]
 }
 
+describe('Android overlay permission', () => {
+  it('removes the permission to draw over other apps that the Expo template adds', () => {
+    expect(appConfig.expo.android.blockedPermissions).toContain('android.permission.SYSTEM_ALERT_WINDOW')
+    expect(appConfig.expo.android.permissions).not.toContain('SYSTEM_ALERT_WINDOW')
+  })
+})
+
 describe('Android foreground services', () => {
   it('does not register background audio permissions or services', async () => {
     expect(appConfig.expo.android.blockedPermissions).toEqual(

@@ -5,7 +5,6 @@ import {
   optimisticPatchHabit,
   optimisticRemoveHabits,
   optimisticReorderHabits,
-  optimisticToggleCompletion,
   optimisticUpdateChecklist,
 } from '@/lib/habit-optimistic-helpers'
 import type { ChecklistItem, HabitScheduleChild, HabitScheduleItem } from '@orbit/shared/types/habit'
@@ -61,36 +60,6 @@ function makeChild(overrides: Partial<HabitScheduleChild> = {}): HabitScheduleCh
 }
 
 describe('mobile optimistic habit helpers', () => {
-  it('toggles top-level completion and resets recurring checklist items', () => {
-    const result = optimisticToggleCompletion(
-      [
-        makeHabit({
-          frequencyUnit: 'Day',
-          checklistItems: [
-            { text: 'A', isChecked: true },
-            { text: 'B', isChecked: true },
-          ],
-        }),
-      ],
-      'habit-1',
-    )
-
-    expect(result[0]?.isCompleted).toBe(true)
-    expect(result[0]?.checklistItems.map((item) => item.isChecked)).toEqual([false, false])
-  })
-
-  it('toggles child completion', () => {
-    const child = makeHabit({ id: 'child-1' })
-    const parent = makeHabit({
-      id: 'parent-1',
-      children: [child] as unknown as HabitScheduleChild[],
-    })
-
-    const result = optimisticToggleCompletion([parent], 'child-1')
-
-    expect(result[0]?.children[0]?.isCompleted).toBe(true)
-  })
-
   it('updates checklist items for parent and child habits', () => {
     const newItems: ChecklistItem[] = [{ text: 'Done', isChecked: true }]
     const child = makeHabit({ id: 'child-1' })
@@ -180,31 +149,7 @@ describe('mobile optimistic habit helpers', () => {
     expect(result[0]?.children[0]?.position).toBe(4)
   })
 
-  it('resets a recurring child checklist when the child is completed', () => {
-    const child = makeChild({
-      id: 'child-1',
-      frequencyUnit: 'Day',
-      checklistItems: [
-        { text: 'A', isChecked: true },
-        { text: 'B', isChecked: true },
-      ],
-    })
-    const parent = makeHabit({
-      id: 'parent-1',
-      children: [child],
-      hasSubHabits: true,
-    })
-
-    const result = optimisticToggleCompletion([parent], 'child-1')
-
-    expect(result[0]?.children[0]?.isCompleted).toBe(true)
-    expect(result[0]?.children[0]?.checklistItems.map((entry) => entry.isChecked)).toEqual([
-      false,
-      false,
-    ])
-  })
-
-  it('toggles and updates a grandchild by recursing through the middle child', () => {
+  it('updates the checklist of a grandchild by recursing through the middle child', () => {
     const grandchild = makeChild({ id: 'grand-1' })
     const child = makeChild({ id: 'child-1', children: [grandchild], hasSubHabits: true })
     const parent = makeHabit({
@@ -212,9 +157,6 @@ describe('mobile optimistic habit helpers', () => {
       children: [child],
       hasSubHabits: true,
     })
-
-    const toggled = optimisticToggleCompletion([parent], 'grand-1')
-    expect(toggled[0]?.children[0]?.children[0]?.isCompleted).toBe(true)
 
     const newItems: ChecklistItem[] = [{ text: 'Deep', isChecked: true }]
     const checklisted = optimisticUpdateChecklist([parent], 'grand-1', newItems)

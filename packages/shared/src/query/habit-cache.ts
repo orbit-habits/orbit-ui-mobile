@@ -5,9 +5,81 @@ import type { QueryClient } from '@tanstack/query-core'
 import { replaceEqualDeep } from '@tanstack/query-core'
 import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
-import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
+import { removeHabitDetailChild } from '../utils/habit-detail-flow'
+import { restoreDeletedHabits } from '../utils/habit-delete-restore'
+import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, optimisticSkipMarker, findHabitInTree, getTomorrowDateString, optimisticPatchHabit, withChildren, type HabitTreeNode } from '../utils/habit-optimistic'
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
+
+/** The mutation key of every write that changes a habit list. */
+export const habitListMutationKey = ['habits', 'list-write'] as const
+
+export type HabitListClient = Pick<QueryClient, 'invalidateQueries' | 'isMutating' | 'getMutationCache'>
+
+interface HabitListRefetchFilters {
+  queryKey?: typeof habitKeys.all | ReturnType<typeof habitKeys.lists>
+  refetchType?: 'all'
+}
+
+interface HeldListRefetch {
+  everyHabitQuery: boolean
+  replaceInFlight: boolean
+}
+
+const heldRefetches = new WeakMap<HabitListClient, { held: HeldListRefetch; done: Promise<void> }>()
+
+function toHeld({ queryKey, refetchType }: HabitListRefetchFilters): HeldListRefetch {
+  return { everyHabitQuery: queryKey !== undefined, replaceInFlight: refetchType === 'all' }
+}
+
+function refetchNow(queryClient: HabitListClient, { everyHabitQuery, replaceInFlight }: HeldListRefetch): Promise<void> {
+  if (everyHabitQuery && !replaceInFlight) return queryClient.invalidateQueries({ queryKey: habitKeys.all })
+  const lists = queryClient.invalidateQueries({ queryKey: habitKeys.lists(), ...(replaceInFlight && { refetchType: 'all' as const }) })
+  if (!everyHabitQuery) return lists
+  const others = queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: ({ queryKey }) => queryKey[1] !== 'list' })
+  return Promise.all([lists, others]).then(() => undefined)
+}
+
+function holdOrRefetch(queryClient: HabitListClient, requested: HeldListRefetch): Promise<void> {
+  const pending = heldRefetches.get(queryClient)
+  if (pending) {
+    pending.held.everyHabitQuery ||= requested.everyHabitQuery
+    pending.held.replaceInFlight ||= requested.replaceInFlight
+    return pending.done
+  }
+  if (countHabitListWrites(queryClient) === 0) return refetchNow(queryClient, requested)
+  const done = waitForHabitListWrites(queryClient).then(() => {
+    heldRefetches.delete(queryClient)
+    return holdOrRefetch(queryClient, requested)
+  })
+  heldRefetches.set(queryClient, { held: requested, done })
+  return done
+}
+
+export function countHabitListWrites(queryClient: HabitListClient): number {
+  return queryClient.isMutating({ mutationKey: habitListMutationKey })
+}
+
+/** Resolves when no write of a habit list runs. A write stays in the count until its own `onSettled` ends, so never await this there. */
+export function waitForHabitListWrites(queryClient: HabitListClient): Promise<void> {
+  if (countHabitListWrites(queryClient) === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    const unsubscribe = queryClient.getMutationCache().subscribe(() => {
+      if (countHabitListWrites(queryClient) > 0) return
+      unsubscribe()
+      resolve()
+    })
+  })
+}
+
+/**
+ * Refetches the habit lists. An answer that the server gives while a write runs does not have that write, so the refetch
+ * waits, and the last write to end makes one refetch for all: https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query.
+ * The promise ends with the refetch, so a write never awaits it in its own callbacks.
+ */
+export function refetchHabitLists(queryClient: HabitListClient, filters: HabitListRefetchFilters = {}): Promise<void> {
+  return holdOrRefetch(queryClient, toHeld(filters))
+}
 
 function includesDate(filters: HabitsFilter, date: string): boolean {
   if (!filters.dateFrom) return true
@@ -233,7 +305,7 @@ export function checkTodayAllDoneOrDefer(
   check: (habitsById: Map<string, NormalizedHabit>, childrenByParent: Map<string, string[]>, date: string) => void,
 ): boolean {
   if (loggedDate && loggedDate !== today) return false
-  if (hadPendingListRefetch || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0) return true
+  if (hadPendingListRefetch || countHabitListWrites(queryClient) > 1 || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0) return true
   const items = getTodayHabitList(queryClient, today)
   if (!items) return true
   const normalized = normalizeHabits(items)
@@ -246,7 +318,7 @@ export async function getTodayHabitListAfterRefetch(
   queryClient: QueryClient,
   date: string,
 ): Promise<HabitScheduleItem[] | undefined> {
-  await queryClient.invalidateQueries({ queryKey: habitKeys.lists(), refetchType: 'all' })
+  await refetchHabitLists(queryClient, { refetchType: 'all' })
   return findTodayHabitList(queryClient, date, true)
 }
 
@@ -255,7 +327,7 @@ export function deduplicateHabitList(items: HabitScheduleItem[]): HabitScheduleI
 }
 
 export function invalidateHabitDependents(queryClient: QueryClient, habitId: string, includeLists = true): void {
-  if (includeLists) void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+  if (includeLists) void refetchHabitLists(queryClient)
   void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
   void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })
@@ -314,6 +386,51 @@ export function rollbackDatedHabitLists(
       }
       return restoredItems
     })
+  }
+}
+
+/** Restores the fields that the optimistic skip of one habit wrote, in each list where that skip still shows, so a newer write of another habit or another day stays. */
+export function rollbackCachedHabitSkip(
+  queryClient: QueryClient,
+  previousLists: HabitListSnapshots,
+  habitId: string,
+  date: string,
+): void {
+  for (const [key, previousItems] of previousLists) {
+    const previous = previousItems && findHabitInList(previousItems, habitId)
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    const skipped: (HabitTreeNode & { [optimisticSkipMarker]?: string }) | null | undefined = current && findHabitInList(current, habitId)
+    if (!previous || !current || skipped?.[optimisticSkipMarker] !== date) continue
+    const { dueDate, scheduledDates, isOverdue, flexibleTarget } = previous
+    const instances = [
+      ...previous.instances.map((instance) => skipped.instances.find((newer) => newer.date === instance.date) ?? instance),
+      ...skipped.instances.filter((newer) => newer.logId !== null && !previous.instances.some((instance) => instance.date === newer.date)),
+    ]
+    setCachedHabitList(queryClient, key, current, clearOptimisticSkipMarker(
+      optimisticPatchHabit(current, habitId, { dueDate, scheduledDates, instances, isOverdue, flexibleTarget }), habitId, date))
+  }
+}
+
+/** True when the cached value still equals the value that an optimistic write put there. */
+export function isCachedValueUnchanged(current: unknown, written: unknown): boolean {
+  return replaceEqualDeep(current, written) === current
+}
+
+/** Restores the fields that the optimistic edit of one habit wrote, in each list, only while a field still holds the value of that edit, so a newer write of any habit or field stays. */
+export function rollbackCachedHabitPatch(
+  queryClient: QueryClient,
+  previousLists: HabitListSnapshots,
+  habitId: string,
+  patch: Partial<HabitScheduleItem>,
+): void {
+  const written = Object.entries(patch)
+  for (const [key, previousItems] of previousLists) {
+    const previous: Record<string, unknown> | null | undefined = previousItems && findHabitInList(previousItems, habitId)
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    const edited: Record<string, unknown> | null | undefined = current && findHabitInList(current, habitId)
+    if (!previous || !current || !edited) continue
+    const restored = Object.fromEntries(written.filter(([field, value]) => isCachedValueUnchanged(edited[field], value)).map(([field]) => [field, previous[field]]))
+    if (Object.keys(restored).length > 0) setCachedHabitList(queryClient, key, current, optimisticPatchHabit(current, habitId, restored))
   }
 }
 
@@ -392,12 +509,39 @@ export function updateCachedHabitDetails(
   return updates
 }
 
-export function invalidateBulkMoveParentQueries(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: habitKeys.all })
+export function invalidateBulkMoveParentQueries(queryClient: QueryClient): void {
+  void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
 }
 
 export function invalidateHabitParentDetails(queryClient: QueryClient, updates: HabitDetailUpdates | undefined, habitId: string): void {
   for (const { queryKey } of updates ?? []) {
     if (queryKey[2] !== habitId) void queryClient.invalidateQueries({ queryKey, exact: true })
+  }
+}
+
+/** Removes one habit from each cached detail tree and returns the writes, so a failed delete restores only the detail that still shows its own optimistic value. */
+export function removeCachedHabitDetailChild(queryClient: QueryClient, habitId: string): HabitDetailUpdates {
+  const updates: Array<HabitDetailUpdates[number]> = []
+  for (const [queryKey, previous] of queryClient.getQueriesData<HabitDetail>({ queryKey: habitKeys.details() })) {
+    if (!previous) continue
+    const next = replaceEqualDeep(previous, removeHabitDetailChild(previous, habitId))
+    if (next === previous) continue
+    queryClient.setQueryData<HabitDetail>(queryKey, next)
+    const optimistic = queryClient.getQueryData<HabitDetail>(queryKey)
+    if (optimistic) updates.push({ queryKey, previous, optimistic })
+  }
+  return updates
+}
+
+/** Puts back only the habits whose delete failed, in each list that the delete reached, and keeps the writes of every other habit that saved meanwhile (https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query). */
+export function restoreCachedDeletedHabits(
+  queryClient: QueryClient,
+  snapshots: HabitListSnapshots,
+  failedIds: ReadonlySet<string>,
+): void {
+  for (const [key, snapshot] of snapshots) {
+    const current = queryClient.getQueryData<HabitScheduleItem[]>(key)
+    if (!snapshot || !current) continue
+    setCachedHabitList(queryClient, key, current, restoreDeletedHabits(current, snapshot, failedIds))
   }
 }

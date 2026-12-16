@@ -23,6 +23,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
   queryClientState.current ?? {
     invalidateQueries,
     getQueryCache: () => ({ findAll: () => [] }),
+    isMutating: () => 0,
   },
 }))
 

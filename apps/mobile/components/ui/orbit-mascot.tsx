@@ -22,7 +22,6 @@ import {
 import { mascotMotion } from '@orbit/shared/theme'
 import {
   claimOrbitLiveSlot,
-  getOrbitLoopVersion,
   isOrbitMotionEnabled,
   mayOrbitRunLoop,
   runOrbitLoopClock,
@@ -78,10 +77,11 @@ function useOrbitLoopClock(wantsLoop: boolean, role: OrbitLiveRole, target: RefO
   const screenFocused = useOrbitScreenFocused()
   const candidate = wantsLoop && !reducedMotion && screenFocused
   const [foreground, setForeground] = useState(AppState.currentState === 'active')
-  const onScreen = useOnScreen(target, candidate && foreground && isOrbitMotionEnabled())
+  const motionEnabled = useSyncExternalStore(subscribeOrbitLoop, isOrbitMotionEnabled, isOrbitMotionEnabled)
+  const onScreen = useOnScreen(target, candidate && foreground && motionEnabled)
   const clock = useSharedValue(0)
   const drawn = useRef(0)
-  useSyncExternalStore(subscribeOrbitLoop, getOrbitLoopVersion, getOrbitLoopVersion)
+  const mayRun = useSyncExternalStore(subscribeOrbitLoop, () => mayOrbitRunLoop(claim), () => false)
 
   useEffect(() => (candidate && onScreen ? claimOrbitLiveSlot(claim, overlay, role) : undefined), [candidate, onScreen, claim, overlay, role])
 
@@ -93,7 +93,7 @@ function useOrbitLoopClock(wantsLoop: boolean, role: OrbitLiveRole, target: RefO
     return () => subscription.remove()
   }, [candidate, claim])
 
-  const running = candidate && onScreen && foreground && mayOrbitRunLoop(claim)
+  const running = candidate && onScreen && foreground && mayRun
 
   useEffect(() => {
     clock.value = candidate ? drawn.current : 0

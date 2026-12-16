@@ -6,6 +6,7 @@ import { dailySummaryResponseSchema, type DailySummaryResponse } from '@orbit/sh
 import { fetchJson } from '@/lib/api-fetch'
 
 export function useSummary(options: DailySummaryOptions) {
+  'use no memo' // WHY: React Compiler would cache the query key, so its time of day bucket would not advance. https://react.dev/reference/react-compiler/directives/use-no-memo
   const query = useQuery(dailySummaryQueryOptions(options, (url) =>
     fetchJson<DailySummaryResponse>(url, dailySummaryResponseSchema, { handlesError: true }),
   ))

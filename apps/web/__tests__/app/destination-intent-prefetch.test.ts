@@ -85,10 +85,46 @@ describe('AppLayout destination intent prefetch', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps automatic mount prefetch of the four destinations and runs no full prefetch at mount', async () => {
-    await renderLayout()
-    expect(mocks.router.prefetch.mock.calls.map(([href]) => href)).toEqual(['/', '/calendar', '/progress', '/profile'])
-    expect(fullPrefetches()).toEqual([])
+  it('waits 3 seconds after load before the automatic prefetch of the four destinations and runs no full prefetch', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await renderLayout()
+      expect(mocks.router.prefetch).not.toHaveBeenCalled()
+      await act(async () => { await vi.advanceTimersByTimeAsync(2999) })
+      expect(mocks.router.prefetch).not.toHaveBeenCalled()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(mocks.router.prefetch.mock.calls.map(([href]) => href)).toEqual(['/', '/calendar', '/progress', '/profile'])
+      expect(fullPrefetches()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('runs the automatic prefetch in an idle callback when the browser has one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const idle = vi.fn((run: () => void) => { run(); return 7 })
+    vi.stubGlobal('requestIdleCallback', idle)
+    vi.stubGlobal('cancelIdleCallback', vi.fn())
+    try {
+      await renderLayout()
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      expect(idle).toHaveBeenCalledTimes(1)
+      expect(mocks.router.prefetch).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels the automatic prefetch when the layout unmounts before the delay', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const view = await renderLayout()
+      view.unmount()
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(mocks.router.prefetch).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each(intents)('loads the full route when the user %s a real tab in BottomTabBar', async (_intent, trigger) => {

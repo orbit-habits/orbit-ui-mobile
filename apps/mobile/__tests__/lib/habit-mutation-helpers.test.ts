@@ -138,6 +138,7 @@ describe('finalizeHabitMutation', () => {
       getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
     invalidateQueries: vi.fn(async () => {}),
+    isMutating: vi.fn(() => 0),
     }
 
     finalizeHabitMutation(
@@ -165,6 +166,7 @@ describe('finalizeHabitMutation', () => {
       getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
     invalidateQueries: vi.fn(async () => {}),
+    isMutating: vi.fn(() => 0),
     }
 
     finalizeHabitMutation(
@@ -204,6 +206,7 @@ describe('finalizeHabitMutation', () => {
       getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
     invalidateQueries: vi.fn(() => pendingInvalidation),
+    isMutating: vi.fn(() => 0),
     }
 
     const result = finalizeHabitMutation(
@@ -229,13 +232,13 @@ describe('finalizeHabitMutation', () => {
   it('invalidates the habit count by default and allows writes to skip it', () => {
     const withCount = { getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}) }
+    invalidateQueries: vi.fn(async () => {}), isMutating: vi.fn(() => 0) }
     finalizeHabitMutation(withCount as never, { ok: true }, null, { includeCount: true })
     expect(withCount.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.count() })
 
     const withoutCount = { getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}) }
+    invalidateQueries: vi.fn(async () => {}), isMutating: vi.fn(() => 0) }
     finalizeHabitMutation(withoutCount as never, { ok: true }, null, { includeGoals: true, includeCount: false })
     expect(withoutCount.invalidateQueries).not.toHaveBeenCalledWith({ queryKey: habitKeys.count() })
   })
@@ -243,7 +246,7 @@ describe('finalizeHabitMutation', () => {
   it('still refetches on a plain (non-queued) online error so the cache reconciles', () => {
     const queryClient = { getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}) }
+    invalidateQueries: vi.fn(async () => {}), isMutating: vi.fn(() => 0) }
 
     finalizeHabitMutation(queryClient as never, { ok: true }, new Error('network'), {
       includeGoals: true,
@@ -257,7 +260,7 @@ describe('finalizeHabitMutation', () => {
   it('still limits queued error invalidation to the calendar cache', () => {
     const queryClient = { getQueryCache: () => ({ findAll: () => [] }),
     removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}) }
+    invalidateQueries: vi.fn(async () => {}), isMutating: vi.fn(() => 0) }
 
     finalizeHabitMutation(
       queryClient as never,

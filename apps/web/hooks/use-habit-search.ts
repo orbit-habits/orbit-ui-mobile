@@ -7,6 +7,7 @@ import { useProfile } from './use-profile'
 import { formatAPIDateInTimeZone } from '@orbit/shared/utils'
 
 export function useHabitSearch() {
+  'use no memo' // WHY: React Compiler would cache this clock read, so the day would not advance. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { profile } = useProfile()
   const today = formatAPIDateInTimeZone(new Date(), profile?.timeZone)
   const [text, setText] = useAccountScopedState('')

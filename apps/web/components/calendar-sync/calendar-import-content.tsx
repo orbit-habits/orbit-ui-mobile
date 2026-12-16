@@ -57,6 +57,7 @@ import {
   buildCalendarSyncImportRequest,
   calendarImportEventsKey,
   calendarImportVisibleCount,
+  createHabitsInChunks,
   getFriendlyErrorMessage,
   isCalendarSyncEventImportable,
   isCalendarImportConnected,
@@ -231,48 +232,45 @@ export function CalendarImportContent({ reviewMode, initialEventId, onClose, onG
           ).habits
         : buildCalendarSyncImportRequest(events.filter((e) => selectedIds.has(e.id)), weekStartDay).habits
 
-      bulkCreateHabits.mutate(
-        { habits },
-        {
-          onSuccess: (result) => {
-            if (getAccountGeneration() !== importAccount) return
-            const successCount = result.results.filter((r) => r.status === 'Success').length
-            const failedItems = result.results.filter((r) => r.status !== 'Success')
-            if (failedItems.length > 0 && successCount === 0) {
-              setErrorMessage(failedItems.map((f) => `${f.title ?? t('common.unknown')}: ${f.error ?? t('common.failed')}`).join(', '))
-              setWizardStage('error')
-              return
-            }
-            if (failedItems.length > 0) {
-              setActionError(
-                plural(
-                  t('calendar.importPartialFailure', { count: failedItems.length }),
-                  failedItems.length,
-                ),
-              )
-            }
-            void queryClient.invalidateQueries({ queryKey: [...calendarKeys.all, 'manual-fetch'] })
-            if (isReviewMode) void queryClient.invalidateQueries({ queryKey: calendarKeys.syncSuggestions() })
-            if (failedItems.length === 0 && onImported) {
-              onImported(successCount)
-              return
-            }
-            setImportResult({
-              imported: successCount,
-              habits: result.results.reduce<{ id: string; title: string }[]>((accumulator, item) => {
-                if (item.status === 'Success' && item.habitId && item.title) {
-                  accumulator.push({ id: item.habitId, title: item.title })
-                }
-                return accumulator
-              }, []),
-            })
-            setWizardStage('done')
-          },
-          onError: (err: unknown) => {
-            if (getAccountGeneration() !== importAccount) return
-            setErrorMessage(getFriendlyErrorMessage(err, t, 'calendar.importError', 'generic'))
+      void createHabitsInChunks(habits, (chunk) => bulkCreateHabits.mutateAsync({ habits: chunk })).then(
+        (result) => {
+          if (getAccountGeneration() !== importAccount) return
+          const successCount = result.results.filter((r) => r.status === 'Success').length
+          const failedItems = result.results.filter((r) => r.status !== 'Success')
+          if (failedItems.length > 0 && successCount === 0) {
+            setErrorMessage(failedItems.map((f) => `${f.title ?? t('common.unknown')}: ${f.error ?? t('common.failed')}`).join(', '))
             setWizardStage('error')
-          },
+            return
+          }
+          if (failedItems.length > 0) {
+            setActionError(
+              plural(
+                t('calendar.importPartialFailure', { count: failedItems.length }),
+                failedItems.length,
+              ),
+            )
+          }
+          void queryClient.invalidateQueries({ queryKey: [...calendarKeys.all, 'manual-fetch'] })
+          if (isReviewMode) void queryClient.invalidateQueries({ queryKey: calendarKeys.syncSuggestions() })
+          if (failedItems.length === 0 && onImported) {
+            onImported(successCount)
+            return
+          }
+          setImportResult({
+            imported: successCount,
+            habits: result.results.reduce<{ id: string; title: string }[]>((accumulator, item) => {
+              if (item.status === 'Success' && item.habitId && item.title) {
+                accumulator.push({ id: item.habitId, title: item.title })
+              }
+              return accumulator
+            }, []),
+          })
+          setWizardStage('done')
+        },
+        (err: unknown) => {
+          if (getAccountGeneration() !== importAccount) return
+          setErrorMessage(getFriendlyErrorMessage(err, t, 'calendar.importError', 'generic'))
+          setWizardStage('error')
         },
       )
     } catch (err: unknown) {

@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { NextRequest } from 'next/server'
@@ -11,10 +12,13 @@ import en from '@orbit/shared/i18n/en.json'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
 import { AuthCallbackContent } from '@/app/(auth)/auth-callback/auth-callback-content'
+import { PostHogProvider } from '@/components/posthog-provider'
+import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 import { LoginContent } from '@/app/(auth)/login/login-content'
 import { useAuthStore } from '@/stores/auth-store'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { installWebLocks } from '../helpers/web-locks'
+import { resetAuthStore } from '../support/account-change'
 
 const server = vi.hoisted(() => ({ cookies: vi.fn() }))
 vi.mock('next/headers', () => ({ cookies: server.cookies }))
@@ -28,6 +32,16 @@ vi.mock('next/navigation', () => ({
 
 const fetchMock = vi.fn<typeof fetch>()
 const loginResponse = { userId: 'callback-user', name: 'Person', email: 'person@example.test', wasReactivated: false }
+
+interface PreAccountSent { event: string; method?: unknown }
+
+function preAccountEvents(body: unknown): PreAccountSent[] {
+  if (!(body instanceof ArrayBuffer)) return []
+  const parsed = JSON.parse(gunzipSync(Buffer.from(body)).toString('utf8')) as { batch?: unknown[] } | unknown[]
+  const items = (Array.isArray(parsed) ? parsed : parsed.batch ?? [parsed]) as Array<{ event: string; properties: { method?: unknown } }>
+  return items.filter((item) => item.event.startsWith('pre_account_'))
+    .map(({ event, properties: { method } }) => (method ? { event, method } : { event }))
+}
 
 function mount(children: React.ReactNode) {
   return render(<NextIntlClientProvider locale="en" messages={en}>{children}</NextIntlClientProvider>)
@@ -107,6 +121,45 @@ describe('provider ownership across the callback server and client', () => {
     expect(browserLocation.search).toBe('')
     expect(browserLocation.hash).toBe('')
   })
+})
+
+describe('count before the account on a Google return, with the real posthog-js client', () => {
+  const sent: PreAccountSent[] = []
+  let release = () => {}
+
+  beforeEach(async () => {
+    sent.length = 0
+    await resetAuthStore()
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'project-key')
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://app.useorbit.org')
+    vi.stubEnv('NEXT_PUBLIC_GOOGLE_CLIENT_ID', 'google-client')
+    const exchange = new Promise<void>((resolve) => { release = resolve })
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url === API.profile.get) return Response.json(createMockProfile())
+      if (url === '/api/auth/google/code') { await exchange; return Response.json(loginResponse) }
+      sent.push(...preAccountEvents(init?.body))
+      return Response.json({})
+    })
+  })
+
+  it.each([
+    ['signin', [{ event: 'pre_account_finished', method: 'google' }]],
+    ['calendar', []],
+  ] as const)('sends for a return with the purpose %s: %j', async (purpose, expected) => {
+    const started = startGoogle(new NextRequest(`https://app.useorbit.org/api/auth/google/start?purpose=${purpose}`))
+    const cookie = started.cookies.get(GOOGLE_OAUTH_COOKIE)!
+    const { state } = JSON.parse(cookie.value) as { state: string }
+    server.cookies.mockResolvedValue(new NextRequest('https://app.useorbit.org/auth-callback', {
+      headers: { cookie: `${GOOGLE_OAUTH_COOKIE}=${encodeURIComponent(cookie.value)}` },
+    }).cookies)
+    window.history.replaceState(null, '', `/auth-callback?code=c&state=${state}`)
+    mount(<PostHogProvider><GuidedSignInContext value={true}>{await AuthCallbackPage()}</GuidedSignInContext></PostHogProvider>)
+    await new Promise((resolve) => setTimeout(resolve, 3500))
+    release()
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 3500))
+    expect(sent).toEqual(expected)
+  }, 20000)
 })
 
 describe('callback query ownership with the real login child', () => {

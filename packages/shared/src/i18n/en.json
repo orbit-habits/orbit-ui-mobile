@@ -501,9 +501,10 @@
     "refresh": "Refresh",
     "login": "Log in",
     "codeDigit": "Digit {n} of 6",
-    "legalConsent": "By continuing, you agree to the <terms>Terms</terms> and the <privacy>Privacy policy</privacy>.",
+    "legalConsent": "By continuing, you agree to the <terms>Terms</terms> and the <privacy>Privacy policy</privacy>",
     "errors": {
       "invalidEmail": "Use a complete email, like name@example.com",
+      "disposableEmail": "Temporary email addresses don't work here. Use your regular email.",
       "codeFormat": "Enter all 6 digits",
       "invalidCode": "That code does not match. Check the 6 digits and enter it again.",
       "codeExpired": "This code expired. It lasts 5 minutes, so ask for another.",
@@ -952,6 +953,7 @@
       "repeatMore": "Repeat more often",
       "proposedByAstra": "Proposed by Orbit",
       "moreDetails": "More details",
+      "fewerDetails": "Fewer details",
       "exactTime": "At what time?",
       "reminders": "Reminders",
       "endDatePlaceholder": "31/12/2026",
@@ -1192,6 +1194,7 @@
       "askAstraSeedDefault": "How am I doing with my habit \"{title}\"? Give me your read and one tip to improve.",
       "orbit": {
         "lastSevenDays": "{done, plural, one {You did this on # of the last 7 days.} other {You did this on # of the last 7 days.}}",
+        "lastSevenDaysFree": "{done, plural, one {You avoided this on # of the last 7 days.} other {You avoided this on # of the last 7 days.}}",
         "loadError": "I could not load this habit.",
         "slippingLine": "This habit has slowed down. A new date might fit it better."
       },
@@ -1218,6 +1221,7 @@
       "linkedGoals": "Goals",
       "askAstra": "Review habit",
       "moreDetails": "More details",
+      "fewerDetails": "Fewer details",
       "schedule": "Frequency",
       "noValue": "Not set",
       "delete": "Delete habit",
@@ -2393,6 +2397,7 @@
         "updateHabits": "Update {count, plural, one {# habit} other {# habits}}",
         "rescheduleHabits": "Reschedule {count, plural, one {# habit} other {# habits}}",
         "deleteHabits": "Delete {count, plural, one {# habit} other {# habits}}",
+        "restoreHabits": "Restore {count, plural, one {# habit} other {# habits}}",
         "updateHabitEmojis": "Change {count, plural, one {# habit icon} other {# habit icons}}"
       },
       "deleteTitle": {
@@ -2446,6 +2451,7 @@
         "rescheduleHabits": "Reschedule habits",
         "createHabits": "Create habits",
         "deleteHabits": "Delete habits",
+        "restoreHabits": "Restore habits",
         "deleteTag": "Delete tag",
         "deleteNotification": "Delete alert",
         "deleteAllNotifications": "Delete all alerts",
@@ -2473,6 +2479,8 @@
         "setAiSummary": "Change Orbit summary",
         "setProactiveAstra": "Change Orbit notifications",
         "markNotificationRead": "Mark alert as read",
+        "markNotificationsRead": "Mark alerts as read",
+        "restoreTags": "Restore tags",
         "markAllNotificationsRead": "Mark all alerts as read",
         "subscribePush": "Enable device alerts",
         "unsubscribePush": "Disable device alerts",
@@ -2613,6 +2621,7 @@
       "notificationDeleted": "Notification deleted",
       "notificationRead": "Notification marked as read",
       "notificationsDeleted": "{count, plural, one {# notification deleted} other {# notifications deleted}}",
+      "notificationsRead": "{count, plural, one {# notification marked as read} other {# notifications marked as read}}",
       "numberRequired": "Enter a number for {fieldName}.",
       "objectRequired": "Provide the details for {fieldName}.",
       "onboardingCompleted": "Setup completed",
@@ -2663,6 +2672,25 @@
       "updatedHabit": "{hasEntityName, select, yes {Updated {entityName}} other {Habit updated}}",
       "updatedHabits": "Updated {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
       "updatedHabitsPartial": "Updated {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "movedHabits": "Moved {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "movedHabitsPartial": "Moved {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "unloggedHabits": "Removed the log of {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "unloggedHabitsPartial": "Removed the log of {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "undidSkipHabits": "Undid the skip of {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "undidSkipHabitsPartial": "Undid the skip of {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "duplicatedHabits": "Duplicated {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "duplicatedHabitsPartial": "Duplicated {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "updatedChecklists": "Updated the checklist of {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "updatedChecklistsPartial": "Updated the checklist of {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "linkedGoals": "Linked goals to {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "linkedGoalsPartial": "Linked goals to {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "restoredHabits": "Restored {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "restoredHabitsPartial": "Restored {count, number} of {totalCount, plural, one {# habit} other {# habits}}. {skippedCount, plural, =0 {None left out.} one {# left out.} other {# left out.}}",
+      "restoredTags": "{hasEntityName, select, yes {Tags restored: {entityName}} other {Tags restored}}",
+      "unloggedHabit": "{hasEntityName, select, yes {Log removed: {entityName}} other {Log removed}}",
+      "updatedChecklistTemplate": "{hasEntityName, select, yes {Checklist template updated: {entityName}} other {Checklist template updated}}",
+      "calendarSelectionUpdated": "Calendar selection updated",
+      "nameSet": "{hasEntityName, select, yes {Name set to {entityName}} other {Name updated}}",
       "updatedTag": "{hasEntityName, select, yes {Tag updated: {entityName}} other {Tag updated}}",
       "weekStartDaySet": "Week starts on {weekStartDay, select, 0 {Sunday} 1 {Monday} other {the selected day}}."
     },
@@ -2939,9 +2967,9 @@
     "deleteAccount": {
       "headingAreYouSure": "This deletes your account",
       "warning": "You have time to change your mind. After that, the deletion is permanent and cannot be undone.",
-      "warningFree": "Your account will be deactivated and permanently deleted after 7 days. Log back in anytime before then to cancel.",
+      "warningFree": "When you confirm, Orbit deactivates your account. 7 days after you confirm, Orbit permanently erases it. Sign in again before then to cancel.",
       "warningAppStore": "Deleting your Orbit account does not cancel your App Store subscription. Cancel it in Apple settings to stop future charges.",
-      "warningPro": "Your account will be deactivated now and permanently deleted up to 30 days from today. Log back in anytime before then to cancel.",
+      "warningPro": "When you confirm, Orbit deactivates your account. Orbit permanently erases it 7 days after your paid period ends, and at most 30 days after you confirm: up to 30 days from today. Sign in again before then to cancel.",
       "warningDetail": "All your data will be permanently deleted, including your habits, completion history, AI conversations, and settings. We'll email you a confirmation code to continue.",
       "sendCode": "Send code",
       "sendQuestion": "Can I send the code to your email?",
@@ -3102,7 +3130,7 @@
     "close": "Close privacy policy",
     "title": "Privacy policy",
     "headerTitle": "Privacy",
-    "lastUpdated": "Last updated: November 2026",
+    "lastUpdated": "Last updated: December 2026",
     "intro": {
       "title": "Introduction",
       "body": "Orbit is a personal habit tracking app. We take your privacy seriously and are committed to protecting your personal data. This policy explains what data we store, how we use it, and your rights under the LGPD (Lei Geral de Proteção de Dados) and equivalent data-protection laws."
@@ -3140,6 +3168,7 @@
       "apple": "Apple: for Sign in with Apple, push notifications on iOS and in the Mac app through the Apple Push Notification service, and subscription purchases through the App Store",
       "sentry": "Sentry: for crash and error reports. On Android and iOS, these include device and OS details, a random installation ID, and an approximate city inferred from the request IP address, without your name, email, or account details",
       "posthog": "PostHog (US Cloud): for product analytics linked to an account identifier and plan details, plus web traffic and performance analytics; we do not send habit or chat content",
+      "posthogBeforeAccount": "PostHog (US Cloud), before you have an account: Orbit counts that the app opened, which first steps and sign-in steps you saw, and that you reached an account. It uses a random name that lives only in memory and is gone when you close the app. It stores no identifier on your device, it never joins these counts to your account, and it never sends what you type. If you turned analytics off on this device, it sends nothing",
       "render": "Render (Ohio, United States): for web and API hosting and the database",
       "s3": "Amazon S3 (us-east-2): for file uploads",
       "turnstile": "Cloudflare Turnstile: for bot protection during sign-in"
@@ -3147,7 +3176,7 @@
     "cookies": {
       "title": "Cookies and browser storage",
       "essential": "The web app uses auth_token and refresh_token cookies to keep you signed in. Cookies and browser storage also remember preferences such as language and theme. The public website saves your analytics choice in local storage (orbit_analytics_consent), including when you decline.",
-      "analytics": "On the public website, optional PostHog analytics use cookies and browser storage only after you select Allow. They measure page views, page exits, and clicks on links to the web app or Google Play. A browser identifier can be shared with the web app and linked to your account if you sign in. Session recording is disabled.",
+      "analytics": "On the public website, optional PostHog analytics use cookies and browser storage only after you select Allow. They measure page views, page exits, and clicks on links to the web app or {store, select, appStore {to an app store} other {Google Play}}. A browser identifier can be shared with the web app and linked to your account if you sign in. Session recording is disabled.",
       "withdraw": "To withdraw consent for the public website, close its open tabs, clear cookies and site data for useorbit.org and its subdomains in your browser settings, then return and select Decline. This also removes shared analytics identifiers and signs you out of the web app."
     },
     "noSell": {
@@ -3156,7 +3185,7 @@
     },
     "security": {
       "title": "Data Security",
-      "body": "All connections to Orbit use HTTPS encryption. Authentication uses rotating refresh sessions. Payment information is handled entirely by Stripe and never touches our servers."
+      "body": "All connections to Orbit use HTTPS encryption. Authentication uses rotating refresh sessions. Payment information is handled entirely by {store, select, appStore {Apple} googlePlay {Google Play} other {Stripe}} and never touches our servers."
     },
     "retention": {
       "notion": "Notion: shared page records and encrypted connection credentials are kept while connected. Disconnecting deletes everything Orbit stored from Notion.",
@@ -3168,8 +3197,8 @@
       "reminderHistory": "Sent reminder, slip alert, and streak freeze records: kept for 90 days from the record date.",
       "syncRecords": "Records deleted for offline sync: kept for 31 days before permanent removal.",
       "calendarSuggestions": "Google Calendar import suggestions that you do not import: kept for 14 days.",
-      "billingRecords": "Operational request and billing records: processed requests and Google Play billing notifications are kept for 30 days; processed Stripe webhook events are kept for 90 days.",
-      "afterDeletion": "Account deletion: personal data is permanently erased 7 days after confirmation, or 7 days after the end of the current paid period, whichever is later, except where the law requires limited records."
+      "billingRecords": "Operational request and billing records: processed requests{store, select, appStore {} other { and Google Play billing notifications}} are kept for 30 days; processed {store, select, appStore {payment} googlePlay {payment} other {Stripe}} webhook events are kept for 90 days.",
+      "afterDeletion": "Account deletion: 7 days after you confirm, Orbit permanently erases your account and its data. With an active paid plan, Orbit erases them 7 days after your paid period ends, and at most 30 days after you confirm. Orbit keeps limited records only where the law requires them."
     },
     "googleScopes": {
       "title": "Google Account & Calendar Access",
@@ -3180,7 +3209,7 @@
     },
     "dataResidency": {
       "title": "Where Your Data Is Stored",
-      "body": "Render hosts the web application, API, and database in Ohio, United States. Orbit uses Amazon SES for transactional and marketing emails and Amazon S3 for file uploads in us-east-2 (Ohio, United States). PostHog processes product, web traffic, and performance analytics in its US Cloud. Other processors, including OpenAI, Stripe, Google, and Cloudflare Turnstile, may process data outside Brazil. International transfers to these providers rely on the safeguards the LGPD allows for international transfers, including contractual commitments from each provider."
+      "body": "Render hosts the web application, API, and database in Ohio, United States. Orbit uses Amazon SES for transactional and marketing emails and Amazon S3 for file uploads in us-east-2 (Ohio, United States). PostHog processes product, web traffic, and performance analytics in its US Cloud. Other processors, including OpenAI, {store, select, appStore {Apple, Google,} googlePlay {Google,} other {Stripe, Google,}} and Cloudflare Turnstile, may process data outside Brazil. International transfers to these providers rely on the safeguards the LGPD allows for international transfers, including contractual commitments from each provider."
     },
     "automatedProcessing": {
       "title": "AI & Automated Processing",
@@ -3200,7 +3229,7 @@
       "step1": "1. Go to Profile and select \"Delete account\"",
       "step2": "2. A confirmation code will be sent to your email",
       "step3": "3. Enter the code to confirm deletion",
-      "step4": "7 days after confirmation, or 7 days after the end of your current paid period, whichever is later, all data is permanently deleted, including habits, completion history, AI conversations, and settings. This action is irreversible."
+      "step4": "7 days after you confirm, Orbit permanently erases your account and its data. With an active paid plan, Orbit erases them 7 days after your paid period ends, and at most 30 days after you confirm. That includes habits, completion history, AI conversations, and settings. This action is irreversible."
     },
     "contact": {
       "title": "Contact",
@@ -3312,10 +3341,10 @@
         "marksLabel": "Words Orbit understood",
         "startersTitle": "If you want a start",
         "starters": {
-          "water": "Drink water in the morning",
-          "walk": "Walk 3 times a week",
-          "read": "Read before bed",
-          "tidy": "Tidy the house on Saturday"
+          "water": "Drink water every day at 8:00",
+          "walk": "Walk every Mon, Wed and Fri at 18:00",
+          "read": "Read every day at 21:30",
+          "tidy": "Tidy the house every Saturday at 10:00"
         },
         "starterLabels": {
           "water": "Drink water",
@@ -3714,7 +3743,7 @@
       "freeHeading": "7x more AI messages.",
       "trustLine": "No lock-in, and no card is ever stored in Orbit.",
       "cancelAnytime": "Cancel whenever you like.",
-      "handOff": "Payment happens with our provider. Orbit never holds your card details.",
+      "handOff": "{store, select, googlePlay {Google Play takes the payment. Orbit never holds your card details.} other {Payment happens with our provider. Orbit never holds your card details.}}",
       "stayFree": "Stay on the free plan",
       "allowanceLabel": "AI allowance",
       "freeAllowance": "5",
@@ -3753,7 +3782,7 @@
       "coupon": {
         "line": "With your coupon, {percent}% off the first charge."
       },
-      "renewalNote": "The subscription renews itself at the end of the period, and you can turn that off in the portal.",
+      "renewalNote": "{store, select, googlePlay {Your subscription renews automatically until you cancel. Manage or cancel it in Google Play under Subscriptions.} other {The subscription renews itself at the end of the period, and you can turn that off in the portal.}}",
       "loading": "Fetching the amounts",
       "error": "We could not fetch the amounts just now. Check the connection and try again.",
       "retry": "Try again"
@@ -3780,6 +3809,7 @@
         "proBodyWeekly": "{limit, plural, one {Your # message a week is on, along with the calendar, the retrospective and Orbit noticing things.} other {Your # messages a week are on, along with the calendar, the retrospective and Orbit noticing things.}}",
         "canceledBody": "The subscription is canceled and will not renew. Everything in Pro stays on until the period ends.",
         "pastDueBody": "The last charge did not go through. Everything in Pro stays on while the provider retries; updating the card in the portal fixes it.",
+        "pastDueStoreBody": "The last charge did not go through. Everything in Pro stays on while the store retries; updating your payment method in your store account fixes it.",
         "lifetimeBadge": "Lifetime"
       },
       "payment": {
@@ -3818,6 +3848,7 @@
       "error": "Couldn't load billing details",
       "retry": "Try again",
       "portalFailed": "The portal did not open.",
+      "storeFailed": "The subscription settings did not open.",
       "portalReturned": "Subscription details refreshed",
       "offline": "You are offline. Reconnect to manage billing.",
       "lapsed": {
@@ -3922,6 +3953,8 @@
     "habitPostponed": "Postponed to tomorrow",
     "habitDeleted": "Habit deleted",
     "habitsDeleted": "{count, plural, one {# habit deleted} other {# habits deleted}}",
+    "habitsRestored": "{count, plural, one {# habit restored} other {# habits restored}}",
+    "habitsRestoredPartial": "{restored, plural, one {# habit restored} other {# habits restored}}, {gone, plural, one {# was already gone} other {# were already gone}}",
     "goalDeleted": "Goal deleted",
     "tagDeleted": "Tag deleted",
     "action": "Undo",
@@ -4573,7 +4606,7 @@
     "close": "Close terms of use",
     "title": "Terms of use",
     "headerTitle": "Terms",
-    "lastUpdated": "Last updated: June 2026",
+    "lastUpdated": "Last updated: December 2026",
     "intro": {
       "title": "Agreement",
       "body": "These terms of use govern your use of Orbit, a personal habit tracking app. By creating an account or using Orbit, you agree to these terms. If you do not agree, do not use the app."
@@ -4592,7 +4625,7 @@
     },
     "subscription": {
       "title": "Subscriptions & Billing",
-      "intro": "Orbit offers a free tier and a paid Pro subscription billed monthly or yearly {store, select, appStore {through the App Store} googlePlay {through Google Play} other {through Stripe}}.",
+      "intro": "{store, select, appStore {Orbit offers a free tier and a paid Pro subscription billed monthly or yearly through the App Store.} googlePlay {Orbit offers a free tier and a paid Pro subscription billed monthly or yearly through Google Play.} other {Orbit offers a free tier and a paid Pro subscription billed monthly or yearly. Web purchases go through Stripe, Android purchases through Google Play and iPhone purchases through the App Store, and renewal, cancellation and refunds follow the rules of that provider.}}",
       "autoRenew": "Paid subscriptions renew automatically at the end of each billing period at the then-current price, unless you cancel before the renewal date.",
       "cancel": "You can cancel at any time from your subscription settings; cancellation is as easy as signing up and takes effect at the end of the current paid period.",
       "refunds": "Except where required by applicable consumer-protection law, payments are non-refundable for partial periods. We will honor refund rights granted by Brazilian consumer law (CDC)."
@@ -4645,8 +4678,9 @@
       "step4": "4. Enter the code to confirm. Your account is deactivated immediately."
     },
     "grace": {
-      "title": "7-Day Grace Period",
-      "body": "After you confirm deletion, your account is deactivated right away and permanently deleted after a 7-day grace period. Signing in again within those 7 days reactivates your account and cancels the deletion."
+      "title": "When Your Account Is Erased",
+      "rule": "7 days after you confirm, Orbit permanently erases your account and its data. With an active paid plan, Orbit erases them 7 days after your paid period ends, and at most 30 days after you confirm.",
+      "body": "Orbit deactivates your account as soon as you confirm. Sign in again before it is erased to reactivate it and cancel the deletion."
     },
     "webFallback": {
       "title": "Request Deletion by Email",
@@ -4655,7 +4689,7 @@
     },
     "data": {
       "title": "What Gets Deleted",
-      "body": "Deletion removes your habits, completion history, goals, tags, AI conversations, settings, and account profile. This action is irreversible once the grace period ends."
+      "body": "Deletion removes your habits, completion history, goals, tags, AI conversations, settings, and account profile. This action is irreversible once your account is erased."
     }
   },
   "dataExport": {

@@ -74,6 +74,7 @@ export const API = {
     subHabits: (parentId: string) => `/api/habits/${parentId}/sub-habits` as const,
     goals: (id: string) => `/api/habits/${id}/goals` as const,
     bulk: '/api/habits/bulk',
+    bulkRestore: '/api/habits/bulk/restore',
     bulkLog: '/api/habits/bulk/log',
     bulkSkip: '/api/habits/bulk/skip',
     bulkParent: '/api/habits/bulk/parent',

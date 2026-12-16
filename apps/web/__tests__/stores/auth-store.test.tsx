@@ -4,7 +4,8 @@ import { QueryObserver } from '@tanstack/query-core'
 import { profileKeys } from '@orbit/shared/query'
 import { sessionAwareFetch } from '@/lib/api-fetch'
 import { getQueryClient } from '@/lib/query-client'
-import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
+import { getHeldAccountId, seedRenderedAccount, useAuthStore } from '@/stores/auth-store'
+import { applyPostHogGate, resetPostHogUser, setAnalyticsOptOut } from '@/lib/posthog'
 import { render } from '@testing-library/react'
 import { RenderedAccountSeed } from '@/app/(app)/rendered-account-seed'
 import { setUIAccountScope, useUIStore } from '@/stores/ui-store'
@@ -31,34 +32,71 @@ vi.setSystemTime(PINNED_TEST_TIME)
 beforeEach(async () => {
   vi.setSystemTime(PINNED_TEST_TIME)
   mockFetch.mockReset()
+  await applyPostHogGate(false)
+  await setAnalyticsOptOut(false)
+  resetPostHogUser()
   await resetAuthStore()
+  posthogBoundary.resetState()
   vi.clearAllMocks()
 })
 afterEach(() => vi.useRealTimers())
 import { installWebLocks } from '../helpers/web-locks'
 
-const posthogMocks = vi.hoisted(() => ({
-  identifyPostHogUser: vi.fn(),
-  resetPostHogUser: vi.fn(),
-}))
+const posthogBoundary = vi.hoisted(() => {
+  process.env.NEXT_PUBLIC_POSTHOG_KEY = 'project-key'
+  let distinctId = 'anonymous'
+  let anonymousCounter = 0
+  let beforeSend: ((event: { event: string; properties: Record<string, unknown> }) => unknown) | null = null
+  const captured: Array<{ event: string; distinctId: string }> = []
+  const client = {
+    init: vi.fn((_key: string, options: { before_send?: typeof beforeSend; loaded?: (sdk: typeof client) => void }) => {
+      beforeSend = options.before_send ?? null
+      options.loaded?.(client)
+    }),
+    identify: vi.fn((userId: string) => { distinctId = userId }),
+    reset: vi.fn(() => { distinctId = `anonymous-${++anonymousCounter}` }),
+    capture: vi.fn((event: string, properties: Record<string, unknown> = {}) => {
+      if (beforeSend ? beforeSend({ event, properties }) : true) captured.push({ event, distinctId })
+    }),
+    get_distinct_id: vi.fn(() => distinctId),
+    opt_in_capturing: vi.fn(),
+    opt_out_capturing: vi.fn(),
+  }
+  return {
+    client,
+    captured,
+    resetState(initialDistinctId = 'anonymous') {
+      distinctId = initialDistinctId
+      anonymousCounter = 0
+      captured.length = 0
+    },
+    clearModuleCallback() { beforeSend = null },
+  }
+})
 
-vi.mock('@/lib/posthog', () => posthogMocks)
+vi.mock('posthog-js', () => ({ default: posthogBoundary.client }))
 
-const pushMocks = vi.hoisted(() => ({
-  subscribePush: vi.fn(),
-  unsubscribePush: vi.fn(),
-  captureException: vi.fn(),
-}))
+const sentryMocks = vi.hoisted(() => ({ captureException: vi.fn() }))
 
-vi.mock('@/lib/actions/notifications', () => ({
-  subscribePush: pushMocks.subscribePush,
-  unsubscribePush: pushMocks.unsubscribePush,
-  unsubscribePushForCleanup: pushMocks.unsubscribePush,
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const held = getHeldAccountId()
+      if (name !== 'auth_token' || !held) return undefined
+      const payload = btoa(JSON.stringify({
+        'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier': held,
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }))
+      return { value: `header.${payload}.signature` }
+    },
+    set: vi.fn(),
+  }),
+  headers: async () => new Headers(),
 }))
 
 vi.mock('@sentry/nextjs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sentry/nextjs')>()),
-  captureException: pushMocks.captureException,
+  captureException: sentryMocks.captureException,
 }))
 
 function installBrowserPush(order: string[] = []) {
@@ -99,8 +137,9 @@ function installBrowserPush(order: string[] = []) {
 
 async function enablePush() {
   const { subscribeToPushNotifications } = await import('@/hooks/use-push-notification-preferences')
-  pushMocks.subscribePush.mockResolvedValue(undefined)
+  mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
   await subscribeToPushNotifications('dGVzdA')
+  mockFetch.mockClear()
 }
 
 const mockFetch = vi.fn()
@@ -162,6 +201,8 @@ describe('auth store', () => {
     mockFetch.mockResolvedValue({
       ok: true,
       status: 200,
+      headers: new Headers(),
+      text: () => Promise.resolve(''),
       json: () => Promise.resolve({ expiresAt: null }),
     })
   })
@@ -170,6 +211,8 @@ describe('auth store', () => {
     Reflect.deleteProperty(navigator, 'locks')
     globalThis.localStorage.removeItem(CHAT_DRAFT_STORAGE_KEY)
     globalThis.localStorage.removeItem(SUPPORT_DRAFT_STORAGE_KEY)
+    globalThis.localStorage.removeItem('orbit_push_subscription_owner')
+    globalThis.localStorage.removeItem('analytics-opt-out')
     useChatStore.setState({
       messages: [],
       isTyping: false,
@@ -219,8 +262,9 @@ describe('auth store', () => {
     expect(state.expiresAt).toBeNull()
   })
 
-  it('sets authenticated state from LoginResponse', () => {
+  it('sets authenticated state from LoginResponse', async () => {
     useAuthStore.getState().setAuth(makeLoginResponse())
+    await applyPostHogGate(true)
 
     expect(useAuthStore.getState()).toMatchObject({
       isAuthenticated: true,
@@ -230,7 +274,8 @@ describe('auth store', () => {
         email: 'alex@example.com',
       },
     })
-    expect(posthogMocks.identifyPostHogUser).toHaveBeenCalledExactlyOnceWith('user-1')
+    expect(posthogBoundary.client.identify).toHaveBeenCalledExactlyOnceWith('user-1')
+    expect(posthogBoundary.client.get_distinct_id()).toBe('user-1')
   })
 
   it.each(['all', 'general'] as const)('restores the saved %s view through the rendered account seed', (activeView) => {
@@ -249,16 +294,33 @@ describe('auth store', () => {
     localStorage.removeItem(storageKey)
   })
 
-  it('resets analytics before identifying a replacement account', () => {
+  it('identifies the rendered account seed at the PostHog boundary without a second identify', async () => {
+    render(<RenderedAccountSeed accountId="account-a">{null}</RenderedAccountSeed>)
+    await applyPostHogGate(true)
+
+    expect(posthogBoundary.client.get_distinct_id()).toBe('account-a')
+    expect(posthogBoundary.client.identify).toHaveBeenCalledExactlyOnceWith('account-a')
+    expect(posthogBoundary.client.reset).toHaveBeenCalledTimes(1)
+    expect(posthogBoundary.client.reset.mock.invocationCallOrder[0]).toBeLessThan(
+      posthogBoundary.client.identify.mock.invocationCallOrder[0]!,
+    )
+
+    seedRenderedAccount('account-a')
+    expect(posthogBoundary.client.identify).toHaveBeenCalledTimes(1)
+  })
+
+  it('resets analytics before identifying a replacement account', async () => {
+    await applyPostHogGate(true)
     useAuthStore.getState().setAuth(makeLoginResponse({ userId: 'account-a' }))
-    posthogMocks.resetPostHogUser.mockClear()
-    posthogMocks.identifyPostHogUser.mockClear()
+    posthogBoundary.client.reset.mockClear()
+    posthogBoundary.client.identify.mockClear()
     useAuthStore.getState().setAuth(makeLoginResponse({ userId: 'account-b' }))
 
-    expect(posthogMocks.resetPostHogUser).toHaveBeenCalledOnce()
-    expect(posthogMocks.identifyPostHogUser).toHaveBeenLastCalledWith('account-b')
-    expect(posthogMocks.resetPostHogUser.mock.invocationCallOrder[0]).toBeLessThan(
-      posthogMocks.identifyPostHogUser.mock.invocationCallOrder[0]!,
+    expect(posthogBoundary.client.reset).toHaveBeenCalledOnce()
+    expect(posthogBoundary.client.identify).toHaveBeenLastCalledWith('account-b')
+    expect(posthogBoundary.client.get_distinct_id()).toBe('account-b')
+    expect(posthogBoundary.client.reset.mock.invocationCallOrder[0]).toBeLessThan(
+      posthogBoundary.client.identify.mock.invocationCallOrder[0]!,
     )
   })
 
@@ -272,13 +334,19 @@ describe('auth store', () => {
     await useAuthStore.getState().checkSession()
 
     expect(getHeldAccountId()).toBe('account-a')
-    expect(posthogMocks.identifyPostHogUser).toHaveBeenCalledWith('account-a')
+    expect(posthogBoundary.client.identify).not.toHaveBeenCalled()
+
+    await applyPostHogGate(true)
+
+    expect(posthogBoundary.client.identify).toHaveBeenCalledExactlyOnceWith('account-a')
+    expect(posthogBoundary.client.get_distinct_id()).toBe('account-a')
   })
 
   it('signs out locally when the logout request fails', async () => {
+    await applyPostHogGate(true)
     useAuthStore.getState().setAuth(makeLoginResponse())
     mockFetch.mockRejectedValueOnce(new TypeError('fetch failed'))
-    posthogMocks.resetPostHogUser.mockClear()
+    posthogBoundary.client.reset.mockClear()
     document.cookie = 'orbit_design=redesign; Path=/; Secure; SameSite=Lax'
     const originalLocation = globalThis.location
     const location = { href: '/' }
@@ -289,7 +357,8 @@ describe('auth store', () => {
       expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) })
       expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, user: null, expiresAt: null, sessionInactive: true })
       expect(document.cookie).not.toContain('orbit_design=')
-      expect(posthogMocks.resetPostHogUser).toHaveBeenCalledOnce()
+      expect(posthogBoundary.client.reset).toHaveBeenCalledOnce()
+      expect(posthogBoundary.client.get_distinct_id()).not.toBe('user-1')
       expect(location.href).toBe('/login')
     } finally {
       vi.stubGlobal('location', originalLocation)
@@ -323,13 +392,14 @@ describe('auth store', () => {
 
   it('logs out and calls the BFF logout endpoint', async () => {
     mockFetch.mockResolvedValue({ ok: true })
+    await applyPostHogGate(true)
     useAuthStore.getState().setAuth(makeLoginResponse())
-    posthogMocks.resetPostHogUser.mockClear()
+    posthogBoundary.client.reset.mockClear()
     document.cookie = 'orbit_design=redesign; Path=/; Secure; SameSite=Lax'
     expect(document.cookie).toContain('orbit_design=redesign')
     const resetAtSignedOut = vi.fn()
     const unsubscribe = useAuthStore.subscribe((state) => {
-      if (!state.isAuthenticated) resetAtSignedOut(posthogMocks.resetPostHogUser.mock.calls.length)
+      if (!state.isAuthenticated) resetAtSignedOut(posthogBoundary.client.reset.mock.calls.length)
     })
 
     await useAuthStore.getState().logout()
@@ -337,7 +407,7 @@ describe('auth store', () => {
 
     expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) })
     expect(document.cookie).not.toContain('orbit_design=')
-    expect(posthogMocks.resetPostHogUser).toHaveBeenCalledOnce()
+    expect(posthogBoundary.client.reset).toHaveBeenCalledOnce()
     expect(resetAtSignedOut).toHaveBeenCalledWith(1)
     expect(useAuthStore.getState()).toMatchObject({
       isAuthenticated: false,
@@ -349,18 +419,27 @@ describe('auth store', () => {
 
   it('releases this browser push subscription on the API before logout clears the session cookie', async () => {
     const order: string[] = []
-    const subscription = installBrowserPush(order)
+    installBrowserPush(order)
     useAuthStore.getState().setAuth(makeLoginResponse())
     await enablePush()
-    pushMocks.unsubscribePush.mockImplementation(async () => { order.push('api-unsubscribe') })
     mockFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/notifications/unsubscribe')) {
+        order.push('api-unsubscribe')
+        return new Response(null, { status: 204 })
+      }
       if (url === '/api/auth/logout') order.push('bff-logout')
-      return { ok: true }
+      return new Response(null, { status: 204 })
     })
 
     await useAuthStore.getState().logout()
 
-    expect(pushMocks.unsubscribePush).toHaveBeenCalledWith(subscription.toJSON(), 'user-1')
+    expect(mockFetch).toHaveBeenCalledWith(
+      'http://localhost:5000/api/notifications/unsubscribe',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ endpoint: 'https://push.example.com/account', p256dh: 'p256dh-key', auth: 'auth-key' }),
+      }),
+    )
     expect(order).toEqual(['api-unsubscribe', 'browser-unsubscribe', 'bff-logout'])
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
   })
@@ -370,9 +449,11 @@ describe('auth store', () => {
     useAuthStore.getState().setAuth(makeLoginResponse())
     await enablePush()
     let finishRelease!: () => void
-    pushMocks.unsubscribePush.mockReturnValue(new Promise<void>((resolve) => { finishRelease = resolve }))
+    mockFetch.mockImplementation((url: string) => (url.endsWith('/api/notifications/unsubscribe')
+      ? new Promise<Response>((resolve) => { finishRelease = () => resolve(new Response(null, { status: 204 })) })
+      : Promise.resolve(new Response(null, { status: 204 }))))
     const logout = useAuthStore.getState().logout()
-    await vi.waitFor(() => expect(pushMocks.unsubscribePush).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('http://localhost:5000/api/notifications/unsubscribe', expect.anything()))
     useAuthStore.getState().setAuth(makeLoginResponse({ userId: replacementAccount }))
     finishRelease()
     await logout
@@ -384,14 +465,16 @@ describe('auth store', () => {
     const subscription = installBrowserPush()
     useAuthStore.getState().setAuth(makeLoginResponse())
     await enablePush()
-    const failure = new Error('network down')
-    pushMocks.unsubscribePush.mockRejectedValue(failure)
-    mockFetch.mockResolvedValue({ ok: true })
+    mockFetch.mockImplementation((url: string) => (
+      url.endsWith('/api/notifications/unsubscribe')
+        ? Promise.reject(new Error('network down'))
+        : Promise.resolve(new Response(null, { status: 204 }))
+    ))
 
     await useAuthStore.getState().logout()
 
     expect(subscription.unsubscribe).toHaveBeenCalledTimes(1)
-    expect(pushMocks.captureException).toHaveBeenCalledWith(failure)
+    expect(sentryMocks.captureException).toHaveBeenCalledWith(expect.objectContaining({ message: 'network down' }))
     expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) })
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
   })
@@ -688,10 +771,12 @@ describe('auth store', () => {
       status: 401,
       json: () => Promise.resolve({ expiresAt: null, refreshFailed: true }),
     })
+    await applyPostHogGate(true)
     useAuthStore.getState().setAuth(makeLoginResponse())
+    posthogBoundary.client.reset.mockClear()
     const resetAtSignedOut = vi.fn()
     const unsubscribe = useAuthStore.subscribe((state) => {
-      if (!state.isAuthenticated) resetAtSignedOut(posthogMocks.resetPostHogUser.mock.calls.length)
+      if (!state.isAuthenticated) resetAtSignedOut(posthogBoundary.client.reset.mock.calls.length)
     })
 
     await useAuthStore.getState().confirmSessionRefreshFailure()
@@ -1484,5 +1569,77 @@ describe('auth store', () => {
       expect(useAuthStore.getState().user).toBeNull()
       stopMonitor()
     })
+  })
+})
+
+describe('rendered account PostHog identity on a cold page load', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    localStorage.clear()
+    posthogBoundary.clearModuleCallback()
+    posthogBoundary.resetState('anonymous')
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => localStorage.clear())
+
+  function respondActive(userId: string) {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ expiresAt: Date.now() + 3600000, userId }),
+    })
+  }
+
+  it('keeps the seeded account as distinct id when the gate turns on after checkSession', async () => {
+    const auth = await import('@/stores/auth-store')
+    const posthog = await import('@/lib/posthog')
+    posthogBoundary.resetState('account-a')
+    auth.seedRenderedAccount('account-a')
+    respondActive('account-a')
+    await auth.useAuthStore.getState().checkSession()
+    await posthog.applyPostHogGate(true)
+    posthog.captureHabitLogged()
+
+    expect(posthogBoundary.client.get_distinct_id()).toBe('account-a')
+    expect(posthogBoundary.client.identify).toHaveBeenCalledExactlyOnceWith('account-a')
+    expect(posthogBoundary.client.reset).not.toHaveBeenCalled()
+    expect(posthogBoundary.captured).toEqual([{ event: 'habit_logged', distinctId: 'account-a' }])
+    auth.seedRenderedAccount('account-a')
+    expect(posthogBoundary.client.identify).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when usage analytics is opted out', async () => {
+    localStorage.setItem('analytics-opt-out', 'true')
+    const auth = await import('@/stores/auth-store')
+    const posthog = await import('@/lib/posthog')
+    auth.seedRenderedAccount('account-a')
+    await posthog.applyPostHogGate(true)
+    posthog.captureHabitLogged()
+
+    expect(posthogBoundary.client.init).not.toHaveBeenCalled()
+    expect(posthogBoundary.client.identify).not.toHaveBeenCalled()
+    expect(posthogBoundary.client.capture).not.toHaveBeenCalled()
+    expect(posthogBoundary.captured).toEqual([])
+  })
+
+  it('runs one reset before identifying account B when adopting a replacement account after seeding account A', async () => {
+    const auth = await import('@/stores/auth-store')
+    const posthog = await import('@/lib/posthog')
+    posthogBoundary.resetState('account-a')
+    auth.seedRenderedAccount('account-a')
+    await posthog.applyPostHogGate(true)
+    expect(posthogBoundary.client.get_distinct_id()).toBe('account-a')
+    posthogBoundary.client.reset.mockClear()
+    posthogBoundary.client.identify.mockClear()
+    respondActive('account-b')
+    await auth.useAuthStore.getState().checkSession()
+
+    expect(posthogBoundary.client.reset).toHaveBeenCalledOnce()
+    expect(posthogBoundary.client.identify).toHaveBeenCalledExactlyOnceWith('account-b')
+    expect(posthogBoundary.client.reset.mock.invocationCallOrder[0]).toBeLessThan(
+      posthogBoundary.client.identify.mock.invocationCallOrder[0]!,
+    )
+    expect(posthogBoundary.client.get_distinct_id()).toBe('account-b')
   })
 })
