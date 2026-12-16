@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
-import { overCap } from "./diff-size.mjs"
+import { gitFiles, overCap } from "./diff-size.mjs"
 import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
@@ -1107,7 +1107,9 @@ const diffFailures = (pull, context) => {
  * empty list. GitHub cuts `files(first: 100)` at 100, so a pull request with more than 100 files is over the cap.
  */
 export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pull.headSha } = {}) => {
-  const files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  let files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  // GitHub gives the first 100 files only. A deleted chromium test past them shows in the full git diff, so a pull request of more than 100 files reads it there.
+  if (cwd && Math.max(pull.changedFiles ?? 0, files.length) > PULL_FILES_LIMIT) files = gitFiles({ cwd, base, head })
   const reasons = overCap(files, { ...(proved ? { proved } : {}), ...(cwd ? { cwd, base, head } : {}) })
   const totalFiles = Math.max(pull.changedFiles ?? 0, files.length)
   if (totalFiles > PULL_FILES_LIMIT && !reasons.some((reason) => reason.startsWith("files-over-cap:"))) {
@@ -1115,6 +1117,12 @@ export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pul
   }
   return reasons
 }
+
+/**
+ * The cap reasons that still count once a review pass read the pull request. The size and file reasons decide only before the first
+ * review pass. The chromium deletion reason protects test coverage, so it counts with or without a review pass.
+ */
+export const capAfterReview = (reasons, reviewed) => (reviewed ? reasons.filter((reason) => reason.startsWith("chromium-deletions-over-cap:")) : reasons)
 
 /** True when a changed file is one of the paths, or sits under one that ends in a slash. */
 export const touchesPath = (files, paths) => paths.some((path) => files.some((file) => file === path || (path.endsWith("/") && file.startsWith(path))))
@@ -1214,7 +1222,8 @@ export const mergeBar = (pull, context = {}) => {
   if (pull.requiredChecksChange?.head === null) failed.push("required-checks-invalid")
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
-  failed.push(...pullOverCap(pull, context))
+  // The size and file caps decide only before the first review pass, the same rule as the plan. The chromium deletion cap always applies.
+  failed.push(...capAfterReview(pullOverCap(pull, context), newestReview(pull) !== null))
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)

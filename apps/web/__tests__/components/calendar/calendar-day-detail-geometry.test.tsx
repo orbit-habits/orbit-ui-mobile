@@ -10,6 +10,7 @@ import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { calendarDayCardDate, makeCalendarDayCardEntries } from '@orbit/shared/test-support/calendar-day-card-fixtures'
 import { Switch } from '@/components/ui/switch'
 import { CheckRow } from '@/components/ui/check-row'
+import { PersonalText } from '@/components/ui/personal-text'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import type { CalendarSyncEvent } from '@orbit/shared'
 import en from '@orbit/shared/i18n/en.json'
@@ -317,6 +318,26 @@ describe('day card compact geometry', () => {
       }
       fireEvent.click(container.querySelector('button[aria-label^="Caminhar pelo bairro"]')!)
       expect(openTitle).toHaveBeenCalledExactlyOnceWith('habit-1')
+    } finally { await page.close() }
+  })
+
+  it('gives a wrapped headline its readable line height on the same frame under reduced motion', async () => {
+    const { container } = render(<PersonalText>Caminhar pelo bairro com Orbit depois do trabalho</PersonalText>)
+    const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' })
+    try {
+      await page.setContent(`<style>${stylesheet}</style><div style="width:240px;font-size:16px;line-height:24px">${container.innerHTML}</div>`)
+      await loadAppFonts(page)
+      const geometry = await page.locator('[data-personal-text]').evaluate((text: HTMLElement) => {
+        const before = text.getBoundingClientRect().height
+        text.style.lineHeight = '1.4em'
+        return {
+          before, after: text.getBoundingClientRect().height,
+          lineHeights: [...new Set([text, ...text.querySelectorAll('span')].map((element) => getComputedStyle(element).lineHeight))],
+        }
+      })
+      expect(geometry.before).toBe(48)
+      expect(geometry.lineHeights).toEqual(['22.4px'])
+      expect(geometry.after).toBeCloseTo(44.8, 1)
     } finally { await page.close() }
   })
 })

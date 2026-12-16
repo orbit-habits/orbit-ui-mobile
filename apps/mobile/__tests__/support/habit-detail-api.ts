@@ -148,11 +148,11 @@ export async function settle(client: QueryClient): Promise<void> {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 }
 
-export async function renderHabitDetail({ date, client = newHabitDetailClient() }: { date?: string; client?: QueryClient } = {}): Promise<{ tree: ReactTestRenderer; client: QueryClient }> {
+export async function renderHabitDetail({ date, parentId, client = newHabitDetailClient() }: { date?: string; parentId?: string; client?: QueryClient } = {}): Promise<{ tree: ReactTestRenderer; client: QueryClient }> {
   let tree!: ReactTestRenderer
   await act(async () => {
     tree = create(React.createElement(QueryClientProvider, { client },
-      React.createElement(HabitDetailScreen, { habitId: server.detail.id, date }),
+      React.createElement(HabitDetailScreen, { habitId: server.detail.id, date, parentId }),
       React.createElement(AppToast)))
     await Promise.resolve()
   })

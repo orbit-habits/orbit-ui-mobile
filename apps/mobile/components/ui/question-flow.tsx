@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AccessibilityInfo, Animated, Easing, findNodeHandle, Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Animated, Easing, Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import type { QuestionFlowProps } from '@orbit/shared/contracts/flow'
 import { createQuestionFlowHooks } from '@orbit/shared/hooks/question-flow-core'
 import { createUseStepChange } from '@orbit/shared/hooks/step-change-core'
@@ -11,6 +11,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { OptionGroup } from '@/components/ui/option-card'
 import { PagerSegments } from '@/components/ui/pager'
 import { PillButton } from '@/components/ui/pill-button'
+import { useFocusAfterMount } from '@/lib/focus-after-mount'
 import { createTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -82,11 +83,11 @@ function useStepTravel(stepKey: string, direction: 1 | -1) {
 
 function useQuestionFocus(stepKey: string, onStepChange: () => void) {
   const headingRef = useRef<Text>(null)
+  const focusAfterMount = useFocusAfterMount()
   const focusQuestion = useCallback(() => {
-    const target = findNodeHandle(headingRef.current)
-    if (target !== null) AccessibilityInfo.setAccessibilityFocus(target)
+    focusAfterMount(headingRef.current)
     onStepChange()
-  }, [onStepChange])
+  }, [focusAfterMount, onStepChange])
   useStepChange(stepKey, focusQuestion)
   return headingRef
 }
@@ -124,7 +125,8 @@ function FlowOrbitGroup({ props, mascotRef, look, color }: Readonly<{ props: Que
 }
 
 function FlowPrimaryRow({ primary, secondary, wide }: Readonly<{ primary: NonNullable<QuestionFlowProps['primary']>; secondary: QuestionFlowProps['secondary']; wide: boolean }>) {
-  const button = <PillButton variant={primary.variant} loading={primary.loading} disabled={primary.disabled} focusableWhenLoading hint={primary.hint} onClick={primary.onPress}>{primary.label}</PillButton>
+  const button = <PillButton variant={primary.variant} loading={primary.loading} disabled={primary.disabled} focusable={!primary.reserved} focusableWhenLoading hint={primary.hint} onClick={primary.onPress}>{primary.label}</PillButton>
+  if (primary.reserved) return <View testID="question-flow-reserved-action" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.reserved, wide ? styles.primaryWide : null]}>{button}</View>
   if (!secondary) return wide ? <View style={styles.primaryWide}>{button}</View> : button
   return (
     <View testID="question-flow-action-row" style={wide ? styles.actionRowWide : styles.actionRow}>
@@ -193,6 +195,7 @@ const styles = StyleSheet.create({
   primaryCompact: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8, alignItems: 'center' },
   primaryColumn: { width: '100%', maxWidth: 592 },
   primaryWide: { maxWidth: 360 },
+  reserved: { opacity: 0 },
   actionRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 12 },
   actionRowWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   primaryBeside: { flex: 1, minWidth: 0 },

@@ -215,6 +215,33 @@ describe('Proposed on web', () => {
     )
     expect(container.innerHTML).toBe(english)
   })
+
+  it('keeps a nested input mounted and focused with the proposed mark only while proposed when keepMounted is on', () => {
+    const { rerender } = render(
+      <Proposed keepMounted proposed scope="field" label="Proposed by Orbit">
+        <div>
+          <input aria-label="Words" defaultValue="todo mês" />
+        </div>
+      </Proposed>,
+    )
+    const input = screen.getByLabelText('Words') as HTMLInputElement
+    const wrapper = input.closest('fieldset')!
+    expect(wrapper).toHaveAttribute('data-proposed')
+    input.focus()
+    expect(input).toHaveFocus()
+
+    rerender(
+      <Proposed keepMounted proposed={false} scope="field" label="Proposed by Orbit">
+        <div>
+          <input aria-label="Words" defaultValue="sexta" />
+        </div>
+      </Proposed>,
+    )
+    expect(screen.getByLabelText('Words')).toBe(input)
+    expect(input).toHaveFocus()
+    expect(input.closest('fieldset')).toBe(wrapper)
+    expect(wrapper).not.toHaveAttribute('data-proposed')
+  })
 })
 
 describe('hasExplicitTextColorClass', () => {

@@ -27,7 +27,7 @@ Web `components/navigation/notification-bell.tsx` retains its existing visible-o
 | API key expiry question | `components/ui/list-row.tsx`, `app/globals.css` | `components/ui/list-row.tsx` | Set expiry? uses field placement in the API key sheet: target, hover, press and focus feedback stop at the field column edge, with 8px inline content clearance, and its title wraps at large text |
 | Habit and goal field rows | `components/ui/list-row.tsx`, `app/globals.css` | `components/ui/list-row.tsx` | The More details avoid switch, slip alert, Ends someday? disclosure, template, parent, tag and goal rows, and the goal Add deadline row use field placement, so press, hover and focus paint end on the field column edge |
 | Personal check rows, including calendar selection | `components/ui/check-row.tsx`, `app/globals.css` | `components/ui/check-row.tsx` | The existing comfortable 56px checkbox target contains 40px paint with 8px internal padding and neighbour clearance. The calendar day circle keeps its 24px layout width and 16px end inset, with 16px transparent hit extensions and a 16px label gap |
-| About account fact | `app/(app)/about/page.tsx`, shared column CSS | `app/about.tsx` | 8px inline extension leaves 8px inside the page inset |
+| About account fact | `app/(app)/about/page.tsx`, shared column CSS | `app/about.tsx`, `components/profile/about-account-fact.tsx` | 8px inline extension leaves 8px inside the page inset |
 | Calendar import events | `components/calendar-sync/calendar-sync-event-row.tsx`, shared column CSS | `components/calendar-sync/calendar-sync-event-row.tsx` | 8px inline extension leaves 8px inside the page inset |
 | Pills and icon pills | `components/ui/pill-button.tsx`, `app/globals.css` | `components/ui/pill-button.tsx` | Existing 12px action gaps accommodate focus rings; the 2px hit extension paints nothing |
 | Daily summary and proactive Orbit line | `components/today/today-astra-line.tsx`, `app/globals.css` | `components/today/today-astra-line.tsx` | The full-line action contains its hover and pressed overlay and uses an inset focus indicator |
@@ -288,11 +288,11 @@ tapped element.
 | Platform | Shared owner | Consumers |
 |---|---|---|
 | Web | `.orbit-list-action-surface` and `.orbit-notification-surface` in `app/globals.css` | ListRow with an action, PickerRow, HabitBlockRow, checklist template rows, calendar import event rows and notification rows |
-| Android | `surfaceHighlighted`, `nestedControlFill` and `useNestedSlotFeedback` in `hooks/use-row-feedback.ts` | ListRow with an action, PickerRow, HabitBlockRow, checklist template rows, calendar import event rows and notification rows |
+| Android | `isSurfaceHighlighted`, `nestedPressFill` and `useSlotPressFeedback` in `hooks/use-row-feedback.ts` | ListRow with an action, PickerRow, HabitBlockRow, checklist template rows, calendar import event rows and notification rows |
 
 HabitRow already lights only from its body on both platforms. PickerRow and HabitBlockRow on
 Android light from the body alone and read their caller-rendered controls through one slot:
-`useNestedSlotFeedback` takes the slot's bubbling touch and pointer events, so a pressed or
+`useSlotPressFeedback` takes the slot's bubbling touch and pointer events, so a pressed or
 hovered check, disclosure or trailing button rests the row even while the body holds keyboard
 focus. On web, the HabitBlockRow proposed title reads `--orbit-list-row-secondary`, so it swaps
 only while the row is lit.

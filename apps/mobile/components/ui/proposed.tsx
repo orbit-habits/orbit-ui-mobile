@@ -3,7 +3,7 @@ import {
   type ProposedProps,
 } from '@orbit/shared/contracts/blocks'
 import { tintProposedChildren, type ProposedTintAdapter } from './proposed-tint'
-import { Children, cloneElement, Fragment } from 'react'
+import { cloneElement, Fragment } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, View } from 'react-native'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -32,6 +32,11 @@ function createTintAdapter(color: string): ProposedTintAdapter {
   }
 }
 
+const mountedAdapter: ProposedTintAdapter = {
+  wrapText: (child) => child,
+  visitElement: (child) => (createTintAdapter('').visitElement(child).kind === 'recurse' ? { kind: 'recurse' } : { kind: 'keep' }),
+}
+
 export function Proposed({ proposed, scope, label, children, inset = false, keepMounted = false, appearance }: Readonly<ProposedProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
@@ -55,7 +60,7 @@ export function Proposed({ proposed, scope, label, children, inset = false, keep
       >
         {label}
       </Text> : null}
-      {proposed ? tintProposedChildren(children, createTintAdapter(tokens.fg3)) : Children.toArray(children)}
+      {tintProposedChildren(children, proposed ? createTintAdapter(tokens.fg3) : mountedAdapter)}
       {proposed && appearance !== 'plain' && inset ? <View
         pointerEvents="none"
         accessible={false}

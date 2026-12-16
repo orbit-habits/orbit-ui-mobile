@@ -36,7 +36,7 @@ export function SubHabitEditor({
       {subHabits.length > 0 && (
         <div className="flex flex-col gap-2">
           {subHabits.map((entry, index) => (
-            <Proposed key={entry.id} proposed={index >= subHabits.length - proposedItemCount} scope="row" label={t('habits.detail.proposed')}>
+            <Proposed key={entry.id} keepMounted proposed={index >= subHabits.length - proposedItemCount} scope="row" label={t('habits.detail.proposed')}>
               <div
                 data-focus-perimeter=""
                 className="orbit-field-hover flex items-center rounded-[14px] bg-[var(--bg-field)] shadow-[inset_0_0_0_1px_var(--border-control)] has-[input:focus-visible]:shadow-[inset_0_0_0_2px_var(--primary)] forced-colors:border-2 forced-colors:border-[CanvasText] forced-colors:has-[input:focus-visible]:border-[Highlight]"

@@ -1,4 +1,4 @@
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -8,10 +8,12 @@ import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { buildAccountScopedStorageKey } from '@orbit/shared/utils'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
+import { TrialExpiredDialog } from '@/components/ui/trial-expired-dialog'
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
+import { __nextTask } from '@/__tests__/support/focus-event'
 import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
 
 interface TrialMocks {
@@ -155,6 +157,14 @@ describe('the Android trial expired dialog', () => {
     expect(modal.props.animationType).toBe(animationType)
     const rig = tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-orbit-face'] === 'rig')
     expect(rig.map((node) => node.props['data-orbit-loop'] as string)).toEqual([loop])
+  })
+
+  it('sends one Android focus event for View plans in the task after the mount', async () => {
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+    void act(() => { tree = create(<TrialExpiredDialog pausedFeatures={[]} savingsPercent={undefined} onSeePlans={vi.fn()} onContinueFree={vi.fn()} onClose={vi.fn()} />) })
+    expect(focus).not.toHaveBeenCalled()
+    await __nextTask()
+    expect(focus).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ __nativeTag: action('View plans').props.__nativeTag as number }), 'focus')
   })
 
   it('shows no savings line before the plans read answers', async () => {

@@ -1,5 +1,8 @@
+import { createServer,type IncomingMessage,type Server,type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { QueryClient } from '@tanstack/query-core'
-import { afterEach,describe,expect,it,vi } from 'vitest'
+import { afterAll,afterEach,beforeAll,beforeEach,describe,expect,it,vi } from 'vitest'
+import { readBodyChunks } from '../utils/body-reader'
 import { ChatTurnReconciliation } from '../chat/stream-turn'
 import { createChatStoreState,type ChatStoreState } from '../stores/chat-store'
 import { chatResponseSchema } from '../types/chat'
@@ -275,5 +278,117 @@ describe('canRetryComposerSend', () => {
     ['an image without text', attempted, restored, { draft: '', draftRevision: 7, attachments: image, isSending: false }, true],
   ])('decides retry for %s', (_case, failed, atFailure, current, expected) => {
     expect(canRetryComposerSend(failed, atFailure, current)).toBe(expected)
+  })
+})
+
+describe('shared composer stream over a real fetch', () => {
+  const frame = (event: unknown) => `data: ${JSON.stringify(event)}\n\n`
+  const finalFrame = frame({ type: 'final', response: chatResponseSchema.parse({ aiMessage: 'Saved', actions: [] }) })
+  type Route = (request: IncomingMessage, response: ServerResponse, hits: number) => void
+  let server: Server
+  let route: Route
+  let hits = 0
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+
+  beforeAll(async () => {
+    server = createServer((request, response) => { hits += 1; route(request, response, hits) })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  })
+  afterAll(async () => {
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  })
+  beforeEach(() => { hits = 0; unhandled.length = 0; process.on('unhandledRejection', onUnhandled) })
+  afterEach(() => { process.off('unhandledRejection', onUnhandled) })
+
+  const sse = (response: ServerResponse, ...frames: string[]) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    for (const text of frames) response.write(text)
+  }
+  async function* textChunks(body: ReadableStream<Uint8Array> | null, onActivity: () => void) {
+    const decoder = new TextDecoder()
+    for await (const chunk of readBodyChunks(body)) { onActivity(); yield decoder.decode(chunk, { stream: true }) }
+  }
+  const transport = ({ resetController, armIdleTimer, ownsAccount }: { resetController: () => AbortController; armIdleTimer: () => void; ownsAccount: () => boolean }) =>
+    async (turn: { key: string }) => {
+      const controller = resetController()
+      armIdleTimer()
+      const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, { method: 'POST', headers: { 'Idempotency-Key': turn.key }, signal: controller.signal })
+      if (!response.ok) return { kind: 'httpError' as const, status: response.status, error: 'Unavailable', code: null }
+      void ownsAccount
+      return { kind: 'stream' as const, chunks: textChunks(response.body, armIdleTimer) }
+    }
+  const settle = async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise(resolve => setTimeout(resolve, 20)) }
+
+  async function send(setup?: (harness: ReturnType<typeof composerHarness>) => void) {
+    const harness = composerHarness()
+    setup?.(harness)
+    const result = await runComposerStream({ ...harness.context, createTransport: (_request, reply) => transport(reply) }, { ...attemptedSend(), messageCost: 1 })
+    await settle()
+    harness.context.queryClient.clear()
+    return { result, ...harness }
+  }
+
+  it.each([
+    ['a final event with the body left open', (_request: IncomingMessage, response: ServerResponse) => sse(response, frame({ type: 'delta', text: 'Hi' }), finalFrame), { kind: 'final' }],
+    ['an error event with the body left open', (_request: IncomingMessage, response: ServerResponse) => sse(response, frame({ type: 'error', status: 500, error: 'Boom' })), { kind: 'failed' }],
+    ['a body that ends without a terminal event', (_request: IncomingMessage, response: ServerResponse) => { sse(response, frame({ type: 'delta', text: 'Hi' })); response.end() }, { kind: 'failed' }],
+    ['a 503 that the second attempt answers', (_request: IncomingMessage, response: ServerResponse, count: number) => {
+      if (count === 1) { response.writeHead(503, { 'content-type': 'application/json' }); response.end('{"error":"down"}'); return }
+      sse(response, finalFrame)
+    }, { kind: 'final' }],
+  ])('raises no unhandled rejection for %s', async (_name, handler, expected) => {
+    route = handler
+    const { result } = await send()
+    expect(result).toMatchObject(expected)
+    expect(unhandled).toEqual([])
+  })
+
+  it('raises no unhandled rejection when a stop lands mid-stream', async () => {
+    route = (_request, response) => { sse(response, frame({ type: 'delta', text: 'Hi' })); setTimeout(() => response.write(finalFrame), 30) }
+    const harness = composerHarness()
+    const stop = new Promise<void>(resolve => {
+      const original = harness.context.appendToMessageContent
+      harness.context.appendToMessageContent = (id, text) => { original(id, text); harness.context.stopReply.current?.(); resolve() }
+    })
+    const result = await runComposerStream({ ...harness.context, createTransport: (_request, reply) => transport(reply) }, { ...attemptedSend(), messageCost: 1 })
+    await stop
+    await settle()
+    expect(result).toEqual({ kind: 'cancelled' })
+    expect(unhandled).toEqual([])
+    harness.context.queryClient.clear()
+  })
+
+  it('raises no unhandled rejection when a stop lands while the request is opening', async () => {
+    route = (_request, response) => setTimeout(() => sse(response, finalFrame), 100)
+    const harness = composerHarness()
+    const running = runComposerStream({ ...harness.context, createTransport: (_request, reply) => transport(reply) }, { ...attemptedSend(), messageCost: 1 })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    harness.context.stopReply.current?.()
+    expect(await running).toEqual({ kind: 'cancelled' })
+    await settle()
+    expect(hits).toBe(1)
+    expect(unhandled).toEqual([])
+    harness.context.queryClient.clear()
+  })
+
+  it('raises no unhandled rejection when the account changes while the request is opening', async () => {
+    route = (_request, response) => setTimeout(() => sse(response, frame({ type: 'delta', text: 'Hi' })), 50)
+    const { result } = await send(({ replaceAccount }) => setTimeout(replaceAccount, 10))
+    expect(result).toEqual({ kind: 'cancelled' })
+    expect(unhandled).toEqual([])
+  })
+
+  it('raises no unhandled rejection when the account changes mid-stream', async () => {
+    route = (_request, response) => { sse(response, frame({ type: 'delta', text: 'Hi' })); setTimeout(() => response.write(finalFrame), 30) }
+    const harness = composerHarness()
+    const original = harness.context.appendToMessageContent
+    harness.context.appendToMessageContent = (id, text) => { original(id, text); harness.replaceAccount() }
+    const result = await runComposerStream({ ...harness.context, createTransport: (_request, reply) => transport(reply) }, { ...attemptedSend(), messageCost: 1 })
+    await settle()
+    expect(result).toEqual({ kind: 'cancelled' })
+    expect(unhandled).toEqual([])
+    harness.context.queryClient.clear()
   })
 })
