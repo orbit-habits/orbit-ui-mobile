@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, priorityBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { baseConfigKey } from "../lib/diff-size.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
@@ -362,34 +362,34 @@ const admissionCases = async () => {
   await runsLast("does not hold a runs-last:repo ticket for another runs-last:repo ticket", [sweep(), sweep({ number: 8, labels: ["repo:ui", "runs-last:repo"] })], "admit build on fix/ticket-9")
   same("drive: rank puts the head of the longest chain before the lowest number", rankTickets([ticket(5), ticket(9), ticket(10, { blockedBy: [blocker(9)] }), ticket(11, { blockedBy: [blocker(10)] })]).map((entry) => entry.number), [9, 10, 5, 11])
   same("drive: rank breaks a tie on the lowest number", rankTickets([ticket(9), ticket(4), ticket(6)]).map((entry) => entry.number), [4, 6, 9])
-  same("drive: rank puts a launch ticket before a Bug ticket, a longer chain and a lower number", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: ["repo:ui", "Improvement", "launch"] }), ticket(41, { labels: ["repo:ui", "Bug", "launch"] })]).map((entry) => entry.number), [41, 40, 1, 2, 3])
-  same("drive: rank puts a priority:first ticket before every other launch ticket, then orders priority:first by Bug, chain and number", rankTickets([
+  same("drive: rank puts a priority:first ticket before a Bug ticket, a longer chain and a lower number", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: ["repo:ui", "Improvement", "priority:first"] }), ticket(41, { labels: ["repo:ui", "Bug", "priority:first"] })]).map((entry) => entry.number), [41, 40, 1, 2, 3])
+  same("drive: rank gives a launch label no weight, and orders priority:first by Bug, chain and number", rankTickets([
     ticket(10, { labels: ["repo:ui", "Bug", "launch"] }),
-    ticket(11, { labels: ["repo:ui", "Bug", "launch"] }),
-    ticket(12, { labels: ["repo:ui", "Improvement", "launch"], blockedBy: [blocker(11)] }),
-    ticket(2267, { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }),
-    ticket(2392, { labels: ["repo:ui", "Bug", "launch", "priority:first"] }),
-    ticket(2242, { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }),
+    ticket(11, { labels: ["repo:ui", "Bug"] }),
+    ticket(12, { labels: ["repo:ui", "Improvement"], blockedBy: [blocker(11)] }),
+    ticket(2267, { labels: ["repo:ui", "Improvement", "priority:first"] }),
+    ticket(2392, { labels: ["repo:ui", "Bug", "priority:first"] }),
+    ticket(2242, { labels: ["repo:ui", "Improvement", "priority:first"] }),
   ]).map((entry) => entry.number), [2392, 2242, 2267, 11, 10, 12])
 
-  const LAUNCH = ["repo:ui", "Improvement", "launch"]
+  const FIRST = ["repo:ui", "Improvement", "priority:first"]
   const chainText = (...numbers) => numbers.map((number) => `#${number}`).join(" -> ")
-  same("drive: rank puts the open blockers of a launch ticket, through other tickets, before a Bug ticket and a longer chain", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(51)] }), ticket(51)]).map((entry) => entry.number), [40, 51, 50, 1, 2, 3])
-  same("drive: rank leaves a parked blocker of a launch ticket and a closed blocker in the normal order", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(60, { labels: ["repo:ui", "parked"] }), ticket(61), ticket(40, { labels: LAUNCH, blockedBy: [blocker(60), blocker(61, false)] })]).map((entry) => entry.number), [40, 1, 60, 61])
-  same("drive: launchBlocked names the chain to a parked ticket", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(60)] }), ticket(60, { labels: ["repo:ui", "parked"] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 50, 60] }])
-  same("drive: launchBlocked reads a parked label that only the blocker carries", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(60, true, ["parked"])] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 60] }])
-  same("drive: launchBlocked names the chain to the launch ticket", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(70)] }), ticket(70, { labels: [...LAUNCH, "owner-work"] })], 70), [{ ticket: 40, reason: "waits on the launch ticket", chain: [40, 50, 70] }])
-  same("drive: launchBlocked names the cycle of a launch ticket", launchBlocked([ticket(70, { labels: LAUNCH, blockedBy: [blocker(71)] }), ticket(71, { blockedBy: [blocker(70)] })], 70), [{ ticket: 70, reason: "is in a cycle", chain: [70, 71, 70] }])
-  same("drive: launchBlocked names a parked launch ticket", launchBlocked([ticket(40, { labels: [...LAUNCH, "parked"] })]), [{ ticket: 40, reason: "is parked", chain: [40] }])
-  same("drive: launchBlocked names no ticket of a clean chain, a closed blocker or a ticket with no launch label", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50), blocker(60, false)] }), ticket(50), ticket(80, { blockedBy: [blocker(90)] }), ticket(90, { labels: ["repo:ui", "parked"] })], 70), [])
-  const faulty = scenario({ tickets: [ticket(40, { labels: LAUNCH, blockedBy: [blocker(60, true, ["parked"])] }), ticket(60, { labels: ["repo:ui", "parked"] })] })
+  same("drive: rank puts the open blockers of a priority:first ticket, through other tickets, before a Bug ticket and a longer chain", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: FIRST, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(51)] }), ticket(51)]).map((entry) => entry.number), [40, 51, 50, 1, 2, 3])
+  same("drive: rank leaves a parked blocker of a priority:first ticket and a closed blocker in the normal order", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(60, { labels: ["repo:ui", "parked"] }), ticket(61), ticket(40, { labels: FIRST, blockedBy: [blocker(60), blocker(61, false)] })]).map((entry) => entry.number), [40, 1, 60, 61])
+  same("drive: priorityBlocked names the chain to a parked ticket", priorityBlocked([ticket(40, { labels: FIRST, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(60)] }), ticket(60, { labels: ["repo:ui", "parked"] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 50, 60] }])
+  same("drive: priorityBlocked reads a parked label that only the blocker carries", priorityBlocked([ticket(40, { labels: FIRST, blockedBy: [blocker(60, true, ["parked"])] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 60] }])
+  same("drive: priorityBlocked names the chain to the launch ticket", priorityBlocked([ticket(40, { labels: FIRST, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(70)] }), ticket(70, { labels: [...FIRST, "owner-work"] })], 70), [{ ticket: 40, reason: "waits on the launch ticket", chain: [40, 50, 70] }])
+  same("drive: priorityBlocked names the cycle of a priority:first ticket", priorityBlocked([ticket(70, { labels: FIRST, blockedBy: [blocker(71)] }), ticket(71, { blockedBy: [blocker(70)] })], 70), [{ ticket: 70, reason: "is in a cycle", chain: [70, 71, 70] }])
+  same("drive: priorityBlocked names a parked priority:first ticket", priorityBlocked([ticket(40, { labels: [...FIRST, "parked"] })]), [{ ticket: 40, reason: "is parked", chain: [40] }])
+  same("drive: priorityBlocked names no ticket of a clean chain, a closed blocker or a ticket with no priority:first label", priorityBlocked([ticket(40, { labels: FIRST, blockedBy: [blocker(50), blocker(60, false)] }), ticket(50), ticket(80, { blockedBy: [blocker(90)] }), ticket(90, { labels: ["repo:ui", "parked"] })], 70), [])
+  const faulty = scenario({ tickets: [ticket(40, { labels: FIRST, blockedBy: [blocker(60, true, ["parked"])] }), ticket(60, { labels: ["repo:ui", "parked"] })] })
   await faulty.run()
   await faulty.run()
-  same("drive: a launch ticket that waits on a parked ticket is logged once as launch-blocked with its chain", faulty.messages.filter((line) => line.includes("launch-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 launch-blocked (waits on a parked ticket: ${chainText(40, 60)})`])
-  const onLaunch = scenario({ tickets: [ticket(40, { labels: LAUNCH, blockedBy: [blocker(70)] }), ticket(70, { labels: [...LAUNCH, "owner-work"] })] })
+  same("drive: a priority:first ticket that waits on a parked ticket is logged once as priority-blocked with its chain", faulty.messages.filter((line) => line.includes("priority-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 priority-blocked (waits on a parked ticket: ${chainText(40, 60)})`])
+  const onLaunch = scenario({ tickets: [ticket(40, { labels: FIRST, blockedBy: [blocker(70)] }), ticket(70, { labels: [...FIRST, "owner-work"] })] })
   onLaunch.env.config.launchTicket = 70
   await onLaunch.run()
-  same("drive: the store-launch ticket of the config makes a launch ticket that waits on it a launch-blocked fault", onLaunch.messages.filter((line) => line.includes("launch-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 launch-blocked (waits on the launch ticket: ${chainText(40, 70)})`])
+  same("drive: the store-launch ticket of the config makes a priority:first ticket that waits on it a priority-blocked fault", onLaunch.messages.filter((line) => line.includes("priority-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 priority-blocked (waits on the launch ticket: ${chainText(40, 70)})`])
 
   const notice = scenario({ tickets: [ticket(40, { labels: ["repo:ui", "owner-work"], blockedBy: [blocker(5, false)] })] })
   await notice.run()
@@ -923,7 +923,7 @@ const ticketCheckCases = async () => {
   const filed = only(alarm.calls, "createTicket")[0]?.[1]
   const own = await checked({ tickets: [ticket(7, { title: filed.title, body: filed.body, labels: filed.labels })] })
   same("drive: ticket check: a restart notice carries the notice label and launches no build", [filed.labels, outcome(own)], [NOTICE_BUG, [0, [], false]])
-  same("drive: the driver files its restart notice with no launch label and no stopsUse", [filed.labels.includes("launch"), filed.stopsUse], [false, undefined])
+  same("drive: the driver files its restart notice with no priority label", filed.labels.includes("priority:first"), false)
 }
 
 const OWNER_LABEL = "needs:owner"
@@ -1659,13 +1659,27 @@ const pushCases = async () => {
   await stoppedRestart.run()
   same("drive: the next tick after the Reviewer row stop ends posts the Pullfrog request", commentsOf(stoppedRestart.calls, 40).map((body) => body.split("\n")[1]), ["Ticket thomasluizon/orbit-tickets#7: Ticket 7", PLAIN])
 
-  // An open pull request whose fix the driver refused for its size goes to the replan run, not to another fix.
+  // An open pull request with no review pass whose fix the driver refused for its size goes to the replan run, not to another fix.
   const queuedFix = (extra) => JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green", ...extra }])
-  const capFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+  const capFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [], comments: [] })] }, gitRoutes: [["ls-remote", ""]] })
   writeFileSync(join(capFix.env.stateDir, "pushes.json"), queuedFix({}))
   capFix.env.branchOverCap = () => ["size-over-cap:450"]
   await capFix.run()
-  same("drive: a fix that the driver refused for its size starts the replan run with the pull request as its source and no fix order", [pushesOf(capFix), capFix.launched.map((entry) => entry.order.includes("size-over-cap:450") && entry.order.includes("pull/30/head"))], [[], [true]])
+  same("drive: a fix of an unreviewed pull request that the driver refused for its size starts the replan run with the pull request as its source and no fix order", [pushesOf(capFix), capFix.launched.map((entry) => entry.order.includes("size-over-cap:450") && entry.order.includes("pull/30/head"))], [[], [true]])
+  // The size cap decides only before the first review pass: a review fix that passes the cap is pushed, and the pull request stays open.
+  for (const withMark of [false, true]) {
+    const reviewedFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+    writeFileSync(join(reviewedFix.env.stateDir, "pushes.json"), queuedFix(withMark ? { overCap: ["size-over-cap:450"] } : {}))
+    reviewedFix.env.branchOverCap = () => ["size-over-cap:450"]
+    await reviewedFix.run()
+    same(`drive: a review fix over the size cap${withMark ? " with an old cap mark" : ""} is pushed, and the reviewed pull request is not closed or re-planned`, [pushesOf(reviewedFix), only(reviewedFix.calls, "closePull").length, reviewedFix.launched.filter((entry) => /re-?plan/i.test(entry.order)).length], [["push origin chore/ticket-7-30"], 0, 0])
+  }
+  // The chromium deletion cap protects test coverage, so a review pass never lifts it: the fix stays unpushed and the plan splits the pull request.
+  const chromiumFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+  writeFileSync(join(chromiumFix.env.stateDir, "pushes.json"), queuedFix({}))
+  chromiumFix.env.branchOverCap = () => ["size-over-cap:450", "chromium-deletions-over-cap:4"]
+  await chromiumFix.run()
+  same("drive: a review fix with 4 deleted chromium tests is not pushed, and the replan run names only the chromium deletion reason", [pushesOf(chromiumFix), chromiumFix.launched.map((entry) => entry.order.includes("chromium-deletions-over-cap:4") && !entry.order.includes("size-over-cap:450"))], [[], [true]])
   const closedFix = scenario({ tickets: [ticket(7)], gitRoutes: [["ls-remote", ""]] })
   writeFileSync(join(closedFix.env.stateDir, "pushes.json"), queuedFix({}))
   await closedFix.run()
@@ -4581,7 +4595,7 @@ const planSpeedCases = async () => {
   same("drive: the draft pull request of a higher ticket holds no early launch back", quietBeforePlan, ["8 build"])
 
   // The ticket of a priority:first label ranks above a lower ticket whose pull request needs a fix: the one free slot is the build order of the first, the fix order waits.
-  const priorityOne = { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }
+  const priorityOne = { labels: ["repo:ui", "Improvement", "priority:first"] }
   const rankedSlot = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   await rankedSlot.run()
   same("drive: with one free slot a build order of a priority:first ticket goes before the fix order of a lower ticket", launchesIn(rankedSlot), ["8 build"])
@@ -8512,16 +8526,33 @@ const replanCases = async () => {
 
   const hugeRed = scenario({
     tickets: [ticket(7)],
-    pulls: { ui: [pull(30, { reviews: [finding], checks: [check("Unit Tests", "FAILURE"), check("PR Metadata", "FAILURE")], mergeState: "DIRTY", comments: [RERAN], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] },
+    pulls: { ui: [pull(30, { reviews: [], checks: [check("Unit Tests", "FAILURE"), check("PR Metadata", "FAILURE")], mergeState: "DIRTY", comments: [RERAN], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] },
   })
   await hugeRed.run()
-  same("drive: a 59,000 line pull request with blocking findings, red checks and conflicts gets one replan run and no fix, ci-fix or merge-forward", [
+  same("drive: an unreviewed 59,000 line pull request with red checks and conflicts gets one replan run and no ci-fix or merge-forward", [
     hugeRed.launched.length,
     JSON.parse(recordsOn(hugeRed, "launch")[0] ?? "{}").kind,
     requestsOf(hugeRed.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
   ], [1, "replan", 0])
 
-  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
+  // A pull request of more than 100 files reads its files from git, so these fixtures need a real repository.
+  const chromiumRepo = join(root, "drive-chromium-cap")
+  mkdirSync(chromiumRepo, { recursive: true })
+  const runIn = (...args) => spawnSync("git", ["-C", chromiumRepo, "-c", "user.name=G", "-c", "user.email=g@o.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim()
+  runIn("init", "-q", "--initial-branch=main")
+  const chromiumPaths = [1, 2, 3, 4].map((index) => `apps/web/__tests__/visual/c${index}.test.tsx`)
+  for (const path of chromiumPaths) {
+    mkdirSync(join(chromiumRepo, path, ".."), { recursive: true })
+    writeFileSync(join(chromiumRepo, path), "import { launch } from '../support/chromium'\n")
+  }
+  runIn("add", "-A")
+  runIn("commit", "-q", "-m", "base")
+  const chromiumBase = runIn("rev-parse", "HEAD")
+  runIn("rm", "-q", ...chromiumPaths)
+  runIn("commit", "-q", "-m", "drop")
+  const chromiumHead = runIn("rev-parse", "HEAD")
+  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [], baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }] })] } })
+  overHundred.env.config.repos.ui = chromiumRepo
   await overHundred.run()
   same("drive: a 101-file pull request does not merge and goes to replan with files-over-cap:101", [
     only(overHundred.calls, "merge").length,
@@ -8529,7 +8560,8 @@ const replanCases = async () => {
     JSON.parse(recordsOn(overHundred, "launch")[0] ?? "{}").kind,
     overHundred.launched[0]?.order.includes("files-over-cap:101"),
   ], [0, 1, "replan", true])
-  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
+  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [], baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }] })] } })
+  closeHundred.env.config.repos.ui = chromiumRepo
   await closeHundred.run()
   same("drive: an open over-cap pull request on the branch of a replan record closes through close-stuck", [only(closeHundred.calls, "closePull").map((entry) => entry.slice(1)), closeHundred.launched.length], [[["ui", 30]], 0])
 
@@ -8544,11 +8576,11 @@ const replanCases = async () => {
     only(approved400.calls, "merge").length,
   ], [0, true, 1])
 
-  const orphanOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  const orphanOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { reviews: [], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await orphanOverCap.run()
   same("drive: an over-cap pull request with no open ticket parks and does not merge", [only(orphanOverCap.calls, "merge").length, only(orphanOverCap.calls, "editLabels").map((entry) => entry.slice(1, 3))], [0, [["ui", 30]]])
 
-  const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { reviews: [], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await spentOverCap.run()
   same("drive: an over-cap pull request after MAX_REPLANS is closed and split again, never parked", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked").length, only(spentOverCap.calls, "deleteBranch").length], [1, [["ui", 30]], 0, 0])
 
@@ -8561,6 +8593,24 @@ const replanCases = async () => {
     only(api1121.calls, "closePull").length, api1121.launched.map((entry) => entry.order.includes("## This order (replan)") && entry.order.includes("`Plan: split`")),
     only(at380.calls, "closePull").length, at380.launched.length, recordsOn(at380, "replan").length,
   ], [1, [true], 0, 0, 0])
+
+  // A reviewed pull request over the cap is neither closed nor re-planned: the cap decides only before the first review pass.
+  // The merge bar applies the same rule, so a green, approved, reviewed pull request over the cap merges.
+  const reviewedBig = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)], reviews: [review("APPROVED")], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await reviewedBig.run()
+  same("drive: an approved, green 500-line pull request is neither closed nor re-planned, and it merges", [only(reviewedBig.calls, "closePull").length, reviewedBig.launched.filter((entry) => /re-?plan/i.test(entry.order)).length, recordsOn(reviewedBig, "replan").length, only(reviewedBig.calls, "merge").length, recordsOn(reviewedBig, "parked").length], [0, 0, 0, 1, 0])
+  const fixedOld = "e".repeat(40)
+  const fixedReview = review(CHANGES_REQUESTED, fixedOld, -60 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })
+  const fixedLaunch = comment("launch", JSON.stringify({ kind: "fix", part: null, branch: "chore/ticket-7-30", at: iso(-59 * MINUTE), reviewAt: fixedReview.submittedAt }))
+  const fixedBig = scenario({ tickets: [ticket(7, { comments: [fixedLaunch] })], gateReview: { verdict: "pass", summary: "The fix commits are correct." }, pulls: { ui: [pull(30, { commits: [{ sha: fixedOld, parents: 1 }, { sha: HEAD, parents: 1 }], diffFiles: [diffFile("apps/web/a.ts", 412)], reviews: [fixedReview], comments: [comment("ticket", "T")], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await fixedBig.run()
+  same("drive: a 412-line pull request whose review fix passed the cap and whose new head passes the gate review merges", [only(fixedBig.calls, "reviewGatePull").length, only(fixedBig.calls, "closePull").length, fixedBig.launched.length, only(fixedBig.calls, "merge").length, recordsOn(fixedBig, "parked").length], [1, 0, 0, 1, 0])
+
+  // The chromium deletion cap is no size rule: a reviewed pull request that deletes 4 chromium tests is split and never merges.
+  const reviewedChromium = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }], diffFiles: chromiumPaths.map((path) => diffFile(path, 0, 1, "DELETED")), reviews: [review("APPROVED", chromiumHead)], checks: [check("Unit Tests"), check("Checks")] })] } })
+  reviewedChromium.env.config.repos.ui = chromiumRepo
+  await reviewedChromium.run()
+  same("drive: an approved, green pull request with 4 deleted chromium tests is split and does not merge", [only(reviewedChromium.calls, "merge").length, only(reviewedChromium.calls, "closePull").length, reviewedChromium.launched.filter((entry) => entry.order.includes("chromium-deletions-over-cap:4")).length], [0, 1, 1])
 
   // The owner decision of 2026-12-11: the size re-plan has its own count, a record at the close and a park when a split leaves no smaller piece.
   const sizeLaunch = (offset, from, reasons) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS, overCap: { branch: from, reasons } })

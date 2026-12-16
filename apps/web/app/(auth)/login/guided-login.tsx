@@ -1,6 +1,7 @@
 'use client'
 
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
+import { SIGN_IN_BUTTON_HEIGHT } from '@orbit/shared/theme'
 import { deriveLoginEmailErrors, getAuthCallbackErrorKey, getPendingAuthProvider, loginCodeLine, loginRefusalHint } from '@orbit/shared/utils'
 import { useLayoutEffect, type ReactNode } from 'react'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
@@ -12,6 +13,7 @@ import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { QuestionFlow } from '@/components/ui/question-flow'
+import { Text } from '@/components/ui/text'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { LoginCodeField, LoginResend } from './code-step'
 import { LoginLegalConsent, LoginProviderActions } from './email-step'
@@ -45,27 +47,34 @@ function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turn
   return {
     question: t('auth.email'),
     line: flow.fromOnboarding ? t('auth.line.plan', { count: flow.pendingHabitCount }) : null,
-    options: (
-      <div data-login-providers="" className="col-span-2 mx-auto flex w-full flex-col gap-2 text-center lg:max-w-[360px]">
-        <LoginProviderActions disabled={isBusy || !flow.isOnline} isGoogleLoading={isGoogleLoading} isAppleLoading={isAppleLoading} isOnline={flow.isOnline}
-          error={errors.provider} onSignInWithGoogle={() => { onDismissCallback(); flow.signInWithGoogle() }}
-          onSignInWithApple={() => { onDismissCallback(); flow.signInWithApple() }} t={t} />
+    free: (
+      <div data-login-column="" className="mx-auto flex w-full flex-col gap-4 lg:max-w-[360px]">
+        <form noValidate className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); submit() }}>
+          <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} kind="email" name="email"
+            focusRequest={flow.emailFocusRequest} autoComplete="email" minimumHeight={SIGN_IN_BUTTON_HEIGHT} placeholder={t('auth.emailPlaceholder')} disabled={isBusy}
+            error={errors.field ?? undefined} onSubmit={submit} />
+          {turnstileWidget}
+          {flow.isOnline ? null : <LoginOfflineNotice t={t} />}
+          {errors.send ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{errors.send}</p> : null}
+          <div data-login-continue="" className="flex flex-col">
+            {/* eslint-disable-next-line local/max-button-words -- the onboarding Continue keeps the consequence of the flow-ending primary action, as DESIGN.md allows. */}
+            <PillButton signInAction loading={flow.isSubmitting} focusableWhenLoading hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={submit}>
+              {flow.fromOnboarding ? t('auth.onboarding.continue') : t('auth.sendCode')}
+            </PillButton>
+          </div>
+        </form>
+        <div aria-hidden data-login-divider="" className="flex items-center gap-3">
+          <span className="h-px flex-1 bg-[var(--hairline)]" />
+          <Text role="meta" fit="label">{t('auth.orContinueWith')}</Text>
+          <span className="h-px flex-1 bg-[var(--hairline)]" />
+        </div>
+        <div data-login-providers="" className="flex flex-col gap-2 text-center">
+          <LoginProviderActions disabled={isBusy || !flow.isOnline} isGoogleLoading={isGoogleLoading} isAppleLoading={isAppleLoading} isOnline={flow.isOnline}
+            error={errors.provider} onSignInWithGoogle={() => { onDismissCallback(); flow.signInWithGoogle() }}
+            onSignInWithApple={() => { onDismissCallback(); flow.signInWithApple() }} t={t} />
+        </div>
       </div>
     ),
-    free: (
-      <form noValidate className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); submit() }}>
-        <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} kind="email" name="email"
-          focusRequest={flow.emailFocusRequest} autoComplete="email" placeholder={t('auth.emailPlaceholder')} disabled={isBusy}
-          error={errors.field ?? undefined} onSubmit={submit} />
-        {turnstileWidget}
-        {flow.isOnline ? null : <LoginOfflineNotice t={t} />}
-        {errors.send ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{errors.send}</p> : null}
-      </form>
-    ),
-    primary: {
-      label: flow.fromOnboarding ? t('auth.onboarding.continue') : t('auth.sendCode'),
-      onPress: submit, loading: flow.isSubmitting, hint: loginRefusalHint(t, flow.isOnline, canSubmitTurnstile),
-    },
     footer: <LoginLegalConsent t={t} />,
   }
 }
@@ -112,11 +121,11 @@ export function useSignInCompletion(completed: boolean) {
   }, [completed])
 }
 
-function GuidedCallbackFailure({ flow, provider, onRetry }: Readonly<{ flow: LoginFlow; provider: LoginCallback['provider']; onRetry: () => void }>) {
+function GuidedCallbackFailure({ flow, provider, errorKey, onRetry }: Readonly<{ flow: LoginFlow; provider: LoginCallback['provider']; errorKey: LoginCallback['errorKey']; onRetry: () => void }>) {
   const { t } = flow
   return (
     <div data-callback-failure="" className="flex w-full flex-1 flex-col">
-      <ErrorState fullSurface message={t(getAuthCallbackErrorKey(provider))} action={
+      <ErrorState fullSurface message={t(errorKey ?? getAuthCallbackErrorKey(provider))} action={
         <IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
       } />
     </div>
@@ -124,13 +133,13 @@ function GuidedCallbackFailure({ flow, provider, onRetry }: Readonly<{ flow: Log
 }
 
 /**
- * Sign-in as a one-question flow: the email question with the two provider options, then the code question. Orbit is Parado and looks at the field in focus.
+ * Sign-in as a one-question flow: the email question, then the code question. The email step draws `Orbit Entrar`: the field, Continue, the `or` divider and the providers in one column of one width. Orbit is Parado and looks at the field in focus.
  * A failed provider callback shows its own state first. A cancel shows the email question with no error, because the person only left the provider.
  */
 export function GuidedLogin(props: Readonly<GuidedLoginProps>) {
   const { flow, callback } = props
   const { t } = flow
-  if (callback?.state === 'failed' && !props.callbackDismissed) return <GuidedCallbackFailure flow={flow} provider={callback.provider} onRetry={props.onDismissCallback} />
+  if (callback?.state === 'failed' && !props.callbackDismissed) return <GuidedCallbackFailure flow={flow} provider={callback.provider} errorKey={callback.errorKey} onRetry={props.onDismissCallback} />
   const coding = flow.step === 'code'
   const view = coding ? codeStep(props) : emailStep(props)
   const position = coding ? 2 : 1
