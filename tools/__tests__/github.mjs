@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
 import { bodyFindings, readRepositoryState, sentryCandidate, sentryLatestEvent } from "../lib/github.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, capAfterReview, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullLockGrant, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, updatePullBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, PRIORITY_LABEL, bestApproachOf, capAfterReview, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullLockGrant, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, updatePullBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, pullComments, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -438,31 +438,20 @@ const lockBarCases = () => {
   same(`${N}: a repository with pathLock false passes the bar when test.yml changes`, at([".github/workflows/test.yml"], { pathLock: false }), [])
 }
 
-/** The `launch` label joins a ticket only with `stopsUse`: the guard refuses before any GitHub call. */
-const launchCases = async () => {
+/** Only the owner sets `priority:first`: the guard refuses before any GitHub call. */
+const priorityCases = async () => {
   const calls = []
   const seams = { config: { tickets: { repository: "thomasluizon/orbit-tickets", projectId: "P", statusOptions: { Todo: "todo" } } }, run: async (args) => { calls.push(args); return "" } }
-  same("lib/github.mjs: the launch label name is launch", LAUNCH_LABEL, "launch")
-  same("lib/github.mjs: launchLabelProblem refuses the launch label with no stopsUse and with a false stopsUse", [launchLabelProblem(["repo:ui", "launch"], undefined) !== null, launchLabelProblem(["launch"], false) !== null], [true, true])
-  same("lib/github.mjs: launchLabelProblem allows the launch label with stopsUse and any other label with none", [launchLabelProblem(["launch"], true), launchLabelProblem(["repo:ui", "Bug"], false)], [null, null])
-  const refusals = []
-  for (const attempt of [
-    () => createTicket({ title: "Crash on start", body: "Body", labels: ["repo:ui", "launch"] }, seams),
-    () => createTicket({ title: "Crash on start", body: "Body", labels: ["repo:ui", "launch"], stopsUse: false }, seams),
-    () => editLabels("tickets", 5, { add: ["launch"] }, seams),
-  ]) refusals.push(await attempt().then(() => "created", (error) => /needs stopsUse/.test(error.message)))
-  same("lib/github.mjs: createTicket and editLabels refuse the launch label without stopsUse before any GitHub call", [refusals, calls.length], [[true, true, true], 0])
-  const pullLabel = await editLabels("ui", 5, { add: ["launch"] }, { ...seams, config: { ...seams.config, repos: { ui: "/repo/orbit-ui-mobile" } } }).then(() => "edited", (error) => /needs stopsUse/.test(error.message))
-  same("lib/github.mjs: the launch guard covers the tickets repository and not the label of a pull request", pullLabel, false)
   same("lib/github.mjs: the priority label name is priority:first", PRIORITY_LABEL, "priority:first")
-  same("lib/github.mjs: priorityLabelProblem refuses priority:first and allows other labels", [priorityLabelProblem(["repo:ui", "priority:first"]) !== null, priorityLabelProblem(["repo:ui", "launch"])], [true, null])
+  same("lib/github.mjs: priorityLabelProblem refuses priority:first and allows other labels", [priorityLabelProblem(["repo:ui", "priority:first"]) !== null, priorityLabelProblem(["repo:ui", "Bug"])], [true, null])
   const priorityRefusals = []
   for (const attempt of [
     () => createTicket({ title: "Urgent", body: "Body", labels: ["repo:ui", "priority:first"] }, seams),
-    () => createTicket({ title: "Urgent", body: "Body", labels: ["repo:ui", "launch", "priority:first"], stopsUse: true }, seams),
     () => editLabels("tickets", 5, { add: ["priority:first"] }, seams),
   ]) priorityRefusals.push(await attempt().then(() => "created", (error) => /owner label/.test(error.message)))
-  same("lib/github.mjs: createTicket and editLabels refuse priority:first before any GitHub call", priorityRefusals, [true, true, true])
+  same("lib/github.mjs: createTicket and editLabels refuse priority:first before any GitHub call", [priorityRefusals, calls.length], [[true, true], 0])
+  const pullLabel = await editLabels("ui", 5, { add: ["priority:first"] }, { ...seams, config: { ...seams.config, repos: { ui: "/repo/orbit-ui-mobile" } } }).then(() => "edited", (error) => /owner label/.test(error.message))
+  same("lib/github.mjs: the priority guard covers the tickets repository and not the label of a pull request", pullLabel, false)
 }
 
 const lockNameCases = () => {
@@ -701,7 +690,7 @@ const sentryEventCases = async () => {
 export const cases = async () => {
   await bodyFindingCases()
   await sentryEventCases()
-  await launchCases()
+  await priorityCases()
   await formerNameCases()
   await ticketCases()
   barCases()

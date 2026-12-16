@@ -34,6 +34,7 @@ const gapCases = () => {
   same("lib/work-finder.mjs: a note with no launch section gives no gates", launchGates("# Orbit State\n\n## Prices\n\n- 9.99\n"), null)
   const audit = gapFinding({ gates: "GATES TEXT", date: "2026-12-02" })
   same("lib/work-finder.mjs: the gap audit is one optional finding for the day and holds the gate text", [audit.key, audit.optional, audit.body.includes("GATES TEXT"), audit.body.includes("Gap audit: none")], ["gap 2026-12-02", true, true, true])
+  same("lib/work-finder.mjs: the gap audit reads the priority:first tickets and files its gap tickets with no priority label", [audit.body.includes("--label priority:first"), audit.body.includes("--label launch"), audit.body.includes("Add no priority label")], [true, false, true])
   same("lib/work-finder.mjs: the note lives in the brain vault under the owner's home", orbitStatePath("/Users/owner"), "/Users/owner/Developer/brain/2 Areas/10-19 Orbit Business/Orbit State.md")
   same("lib/work-finder.mjs: a home with no vault note gives no gates", readLaunchGates(join(root, "no-vault")), null)
 }

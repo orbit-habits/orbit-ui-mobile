@@ -1487,7 +1487,7 @@ const skillMarkerCases = () => {
   const autoRun = (ticketSkill.split("\n## --auto\n")[1] ?? "").split("\n## --auto --parked\n")[0]
   T("skills/ticket: the best way comes from /g-best-implementation, with no copy of its method steps and no run of its section 10", ticketSkill.includes("Run `/g-best-implementation` in its default mode") && ticketSkill.includes("Never run its section 10") && !ticketSkill.includes("Write 3 to 5 candidates") && !ticketSkill.includes("Use web research subagents"))
   T("skills/ticket: the --auto run uses only the researcher agent, at most 3 calls, and the parked run starts no agent", autoRun.includes("`researcher` agent only") && autoRun.includes("at most 3 calls") && (ticketSkill.split("\n## --auto --parked\n")[1] ?? "").includes("start no agent"))
-  T("skills/ticket: the launch label goes only with --stops-use, for a ticket that stops a person from using the app", ticketSkill.includes("`--label launch --stops-use` only when the ticket stops a person from using the app"))
+  T("skills/ticket: priority:first is the owner label and a filed ticket gets no priority label", ticketSkill.includes("Only the owner sets it. Add no priority label to a ticket that you file.") && !ticketSkill.includes("--stops-use"))
   T("skills/ticket: a missing g-best-implementation ends the run with one line and files nothing", ticketSkill.includes("If the skill `g-best-implementation` is not available, end with one line that names it, and file nothing."))
   T("skills/questions: the decision of how to build runs /g-best-implementation", skillText("questions").includes("run `/g-best-implementation` in its default mode"))
   const questionsStep = skillText("questions").split("\n").find((line) => line.startsWith("1. **Is it already answered?**")) ?? ""
@@ -1949,11 +1949,11 @@ const ticketReaderCases = async (seams) => {
   same(`${N}: the changed read asks since 2 minutes before the last read, 10 tickets a page, open and closed`, [idleCall.text.includes(`since=${new Date(clock - 3 * MIN).toISOString()}`), idleCall.text.includes("first: 10"), idleCall.text.includes("states: [OPEN, CLOSED]")], [true, true, true])
 
   clock += MIN
-  changes = [issueOf(2183, { title: "Changed title", labels: labelsOf("repo:ui", "Bug", "launch") })]
+  changes = [issueOf(2183, { title: "Changed title", labels: labelsOf("repo:ui", "Bug", "priority:first") })]
   const labelled = await read(seams(route.run))
-  same(`${N}: a ticket that gains a label shows the label at the next read and keeps its place`, [numbers(labelled), labelled[0].title, labelled[0].labels.includes("launch")], [ALL, "Changed title", true])
+  same(`${N}: a ticket that gains a label shows the label at the next read and keeps its place`, [numbers(labelled), labelled[0].title, labelled[0].labels.includes("priority:first")], [ALL, "Changed title", true])
   changes = [issueOf(2183, { labels: labelsOf("repo:ui", "Bug") })]
-  same(`${N}: a ticket that loses its launch label shows the new labels`, (await read(seams(route.run)))[0].labels, ["repo:ui", "Bug"])
+  same(`${N}: a ticket that loses a label shows the new labels`, (await read(seams(route.run)))[0].labels, ["repo:ui", "Bug"])
 
   changes = []
   const handed = await read(seams(route.run))
@@ -1987,9 +1987,9 @@ const ticketReaderCases = async (seams) => {
   await restarted(seams(route.run))
   same(`${N}: a new reader (a restart) reads every ticket`, queries().at(-1), "full")
 
-  changes = [issueOf(2186, { labels: labelsOf("repo:ui", "Improvement", "launch") })]
+  changes = [issueOf(2186, { labels: labelsOf("repo:ui", "Improvement", "priority:first") })]
   const blocker = (await read(seams(route.run))).find((ticket) => ticket.number === 2187).blockedBy[0]
-  same(`${N}: a blocker that changed its labels updates the tickets that it blocks`, [blocker.number, blocker.open, blocker.labels.includes("launch")], [2186, true, true])
+  same(`${N}: a blocker that changed its labels updates the tickets that it blocks`, [blocker.number, blocker.open, blocker.labels.includes("priority:first")], [2186, true, true])
 
   const manyPages = scripted([
     ["after=changed-1", () => page([issueOf(2186)])],
