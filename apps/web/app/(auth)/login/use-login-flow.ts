@@ -36,7 +36,7 @@ export function useLoginFlow(isAuthCallback = false) {
     onToken: onTurnstileToken,
     takeToken: takeTurnstileToken,
     resetToken: resetTurnstileToken,
-    waiting: turnstileWaiting, holdSend, releaseSend, dropSend, awaitCheck, checkState,
+    waiting: turnstileWaiting, holdSend, dropSend, awaitCheck, checkState,
   } = useTurnstileToken(turnstileSiteKey, isOnline)
   const prefersReducedMotion = useReducedMotion()
   const [step, setStep] = useState<'email' | 'code'>('email')
@@ -198,7 +198,7 @@ export function useLoginFlow(isAuthCallback = false) {
       return
     }
     const protection = takeTurnstileToken()
-    if (!protection) { holdSend(email); setErrorKey(null); return }
+    if (!protection) { holdSend(() => void sendCode()); setErrorKey(null); return }
     const attempt = attemptScope.capture(email, getSessionEpoch())
     const isCurrent = () => attemptScope.owns(attempt, getSessionEpoch())
     busy.current = true
@@ -301,7 +301,6 @@ export function useLoginFlow(isAuthCallback = false) {
     if (!onTurnstileToken(token)) return
     if (token && step === 'code' && codeFailure !== 'locked' && codeFailure !== 'expired'
       && !isValidVerificationCode(entry.codeDigits.join(''))) setCodeFocusRequest((request) => request + 1)
-    if (token && isOnline && releaseSend(step === 'email' ? email : null)) { void sendCode(); return }
     if (!token || !isOnline || !pendingAutoCode.current) return
     const pending = pendingAutoCode.current
     pendingAutoCode.current = null
