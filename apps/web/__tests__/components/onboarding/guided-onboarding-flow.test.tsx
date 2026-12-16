@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(), completed: vi.fn(), event: vi.fn(), suggest: vi.fn(), subscribe: vi.fn(), requestPermission: vi.fn(),
   createHabit: vi.fn(), updateHabit: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn(), deferPush: vi.fn(),
   plan: 'Pro' as 'Pro' | 'Free', online: true, suggestionAvailable: false, flag: false,
-  saved: undefined as Record<string, unknown> | undefined,
 }))
 
 vi.mock('next/navigation', async (importOriginal) => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ push: mocks.push, replace: mocks.push }), useSearchParams: () => new URLSearchParams() }))
@@ -32,7 +31,6 @@ vi.mock('@/lib/actions/profile', () => ({ updateTimezone: vi.fn() }))
 vi.mock('@/lib/posthog', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/posthog')>(), captureGuidedFlowCompleted: mocks.completed, captureGuidedFlowEvent: mocks.event }))
 vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: () => <p data-testid="pro-step">pro</p> }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.flag }))
-vi.mock('@/hooks/use-habit-queries', async (importOriginal) => ({ ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(), useHabitDetail: (id: string | null) => ({ data: id ? mocks.saved : undefined }) }))
 vi.mock('@/components/onboarding/onboarding-actions-context', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/components/onboarding/onboarding-actions-context')>(),
   useLiveOnboardingActions: () => actions(),
@@ -44,7 +42,6 @@ import { RetainedOnboardingOverlay } from '@/components/onboarding/retained-onbo
 import { motionPresets } from '@orbit/shared/theme'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
-const SAVED_HABIT = { id: 'habit-1', frequencyUnit: 'Day', frequencyQuantity: 1, intervalWeeks: 1, days: ['Monday', 'Thursday'], isGeneral: false, isFlexible: false, dueDate: '2026-11-16', dueTime: '18:30:00' }
 
 const locales = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
 type Messages = typeof en
@@ -108,7 +105,6 @@ beforeEach(() => {
   mocks.recordCompletion.mockResolvedValue(undefined)
   mocks.finishOnboarding.mockResolvedValue(undefined)
   mocks.subscribe.mockResolvedValue({ supported: true, status: 'registered' })
-  mocks.saved = SAVED_HABIT
   useOnboardingDraftStore.setState({ introSeen: false, onboardingLocallyDone: false, habits: [] })
   holdAccount('user-1')
   stubMedia(false)
@@ -431,61 +427,25 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     expect(heading()).toBe(guided.summary.question)
   })
 
-  it('closes with the result dialog built from the saved habit read back from the query cache, then opens Today on a Pro plan', async () => {
+  it.each([
+    { name: 'the Pro plan, then opens Today', plan: 'Pro', isLive: true, action: flow.done.seeDay },
+    { name: 'the free plan, then the Pro step', plan: 'Free', isLive: true, action: flow.continue },
+    { name: 'a person with no account, then the sign-in', plan: 'Free', isLive: false, action: flow.done.signIn },
+  ] as const)('ends the first habit on the last screen with no dialog over it: $name', async ({ plan, isLive, action }) => {
+    mocks.plan = plan
     useOnboardingDraftStore.setState({ introSeen: true })
-    mount(locale, messages)
+    mount(locale, messages, { isLive })
     await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
     await act(async () => { press(flow.create) })
     await act(async () => { press(flow.remind.deny) })
-    const dialog = await screen.findByRole('dialog', { name: messages.result.title })
-    expect(dialog.querySelector('[data-orbit-state="feliz"]')).not.toBeNull()
-    expect(dialog).toHaveAccessibleDescription(expect.stringMatching(/6:30\sPM|18:30/))
-    expect(dialog).toHaveAccessibleDescription(expect.stringMatching(locale === 'en' ? /Thursday/ : /quinta/))
-    expect(dialog).toHaveAccessibleDescription(expect.stringMatching(locale === 'en' ? /11\/16\/2026/ : /16\/11\/2026/))
-    expect(dialog).not.toHaveAccessibleDescription(expect.stringMatching(/6:00\sPM|18:00/))
-    await waitFor(() => expect(screen.getByRole('button', { name: messages.result.seeToday })).toHaveFocus())
-    expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, false)
-    await act(async () => { press(messages.result.seeToday) })
-    expect(mocks.finishOnboarding).toHaveBeenCalledOnce()
-    expect(mocks.push).toHaveBeenCalledWith('/')
-  })
-
-  it('opens no result dialog until the saved habit is in the query cache', async () => {
-    mocks.saved = undefined
-    useOnboardingDraftStore.setState({ introSeen: true })
-    mount(locale, messages)
-    await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
-    await act(async () => { press(flow.create) })
-    await act(async () => { press(flow.remind.deny) })
+    expect(screen.getByText(locale === 'en' ? 'Walk' : 'Caminhar')).toBeVisible()
     expect(document.querySelector('[data-result-dialog]')).toBeNull()
-  })
-
-  it('builds the sentence before sign-in from the habit that waits on this device, and offers sign-in', async () => {
-    mocks.createHabit.mockImplementation((input: Parameters<OnboardingActions['createHabit']>[0]) => {
-      const index = useOnboardingDraftStore.getState().bufferHabit({ ...input, dueTime: '07:15' })
-      return Promise.resolve({ id: String(index), title: input.title })
-    })
-    useOnboardingDraftStore.setState({ introSeen: true })
-    mount(locale, messages, { isLive: false })
-    await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
-    await act(async () => { press(flow.create) })
-    await act(async () => { press(flow.remind.deny) })
-    const dialog = await screen.findByRole('dialog', { name: messages.result.title })
-    expect(dialog).toHaveAccessibleDescription(expect.stringMatching(/7:15\sAM|07:15/))
-    expect(dialog).toHaveAccessibleDescription(expect.stringMatching(locale === 'en' ? /Monday/ : /segunda/))
-    expect(screen.getByRole('button', { name: flow.done.signIn })).toBeInTheDocument()
-  })
-
-  it('follows the dialog with the Pro step on the free plan', async () => {
-    mocks.plan = 'Free'
-    useOnboardingDraftStore.setState({ introSeen: true })
-    mount(locale, messages)
-    await typePhrase(messages, locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
-    await act(async () => { press(flow.create) })
-    await act(async () => { press(flow.remind.deny) })
-    await act(async () => { press(messages.result.seeToday) })
-    expect(screen.getByTestId('pro-step')).toBeInTheDocument()
-    expect(mocks.finishOnboarding).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: messages.result.seeToday })).toBeNull()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, false)
+    await act(async () => { press(action) })
+    expect(mocks.finishOnboarding).toHaveBeenCalledTimes(plan === 'Free' && isLive ? 0 : 1)
+    expect(screen.queryAllByTestId('pro-step')).toHaveLength(plan === 'Free' && isLive ? 1 : 0)
   })
 
   it('opens the login URL from the account link before sign-in', () => {

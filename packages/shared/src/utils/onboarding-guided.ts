@@ -1,5 +1,5 @@
 import type { FrequencyUnit } from '../types/habit'
-import { describeHabitResult, type FlowValueFormat, type HabitResultSentence } from './habit-flow'
+import type { FlowValueFormat } from './habit-flow'
 import { formatWeekdaySchedule } from './weekday-schedule'
 import { getOnboardingScheduleMode, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
 
@@ -78,30 +78,7 @@ export function describeOnboardingCadence(schedule: OnboardingSchedule, timed: b
   return { key: `${CADENCE}.${at('intervalUnit')}.${lowerUnit(schedule.frequencyUnit, 'day')}`, count: quantity }
 }
 
-export interface OnboardingResultSentence {
-  sentence: HabitResultSentence
-  /** The cadence text the `{cadence}` slot takes, without the time: the sentence carries the time. */
-  cadence: OnboardingCadenceText | null
-}
-
-/**
- * The result dialog sentence of a schedule that starts on `today`. A weekday schedule takes the onboarding cadence,
- * because the R07 cadence names only the unit and would call Monday and Thursday "every day".
- */
-export function describeOnboardingResult(schedule: OnboardingSchedule, today: string): OnboardingResultSentence {
-  const repeats = schedule.frequencyUnit !== null || schedule.isFlexible
-  const sentence = describeHabitResult({
-    itemType: repeats ? 'habit' : 'task',
-    isGeneral: schedule.isGeneral,
-    dueDate: schedule.isGeneral ? null : today,
-    dueTime: schedule.dueTime || null,
-    frequencyUnit: repeats ? schedule.frequencyUnit ?? 'Week' : null,
-    frequencyQuantity: schedule.frequencyQuantity,
-  }, 'created')
-  return { sentence, cadence: sentence.cadence ? describeOnboardingCadence(schedule, false) : null }
-}
-
-/** The fields of a saved habit that the result sentence reads: a habit of the account, or the habit that waits on this device before sign-in. */
+/** The schedule fields of a saved habit: a habit of the account, or the habit that waits on this device before sign-in. */
 export interface OnboardingSavedHabit {
   frequencyUnit?: FrequencyUnit | null
   frequencyQuantity?: number | null
@@ -124,16 +101,6 @@ export function onboardingScheduleFromSaved(saved: OnboardingSavedHabit): Onboar
     isFlexible: saved.isFlexible ?? false,
     dueTime: saved.dueTime ?? '',
   }
-}
-
-/**
- * The result dialog sentence of the onboarding habit, from the saved record and never from the draft.
- * The start is the due date of the record. A record with no due date yet, such as the habit that waits for the account, starts today.
- */
-export function describeSavedOnboardingResult(saved: OnboardingSavedHabit, today: string): OnboardingResultSentence & { schedule: OnboardingSchedule; start: string } {
-  const schedule = onboardingScheduleFromSaved(saved)
-  const start = saved.dueDate || today
-  return { ...describeOnboardingResult(schedule, start), schedule, start }
 }
 
 /** The summary value of the repeat mode. */
