@@ -987,7 +987,6 @@ async function dropQueuedMutation(
 function invalidateScopeKey(queryKey: readonly unknown[]): Promise<void> {
   if (queryKey !== habitKeys.all && queryKey !== HABIT_LISTS_KEY) return queryClient.invalidateQueries({ queryKey })
   const refetch = refetchHabitLists(queryClient, queryKey === habitKeys.all ? { queryKey: habitKeys.all } : {})
-  // WHY: the refetch waits for the last habit write, so a flush that still has one never waits for it.
   return countHabitListWrites(queryClient) === 0 ? refetch : Promise.resolve()
 }
 
