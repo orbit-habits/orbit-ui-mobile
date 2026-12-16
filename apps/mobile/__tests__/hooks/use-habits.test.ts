@@ -10,7 +10,7 @@ import { createApiClientError } from '@orbit/shared'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { buildCalendarDayMap, buildChildrenIndex, buildHabitHistoryMonth, formatAPIDate, getAccountDay, getAllDoneOnDate, hasHabitScheduleOnDate, isHabitCompletedOnDate, normalizeHabits } from '@orbit/shared/utils'
 import enMessages from '@orbit/shared/i18n/en.json'
-import { gamificationKeys, habitKeys, goalKeys, profileKeys, resetAccountQueries, tagKeys } from '@orbit/shared/query'
+import { gamificationKeys, habitKeys, goalKeys, profileKeys, resetAccountQueries, tagKeys, type HabitDetailUpdates } from '@orbit/shared/query'
 import type { CalendarMonthResponse, ChecklistItem, CreateHabitRequest, HabitDetail, HabitScheduleChild, HabitScheduleItem, LogHabitResponse, UpdateHabitRequest } from '@orbit/shared/types/habit'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import type { Goal } from '@orbit/shared/types/goal'
@@ -2544,9 +2544,7 @@ describe('mobile habit hooks', () => {
     const mutation = useDeleteHabit() as unknown as MutationConfig<
       unknown,
       string,
-      HabitSnapshotContext & {
-        previousDetails: readonly (readonly [readonly unknown[], HabitDetail | undefined])[]
-      }
+      HabitSnapshotContext & { detailUpdates: HabitDetailUpdates }
     >
 
     const context = await mutation.onMutate?.('child-1')
@@ -3860,6 +3858,72 @@ describe('mobile log request account day', () => {
     expect(normalizeHabits(list).get('b')?.isCompleted).toBe(true)
     expect(useAppToastStore.getState().queue).toEqual([])
     expect(getModalError(useAppToastStore.getState()) !== undefined).toBe(!operation.startsWith('bulk'))
+  })
+
+  describe('failed delete of one sub-habit', () => {
+    const today = '2026-09-12'
+    const key = habitKeys.list({ dateFrom: today, dateTo: today })
+    const child = (id: string) => createMockHabitScheduleChild({ id, frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: today, scheduledDates: [today],
+      instances: [{ date: today, status: 'Pending', logId: null }] })
+    const parent = () => createMockHabitScheduleItem({ id: 'parent', dueDate: today, scheduledDates: [today], hasSubHabits: true, children: [child('a'), child('b')] })
+    const send = (write: unknown, input: unknown) => new MutationObserver(client, write as MutationConfig<unknown, unknown, unknown>).mutate(input)
+    const holdDeleteOfA = () => {
+      const held: { fail?: () => void } = {}
+      mocks.online = true
+      fetchMock.mockImplementation((url: string) => url.endsWith(API.habits.log('b'))
+        ? Promise.resolve(Response.json({ logId: 'log-b', isFirstCompletionToday: false, currentStreak: 1 }))
+        : new Promise((resolve) => { held.fail = () => resolve(Response.json({ error: 'A failed' }, { status: 400 })) }))
+      return held
+    }
+
+    it('keeps a saved sibling log and puts back only the deleted sub-habit', async () => {
+      const before = [parent()]
+      const detailKey = habitKeys.detail('parent')
+      client.setQueryData(key, before)
+      client.setQueryData(detailKey, makeDetail({ id: 'parent', children: before[0]!.children }))
+      client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
+      const held = holdDeleteOfA()
+
+      const pendingA = send(useDeleteHabit(), 'a').then(() => 'settled', () => 'rejected')
+      await vi.waitFor(() => expect(held.fail).toBeTypeOf('function'))
+      expect(client.getQueryData<HabitScheduleItem[]>(key)![0]?.children.map((row) => row.id)).toEqual(['b'])
+      await send(useLogHabit(), { habitId: 'b', intent: 'log' })
+      held.fail?.()
+      expect(await pendingA).toBe('rejected')
+
+      const list = client.getQueryData<HabitScheduleItem[]>(key)!
+      expect(list[0]?.children[0]).toEqual(before[0]?.children[0])
+      expect(list[0]?.children[1]).toMatchObject({ id: 'b', isCompleted: true, instances: [{ date: today, status: 'Completed' }] })
+      expect(normalizeHabits(list).get('b')?.isCompleted).toBe(true)
+      expect(client.getQueryData<HabitDetail>(detailKey)?.children.map((row) => row.id)).toEqual(['a', 'b'])
+    })
+
+    it('keeps a sibling log when the undo takes a queued delete back', async () => {
+      client.setQueryData(key, [parent()])
+      client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
+
+      await send(useDeleteHabit(), 'a')
+      expect(queuedMutations()).toHaveLength(1)
+      await send(useLogHabit(), { habitId: 'b', intent: 'log' })
+      useAppToastStore.getState().triggerAction()
+
+      await vi.waitFor(() => expect(client.getQueryData<HabitScheduleItem[]>(key)![0]?.children.map((row) => [row.id, row.isCompleted])).toEqual([['a', false], ['b', true]]))
+    })
+
+    it('keeps a newer write of a detail cache', async () => {
+      const detailKey = habitKeys.detail('parent')
+      client.setQueryData(key, [parent()])
+      client.setQueryData(detailKey, makeDetail({ id: 'parent', children: parent().children }))
+      const held = holdDeleteOfA()
+
+      const pendingA = send(useDeleteHabit(), 'a').then(() => 'settled', () => 'rejected')
+      await vi.waitFor(() => expect(held.fail).toBeTypeOf('function'))
+      client.setQueryData(detailKey, { ...client.getQueryData<HabitDetail>(detailKey)!, title: 'Renamed meanwhile' })
+      held.fail?.()
+      expect(await pendingA).toBe('rejected')
+
+      expect(client.getQueryData<HabitDetail>(detailKey)?.title).toBe('Renamed meanwhile')
+    })
   })
 
   it.each(['skip', 'edit', 'checklist'] as const)('keeps a saved log of the other sub-habit when the %s of a sub-habit fails later', async (operation) => {

@@ -8,9 +8,9 @@ import { getModalError } from '@orbit/shared/stores'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { normalizeHabits } from '@orbit/shared/utils'
 import en from '@orbit/shared/i18n/en.json'
-import type { HabitScheduleItem } from '@orbit/shared/types/habit'
+import type { HabitDetail, HabitScheduleItem } from '@orbit/shared/types/habit'
 import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
-import { useBulkLogHabits, useBulkSkipHabits, useHabits, useLogHabit } from '@/hooks/use-habits'
+import { useBulkLogHabits, useBulkSkipHabits, useDeleteHabit, useHabits, useLogHabit } from '@/hooks/use-habits'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -95,6 +95,73 @@ describe('failed habit log rollback', () => {
     const { result } = renderHook(() => useLogHabit(), { wrapper })
 
     await act(async () => { await expect(result.current.mutateAsync({ habitId: 'h-1', intent: 'log' })).rejects.toThrow('Log failed') })
+    expect(client.getQueryData(key)).toEqual(before)
+  })
+})
+
+describe('failed habit delete rollback', () => {
+  const child = (id: string) => createMockHabitScheduleChild({ id, frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: today,
+    scheduledDates: [today], instances: [{ date: today, status: 'Pending', logId: null }] })
+  const parent = () => createMockHabitScheduleItem({ id: 'parent', dueDate: today, scheduledDates: [today], hasSubHabits: true, children: [child('a'), child('b')] })
+  const detailOf = (children: ReturnType<typeof child>[]) => ({ ...parent(), children }) as unknown as HabitDetail
+  const holdDeleteOfA = () => {
+    const held: { fail?: () => void } = {}
+    fetchMock.mockImplementation((input) => {
+      const url = input instanceof Request ? input.url : input.toString()
+      if (url.endsWith(API.habits.log('b'))) return Promise.resolve(Response.json({ logId: 'log-b', isFirstCompletionToday: false, currentStreak: 1 }))
+      if (url.endsWith(API.habits.delete('a'))) return new Promise((resolve) => { held.fail = () => resolve(Response.json({ error: 'A failed' }, { status: 400 })) })
+      return Promise.reject(new TypeError('List refetch failed'))
+    })
+    return held
+  }
+
+  it('keeps a saved sibling log and puts back only the deleted sub-habit when the delete fails later', async () => {
+    const before = [parent()]
+    const detailKey = habitKeys.detail('parent')
+    client.setQueryData(key, before)
+    client.setQueryData(detailKey, detailOf(before[0]!.children))
+    const held = holdDeleteOfA()
+    const { result } = renderHook(() => ({ habits: useHabits(filters), log: useLogHabit(), remove: useDeleteHabit() }), { wrapper })
+
+    let pendingA!: Promise<string>
+    act(() => { pendingA = result.current.remove.mutateAsync('a').then(() => 'settled', () => 'rejected') })
+    await waitFor(() => expect(held.fail).toBeTypeOf('function'))
+    expect(client.getQueryData<HabitScheduleItem[]>(key)![0]?.children.map((row) => row.id)).toEqual(['b'])
+    await act(async () => { await result.current.log.mutateAsync({ habitId: 'b', intent: 'log' }) })
+    await act(async () => { held.fail?.(); expect(await pendingA).toBe('rejected') })
+
+    const list = client.getQueryData<HabitScheduleItem[]>(key)!
+    expect(list[0]?.children[0]).toEqual(before[0]?.children[0])
+    expect(list[0]?.children[1]).toMatchObject({ id: 'b', isCompleted: true, instances: [{ date: today, status: 'Completed' }] })
+    expect(normalizeHabits(list).get('b')?.isCompleted).toBe(true)
+    expect(client.getQueryData<HabitDetail>(detailKey)?.children.map((row) => row.id)).toEqual(['a', 'b'])
+    await waitFor(() => expect(result.current.habits.getChildren('parent').map((row) => [row.id, row.isCompleted])).toEqual([['a', false], ['b', true]]))
+  })
+
+  it('keeps a newer write of a detail cache when the delete fails', async () => {
+    const detailKey = habitKeys.detail('parent')
+    client.setQueryData(key, [parent()])
+    client.setQueryData(detailKey, detailOf([child('a'), child('b')]))
+    const held = holdDeleteOfA()
+    const { result } = renderHook(() => useDeleteHabit(), { wrapper })
+
+    let pendingA!: Promise<string>
+    act(() => { pendingA = result.current.mutateAsync('a').then(() => 'settled', () => 'rejected') })
+    await waitFor(() => expect(held.fail).toBeTypeOf('function'))
+    const newer = { ...client.getQueryData<HabitDetail>(detailKey)!, title: 'Renamed meanwhile' }
+    client.setQueryData(detailKey, newer)
+    await act(async () => { held.fail?.(); expect(await pendingA).toBe('rejected') })
+
+    expect(client.getQueryData<HabitDetail>(detailKey)?.title).toBe('Renamed meanwhile')
+  })
+
+  it('returns the list to its state before the tap when one delete fails alone', async () => {
+    const before = [parent()]
+    client.setQueryData(key, before)
+    fetchMock.mockResolvedValue(Response.json({ error: 'Delete failed' }, { status: 400 }))
+    const { result } = renderHook(() => useDeleteHabit(), { wrapper })
+
+    await act(async () => { await expect(result.current.mutateAsync('a')).rejects.toThrow('Delete failed') })
     expect(client.getQueryData(key)).toEqual(before)
   })
 })

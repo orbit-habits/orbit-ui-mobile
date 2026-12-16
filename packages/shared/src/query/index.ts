@@ -76,3 +76,4 @@ export { conversationKeys } from './keys'
 
 export { habitListQueryOptions, adjacentHabitDayFilters } from './habit-list'
 export type { HabitListOptions } from './habit-list'
+export { removeCachedHabitDetailChild, restoreCachedDeletedHabits } from './habit-cache'
