@@ -2940,9 +2940,9 @@
     "deleteAccount": {
       "headingAreYouSure": "Isso apaga a sua conta",
       "warning": "Você tem tempo para mudar de ideia. Depois disso, a conta é apagada de vez e não dá para desfazer.",
-      "warningFree": "Sua conta será desativada e apagada de vez depois de 7 dias. Entre de novo antes disso para cancelar.",
+      "warningFree": "Quando você confirma, o Orbit desativa a sua conta. 7 dias depois que você confirma, o Orbit apaga a conta de vez. Entre de novo antes disso para cancelar.",
       "warningAppStore": "Apagar a conta do Orbit não cancela sua assinatura da App Store. Cancele nos ajustes da Apple para evitar novas cobranças.",
-      "warningPro": "Sua conta será desativada agora e apagada de vez em até 30 dias a partir de hoje. Entre de novo antes disso para cancelar.",
+      "warningPro": "Quando você confirma, o Orbit desativa a sua conta. O Orbit apaga a conta de vez 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma: em até 30 dias a partir de hoje. Entre de novo antes disso para cancelar.",
       "warningDetail": "Todos os seus dados serão apagados de vez: hábitos, histórico de conclusão, conversas com a IA e configurações. Vamos enviar um código de confirmação para o seu e-mail.",
       "sendCode": "Enviar código",
       "sendQuestion": "Mando o código por e-mail?",
@@ -3170,7 +3170,7 @@
       "syncRecords": "Registros apagados mantidos para sincronização offline: guardados por 31 dias antes da remoção permanente.",
       "calendarSuggestions": "Sugestões de importação do Google Agenda que você não aceita: guardadas por 14 dias.",
       "billingRecords": "Registros operacionais e de cobrança: solicitações processadas{store, select, appStore {} other { e notificações de cobrança do Google Play}} são guardadas por 30 dias; eventos processados de webhook {store, select, appStore {de pagamento} googlePlay {de pagamento} other {da Stripe}} são guardados por 90 dias.",
-      "afterDeletion": "Ao apagar a conta: os dados pessoais são apagados de forma permanente 7 dias após a confirmação, ou 7 dias após o fim do período pago atual, o que ocorrer por último, exceto quando a lei exige guardar registros limitados."
+      "afterDeletion": "Ao apagar a conta: 7 dias depois que você confirma, o Orbit apaga de vez a sua conta e os seus dados. Com um plano pago ativo, o Orbit apaga tudo 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma. O Orbit guarda registros limitados só quando a lei exige."
     },
     "googleScopes": {
       "title": "Acesso à conta e ao Google Agenda",
@@ -3201,7 +3201,7 @@
       "step1": "1. Vá ao Perfil e selecione \"Apagar a conta\"",
       "step2": "2. Enviamos um código de confirmação para o seu e-mail",
       "step3": "3. Digite o código para confirmar que quer apagar a conta",
-      "step4": "7 dias após a confirmação, ou 7 dias após o fim do seu período pago atual, o que ocorrer por último, todos os dados são apagados de forma permanente: hábitos, histórico de conclusão, conversas com a IA e configurações. Esta ação não tem volta."
+      "step4": "7 dias depois que você confirma, o Orbit apaga de vez a sua conta e os seus dados. Com um plano pago ativo, o Orbit apaga tudo 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma. Isso inclui hábitos, histórico de conclusão, conversas com a IA e configurações. Esta ação não tem volta."
     },
     "contact": {
       "title": "Contato",
@@ -4648,8 +4648,9 @@
       "step4": "4. Digite o código para confirmar. Sua conta é desativada na hora."
     },
     "grace": {
-      "title": "Período de carência de 7 dias",
-      "body": "Depois que você confirma, a conta é desativada na hora e apagada de vez ao fim de um período de carência de 7 dias. Se entrar de novo dentro desses 7 dias, a sua conta é reativada e o pedido é cancelado."
+      "title": "Quando a sua conta é apagada",
+      "rule": "7 dias depois que você confirma, o Orbit apaga de vez a sua conta e os seus dados. Com um plano pago ativo, o Orbit apaga tudo 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma.",
+      "body": "O Orbit desativa a sua conta assim que você confirma. Entre de novo antes de a conta ser apagada para reativar a conta e cancelar o pedido."
     },
     "webFallback": {
       "title": "Pedir para apagar a conta por e-mail",
@@ -4658,7 +4659,7 @@
     },
     "data": {
       "title": "O que é apagado",
-      "body": "Apagar a conta remove os seus hábitos, o histórico de conclusão, as metas, as tags, as conversas, as configurações e o perfil da conta. Depois do fim do período de carência, esta ação não tem volta."
+      "body": "Apagar a conta remove os seus hábitos, o histórico de conclusão, as metas, as tags, as conversas, as configurações e o perfil da conta. Depois que a conta é apagada, esta ação não tem volta."
     }
   },
   "dataExport": {

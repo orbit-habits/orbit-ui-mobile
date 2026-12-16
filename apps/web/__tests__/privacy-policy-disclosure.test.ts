@@ -246,8 +246,8 @@ describe('privacy policy disclosures', () => {
   })
 
   it.each([
-    ['English', en.privacy, '7 days after confirmation', '7 days after the end'],
-    ['Portuguese', ptBR.privacy, '7 dias após a confirmação', '7 dias após o fim'],
+    ['English', en.privacy, '7 days after you confirm', '7 days after your paid period ends'],
+    ['Portuguese', ptBR.privacy, '7 dias depois que você confirma', '7 dias depois do fim do seu período pago'],
   ])(
     'aligns the %s deletion disclosure with both backend deadlines',
     (_locale, privacy, confirmationDeadline, paidDeadline) => {

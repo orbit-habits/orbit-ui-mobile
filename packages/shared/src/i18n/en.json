@@ -2940,9 +2940,9 @@
     "deleteAccount": {
       "headingAreYouSure": "This deletes your account",
       "warning": "You have time to change your mind. After that, the deletion is permanent and cannot be undone.",
-      "warningFree": "Your account will be deactivated and permanently deleted after 7 days. Log back in anytime before then to cancel.",
+      "warningFree": "When you confirm, Orbit deactivates your account. 7 days after you confirm, Orbit permanently erases it. Sign in again before then to cancel.",
       "warningAppStore": "Deleting your Orbit account does not cancel your App Store subscription. Cancel it in Apple settings to stop future charges.",
-      "warningPro": "Your account will be deactivated now and permanently deleted up to 30 days from today. Log back in anytime before then to cancel.",
+      "warningPro": "When you confirm, Orbit deactivates your account. Orbit permanently erases it 7 days after your paid period ends, and at most 30 days after you confirm: up to 30 days from today. Sign in again before then to cancel.",
       "warningDetail": "All your data will be permanently deleted, including your habits, completion history, AI conversations, and settings. We'll email you a confirmation code to continue.",
       "sendCode": "Send code",
       "sendQuestion": "Can I send the code to your email?",
@@ -3170,7 +3170,7 @@
       "syncRecords": "Records deleted for offline sync: kept for 31 days before permanent removal.",
       "calendarSuggestions": "Google Calendar import suggestions that you do not import: kept for 14 days.",
       "billingRecords": "Operational request and billing records: processed requests{store, select, appStore {} other { and Google Play billing notifications}} are kept for 30 days; processed {store, select, appStore {payment} googlePlay {payment} other {Stripe}} webhook events are kept for 90 days.",
-      "afterDeletion": "Account deletion: personal data is permanently erased 7 days after confirmation, or 7 days after the end of the current paid period, whichever is later, except where the law requires limited records."
+      "afterDeletion": "Account deletion: 7 days after you confirm, Orbit permanently erases your account and its data. With an active paid plan, Orbit erases them 7 days after your paid period ends, and at most 30 days after you confirm. Orbit keeps limited records only where the law requires them."
     },
     "googleScopes": {
       "title": "Google Account & Calendar Access",
@@ -3201,7 +3201,7 @@
       "step1": "1. Go to Profile and select \"Delete account\"",
       "step2": "2. A confirmation code will be sent to your email",
       "step3": "3. Enter the code to confirm deletion",
-      "step4": "7 days after confirmation, or 7 days after the end of your current paid period, whichever is later, all data is permanently deleted, including habits, completion history, AI conversations, and settings. This action is irreversible."
+      "step4": "7 days after you confirm, Orbit permanently erases your account and its data. With an active paid plan, Orbit erases them 7 days after your paid period ends, and at most 30 days after you confirm. That includes habits, completion history, AI conversations, and settings. This action is irreversible."
     },
     "contact": {
       "title": "Contact",
@@ -4648,8 +4648,9 @@
       "step4": "4. Enter the code to confirm. Your account is deactivated immediately."
     },
     "grace": {
-      "title": "7-Day Grace Period",
-      "body": "After you confirm deletion, your account is deactivated right away and permanently deleted after a 7-day grace period. Signing in again within those 7 days reactivates your account and cancels the deletion."
+      "title": "When Your Account Is Erased",
+      "rule": "7 days after you confirm, Orbit permanently erases your account and its data. With an active paid plan, Orbit erases them 7 days after your paid period ends, and at most 30 days after you confirm.",
+      "body": "Orbit deactivates your account as soon as you confirm. Sign in again before it is erased to reactivate it and cancel the deletion."
     },
     "webFallback": {
       "title": "Request Deletion by Email",
@@ -4658,7 +4659,7 @@
     },
     "data": {
       "title": "What Gets Deleted",
-      "body": "Deletion removes your habits, completion history, goals, tags, AI conversations, settings, and account profile. This action is irreversible once the grace period ends."
+      "body": "Deletion removes your habits, completion history, goals, tags, AI conversations, settings, and account profile. This action is irreversible once your account is erased."
     }
   },
   "dataExport": {
