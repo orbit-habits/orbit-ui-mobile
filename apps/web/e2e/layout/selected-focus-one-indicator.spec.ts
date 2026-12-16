@@ -241,6 +241,7 @@ for (const width of [412, 1352]) {
           await keyboardFocus(page, starter)
           await expectQuickOptionFocusRing(starter)
           await starter.click()
+          await popup.getByRole('button', { name: new RegExp(`^${words.onboarding.flow.guided.summary.mode}`, 'u') }).click()
           const mode = popup.getByRole('group', { name: words.onboarding.flow.when.scheduleMode, exact: true }).locator('[data-option-card]').first()
           await expectRings(mode, 0)
           await keyboardFocus(page, mode)

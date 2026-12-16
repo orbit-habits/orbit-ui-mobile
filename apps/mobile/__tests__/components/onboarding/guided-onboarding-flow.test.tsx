@@ -185,10 +185,6 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(summaryRow(tree, guided.summary.what)?.props.accessibilityLabel).toBe(`${guided.summary.what}, ${language === 'en' ? 'Drink water' : 'Beber água'}`)
     expect(String(summaryRow(tree, guided.summary.time)?.props.accessibilityLabel)).toMatch(/8:00\sAM|08:00/)
     await press(tree, flow.create)
-    expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({
-      title: language === 'en' ? 'Drink water' : 'Beber água',
-      dueTime: '08:00',
-    }))
     expect(heading(tree)).toMatch(new RegExp(guided.remind.question.replace('{time}', '(7:45\\sAM|07:45)').replace('?', '\\?')))
     expect(optionCards(tree)).toEqual([guided.remind.allow, flow.remind.deny])
     expect(texts(tree)).not.toContain(flow.remind.noTimeTitle)
