@@ -1,4 +1,5 @@
 import React from 'react'
+import * as SecureStore from 'expo-secure-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
@@ -104,6 +105,19 @@ describe('direct metered date transport', () => {
     })
     expect(requests).toEqual([])
     expect(harness.allowanceInvalidated()).toEqual([false, false])
+    await TestRenderer.act(() => harness.tree.unmount())
+  })
+  it('sends nothing when the account changes while the token is read', async () => {
+    const harness = await mount()
+    let release: (() => void) | undefined
+    const read = SecureStore.getItemAsync
+    const spy = vi.spyOn(SecureStore, 'getItemAsync').mockImplementationOnce(async (key) => { await new Promise<void>((resolve) => { release = resolve }); return read(key) })
+    let pending!: Promise<unknown>
+    TestRenderer.act(() => { pending = harness.getMutation().mutateAsync({ phrase: 'after vacation', language: 'en' }).catch((error: unknown) => error) })
+    await vi.waitFor(() => expect(release).toBeDefined()); spy.mockRestore()
+    advanceAccountGeneration()
+    await TestRenderer.act(async () => { release!(); expect(await pending).toMatchObject({ message: 'Account changed' }) })
+    expect(requests).toEqual([]); expect(harness.allowanceInvalidated()).toEqual([false, false])
     await TestRenderer.act(() => harness.tree.unmount())
   })
   it('invalidates neither allowance cache after an account switch', async () => {
