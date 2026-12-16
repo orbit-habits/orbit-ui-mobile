@@ -3,7 +3,7 @@ import { type HabitAccount } from './use-habit-mutation-shared'
 import type { HabitListSnapshots,HabitDetailSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries } from '@orbit/shared/query'
+import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,refetchHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { removeHabitDetailChild } from '@orbit/shared/utils'
 import type { HabitDetail } from '@orbit/shared/types/habit'
@@ -76,7 +76,7 @@ export function useDeleteHabit({ requiresConnection = false }: { requiresConnect
             if (!context.account.stillCurrent()) return
             if (outcome !== 'replayed') {
               restoreHabitLists(queryClient, context.previousLists)
-              void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+              void refetchHabitLists(queryClient)
               void queryClient.invalidateQueries({ queryKey: habitKeys.count() })
             }
             if (outcome === 'dropped') {

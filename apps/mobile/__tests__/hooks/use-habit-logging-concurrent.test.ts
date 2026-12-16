@@ -1,10 +1,11 @@
 import React from 'react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { MutationObserver, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { habitListMutationKey } from '@orbit/shared/query'
 import { DAY_FILTERS, describeConcurrentHabitWrites, startHabitWrites, type HabitWritePlatform } from '@orbit/shared/__tests__/concurrent-habit-writes'
-import { useBulkSkipHabits, useHabits, useLogHabit, useSkipHabit } from '@/hooks/use-habits'
+import { useBulkSkipHabits, useDeleteHabit, useHabits, useLogHabit, useSkipHabit } from '@/hooks/use-habits'
 import { setAccountId } from '@/lib/account-scope'
-import { cancelScheduledFlush, flushQueuedMutations } from '@/lib/offline-mutations'
+import { cancelScheduledFlush, flushQueuedMutations, subscribeFlushResults } from '@/lib/offline-mutations'
 import { queryClient } from '@/lib/query-client'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -28,7 +29,7 @@ const platform: HabitWritePlatform = {
   act: (action) => TestRenderer.act(action),
   mount: async () => {
     function useWrites() {
-      return { habits: useHabits(DAY_FILTERS, { completeDay: true }), log: useLogHabit(), skip: useSkipHabit(), bulkSkip: useBulkSkipHabits() }
+      return { habits: useHabits(DAY_FILTERS, { completeDay: true }), log: useLogHabit(), skip: useSkipHabit(), bulkSkip: useBulkSkipHabits(), remove: useDeleteHabit() }
     }
     let current!: ReturnType<typeof useWrites>
     const Probe = () => { current = useWrites(); return null }
@@ -39,6 +40,7 @@ const platform: HabitWritePlatform = {
       log: (habitId) => current.log.mutateAsync({ habitId, intent: 'log' }),
       skip: (habitId) => current.skip.mutateAsync({ habitId }),
       bulkSkip: (habitId) => current.bulkSkip.mutateAsync([{ habitId }]),
+      remove: (habitId) => current.remove.mutateAsync(habitId),
     }
   },
 }
@@ -51,4 +53,39 @@ beforeEach(() => {
   netState.online = true
 })
 
-describeConcurrentHabitWrites(platform)
+describeConcurrentHabitWrites(platform, () => {
+  it('flushes two queued writes with one list refetch', async () => {
+    netState.online = false
+    const { server, seen, hooks, readList, advance } = await startHabitWrites(platform, 'abc', { a: 150, b: 150 })
+    await platform.act(async () => { await hooks.log('a'); await hooks.skip('b') })
+    expect(server.listReads).toBe(0)
+    netState.online = true
+    const flush = flushQueuedMutations()
+    await advance(500)
+    expect((await flush).succeeded).toBe(2)
+    expect(seen).toEqual(['abc', 'bc', 'c'])
+    expect(server.listReads).toBe(1)
+    expect(readList()).toEqual(server.items())
+    cancelScheduledFlush()
+    hooks.unmount()
+  })
+
+  it('ends the flush when a habit write waits for the flush result', async () => {
+    netState.online = false
+    const { server, hooks, advance } = await startHabitWrites(platform, 'abc', { a: 150 })
+    await platform.act(async () => { await hooks.log('a') })
+    netState.online = true
+    const undo = new MutationObserver(queryClient, {
+      mutationKey: habitListMutationKey,
+      mutationFn: () => new Promise<void>((resolve) => { const stop = subscribeFlushResults(() => { stop(); resolve() }) }),
+    })
+    const undoDone = undo.mutate()
+    const flush = flushQueuedMutations()
+    await advance(500)
+    expect((await flush).succeeded).toBe(1)
+    await undoDone
+    expect(server.listReads).toBe(1)
+    cancelScheduledFlush()
+    hooks.unmount()
+  })
+})

@@ -30,7 +30,7 @@ export function useRestoreHabit() {
     onSuccess: (result, input) => {
       if (!isQueuedResult(result)) {
         restoreDeletedHabitQueries(queryClient, typeof input === 'string' ? input : input.habitId)
-        void queryClient.invalidateQueries({ queryKey: habitKeys.all })
+        void queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: ({ queryKey }) => queryKey[1] !== 'list' })
       }
       showSuccess(t('undo.restored'))
     },

@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { habitKeys } from '@orbit/shared/query'
+import { habitKeys, habitListMutationKey } from '@orbit/shared/query'
 import { getFriendlyErrorMessage } from '@orbit/shared/utils'
 import { snapshotHabitLists,updateHabitLists,applyReorderPositions,restoreHabitLists } from '@/lib/habit-mutation-helpers'
 import type { ReorderHabitsRequest } from '@orbit/shared/types/habit'
@@ -18,6 +18,7 @@ export function useReorderHabits() {
   const { showError } = useAppToast()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: (data: ReorderHabitsRequest, intendedAccountId) =>
       reorderHabitsAction(data, intendedAccountId),
 

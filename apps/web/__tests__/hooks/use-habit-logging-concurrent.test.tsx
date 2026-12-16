@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, vi } from 'vitest'
 import { DAY_FILTERS, describeConcurrentHabitWrites } from '@orbit/shared/__tests__/concurrent-habit-writes'
 import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
-import { useBulkSkipHabits, useHabits, useLogHabit, useSkipHabit } from '@/hooks/use-habits'
+import { useBulkSkipHabits, useDeleteHabit, useHabits, useLogHabit, useSkipHabit } from '@/hooks/use-habits'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -27,13 +27,14 @@ describeConcurrentHabitWrites({
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
     const { result, unmount } = renderHook(() => ({
       habits: useHabits(DAY_FILTERS, undefined, { completeDay: true }),
-      log: useLogHabit(), skip: useSkipHabit(), bulkSkip: useBulkSkipHabits(),
+      log: useLogHabit(), skip: useSkipHabit(), bulkSkip: useBulkSkipHabits(), remove: useDeleteHabit(),
     }), { wrapper })
     return {
       unmount, refetch: () => result.current.habits.refetch(),
       log: (habitId) => result.current.log.mutateAsync({ habitId, intent: 'log' }),
       skip: (habitId) => result.current.skip.mutateAsync({ habitId }),
       bulkSkip: (habitId) => result.current.bulkSkip.mutateAsync([{ habitId }]),
+      remove: (habitId) => result.current.remove.mutateAsync(habitId),
     }
   },
 })

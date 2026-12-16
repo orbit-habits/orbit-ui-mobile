@@ -4,11 +4,13 @@ import {
   removeDeletedHabitQueries, restoreDeletedHabitQueries,
   apiKeyKeys,
   calendarKeys,
+  countHabitListWrites,
   gamificationKeys,
   goalKeys,
   habitKeys,
   notificationKeys,
   profileKeys,
+  refetchHabitLists,
   tagKeys,
 } from '@orbit/shared/query'
 import type {
@@ -68,10 +70,11 @@ export { subscribeBulkReplaySuccesses } from './bulk-replay-events'
 
 type InvalidationQueryKey = readonly unknown[]
 
+const HABIT_LISTS_KEY = habitKeys.lists()
 const SCOPE_QUERY_KEYS: Record<MutationScope, readonly InvalidationQueryKey[]> = {
   habits: [habitKeys.all, goalKeys.all, profileKeys.all, gamificationKeys.all],
-  goals: [goalKeys.all, habitKeys.lists()],
-  tags: [tagKeys.all, habitKeys.lists(), habitKeys.searches()],
+  goals: [goalKeys.all, HABIT_LISTS_KEY],
+  tags: [tagKeys.all, HABIT_LISTS_KEY, habitKeys.searches()],
   notifications: [notificationKeys.all],
   profile: [profileKeys.all],
   apiKeys: [apiKeyKeys.all, profileKeys.all],
@@ -991,7 +994,12 @@ async function invalidateTouchedScopes(scopes: Set<MutationScope>): Promise<void
   for (const scope of scopes) {
     if (scope === 'profile') continue
     for (const queryKey of SCOPE_QUERY_KEYS[scope]) {
-      invalidations.push(queryClient.invalidateQueries({ queryKey }))
+      if (queryKey !== habitKeys.all && queryKey !== HABIT_LISTS_KEY) {
+        invalidations.push(queryClient.invalidateQueries({ queryKey }))
+        continue
+      }
+      const refetch = refetchHabitLists(queryClient, queryKey === habitKeys.all ? { queryKey: habitKeys.all } : {})
+      if (countHabitListWrites(queryClient) === 0) invalidations.push(refetch)
     }
   }
   await Promise.all(invalidations)

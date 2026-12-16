@@ -10,7 +10,7 @@ const DAY = '2026-09-12'
 export const DAY_FILTERS = { dateFrom: DAY, dateTo: DAY, includeOverdue: true }
 const LIST_KEY = habitKeys.list({ ...DAY_FILTERS, completeDay: true })
 
-type HabitWrite = 'log' | 'skip' | 'bulkSkip'
+type HabitWrite = 'log' | 'skip' | 'bulkSkip' | 'remove'
 
 export interface HabitWritePlatform {
   getClient: () => QueryClient
@@ -79,6 +79,8 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
       ['skip', 600, 'skip', 150, '', ['abc', 'bc', 'c']],
       ['bulkSkip', 150, 'log', 600, '', ['abc', 'bc', 'c']],
       ['log', 150, 'bulkSkip', 600, '', ['abc', 'bc', 'c']],
+      ['log', 150, 'remove', 600, '', ['abc', 'bc', 'c']],
+      ['remove', 150, 'log', 600, '', ['abc', 'bc', 'c']],
       ['log', 150, 'log', 600, 'b', ['abc', 'bc', 'c', 'bc']],
     ])('%s a in %i ms, then %s b in %i ms, failing: "%s"', async (first, a, second, b, failing, expected) => {
       const { server, seen, hooks, readList, advance, write } = await startHabitWrites(platform, 'abc', { a, b }, failing)

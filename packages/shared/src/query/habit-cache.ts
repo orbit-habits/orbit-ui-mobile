@@ -439,8 +439,8 @@ export function updateCachedHabitDetails(
   return updates
 }
 
-export function invalidateBulkMoveParentQueries(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: habitKeys.all })
+export function invalidateBulkMoveParentQueries(queryClient: QueryClient): void {
+  void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
 }
 
 export function invalidateHabitParentDetails(queryClient: QueryClient, updates: HabitDetailUpdates | undefined, habitId: string): void {
