@@ -260,7 +260,6 @@ function successfulExecution(options: unknown) {
     type: string
     payload: { habitIds?: string[]; items?: { habitId: string }[] } | null
   }
-  if (mutation.type === 'bulkCascadeDeleteHabits') return Promise.resolve(undefined)
   const habitIds = mutation.payload?.habitIds
     ?? mutation.payload?.items?.map((item) => item.habitId)
     ?? []

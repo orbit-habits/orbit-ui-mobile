@@ -10,7 +10,8 @@ import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 
 const mocks = vi.hoisted(() => ({ setAuth: vi.fn(), push: vi.fn(), replace: vi.fn(), generation: 0,
   hydrateProfilePresentation: vi.fn(), captureMessage: vi.fn(), addBreadcrumb: vi.fn(),
-  continueAccount: null as null | (() => void) }))
+  continueAccount: null as null | (() => void), finished: vi.fn() }))
+vi.mock('@/lib/posthog', async (original) => ({ ...await original<typeof import('@/lib/posthog')>(), capturePreAccountFinished: mocks.finished }))
 vi.mock('next-intl', () => ({ useLocale: () => 'pt-BR', useTranslations: () => (key: string) => key }))
 vi.mock('@sentry/nextjs', async (original) => ({ ...await original<typeof import('@sentry/nextjs')>(), captureMessage: mocks.captureMessage, addBreadcrumb: mocks.addBreadcrumb }))
 vi.mock('next/navigation', () => ({
@@ -48,6 +49,7 @@ describe('Google code callback', () => {
     mocks.hydrateProfilePresentation.mockReset().mockResolvedValue(undefined)
     mocks.captureMessage.mockReset()
     mocks.addBreadcrumb.mockReset()
+    mocks.finished.mockReset()
     fetchMock.mockReset()
     mocks.generation = 0
     mocks.continueAccount = null
@@ -167,6 +169,22 @@ describe('Google code callback', () => {
     expect(mocks.push).not.toHaveBeenCalled()
     expect(mocks.replace).not.toHaveBeenCalled()
     expect(sessionStorage.getItem('auth_return_url')).toBe('/newer')
+  })
+
+  it.each([
+    ['google', false, false, 1], ['google', false, true, 1], ['google', true, false, 0], ['google', true, true, 0],
+    ['apple', true, false, 1], ['apple', true, true, 1],
+  ] as const)('counts the finish of a %s return with a pending calendar connect=%s, reactivated=%s: %i', async (provider, connectsCalendar, reactivated, count) => {
+    const query = provider === 'apple' ? 'provider=apple&handoff=one-use' : 'code=google-code'
+    window.history.replaceState(null, '', `/auth-callback?${query}&state=expected-state`)
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ userId: 'user-1', name: 'Person', email: 'person@example.test', wasReactivated: reactivated })))
+    render(<AuthCallbackContent pendingWebStates={{ apple: 'expected-state', google: 'expected-state' }} connectsCalendar={connectsCalendar} />)
+    if (reactivated) {
+      await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('account'))
+      await act(async () => { mocks.continueAccount?.() })
+    }
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledOnce())
+    expect(mocks.finished.mock.calls).toEqual(count === 1 ? [[provider]] : [])
   })
 
   it.each(['apple', 'google'] as const)('exchanges a web-owned Android %s callback using its own pending state', async (provider) => {

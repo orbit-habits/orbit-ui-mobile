@@ -24,6 +24,10 @@ import { capturePreAccountFinished } from '@/lib/posthog'
 import { getGoogleAuthAppIntent, resolveAuthCallbackParams } from '@/lib/google-auth-app-intent'
 import type { LoginResponse } from '@orbit/shared/types/auth'
 
+function countFinish(method: 'apple' | 'google', connectsCalendar: boolean) {
+  if (method === 'apple' || !connectsCalendar) capturePreAccountFinished(method)
+}
+
 function AppHandoff({ href }: Readonly<{ href: string }>) {
   const t = useTranslations()
   const guided = useGuidedSignIn()
@@ -41,8 +45,9 @@ function AppHandoff({ href }: Readonly<{ href: string }>) {
   )
 }
 
-export function AuthCallbackContent({ pendingWebStates }: Readonly<{
+export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false }: Readonly<{
   pendingWebStates: Readonly<Record<'apple' | 'google', string | null>>
+  connectsCalendar?: boolean
 }>) {
   const locale = useLocale()
   const [appIntent, setAppIntent] = useState<string | null>(null)
@@ -116,7 +121,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
         const result = await response.json() as LoginResponse
         if (generation !== getAccountGeneration()) throw new AuthCallbackError('session_changed')
         if (!result.wasReactivated) {
-          capturePreAccountFinished(apple ? 'apple' : 'google')
+          countFinish(apple ? 'apple' : 'google', connectsCalendar)
           setAuth(result)
           ownedGeneration = getAccountGeneration()
         }
@@ -145,7 +150,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
       reportFailure(error instanceof AuthCallbackError ? error.reason : failureReason)
       if (ownedGeneration === getAccountGeneration()) setState('failed')
     })
-  }, [locale, params, pendingWebState, reportFailure, router, setAuth])
+  }, [connectsCalendar, locale, params, pendingWebState, reportFailure, router, setAuth])
 
   async function continueAccount() {
     const expectedGeneration = accountBackGeneration.current
@@ -154,7 +159,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
     setLoading(true)
     let ownedGeneration = expectedGeneration
     try {
-      capturePreAccountFinished(provider)
+      countFinish(provider, connectsCalendar)
       setAuth(accountBack)
       ownedGeneration = getAccountGeneration()
       await hydrateProfilePresentation()
