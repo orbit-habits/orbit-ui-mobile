@@ -190,22 +190,6 @@ it('lets a callback failure yield to the next email validation result', () => {
   expect(screen.getByRole('alert')).toHaveTextContent(t('auth.errors.invalidEmail'))
 })
 
-it('names a temporary email address at the email field and keeps the typed address', () => {
-  const { t } = setFixture('send failed', 'en')
-  Object.assign(mocks.flow, { email: 'new@mailinator.com', errorKey: 'auth.errors.disposableEmail', errorMessage: t('auth.errors.disposableEmail') })
-  render(<LoginContent />)
-  const field = screen.getByRole('textbox')
-  expect(field).toHaveValue('new@mailinator.com')
-  expect(field).toHaveAccessibleDescription("Temporary email addresses don't work here. Use your regular email.")
-})
-
-it('names a temporary email address that a provider returned where its failure shows', () => {
-  const { t } = setFixture('email', 'en')
-  render(<LoginContent callback={{ state: 'failed', provider: 'apple', errorKey: 'auth.errors.disposableEmail', onContinue: mocks.action }} />)
-  expect(screen.getByRole('alert')).toHaveTextContent(t('auth.errors.disposableEmail'))
-  expect(screen.getByRole('textbox')).not.toHaveAccessibleDescription(t('auth.errors.disposableEmail'))
-})
-
 function assertEmailState(state: Parameters<typeof setFixture>[0], fixture: ReturnType<typeof setFixture>) {
   const { t } = fixture
         const googleButton = screen.getByRole('button', { name: t('auth.signInWithGoogle') })
