@@ -19,7 +19,6 @@ import {
 import { mascotMotion } from '@orbit/shared/theme'
 import {
   claimOrbitLiveSlot,
-  getOrbitLoopVersion,
   mayOrbitRunLoop,
   runOrbitLoopClock,
   runOrbitReadClock,
@@ -38,7 +37,7 @@ function useOrbitLoopState(wantsLoop: boolean, role: OrbitLiveRole, target: Reac
   const candidate = wantsLoop && !reducedMotion
   const [onScreen, setOnScreen] = useState(true)
   const [foreground, setForeground] = useState(true)
-  useSyncExternalStore(subscribeOrbitLoop, getOrbitLoopVersion, getOrbitLoopVersion)
+  const mayRun = useSyncExternalStore(subscribeOrbitLoop, () => mayOrbitRunLoop(claim), () => false)
 
   useEffect(() => (candidate && onScreen ? claimOrbitLiveSlot(claim, overlay, role) : undefined), [candidate, onScreen, claim, overlay, role])
 
@@ -58,7 +57,7 @@ function useOrbitLoopState(wantsLoop: boolean, role: OrbitLiveRole, target: Reac
     return () => document.removeEventListener('visibilitychange', update)
   }, [candidate, claim])
 
-  return { candidate, running: candidate && onScreen && foreground && mayOrbitRunLoop(claim) }
+  return { candidate, running: candidate && onScreen && foreground && mayRun }
 }
 
 function setParts(svg: SVGSVGElement, name: string, attributes: Record<string, string | number | undefined>) {

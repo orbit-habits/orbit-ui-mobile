@@ -24,11 +24,9 @@ const listeners = new Set<() => void>()
 const liveClaims: LiveClaim[] = []
 const openOverlays: OpenOverlay[] = []
 let motionEnabled = true
-let version = 0
 let pageTurns = 0
 
 function notify() {
-  version += 1
   for (const listener of listeners) listener()
 }
 
@@ -37,10 +35,6 @@ export function subscribeOrbitLoop(listener: () => void): () => void {
   return () => {
     listeners.delete(listener)
   }
-}
-
-export function getOrbitLoopVersion(): number {
-  return version
 }
 
 /** The `Orbit em movimento` switch. An account that never set it has the loop on. */
