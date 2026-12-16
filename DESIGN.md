@@ -1510,7 +1510,7 @@ A sheet in which Orbit offers one thing draws `PromptSheet`. It composes `Sheet`
 
 The header row holds the close control and no visible title. The accessible name of the sheet is the title. The body is one centred column, 420 at most: Orbit at 96, the title, one sentence, then any extra content that the offer already has. Orbit is decorative and hidden from assistive technology. It loops as `OrbitMascot` defines, and it never hops. The gap is 12 between Orbit, the title and the sentence. The close control sits at the end edge, with or without a title.
 
-The title is Space Grotesk 28 over 33, balanced where the platform allows it. The sentence is Geist 16 over 24 in `--fg-2`. Orbit is Feliz after a milestone (the referral, the milestone share and the review request) and Parado in the other offers.
+The title is Space Grotesk 28 over 33, on one line at 320 in both languages. The sentence is Geist 16 over 24 in `--fg-2`. Orbit is Feliz after a milestone (the referral, the milestone share and the review request) and Parado in the other offers.
 
 The pinned footer stacks the actions as the result dialog does: the filled action on top, the ghost action under it, both `sm` and full width inside the 420 column, with a 12px gap. A prompt with a third choice adds a quiet ghost action last. Each sheet keeps every action it has. A message about a failed action sits in the footer above the stack. At 320 and 375 wide, at the default text size, the sheet fits with no scroll.
 

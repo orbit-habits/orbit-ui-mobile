@@ -2998,7 +2998,7 @@
     },
     "prompt": {
       "streakTitle": "{count, plural, one {#-day streak} other {#-day streak}}",
-      "levelTitle": "You reached level {level}",
+      "levelTitle": "Level {level} reached",
       "cta": "Invite friends",
       "later": "Maybe later"
     },
@@ -3551,11 +3551,11 @@
       }
     },
     "wizard": {
-      "calendarTitle": "Import from Google Calendar",
-      "calendarQuestion": "Import from Google Calendar?",
+      "calendarTitle": "Import calendar",
+      "calendarQuestion": "Import calendar?",
       "calendarDescription": "Already have events in Google Calendar? Import them as habits in Orbit with one tap.",
       "calendarButton": "Import calendar",
-      "importTitle": "Import from another app?",
+      "importTitle": "Import habits?",
       "importDescription": "Coming from another habit tracker? Orbit can recreate your habits. Attach a file or paste your list.",
       "importButton": "Import habits",
       "importNotNow": "Not now"
