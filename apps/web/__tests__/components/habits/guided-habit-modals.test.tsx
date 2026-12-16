@@ -10,7 +10,7 @@ import { EditHabitModal } from '@/components/habits/edit-habit-modal'
 
 const state = vi.hoisted(() => ({
   locale: 'pt-BR' as 'en' | 'pt-BR', flag: true, online: true, clock24: true,
-  create: vi.fn(), update: vi.fn(), saved: null as Record<string, unknown> | null, detail: null as Record<string, unknown> | null,
+  create: vi.fn(), update: vi.fn(), saved: null as Record<string, unknown> | null, savedError: null as Error | null, detail: null as Record<string, unknown> | null,
   completed: vi.fn(), push: vi.fn(), replace: vi.fn(), phraseRead: vi.fn(), subCreate: vi.fn(),
   detailPending: false, detailFetching: false, detailError: null as Error | null, refetchDetail: vi.fn(),
 }))
@@ -42,7 +42,7 @@ vi.mock('@/hooks/use-habit-queries', async (importOriginal) => ({
 }))
 vi.mock('@/hooks/use-habits', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-habits')>(),
-  useHabitDetail: () => ({ data: state.saved }),
+  useHabitDetail: () => ({ data: state.saved, error: state.savedError }),
 }))
 vi.mock('@/hooks/use-habit-suggestion', () => ({ useHabitSuggestion: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.phraseRead, isPending: false }) }))
@@ -115,6 +115,7 @@ beforeEach(() => {
   state.detailPending = false
   state.detailFetching = false
   state.detailError = null
+  state.savedError = null
   state.refetchDetail.mockReset().mockResolvedValue(undefined)
   vi.useFakeTimers({ now: new Date('2026-11-13T12:00:00Z'), toFake: ['Date'] })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
@@ -175,6 +176,18 @@ describe('the create surface behind orbit_guided_flows', () => {
     await press(en.habits.flow.reminder.no)
     await press(en.habits.createTask)
     expect(await screen.findByRole('dialog', { name: en.result.title })).toHaveAccessibleDescription(expect.stringContaining('8:30 AM'))
+  })
+
+  it('says the save worked and offers Today when the saved record cannot be read back, never silence', async () => {
+    state.saved = null
+    state.savedError = new Error('offline')
+    mountCreate()
+    await waitFor(() => expect(document.querySelector('[data-question-flow]')).not.toBeNull())
+    await phrase('arrumar a garagem')
+    await press(ptBR.habits.flow.when.noDate)
+    await press(ptBR.habits.createTask)
+    expect(await screen.findByRole('dialog', { name: ptBR.result.title })).toHaveAccessibleDescription(ptBR.result.savedUnread)
+    expect(state.create).toHaveBeenCalledOnce()
   })
 
   it('keeps the summary open with the server message after a failed save, with no result dialog', async () => {

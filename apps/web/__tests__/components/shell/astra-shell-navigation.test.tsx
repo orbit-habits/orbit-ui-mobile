@@ -6,6 +6,7 @@ import type { PeriodInsightCard as PeriodInsightData } from '@orbit/shared/types
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { AstraConversation } from '@/components/chat/conversation'
 import { DestinationShell } from '@/components/shell/destination-shell'
 import { useUIStore } from '@/stores/ui-store'
@@ -84,6 +85,7 @@ it('keeps focus in each anchored attachment action and lets Escape close the men
   fireEvent.click(row)
   expect(screen.getByRole('textbox', { name: words.placeholder })).toHaveFocus()
   fireEvent.pointerDown(screen.getByRole('button', { name: words.actions }), { button: 0, ctrlKey: false })
+  await waitForLazyContent()
   const menu = await screen.findByRole('menu', { name: words.actions })
   expect(document.querySelector('[data-shell]')).not.toContainElement(menu)
   for (const label of [attachWords.image, attachWords.file]) {

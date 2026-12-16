@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { CalendarOptions } from '@/app/(app)/calendar/_components/calendar-options'
 
@@ -30,6 +31,7 @@ it.each(['anchored', 'sheet', 'owner-sheet'] as const)('keeps the opening pointe
   expect(trigger).toHaveAttribute('aria-expanded', 'true')
   const releaseTarget = document.querySelector<HTMLElement>('.orbit-sheet-backdrop') ?? trigger
   await user.pointer({ target: releaseTarget, keys: '[/MouseLeft]' })
+  await waitForLazyContent()
   expect(await screen.findByRole(role, { name: title })).toBeVisible()
   expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await user.keyboard('{Escape}')

@@ -8,13 +8,18 @@ render_retry_delay() {
   ' "$1"
 }
 
+# The reason of a refusal on one line, so no part of a response body can start a workflow command.
+render_error_body() {
+  head -c 500 "$1" | tr '\r\n' '  '
+}
+
 render_get() (
   set -euo pipefail
   local response headers http_code attempt exit_code
   response=$(mktemp); headers=$(mktemp)
   trap 'rm -f "$response" "$headers"' EXIT
   for attempt in 1 2 3; do
-    : > "$headers"
+    : > "$headers"; : > "$response"
     # Without --fail, permanent 4xx responses bypass curl's transport retries.
     if http_code=$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 \
       --retry-max-time 90 --connect-timeout 10 --max-time 30 --dump-header "$headers" \
@@ -22,14 +27,14 @@ render_get() (
       case "$http_code" in
         2??) cat "$response"; return 0 ;;
         429|5??) ;;
-        *) echo "Render read failed with HTTP ${http_code}" >&2; return 22 ;;
+        *) echo "Render read failed with HTTP ${http_code}: $(render_error_body "$response")" >&2; return 22 ;;
       esac
       exit_code=22
     else
       exit_code=$?
     fi
     if [ "$attempt" = 3 ]; then
-      echo "Render read failed after 3 attempts with HTTP ${http_code}" >&2
+      echo "Render read failed after 3 attempts with HTTP ${http_code}: $(render_error_body "$response")" >&2
       return "$exit_code"
     fi
     sleep "$(render_retry_delay "$headers")"
@@ -64,7 +69,7 @@ render_deploy() (
     then error("Expected deploy ids before requesting a deploy") else [.[] | .deploy.id] end') || return "$?"
   for attempt in 1 2 3; do
     : > "$headers"
-    if http_code=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
+    if http_code=$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
       --dump-header "$headers" -o "$response" -w '%{http_code}' -X POST "https://api.render.com/v1/services/${SERVICE_ID}/deploys" \
       -H "Authorization: Bearer ${RENDER_API_KEY}" -H 'Content-Type: application/json' \
       -d "$(jq -nc --arg image "$image_url" '{imageUrl:$image}')"); then
@@ -88,7 +93,7 @@ render_deploy() (
         if [ "$exit_code" != 22 ]; then
           render_reconcile_deploy "$image_url" "$existing_ids" "$started_at"; return "$?"
         fi
-        echo "Render deploy request failed with HTTP ${http_code}" >&2; return 1 ;;
+        echo "Render deploy request failed with HTTP ${http_code}: $(render_error_body "$response")" >&2; return 1 ;;
     esac
     # Only a refusal or a failure to resolve/connect proves that no deploy was accepted.
     if [ "$attempt" != 3 ]; then sleep "$(render_retry_delay "$headers")"; fi

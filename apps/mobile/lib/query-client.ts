@@ -50,7 +50,7 @@ const LEGACY_CACHE_KEY = '@orbit/query-cache'
  * response schema changes shape or adds validation so restore discards older
  * caches containing responses the current UI cannot trust.
  */
-export const QUERY_CACHE_VERSION = 3
+export const QUERY_CACHE_VERSION = 5
 
 let cacheScopeUserId: string | null = null
 
@@ -70,7 +70,9 @@ export async function setQueryCacheScope(userId: string | null): Promise<void> {
   try {
     if (previousKey) await AsyncStorage.removeItem(previousKey)
     await AsyncStorage.removeItem(LEGACY_CACHE_KEY)
-  } catch {}
+  } catch (error) {
+    captureException(error)
+  }
 }
 
 export async function persistQueryCache({ discardHabitSearches = false } = {}): Promise<void> {
@@ -102,7 +104,9 @@ export async function persistQueryCache({ discardHabitSearches = false } = {}): 
       key,
       JSON.stringify({ version: QUERY_CACHE_VERSION, entries: serializable }),
     )
-  } catch {}
+  } catch (error) {
+    captureException(error)
+  }
 }
 
 export async function clearPersistedQueryCache(): Promise<void> {
@@ -110,7 +114,9 @@ export async function clearPersistedQueryCache(): Promise<void> {
   try {
     if (key) await AsyncStorage.removeItem(key)
     await AsyncStorage.removeItem(LEGACY_CACHE_KEY)
-  } catch {}
+  } catch (error) {
+    captureException(error)
+  }
 }
 
 function liveQueryIsAsNew(queryKey: readonly unknown[], persistedUpdatedAt: number): boolean {
@@ -138,5 +144,7 @@ export async function restoreQueryCache(): Promise<void> {
         updatedAt: entry.state.dataUpdatedAt,
       })
     }
-  } catch {}
+  } catch (error) {
+    captureException(error)
+  }
 }

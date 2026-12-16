@@ -88,7 +88,7 @@ describe('guided goal flow block centring in Chromium', () => {
         const lines = (node: Element) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size }
         const card = document.querySelector('[data-summary-card]')?.getBoundingClientRect()
         const chips = [...document.querySelectorAll<HTMLElement>('[data-summary-card] .chip')].map((chip) => {
-          const label = chip.querySelector('[aria-hidden="true"]') ?? chip
+          const label = chip.querySelector('[data-fit]') ?? chip
           const box = chip.getBoundingClientRect()
           return { text: label.textContent, lines: lines(label), inCard: box.left >= card!.left + 15.5 && box.right <= card!.right - 15.5, tall: box.height >= 44, ellipsis: getComputedStyle(chip).textOverflow === 'ellipsis' }
         })

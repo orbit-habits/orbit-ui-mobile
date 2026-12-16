@@ -363,6 +363,10 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   it.each(['navigation', 'create', 'log', 'checkout'] as const)('declines real marketing consent before %s on a fresh page', async (entry) => {
     mocks.profile!.marketingEmailConsent = null
     if (entry === 'checkout') mocks.pathname = '/upgrade'
+    if (entry === 'create') {
+      mocks.guided = true
+      mocks.create.mockResolvedValue({ id: 'habit-9' })
+    }
     const page = new SmokeDomPage()
     const content = entry === 'create' ? <HabitList view="today" filters={{}} onCreate={() => useUIStore.getState().setShowCreateModal(true)} />
       : entry === 'log' ? <Logging page={page} /> : <Checkout />
@@ -439,45 +443,10 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     await expectAppNavigation(new SmokeDomPage() as unknown as Page)
   })
 
-  it('submits the real habit form once through its external footer button', async () => {
-    useUIStore.getState().setTodayFabHidden(false)
-    mount(<HabitCreation />, locale)
-    await createSmokeHabit(new SmokeDomPage() as unknown as Page, 'Smoke creation')
-    expect(mocks.create).toHaveBeenCalledTimes(1)
-    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ title: 'Smoke creation' })
-    expect(mocks.create.mock.calls[0]?.[0]).toHaveProperty('dueDate')
-    for (const field of ['frequencyUnit', 'frequencyQuantity', 'isFlexible', 'isGeneral', 'startDate']) {
-      expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty(field)
-    }
-    expect(screen.queryByRole('textbox')).toBeNull()
-    expect(mocks.suggestion).not.toHaveBeenCalled()
-  })
-
-  it('keeps a failed create red with the entered title retained', async () => {
-    mocks.create.mockRejectedValue(new Error('Create request failed'))
-    useUIStore.getState().setTodayFabHidden(false)
-    mount(<HabitCreation />, locale)
-    await expect(createSmokeHabit(new SmokeDomPage() as unknown as Page, 'Smoke failure')).rejects.toThrow()
-    expect(mocks.create).toHaveBeenCalledTimes(1)
-    const words = (locale === 'en' ? en : ptBR).habits.form
-    expect(screen.getByRole('textbox', { name: words.taskDescribe })).toHaveValue('Smoke failure')
-    expect(screen.getByRole('radio', { name: `${words.typeTask}${words.typeTaskHint}` })).toHaveAttribute('aria-checked', 'true')
-  })
-
-  it('selects Habit and submits its repeating schedule through the same adapter', async () => {
-    useUIStore.getState().setTodayFabHidden(false)
-    mount(<HabitCreation />, locale)
-    await createSmokeHabit(new SmokeDomPage() as unknown as Page, 'Smoke repeating habit', 'habit')
-    expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      title: 'Smoke repeating habit', frequencyUnit: 'Day', frequencyQuantity: 1,
-    }))
-    expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty('dueDate')
-    expect(screen.queryByRole('textbox')).toBeNull()
-    expect(mocks.suggestion).not.toHaveBeenCalled()
-  })
-
   it.each([false, true])('creates from the real zero-habit Today state without a FAB, wide=%s', async (wide) => {
     mocks.wide = wide
+    mocks.guided = true
+    mocks.create.mockResolvedValue({ id: 'habit-9' })
     mocks.profile = createMockProfile({
       hasCompletedOnboarding: true, hasImportedCalendar: true, hasSeenImportPrompt: true,
       isTrialActive: false, hasCreatedFirstHabit: false, hasLoggedFirstHabit: false,
@@ -500,6 +469,8 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   })
 
   it('waits for settled Today when the initial create button disappears before the click', async () => {
+    mocks.guided = true
+    mocks.create.mockResolvedValue({ id: 'habit-9' })
     mocks.loadingToday = true
     mocks.emptyToday = true
     useUIStore.getState().setTodayFabHidden(false)

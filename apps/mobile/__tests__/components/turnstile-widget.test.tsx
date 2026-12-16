@@ -1222,3 +1222,74 @@ it('counts a freeze of the JS thread as two seconds of the load deadline, so a d
   TestRenderer.act(() => { vi.advanceTimersByTime(1000) })
   expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
 })
+
+it('leaves one breadcrumb with only the host when onShouldStartLoadWithRequest blocks a frame, and none for allowed frames', async () => {
+  vi.mocked(addBreadcrumb).mockClear()
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  await TestRenderer.act(async () => {
+    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
+    await Promise.resolve()
+  })
+  onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  const webView = renderer.root.findByType('WebView').props as {
+    source: { uri: string }
+    onShouldStartLoadWithRequest: (request: { url: string; isTopFrame?: boolean }) => boolean
+  }
+  expect(webView.onShouldStartLoadWithRequest({ url: webView.source.uri, isTopFrame: true })).toBe(true)
+  expect(webView.onShouldStartLoadWithRequest({ url: 'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/frame', isTopFrame: false })).toBe(true)
+  expect(webView.onShouldStartLoadWithRequest({ url: 'about:srcdoc', isTopFrame: false })).toBe(true)
+  expect(webView.onShouldStartLoadWithRequest({ url: 'about:blank', isTopFrame: false })).toBe(true)
+  expect(addBreadcrumb).not.toHaveBeenCalled()
+
+  expect(webView.onShouldStartLoadWithRequest({ url: 'https://example.org/path?token=x&siteKey=site-key', isTopFrame: false })).toBe(false)
+  expect(vi.mocked(addBreadcrumb).mock.calls.map(([breadcrumb]) => breadcrumb)).toEqual([{
+    category: 'auth.turnstile', level: 'info', message: 'Human check frame blocked', data: { host: 'example.org' },
+  }])
+  expect(JSON.stringify(vi.mocked(addBreadcrumb).mock.calls)).not.toMatch(/path|token|site-key|siteKey/)
+})
+
+it('fails at once and sends one unsupported event when the bridge posts unsupported, without waiting 60 s', async () => {
+  vi.mocked(addBreadcrumb).mockClear()
+  vi.mocked(captureMessage).mockClear()
+  const onToken = vi.fn()
+  const renderer = await renderWithFakeClock(onToken)
+  const [bridge] = bridges(renderer)
+  post(bridge!, { stage: 'script_started' })
+  post(bridge!, { stage: 'script_loaded' })
+  TestRenderer.act(() => { vi.advanceTimersByTime(5_000) })
+  post(bridge!, { failure: { kind: 'unsupported', code: '999' } })
+  expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
+  const retryButton = renderer.root.findByProps({ label: 'auth.turnstileRetry' })
+  expect(bridges(renderer)).toHaveLength(0)
+  expect(onToken).toHaveBeenLastCalledWith(null)
+  expect(vi.mocked(captureMessage).mock.calls).toEqual([deadlineEvent('unsupported', 'challenges.cloudflare.com', 5_000)])
+  expect(vi.mocked(addBreadcrumb).mock.calls.map(([breadcrumb]) => breadcrumb)).toEqual([{
+    category: 'auth.turnstile', level: 'warning', message: 'Human check browser unsupported',
+    data: { statusCode: undefined, code: undefined, description: undefined, host: 'challenges.cloudflare.com' },
+  }])
+  TestRenderer.act(() => { vi.advanceTimersByTime(3 * TURNSTILE_LOAD_DEADLINE_MS) })
+  expect(vi.mocked(captureMessage)).toHaveBeenCalledTimes(1)
+  TestRenderer.act(() => retryButton.props.onClick())
+  expect(bridges(renderer)).toHaveLength(1)
+})
+
+it('leaves one breadcrumb when the bridge posts timeout, with no event, no state change and no deadline restart', async () => {
+  vi.mocked(addBreadcrumb).mockClear()
+  vi.mocked(captureMessage).mockClear()
+  const renderer = await renderWithFakeClock()
+  const [bridge] = bridges(renderer)
+  post(bridge!, { stage: 'script_started' })
+  post(bridge!, { stage: 'script_loaded' })
+  TestRenderer.act(() => { vi.advanceTimersByTime(20_000) })
+  post(bridge!, { timeout: true })
+  expect(vi.mocked(addBreadcrumb).mock.calls.map(([breadcrumb]) => breadcrumb)).toEqual([{
+    category: 'auth.turnstile', level: 'info', message: 'Human check challenge timeout', data: { host: 'challenges.cloudflare.com' },
+  }])
+  expect(vi.mocked(captureMessage)).not.toHaveBeenCalled()
+  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 20_000 - 1) })
+  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  TestRenderer.act(() => { vi.advanceTimersByTime(1) })
+  expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
+  expect(vi.mocked(captureMessage).mock.calls).toEqual([deadlineEvent('run_deadline', 'challenges.cloudflare.com', TURNSTILE_LOAD_DEADLINE_MS)])
+})

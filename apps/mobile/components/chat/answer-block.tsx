@@ -1,6 +1,6 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AccessibilityInfo, findNodeHandle, Text, View } from 'react-native'
+import { AccessibilityInfo, Text, View } from 'react-native'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -18,6 +18,8 @@ import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
 import { focusComposerInput } from '@/lib/composer-focus'
+import { focusAfterMount } from '@/lib/focus-after-mount'
+import { focusMovedAwayFrom } from '@/lib/focus-moved-away'
 
 type AnswerContentProps = Readonly<{
   view: AnswerBlockView
@@ -69,8 +71,7 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
   const focusLine = useCallback((element: View | null) => {
     if (!element || !focus) return
     element.focus()
-    const handle = findNodeHandle(element)
-    if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle)
+    return focusAfterMount(element)
   }, [focus])
   const Glyph = answered ? Check : Lock
   return <View accessible accessibilityLabel={text} tabIndex={-1} ref={focusLine} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
@@ -94,9 +95,10 @@ export function AnswerBlock(props: AnswerBlockProps) {
   const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const view = getAnswerBlockView(props, state, t)
-  const submit = () => controller.submit(props, t, i18n.language)
+  const root = useRef<View>(null)
+  const submit = () => controller.submit(props, t, i18n.language, focusMovedAwayFrom(root))
 
-  return <View style={{ minWidth: 0 }} testID={`answer-block-${props.definition.kind}`}>
+  return <View ref={root} style={{ minWidth: 0 }} testID={`answer-block-${props.definition.kind}`}>
     {view.closed ? <TerminalAnswer text={view.closed} answered={view.answered} focus={controller.focusWhenClosed} /> : <BlockFrame state={view.acting ? 'acting' : 'resting'} title={view.title} wrapTitle items={[]}
       onClose={closeHandler(view.closable, props, controller, t)} closeDisabled={view.closeDisabled}
       body={<AnswerBody view={view} state={state} controller={controller} submit={submit} />}

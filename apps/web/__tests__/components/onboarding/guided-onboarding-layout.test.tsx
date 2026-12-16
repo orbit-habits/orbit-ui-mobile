@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Page } from 'playwright-core'
@@ -77,6 +77,94 @@ async function measure(page: Page) {
   })
 }
 
+const PHONES = [{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 412, height: 915 }] as const
+const MODE_ORDER = ['fixed', 'flexible', 'interval', 'oneTime'] as const
+
+interface WalkScreen { name: string; markup: string }
+
+function heading(): string { return document.querySelector('[data-question-flow] h1')!.textContent }
+
+async function walkScreens(locale: string, messages: typeof en): Promise<WalkScreen[]> {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion'), media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }))
+  useOnboardingDraftStore.setState({ introSeen: false })
+  const created = { ...actions, createHabit: vi.fn(async () => ({ id: 'habit-1', title: 'Walk the dog' })) }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+        <OnboardingActionsProvider actions={created} isLive={false}><OnboardingFlow guided /></OnboardingActionsProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  )
+  const flow = messages.onboarding.flow
+  const screens: WalkScreen[] = []
+  const grab = (name: string) => { screens.push({ name: `${name} (${heading()})`, markup: document.querySelector('[data-question-flow]')!.outerHTML }) }
+  const press = async (label: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: label })) }) }
+  const summaryRow = (step: 'what' | 'mode' | 'time' | 'days' | 'unit' | 'quantity' | 'interval') => new RegExp(`^${flow.guided.summary[step]}`)
+  for (const index of [0, 1, 2]) { grab(`intro ${index}`); await press(flow.continue) }
+  grab('what empty')
+  await press(flow.continue)
+  grab('what hint')
+  await act(async () => { fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Walk the dog' } }) })
+  grab('what typed')
+  await press(flow.continue)
+  grab('after what')
+  for (const mode of MODE_ORDER) {
+    if (heading() !== flow.when.scheduleMode) await press(summaryRow('mode'))
+    grab(`mode choice ${mode}`)
+    await press(flow.guided.mode[mode])
+    for (let guard = 0; guard < 4 && heading() !== flow.guided.summary.question; guard += 1) {
+      grab(`${mode} detail ${guard}`)
+      const next = screen.queryByRole('button', { name: flow.continue })
+      if (next) await press(next.textContent)
+      else await act(async () => { fireEvent.click(document.querySelector<HTMLElement>('[data-option-group] [data-option-card]')!) })
+    }
+  }
+  grab('summary')
+  await press(summaryRow('time'))
+  grab('time')
+  await act(async () => { fireEvent.click(document.querySelector<HTMLElement>('[data-option-group] [data-option-card]')!) })
+  grab('summary after time')
+  await press(flow.create)
+  grab('remind')
+  cleanup()
+  vi.unstubAllGlobals()
+  return screens
+}
+
+async function measureWalk(page: Page) {
+  return page.evaluate(() => {
+    const lineCount = (element: Element) => {
+      const tops = new Set<number>()
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const rect of range.getClientRects()) tops.add(Math.round(rect.top / 4))
+      }
+      return tops.size
+    }
+    const flow = document.querySelector('[data-question-flow]')!
+    const scroll = flow.querySelector('[data-flow-scroll]')!
+    const line = flow.querySelector('[data-flow-orbit-group] p')
+    const mascots = [...flow.querySelectorAll('svg[data-orbit-mascot], [data-orbit-mascot]')]
+    const optionCards = [...flow.querySelectorAll('[data-option-card]')]
+    return {
+      overflow: scroll.scrollHeight - scroll.clientHeight,
+      slack: Math.round(scroll.clientHeight - (scroll.firstElementChild!.getBoundingClientRect().height)),
+      pageOverflow: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+      title: lineCount(flow.querySelector('h1')!),
+      line: line ? lineCount(line) : 0,
+      mascotSizes: [...flow.querySelectorAll('[data-flow-orbit-group] svg')].map((svg) => Math.round(svg.getBoundingClientRect().width)),
+      mascots: mascots.length,
+      counter: /\b0?\d\s*\/\s*0?\d\b/.test(flow.querySelector('header')?.textContent ?? ''),
+      iconlessCards: optionCards.filter((card) => !card.querySelector('svg')).map((card) => card.textContent.trim()),
+      optionCards: optionCards.length,
+      primaryDisabled: [...flow.querySelectorAll('[data-flow-primary] button')].filter((button) => (button as HTMLButtonElement).disabled).length,
+    }
+  })
+}
+
 describe('guided onboarding layout', () => {
   let launch: BrowserLaunch | undefined
   let browser: Browser
@@ -107,4 +195,40 @@ describe('guided onboarding layout', () => {
       }
     } finally { await page.close() }
   }, 60_000)
+})
+
+describe('guided onboarding on a phone', () => {
+  let launch: BrowserLaunch | undefined
+  let browser: Browser
+  let stylesheet: string
+  registerChromeLaunchHook(beforeAll, async (pending) => { launch = pending; browser = await pending })
+  beforeAll(async () => {
+    const source = resolve('app/globals.css')
+    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+  }, 30_000)
+  afterAll(async () => { await closeChrome(launch) }, 30_000)
+
+  it.each(LOCALES.flatMap(({ locale, messages }) => PHONES.map((phone) => ({ locale, messages, ...phone }))))('shows each onboarding screen with no vertical scroll, one 48 mascot, at most one line for the Orbit line and the question, an icon on each option and an enabled action at $width by $height in $locale', async ({ locale, messages, width, height }) => {
+    const screens = await walkScreens(locale, messages)
+    const tokens = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+    const measured: string[] = []
+    try {
+      for (const { name, markup } of screens) {
+        await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens}}body{margin:0;background:var(--bg)}#frame{display:flex;flex-direction:column;width:${width}px;height:${height}px}</style><div id="frame">${markup}</div>`)
+        await loadAppFonts(page)
+        const result = await measureWalk(page)
+        measured.push(`${name}: overflow ${result.overflow} px, slack ${result.slack} px, title ${result.title} line, Orbit line ${result.line} line, ${result.optionCards} options with an icon`)
+        expect(result.overflow, `${name} scrolls`).toBeLessThanOrEqual(0)
+        expect(result.pageOverflow, `${name} scrolls the page`).toBeLessThanOrEqual(0)
+        expect(result.title, `${name} title lines`).toBeLessThanOrEqual(1)
+        expect(result.line, `${name} Orbit line lines`).toBeLessThanOrEqual(1)
+        expect(result.mascotSizes, `${name} mascots`).toEqual([48])
+        expect(result.counter, `${name} counter`).toBe(false)
+        expect(result.iconlessCards, `${name} options without an icon`).toEqual([])
+        expect(result.primaryDisabled, `${name} disabled action`).toBe(0)
+      }
+    } finally { await page.close() }
+    if (process.env.MEASURE) process.stdout.write(`Measured ${locale} ${width}x${height}, ${screens.length} screens:\n${measured.join('\n')}\n`)
+  }, 120_000)
 })

@@ -1,0 +1,26 @@
+{
+  "locale": "en-US",
+  "name": "Orbit: AI Habit Tracker",
+  "subtitle": "Start and restart your routine",
+  "shortDescription": "AI habit tracker that helps you start and restart after a miss. ADHD-friendly.",
+  "promotionalText": "Tell Orbit what you want to do, typed or spoken, and it sets up your habits. Missed a day? Pick up from Today, and your history stays.",
+  "keywords": "adhd,overwhelm,executive,dysfunction,planner,streak,reminder,goals,checklist,todo,schedule,widget",
+  "whatsNew": "Talk to Orbit to set up habits, log your day in one sentence, or move several habits at once. Every change shows a preview before it saves. Guided step-by-step flows, streak freezes, linked goals, and the home screen widget help you start and pick back up after a missed day.",
+  "fullDescription": "You know what you need to do. Keeping the routine going is the hard part.\n\nOrbit is an AI that tracks habits, not a habit tracker with an AI added on. It is for adults who start strong, miss a day, and then find it harder to begin again. If setting up a routine has become one more task you cannot finish, let Orbit do that part.\n\nTell Orbit once\nOrbit sits on the main path, not in a menu. Tell Orbit what you want to do, and it turns it into habits for your day.\n• Describe a habit in your own words, typed or spoken, and Orbit sets it up.\n• Send a photo of a schedule or a to-do list, and Orbit suggests habits from it.\n• Ask for your walk and your reading to move to the evening, and Orbit changes both from one request.\n• Ask how the week went, and Orbit answers from your real streaks and completion rates.\n\nNothing changes until you approve it\nOrbit shows a preview of every change first. You approve it, edit it, or reject it. If you reject it, nothing is saved.\n\nBuilt for restarting\nA missed day does not have to end the routine.\n• Pick up from Today. Your history stays.\n• Orbit saves a freeze as your streak grows, and you choose when to spend one to repair yesterday.\n• Tell Orbit you missed a day, and it helps you pick it back up.\n\nWhen the setup is the hard part\nIf you live with ADHD, executive dysfunction, or plain overwhelm, the setup is often where it stops. Orbit keeps it small and ADHD-friendly.\n• Start with one habit. Orbit can split a bigger plan into small habits.\n• Set reminders before or after the time of each habit.\n• Add a checklist to a habit that has several steps.\n• Log habits offline. Orbit syncs them when you reconnect.\n• A home screen widget shows today's habits, and tomorrow's when nothing is scheduled today.\n\nAlso in Orbit\n• Goals linked to the habits that move them\n• Progress by week, month or year\n• Achievements, and Orbit Wrapped: a recap of your week, month or year to review and share\n• Light and dark mode\n• Data export\n• English and Brazilian Portuguese\n\nFree and Pro\nOrbit is free to start, with 5 AI messages a day and habits with reminders. Pro is free for your first 7 days.\nPro adds:\n• 250 AI messages a week\n• Events from the calendar in your Google account, beside your habits\n• A look back at each week and month, with what to change\n• Orbit noticing, without being asked, when something slips\n\nOrbit Pro is the only paid plan, monthly or yearly. Orbit has no ads. Cancel whenever you like. Your plan changes how much you can ask Orbit, never your habits and logs.\n\nOrbit is an AI and can be wrong. Orbit is not medical or professional advice.\n\nOne sentence is all Orbit needs.",
+  "appStoreSubscriptionFooter": "Orbit Pro renews automatically through your Apple Account unless you cancel at least 24 hours before the end of the current period. Manage or cancel it in your Apple Account settings.\nTerms of Use: https://app.useorbit.org/terms\nPrivacy Policy: https://app.useorbit.org/privacy",
+  "marketingUrl": "https://useorbit.org",
+  "supportUrl": "https://useorbit.org",
+  "privacyPolicyUrl": "https://app.useorbit.org/privacy",
+  "featureGraphic": {
+    "headline": ["Habits without", "the homework."],
+    "supporting": "Tell Orbit what you did. It logs your habits."
+  },
+  "frames": [
+    { "slug": "01-conversation", "headline": ["Say what you did.", "Orbit logs it."] },
+    { "slug": "02-today", "headline": ["Only what", "today needs."] },
+    { "slug": "03-create", "headline": ["Write it your way.", "Orbit sets it up."] },
+    { "slug": "04-calendar", "headline": ["Missed a day?", "Just pick it back up."] },
+    { "slug": "05-progress", "headline": ["See what", "became a habit."] },
+    { "slug": "06-routine", "headline": ["Your routine,", "all in one place."] }
+  ]
+}

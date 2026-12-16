@@ -78,7 +78,7 @@ async function assertReachableControls(container: Locator) {
     await control.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }))
     await expect(control).toBeInViewport({ ratio: 1 })
     const geometry = await control.evaluate((element) => {
-      const column = element.closest('[data-shell-column]') ?? element.closest('main')!.firstElementChild!
+      const column = element.closest('[data-shell-column]') ?? element.closest('[data-question-flow]') ?? element.closest('main')!.firstElementChild!
       const target = element.getBoundingClientRect()
       const bounds = column.getBoundingClientRect()
       return { left: target.left, right: target.right, columnLeft: bounds.left, columnRight: bounds.right }
@@ -172,9 +172,9 @@ for (const { width, height } of windows) {
       await completeInstallOnboarding(page)
       await page.goto('/login')
       await loadAppFonts(page)
-      await expect(page.getByRole('heading', { name: en.auth.emailTitle })).toBeVisible()
+      await expect(page.getByRole('heading', { name: en.auth.email })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
-      const geometry = await page.locator('main > div').first().evaluate((element) => {
+      const geometry = await page.locator('[data-flow-scroll] > div').first().evaluate((element) => {
         const bounds = element.getBoundingClientRect()
         const main = element.closest('main')!.getBoundingClientRect()
         return {
@@ -190,7 +190,7 @@ for (const { width, height } of windows) {
       expect(geometry.width).toBeLessThanOrEqual(SHELL_CONTENT_MAX_WIDTH)
       expect(Math.abs(geometry.leftGap - geometry.rightGap)).toBeLessThanOrEqual(1)
       expect(geometry.clipped).toEqual([])
-      await assertReachableControls(page.locator('main > div').first())
+      await assertReachableControls(page.locator('[data-question-flow]'))
     })
   })
 }

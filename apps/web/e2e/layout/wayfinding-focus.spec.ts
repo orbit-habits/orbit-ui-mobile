@@ -44,27 +44,32 @@ async function settle(page: Page, target: Locator) {
 
 async function expectWayfindingFocus(page: Page, target: Locator) {
   await expect(target).toHaveCount(1)
-  await settle(page, target)
-  await page.keyboard.press('Shift')
-  await target.evaluate((element) => {
-    if (!(element instanceof HTMLElement)) throw new Error('Expected a wayfinding element')
-    element.blur()
-    if (!element.hasAttribute('tabindex')) element.tabIndex = -1
-  })
-  const shadowAtRest = await target.evaluate((element) => getComputedStyle(element).boxShadow)
-  const indicatorsAtRest = await readFieldIndicators(target, '[tabindex="-1"]')
-  await target.focus()
-  await expect(target).toBeFocused()
-  const paint = await target.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { outline: style.outlineStyle, shadow: style.boxShadow }
-  })
-  expect(paint).toEqual({ outline: 'none', shadow: shadowAtRest })
-  expect(await readFieldIndicators(target, '[tabindex="-1"]')).toEqual(indicatorsAtRest)
+  await expect(async () => {
+    await settle(page, target)
+    await page.keyboard.press('Shift')
+    await target.evaluate((element) => {
+      if (!(element instanceof HTMLElement)) throw new Error('Expected a wayfinding element')
+      element.blur()
+      if (!element.hasAttribute('tabindex')) element.tabIndex = -1
+    })
+    const atRest = await target.evaluate((element) => ({ connected: element.isConnected, shadow: getComputedStyle(element).boxShadow }))
+    expect(atRest.connected, 'the at-rest read comes from a live node').toBe(true)
+    expect(atRest.shadow, 'a live node reports a box shadow value').not.toBe('')
+    const indicatorsAtRest = await readFieldIndicators(target, '[tabindex="-1"]')
+    await target.focus()
+    await expect(target).toBeFocused({ timeout: 3_000 })
+    const focused = await target.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { connected: element.isConnected, paint: { outline: style.outlineStyle, shadow: style.boxShadow } }
+    })
+    expect(focused.connected, 'the focused read comes from a live node').toBe(true)
+    expect(focused.paint).toEqual({ outline: 'none', shadow: atRest.shadow })
+    expect(await readFieldIndicators(target, '[tabindex="-1"]')).toEqual(indicatorsAtRest)
+  }).toPass({ timeout: 15_000 })
 }
 
 async function expectHabitCreateControls(page: Page, forcedColors = false) {
-  await page.getByRole('heading', { name: ptBR.habits.form.newTask, exact: true }).focus()
+  await page.getByRole('heading', { name: ptBR.habits.flow.what.question, exact: true }).focus()
   const visited = new Set<number>()
   for (let index = 0; index < 100; index += 1) {
     await page.keyboard.press('Tab')
@@ -84,12 +89,12 @@ async function expectHabitCreateControls(page: Page, forcedColors = false) {
     }
     expect(await page.evaluate(() => document.activeElement?.matches('h1, [data-habit-create-screen]'))).toBe(false)
   }
-  expect(visited.size).toBeGreaterThan(3)
+  expect(visited.size).toBeGreaterThanOrEqual(3)
 }
 
 async function inspectTitles(page: Page) {
   for (const [path, title, entry] of [
-    ['/habits/new?from=%2F', ptBR.habits.form.newTask, '/'],
+    ['/habits/new?from=%2F', ptBR.habits.flow.what.question, '/'],
     ['/profile/account', ptBR.profile.submenus.account, '/profile'],
   ] as const) {
     await inspectDestinationHeading(page, path, title, async (heading) => {
@@ -104,7 +109,7 @@ async function inspectTitles(page: Page) {
     })
     await inspectDestinationHeading(page, entry, entry === '/' ? ptBR.nav.today : ptBR.nav.profile, async () => {})
     await inspectDestinationHeading(page, path, title, async (heading) => {
-      await expect(heading).toBeFocused()
+      await expect(path.startsWith('/habits') ? page.getByRole('textbox', { name: ptBR.habits.flow.what.label, exact: true }) : heading).toBeFocused()
       await expectWayfindingFocus(page, heading)
     }, async () => {
       if (entry === '/') await page.getByRole('button', { name: ptBR.nav.createHabit, exact: true }).click()

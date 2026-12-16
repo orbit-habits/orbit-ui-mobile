@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 
-import { runBounded } from "../lib/bounded-process.mjs"
-import { processIsRunning, root, T, stage } from "./_harness.mjs"
+import { childEnvironment, runBounded } from "../lib/bounded-process.mjs"
+import { linuxStatIsRunning, processIsRunning, root, T, stage } from "./_harness.mjs"
 
 // A shell would expand, split or redirect these. The child must receive each one unchanged.
 const literalArguments = (markers) => [
@@ -53,13 +53,40 @@ const literalProgramAndArguments = async () => {
   T("bounded-process.mjs: a program path never executes a marker command", !existsSync(linkMarker), linkMarker)
 }
 
+// Text cases, so the Linux state rule is held on every platform.
+const linuxStatStates = () => {
+  for (const [state, name, running] of [
+    ["Z", "node", false],
+    ["X", "node", false],
+    ["R", "node", true],
+    ["S", "node", true],
+    ["D", "node", true],
+    ["S", "a) X b", true],
+    ["X", "a) S b", false],
+  ]) {
+    T(
+      `bounded-process.mjs: the state ${state} of the command "${name}" reads as ${running ? "running" : "not running"}`,
+      linuxStatIsRunning(`4242 (${name}) ${state} 1 1 1`) === running,
+    )
+  }
+}
+
 export const cases = async () => {
+  linuxStatStates()
+
   const success = await runBounded(process.execPath, ["-e", "process.stdout.write('bounded-ok')"], { timeoutMs: 5000 })
   T("bounded-process.mjs: a completing child returns its exact output and exit", success.status === 0 && success.stdout === "bounded-ok" && success.timedOut === false, JSON.stringify(success))
   const piped = await runBounded(process.execPath, ["-e", "process.stdin.pipe(process.stdout)"], { timeoutMs: 5000, input: "bounded-input" })
   T("bounded-process.mjs: caller-supplied stdin stays bounded and is never inherited", piped.status === 0 && piped.stdout === "bounded-input", JSON.stringify(piped))
 
   await literalProgramAndArguments()
+
+  const parent = { PATH: "/usr/bin" }
+  T("bounded-process.mjs: a claude -p child gets the short cache TTL", childEnvironment("claude", ["-p", "x"], parent)?.CLAUDE_CODE_PROMPT_CACHE_TTL === "5m" && !("CLAUDE_CODE_PROMPT_CACHE_TTL" in parent))
+  T("bounded-process.mjs: a claude path with an .exe suffix gets the short cache TTL", childEnvironment("C:/bin/claude.exe", ["-p"], parent)?.CLAUDE_CODE_PROMPT_CACHE_TTL === "5m")
+  T("bounded-process.mjs: a cache TTL that the caller sets wins", childEnvironment("claude", ["-p"], { ...parent, CLAUDE_CODE_PROMPT_CACHE_TTL: "1h" }).CLAUDE_CODE_PROMPT_CACHE_TTL === "1h")
+  T("bounded-process.mjs: a claude call without -p keeps its environment", childEnvironment("claude", ["auth", "status"], parent) === parent)
+  T("bounded-process.mjs: another program keeps its environment", childEnvironment("git", ["-p"], parent) === parent && childEnvironment("node", ["-p"], undefined) === undefined)
 
   const pidFile = stage("bounded-process/descendant.pid", "")
   const script = stage(
@@ -75,7 +102,7 @@ export const cases = async () => {
   }
   const alive = processIsRunning(descendantPid)
   T("bounded-process.mjs: the hard bound fires", timed.timedOut === true, JSON.stringify(timed))
-  T("bounded-process.mjs: timeout kills the complete process tree", Number.isInteger(descendantPid) && !alive, `descendant ${descendantPid} still alive`)
+  T("bounded-process.mjs: timeout kills the complete process tree", Number.isInteger(descendantPid) && descendantPid > 0 && !alive, `descendant ${descendantPid} still alive`)
 
   const inheritedPids = stage("bounded-process/inherited-pids.json", "")
   const launcherExit = stage("bounded-process/launcher-exit.json", "")

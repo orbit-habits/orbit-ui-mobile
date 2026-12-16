@@ -1,0 +1,131 @@
+{
+  "provenance": "GET https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/<id>/events/latest/ with a read-only personal token, 2026-12-11, through the driver token read. The response is one event object. The body keeps the keys the driver reads: culprit, dateCreated, release, tags (environment, handled, level, mechanism, release, runtime, server_name, transaction), and the exception entry with its frames (filename, absPath, module, function, lineNo, inApp). The message, breadcrumbs, request and debugmeta entries, user, contexts, sdk, packages and _meta are dropped. The event id is replaced with 32 zeros. The issue is the same issue from the list read, with its own count (a string), userCount, firstSeen and lastSeen.",
+  "status": 200,
+  "issue": {
+    "id": "7876817660",
+    "shortId": "ORBIT-API-29",
+    "title": "System.ArgumentException: The arguments dictionary is missing a value for the required parameter 'dateFrom'. (Parameter 'arguments')",
+    "culprit": "POST /mcp/",
+    "permalink": "https://orbit-ai-habit-tracker.sentry.io/issues/7876817660/",
+    "count": "47",
+    "userCount": 3,
+    "firstSeen": "2026-12-01T16:14:00Z",
+    "lastSeen": "2026-12-09T16:12:22Z",
+    "substatus": "ongoing",
+    "project": {
+      "slug": "orbit-api"
+    }
+  },
+  "body": {
+    "eventID": "00000000000000000000000000000000",
+    "culprit": "POST /mcp/",
+    "dateCreated": "2026-12-09T16:12:22.359000Z",
+    "release": {
+      "version": "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84"
+    },
+    "tags": [
+      {
+        "key": "environment",
+        "value": "production"
+      },
+      {
+        "key": "handled",
+        "value": "yes"
+      },
+      {
+        "key": "level",
+        "value": "error"
+      },
+      {
+        "key": "mechanism",
+        "value": "SentryLogger"
+      },
+      {
+        "key": "release",
+        "value": "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84"
+      },
+      {
+        "key": "runtime",
+        "value": ".NET 10.0.15"
+      },
+      {
+        "key": "server_name",
+        "value": "srv-d6tc2isr85hc739bf75g-5c9dbb9749-mddkz"
+      },
+      {
+        "key": "transaction",
+        "value": "POST /mcp/"
+      },
+      {
+        "key": "url",
+        "value": "https://api.useorbit.org/mcp"
+      }
+    ],
+    "entries": [
+      {
+        "type": "exception",
+        "data": {
+          "values": [
+            {
+              "type": "System.ArgumentException",
+              "value": "The arguments dictionary is missing a value for the required parameter 'dateFrom'. (Parameter 'arguments')",
+              "module": "System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+              "stacktrace": {
+                "frames": [
+                  {
+                    "filename": "McpServerImpl.cs",
+                    "absPath": "/_/src/ModelContextProtocol.Core/Server/McpServerImpl.cs",
+                    "module": null,
+                    "function": "async ValueTask<ResultOrAlternate<CallToolResult>> <>c__DisplayClass85_1.<BuildComposedCallToolHandler>g__InvokeOrdinaryPipelineAsync|1(?)+InvokeOrdinaryPipelineAsync(?)",
+                    "lineNo": 1692,
+                    "inApp": true
+                  },
+                  {
+                    "filename": "Mcp/FeatureFlagToolAccess.cs",
+                    "absPath": "/src/src/Orbit.Api/Mcp/FeatureFlagToolAccess.cs",
+                    "module": null,
+                    "function": "async ValueTask<CallToolResult> <>c__DisplayClass1_1.<WithFeatureFlagAccess>b__5(?)+(?) => { }",
+                    "lineNo": 33,
+                    "inApp": true
+                  },
+                  {
+                    "filename": "AIFunctionMcpServerTool.cs",
+                    "absPath": "/_/src/ModelContextProtocol.Core/Server/AIFunctionMcpServerTool.cs",
+                    "module": null,
+                    "function": "async ValueTask<CallToolResult> AIFunctionMcpServerTool.InvokeAsync(RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken)",
+                    "lineNo": 315,
+                    "inApp": true
+                  },
+                  {
+                    "filename": null,
+                    "absPath": null,
+                    "module": null,
+                    "function": "async ValueTask<object> ReflectionAIFunction.InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken) x 2",
+                    "lineNo": null,
+                    "inApp": false
+                  },
+                  {
+                    "filename": null,
+                    "absPath": null,
+                    "module": null,
+                    "function": "Func<AIFunctionArguments, CancellationToken, object> ReflectionAIFunctionDescriptor.GetParameterMarshaller(JsonSerializerOptions serializerOptions, ParameterBindingOptions bindingOptions, ParameterInfo parameter)+(AIFunctionArguments arguments, CancellationToken _) => { } [3]",
+                    "lineNo": null,
+                    "inApp": false
+                  },
+                  {
+                    "filename": null,
+                    "absPath": null,
+                    "module": null,
+                    "function": "void Throw.ArgumentException(string paramName, string message)",
+                    "lineNo": null,
+                    "inApp": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -30,7 +30,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         const firstResponse = page.waitForResponse(retrospectiveRoute).then(() => performance.now())
         await page.goto('/progress', { waitUntil: 'commit' })
         const respondedAt = await firstResponse
-        const section = page.getByRole('region', { name: words.progressScreen.sections.window })
+        const section = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
         const lockedCard = section.getByTestId('progress-locked-card')
         await expect(lockedCard).toBeVisible({ timeout: Math.max(1, 1000 - (performance.now() - respondedAt)) })
         expect(performance.now() - respondedAt).toBeLessThanOrEqual(1000)

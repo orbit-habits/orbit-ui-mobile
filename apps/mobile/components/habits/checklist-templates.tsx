@@ -7,10 +7,11 @@ import {
   Text,
   View,
 } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { X } from '@/components/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { ChecklistTemplate } from '@orbit/shared/types/checklist-template'
-import { nestedControlFill, surfaceHighlighted, useRowFeedback } from '@/hooks/use-row-feedback'
+import { FeedbackView, nestedPressFill, useRowPressFeedback, useSurfaceFill, useSurfaceTint } from '@/hooks/use-row-feedback'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { applyChecklistTemplate } from '@orbit/shared/utils'
 import {
@@ -34,6 +35,8 @@ import { waitingFaceStyle, waitingTextColor } from '@/components/ui/pill-button'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
 
 type AppTokens = ReturnType<typeof createTokensV2>
+
+const AnimatedText = Animated.createAnimatedComponent(Text)
 
 interface ChecklistTemplatesProps {
   items: ChecklistItem[]
@@ -238,19 +241,20 @@ function TemplateRow({ template, disabled, styles, tokens, clamped, onClampedCha
   onDelete: () => void
 }>) {
   const { t } = useTranslation()
-  const bodyFeedback = useRowFeedback(disabled)
-  const deleteFeedback = useRowFeedback(disabled)
-  const highlighted = surfaceHighlighted(bodyFeedback.highlighted, [deleteFeedback])
+  const bodyFeedback = useRowPressFeedback(disabled)
+  const deleteFeedback = useRowPressFeedback(disabled)
+  const fill = useSurfaceFill(bodyFeedback.state, [deleteFeedback.state], tokens.bgHover)
+  const countTint = useSurfaceTint(bodyFeedback.state, [deleteFeedback.state], tokens)
   return <View style={[styles.templateRow, { borderRadius: 12 }]}>
-    <View pointerEvents="none" accessible={false} testID="template-row-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: highlighted ? tokens.bgHover : 'transparent', outlineWidth: bodyFeedback.focused ? 2 : 0, outlineStyle: 'solid', outlineColor: tokens.fg1, outlineOffset: -2 }]} />
+    <FeedbackView pointerEvents="none" accessible={false} testID="template-row-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 12, outlineWidth: bodyFeedback.state.focused ? 2 : 0, outlineStyle: 'solid', outlineColor: tokens.fg1, outlineOffset: -2 }, fill]} />
     <Pressable disabled={disabled} accessibilityRole="button" accessibilityLabel={template.name} {...bodyFeedback.handlers} style={styles.templateLoad} onPress={onLoad}>
-      <PersonalText onClampedChange={onClampedChange} style={styles.templateName}>{template.name}</PersonalText>
+      <PersonalText onClampedChange={onClampedChange} role="row" leading="readable">{template.name}</PersonalText>
     </Pressable>
     <View style={styles.templateActions}>
       <Icon name="template" size={20} color={tokens.fg3} />
-      <Text style={[styles.templateCount, highlighted ? { color: tokens.fg2 } : null]}>{t('habits.form.templateItemCount', { count: template.items.length })}</Text>
+      <AnimatedText style={[styles.templateCount, countTint]}>{t('habits.form.templateItemCount', { count: template.items.length })}</AnimatedText>
       <PersonalTextDetails iconOnly clamped={clamped}>{template.name}</PersonalTextDetails>
-      <Pressable disabled={disabled} accessibilityRole="button" accessibilityLabel={`${t('common.delete')}: ${template.name}`} focusInset {...deleteFeedback.handlers} style={[styles.templateDelete, { backgroundColor: nestedControlFill(deleteFeedback, tokens) }]} onPress={onDelete}>
+      <Pressable disabled={disabled} accessibilityRole="button" accessibilityLabel={`${t('common.delete')}: ${template.name}`} focusInset {...deleteFeedback.handlers} style={({ pressed }) => [styles.templateDelete, { backgroundColor: nestedPressFill(deleteFeedback.state, tokens, pressed) }]} onPress={onDelete}>
         <Icon name="trash" size={20} color={tokens.statusBad} />
       </Pressable>
     </View>
@@ -261,7 +265,6 @@ function createStyles(tokens: AppTokens) {
   return StyleSheet.create({
     templateRow: { minWidth: 0, gap: 4, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s8 },
     templateLoad: { overflow: 'hidden', minWidth: 0, minHeight: TOUCH_TARGET_MIN, width: '100%', borderRadius: 12, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, justifyContent: 'center' },
-    templateName: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 23.8, color: tokens.fg1 },
     templateActions: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACING.s8 },
     templateCount: { flex: 1, minWidth: 0, fontFamily: 'Geist_400Regular', fontSize: 14, color: tokens.fg3 },
     templateDelete: { overflow: 'hidden', width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },

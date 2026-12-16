@@ -3,6 +3,7 @@ import { useWindowDimensions, type View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { DidPresentEvent } from '@lodev09/react-native-true-sheet'
 import * as Sentry from '@sentry/react-native'
+import { PADDING } from '@orbit/shared/theme'
 import type { SheetFooterProbe } from '@/components/ui/sheet'
 import type { UpdateSheetFooterMeasurement } from '@/lib/posthog'
 
@@ -43,9 +44,16 @@ function describeFooter(viewport: FooterViewport, reading: FooterReading): Updat
   }
 }
 
+function actionRowBottom(measurement: UpdateSheetFooterMeasurement) {
+  return measurement.footer_bottom === null ? null : measurement.footer_bottom - PADDING.sheetBottom
+}
+
 function warnWhenFooterHidden(measurement: UpdateSheetFooterMeasurement) {
-  const zeroHeight = !measurement.footer_height
-  if (!zeroHeight && measurement.footer_below_window !== true) return
+  const zeroHeight = measurement.footer_height === 0
+  const buttonsBottom = actionRowBottom(measurement)
+  const visibleBottom = measurement.window_height - measurement.bottom_inset
+  const buttonsHidden = buttonsBottom !== null && buttonsBottom > visibleBottom + PIXEL_ROUNDING_TOLERANCE
+  if (!zeroHeight && !buttonsHidden) return
   Sentry.captureMessage('android_update_sheet_footer_hidden', {
     level: 'warning',
     tags: { operation: 'android_update_sheet_footer', reason: zeroHeight ? 'zero_height' : 'below_window' },
@@ -55,7 +63,7 @@ function warnWhenFooterHidden(measurement: UpdateSheetFooterMeasurement) {
 
 /**
  * Measures the update sheet footer once per presentation, after the footer and its reserved space lay out
- * or after a bounded wait, and warns when the footer has no height or ends below the window (#2030).
+ * or after a bounded wait, and warns when the footer measures no height or its buttons end below the window or inside the bottom inset.
  * Mount it with the sheet, so one mount is one presentation.
  */
 export function useUpdateSheetFooterReport(onDidPresent: (() => ReportUpdateSheetFooter) | undefined) {

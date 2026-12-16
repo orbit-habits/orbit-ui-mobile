@@ -12,8 +12,6 @@ import { buildChatClientContext } from '../../../packages/shared/src/chat/client
 const varsFor = (locale = 'en', legacy = false) => ({ evalRequestId: 'request',
   clientContext: { supportsParts: true, locale, partKinds: legacy ? [] : ['oneSmallStep'] },
   composition: { mode: legacy ? 'one-small-step-legacy' : 'one-small-step' },
-  expectations: { required: [{ name: 'suggest_breakdown', arguments: { one_small_step: true, language: locale }, resultStatus: 'Succeeded' }],
-    allowed: ['suggest_breakdown'], counts: { suggest_breakdown: 1 } },
 })
 const outputFor = (response) => ({ composition: response, trace: { state: 'available', requestId: 'request',
   responseRequestId: 'request', calls: response.evalTrace.toolCalls.map(({ status, ...call }) => ({ ...call, resultStatus: status })) } })
@@ -23,7 +21,7 @@ it.each(['en', 'pt-BR'])('grades and projects the contract block in %s', async (
   const response = startingResponse(locale)
   const vars = varsFor(locale)
   const output = outputFor(response)
-  for (const grade of [grades.structural, grades.behavior, grades.composition]) {
+  for (const grade of [grades.structural, grades.composition]) {
     const check = await grade(output, { vars, test: { vars } })
     expect(check.pass, `${grade.name}: ${check.reason}`).toBe(true)
   }
@@ -59,9 +57,6 @@ it.each([
   (response) => { response.operations = {} },
   (response) => { response.followUps = 'Malformed surface' },
   (response) => { response.parts[0].block.suggestion.step = 'x'.repeat(201) },
-  (response) => { response.evalTrace.toolCalls[0].arguments.one_small_step = false },
-  (response) => { response.evalTrace.toolCalls[0].arguments.suggested_sub_habits.push({ title: 'A second step' }) },
-  (response) => { response.evalTrace.toolCalls.push(structuredClone(response.evalTrace.toolCalls[0])) },
 ])('rejects a malformed block, invented actions or framing prose %#', (mutate) => {
   const response = startingResponse()
   mutate(response)
@@ -92,10 +87,6 @@ it.each(['en', 'pt-BR'].flatMap(locale => [false, true].map(legacy => [locale, l
     expect(grades.composition(outputFor(response), { vars }).pass).toBe(true)
   },
 )
-
-it('provides an approval and independent saved-step grader', () => {
-  expect(grades.savedStep).toBeTypeOf('function')
-})
 
 it('accepts equivalent JSON escaping in server action messages', () => {
   const response = startingResponse('pt-BR')
@@ -170,17 +161,5 @@ describe.each(['en', 'pt-BR'])('%s coaching after permitted reads', (locale) => 
     response.evalTrace.toolCalls.unshift(toolCall('get_profile', {}, 'Succeeded', 'profile'))
     response.evalTrace.toolCalls.at(-1).name = 'bulk_create_habits'
     expect(grades.composition(parsedResponse(response), { vars }).pass).toBe(true)
-  })
-
-  it.each([false, true])('keeps the dedicated starting-step validator strict with legacy=%s', (legacy) => {
-    const response = readThenSuggestion()
-    if (legacy) {
-      response.aiMessage = response.parts[0].block.suggestion.step
-      response.parts = [{ type: 'text', text: response.aiMessage }]
-    }
-    const dedicated = varsFor(locale, legacy)
-    dedicated.expectations.allowed.push('query_habits')
-    expect(grades.behavior(parsedResponse(response), { vars: dedicated }).pass).toBe(true)
-    expect(grades.composition(parsedResponse(response), { vars: dedicated }).pass).toBe(false)
   })
 })

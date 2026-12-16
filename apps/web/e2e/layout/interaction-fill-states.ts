@@ -5,11 +5,12 @@ import { captureControlInventory, resolveCapturedControl } from './interaction-f
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
-const ACTION_TIMEOUT_MS = 2000
+// WHY: CI runners stall past 2000 ms on sub-20 ms paint reads, and locator.evaluate bounds only waitForSelector (not evaluateExpression), so each step races a 10 s cap under the 15 s Vitest case limit. https://playwright.dev/docs/api/class-locator#locator-evaluate
+export const ACTION_TIMEOUT_MS = 10_000
 
 class ActionTimeout extends Error {}
 
-async function runAction<Result>(context: string, state: string, action: () => Promise<Result>, retryRead = false): Promise<Result> {
+export async function runAction<Result>(context: string, state: string, action: () => Promise<Result>, retryRead = false): Promise<Result> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
@@ -55,7 +56,8 @@ async function dismissEnteredOverlay(page: Page, overlays: Locator, existing: { 
 async function inViewport(control: Locator, fully = false) {
   return control.evaluate((element, fully) => {
     const box = element.getBoundingClientRect()
-    if (fully) return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight
+    // WHY: Chrome rounds a scroll offset to a whole pixel, so a row can end under half a pixel past an edge https://chromium.googlesource.com/chromium/src/+/2b8e40cd575ee0adf8514d4c9f1630088bd4e989
+    if (fully) return box.width > 0 && box.height > 0 && box.left >= -0.5 && box.right <= innerWidth + 0.5 && box.top >= -0.5 && box.bottom <= innerHeight + 0.5
     return box.width > 0 && box.height > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight
   }, fully, { timeout: ACTION_TIMEOUT_MS })
 }

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { NextIntlClientProvider } from 'next-intl'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -91,6 +92,7 @@ async function openRowMenuItem(locale: Locale, item: string) {
   const user = userEvent.setup()
   const row = screen.getAllByTestId('habit-row')[0]!
   await user.click(within(row).getByRole('button', { name: messagesOf(locale).habits.actions.more }))
+  await waitForLazyContent()
   await user.click(await screen.findByRole('menuitem', { name: item }))
   await act(async () => { await vi.dynamicImportSettled() })
 }

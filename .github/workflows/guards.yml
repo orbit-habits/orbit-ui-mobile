@@ -5,6 +5,9 @@ name: Guards
   pull_request:
     branches:
       - main
+      - feature/**
+      - fix/**
+      - chore/**
     types:
       - opened
       - synchronize
@@ -13,8 +16,8 @@ name: Guards
     branches:
       - main
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name != 'pull_request' && github.sha || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
   pull-requests: read
@@ -109,6 +112,12 @@ jobs:
         name: "Dash Ban: Baseline only shrinks"
         run: node tools/check-dashes.mjs --check-baseline
         if: ${{ !cancelled() }}
+      - id: test-mocks__1
+        name: "Test Mock Guard: Changed tests assert on no mock of repository code"
+        if: ${{ !cancelled() && (github.event_name == 'pull_request') }}
+        run: |
+          grep -zE '\.test\.tsx?$' "$RUNNER_TEMP/changed-paths-present.nul" \
+            | xargs -0 --no-run-if-empty node tools/check-test-mocks.mjs --files
       - id: mobile-fonts__1
         name: "Mobile Font Guard: Ban Rubik under apps/mobile"
         run: |
@@ -183,6 +192,16 @@ jobs:
             echo "Gradient guard skipped: no owned path changed."
           fi
         if: ${{ !cancelled() && (github.event_name == 'pull_request') }}
+      - id: self-comparison__1
+        name: "Self Comparison Guard: No test compares an expression with itself"
+        run: |
+          if [ '${{ github.event_name }}' != 'pull_request' ] || \
+             grep -Eq '(^|/)(__tests__|e2e|test-support|test-mocks)/.*\.[cm]?[jt]sx?$|\.(test|spec)\.([^/]*\.)?[cm]?[jt]sx?$|^tools/check-self-comparison\.mjs$' "$RUNNER_TEMP/changed-paths.txt"; then
+            node tools/check-self-comparison.mjs
+          else
+            echo "Self comparison guard skipped: no owned path changed."
+          fi
+        if: ${{ !cancelled() }}
       - id: dependency-audit__3
         name: "Dependency Audit: Require one copy of each native module"
         if: ${{ !cancelled() }}
@@ -209,13 +228,13 @@ jobs:
         # 6 minutes is below the job limit of 10, so a stalled scan fails under its own step name.
         timeout-minutes: 6
         name: "React Doctor: Fail on new React issues in changed files"
-        # npm ci installs React Doctor and its dependencies at the versions and checksums of .github/react-doctor/
+        # npm ci installs React Doctor and its dependencies at the versions and checksums of tools/react-doctor-gate/
         # package-lock.json, outside the workspace tree, so a new upstream publish cannot change or fail the scan, and
         # no other job installs it.
         run: |
           set -euo pipefail
-          npm ci --prefix .github/react-doctor --ignore-scripts --no-audit --no-fund || npm ci --prefix .github/react-doctor --ignore-scripts --no-audit --no-fund
-          .github/react-doctor/node_modules/.bin/react-doctor . --blocking error --scope changed --base origin/${{ github.base_ref }} --no-dead-code --no-supply-chain --no-score --yes
+          npm ci --prefix tools/react-doctor-gate --ignore-scripts --no-audit --no-fund || npm ci --prefix tools/react-doctor-gate --ignore-scripts --no-audit --no-fund
+          tools/react-doctor-gate/node_modules/.bin/react-doctor . --blocking error --scope changed --base origin/${{ github.base_ref }} --no-dead-code --no-supply-chain --no-score --yes
         if: ${{ !cancelled() && (github.event_name == 'pull_request') }}
       - id: dependency-review__1
         name: "Dependency Review: Select the pull requests that change a dependency input"

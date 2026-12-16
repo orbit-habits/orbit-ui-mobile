@@ -1,15 +1,14 @@
 import { SPACING } from '@orbit/shared/theme'
 import { useContentFrameStyle } from '@/hooks/use-content-frame-style'
-import { ChevronDown } from '@/components/ui/icons'
-import { PersonalText } from '@/components/ui/personal-text'
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 import { ABOUT_DESTINATIONS } from '@orbit/shared/utils'
 import { getAppVersion } from '@/lib/app-version'
 import { FeatureGuideDrawer } from '@/components/onboarding/feature-guide-drawer'
+import { AboutAccountFact } from '@/components/profile/about-account-fact'
 import { useShellPageEnd } from '@/components/shell/shell-scroller-clearance'
 import { PageHeader } from '@/components/ui/page-header'
 import { ListRow } from '@/components/ui/list-row'
@@ -27,11 +26,11 @@ interface AboutFactProps {
   label: string
   value: string
   labelColor: string
-  valueColor: string
+  valueColor?: string
 }
 
 function AboutFact({ id, label, value, labelColor, valueColor }: Readonly<AboutFactProps>) {
-  if (id === 'account') return <AboutAccountFact label={label} value={value} labelColor={labelColor} valueColor={valueColor} />
+  if (id === 'account') return <AboutAccountFact label={label} value={value} labelColor={labelColor} />
   return (
     <View testID={`about-fact-${id}`} style={styles.factRow}>
       <Text testID={`about-fact-${id}-label`} style={[styles.factLabel, { color: labelColor }]}>
@@ -44,36 +43,10 @@ function AboutFact({ id, label, value, labelColor, valueColor }: Readonly<AboutF
   )
 }
 
-function AboutAccountFact({ label, value, labelColor, valueColor }: Readonly<Omit<AboutFactProps, 'id'>>) {
-  const [expanded, setExpanded] = useState(false)
-  const [pressed, setPressed] = useState(false)
-  const [focused, setFocused] = useState(false)
-  const [hovered, setHovered] = useState(false)
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
-  const highlighted = pressed || focused || hovered
-  return <Pressable
-    onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
-    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-    onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
-    accessibilityRole="button" accessibilityLabel={`${label} ${value}`} accessibilityState={{ expanded }}
-    onPress={() => setExpanded(!expanded)} hitSlop={{ left: 16, right: 16 }}
-    testID="about-fact-account" style={[styles.factRow, styles.accountRow]}>
-    <View testID="about-account-fill" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-      style={[styles.accountFill, { backgroundColor: highlighted ? tokens.bgHover : 'transparent', outlineWidth: focused ? 2 : 0, outlineColor: tokens.fg1, outlineOffset: -2, outlineStyle: 'solid' }]} />
-    <Text testID="about-fact-account-label" style={[styles.factLabel, { flexShrink: 0, maxWidth: '100%', color: highlighted ? tokens.fg2 : labelColor }]}>{label}</Text>
-    <View style={styles.accountValue}>
-      <View style={styles.accountText}><PersonalText expanded={expanded} testID="about-fact-account-value" style={[styles.factValue, { color: valueColor }]}>{value}</PersonalText></View>
-      <View testID="about-account-chevron" style={{ width: 20, flexShrink: 0 }}><ChevronDown size={20} strokeWidth={1.5} color={highlighted ? tokens.fg2 : labelColor} accessible={false} style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined} /></View>
-    </View>
-  </Pressable>
-}
-
 function ProfileAccountFact({
   label,
   labelColor,
-  valueColor,
-}: Readonly<Pick<AboutFactProps, 'label' | 'labelColor' | 'valueColor'>>) {
+}: Readonly<Pick<AboutFactProps, 'label' | 'labelColor'>>) {
   const { profile } = useProfile()
 
   return (
@@ -82,7 +55,6 @@ function ProfileAccountFact({
       label={label}
       labelColor={labelColor}
       value={profile?.email ?? ''}
-      valueColor={valueColor}
     />
   )
 }
@@ -159,7 +131,6 @@ export default function AboutScreen() {
               <ProfileAccountFact
                 label={t('about.accountLabel')}
                 labelColor={tokens.fg3}
-                valueColor={tokens.fg2}
               />
             ) : null}
           </View>
@@ -201,10 +172,6 @@ const styles = StyleSheet.create({
     columnGap: 12,
     rowGap: 4,
   },
-  accountRow: { minHeight: 48, paddingVertical: SPACING.s8, position: 'relative', alignItems: 'center' },
-  accountFill: { position: 'absolute', top: 0, bottom: 0, left: -12, right: -12, borderRadius: 12 },
-  accountText: { minWidth: 0, flexShrink: 1 },
-  accountValue: { minWidth: 0, maxWidth: '100%', flexShrink: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   factLabel: {
     minWidth: 0,
     flexGrow: 1,

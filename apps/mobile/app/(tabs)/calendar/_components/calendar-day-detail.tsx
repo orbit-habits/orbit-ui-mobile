@@ -234,7 +234,7 @@ export function CalendarDayDetail({
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12 }}>
                   <HabitRowLeading habitTitle={entry.title} emoji={entry.emoji} emojiSize={22} wellSize={46} wellRadius={12} monogramColor={tokens.fg3} tokens={tokens} />
                   <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <PersonalText style={{ fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 22.4, color: tokens.fg1 }}>{entry.title}</PersonalText>
+                    <PersonalText role="body" leading="readable">{entry.title}</PersonalText>
                     <Text style={{ fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, color: tokens.fg2 }}>{value}</Text>
                   </View>
                   <StatusRing status={outcome.status} size={24} label={outcome.ringLabel} />

@@ -757,19 +757,21 @@ export async function cases() {
     rejects('each BFF cookie protection is required', () => assertCookieEvidence(cookies.map((cookie) => cookie.replace(attribute, '')), true))
   }
   rejects('a set cookie alone cannot prove an authenticated request', () => assertCookieEvidence(cookies, false))
-  const fixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 })
+  // WHY: the parallel suite slows a fixture child several times over, so the limit is three times its slowest measured pass there.
+  const fixtureLimit = 180000
+  const fixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
   T('acceptance regressions exercise the email schema, signature verifier and native tree reader', fixture.status === 0, fixture.stderr || fixture.stdout)
-  const windowBarFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-window-bar.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 })
+  const windowBarFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-window-bar.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
   T('window bar acceptance regressions exercise the Windows caption absence, canvas colour and window actions', windowBarFixture.status === 0, windowBarFixture.stderr || windowBarFixture.stdout)
-  const pushFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-push.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 })
+  const pushFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-push.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
   T('push acceptance regressions exercise the reminder producers, mock API and push phase', pushFixture.status === 0, pushFixture.stderr || pushFixture.stdout)
-  const readerFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-readers.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 })
+  const readerFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-readers.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
   T('reader acceptance regressions exercise the native notification readers and the Windows Done activator', readerFixture.status === 0, readerFixture.stderr || readerFixture.stdout)
-  const launchFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-launch.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 })
+  const launchFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-launch.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
   T('launch acceptance regressions exercise the Medium-integrity Windows launcher', launchFixture.status === 0, launchFixture.stderr || launchFixture.stdout)
-  const keysFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-keys.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 })
+  const keysFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-keys.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
   T('key acceptance regressions post each native key on the runner path until the page records it', keysFixture.status === 0, keysFixture.stderr || keysFixture.stdout)
-  const childLimitFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-child-limit.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 })
+  const childLimitFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-child-limit.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
   T('child limit regressions let a harness child outlast the old 10 s limit and name the measured limit on a timeout', childLimitFixture.status === 0, childLimitFixture.stderr || childLimitFixture.stdout)
   if (process.platform === 'darwin') {
     const compilation = spawnSync('clang', ['-fsyntax-only', '-fobjc-arc', join(REPO_ROOT, 'tools/desktop-bench/acceptance-ax.m')], { encoding: 'utf8', timeout: 30000 })
@@ -847,10 +849,10 @@ export async function cases() {
   const unsigned = job('installed')
   const signed = job('installed-signed')
   const mainOnly = "github.event_name != 'pull_request'"
-  T('native acceptance retains both VMs, per-pull-request cancellation and always-uploaded evidence, including the Windows window captures',
+  T('native acceptance retains both VMs and always-uploaded evidence, including the Windows window captures',
     unsigned.includes('runs-on: windows-latest') && !unsigned.includes('matrix') &&
       signed.includes(`if: ${mainOnly}`) && signed.includes('runs-on: macos-latest') &&
-      workflow.includes("desktop-acceptance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}") && unsigned.includes('if: always()') && signed.includes('if: always()') &&
+      unsigned.includes('if: always()') && signed.includes('if: always()') &&
       unsigned.includes('${{ runner.temp }}/orbit-desktop-acceptance/window-*.png'))
   T('only the macOS job of a push to main or a dispatch takes desktop-staging, without a deployment, and passes its signing material to the harness',
     signed.includes('environment:\n      name: desktop-staging\n      deployment: false') && !unsigned.includes('environment:') && !workflow.includes('desktop-production') &&

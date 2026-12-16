@@ -209,6 +209,10 @@ export function isPayGateError(err: unknown): boolean {
   return extractBackendStatus(err) === 403 && extractBackendErrorCode(err) === 'PAY_GATE'
 }
 
+export function isApiKeyCreationChallengeRequired(err: unknown): boolean {
+  return extractBackendStatus(err) === 428 && extractBackendErrorCode(err) === 'API_KEY_CREATION_CHALLENGE_REQUIRED'
+}
+
 export function extractBackendRequestId(err: unknown): string | undefined {
   const data = extractNestedData(err)
   const requestId = data?.data?.requestId ?? data?.requestId

@@ -39,7 +39,7 @@ const optionalQuestions = (flow: typeof ptBR.habits.flow) => [
   ...(['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'] as const).map((id) => flow.optional[id]),
 ]
 
-function SummaryInner({ messages, title, itemType }: Readonly<{ messages: typeof ptBR; title: string; itemType: 'task' | 'habit' }>) {
+function SummaryInner({ messages, title, itemType, height = HEIGHT, mode = 'edit' }: Readonly<{ messages: typeof ptBR; title: string; itemType: 'task' | 'habit'; height?: number; mode?: 'create' | 'edit' }>) {
   const task = itemType === 'task'
   const formHelpers = useHabitForm({
     initialData: {
@@ -50,15 +50,15 @@ function SummaryInner({ messages, title, itemType }: Readonly<{ messages: typeof
   const tags = useTagSelection()
   const fields: GuidedHabitFields = { tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn() }
   return (
-    <div style={{ height: HEIGHT, display: 'flex', flexDirection: 'column' }}>
-      <GuidedHabitFlow mode="edit" formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false}
+    <div style={{ height, display: 'flex', flexDirection: 'column' }}>
+      <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false}
         saveError={null} createLabel={messages.habits.flow.continue} onSubmit={vi.fn()} onClose={vi.fn()} />
     </div>
   )
 }
 
-function SummaryStep({ locale, messages, title, itemType }: Readonly<{ locale: 'pt-BR' | 'en'; messages: typeof ptBR; title: string; itemType: 'task' | 'habit' }>) {
-  return <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><SummaryInner messages={messages} title={title} itemType={itemType} /></NextIntlClientProvider>
+function SummaryStep({ locale, messages, title, itemType, height, mode }: Readonly<{ locale: 'pt-BR' | 'en'; messages: typeof ptBR; title: string; itemType: 'task' | 'habit'; height?: number; mode?: 'create' | 'edit' }>) {
+  return <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><SummaryInner messages={messages} title={title} itemType={itemType} height={height} mode={mode} /></NextIntlClientProvider>
 }
 
 function Step({ messages }: Readonly<{ messages: typeof ptBR }>) {
@@ -122,7 +122,7 @@ describe('the guided habit flow block in Chromium', () => {
       expect(geometry.primary.top).toBeGreaterThanOrEqual(geometry.main.bottom)
     })
 
-  it('centres the block in the content column on wide, with the primary action 24 under it and at most 360 wide', async () => {
+  it('centres the block in the content column on wide, with the primary action 16 under it and at most 360 wide', async () => {
     const geometry = await measure(1352, ptBR)
     const columnCentre = (geometry.main.left + geometry.main.right) / 2
     expect(Math.abs((geometry.block.left + geometry.block.right) / 2 - columnCentre), JSON.stringify(geometry)).toBeLessThanOrEqual(1)
@@ -131,7 +131,7 @@ describe('the guided habit flow block in Chromium', () => {
     expect(geometry.primary.width).toBeLessThanOrEqual(360)
     expect(Math.abs(geometry.primary.width - geometry.primary.hugWidth), `the wide primary action hugs its label: ${JSON.stringify(geometry.primary)}`).toBeLessThanOrEqual(1)
     expect(Math.abs((geometry.primary.left + geometry.primary.right) / 2 - columnCentre), `the wide primary action sits in the centre under the block: ${JSON.stringify(geometry.primary)}`).toBeLessThanOrEqual(1)
-    expect(Math.round(geometry.primary.top - geometry.options.bottom)).toBe(24)
+    expect(Math.round(geometry.primary.top - geometry.options.bottom)).toBe(16)
   })
 
   it.each([320, 412])('keeps the primary action full width in the compact shell at %i px', async (width) => {
@@ -233,13 +233,15 @@ describe('the guided habit flow block in Chromium', () => {
               const rect = chip.getBoundingClientRect()
               const icon = chip.querySelector('svg')?.getBoundingClientRect()
               const textRange = document.createRange()
-              const textNode = [...chip.childNodes].find((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
+              const label = chip.querySelector<HTMLElement>('[data-fit=label]')
+              const textNode = label && [...label.childNodes].find((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
               if (textNode) textRange.selectNodeContents(textNode)
               const textRect = textRange.getBoundingClientRect()
               return {
                 ariaLabel: chip.getAttribute('aria-label') ?? '',
                 fits: chip.scrollWidth <= chip.clientWidth && rect.left >= innerLeft - 1 && rect.right <= innerRight + 1,
                 lines: textLines(chip),
+                labelFit: label?.dataset.fit ?? null,
                 iconInline: Boolean(icon && Math.round(icon.width) === 16 && icon.right <= textRect.left + 1 && Math.abs((icon.top + icon.bottom) / 2 - (textRect.top + textRect.bottom) / 2) <= 2),
                 overflow: getComputedStyle(chip).textOverflow,
                 fontFamily: getComputedStyle(chip).fontFamily,
@@ -264,11 +266,42 @@ describe('the guided habit flow block in Chromium', () => {
           expect(summary.chips).toHaveLength(5)
           for (const chip of summary.chips) {
             expect(chip.ariaLabel.split(', ')[0]!.trim().split(/\s+/).length, chip.ariaLabel).toBeLessThanOrEqual(2)
-            expect(chip, chip.ariaLabel).toMatchObject({ fits: true, lines: 1, iconInline: true })
+            expect(chip, chip.ariaLabel).toMatchObject({ fits: true, lines: 1, iconInline: true, labelFit: 'label' })
             expect(chip.overflow, chip.ariaLabel).not.toBe('ellipsis')
             expect(chip.fontFamily, chip.ariaLabel).not.toMatch(/mono/i)
           }
         }
       } finally { await page.close(); vi.unstubAllGlobals() }
     })
+
+  it.each([{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 412, height: 915 }].flatMap((phone) => [{ ...phone, locale: 'pt-BR' as const, messages: ptBR }, { ...phone, locale: 'en' as const, messages: en as typeof ptBR }]))(
+    'fits the guided create step and the summary of a task and a long habit with no vertical scroll, one mascot line and one question line at $width by $height in $locale', async ({ width, height, locale, messages }) => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+      const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+      const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height } })
+      const measured: string[] = []
+      try {
+        for (const [name, title, itemType, mode] of [['create', '', 'habit', 'create'], ['task summary', 't', 'task', 'edit'], ['habit summary', LONG_HABIT, 'habit', 'edit']] as const) {
+          const view = render(<SummaryStep locale={locale} messages={messages} title={title} itemType={itemType} height={height} mode={mode} />)
+          const markup = view.container.innerHTML
+          view.unmount()
+          await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><body style="margin:0">${markup}</body></html>`)
+          await loadAppFonts(page)
+          const result = await page.evaluate(() => {
+            const lines = (element: Element) => { const tops = new Set<number>(); const range = document.createRange(); range.selectNodeContents(element); for (const rect of range.getClientRects()) tops.add(Math.round(rect.top / 4)); return tops.size }
+            const flow = document.querySelector('[data-question-flow]')!
+            const scroll = flow.querySelector('[data-flow-scroll]')!
+            const line = flow.querySelector('[data-flow-orbit-group] p')
+            return { overflow: scroll.scrollHeight - scroll.clientHeight, title: lines(flow.querySelector('h1')!), line: line ? lines(line) : 0, mascots: [...flow.querySelectorAll('[data-flow-orbit-group] svg')].map((svg) => Math.round(svg.getBoundingClientRect().width)), iconless: [...flow.querySelectorAll('[data-option-card]')].filter((card) => !card.querySelector('svg')).length }
+          })
+          measured.push(`${name}: overflow ${result.overflow} px, title ${result.title} line, Orbit line ${result.line} line`)
+          expect(result.overflow, `${name} scrolls`).toBeLessThanOrEqual(0)
+          expect(result.title, `${name} title lines`).toBeLessThanOrEqual(1)
+          expect(result.line, `${name} Orbit line lines`).toBeLessThanOrEqual(1)
+          expect(result.mascots, `${name} mascots`).toEqual([48])
+          expect(result.iconless, `${name} options without an icon`).toBe(0)
+        }
+      } finally { await page.close(); vi.unstubAllGlobals() }
+      if (process.env.MEASURE) process.stdout.write(`Measured guided habit ${locale} ${width}x${height}:\n${measured.join('\n')}\n`)
+    }, 60_000)
 })

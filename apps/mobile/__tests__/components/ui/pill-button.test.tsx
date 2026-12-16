@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PillButton } from '@/components/ui/pill-button'
 import { Copy } from '@/components/ui/icons'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { BUTTON_SIZES } from '@orbit/shared/theme'
+import { BUTTON_SIZES, SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
 import { contrastOnSurface, withAlpha } from '@orbit/shared/__tests__/contrast'
 import { createTokensV2, mixHex, radius } from '@/lib/theme'
 import { expectPressPaint, pressableStyle } from '@/__tests__/support/press-feedback'
@@ -48,6 +48,18 @@ function skeletonFaces(tree: any) {
 }
 
 describe('PillButton (mobile)', () => {
+  it('gives the sign-in card action the Google pill height and title size', () => {
+    const titleSize = (tree: any) => flattenStyle(tree.root.findAllByType('Text').at(-1).props.style).fontSize
+    const action = renderPill(<PillButton signInAction>Continue</PillButton>)
+    const google = renderPill(<PillButton brand="google" variant="ghost">Continue with Google</PillButton>)
+    try {
+      expect([pressableHeight(action), titleSize(action)]).toEqual([pressableHeight(google), titleSize(google)])
+    } finally {
+      action.unmount()
+      google.unmount()
+    }
+  })
+
   it('keeps the focused Astra action glyph on the skeleton face only while it is busy, with no status slot', () => {
     const onClick = vi.fn()
     const action = (loading: boolean) => <PillButton variant="ghost" retainLeadingIcon leadingIcon={<OrbitMascot size={16} />} loading={loading} focusableWhenLoading onClick={onClick}>Ask Astra</PillButton>
@@ -164,7 +176,7 @@ describe('PillButton (mobile)', () => {
   it('renders its label', () => {
     const tree = renderPill(<PillButton onClick={() => {}}>Continue</PillButton>)
     expect(textContents(tree)).toContain('Continue')
-    expect(tree.root.findByType('Text').props.numberOfLines).toBe(1)
+    expect(tree.root.findByType('Text').props['data-fit']).toBe('label')
   })
 
   it('keeps a leading glyph decorative and tightens its side of the pill', () => {
@@ -188,6 +200,24 @@ describe('PillButton (mobile)', () => {
     expect(iconOnly.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')[0].props.color).toBe(tokens.fg1)
     const plain = renderPill(<PillButton size="sm" variant={variant} leadingIcon={<Copy size={16} aria-hidden />}>Copy</PillButton>)
     expect(plain.root.findByType(Copy).props.color).toBe({ primary: tokens.fgOnPrimary, secondary: tokens.bg, ghost: tokens.fg1 }[variant])
+  })
+
+  it.each([
+    { size: 'sm' as const, lead: false },
+    { size: 'md' as const, lead: false },
+    { size: 'sm' as const, lead: true },
+    { size: 'sm' as const, lead: true, minimumHeight: SMALL_PILL_VISIBLE_MIN },
+  ])('gives a ghost and a primary pill of one label the same outer size ($size, glyph $lead, minimum $minimumHeight)', ({ size, lead, minimumHeight }: { size: 'sm' | 'md'; lead: boolean; minimumHeight?: number }) => {
+    const outerInsets = (variant: 'ghost' | 'primary') => {
+      const tree = renderPill(<PillButton size={size} variant={variant} minimumHeight={minimumHeight} leadingIcon={lead ? <Copy size={BUTTON_SIZES[size].iconSize} aria-hidden /> : undefined}>Continue</PillButton>)
+      const style = pressableStyle(tree.root.findByType('Pressable'), false)
+      const border = style.borderWidth ?? 0
+      return {
+        horizontal: (style.paddingStart ?? style.paddingHorizontal) + (style.paddingEnd ?? style.paddingHorizontal) + 2 * border,
+        vertical: style.height ?? 2 * (style.paddingVertical ?? 0) + 2 * border,
+      }
+    }
+    expect(outerInsets('ghost')).toEqual(outerInsets('primary'))
   })
 
   it('fires onPress when pressed', () => {

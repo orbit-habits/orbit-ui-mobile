@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
-import AstraHttpProvider from '../http-provider.mjs'
+import parseResponse from '../response.mjs'
 import { visibleBlock } from '../visible-blocks.mjs'
 import { visibleAnswer } from '../visible-answer.mjs'
 import { chatResponse, habitBlock } from './fixtures/producer.mjs'
@@ -11,15 +10,17 @@ import { calendarDayWindowScopeFixture, calendarReconnectReadFixture, deniedBulk
 import en from '../../../packages/shared/src/i18n/en.json' with { type: 'json' }
 import pt from '../../../packages/shared/src/i18n/pt-BR.json' with { type: 'json' }
 
-const configuration = parse(readFileSync(new URL('../promptfooconfig.yaml', import.meta.url), 'utf8')).providers[0].config
-async function receive(extra, locale = 'pt-BR', supportsParts = true, vars = {}) {
-  vi.stubEnv('ORBIT_EVAL_TOKEN', 'offline-token')
-  vi.stubGlobal('fetch', async () => Response.json({ ...chatResponse('request'), aiMessage: '', parts: [habitBlock], ...extra },
-    { headers: { 'x-orbit-request-id': 'request' } }))
-  const provider = new AstraHttpProvider({ config: { ...configuration, url: 'https://astra.invalid/api/chat',
-    transformResponse: `file://${fileURLToPath(new URL('../response.mjs', import.meta.url))}` } })
-  return provider.callApi('Show my habits.', { vars: { credentialKey: 'ORBIT_EVAL_TOKEN', evalRequestId: 'request',
-    clientContext: { supportsParts, locale }, clientContextJson: JSON.stringify({ supportsParts, locale }), historyJson: '[]', ...vars } })
+function receive(extra, locale = 'pt-BR', supportsParts = true, vars = {}) {
+  const output = parseResponse({ ...chatResponse('request'), aiMessage: '', parts: [habitBlock], ...extra }, '',
+    { response: { status: 200, headers: { 'x-orbit-request-id': 'request' } } })
+  try {
+    output.answer = visibleAnswer(output.composition, { supportsParts, locale }, vars.accountDate, vars.accountTimeZone)
+  } catch (error) {
+    const renderError = { message: error.message, blockKind: error.blockKind ?? null }
+    return { error: `Astra returned an unrenderable visible answer (${renderError.blockKind ?? 'composition'}): ${renderError.message}`,
+      output: { ...output, answer: null, renderError } }
+  }
+  return { output }
 }
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
@@ -248,6 +249,17 @@ it.each(typedBlocks.map((part) => [part.kind, part]))('projects %s from the exis
   expect(output.answer).not.toContain('INVISIBLE_BLOCK_AUDIT')
   expect(output.answer).not.toContain('signed-query')
   expect(output.answer).not.toContain('signed-page')
+})
+it('keeps the habit when a refresh draws the total as progress', () => {
+  const block = { period: 'week', periodMetrics: focused.focusedPeriodMetricsFixture, completionRate: 80, totalCompletions: 12, totalScheduled: 10,
+    activeDays: 9, currentStreak: 2, bestStreak: 4, hasData: true, surfaceId: 'progress', habitId: null, habitTitle: 'Water' }
+  expect(visibleBlock({ type: 'block', kind: 'metrics', block }, { locale: 'en', t: (key, values) => values?.name ? `${key}:${values.name}` : key }).title)
+    .toBe('chat.metrics.habitTitle:Water')
+})
+it('shows the grader the one habit that a period total counts', () => {
+  const block = { ...focused.focusedPeriodTotalFixture, habitTitle: 'Water' }
+  expect(visibleBlock({ type: 'block', kind: 'periodTotal', block }, { locale: 'en', t: (key) => key })).toMatchObject({ habit: 'Water' })
+  expect(visibleBlock({ type: 'block', kind: 'periodTotal', block: focused.focusedPeriodTotalFixture }, { locale: 'en', t: (key) => key })).not.toHaveProperty('habit')
 })
 it('localizes account enum values and excludes unknown rows and hidden referral links', async () => {
   const { output } = await receive({ parts: [{ type: 'block', kind: 'accountRows', block: { kind: 'profile', surfaceId: 'profile',

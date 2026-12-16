@@ -2,7 +2,7 @@ import type { FeatureKey } from '../types/config'
 
 const enabledFlags = new Set<FeatureKey>()
 
-/** The test double of `useFlag`: every flag is off until a test turns it on, as `resolveFlag` answers when the config is absent. */
+/** The test double of `useFlag`: every flag is off until a test turns it on. A test of the answer before the config loads uses the real `useFlag` and a mocked `useConfig`. */
 export function readTestFlag(key: FeatureKey): boolean {
   return enabledFlags.has(key)
 }

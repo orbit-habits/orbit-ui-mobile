@@ -19,9 +19,9 @@ import { useMarkNotificationRead } from '@/hooks/use-notifications'
 import { getAccountGeneration, subscribeToAccountGeneration } from '@/lib/session-epoch'
 
 function RecordTitle({ item, unread, locale }: Readonly<{ item: RecordListCardData['items'][number]; unread: boolean; locale: string }>) {
-  const style = { color: unread ? 'var(--fg-1)' : 'var(--fg-2)', fontWeight: unread ? 600 : 400 }
-  if (item.logDate) return <PersonalText style={style}>{formatReadWindow({ from: item.logDate, to: item.logDate }, locale)}</PersonalText>
-  return <PersonalTextDetails outset textStyle={style}>{item.title}</PersonalTextDetails>
+  const typography = { weight: unread ? 600 : 400, tone: unread ? 'fg1' : 'fg2' } as const
+  if (item.logDate) return <PersonalText {...typography}>{formatReadWindow({ from: item.logDate, to: item.logDate }, locale)}</PersonalText>
+  return <PersonalTextDetails outset typography={typography}>{item.title}</PersonalTextDetails>
 }
 
 export function RecordListCard({ recordList }: Readonly<{ recordList: RecordListCardData }>) {

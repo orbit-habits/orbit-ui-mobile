@@ -68,6 +68,11 @@ function title(id: string): HTMLElement {
   return row(id).querySelector<HTMLElement>('[data-habit-row-title-block] > :first-child')!
 }
 
+function titleColor(id: string): string {
+  const element = title(id)
+  return element.classList.contains('text-[var(--habit-row-meta-color)]') ? 'var(--habit-row-meta-color)' : element.style.color
+}
+
 function check(id: string): HTMLElement {
   return row(id).querySelector<HTMLElement>('[data-habit-check]')!
 }
@@ -201,7 +206,7 @@ it('shows the done disc and the dimmed title on the logged parent, and keeps the
     visiblePresentationChangedAfterLog: visiblePresentation('parent') !== before.presentation,
     checkFill: check('parent').style.background,
     sweep: check('parent').querySelector('path[stroke-dasharray]'),
-    titleColor: title('parent').style.color,
+    titleColor: titleColor('parent'),
     titleOpacity: title('parent').style.opacity,
     childCount: visibleMetaTokens('parent').includes('0 of 2'),
   }).toEqual({
@@ -212,7 +217,7 @@ it('shows the done disc and the dimmed title on the logged parent, and keeps the
     titleOpacity: '',
     childCount: true,
   })
-  expect([title('child-a').style.color, title('child-b').style.color]).toEqual(['var(--fg-2)', 'var(--fg-2)'])
+  expect([titleColor('child-a'), titleColor('child-b')]).toEqual(['var(--fg-2)', 'var(--fg-2)'])
 })
 
 it('restores the full parent row when the log is removed, with no dialog', async () => {

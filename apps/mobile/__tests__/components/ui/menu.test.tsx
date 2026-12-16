@@ -1,3 +1,4 @@
+import { sheetHeaderView } from '../../support/sheet-header'
 import { PersonalText } from '@/components/ui/personal-text'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import React from 'react'
@@ -218,7 +219,7 @@ describe('Menu (mobile)', () => {
       tree = TestRenderer.create(<><PortalHost /><Menu.Root open={true}><Menu.Trigger accessibilityLabel="Menu trigger" /><Menu.Content title="List options" shortTitle="Options" items={items}  /></Menu.Root></>)
       await Promise.resolve()
     })
-    const header = tree.root.findAll((node: ReactTestInstance) => node.type === TrueSheet)[0]!.props.header as React.ReactElement<{
+    const header = sheetHeaderView(tree.root.findAll((node: ReactTestInstance) => node.type === TrueSheet)[0]!.props.header as React.ReactElement) as React.ReactElement<{
       accessibilityLabel?: string
       children: React.ReactElement<{ accessibilityLabel?: string; children?: React.ReactNode }>[]
     }>

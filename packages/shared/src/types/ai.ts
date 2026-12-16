@@ -116,6 +116,7 @@ export const pendingOperationItemSchema = z.object({
   itemId: z.string(),
   entityId: z.string().nullable(),
   entityName: z.string(),
+  entityDetail: z.string().nullish(),
   entityEmoji: z.string().nullish(),
   habitType: z.string().nullish(),
   fields: z.array(pendingOperationChangeSchema),
@@ -225,5 +226,6 @@ export const agentExecuteOperationResponseSchema = z.object({
   operation: agentOperationResultSchema,
   pendingOperation: pendingAgentOperationSchema.nullable().optional(),
   policyDenial: agentPolicyDenialSchema.nullable().optional(),
+  nextAction: astraNextActionSchema.nullish().catch(null),
 })
 export type AgentExecuteOperationResponse = z.infer<typeof agentExecuteOperationResponseSchema>

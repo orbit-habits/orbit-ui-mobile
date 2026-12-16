@@ -31,3 +31,25 @@ export function measureTitleWords(element: HTMLElement) {
     text: element.textContent,
   }
 }
+
+/** The count of distinct line tops of the text that shows inside an element, read from `Range` rects. Pass it to `locator.evaluate`: it must stay self contained. */
+export function countVisibleLines(element: HTMLElement) {
+  const bounds = element.getBoundingClientRect()
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const tops: number[] = []
+  let node = walker.nextNode()
+  while (node) {
+    if (node.textContent?.trim()) {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0 && rect.top < bounds.bottom && rect.bottom > bounds.top
+          && tops.every((top) => Math.abs(top - rect.top) > 2)) {
+          tops.push(rect.top)
+        }
+      }
+    }
+    node = walker.nextNode()
+  }
+  return tops.length
+}

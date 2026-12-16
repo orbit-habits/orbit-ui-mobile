@@ -15,6 +15,9 @@ import {
   judgeDecisionLine,
   judgeDecisionNote,
   judgeInput,
+  judgeRequest,
+  GATE_JUDGE_LINE,
+  LOCK_JUDGE_LINE,
   LOCK_JUDGE_PROMPT,
   lockBlockingFindings,
   lockJudgeInput,
@@ -128,6 +131,11 @@ const judgeCases = () => {
     report: { at: "2026-11-30T00:00:00Z", question: "Which retry window?", reason: "raw" },
   })
   T(`${N}: judgeInput includes ticket, pull request files and held report`, input.includes("Ticket #7: Title") && input.includes("Pull request files: tools/drive.mjs") && input.includes("Which retry window?"))
+  const lockInput = judgeInput({ ticket: { number: 7, title: "Title", labels: ["repo:ui"], body: "Body", comments: [] }, report: { at: "2026-11-30T00:00:00Z", question: "Name it?", reason: "raw" }, lock: true })
+  T(`${N}: judgeInput asks a lock verdict owner for a Name: or Drop: answer, and a plain report for neither`, lockInput.includes(LOCK_JUDGE_LINE) && lockInput.includes("starts `Name:`") && !input.includes(LOCK_JUDGE_LINE) && !input.includes(GATE_JUDGE_LINE))
+  // The real judge wrapper builds its request here, so a lock report must reach the model with the lock line.
+  const request = judgeRequest({ ticket: { number: 7, title: "Title", labels: [], body: "Body", comments: [] }, report: { at: "2026-11-30T00:00:00Z", question: "Name it?", reason: "raw" }, lock: true }, { directories: [], rules: null })
+  T(`${N}: judgeRequest carries the lock line of a lock report to the judge stdin, and the gate line of a gate report`, request.input.includes(LOCK_JUDGE_LINE) && !request.input.includes(GATE_JUDGE_LINE) && judgeRequest({ ticket: { number: 7, title: "T", labels: [], body: "B", comments: [] }, report: { reason: "r" }, gate: true }, {}).input.includes(GATE_JUDGE_LINE))
   same(`${N}: extractModelJson extracts a brace block from surrounding text`, extractModelJson("Note:\n{\"a\":1}\nDone."), { a: 1 })
 }
 
@@ -181,6 +189,8 @@ const gateReviewCases = () => {
     testResult: { ok: true, output: "ORBIT TOOLS GATE OK" },
   })
   T(`${N}: gateReviewInput carries locked paths, test output and whole diff`, input.includes("Locked gate paths: tools/drive.mjs") && input.includes("ORBIT TOOLS GATE OK") && input.includes("+const ok = true"))
+  const fixedInput = gateReviewInput({ item: "ui#1", pull: { headRef: "b", headSha: "h", baseSha: "m" }, diff: "", testResult: { ok: true, output: "" }, findings: [{ path: "a.mjs", line: 3, body: "BLOCKING: x" }] })
+  T(`${N}: gateReviewInput lists the BLOCKING findings that the fix must settle`, fixedInput.includes("- a.mjs:3: BLOCKING: x"))
 }
 
 const lockJudgeCases = () => {
@@ -207,8 +217,29 @@ const lockJudgeCases = () => {
   T(`${N}: lockJudgeInput carries the ticket, the section, the kinds, the unnamed paths and the diff`, input.includes("Permanent fix section:\n- `a.ts`") && input.includes("Kinds of locked path that the section names: check") && input.includes(`Unnamed locked paths: ${unnamed[0]}`) && input.includes("Diff of the unnamed paths:\n+x"))
 }
 
+const ownerDecisionsCases = () => {
+  const decisions = "## Owner decisions\n- 2026-12-01: First decision.\n- 2026-12-02: LAST-DECISION-LINE.\n"
+  const atEnd = `## Problem\n${"x".repeat(12000)}\n\n${decisions}`
+  const inMiddle = `## Problem\n${"x".repeat(9000)}\n\n${decisions}\n## Scope\n${"y".repeat(3000)}`
+  const pull = { number: 9, headRef: "fix/t", headSha: HEAD, baseSha: "b".repeat(40), body: "PB" }
+  for (const [place, body] of [["at the end", atEnd], ["before a later section", inMiddle]]) {
+    const ticket = { number: 7, title: "T", body, labels: [], comments: [] }
+    const inputs = {
+      judgeInput: judgeInput({ ticket, report: { question: "q" } }),
+      lockJudgeInput: lockJudgeInput({ ticket, pull, unnamed: ["a.ts"], fixSection: null, namedKinds: [], diff: "", otherFiles: [] }),
+      gateReviewInput: gateReviewInput({ item: "ui#9", pull, ticket, diff: "", testResult: { ok: true, output: "" } }),
+    }
+    for (const [name, input] of Object.entries(inputs)) {
+      T(`${N}: ${name} keeps the whole Owner decisions section of a long body with the section ${place}, and cuts the other text`, input.includes(decisions.trim()) && input.includes("Ticket body cut here") && !input.includes("x".repeat(9000)))
+    }
+  }
+  const short = gateReviewInput({ item: "ui#9", pull, ticket: { number: 7, title: "T", body: `Short.\n\n${decisions}` }, diff: "", testResult: { ok: true, output: "" } })
+  T(`${N}: a body within the limit reaches the gate review whole, with no cut line`, short.includes(`Short.\n\n${decisions.trim()}`) && !short.includes("Ticket body cut here"))
+}
+
 export const cases = async () => {
   judgeCases()
   gateReviewCases()
   lockJudgeCases()
+  ownerDecisionsCases()
 }

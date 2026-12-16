@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
 import { Proposed } from '@/components/ui/proposed'
 import Animated from 'react-native-reanimated'
+import { usePressColor, usePressValue } from '@/components/motion/press-value'
 import { useListRowMotion } from './flow-steps/list-row-motion'
 
 interface HabitChecklistProps {
@@ -196,6 +197,8 @@ interface InteractiveChecklistItemProps {
   tokens: AppTokens
 }
 
+const AnimatedText = Animated.createAnimatedComponent(Text)
+
 function InteractiveChecklistItem({
   item,
   index,
@@ -205,10 +208,12 @@ function InteractiveChecklistItem({
   styles,
   tokens,
 }: Readonly<InteractiveChecklistItemProps>) {
-  const [pressed, setPressed] = useState(false)
-  const content = <Text style={[styles.itemText, { lineHeight: 22.4 }, item.isChecked && styles.itemTextChecked, pressed && { color: tokens.fg2 }]}>{item.text}</Text>
+  const press = usePressValue()
+  const itemColor = StyleSheet.flatten([styles.itemText, item.isChecked && styles.itemTextChecked]).color
+  const tint = usePressColor(press.pressed, String(itemColor), tokens.fg2)
+  const content = <AnimatedText style={[styles.itemText, { lineHeight: 22.4 }, item.isChecked && styles.itemTextChecked, interactive ? tint : undefined]}>{item.text}</AnimatedText>
   return <View style={[index < itemsLength - 1 ? styles.interactiveItemDivider : null, { flexDirection: 'row', minWidth: 0, alignItems: 'flex-start', padding: SPACING.s4 }]}>
-    {interactive ? <Pressable onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} accessibilityRole="button" accessibilityLabel={item.text} onPress={() => onToggle(index)} style={({ pressed }) => [styles.interactiveItem, { flex: 1, minWidth: 0, minHeight: TOUCH_TARGET_MIN, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, borderRadius: 12, overflow: 'hidden', backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}>{content}</Pressable> : <View style={{ flex: 1, minWidth: 0 }}>{content}</View>}
+    {interactive ? <Pressable onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="button" accessibilityLabel={item.text} onPress={() => onToggle(index)} style={({ pressed }) => [styles.interactiveItem, { flex: 1, minWidth: 0, minHeight: TOUCH_TARGET_MIN, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, borderRadius: 12, overflow: 'hidden', backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}>{content}</Pressable> : <View style={{ flex: 1, minWidth: 0 }}>{content}</View>}
     {interactive ? <Checkbox label={item.text} checked={item.isChecked} onChange={() => onToggle(index)} /> : null}
   </View>
 }
@@ -460,6 +465,7 @@ export function HabitChecklist({
         <View style={styles.itemsList}>
           {items.map((item, index) => (<Animated.View key={editableItemKeys[index]} entering={rowMotion.enteringFor(editableItemKeys[index] ?? '')} exiting={rowMotion.exiting} layout={rowMotion.layout}>
             <Proposed
+              keepMounted
               proposed={index >= items.length - proposedItemCount}
               scope="row"
               label={t('habits.detail.proposed')}

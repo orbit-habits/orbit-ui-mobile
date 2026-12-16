@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createTranslator } from 'next-intl'
@@ -194,6 +195,7 @@ it.each(['en', 'pt-BR'])('shows distinct key creation choices in %s', async (loc
   const view = render(<QueryClientProvider client={new QueryClient()}><ProfileApiKeys profile={{ ...profileFixture, hasProAccess: true }} unlocked /></QueryClientProvider>)
   try {
     fireEvent.click(screen.getByRole('button', { name: t('profile.apiKeys.create') }))
+    await waitForLazyContent()
     for (const key of ['profile.apiKeys.createScoped', 'profile.apiKeys.create'] as const) {
       const label = t(key)
       expect(await screen.findByRole('menuitem', { name: label })).toHaveTextContent(label)

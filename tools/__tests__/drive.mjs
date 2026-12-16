@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-import { marked, ticketIsFinished } from "../drive.mjs"
+import { marked, planPull, ticketIsFinished } from "../drive.mjs"
 import { readDriveConfig, workerEnvironment } from "../lib/config.mjs"
 import {
   bodyFindings,
@@ -21,27 +21,34 @@ import {
   merge,
   carriedApproval,
   closePull,
+  reopenPull,
   deleteBranch,
   ensureLabel,
   mergeBar,
+  fixedBlockingFindings,
   lintCheckOf,
   closesTicket,
   OWNER_BAR_FAILURES,
   BODY_KEYWORD_FAILURE,
   closingLines,
   needsWholeDiff,
+  ownerGateReviewsOf,
   pullfrogRuns,
   runsNaming,
   isRateLimited,
   readDependabotUpdateTypes,
   readFailedSteps,
   readRepositoryState,
+  readTicket,
   readTickets,
   rerunFailed,
   resolveThreads,
   retarget,
   reviewSection,
+  sentryFixRelease,
+  sentryResolve,
   setStatus,
+  ticketReader,
   trackedMergeSha,
   unmetDeployFirst,
   updateBranch,
@@ -81,11 +88,12 @@ import {
   workerInvocation,
   workerSettings,
   worktreeOccupants,
+  processCommands,
   processDirectories,
   directoryHolders,
 } from "../lib/worker.mjs"
-import { driverUnit, pinUnit } from "./_drive-tick.mjs"
-import { REPO_ROOT, T, realOrchestratorConfig, root, same, toolPath } from "./_harness.mjs"
+import { FINDING, clean, comment as tickComment, driverUnit, findingRuns, keepWrites, leftBehind, only, pinUnit, pull, queued, resultLine as answerLine, scenario, ticket, writeQueue } from "./_drive-tick.mjs"
+import { REPO_ROOT, T, pullComments, realOrchestratorConfig, root, same, toolPath } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const TICKETS = realOrchestratorConfig().tickets
@@ -185,6 +193,9 @@ const configCases = () => {
   same("lib/config.mjs: each repository resolves from the primary root", read.repos, { ui: join(primary, base.repos.ui), api: join(primary, base.repos.api), landing: join(primary, base.repos.landing) })
   T("lib/config.mjs: every other key of the file is ignored", !("relay" in read) && !("anythingElse" in read))
   same("lib/config.mjs: a file with no launchTicket reads null", read.launchTicket, null)
+  same("lib/config.mjs: a file with no formerRepositories reads an empty list", readDriveConfig({ directory: stageConfig("no-former", { ...minimal, tickets: { ...base.tickets, formerRepositories: undefined } }) }).tickets.formerRepositories, [])
+  same("lib/config.mjs: the former ticket repository names of the file are read", read.tickets.formerRepositories, base.tickets.formerRepositories ?? [])
+  T("lib/config.mjs: the shipped file lists the former ticket repository name", base.tickets.formerRepositories?.includes(TICKET_REPOSITORY) === true)
   same("lib/config.mjs: the launchTicket of the file is read as a number", readDriveConfig({ directory: stageConfig("launch", { ...minimal, launchTicket: 2220 }) }).launchTicket, 2220)
   same("lib/config.mjs: the shipped file names the store-launch ticket", Number.isInteger(base.launchTicket) && base.launchTicket > 0, true)
   const worktree = join(root, "drive-config", "linked")
@@ -206,6 +217,8 @@ const configRefusals = async () => {
     return await thrown(() => readDriveConfig({ directory: path }))
   }
   T("lib/config.mjs: a ticket repository that is not owner/name is refused", /owner\/repository slug/.test(await refuse("slug", (config) => { config.tickets.repository = "orbit-tickets" })))
+  T("lib/config.mjs: a former repository name that is not owner/name is refused", /formerRepositories/.test(await refuse("former", (config) => { config.tickets.formerRepositories = ["orbit-tickets"] })))
+  T("lib/config.mjs: a formerRepositories value that is not a list is refused", /formerRepositories/.test(await refuse("former-text", (config) => { config.tickets.formerRepositories = "thomasluizon/orbit-tickets" })))
   T("lib/config.mjs: a missing Done option is refused", /statusOptions\.Done/.test(await refuse("done", (config) => { delete config.tickets.statusOptions.Done })))
   T("lib/config.mjs: a project number that is not an integer is refused", /projectNumber/.test(await refuse("number", (config) => { config.tickets.projectNumber = "2" })))
   T("lib/config.mjs: a missing repository path is refused", /repos\.landing/.test(await refuse("repo", (config) => { delete config.repos.landing })))
@@ -244,6 +257,12 @@ const githubUnit = async () => {
   same("lib/github.mjs: a pull request keeps the names of its labels", [open.labels, (await readPulls([2509], [2509, 2510], labelled)).state.pulls[0].labels], [[], ["parity:exempt"]])
   same("lib/github.mjs: the short form of a Tracks line names no ticket", open.tracks, null)
   same("lib/github.mjs: the full Tracks line names its ticket", approved.tracks, NEWEST_TICKET)
+  const moved = stateResponse([2509])
+  moved.data.repository.pr2509.body = `Tracks ${TICKET_REPOSITORY}#7`
+  moved.data.repository.pr2509.comments.nodes.push({ id: "IC_g", body: `<!-- orbit-drive:gate-review -->\n${json({ head: moved.data.repository.pr2509.headRefOid, verdict: "pass", summary: "s" })}`, createdAt: "2026-11-20T10:00:00Z", author: { login: "thomasluizon" } })
+  const movedConfig = { ...config, tickets: { ...TICKETS, repository: "acme/orbit-tickets", formerRepositories: [TICKET_REPOSITORY], projectOwner: "thomasluizon" } }
+  const [movedPull] = (await readRepositoryState("ui", { knownNumbers: [2509], run: async () => json(moved), config: movedConfig })).pulls
+  same("lib/github.mjs: a read pull request carries the former names and the project owner of the config, so a former Tracks line and the owner gate review count", [movedPull.tracks, movedPull.formerTicketRepositories, movedPull.projectOwner, ownerGateReviewsOf(movedPull).length], [7, [TICKET_REPOSITORY], "thomasluizon", 1])
   same("lib/github.mjs: the required checks of branch protection carry their app ids", [open.requiredChecks.length, open.requiredChecks.find((check) => check.context === "SonarCloud Code Analysis")], [12, { context: "SonarCloud Code Analysis", appId: 12526 }])
   same("lib/github.mjs: Pullfrog reviews keep state, commit, time and author", open.reviews.map((review) => [review.state, review.commit, review.author, review.blocking.length]), [["COMMENTED", open.headSha, "pullfrog", 0]])
   same("lib/github.mjs: threads keep their ids, state and first author", open.threads.map((thread) => [thread.id, thread.resolved, thread.author]), [["PRRT_kwDOR5Siws650OlW", false, "pullfrog"], ["PRRT_kwDOR5Siws650Olc", false, "pullfrog"], ["PRRT_kwDOR5Siws650Oll", false, "pullfrog"]])
@@ -258,6 +277,12 @@ const githubUnit = async () => {
   const { state: syntheticState } = await readPulls([2509], [2509, 2510], synthetic)
   same("lib/github.mjs: a review comment that starts with BLOCKING: is kept with its path and line", syntheticState.pulls[0].reviews[0].blocking.map((entry) => [entry.path, entry.line, entry.body.split("\n")[0]]), [["src/a.mjs", 4, "BLOCKING: a class"]])
   same("lib/github.mjs: a driver comment is kept with its marker kind", syntheticState.pulls[0].comments.map((entry) => entry.kind), [null, "request"])
+
+  const guarded = stateResponse([2509])
+  guarded.data.repository.pr2509.comments.nodes.push({ id: "IC_g", body: `<!-- deleted-test-guard:${"c".repeat(40)} -->\nitems`, createdAt: "2026-11-20T10:00:00Z", author: { login: "github-actions" } }, { id: "IC_h", body: "plain chat", createdAt: "2026-11-20T10:01:00Z", author: { login: "github-actions" } })
+  const guardedComments = (await readPulls([2509], [2509, 2510], guarded)).state.pulls[0].comments
+  same("lib/github.mjs: a Deleted test guard comment is kept with the head sha of its marker", guardedComments.filter((entry) => entry.guardHead !== null).map((entry) => [entry.author, entry.guardHead]), [["github-actions", "c".repeat(40)]])
+  T("lib/github.mjs: other chat of the guard author is dropped", !guardedComments.some((entry) => entry.body === "plain chat"))
   const badgedFixture = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6184298344.json"), "utf8")).review
   const withBadge = stateResponse([2509])
   withBadge.data.repository.pr2509.reviews.nodes = [{
@@ -375,6 +400,25 @@ const githubUnit = async () => {
   same("lib/github.mjs: deploy-first labels become environment and task pairs", deployFirstHolds(byNumber[2191].labels), [{ environment: "production", task: "deploy" }, { environment: "production", task: "android-release" }, { environment: "production", task: "ios-release" }])
   same("lib/github.mjs: a label that only starts like a hold is no hold", deployFirstHolds(["deploy-first:production", "deploy-first:", "repo:ui"]), [])
 
+  // The recorded response has no edit time. The fake adds one to a ticket and to a comment only when the query text names lastEditedAt, as GitHub does.
+  const editTimes = (response, named) => {
+    const copy = structuredClone(response)
+    for (const node of copy.data.repository.issues.nodes) for (const entry of node.comments.nodes) entry.lastEditedAt = null
+    if (named) { copy.data.repository.issues.nodes[1].lastEditedAt = "2026-11-20T21:15:00Z"; copy.data.repository.issues.nodes[1].comments.nodes[0].lastEditedAt = "2026-11-20T21:40:00Z" }
+    return copy
+  }
+  const editedRun = scripted([["DriveTickets", (args) => json(editTimes(FIXTURE.tickets.response, args.join(" ").includes("lastEditedAt")))]])
+  const editedTickets = await readTickets(seams(editedRun.run))
+  same("lib/github.mjs: readTickets reads the edit time of a body and of a comment, and null for the rest", [editedTickets.map((ticket) => ticket.bodyEditedAt), editedTickets[1].comments.map((entry) => entry.editedAt).slice(0, 2)], [[null, "2026-11-20T21:15:00Z", null, null, null], ["2026-11-20T21:40:00Z", null]])
+  const oneTicket = (args) => {
+    const named = args.join(" ").includes("lastEditedAt")
+    const node = (id, at) => ({ id, url: "u", body: id, createdAt: "2026-11-20T00:00:00Z", author: { login: "a" }, ...(named ? { lastEditedAt: at } : {}) })
+    return json({ data: { repository: { issue: { number: 7, title: "T", body: "B", state: "OPEN", createdAt: "2026-11-01T00:00:00Z", ...(named ? { lastEditedAt: "2026-11-22T09:30:00Z" } : {}), labels: { nodes: [] }, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node("C1", "2026-11-21T08:00:00Z"), node("C2", null)] } } } } })
+  }
+  const single = await readTicket(7, seams(scripted([["DriveTicket", oneTicket]]).run))
+  same("lib/github.mjs: readTicket reads the edit time of the body and of a comment, and null for a comment nobody edited", [single.bodyEditedAt, single.comments.map((entry) => entry.editedAt)], ["2026-11-22T09:30:00Z", ["2026-11-21T08:00:00Z", null]])
+
+  await ticketReaderCases(seams)
   mergeBarCases(approved)
   await pullfrogAndDeploymentCases(seams)
   await writeCases(seams)
@@ -415,6 +459,15 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a dismissed newest review fails the bar", barOf({ reviews: [...ready.reviews, { ...review, state: "DISMISSED", submittedAt: "2026-11-20T09:30:00Z" }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: an approval at an earlier commit fails the bar", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: no review fails the bar", barOf({ reviews: [] }), ["review-not-approved-at-head"])
+  const blockedEarlier = { ...review, state: "CHANGES_REQUESTED", commit: ready.commits[3].sha, blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] }
+  const answered = { fixLaunches: 1, answeredReviews: [blockedEarlier.submittedAt] }
+  const gated = (verdict) => ({ projectOwner: "owner", reviews: [blockedEarlier], comments: pullComments([{ kind: "gate-review", author: "owner", body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head: ready.headSha, verdict, summary: "s" })}` }], "drive.mjs gated") })
+  same("lib/github.mjs: a fixed head with a passing gate review needs no Pullfrog approval", barOf(gated("pass"), answered), [])
+  same("lib/github.mjs: a fixed head with no gate review at the head fails the bar", barOf({ reviews: [blockedEarlier] }, answered), ["gate-review-missing"])
+  same("lib/github.mjs: a fixed head whose gate review asks for rework fails the bar", barOf(gated("rework"), answered), ["gate-review-missing"])
+  same("lib/github.mjs: a blocking review that no fix launch carried fails the bar", barOf(gated("pass"), { fixLaunches: 1 }), ["review-not-approved-at-head", "whole-diff-review-missing"])
+  same("lib/github.mjs: a blocking review at the head is never fixed", fixedBlockingFindings({ ...ready, reviews: [{ ...blockedEarlier, commit: ready.headSha }] }, [blockedEarlier.submittedAt]), null)
+  same("lib/github.mjs: a review with no BLOCKING finding opens no blocking round", fixedBlockingFindings({ ...ready, reviews: [{ ...blockedEarlier, blocking: [] }] }, [blockedEarlier.submittedAt]), null)
   same("lib/github.mjs: an approval of an earlier commit with the diff of the head carries to the bar", [barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] }), carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] })?.commit], [[], ready.commits[3].sha])
   same("lib/github.mjs: an earlier approval whose diff differs from the head does not carry", carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [] }), null)
   same("lib/github.mjs: a carried approval does not replace a newer review that is not an approval", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }, { ...review, state: "CHANGES_REQUESTED", body: "x", submittedAt: "2026-11-20T09:30:00Z" }], sameDiffAs: [ready.commits[3].sha] }), ["review-not-approved-at-head"])
@@ -438,7 +491,8 @@ const mergeBarCases = (approved) => {
   const lintOf = (conclusion, status = "COMPLETED") => [...without(lintCheck), { ...green(lintCheck), conclusion, status }]
   const lintable = (list) => ({ files: ["tools/README.md", ...list] })
   const manyFiles = Array.from({ length: 120 }, (_, index) => (index === 109 ? "apps/web/late.tsx" : `docs/page${index}.md`))
-  same("lib/github.mjs: a lintable path at file 110 of 120 fails the bar when the lint check was skipped", lintBar({ ...lintable(manyFiles), changedFiles: 120, checks: lintOf("SKIPPED") }), ["lint-missing", "files-over-cap:120", "whole-diff-review-missing"])
+  same("lib/github.mjs: a lintable path at file 110 of 120 fails the bar when the lint check was skipped", lintBar({ ...lintable(manyFiles), changedFiles: 120, checks: lintOf("SKIPPED") }), ["lint-missing", "whole-diff-review-missing"])
+  same("lib/github.mjs: the merge bar keeps the size cap for a pull request with no review pass", lintBar({ ...lintable(manyFiles), changedFiles: 120, checks: lintOf("SKIPPED"), reviews: [] }).includes("files-over-cap:120"), true)
   same("lib/github.mjs: a SKIPPED lint check fails the bar for a lintable path", lintBar({ ...lintable(["apps/web/a.ts"]), checks: lintOf("SKIPPED") }), ["lint-missing"])
   for (const extension of ["ts", "tsx", "js", "jsx", "mjs", "cjs"]) {
     same(`lib/github.mjs: a .${extension} path needs a green lint check`, lintBar({ ...lintable([`apps/web/a.${extension}`]), checks: lintOf("SKIPPED") }), ["lint-missing"])
@@ -468,6 +522,9 @@ const mergeBarCases = (approved) => {
   const tracks = "Tracks thomasluizon/orbit-tickets#2066"
   same("lib/github.mjs: a commit message with Closes: thomasluizon/orbit-tickets#1 fails the bar", barOf({ commitMessages: ["feat: a change", "Closes: thomasluizon/orbit-tickets#1"] }), ["closing-keyword"])
   same("lib/github.mjs: a body with a closing line fails the bar on the body failure only", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword-body"])
+  const FORMER = { ticketRepository: "acme/orbit-tickets", formerTicketRepositories: ["thomasluizon/orbit-tickets"] }
+  same("lib/github.mjs: a body with a closing line under a former ticket repository name fails the bar on the body failure only", [barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7\n\nCloses thomasluizon/orbit-tickets#7" }), barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7\n\nCloses acme/orbit-tickets#7" }), barOf({ ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [], body: "Tracks acme/orbit-tickets#7\n\nCloses thomasluizon/orbit-tickets#7" })], [["closing-keyword-body"], ["closing-keyword-body"], []])
+  same("lib/github.mjs: a commit message with a closing line under a former ticket repository name fails the bar", barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7", commitMessages: ["Closes thomasluizon/orbit-tickets#7"] }), ["closing-keyword"])
   same("lib/github.mjs: a body and a commit message with a closing line fail the bar on both", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066`, commitMessages: ["Fixes thomasluizon/orbit-tickets#2066"] }), ["closing-keyword", "closing-keyword-body"])
   same("lib/github.mjs: closingLines returns each closing match and none for a Tracks line", [closingLines("Closes thomasluizon/orbit-tickets#1 and fixed: https://github.com/thomasluizon/orbit-tickets/issues/2", "thomasluizon/orbit-tickets"), closingLines(tracks, "thomasluizon/orbit-tickets"), closingLines(null, "thomasluizon/orbit-tickets")], [["Closes thomasluizon/orbit-tickets#1", "fixed: https://github.com/thomasluizon/orbit-tickets/issues/2"], [], []])
   same("lib/github.mjs: a commit message with fixed context and a Tracks line passes the bar", barOf({ commitMessages: [`cut fixed context. ${tracks}`], body: tracks }), [])
@@ -511,6 +568,17 @@ const mergeBarCases = (approved) => {
   T("lib/github.mjs: a whole-diff review with no recorded request does not count", !wholeDiffApproved({ ...ready, reviews: [wholeDiffReview("Whole diff: ok")] }, {}))
   same("lib/github.mjs: a fix-launch pull request with no whole-diff review fails the bar", barOf({}, { fixLaunches: 1 }), ["whole-diff-review-missing"])
   same("lib/github.mjs: a fix-launch pull request with a whole-diff approval at its head passes the bar", barOf({ reviews: [wholeDiffReview("> Whole diff: ok")] }, { fixLaunches: 1, wholeDiffRequests: requests }), [])
+
+  const guardComment = ({ head = ready.headSha, ...changes } = {}) => pullComments([{ id: "IC_guard", url: "https://example.test/guard", author: "github-actions", body: `<!-- deleted-test-guard:${head} -->\nreview items`, createdAt: "2026-11-20T08:50:00Z", kind: null, guardHead: head, ...changes }], "drive.mjs guardComment")[0]
+  T("lib/github.mjs: a guard comment by github-actions at the head needs the whole-diff pass", needsWholeDiff({ ...ready, comments: [guardComment()] }))
+  T("lib/github.mjs: a guard comment at an older head does not", !needsWholeDiff({ ...ready, comments: [guardComment({ head: "a".repeat(40) })] }))
+  T("lib/github.mjs: a guard comment by another author does not", !needsWholeDiff({ ...ready, comments: [guardComment({ author: "someone" })] }))
+  same("lib/github.mjs: a guard comment at the head with no whole-diff review fails the bar", barOf({ comments: [guardComment()] }), ["whole-diff-review-missing"])
+  const gatedGuard = { ...gated("pass"), comments: [...gated("pass").comments, guardComment()] }
+  same("lib/github.mjs: a fixed head with a passing gate review and a guard comment at the head fails the bar", barOf(gatedGuard, answered), ["whole-diff-review-missing"])
+  same("lib/github.mjs: a fixed head with a guard comment at the head and a whole-diff approval passes the bar", barOf({ ...gatedGuard, reviews: [blockedEarlier, wholeDiffReview("> Whole diff: ok")] }, { ...answered, wholeDiffRequests: requests }), [])
+  same("lib/github.mjs: a fixed head with a guard comment at an older head leaves the bar as it was", barOf({ ...gated("pass"), comments: [...gated("pass").comments, guardComment({ head: "a".repeat(40) })] }, answered), [])
+  same("lib/github.mjs: a guard comment at the head with a whole-diff approval after the request passes the bar", barOf({ comments: [guardComment()], reviews: [wholeDiffReview("> Whole diff: ok")] }, { wholeDiffRequests: requests }), [])
 
   const [first, second, last] = [ready.commits.at(-3), ready.commits.at(-2), ready.commits.at(-1)]
   const merges = ready.commits.map((commit) => ([second.sha, last.sha].includes(commit.sha) ? { ...commit, parents: 2 } : commit))
@@ -588,6 +656,26 @@ const pullfrogAndDeploymentCases = async (seams) => {
   same("lib/github.mjs: a blocker with no repository label has every hold unmet", (await unmetDeployFirst({ ...blocker, repoKey: null }, seams(scripted([]).run))).length, 2)
   const noHold = scripted([])
   same("lib/github.mjs: a blocker with no deploy-first label has no hold and reads nothing", [await unmetDeployFirst({ ...blocker, labels: ["repo:ui"] }, seams(noHold.run)), noHold.calls.length], [[], 0])
+
+  // The deployment rows were read from the production deployments of orbit-ui-mobile and orbit-api on 2026-12-11. The release names are the version of the newest releases of the Sentry projects.
+  const SHIPPED = { api: "aab18735d69018b108c0aedac3afbfff40749b84", web: "75b7b725e9d11ad00ed7f1abe724ed42cc570ab4" }
+  const shipping = { "orbit-api": { task: "deploy", deployment: { id: 11, sha: SHIPPED.api, created_at: "2026-12-08T20:30:00Z" } }, "orbit-web": { task: "deploy", deployment: { id: 12, sha: SHIPPED.web, created_at: "2026-12-11T00:30:00Z" } }, "orbit-mobile": { task: "android-release", deployment: { id: 13, sha: SHIPPED.web, created_at: "2026-12-11T18:22:22Z", payload: { android_version_code: "263", app_version: "1.3.182", track: "open" } } } }
+  const fixRoutes = (project, compare) => [
+    ["pr list", () => json(compare === null ? [] : [{ number: 9, body: `Tracks ${TICKET_REPOSITORY}#${NEWEST_TICKET}`, mergedAt: "2026-12-08T10:00:00Z", mergeCommit: { oid: "c".repeat(40) } }])],
+    [`task=${shipping[project].task}`, () => json([shipping[project].deployment])],
+    [`deployments/${shipping[project].deployment.id}/statuses`, () => json([{ state: "success" }])],
+    ["/compare/", () => compare],
+  ]
+  for (const [project, release] of [["orbit-api", `Orbit.Api@${SHIPPED.api}`], ["orbit-web", SHIPPED.web], ["orbit-mobile", "org.useorbit.app@1.3.182+263"]]) {
+    same(`lib/github.mjs: the fix release of a ${project} issue is the Sentry release of the production deployment that carries the merge`, await sentryFixRelease(project, NEWEST_TICKET, seams(scripted(fixRoutes(project, "ahead\n")).run)), { merged: true, release })
+  }
+  same("lib/github.mjs: a production deployment that does not carry the merge gives no fix release", await sentryFixRelease("orbit-web", NEWEST_TICKET, seams(scripted(fixRoutes("orbit-web", "behind\n")).run)), { merged: true, release: null })
+  const unmerged = scripted(fixRoutes("orbit-web", null))
+  same("lib/github.mjs: a ticket with no merged pull request has no fix, apart from a merged fix that no deployment carries, and reads no deployment", [await sentryFixRelease("orbit-web", NEWEST_TICKET, seams(unmerged.run)), unmerged.calls.some((call) => call.text.includes("deployments"))], [{ merged: false, release: null }, false])
+  same("lib/github.mjs: a Sentry project with no repository gives no fix release and reads nothing", [await sentryFixRelease("orbit-docs", NEWEST_TICKET, seams(noHold.run)), noHold.calls.length], [{ merged: false, release: null }, 0])
+  const sent = []
+  await sentryResolve(async (url, options) => { sent.push([url, options.method, options.headers.Authorization, JSON.parse(options.body)]); return { body: {}, link: null } }, "token", { id: "7881309699" }, "org.useorbit.app@1.3.182+263")
+  same("lib/github.mjs: the Sentry resolve is a PUT of status resolved with the release in statusDetails.inRelease", sent, [["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/7881309699/", "PUT", "Bearer token", { status: "resolved", statusDetails: { inRelease: "org.useorbit.app@1.3.182+263" } }]])
 }
 
 const writeCases = async (seams) => {
@@ -653,6 +741,9 @@ const writeCases = async (seams) => {
     [["api", `repos/${UI}/pulls/8`, "--method", "PATCH", "--input", "-"], json({ state: "closed" })],
     [["api", `repos/${UI}/git/refs/heads/chore/ticket-7-part-2`, "--method", "DELETE"], undefined],
   ])
+  const reopenRun = scripted([["pulls/", () => ""]])
+  await reopenPull("ui", 8, seams(reopenRun.run))
+  same("lib/github.mjs: a reopen is one PATCH of the state to open", reopenRun.calls.map((call) => [call.args, call.input]), [[["api", `repos/${UI}/pulls/8`, "--method", "PATCH", "--input", "-"], json({ state: "open" })]])
   T("lib/github.mjs: an empty branch name is refused before any call", /non-empty/.test(await thrown(() => deleteBranch("ui", " ", seams(scripted([]).run)))))
 
   const statusRoutes = (items) => [["DriveProjectItems", () => json(items)], ["DriveStatus", () => json(FIXTURE.ticketStatus.update)]]
@@ -864,7 +955,7 @@ const skillAndEnvironmentCases = async () => {
   const parent = { PATH: "/usr/bin", HOME, CLAUDE_CONFIG_DIR: "/other", ANTHROPIC_API_KEY: "key", CLAUDE_CODE_OAUTH_TOKEN: "oauth", CLAUDE_CODE_TMPDIR: "/scratch/claude", GH_TOKEN: "owner-token" }
   const environment = workerEnvironmentFor(parent, TOKEN)
   same("lib/worker.mjs: the worker environment holds no account override and the worker token", sortedKeys(environment), sortedKeys({
-    PATH: "/usr/bin", HOME, CLAUDE_CODE_TMPDIR: "/scratch/claude", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1", BRAIN_SESSION_CAPTURE: "1", GH_TOKEN: TOKEN,
+    PATH: "/usr/bin", HOME, CLAUDE_CODE_TMPDIR: "/scratch/claude", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1", BRAIN_SESSION_CAPTURE: "1", CLAUDE_CODE_PROMPT_CACHE_TTL: "1h", GH_TOKEN: TOKEN,
   }))
   T("lib/worker.mjs: the parent environment stays unchanged", parent.GH_TOKEN === "owner-token" && parent.ANTHROPIC_API_KEY === "key")
   T("lib/worker.mjs: a parent with no temporary directory gives the worker none", !("CLAUDE_CODE_TMPDIR" in workerEnvironmentFor({ PATH: "/usr/bin" }, TOKEN)))
@@ -873,12 +964,12 @@ const skillAndEnvironmentCases = async () => {
 
   const keychain = async (answer) => {
     const calls = []
-    const token = await readWorkerToken({ run: async (...call) => { calls.push(call); return answer } })
+    const token = await readWorkerToken({ owner: "orbit-habits", run: async (...call) => { calls.push(call); return answer } })
     return { token, calls }
   }
   const found = await keychain({ status: 0, stdout: `${TOKEN}\n` })
   same("lib/worker.mjs: the token is the Keychain item without its line end", found.token, TOKEN)
-  same("lib/worker.mjs: the Keychain read asks for the one item by name", [found.calls[0][0], found.calls[0][1]], ["security", ["find-generic-password", "-s", "orbit-worker-github-token", "-w"]])
+  same("lib/worker.mjs: the Keychain read asks for the item of the owner by name", [found.calls[0][0], found.calls[0][1]], ["security", ["find-generic-password", "-s", "orbit-worker-github-token-orbit-habits", "-w"]])
   same("lib/worker.mjs: a missing Keychain item gives null", (await keychain({ status: 44, stdout: "", stderr: "could not be found" })).token, null)
   same("lib/worker.mjs: an empty Keychain answer gives null", (await keychain({ status: 0, stdout: "\n" })).token, null)
 
@@ -984,7 +1075,7 @@ const resultCases = () => {
   const signIn = finalResult(WORKER_FIXTURE.signInStop.lines.join("\n"))
   same("lib/worker.mjs: the recorded sign-in failure is authenticationFailed, not a limit", [signIn.authenticationFailed, signIn.usageLimitReached, signIn.error], [true, false, "Not logged in · Please run /login"])
   same("lib/worker.mjs: a limit text in a successful result is no limit", finalResult(resultLine({ result: "You've hit your weekly limit" })).usageLimitReached, false)
-  same("lib/worker.mjs: a start that a hook refused is marked, so it counts as no run", finalResult(resultLine({ result: "UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now." })).startRefused, true)
+  same("lib/worker.mjs: a start that a hook refused is marked, so it counts as no run", finalResult(resultLine({ result: "UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now." })).refusedStart?.until, null)
   same("lib/worker.mjs: a log with no result gives no stop", finalResult(`${assistantLine}\nnot json\n`), { ...NO_STOP })
   const decision = finalResult(WORKER_FIXTURE.needsDecision.resultLine)
   T("lib/worker.mjs: the last line of a result that says NEEDS_DECISION gives the question", decision.needsDecision?.startsWith("The API branch of #7") && decision.needsDecision.endsWith("the name of its kind."), JSON.stringify(decision))
@@ -1102,6 +1193,43 @@ const occupantCases = () => {
   same("lib/worker.mjs: worktreeOccupants forwards run to its default alive check", worktreeOccupants(worktree, { stateDirectory, run: (_file, args) => (args[0] === "-p" ? { status: 0, stdout: "claude\n", stderr: "" } : listing()), ownPid: 1 }), [process.pid])
   const failed = (() => { try { worktreeOccupants(worktree, { stateDirectory, run: () => ({ status: 1, stdout: "", stderr: "denied" }), alive: () => false }); return "" } catch (error) { return error.message } })()
   same("lib/worker.mjs: a ps that fails is an error, so the launch waits", failed, "ps failed: denied")
+  const processes = processCommands({ run: () => listing(` ${process.pid} claude`, ` 4242 node ${worktree}/a.mjs`) })
+  same("lib/worker.mjs: a shared process read answers the command match and the pid file with no ps of its own", worktreeOccupants(worktree, { stateDirectory, processes, ownPid: 1, run: () => { throw new Error("a second ps") } }), [4242, process.pid].sort((left, right) => left - right))
+}
+
+/** The sweep over the real occupant check: `tableOf(read)` gives the process rows of each `ps` read. */
+const sweepProcessCases = async () => {
+  const head = "m".repeat(40)
+  const paths = ["a", "b", "c"].map((name) => `/r/orbit-worktrees/ui/chore-${name}`)
+  const listed = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...paths.map((path) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${path.slice(-1)}`)].join("\n\n") + "\n"
+  const sweep = async (merged, tableOf = () => []) => {
+    const pullsOf = (args) => {
+      const fields = [...args.join(" ").matchAll(/b\d+: pullRequests\(headRefName:/g)]
+      return JSON.stringify({ data: { repository: Object.fromEntries(fields.map((_, index) => [`b${index}`, { nodes: merged ? [{ number: 1, state: "MERGED", headRefOid: head }] : [] }])) } })
+    }
+    const scene = scenario({ driver: {}, routes: [["pullRequests(headRefName", pullsOf]] })
+    const commands = []
+    const run = (file, args) => {
+      commands.push([file, ...args].join(" "))
+      return { status: 0, stderr: "", stdout: ["  PID COMMAND", ...tableOf(commands.length)].join("\n") }
+    }
+    scene.env.worker.processCommands = () => processCommands({ run })
+    scene.env.worker.worktreeOccupants = (path, options) => worktreeOccupants(path, { ...options, run })
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => {
+      if (args[0] === "worktree" && args[1] === "list") return { status: 0, stderr: "", stdout: cwd === "/r/ui" ? listed : "" }
+      const result = await git(cwd, args)
+      return args.join(" ") === "rev-parse HEAD" ? { ...result, stdout: head } : result
+    }
+    await scene.run()
+    return { commands, removed: scene.calls.filter((entry) => entry[0] === "trash").map((entry) => entry[1]), messages: scene.messages }
+  }
+  const kept = await sweep(false)
+  same("drive: a sweep of 3 worktrees that removes nothing runs ps once", [kept.commands, kept.removed], [["ps -axo pid,command"], []])
+  // The holder starts after the shared read: only a later read of the table names it.
+  const held = await sweep(true, (read) => (read === 1 ? [] : [` 4242 node ${paths[0]}/a.mjs`]))
+  same("drive: a process that starts after the shared read still keeps its worktree from the removal", [held.removed, held.messages.some((line) => line.includes(`${paths[0]}: removal refused: a process holds it: pid 4242`))], [paths.slice(1), true])
+  same("drive: the sweep reads the process table once for its checks and once for each removal", held.commands.length, 1 + paths.length)
 }
 
 const directoryCases = () => {
@@ -1156,6 +1284,7 @@ const resumeCases = () => {
 const workerUnit = async () => {
   resumeCases()
   occupantCases()
+  await sweepProcessCases()
   directoryCases()
   await skillAndEnvironmentCases()
   eventCases()
@@ -1190,7 +1319,7 @@ const FAILURE = { checks: [{ name: "Unit Tests", failedSteps: ["Run Domain Tests
 const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, comments: PART_COMMENTS, place: PLACE, ...extra })
 
 const orderCases = async () => {
-  same("lib/order.mjs: the order kinds are the eight of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
+  same("lib/order.mjs: the order kinds are the nine of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "apply-comment", "find", "replan"])
   same("lib/order.mjs: a part comment is read with or without its heading marks", [PART_COMMENTS[0], PART_COMMENTS[1], PART_COMMENTS[3]].map(partOf), [{ number: 1, total: 3 }, { number: 2, total: 3 }, null])
   same("lib/order.mjs: a line that only starts like a part is no part", ["Parts of speech", "Part 1 of", "Part 5 is complete", "See Part 1 of 3"].map((body) => partOf({ body })), [null, null, null, null])
   same("lib/order.mjs: two digits and a colon after the total still read as a part", partOf({ body: "Part 12 of 14: a" }), { number: 12, total: 14 })
@@ -1224,7 +1353,7 @@ const orderCases = async () => {
   T("lib/order.mjs: one earlier launch that is over 16,000 bytes drops its oldest check-log lines and keeps the result tail and every fence", Buffer.byteLength(longSection.slice(0, longSection.indexOf("\n\nThe launches above failed."))) <= 16000 + 40 && longSection.includes("RESULT-TAIL-KEPT") && !longSection.includes("CUT-AWAY") && fenceLines.length > 0 && fenceLines.length % 2 === 0 && longSection.indexOf("The launches above failed. Find why before you change code.") >= 0 && oneLong.indexOf("The launches above failed. Find why before you change code.") < oneLong.indexOf("## Brief") && longSection.includes("LOG LINE 119"), `${Buffer.byteLength(longSection)} bytes, ${fenceLines.length} fence lines`)
 
   const resumed = renderResumeOrder({ kind: "fix", pull: PULL, review: { blocking: [{ path: "a.mjs", line: 4, body: "BLOCKING: x" }] } })
-  T("lib/order.mjs: a resumed fix order holds the findings, the class rule and the one delivery change, and no ticket, part or brief", resumed.startsWith("## This order (fix, resumed)") && resumed.includes("- a.mjs:4") && resumed.includes("Fix the whole class of each finding") && resumed.includes("Your first order and its brief still hold. One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request.") && !resumed.includes("except for the delivery") && !resumed.includes("## Brief") && !resumed.includes("The ticket body") && !resumed.includes("## Parts"))
+  T("lib/order.mjs: a resumed fix order holds the findings, the findings rule and the one delivery change, and no ticket, part or brief", resumed.startsWith("## This order (fix, resumed)") && resumed.includes("- a.mjs:4") && resumed.includes("Fix only the findings below") && !resumed.includes("whole tree") && resumed.includes("Your first order and its brief still hold. One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request.") && !resumed.includes("except for the delivery") && !resumed.includes("## Brief") && !resumed.includes("The ticket body") && !resumed.includes("## Parts"))
   T("lib/order.mjs: a resumed ci-fix and a resumed merge-forward order hold their own work", renderResumeOrder({ kind: "ci-fix", pull: PULL, failure: { checks: [{ name: "Unit Tests", logLines: ["boom"] }] } }).includes("### Unit Tests") && renderResumeOrder({ kind: "merge-forward", pull: PULL }).includes("conflicts with `origin/main`"))
   T("lib/order.mjs: a resumed merge-forward order holds no owner section", !renderResumeOrder({ kind: "merge-forward", pull: PULL }).includes("## Owner comment"))
   for (const [label, call, message] of [
@@ -1235,8 +1364,14 @@ const orderCases = async () => {
   const build = order("build", { comments: [] })
   T("lib/order.mjs: a build order holds the title, the ticket body and the brief, and no part section", build.startsWith("# A ticket title\n\nThe ticket body") && build.includes("Second paragraph.") && build.includes("## Brief") && !build.includes("## Parts"))
   T("lib/order.mjs: a build order tells the worker to rebase before its first commit", /Rebase on `origin\/main` before the first commit/.test(build))
+  const stackedPlace = { ...PLACE, base: "chore/ticket-5" }
+  const stackedBuild = renderOrder({ kind: "build", ticket: TICKET, comments: [], place: stackedPlace })
+  const stackedPart = renderOrder({ kind: "build part", ticket: TICKET, comments: PART_COMMENTS, place: stackedPlace, partNumber: 2, partTotal: 3 })
+  const stackedForward = renderOrder({ kind: "merge-forward", ticket: TICKET, comments: [], place: stackedPlace, pull: PULL })
+  T("lib/order.mjs: a build, a build part and a merge-forward order of a stacked pull request name origin/<base> and never origin/main as the branch to rebase or merge", /Rebase on `origin\/chore\/ticket-5` before the first commit/.test(stackedBuild) && /Rebase on `origin\/chore\/ticket-5` before the first commit/.test(stackedPart) && /conflicts with `origin\/chore\/ticket-5`/.test(stackedForward) && /Merge `origin\/chore\/ticket-5` into the branch/.test(stackedForward) && ![stackedBuild, stackedPart].some((text) => text.includes("Rebase on `origin/main`")) && !stackedForward.includes("Merge `origin/main`"), stackedForward)
+  T("lib/order.mjs: a resumed merge-forward order of a stacked pull request names origin/<base>", /conflicts with `origin\/chore\/ticket-5`/.test(renderResumeOrder({ kind: "merge-forward", pull: PULL, base: "chore/ticket-5" })))
   const delivery = build.slice(build.indexOf("**Delivery.**"))
-  T("lib/order.mjs: the delivery rules name the Tracks line, the three sections, the Remaining line and the attribution ban", delivery.includes(`Tracks ${TICKET_REPOSITORY}#9`) && !delivery.includes("never `Closes`") && ["## Assumptions", "## Manual steps", "## Test evidence", "`Remaining:`", "`Co-Authored-By`", "`Generated with`", "git rm", "rmSync", "Stage named paths only", "Never merge and never force-push"].every((text) => delivery.includes(text)))
+  T("lib/order.mjs: the delivery rules name the Tracks line, the three sections, the Remaining line and the attribution ban", delivery.includes(`Tracks ${TICKET_REPOSITORY}#9`) && !delivery.includes("never `Closes`") && ["## Assumptions", "## Manual steps", "## Test evidence", "`Remaining:`", "`Co-Authored-By`", "`Generated with`", "git rm", "rmSync", "Stage named paths only", "Never merge the pull request and never force-push"].every((text) => delivery.includes(text)))
   T("lib/order.mjs: the Remaining rule gives owner: only to a step that needs the owner's hands and names the list in the questions skill", ["only for a step that needs the owner's hands", ".claude/skills/questions/SKILL.md", "Write a technical step that stays open as a plain item"].every((part) => delivery.includes(part)))
   T("lib/order.mjs: an opening order names the parity:exempt label, the ## Parity line and every term that the PR Metadata gate accepts", ["build", "build part"].every((kind) => {
     const opening = order(kind, { partNumber: 2 })
@@ -1255,14 +1390,16 @@ const orderCases = async () => {
   T("lib/order.mjs: an apply part holds the findings it applies, in full and without the marker", apply.includes("## Findings to apply") && apply.includes("src/a.ts:4 | class | fix") && !apply.includes("<!-- orbit-drive:findings -->") && !apply.includes("DRIVER-LAUNCH"))
 
   const fix = order("fix", { pull: PULL, review: REVIEW })
-  T("lib/order.mjs: a fix order lists every class and every instance of the review", ["src/a.ts:10", "src/b.ts:22", "src/c.ts:3", "src/d.ts:8", "BLOCKING: correctness bug", "BLOCKING: broken contract", "BLOCKING: missed requirement"].every((text) => fix.includes(text)), fix)
-  T("lib/order.mjs: a fix order names the head and asks for one commit, one red test per class, one commit and no push", fix.includes(PULL.headSha) && /in one commit/.test(fix) && /fails without the fix, and run it red before the fix/.test(fix) && /Commit the fix and push nothing: the driver pushes it\./.test(fix) && !/Push once/.test(fix) && /Do not merge `origin\/main`/.test(fix))
+  T("lib/order.mjs: a fix order lists every finding of the review", ["src/a.ts:10", "src/b.ts:22", "src/c.ts:3", "src/d.ts:8", "BLOCKING: correctness bug", "BLOCKING: broken contract", "BLOCKING: missed requirement"].every((text) => fix.includes(text)), fix)
+  T("lib/order.mjs: a fix order names the head and asks for one commit, one red test per behaviour finding and no push", fix.includes(PULL.headSha) && /in one commit/.test(fix) && /fails without the fix, and run it red before the fix/.test(fix) && /Commit the fix and push nothing: the driver pushes it\./.test(fix) && !/Push once/.test(fix) && /Do not merge `origin\/main`/.test(fix))
   const ciFix = order("ci-fix", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a ci-fix order names each failed check, its failed steps and the last 60 log lines", ciFix.includes("### Unit Tests (failed steps: Run Domain Tests)") && ciFix.includes("### Lint\n") && ciFix.includes("log line 79") && ciFix.includes("log line 20") && !ciFix.includes("log line 19\n"))
   T("lib/order.mjs: a fix order and a ci-fix order never tell the worker to merge origin/main", [fix, ciFix].every((text) => /Do not merge `origin\/main`\. Commit the fix and push nothing/.test(text) && !/(^|[.] )Merge `origin\/main`/.test(text)))
   const bodyFix = order("body-fix", { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })
   T("lib/order.mjs: a body-fix order quotes each closing line, edits the body and asks for no commit and no push", bodyFix.includes("- `Closes owner/tickets#9`") && /gh pr edit --body-file/.test(bodyFix) && /needs no commit and no push/.test(bodyFix) && /Change only the body of the open pull request\. Push no commit/.test(bodyFix) && !/Push once/.test(bodyFix) && !bodyFix.includes("Add a test that fails without the fix"))
   T("lib/order.mjs: a resumed body-fix order holds its own work and its own delivery rule", /Change each line above/.test(renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })) && renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } }).includes("push no commit"))
+  const asked = { request: "Name a real workflow." }
+  T("lib/order.mjs: a body-fix order with a request holds the request and no closing line text, cold and resumed", [order("body-fix", { pull: PULL, failure: asked }), renderResumeOrder({ kind: "body-fix", pull: PULL, failure: asked })].every((text) => text.includes("Name a real workflow.") && /gh pr edit --body-file/.test(text) && /needs no commit and no push/.test(text) && !text.includes("closing line")))
   const forward = order("merge-forward", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a merge-forward order names the conflicts and asks for one commit and no push", forward.includes("in: a.ts, b.ts") && /Merge `origin\/main` into the branch/.test(forward) && /Commit the merge and push nothing/.test(forward) && !/Push once/.test(forward))
   T("lib/order.mjs: a merge-forward order without a conflict list still reads", /conflicts with `origin\/main`\. Merge/.test(order("merge-forward", { pull: PULL, failure: null })))
@@ -1461,13 +1598,406 @@ const ticketIsFinishedCases = () => {
   ], [true, false])
 }
 
+/** A queued alert finding reads the live state of its alert, so an alert that is not open starts no run and opens no notice. */
+const alertFindingCases = async () => {
+  const alertOf = (type, number) => ({ path: `repos/${UI}/${type}/alerts/${number}`, finding: { ...FINDING, key: `alert https://github.com/${UI}/security/${type}/${number}` } })
+  const dependabot = alertOf("dependabot", 197)
+  /** `states` answers the reads of the state in order, and its last entry answers every later read. An Error entry fails the read. */
+  const alertScene = (alert, states, queue = [alert.finding]) => {
+    const left = [...states]
+    const scene = scenario({ driver: {}, routes: [[`api ${alert.path}`, () => {
+      const state = left.length > 1 ? left.shift() : left[0]
+      if (state instanceof Error) throw state
+      return state === "" ? "" : `${state}\n`
+    }]] })
+    writeQueue(scene, queue)
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ exitCode: 0 }) }
+    return scene
+  }
+  const ticks = async (scene, count) => {
+    for (let index = 0; index < count; index += 1) {
+      await scene.run()
+      await scene.mem.finding
+    }
+  }
+  const findingLines = (scene, action) => scene.messages.filter((line) => line.includes(` finding ${action} (`)).map((line) => line.slice(line.indexOf(" finding ") + 1))
+  const notices = (scene) => only(scene.calls, "createTicket").length
+  const outcome = (scene) => [findingRuns(scene).length, queued(scene).length, notices(scene)]
+
+  for (const [type, state] of [["dependabot", "fixed"], ["dependabot", "dismissed"], ["dependabot", "auto_dismissed"], ["code-scanning", "fixed"], ["secret-scanning", "resolved"]]) {
+    const alert = alertOf(type, 197)
+    const scene = alertScene(alert, [state], [{ ...alert.finding, tries: 2 }])
+    await ticks(scene, 1)
+    same(`drive: finding: a ${type} alert with the state ${state} starts no run, opens no notice, leaves the queue and logs the state`, [...outcome(scene), findingLines(scene, "none")], [0, 0, 0, [`finding none (${alert.finding.key}: the alert is ${state})`]])
+  }
+  const open = alertScene(dependabot, ["open"])
+  await ticks(open, 3)
+  same("drive: finding: an open alert with two missed runs still opens one notice", [...outcome(open), findingLines(open, "none")], [2, 0, 1, []])
+  const fixedMeanwhile = alertScene(dependabot, ["open", "open", "fixed"])
+  await ticks(fixedMeanwhile, 2)
+  same("drive: finding: an alert that was fixed during its second run opens no notice", [...outcome(fixedMeanwhile), findingLines(fixedMeanwhile, "none").length], [2, 0, 0, 1])
+  for (const [label, answer] of [["a failed read", new Error("HTTP 502")], ["an alert with no state", ""]]) {
+    const unread = alertScene(dependabot, [answer], [dependabot.finding, FINDING])
+    await ticks(unread, 1)
+    same(`drive: finding: ${label} starts no run, spends no try, keeps the finding behind the next one and logs it unread`, [findingRuns(unread).length, queued(unread).map((entry) => [entry.key, entry.tries]), notices(unread), findingLines(unread, "unread").length], [0, [[FINDING.key, 0], [dependabot.finding.key, 0]], 0, 1])
+    await ticks(unread, 1)
+    same(`drive: finding: after ${label} the next finding of the queue runs`, findingRuns(unread).map((entry) => entry.order.includes(`Finding: ${FINDING.key}`)), [true])
+  }
+  const unreadAtEnd = alertScene(dependabot, ["open", "open", new Error("HTTP 502")])
+  await ticks(unreadAtEnd, 2)
+  same("drive: finding: a failed read before the notice opens none, keeps the finding and logs it unread", [...outcome(unreadAtEnd), findingLines(unreadAtEnd, "unread").length], [2, 1, 0, 1])
+}
+
+/** The plan of a stacked child on a real repository, where the parent branch stays on the remote and main holds none of its lines. */
+const retargetSizeCases = async () => {
+  const planChild = async (name, parentLines, childLines, routes = []) => {
+    const repo = join(root, name)
+    mkdirSync(repo, { recursive: true })
+    const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" }).stdout.trim()
+    const commit = (file, count) => {
+      writeFileSync(join(repo, file), "line\n".repeat(count))
+      git("add", file)
+      git("commit", "-q", "-m", file)
+      return git("rev-parse", "HEAD")
+    }
+    for (const args of [["init", "-q", "--initial-branch=main"], ["commit", "-q", "--allow-empty", "-m", "base"], ["update-ref", "refs/remotes/origin/main", "HEAD"], ["checkout", "-q", "-b", "chore/ticket-7-part-1"]]) git(...args)
+    const parent = commit("parent.txt", parentLines)
+    git("checkout", "-q", "-b", "chore/ticket-7-part-2")
+    const head = commit("child.txt", childLines)
+    git("checkout", "-q", "main")
+    const child = pull(30, { headRef: "chore/ticket-7-part-2", baseRef: "chore/ticket-7-part-1", headSha: head, baseSha: parent, commits: [{ sha: head, parents: 1 }], diffFiles: [{ path: "child.txt", status: "ADDED", additions: childLines, deletions: 0 }], reviews: [], comments: [] })
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [child] }, routes })
+    scene.env.config.repos.ui = repo
+    scene.env.reads = new Map()
+    delete scene.env.branchOverCap
+    const state = { repositoryKey: "ui", defaultBranch: "main", pulls: [child] }
+    return planPull(scene.env, scene.mem, { repoKey: "ui", state, ticketMap: new Map([[7, ticket(7)]]), now: scene.env.now(), runs: [], running: { workers: [], branches: new Set() }, mergedPulls: new Set() }, child)
+  }
+  const retarget = ["retarget", "update", "request"]
+  const over = await planChild("drive-retarget-over", 300, 200)
+  same("drive: a child of a parent that closed unmerged, at 500 lines against main, goes to the re-plan and is not retargeted", over.map((action) => [action.type, action.kind, action.overCap, action.closeOverCap]), [["order", "replan", ["size-over-cap:500"], true]])
+  const within = await planChild("drive-retarget-within", 50, 50)
+  same("drive: a child of a parent that closed unmerged, at 100 lines against main, is retargeted", within.map((action) => action.type), retarget)
+  const landed = await planChild("drive-retarget-merged", 300, 200, [["--head chore/ticket-7-part-1 --state merged", JSON.stringify([{ isCrossRepository: false }])]])
+  same("drive: a child of a merged parent is retargeted, though its commits still hold the lines of the parent", landed.map((action) => action.type), retarget)
+}
+
+/** A real main checkout and its remote, so each git exit code of a queued push whose worktree is gone is the one git gives. */
+const missingWorktreePushCases = async () => {
+  const run = (cwd, ...args) => {
+    const result = spawnSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" })
+    if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`)
+    return result.stdout.trim()
+  }
+  const gone = join(root, "drive-push-no-worktree")
+  const stage = (name, { lines = 1, gate = "gate green", pushed = false, pushFails = false, linked = false } = {}) => {
+    const origin = join(root, `drive-rehome-${name}-origin.git`)
+    const repo = join(root, `drive-rehome-${name}`)
+    const tree = linked ? join(root, `drive-rehome-${name}-tree`) : gone
+    mkdirSync(repo, { recursive: true })
+    run(root, "init", "--quiet", "--bare", origin)
+    run(repo, "init", "--quiet", "-b", "main")
+    run(repo, "remote", "add", "origin", origin)
+    run(repo, "commit", "--quiet", "--allow-empty", "-m", "base")
+    run(repo, "push", "--quiet", "origin", "main")
+    run(repo, "checkout", "--quiet", "-b", "chore/ticket-7")
+    writeFileSync(join(repo, "work.txt"), "line\n".repeat(lines))
+    run(repo, "add", "work.txt")
+    run(repo, "commit", "--quiet", "-m", "work")
+    const tip = run(repo, "rev-parse", "HEAD")
+    if (pushed) run(repo, "push", "--quiet", "origin", "chore/ticket-7")
+    run(repo, "checkout", "--quiet", "main")
+    if (linked) run(repo, "worktree", "add", "--quiet", tree, "chore/ticket-7")
+    const launch = tickComment("launch", json({ kind: "build", part: null, branch: "chore/ticket-7" }))
+    const merged = { number: 30, body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergedAt: "2026-11-19T11:00:00.000Z", headRefName: "chore/ticket-7" }
+    const scene = scenario({ tickets: [ticket(7, { comments: [launch] })], routes: [["--state merged", json([merged])]] })
+    scene.env.config.repos.ui = repo
+    scene.env.exists = existsSync
+    delete scene.env.branchOverCap
+    const fakeGit = scene.env.git
+    scene.env.git = async (cwd, args) => {
+      if (!cwd.startsWith(root)) return fakeGit(cwd, args)
+      scene.calls.push(["git", ...args])
+      return spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" })
+    }
+    const pushes = []
+    scene.env.workerRun = async (cwd, file, args) => {
+      pushes.push(cwd)
+      return pushFails ? { status: 1, stdout: "", stderr: "fatal: unable to access origin" } : spawnSync(file, args, { cwd, encoding: "utf8" })
+    }
+    writeFileSync(join(scene.env.stateDir, "pushes.json"), json([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: 30, head: tip, finishedAt: "2026-12-12T22:00:00.000Z", worktree: tree, sessionId: null, shas: [tip], gate }]))
+    const linesOf = (action) => scene.messages.filter((line) => line.includes(` ${action} (`))
+    const queue = () => JSON.parse(readFileSync(join(scene.env.stateDir, "pushes.json"), "utf8"))
+    const remote = () => run(repo, "ls-remote", "origin", "refs/heads/chore/ticket-7").split("\t")[0]
+    const deletions = () => only(scene.calls, "git").filter((call) => call.join(" ").endsWith("branch -D chore/ticket-7")).length
+    return { ...scene, repo, tree, tip, pushes, linesOf, queue, remote, deletions }
+  }
+  const outcome = (live) => [live.queue().map((entry) => entry.worktree), live.pushes, live.linesOf("push-dropped").map((line) => line.slice(line.indexOf("chore/ticket-7"))), live.linesOf("push-rehomed").length, live.linesOf("push-failed").length, live.deletions()]
+
+  const held = stage("held", { pushed: true })
+  await held.run()
+  same("drive: a queued push with no worktree whose head the remote holds is dropped, and the close deletes the branch", outcome(held), [[], [], [`chore/ticket-7 at ${held.tip}: worktree gone, remote holds head)`], 0, 0, 1])
+
+  const lost = stage("lost")
+  run(lost.repo, "update-ref", "refs/heads/chore/ticket-7", "main")
+  run(lost.repo, "commit", "--quiet", "--allow-empty", "-m", "after")
+  const other = run(lost.repo, "rev-parse", "main")
+  writeFileSync(join(lost.env.stateDir, "pushes.json"), json([{ ...lost.queue()[0], head: other }]))
+  await lost.run()
+  same("drive: a queued push with no worktree whose branch no longer holds its head is dropped", outcome(lost), [[], [], [`chore/ticket-7 at ${other}: worktree gone, local branch no longer holds head)`], 0, 0, 1])
+
+  const missingRef = stage("missing-ref")
+  run(missingRef.repo, "branch", "-D", "chore/ticket-7")
+  await missingRef.run()
+  same("drive: a queued push with no worktree whose local branch ref is gone is dropped", outcome(missingRef), [[], [], [`chore/ticket-7 at ${missingRef.tip}: worktree gone, local branch no longer holds head)`], 0, 0, 1])
+
+  const unpushed = stage("unpushed", { pushFails: true })
+  await unpushed.run()
+  same("drive: a queued push with no worktree and an unpushed head moves to the main checkout, pushes from it with no cannot-change-to error and keeps the branch", [outcome(unpushed), unpushed.messages.some((line) => line.includes("cannot change to"))], [[[unpushed.repo], [unpushed.repo], [], 1, 1, 0], false])
+
+  const existing = stage("existing", { linked: true, pushFails: true })
+  await existing.run()
+  same("drive: a queued push whose worktree exists and whose push fails stays at its worktree", outcome(existing), [[existing.tree], [existing.tree], [], 0, 1, 0])
+
+  const landed = stage("landed")
+  await landed.run()
+  same("drive: the push from the main checkout puts the head on the remote and empties the queue", [landed.remote(), landed.queue(), landed.linesOf("push-failed")], [landed.tip, [], []])
+
+  const large = stage("large", { lines: 401 })
+  await large.run()
+  await large.run()
+  same("drive: a rehomed branch over the size cap is counted by its branch, gets no push and logs push-rehomed once", [large.pushes, large.queue().map((entry) => entry.overCap), large.linesOf("push-rehomed").length], [[], [["size-over-cap:401"]], 1])
+
+  const relaunched = stage("relaunched", { gate: "gate red" })
+  await relaunched.run()
+  await relaunched.run()
+  same("drive: a gate-red push with no worktree and an unpushed head stays in the main checkout with one push-rehomed and one push-refused line, and keeps the branch", [outcome(relaunched), relaunched.linesOf("push-refused").length], [[[relaunched.repo], [], [], 1, 0, 0], 1])
+  const worktree = join(root, "drive-rehome-relaunched-tree")
+  run(relaunched.repo, "worktree", "add", "--quiet", worktree, "chore/ticket-7")
+  leftBehind(relaunched, { worktree, headBefore: relaunched.tip }, `${json({ type: "result", result: "ok" })}\n`)
+  await relaunched.run()
+  same("drive: a later run with a green gate and no new commit moves a rehomed entry to its worktree, which pushes it", relaunched.pushes, [worktree])
+}
+
+const partNeedsCases = async () => {
+  const part = (number, total, extra = "") => ({ id: `P${number}`, url: `https://example.test/P${number}`, author: "thomasluizon", kind: null, body: `## Part ${number} of ${total}: part ${number}\n${extra}`, createdAt: "2026-11-19T10:00:00.000Z" })
+  const merged = (pullNumber, branch, remaining) => ({ number: pullNumber, body: `Tracks ${TICKET_REPOSITORY}#7\n\n${remaining}`, mergedAt: "2026-11-19T11:00:00.000Z", headRefName: branch })
+  const mergedRoute = (history) => ["--state merged", (args) => (args.join(" ").includes("#7\"") ? json(history) : "[]")]
+  const started = (scene) => scene.launched.map((entry) => entry.invocation.own?.branch)
+  const parkedComments = (scene) => only(scene.calls, "comment").filter((entry) => entry[2] === 7 && entry[3].startsWith(marked("parked", ""))).map((entry) => entry[3])
+
+  const twoParts = [part(1, 2, "Needs: Part 2"), part(2, 2)]
+  const firstTick = scenario({ tickets: [ticket(7, { comments: twoParts })] })
+  await firstTick.run()
+  same("drive.mjs: Part 1 needing Part 2 with no Paths line starts Part 2 first", started(firstTick), ["chore/ticket-7-part-2"])
+  T("drive.mjs: no open-part wait appears when no part is open", !firstTick.messages.some((line) => line.includes("the next part waits for an open part")))
+
+  const openSecond = scenario({ tickets: [ticket(7, { comments: twoParts })], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-2" })] } })
+  const openLines = (await openSecond.run()).lines
+  same("drive.mjs: while Part 2 is open, Part 1 waits for the open part", [started(openSecond), openLines.find((line) => line.startsWith(`ticket ${TICKET_REPOSITORY}#7:`))], [[], `ticket ${TICKET_REPOSITORY}#7: wait: the next part waits for an open part`])
+
+  const afterSecond = scenario({ tickets: [ticket(7, { comments: twoParts })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-2", "Remaining: Part 1")])] })
+  await afterSecond.run()
+  same("drive.mjs: once Part 2 merges, Part 1 starts", started(afterSecond), ["chore/ticket-7-part-1"])
+
+  const chain = [part(1, 3, "Needs: Part 2"), part(2, 3, "Needs: Part 3"), part(3, 3)]
+  const chainFirst = scenario({ tickets: [ticket(7, { comments: chain })] })
+  await chainFirst.run()
+  const chainSecond = scenario({ tickets: [ticket(7, { comments: chain })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 2; Part 1")])] })
+  await chainSecond.run()
+  const chainThird = scenario({ tickets: [ticket(7, { comments: chain })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 2; Part 1"), merged(41, "chore/ticket-7-part-2", "Remaining: Part 1")])] })
+  await chainThird.run()
+  same("drive.mjs: a transitive Needs chain to higher numbers runs in Needs order", [started(chainFirst), started(chainSecond), started(chainThird)], [["chore/ticket-7-part-3"], ["chore/ticket-7-part-2"], ["chore/ticket-7-part-1"]])
+
+  const withMiddle = [part(1, 3, "Needs: Part 3"), part(2, 3), part(3, 3)]
+  const middleFirst = scenario({ tickets: [ticket(7, { comments: withMiddle })] })
+  await middleFirst.run()
+  const middleSecond = scenario({ tickets: [ticket(7, { comments: withMiddle })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 1; Part 2")])] })
+  await middleSecond.run()
+  const middleThird = scenario({ tickets: [ticket(7, { comments: withMiddle })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 1; Part 2"), merged(41, "chore/ticket-7-part-1", "Remaining: Part 2")])] })
+  await middleThird.run()
+  same("drive.mjs: an undone middle part that waits on Part 1 does not stop Part 3, which Part 1 needs", [started(middleFirst), started(middleSecond), started(middleThird)], [["chore/ticket-7-part-3"], ["chore/ticket-7-part-1"], ["chore/ticket-7-part-2"]])
+
+  const cyclicTickets = [ticket(7, { comments: [part(1, 2, "Needs: Part 2"), part(2, 2, "Needs: Part 1")] })]
+  const cyclic = scenario({ tickets: cyclicTickets })
+  const editLabels = cyclic.env.github.editLabels
+  cyclic.env.github.editLabels = async (key, number, change) => {
+    await editLabels(key, number, change)
+    if (key === "tickets" && number === 7) cyclicTickets[0].labels.push(...(change.add ?? []))
+  }
+  await cyclic.run()
+  await cyclic.run()
+  same("drive.mjs: a Needs cycle launches nothing, parks once and names the parts of the cycle", [
+    started(cyclic),
+    only(cyclic.calls, "editLabels").flatMap((entry) => entry[3].add ?? []),
+    parkedComments(cyclic).length,
+    /Part 1 -> Part 2 -> Part 1/.test(parkedComments(cyclic)[0] ?? ""),
+    cyclic.messages.some((line) => line.includes("the next part waits for an open part")),
+  ], [[], ["parked"], 1, true, false])
+
+  const stemCycle = scenario({ tickets: [ticket(7, { comments: [part(1, 3, "Needs: Part 2"), part(2, 3, "Needs: Part 3"), part(3, 3, "Needs: Part 2")] })] })
+  await stemCycle.run()
+  same("drive.mjs: a Needs cycle after a stem names only the parts of the cycle", [
+    started(stemCycle),
+    parkedComments(stemCycle).length,
+    /Part 2 -> Part 3 -> Part 2/.test(parkedComments(stemCycle)[0] ?? ""),
+    /Part 1/.test(parkedComments(stemCycle)[0] ?? ""),
+  ], [[], 1, true, false])
+
+  const missingNeed = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 9"), part(2, 2)] })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-2", "Remaining: Part 1")])] })
+  const missingLines = (await missingNeed.run()).lines
+  T("drive.mjs: a missing Needed part with no open part does not claim to wait for an open part", !missingLines.some((line) => line.includes("the next part waits for an open part")) && !missingNeed.messages.some((line) => line.includes("the next part waits for an open part")))
+
+  const chainedMissing = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 2"), part(2, 2, "Needs: Part 9")] })] })
+  const chainedLines = (await chainedMissing.run()).lines
+  same("drive.mjs: a chain that ends in a missing Needed part names the part that needs it", chainedLines.find((line) => line.startsWith(`ticket ${TICKET_REPOSITORY}#7:`)), `ticket ${TICKET_REPOSITORY}#7: wait: Part 2 waits for missing Part 9`)
+}
+
+/** A ticket whose last merged pull request left `remaining`, ticked over runs of release.yml on main. Each wait find gives the next of `answers`. */
+const waitScene = (remaining, answers, { number = 7, pullNumber = 30, mergedAt = "2026-11-30T01:45:49Z", sha = HEAD, runIds = [100, 101] } = {}) => {
+  const merged = { number: pullNumber, body: `Tracks ${TICKET_REPOSITORY}#${number}\n\nRemaining: ${remaining}`, mergedAt, headRefName: `chore/ticket-${number}`, mergeCommit: { oid: sha } }
+  const runs = []
+  const addRun = () => runs.unshift({ databaseId: runIds[runs.length], attempt: 1, status: "completed", conclusion: "success", headSha: sha, createdAt: new Date(Date.parse(mergedAt) + (runs.length + 1) * 3600 * 1000).toISOString() })
+  const live = [ticket(number, { labels: ["repo:api", "Improvement"], repoKey: "api" })]
+  const scene = scenario({ tickets: live, routes: [["--state merged", () => json([merged])], ["actions/workflows", json({ workflows: [{ name: "Release API", path: ".github/workflows/release.yml" }] })], ["--workflow release.yml", () => json(runs)]] })
+  keepWrites(scene, live)
+  scene.env.github.updatePullBody = async (key, number, body) => { merged.body = body }
+  scene.env.worker.launch = (options) => { scene.launched.push(options); writeFileSync(options.logFile, answerLine(answers.shift())); return Promise.resolve(clean) }
+  const written = (kind) => only(scene.calls, "comment").filter((entry) => entry[3].startsWith(marked(kind, "")))
+  const ticks = async () => {
+    while (runs.length < runIds.length) {
+      addRun()
+      await scene.run()
+      await scene.run()
+    }
+  }
+  return { scene, merged, live, written, ticks }
+}
+
+const unmeetableWaitCases = async () => {
+  const WAIT = "wait: api release.yml: read that the `a; b` eval passes"
+  const unmeetable = waitScene(`${WAIT}; owner-work: read the log`, ["Unmeetable: no job runs the eval", "Pending: a second find must not start"])
+  await unmeetable.ticks()
+  const notes = unmeetable.written("wait-unreadable")
+  same("drive: an Unmeetable wait find rewrites the item as owner-work with the same text", unmeetable.merged.body.split("\n").at(-1), `Remaining: ${WAIT.replace("wait:", "owner-work:")}; owner-work: read the log`)
+  same("drive: an Unmeetable wait find comments once on the merged pull request with the reason", [notes.length, notes[0]?.[2], notes[0]?.[3].includes("no job runs the eval")], [1, 30, true])
+  same("drive: an Unmeetable wait find gives the ticket the label owner-work and starts no find for a new run", [unmeetable.live[0].labels.includes("owner-work"), unmeetable.scene.launched.length], [true, 1])
+
+  const pending = waitScene(WAIT, ["Pending: the job was skipped", "Pending: the job was skipped"])
+  await pending.ticks()
+  same("drive: a Pending wait find still keeps the wait item and finds again on a new run", [pending.scene.launched.length, pending.merged.body.includes(WAIT), pending.written("wait-pending").length], [2, true, 2])
+  const failed = waitScene(WAIT, ["Failed: the eval step failed"])
+  await failed.ticks()
+  same("drive: a Failed wait find still parks the ticket", [failed.scene.launched.length, failed.live[0].labels.includes("parked"), failed.merged.body.includes(WAIT)], [1, true, true])
+  const measured = waitScene(WAIT, ["Measured: passed on run 100"])
+  await measured.ticks()
+  same("drive: a Measured wait find still closes the ticket", [measured.scene.launched.length, only(measured.scene.calls, "closeTicket").length > 0, measured.merged.body.includes(WAIT)], [1, true, true])
+
+  // A release check that no job runs stays unread on every run, so the finds must stop at the first Unmeetable answer and not at the 14 day window.
+  const REAL_WAIT = "wait: api release.yml: after a staging release of the merge commit, the `log-both` must-pass cases pass 3 of 3 attempts on api-staging with the `change-plan` path"
+  const real = waitScene(
+    REAL_WAIT,
+    ["Pending: the eval did not run", "Pending: the eval did not run", "Unmeetable: no `release.yml` job runs it", "Pending: a fourth find must not start"],
+    { number: 2707, pullNumber: 1300, mergedAt: "2026-12-12T21:47:47Z", sha: "39f8952a039b6d8f4bacfa9d5b1c5233bd6a8efb", runIds: [49044427067, 49046020624, 49049982810, 49050000000] },
+  )
+  await real.ticks()
+  same("drive: the replay of a release wait that no job runs starts 3 finds, none after the Unmeetable answer", [real.scene.launched.length, real.written("wait-unreadable").length, real.written("wait-pending").length], [3, 1, 2])
+  same("drive: the replay moves the real item to owner-work and labels the ticket", [real.merged.body.split("\n").at(-1), real.live[0].labels.includes("owner-work")], [`Remaining: ${REAL_WAIT.replace("wait:", "owner-work:")}`, true])
+}
+
 const driveUnit = async () => {
+  await missingWorktreePushCases()
+  await retargetSizeCases()
   ticketIsFinishedCases()
+  await partNeedsCases()
   await driverUnit()
+  await alertFindingCases()
+  await unmeetableWaitCases()
 }
 
 const UNITS = { "drive.mjs": driveUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
 
 export const cases = async () => {
   for (const unit of Object.values(UNITS)) await unit()
+}
+
+/** The incremental ticket read: one full read, then only the tickets that changed, and a full read again after 10 minutes or a restart. */
+const ticketReaderCases = async (seams) => {
+  const N = "lib/github.mjs"
+  const MIN = 60 * 1000
+  const fixture = FIXTURE.tickets.response.data.repository.issues.nodes
+  const issueOf = (number, extra = {}) => ({ ...structuredClone(fixture.find((node) => node.number === number)), state: "OPEN", ...extra })
+  const labelsOf = (...names) => ({ nodes: names.map((name) => ({ name })) })
+  const page = (nodes) => json({ data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } })
+  let changes = []
+  let failing = false
+  const route = scripted([
+    ["DriveChangedTickets", () => { if (failing) throw new Error("gh api graphql failed: HTTP 502"); return page(changes) }],
+    ["DriveTickets", () => json(FIXTURE.tickets.response)],
+  ])
+  const queries = () => route.calls.map((call) => (call.text.includes("DriveChangedTickets") ? "changed" : "full"))
+  let clock = Date.parse("2026-12-09T12:00:00Z")
+  const read = ticketReader({ now: () => clock })
+  const numbers = (tickets) => tickets.map((ticket) => ticket.number)
+  const ALL = [2183, 2186, 2187, 2191, 2125]
+
+  same(`${N}: the first ticket read of a reader is a full read`, [numbers(await read(seams(route.run))), queries()], [ALL, ["full"]])
+  clock += MIN
+  const idle = await read(seams(route.run))
+  const idleCall = route.calls.at(-1)
+  same(`${N}: a read with no change asks for the changed tickets only and returns the cache`, [numbers(idle), queries().slice(1)], [ALL, ["changed"]])
+  same(`${N}: the changed read asks since 2 minutes before the last read, 10 tickets a page, open and closed`, [idleCall.text.includes(`since=${new Date(clock - 3 * MIN).toISOString()}`), idleCall.text.includes("first: 10"), idleCall.text.includes("states: [OPEN, CLOSED]")], [true, true, true])
+
+  clock += MIN
+  changes = [issueOf(2183, { title: "Changed title", labels: labelsOf("repo:ui", "Bug", "launch") })]
+  const labelled = await read(seams(route.run))
+  same(`${N}: a ticket that gains a label shows the label at the next read and keeps its place`, [numbers(labelled), labelled[0].title, labelled[0].labels.includes("launch")], [ALL, "Changed title", true])
+  changes = [issueOf(2183, { labels: labelsOf("repo:ui", "Bug") })]
+  same(`${N}: a ticket that loses its launch label shows the new labels`, (await read(seams(route.run)))[0].labels, ["repo:ui", "Bug"])
+
+  changes = []
+  const handed = await read(seams(route.run))
+  handed[0].title = "Changed by the caller"
+  same(`${N}: a change to the returned list leaves the cache as it was`, (await read(seams(route.run)))[0].title, fixture[0].title)
+
+  changes = [issueOf(2186, { state: "CLOSED" })]
+  const closed = await read(seams(route.run))
+  same(`${N}: a ticket that closes leaves the cache`, numbers(closed), [2183, 2187, 2191, 2125])
+  same(`${N}: a ticket that closed is no open blocker of the tickets that it blocked`, closed.find((ticket) => ticket.number === 2187).blockedBy.map((blocker) => [blocker.number, blocker.open]), [[2186, false]])
+  changes = [issueOf(2186, { state: "CLOSED" }), issueOf(2183, { number: 9999, state: "CLOSED" })]
+  same(`${N}: a closed ticket that the cache never held, and one that closed again, change nothing`, numbers(await read(seams(route.run))), [2183, 2187, 2191, 2125])
+
+  changes = [issueOf(2186, { number: 2300, createdAt: "2026-12-09T11:00:00Z" })]
+  same(`${N}: a new ticket goes last`, numbers(await read(seams(route.run))), [2183, 2187, 2191, 2125, 2300])
+
+  const before = route.calls.length
+  failing = true
+  const failure = await thrown(() => read(seams(route.run)))
+  failing = false
+  changes = []
+  same(`${N}: a failed changed read throws, and the next read still has the board`, [/HTTP 502/.test(failure), route.calls.length - before, numbers(await read(seams(route.run)))], [true, 1, [2183, 2187, 2191, 2125, 2300]])
+
+  clock += 10 * MIN
+  const refreshed = await read(seams(route.run))
+  same(`${N}: a read 10 minutes after the last full read is a full read`, [numbers(refreshed), queries().at(-1)], [ALL, "full"])
+  clock += 9 * MIN
+  await read(seams(route.run))
+  same(`${N}: a read 9 minutes after a full read is a changed read`, queries().at(-1), "changed")
+  const restarted = ticketReader({ now: () => clock })
+  await restarted(seams(route.run))
+  same(`${N}: a new reader (a restart) reads every ticket`, queries().at(-1), "full")
+
+  changes = [issueOf(2186, { labels: labelsOf("repo:ui", "Improvement", "launch") })]
+  const blocker = (await read(seams(route.run))).find((ticket) => ticket.number === 2187).blockedBy[0]
+  same(`${N}: a blocker that changed its labels updates the tickets that it blocks`, [blocker.number, blocker.open, blocker.labels.includes("launch")], [2186, true, true])
+
+  const manyPages = scripted([
+    ["after=changed-1", () => page([issueOf(2186)])],
+    ["DriveChangedTickets", () => json({ data: { repository: { issues: { pageInfo: { hasNextPage: true, endCursor: "changed-1" }, nodes: [issueOf(2183, { title: "First page" })] } } } })],
+    ["DriveTickets", () => json(FIXTURE.tickets.response)],
+  ])
+  const paged = ticketReader({ now: () => clock })
+  await paged(seams(manyPages.run))
+  clock += MIN
+  same(`${N}: more than 10 changed tickets read the next page of the changed read`, [(await paged(seams(manyPages.run)))[0].title, manyPages.calls.filter((call) => call.text.includes("DriveChangedTickets")).length], ["First page", 2])
 }

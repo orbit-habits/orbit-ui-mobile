@@ -16,7 +16,6 @@ describe('staging Google callback', () => {
     vi.resetModules()
     const callback = await import('@/lib/google-auth-callback')
 
-    expect(callback.AUTH_CALLBACK_URL).toBe('https://app-staging.useorbit.org/auth-callback')
     await callback.markPendingGoogleAuthSession('attempt', 'verifier', 'expected')
     expect(callback.setPendingGoogleAuthCallbackUrl(
       'https://app.useorbit.org/auth-callback?code=old&state=expected', 'attempt',

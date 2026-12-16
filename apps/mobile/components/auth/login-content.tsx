@@ -26,7 +26,7 @@ export interface LoginCallback {
   loading?: boolean
 }
 
-/** With `orbit_guided_flows` on, sign-in is the one-question flow. With it off, the current surface shows. */
+/** Inside the provider, sign-in is the one-question flow. Outside it, the current surface shows. */
 export function LoginContent({ callback }: Readonly<{ callback?: LoginCallback }>) {
   return useGuidedSignIn() ? <GuidedLoginContent callback={callback} /> : <CurrentLoginContent callback={callback} />
 }

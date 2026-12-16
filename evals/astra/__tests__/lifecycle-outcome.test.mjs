@@ -36,14 +36,26 @@ describe('the lifecycle families of the launch corpus', () => {
   })
 
   // `sameTitleSet` is no row: core/answers.mjs builds it at run time for the card check of the same-title cases.
+  const readsVar = (source, key) => new RegExp(`\\bvars\\??\\.${key}\\b|\\bvars\\[['"]${key}['"]\\]`
+    + `|\\{[^}]*\\b${key}\\b[^}]*\\}\\s*=\\s*(?:\\w+\\.)*vars\\b|\\bvars\\s*:\\s*\\{[^}]*\\b${key}\\b[^}]*\\}`, 'u').test(source)
+
+  it.each([
+    ['vars.restart', 'restart', 'const x = vars.restart'], ["vars['restart']", 'restart', "const x = vars['restart']"],
+    ['vars?.restart', 'restart', 'const x = vars?.restart'], ['{ restart } = vars', 'restart', 'const { restart } = vars'],
+    ['{ restart } = a.vars', 'restart', 'const { restart } = a.vars'], ['{ restart } = a.b.vars', 'restart', 'const { restart } = a.b.vars'],
+    ['({ vars: { restart } })', 'restart', 'const f = ({ vars: { restart } }) => restart'],
+    ['({ vars: { brainDump, restart } })', 'brainDump', 'const f = ({ vars: { brainDump, restart } }) => brainDump'],
+  ])('finds the read %s of a case variable', (_form, key, source) => {
+    expect(readsVar(source, key)).toBe(true)
+  })
+
   it.each(['restart', 'brainDump'])('leaves no module outside the tests that reads vars.%s, which no case holds', (key) => {
     const root = fileURLToPath(new URL('..', import.meta.url))
-    const reads = new RegExp(`\\bvars\\??\\.${key}\\b|\\bvars\\[['"]${key}['"]\\]|\\{[^}]*\\b${key}\\b[^}]*\\}\\s*=\\s*(?:\\w+\\.)?vars\\b`, 'u')
     const readers = readdirSync(root, { recursive: true, withFileTypes: true })
       .filter((file) => file.isFile() && file.name.endsWith('.mjs'))
       .map((file) => join(file.parentPath, file.name))
       .filter((path) => !/[\\/](__tests__|node_modules|reports)[\\/]/u.test(path))
-      .filter((path) => reads.test(readFileSync(path, 'utf8')))
+      .filter((path) => readsVar(readFileSync(path, 'utf8'), key))
     expect(readers.map((path) => path.slice(root.length))).toEqual([])
   })
 
@@ -722,5 +734,34 @@ describe('the saved state rows of the deleted approval tests', () => {
     const { vars, response } = await attempt(id, setup)
     delete response.output.readback
     expect(outcome(response.output, { vars })).toMatchObject({ pass: false, reason: 'The approved preview has no saved state readback.' })
+  })
+})
+
+// movedHistory (core/outcome.mjs) applies to each case that states a decision, so the families other than the restart need
+// a row too: a past log on each stored habit stays as it was after the approval.
+describe('the past log history of a same-title case and of a brain dump case', () => {
+  const logged = (habits) => habits.map((habit) => ({ ...habit, logs: [{ ...pastLog }] }))
+  const rewritesPastLog = (habits) => { habits[0].logs[0].value = 2 }
+  const wholeReplies = () => [withPreview(combined(children.map((id) => itemOf(id, 'Water - 710ml', { title: ['Water - 710ml', 'Water - 1.18L'] }))))]
+
+  it('passes same-title-whole-en with a past log on each stored habit that the approval leaves as it was', async () => {
+    const { verdict } = await attempt('same-title-whole-en', { replies: wholeReplies(), habits: logged(sameTitleHabits), records: sameTitleRecords })
+    expect(verdict, verdict.reason).toMatchObject({ pass: true })
+  })
+
+  it('fails same-title-whole-en when the approval rewrites a past log', async () => {
+    const { verdict } = await attempt('same-title-whole-en', { replies: wholeReplies(), habits: logged(sameTitleHabits), records: sameTitleRecords,
+      afterDecision: rewritesPastLog })
+    expect(verdict).toMatchObject({ pass: false, reason: expect.stringMatching(/^The approved preview changed the past log history of /u) })
+  })
+
+  it('passes brain-dump-mixed-en with a past log on the stored habit that the approval leaves as it was', async () => {
+    const { verdict } = await brainDump('brain-dump-mixed-en', [dentist, stretch], { habits: logged(brainHabits) })
+    expect(verdict, verdict.reason).toMatchObject({ pass: true })
+  })
+
+  it('fails brain-dump-mixed-en when the approval rewrites a past log', async () => {
+    const { verdict } = await brainDump('brain-dump-mixed-en', [dentist, stretch], { habits: logged(brainHabits), afterDecision: rewritesPastLog })
+    expect(verdict).toMatchObject({ pass: false, reason: 'The approved preview changed the past log history of Water.' })
   })
 })

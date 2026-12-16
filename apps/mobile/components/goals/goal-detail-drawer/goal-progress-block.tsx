@@ -95,7 +95,7 @@ export function GoalProgressBlock({ goal, isUpdatingStatus, onComplete, onEditPr
     <View style={styles.section}>
       <View style={styles.header}>
         <View style={styles.heading}>
-          <PersonalText accessibilityRef={headingRef} expanded testID="goal-detail-heading" accessibilityRole="header" style={[styles.title, { fontSize: width >= 768 ? 28 : 22, color: abandoned ? tokens.fg3 : tokens.fg1 }]}>{goal.title}</PersonalText>
+          <PersonalText accessibilityRef={headingRef} expanded testID="goal-detail-heading" accessibilityRole="header" role="hero" weight={500} size={width >= 768 ? '2xl' : 'xl'} tone={abandoned ? 'fg3' : 'fg1'}>{goal.title}</PersonalText>
           <View style={styles.meta}>
             {labelKey ? <Badge variant={abandoned ? 'outline' : 'solid'}>{t(labelKey)}</Badge> : null}
             {!abandoned ? <Text style={[styles.figure, { color: tokens.fg3 }]}>{t('progressScreen.goals.progress', { current: goal.currentValue, target: goal.targetValue, unit: goal.unit })}</Text> : null}
@@ -126,7 +126,7 @@ export function GoalProgressBlock({ goal, isUpdatingStatus, onComplete, onEditPr
 
 const styles = StyleSheet.create({
   section: { gap: 24 }, header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heading: { flex: 1, minWidth: 0, gap: 8 }, title: { fontFamily: 'SpaceGrotesk_500Medium' },
+  heading: { flex: 1, minWidth: 0, gap: 8 }, 
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   figure: { fontFamily: 'GeistMono_400Regular', fontSize: 12, fontVariant: ['tabular-nums'] },
   body: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },

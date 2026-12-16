@@ -18,8 +18,8 @@ import { GestureDetector, type PanGesture } from 'react-native-gesture-handler'
 import type { AppTokensV2 } from '@/lib/theme'
 import { DayCell } from '@/components/dates/day-cell'
 import { MonthGrid } from '@/components/dates/month-grid'
-import { DayColumnContent } from '@/components/dates/day-column-content'
-import { Skeleton } from '@/components/ui/skeleton'
+import { DayCircleSkeleton } from '@/components/dates/day-column-content'
+import { usePressValue } from '@/components/motion/press-value'
 import { CalendarSlide } from './calendar-slide'
 
 export type GridDay = CalendarMonthDay
@@ -73,15 +73,15 @@ function CalendarGridDayBody({
   onSelectDay: (dateStr: string) => void
   selected: boolean
 }>) {
-  const [pressed, setPressed] = useState(false)
+  const press = usePressValue()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const contents = <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.dayBody}>
-    <DayCell {...dayCell} pressed={pressed || hovered} focused={focused} />
+    <DayCell {...dayCell} pressed={hovered} press={press.pressed} focused={focused} />
   </View>
   if (!cell.isCurrentMonth) return contents
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibleName} accessibilityState={{ selected }}
-    onPress={() => onSelectDay(cell.dateStr)} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    onPress={() => onSelectDay(cell.dateStr)} onPressIn={press.onPressIn} onPressOut={press.onPressOut} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
     testID={`calendar-day-select-${cell.dateStr}`} style={styles.dayButton}>{contents}</Pressable>
 }
@@ -145,7 +145,7 @@ function CalendarGridLoading({ gridDays, gap, label, weekdayLabels }: Readonly<{
       <MonthGrid weekdayLabels={weekdayLabels} gap={gap} loadingLabel={label}>
         {gridDays.map((cell) => (
           <View key={cell.dateStr} style={styles.loadingSlot}>
-            <DayColumnContent><View style={styles.loadingCell}><Skeleton variant="grid" circular rows={1} cols={1} cell={34} gap={0} grouped /></View></DayColumnContent>
+            <DayCircleSkeleton />
           </View>
         ))}
       </MonthGrid>
@@ -236,7 +236,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   loadingSlot: { width: '100%', minHeight: MONTH_GRID_TARGET_MIN, alignItems: 'center' },
-  loadingCell: { width: 34 },
   daySlot: {
     position: 'relative',
     width: '100%',

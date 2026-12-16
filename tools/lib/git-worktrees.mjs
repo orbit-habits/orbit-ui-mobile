@@ -1,13 +1,16 @@
 /**
  * What a worktree removal can take: the registered worktrees, from the one reader of `git worktree list --porcelain`,
  * and every repository or worktree with a `.git` entry under a directory; a bare repository is not found.
- * `git worktree remove` deletes each path that a `.gitignore` ignores, with all it holds. Also the git arguments of a
- * clean check and of a removal, and the listing of each change that `git status` cannot show.
+ * A removal deletes each path that a `.gitignore` ignores, with all it holds. Also the git arguments of a clean check,
+ * the listing of each change that `git status` cannot show, and the trash that takes a removed worktree. The full walk, which
+ * reads `node_modules`, runs only in the detached process that empties the trash, never in a sweep.
  */
 
-import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { spawn, spawnSync } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { basename, dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { runBounded } from "./bounded-process.mjs"
 
@@ -39,12 +42,73 @@ export const HIDDEN_CHANGE_ARGUMENTS = ["ls-files", "-v", "--cached", "--others"
 export const hiddenChangesOf = (listing) => listing.split("\n").filter((line) => /^(?:[a-z]|S|\?) /.test(line))
 
 /**
- * `git worktree remove` refuses a changed tree through its own `git status`, which reads the same settings. A `-c` setting
- * reaches that child git and wins over every config file, so the refusal sees each change that `CLEAN_STATUS_ARGUMENTS`
- * sees. It never sees a change that an index flag hides or a file that only `info/exclude` ignores: no setting turns those
- * off, so the caller checks them first.
+ * Renames a linked worktree into `trash`, so its removal does not wait for its files. Throws, and moves nothing, for a path
+ * whose `.git` is not a link file (a primary checkout or a clone) and for a trash on another volume. The caller makes the
+ * clean check immediately before, and prunes the registry after.
  */
-export const WORKTREE_REMOVE_ARGUMENTS = ["-c", "status.showUntrackedFiles=all", "-c", "core.excludesFile=", "-c", "core.fsmonitor=false", "worktree", "remove"]
+export const moveToTrash = (trash, path) => {
+  if (!lstatSync(join(path, ".git")).isFile()) throw new Error(`${path} is not a linked worktree`)
+  mkdirSync(trash, { recursive: true })
+  renameSync(path, join(trash, `${basename(path)}-${randomUUID()}`))
+}
+
+const deleting = new Set()
+
+/** Holds a trash entry that the settle process kept, with a `<name>.reason` file beside it. */
+const KEPT_DIRECTORY = ".kept"
+const LIBRARY_DIRECTORY = dirname(fileURLToPath(import.meta.url))
+
+const exists = (path) => { try { lstatSync(path); return true } catch { return false } }
+
+/**
+ * Settles one trash entry, in the detached process: the full walk of the entry reads `node_modules`, and it runs here so no
+ * sweep waits for it. A `.git` entry below the entry, or a walk that fails, moves the entry to `.kept` in its trash and writes
+ * the reason beside it: the entry is not deleted, and no later call walks or deletes it again. Any other entry is deleted.
+ * An entry that is gone (another process settled it) needs nothing. Returns `"deleted"`, `"stays"` (the deletion failed), `"kept"` or `"gone"`.
+ */
+export const settleTrashEntry = (entry, { walk = findRepositories, remove = (path) => spawnSync("rm", ["-rf", "--", path]).status === 0 } = {}) => {
+  if (!exists(entry)) return "gone"
+  const found = walk(entry)
+  const nested = found === null ? null : found.filter((directory) => resolve(directory) !== resolve(entry))
+  if (nested !== null && nested.length === 0) return remove(entry) ? "deleted" : "stays"
+  if (!exists(entry)) return "gone"
+  const reason = nested === null ? "the repositories inside it are unreadable" : `it holds a repository or worktree: ${nested.join(", ")}`
+  const kept = join(dirname(entry), KEPT_DIRECTORY)
+  mkdirSync(kept, { recursive: true })
+  const target = join(kept, basename(entry))
+  renameSync(entry, target)
+  writeFileSync(`${target}.reason`, `${reason}\n`)
+  return "kept"
+}
+
+/** Calls `onKept(path, reason)` once for each entry that the settle process kept, and marks its reason file as reported. */
+const reportKept = (trash, onKept) => {
+  const kept = join(trash, KEPT_DIRECTORY)
+  if (!existsSync(kept)) return
+  for (const name of readdirSync(kept).filter((candidate) => candidate.endsWith(".reason"))) {
+    const file = join(kept, name)
+    try {
+      onKept(join(kept, name.slice(0, -".reason".length)), readFileSync(file, "utf8").trim())
+      renameSync(file, `${file.slice(0, -".reason".length)}.reported`)
+    } catch { /* A reason that stays unreported is reported by the next call. */ }
+  }
+}
+
+/**
+ * Starts one detached process for the entries of `trash` that no process of this driver holds, and does not wait for it. The
+ * process walks each entry with the full walk, then deletes it (`settleTrashEntry`). The child outlives the driver. A process
+ * that fails or stops leaves its entries, and a later call starts it again. An entry that the process kept sits in `.kept`,
+ * which no call reads again, and `onKept(path, reason)` runs once for it.
+ */
+export const emptyTrash = (trash, { start = spawn, onKept = () => {} } = {}) => {
+  if (!existsSync(trash)) return
+  reportKept(trash, onKept)
+  const paths = readdirSync(trash).filter((name) => !name.startsWith(".")).map((name) => join(trash, name)).filter((path) => !deleting.has(path))
+  if (paths.length === 0) return
+  for (const path of paths) deleting.add(path)
+  const release = () => { for (const path of paths) deleting.delete(path) }
+  start(process.execPath, [join(LIBRARY_DIRECTORY, "settle-trash.mjs"), ...paths], { detached: true, stdio: "ignore" }).on("error", release).on("exit", release).unref()
+}
 
 /**
  * `{ path, branch, locked, prunable }` for each record of `git worktree list --porcelain`, the primary checkout first.
@@ -62,11 +126,12 @@ export const parseWorktreeList = (porcelain) => porcelain.split(/\r?\n(?:\r?\n)+
 
 /**
  * The directory of each `.git` entry under `path`, the path itself included; null when the walk fails or runs out of time.
- * A bare repository has no `.git` entry, so it is not found. A symbolic link is never followed, as neither `rm` nor
- * `git worktree remove` follows one.
+ * The walk reads each `node_modules` directory, unless `skipDependencies` is true: that walk is fast, and it cannot see a
+ * repository inside a dependency folder. A bare repository has no `.git` entry, so it is not found. A symbolic link is
+ * never followed, as neither `rm` nor `git worktree remove` follows one.
  */
-export const findRepositories = (path) => {
-  const result = spawnSync("find", [path, "-name", ".git", "-print0", "-prune"], { encoding: "utf8", timeout: WALK_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 })
+export const findRepositories = (path, { skipDependencies = false } = {}) => {
+  const result = spawnSync("find", [path, ...(skipDependencies ? ["-name", "node_modules", "-prune", "-o"] : []), "-name", ".git", "-print0", "-prune"], { encoding: "utf8", timeout: WALK_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 })
   return result.status === 0 ? result.stdout.split("\0").filter(Boolean).map((entry) => dirname(entry)) : null
 }
 

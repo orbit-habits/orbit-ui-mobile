@@ -96,3 +96,60 @@ export const rateLimitResetOf = async (gh, onError = () => {}) => {
     return null
   }
 }
+
+/** The points that the driver leaves in the GraphQL limit for the workers and the owner session, which spend the same points. */
+export const RATE_RESERVE = 500
+
+/** Two reads of the GraphQL limit with resets closer than this are of the same hourly window. */
+const SAME_WINDOW_MS = 60 * 1000
+
+/** The GraphQL `rateLimit` figure, `{ remaining, reset, used }`, or null. A query of only `rateLimit` spends no points. */
+const liveGraphqlBudget = async (gh) => {
+  try {
+    const { remaining, used, resetAt } = JSON.parse(await gh(["api", "graphql", "-f", "query=query{rateLimit{remaining used resetAt}}"])).data.rateLimit
+    const reset = Date.parse(resetAt)
+    return [remaining, used, reset].every(Number.isFinite) ? { remaining, reset, used } : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The GraphQL limit now: `{ remaining, reset, used }` with `reset` in epoch milliseconds, or null when the read fails or has another shape.
+ * `gh api rate_limit` costs no quota, but its figure can lag the GraphQL `rateLimit` figure. So the read takes both and keeps the fresher one:
+ * the later window, or in one window the higher `used`, with the REST reset, which stays fixed for the window. `onError` gets the error of a REST read that fails.
+ */
+export const graphqlBudgetOf = async (gh, onError = () => {}) => {
+  let rest
+  try {
+    const { remaining, reset, used } = JSON.parse(await gh(["api", "rate_limit"])).resources.graphql
+    if (![remaining, reset, used].every(Number.isFinite)) throw new Error("rate_limit has no numbers for graphql")
+    rest = { remaining, reset: reset * 1000, used }
+  } catch (error) {
+    onError(error)
+    return null
+  }
+  const live = await liveGraphqlBudget(gh)
+  if (live === null) return rest
+  if (Math.abs(live.reset - rest.reset) > SAME_WINDOW_MS) return live.reset > rest.reset ? live : rest
+  return live.used > rest.used ? { ...live, reset: rest.reset } : rest
+}
+
+/**
+ * The fresher of a kept GraphQL budget and a new read. In one window `used` only grows, so a read with a lower `used` than the kept one is stale
+ * and the kept one stands. A read of another window, or no kept budget, gives the read. A null read gives null.
+ */
+export const fresherBudget = (kept, read) => (read !== null && kept && kept.reset === read.reset && kept.used > read.used ? kept : read)
+
+/**
+ * The wait before the next tick, in milliseconds. The tick spreads the points above `reserve` over the time to the reset:
+ * `secondsToReset * lastTickCost / (remaining - reserve)`, never under `tickMs`. With no point above the reserve, the wait is the time to the reset.
+ * It never passes the reset by more than one second, because a wait past the reset has no gain: the limit is full again.
+ * Precedent: GitHub tells a client to use the points left and the reset time (https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api).
+ */
+export const tickWaitMs = ({ tickMs, remaining, reset, now, lastTickCost, reserve = RATE_RESERVE }) => {
+  const toReset = Math.max(0, reset - now)
+  const spare = remaining - reserve
+  const spread = spare <= 0 ? Infinity : (toReset * lastTickCost) / spare
+  return Math.max(tickMs, Math.ceil(Math.min(spread, toReset > 0 ? toReset + 1000 : 0)))
+}

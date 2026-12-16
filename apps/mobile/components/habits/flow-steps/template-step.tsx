@@ -9,13 +9,15 @@ import { applyChecklistTemplate } from '@orbit/shared/utils'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { MotionPressable } from '@/components/ui/motion-pressable'
+import { FileText } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useChecklistTemplates, useCreateChecklistTemplate, useDeleteChecklistTemplate } from '@/hooks/use-checklist-templates'
-import { nestedControlFill, useRowFeedback } from '@/hooks/use-row-feedback'
+import { isRowHighlighted, nestedPressFill, useRowPressFeedback } from '@/hooks/use-row-feedback'
 import { useThemeTokens } from '@/hooks/use-theme-tokens'
 import { useListRowMotion } from './list-row-motion'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -34,17 +36,17 @@ function TemplateRow({ template, label, loadable, tokens, onLoad, onDelete }: Re
   onDelete: () => void
 }>) {
   const { t } = useTranslation()
-  const loadFeedback = useRowFeedback(false)
-  const deleteFeedback = useRowFeedback(false)
+  const loadFeedback = useRowPressFeedback(false)
+  const deleteFeedback = useRowPressFeedback(false)
   const styles = useMemo(() => createStyles(tokens), [tokens])
   const name = <Text style={styles.name}>{label}</Text>
   return (
     <View testID="template-row" style={styles.row}>
       {loadable
-        ? <MotionPressable accessibilityRole="button" accessibilityLabel={label} {...loadFeedback.handlers} style={[styles.load, { backgroundColor: loadFeedback.highlighted ? tokens.bgHover : 'transparent' }]} onPress={onLoad}>{name}</MotionPressable>
+        ? <MotionPressable accessibilityRole="button" accessibilityLabel={label} {...loadFeedback.handlers} style={({ pressed }) => [styles.load, { backgroundColor: isRowHighlighted(loadFeedback.state, pressed) ? tokens.bgHover : 'transparent' }]} onPress={onLoad}>{name}</MotionPressable>
         : <View style={styles.load}>{name}</View>}
       <MotionPressable accessibilityRole="button" accessibilityLabel={`${t('common.delete')}: ${template.name}`} focusInset {...deleteFeedback.handlers}
-        style={[styles.delete, { backgroundColor: nestedControlFill(deleteFeedback, tokens) }]} onPress={onDelete}>
+        style={({ pressed }) => [styles.delete, { backgroundColor: nestedPressFill(deleteFeedback.state, tokens, pressed) }]} onPress={onDelete}>
         <Icon name="trash" size={20} color={tokens.statusBad} />
       </MotionPressable>
     </View>
@@ -82,13 +84,13 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
     question: t('habits.flow.templates.question'),
     line: empty ? t('habits.flow.templates.lineEmpty') : t('habits.flow.templates.line'),
     options: templates.length > 0
-      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} onSelect={() => load(template)} />)}</>
+      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} leading={<OptionIcon icon={FileText} />} onSelect={() => load(template)} />)}</>
       : undefined,
     free,
   }
 }
 
-/** The question "Que nome vai ter esse modelo?": one name field keeps the current list as a template. */
+/** The question "Qual o nome do modelo?": one name field keeps the current list as a template. */
 export function useSaveTemplateView({ items, onSaved }: Readonly<{ items: ChecklistItem[]; onSaved: () => void }>): FlowStepView {
   const { t } = useTranslation()
   const tokens = useThemeTokens()
@@ -132,8 +134,8 @@ const staticStyles = StyleSheet.create({
 function createStyles(tokens: Tokens) {
   return StyleSheet.create({
     row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-    load: { flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12 },
+    load: { overflow: 'hidden', flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12 },
     name: { color: tokens.fg1, fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24 },
-    delete: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+    delete: { overflow: 'hidden', width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   })
 }

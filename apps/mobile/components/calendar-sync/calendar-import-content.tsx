@@ -423,7 +423,7 @@ export function CalendarImportContent({ reviewMode, initialEventId, onClose, onG
           tokens={tokens} t={t} locale={i18n.language} timeZone={profile?.timeZone} uses24HourClock={profile?.uses24HourClock}
         />
       <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ display: actionError ? undefined : 'none', fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 19.6, color: tokens.statusBadText }}>{actionError ?? ''}</Text>
-      <OpenedCalendarEventTitle eventId={initialEventId} eventsResult={eventsQuery.data} reviewMode={isReviewMode} enabled={hasProAccess} tokens={tokens} />
+      <OpenedCalendarEventTitle eventId={initialEventId} eventsResult={eventsQuery.data} reviewMode={isReviewMode} enabled={hasProAccess} />
       <CalendarPickerSection
         styles={styles}
         tokens={tokens}
@@ -641,9 +641,9 @@ function CalendarImportSyncBoundary({ enabled, ...props }: Readonly<ComponentPro
   return enabled ? <CalendarSyncBoundary {...props} /> : null
 }
 
-function OpenedCalendarEventTitle({ eventId, eventsResult, reviewMode, enabled, tokens }: Readonly<{ eventId: string | null; eventsResult: CalendarEventsResult | undefined; reviewMode: boolean; enabled: boolean; tokens: ReturnType<typeof createTokensV2> }>) {
+function OpenedCalendarEventTitle({ eventId, eventsResult, reviewMode, enabled }: Readonly<{ eventId: string | null; eventsResult: CalendarEventsResult | undefined; reviewMode: boolean; enabled: boolean }>) {
   if (!enabled || reviewMode || eventsResult?.status !== 'connected') return null
   const event = eventsResult.events.find((candidate) => candidate.id === eventId)
   if (!event?.isImported) return null
-  return <View style={{ minWidth: 0, gap: 8, paddingVertical: SPACING.s24 }}><PersonalText expanded style={{ fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 22.4, color: tokens.fg1 }}>{event.title}</PersonalText>{event.calendarName ? <PersonalText expanded style={{ fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 19.6, color: tokens.fg3 }}>{event.calendarName}</PersonalText> : null}</View>
+  return <View style={{ minWidth: 0, gap: 8, paddingVertical: SPACING.s24 }}><PersonalText expanded size="base" leading="readable" tone="fg1">{event.title}</PersonalText>{event.calendarName ? <PersonalText expanded size="sm" leading="readable" tone="fg3">{event.calendarName}</PersonalText> : null}</View>
 }

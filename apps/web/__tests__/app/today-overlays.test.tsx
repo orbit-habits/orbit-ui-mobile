@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TodayView } from '@/app/(app)/use-today-page'
 import { getTodayBoundary } from '@orbit/shared/utils'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 
 let chunks: ReturnType<typeof createChunks>
 let todayComponents: typeof import('@/app/(app)/today-page-view')
@@ -13,14 +14,20 @@ let DestinationShell: typeof import('@/components/shell/destination-shell')['Des
 function createChunks() {
   let resolveSelection!: () => void
   let resolveConfirmation!: () => void
+  let markSelectionReady!: () => void
+  let markConfirmationReady!: () => void
   return {
     selection: {
       promise: new Promise<void>((resolve) => { resolveSelection = resolve }),
       resolve: () => resolveSelection(),
+      ready: new Promise<void>((resolve) => { markSelectionReady = resolve }),
+      markReady: () => markSelectionReady(),
     },
     confirmation: {
       promise: new Promise<void>((resolve) => { resolveConfirmation = resolve }),
       resolve: () => resolveConfirmation(),
+      ready: new Promise<void>((resolve) => { markConfirmationReady = resolve }),
+      markReady: () => markConfirmationReady(),
     },
   }
 }
@@ -123,6 +130,7 @@ function TodayHarness() {
 
 async function enterSelection() {
   fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.listOptions' }), { button: 0, ctrlKey: false })
+  await waitForLazyContent()
   fireEvent.click(await screen.findByRole('menuitem', { name: 'common.select' }))
 }
 
@@ -138,11 +146,15 @@ describe('Today lazy overlays', () => {
     chunks = createChunks()
     vi.doMock('@/components/habits/selection-tray', async (importOriginal) => {
       await chunks.selection.promise
-      return importOriginal<typeof import('@/components/habits/selection-tray')>()
+      const original = await importOriginal<typeof import('@/components/habits/selection-tray')>()
+      chunks.selection.markReady()
+      return original
     })
     vi.doMock('@/components/ui/confirm-sheet', async (importOriginal) => {
       await chunks.confirmation.promise
-      return importOriginal<typeof import('@/components/ui/confirm-sheet')>()
+      const original = await importOriginal<typeof import('@/components/ui/confirm-sheet')>()
+      chunks.confirmation.markReady()
+      return original
     })
     todayComponents = await import('@/app/(app)/today-page-view')
     DestinationShell = (await import('@/components/shell/destination-shell')).DestinationShell
@@ -169,6 +181,7 @@ describe('Today lazy overlays', () => {
       await act(async () => { chunks.selection.resolve() })
     }
 
+    await waitForLazyContent(chunks.selection.ready)
     const tray = await screen.findByTestId('bulk-action-bar')
     expectTodayVisible()
     fireEvent.click(within(tray).getByRole('button', { name: 'common.cancel' }))
@@ -193,6 +206,7 @@ describe('Today lazy overlays', () => {
       await act(async () => { chunks.confirmation.resolve() })
     }
 
+    await waitForLazyContent(chunks.confirmation.ready)
     const dialog = await screen.findByRole('dialog', { name: 'habits.bulkDeleteTitle' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'common.cancel' }))
     await screen.findByRole('heading', { name: 'Today' })
@@ -210,6 +224,7 @@ describe('Today lazy overlays', () => {
     render(<TodayHarness />)
     await enterSelection()
     await act(async () => { chunks.selection.resolve() })
+    await waitForLazyContent(chunks.selection.ready)
     const tray = await screen.findByTestId('bulk-action-bar')
     expect(within(tray).getByRole('button', { name: 'habits.bulkBar.log' })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: 'Advance day' }))

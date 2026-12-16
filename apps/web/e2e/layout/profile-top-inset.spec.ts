@@ -66,11 +66,11 @@ for (const locale of ['en', 'pt-BR'] as const) {
         expect(profileInset).toEqual({ column: width < 1024 ? 100 : 32, scroller: width < 1024 ? 100 : 0 })
 
         await page.goto('/progress')
-        const overview = page.getByRole('region', { name: words.progressScreen.sections.window, exact: true })
+        const overview = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion, exact: true })
         await expect(overview).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
         await assertBellRow(page.locator('[data-root-notification-header]'), todayBellBounds?.x, width, words.notifications.bell)
-        expect(await measureTopInset(overview)).toEqual({ column: width < 1024 ? 88 : 48, scroller: width < 1024 ? 88 : 16 })
+        expect(await measureTopInset(page.locator('[data-progress-orbit]'))).toEqual({ column: width < 1024 ? 88 : 48, scroller: width < 1024 ? 88 : 16 })
       })
     })
   }

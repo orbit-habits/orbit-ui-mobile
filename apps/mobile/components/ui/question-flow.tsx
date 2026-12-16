@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AccessibilityInfo, Animated, Easing, findNodeHandle, Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Animated, Easing, Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import type { QuestionFlowProps } from '@orbit/shared/contracts/flow'
 import { createQuestionFlowHooks } from '@orbit/shared/hooks/question-flow-core'
 import { createUseStepChange } from '@orbit/shared/hooks/step-change-core'
-import { motionDurations, motionEasings, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { motionDurations, motionEasings, SHORT_PHONE_HEIGHT, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { ArrowLeft, X } from '@/components/ui/icons'
 import { FlowLookProvider, useFlowLookState } from '@/components/ui/flow-look'
 import { KeyboardAwareScrollView } from '@/components/ui/keyboard-aware-scroll-view'
@@ -11,6 +11,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { OptionGroup } from '@/components/ui/option-card'
 import { PagerSegments } from '@/components/ui/pager'
 import { PillButton } from '@/components/ui/pill-button'
+import { useFocusAfterMount } from '@/lib/focus-after-mount'
 import { createTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -57,8 +58,8 @@ function useKeyboardOpen() {
   return open
 }
 
-function scrollContentStyle(keyboardOpen: boolean) {
-  return keyboardOpen ? [styles.scrollContent, styles.underHeader] : styles.scrollContent
+function scrollContentStyle(keyboardOpen: boolean, short: boolean) {
+  return [styles.scrollContent, short ? styles.scrollContentShort : null, keyboardOpen ? styles.underHeader : null]
 }
 
 function useStepTravel(stepKey: string, direction: 1 | -1) {
@@ -82,11 +83,11 @@ function useStepTravel(stepKey: string, direction: 1 | -1) {
 
 function useQuestionFocus(stepKey: string, onStepChange: () => void) {
   const headingRef = useRef<Text>(null)
+  const focusAfterMount = useFocusAfterMount()
   const focusQuestion = useCallback(() => {
-    const target = findNodeHandle(headingRef.current)
-    if (target !== null) AccessibilityInfo.setAccessibilityFocus(target)
+    focusAfterMount(headingRef.current)
     onStepChange()
-  }, [onStepChange])
+  }, [focusAfterMount, onStepChange])
   useStepChange(stepKey, focusQuestion)
   return headingRef
 }
@@ -108,14 +109,14 @@ function FlowLine({ line, lineKey, color }: Readonly<{ line: string; lineKey: st
   return <Animated.Text testID="question-flow-line" style={[styles.line, { color, opacity }]}>{line}</Animated.Text>
 }
 
-function FlowOrbitGroup({ props, wide, mascotRef, look, color }: Readonly<{ props: QuestionFlowProps; wide: boolean; mascotRef: React.Ref<View>; look: React.ComponentProps<typeof OrbitMascot>['lookAt']; color: string }>) {
+function FlowOrbitGroup({ props, mascotRef, look, color }: Readonly<{ props: QuestionFlowProps; mascotRef: React.Ref<View>; look: React.ComponentProps<typeof OrbitMascot>['lookAt']; color: string }>) {
   const { line, lineKey, stepKey, orbitState = 'parado', showOrbit = true } = props
   if (!showOrbit && !line) return null
   return (
     <View testID="question-flow-orbit-group" style={styles.orbitGroup}>
       {showOrbit ? (
         <View ref={mascotRef} collapsable={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <OrbitMascot size={wide ? 128 : 96} state={orbitState} lookAt={look} turnKey={stepKey} />
+          <OrbitMascot size={48} state={orbitState} lookAt={look} turnKey={stepKey} />
         </View>
       ) : null}
       {line ? <FlowLine line={line} lineKey={lineKey} color={color} /> : null}
@@ -124,7 +125,8 @@ function FlowOrbitGroup({ props, wide, mascotRef, look, color }: Readonly<{ prop
 }
 
 function FlowPrimaryRow({ primary, secondary, wide }: Readonly<{ primary: NonNullable<QuestionFlowProps['primary']>; secondary: QuestionFlowProps['secondary']; wide: boolean }>) {
-  const button = <PillButton variant={primary.variant} loading={primary.loading} disabled={primary.disabled} focusableWhenLoading hint={primary.hint} onClick={primary.onPress}>{primary.label}</PillButton>
+  const button = <PillButton variant={primary.variant} loading={primary.loading} disabled={primary.disabled} focusable={!primary.reserved} focusableWhenLoading hint={primary.hint} onClick={primary.onPress}>{primary.label}</PillButton>
+  if (primary.reserved) return <View testID="question-flow-reserved-action" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.reserved, wide ? styles.primaryWide : null]}>{button}</View>
   if (!secondary) return wide ? <View style={styles.primaryWide}>{button}</View> : button
   return (
     <View testID="question-flow-action-row" style={wide ? styles.actionRowWide : styles.actionRow}>
@@ -139,8 +141,9 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
   const { flow, question, line, stepKey, direction, orbitState = 'parado', statusText, options, children, primary, secondary, footer } = props
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
-  const { width } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
   const wide = width >= WIDE_WIDTH
+  const short = !wide && height <= SHORT_PHONE_HEIGHT
   const { lookAt, mascotRef, lookAtControl, lookAway } = useFlowLookState()
   const lookControls = useMemo(() => ({ lookAtControl, lookAway, wide }), [lookAtControl, lookAway, wide])
   const keyboardOpen = useKeyboardOpen()
@@ -155,9 +158,9 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
     <FlowLookProvider look={lookControls}>
       <View testID="question-flow" style={styles.root} accessibilityElementsHidden={false}>
         <FlowHeader props={props} wide={wide} />
-        <KeyboardAwareScrollView testID="question-flow-scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle(keyboardOpen)} showsVerticalScrollIndicator={false}>
-          <Animated.View key={stepKey} testID={`question-flow-step-${stepKey}`} style={[styles.block, travel]}>
-            <FlowOrbitGroup props={props} wide={wide} mascotRef={mascotRef} look={shownLook} color={tokens.fg2} />
+        <KeyboardAwareScrollView testID="question-flow-scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle(keyboardOpen, short)} showsVerticalScrollIndicator={false}>
+          <Animated.View key={stepKey} testID={`question-flow-step-${stepKey}`} style={[styles.block, short ? styles.blockShort : null, travel]}>
+            <FlowOrbitGroup props={props} mascotRef={mascotRef} look={shownLook} color={tokens.fg2} />
             <Text ref={headingRef} accessibilityRole="header" accessibilityHint={line ?? undefined} style={[styles.question, { color: tokens.fg1 }]} textBreakStrategy="balanced">{question}</Text>
             {options ? <OptionGroup>{options}</OptionGroup> : null}
             {children ? <View style={styles.freePath}>{children}</View> : null}
@@ -180,16 +183,19 @@ const styles = StyleSheet.create({
   slotWide: { width: COMPACT_HEADER_CONTROL, height: COMPACT_HEADER_CONTROL },
   progress: { flex: 1, minWidth: 0 },
   scrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 16 },
+  scrollContentShort: { paddingVertical: 8 },
   underHeader: { justifyContent: 'flex-start' },
-  block: { width: '100%', maxWidth: 592, alignItems: 'center', gap: 24 },
-  line: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24, textAlign: 'center' },
-  question: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 28, lineHeight: 33, textAlign: 'center' },
-  orbitGroup: { width: '100%', alignItems: 'center', gap: 12 },
+  block: { width: '100%', maxWidth: 592, alignItems: 'center', gap: 16 },
+  blockShort: { gap: 8 },
+  line: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  question: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 22, lineHeight: 28, textAlign: 'center' },
+  orbitGroup: { width: '100%', alignItems: 'center', gap: 8 },
   freePath: { width: '100%', gap: 12 },
   status: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent' },
   primaryCompact: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8, alignItems: 'center' },
   primaryColumn: { width: '100%', maxWidth: 592 },
   primaryWide: { maxWidth: 360 },
+  reserved: { opacity: 0 },
   actionRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 12 },
   actionRowWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   primaryBeside: { flex: 1, minWidth: 0 },

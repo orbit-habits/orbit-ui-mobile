@@ -1,9 +1,13 @@
 import React from 'react'
-import { TextInput } from 'react-native'
+import { StyleSheet, TextInput, type ViewStyle } from 'react-native'
+import Yoga from 'yoga-layout'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
+import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { expect, it, vi } from 'vitest'
 import { AstraConversation } from '@/components/chat/conversation'
+import { Composer } from '@/components/shell/composer'
+import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
 import { __getFocusedInputSelection, __setWindowDimensions } from '@/test-mocks/react-native'
 
@@ -72,5 +76,50 @@ it.each([360, 412, 1200, 1600].flatMap(width => [false, true].map(withMessages =
         expect(field.bottom - field.top).toBe(text.bottom - text.top + 16)
       }
     } finally { await renderer.act(() => tree.unmount()) }
+  },
+)
+
+type Host = Parameters<typeof measureProfileRow>[0]
+
+// WHY: Yoga on a device keeps the computed basis of a mounted node when a style gives it a new numeric one. https://github.com/react/yoga/issues/2019
+function keepBasis(host: Host, basis: number): Host {
+  const style = host.props.testID === 'composer-leading-controls' ? StyleSheet.flatten(host.props.style as ViewStyle) : null
+  return {
+    ...host,
+    props: typeof style?.flexBasis === 'number' ? { ...host.props, style: { ...style, flexBasis: basis } } : host.props,
+    children: host.children?.map(child => typeof child === 'string' ? child : keepBasis(child, basis)) ?? null,
+  }
+}
+
+it.each([320, 412].flatMap(width => [en, ptBR].map(messages => ({ width, messages }))))(
+  'keeps each voice state on one row at $width after the idle composer', async ({ width, messages }) => {
+    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
+    const composer = (state: 'idle' | 'recording' | 'transcribing') => <Composer {...{ state, value: '', suggestions: [],
+      words: messages.shell.composer, voiceWords: messages.shell.composer.voice, onVoice: vi.fn(), onChangeValue: vi.fn(), onSend: vi.fn(),
+      onAttachFile: vi.fn(), attachWords: { ...messages.shell.composer.attach, remove: (name: string) => name },
+      onOpenConversation: vi.fn(), conversationLabel: messages.todayAstra.openConversation } as React.ComponentProps<typeof Composer>} />
+    let tree!: GeometryTree
+    await renderer.act(() => { tree = renderer.create(composer('idle')) as GeometryTree })
+    const measure = (host: Host) => {
+      const { boxes } = measureProfileRow(host, width, 1, undefined, Yoga.ERRATA_ALL)
+      return (testID: string) => boxes.find(box => box.testID === testID)!
+    }
+    try {
+      const idleBasis = measure(tree.toJSON())('composer-leading-controls').width
+      for (const state of ['recording', 'transcribing'] as const) {
+        await renderer.act(() => tree.update(composer(state)))
+        const box = measure(keepBasis(tree.toJSON(), idleBasis))
+        const [field, leading, trailing] = [box('composer-field'), box('composer-leading-controls'), box('composer-trailing-controls')]
+        const evidence = JSON.stringify({ state, field, leading, trailing })
+        expect(trailing.top, evidence).toBe(leading.top)
+        expect(leading.left, evidence).toBeGreaterThanOrEqual(field.left)
+        expect(leading.right, evidence).toBeLessThanOrEqual(trailing.left)
+        expect(trailing.right, evidence).toBeLessThanOrEqual(field.right)
+        expect(field.height, evidence).toBeLessThanOrEqual(80)
+      }
+    } finally {
+      await renderer.act(() => tree.unmount())
+      __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 })
+    }
   },
 )

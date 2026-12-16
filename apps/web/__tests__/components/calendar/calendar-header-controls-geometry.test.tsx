@@ -1,5 +1,6 @@
 import { settleAnimations } from '@/e2e/layout/settle-animations'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -532,6 +533,7 @@ describe('Calendar header geometry in Chromium', () => {
 
   it.each([{ width: 412, height: 56 }, { width: 1280, height: 48 }])('retains shared menu row height at $width', async ({ width, height }) => {
     render(<NextIntlClientProvider locale="pt-BR" messages={ptBR} timeZone="UTC"><Menu.Root open={true}><Menu.Trigger asChild><button type="button" aria-label="Menu trigger" /></Menu.Trigger><Menu.Content presentation="sheet" title={ptBR.calendar.options} items={[{ id: 'legend', label: ptBR.calendar.legendTitle }]}  /></Menu.Root></NextIntlClientProvider>)
+    await waitForLazyContent()
     await screen.findByRole('menu')
     const portal = document.querySelector('.orbit-sheet-portal')!
     const page = await harness.browser.newPage({ viewport: { width, height: 915 } })

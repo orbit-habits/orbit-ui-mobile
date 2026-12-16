@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/react-native'
 import type { ErrorEvent } from '@sentry/react-native'
+import { isExpectedApiClientError } from '@orbit/shared/utils/expected-api-error'
 import { sampleTodayLaunch } from '@orbit/shared/utils/today-launch'
 import { startTodayLaunch } from './today-launch'
 import { scrubAuthNavigation } from '@orbit/shared/utils/auth-navigation-privacy'
@@ -40,6 +41,12 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   return titleSentryEventByContent(scrubAuthNavigation(event))
 }
 
+/** Sentry `beforeSend` hook: drops expected ApiClientErrors, then scrubs PII from everything else. */
+export function beforeSendEvent(event: ErrorEvent, hint: { originalException?: unknown }): ErrorEvent | null {
+  if (isExpectedApiClientError(hint.originalException)) return null
+  return scrubEvent(event)
+}
+
 /**
  * Installs the Sentry React Native SDK with PII scrubbing. No-ops when EXPO_PUBLIC_SENTRY_DSN is
  * unset so local/dev builds without a DSN run with Sentry disabled instead of erroring.
@@ -51,7 +58,7 @@ export function initSentry(): void {
     environment: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT || 'production',
     sendDefaultPii: false,
     tracesSampler: sampleTodayLaunch,
-    beforeSend: scrubEvent,
+    beforeSend: beforeSendEvent,
   })
   startTodayLaunch()
 }

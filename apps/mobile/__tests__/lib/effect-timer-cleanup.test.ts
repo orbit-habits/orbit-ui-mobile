@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, it } from 'vitest'
 
 const repoRoot = path.resolve(__dirname, '../../../..')
-const doctor = path.join(repoRoot, '.github/react-doctor/node_modules/.bin/react-doctor')
+const doctor = path.join(repoRoot, 'tools/react-doctor-gate/node_modules/.bin/react-doctor')
 
 const itWithDoctor = it.skipIf(!existsSync(doctor))
 

@@ -91,7 +91,10 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
           const upgrade = page.locator('[data-upgrade-screen]')
           await expect(upgrade).toHaveAttribute('aria-busy', 'false')
           await expect(upgrade.getByRole('heading', { level: 2 }).first()).toBeVisible()
-          await expectContentEdges(upgrade.locator(':scope > div > div > *'), reference, width, subscriptionState === 'free' ? 620 : 560)
+          if (subscriptionState === 'free') {
+            await expect(upgrade.locator('[data-plan-options="loaded"]')).toBeVisible()
+            await expectContentEdges(upgrade.locator('[data-upgrade-support]'), reference, width, 620)
+          } else await expectContentEdges(upgrade.locator(':scope > div > div > *'), reference, width, 560)
 
           await page.goto('/about')
           const about = page.getByTestId('about-content')

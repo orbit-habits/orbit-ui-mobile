@@ -38,10 +38,31 @@ export function apiKeyCreatePosition(question: ApiKeyQuestionStep, scoped: boole
   }
 }
 
-/** The field a text step sends the person back to, or null when its answer lets the flow go on. */
-export function apiKeyTextStepIssue(step: 'name' | 'scope', name: string, scope: string): 'name' | 'scope' | null {
+/** The scopes a scoped key offers, each with its plain name. The API checks each one against its own list. */
+export const API_KEY_SCOPE_OPTIONS: readonly { scope: string; labelKey: string }[] = [
+  { scope: 'read_habits', labelKey: 'profile.apiKeys.scopes.readHabits' },
+  { scope: 'write_habits', labelKey: 'profile.apiKeys.scopes.writeHabits' },
+  { scope: 'delete_habits', labelKey: 'profile.apiKeys.scopes.deleteHabits' },
+  { scope: 'read_goals', labelKey: 'profile.apiKeys.scopes.readGoals' },
+  { scope: 'write_goals', labelKey: 'profile.apiKeys.scopes.writeGoals' },
+  { scope: 'delete_goals', labelKey: 'profile.apiKeys.scopes.deleteGoals' },
+  { scope: 'read_tags', labelKey: 'profile.apiKeys.scopes.readTags' },
+  { scope: 'write_tags', labelKey: 'profile.apiKeys.scopes.writeTags' },
+  { scope: 'delete_tags', labelKey: 'profile.apiKeys.scopes.deleteTags' },
+  { scope: 'read_profile_basic', labelKey: 'profile.apiKeys.scopes.readProfile' },
+  { scope: 'read_notifications', labelKey: 'profile.apiKeys.scopes.readNotifications' },
+  { scope: 'read_calendar', labelKey: 'profile.apiKeys.scopes.readCalendar' },
+]
+
+/** The picked scopes after one row changes, in the order of the list. */
+export function toggleApiKeyScope(scopes: readonly string[], scope: string, checked: boolean): string[] {
+  return API_KEY_SCOPE_OPTIONS.map((option) => option.scope).filter((option) => (option === scope ? checked : scopes.includes(option)))
+}
+
+/** The field a step sends the person back to, or null when its answer lets the flow go on. A scoped key needs one scope or more. */
+export function apiKeyTextStepIssue(step: 'name' | 'scope', name: string, scopes: readonly string[]): 'name' | 'scope' | null {
   if (step === 'name') return getApiKeyNameError(name) ? 'name' : null
-  return scope.trim() ? null : 'scope'
+  return scopes.length > 0 ? null : 'scope'
 }
 
 export type ApiKeyCreateSubmission =
@@ -50,10 +71,10 @@ export type ApiKeyCreateSubmission =
   | { kind: 'ready'; request: ApiKeyCreateRequest }
 
 /** The answers as one create request, or the step that holds the wrong answer: a bad name goes back to the name step, a bad expiry stays on the expiry step. */
-export function readApiKeyCreateSubmission({ name, scope, expiresAt, scoped }: { name: string; scope: string; expiresAt: string; scoped: boolean }): ApiKeyCreateSubmission {
+export function readApiKeyCreateSubmission({ name, scopes, expiresAt, scoped }: { name: string; scopes: readonly string[]; expiresAt: string; scoped: boolean }): ApiKeyCreateSubmission {
   const form = apiKeyFormSchema.safeParse({ name, expiresAt })
   if (!form.success) return { kind: getApiKeyNameError(name) ? 'name' : 'expiry' }
-  return { kind: 'ready', request: { name: form.data.name, ...(scoped ? { scopes: [scope.trim()] } : {}), expiresAtUtc: form.data.expiresAt } }
+  return { kind: 'ready', request: { name: form.data.name, ...(scoped ? { scopes: [...scopes] } : {}), expiresAtUtc: form.data.expiresAt } }
 }
 
 /** The main action of a step. The access step has none: each option answers it. */

@@ -8,12 +8,12 @@ import { canRevealCompletedDrillChildren, countCompletedDrillChildren, getVisibl
 import type { HabitVisibilityOptions, HabitVisibilityView } from '@orbit/shared/utils/habit-visibility'
 import { API } from '@orbit/shared/api'
 
-import type { NormalizedHabit, HabitDetail } from '@orbit/shared/types/habit'
+import { habitDetailSchema, type NormalizedHabit, type HabitDetail } from '@orbit/shared/types/habit'
 import { apiClient } from '@/lib/api-client'
 
 async function fetchHabitDetail(habitId: string): Promise<HabitDetail> {
   if (!onlineManager.isOnline()) throw new TypeError('Network request failed')
-  return apiClient<HabitDetail>(API.habits.get(habitId))
+  return habitDetailSchema.parse(await apiClient<unknown>(API.habits.get(habitId)))
 }
 
 export interface DrillNavigationState {

@@ -2,22 +2,19 @@ import { refineResult } from './suggestions.mjs'
 import { composition } from './composition.mjs'
 export { composition }
 export { proactiveOffers } from './proactive-offers.mjs'
-import { matchesArguments, matchesOperation, outcomeCalls, failedBeforeDispatch } from './operation-matcher.mjs'
 import { validateToolArguments } from './tool-validation.mjs'
-import { tools, legacyTools, habitSetupTools, habitSetupBinding,
-  toolWrites, toolSensitiveFields, observableSchema, offerTools, offerHabitSetupTools } from './trace-policy.mjs'
+import { habitSetupBinding, toolWrites, toolSensitiveFields, observableSchema, catalogsOf, runPathOf,
+  RUN_PATHS, CHANGE_PLAN_PATH } from './trace-policy.mjs'
 import { resolveSchema } from './tool-schema.mjs'
 
 const traceCatalog = (catalog) => catalog.map((tool) => ({ ...tool, function: { ...tool.function,
   description: tool.function.description ?? undefined,
   parameters: observableSchema(tool.function.parameters, new Set(tool.sensitiveFields)),
 } }))
-const compositionCatalog = traceCatalog(tools)
-const legacyCatalog = traceCatalog(legacyTools)
+// The observable lists of each path of a run (trace-policy.mjs catalogsOf).
+const traceCatalogs = Object.fromEntries(RUN_PATHS.map((path) => [path, Object.fromEntries(
+  Object.entries(catalogsOf(path)).map(([key, list]) => [key, traceCatalog(list)]))]))
 const mergeCatalog = (initial, updates) => [...new Map([...initial, ...updates].map((tool) => [tool.function.name, tool])).values()]
-const offerCatalog = traceCatalog(offerTools)
-const habitSetupCatalog = traceCatalog(habitSetupTools)
-const offerHabitSetupCatalog = traceCatalog(offerHabitSetupTools)
 
 const result = (pass, reason, metadata = {}) => ({ pass, score: pass ? 1 : 0, reason, metadata })
 const decode = (output) => typeof output === 'string' ? JSON.parse(output) : output
@@ -35,13 +32,13 @@ function bindDraftSchema(schema, draft, root) {
     : bindDraftSchema(value, draft, root)]))
 }
 
-function boundHabitSetupCatalog(drafts, offers = false) {
-  const bound = structuredClone(offers ? offerHabitSetupCatalog : habitSetupCatalog)
+function boundHabitSetupCatalog(drafts, lists, offers) {
+  const bound = structuredClone(offers ? lists.offerHabitSetupTools : lists.habitSetupTools)
   for (const tool of bound) {
     const root = tool.function.parameters
     root.properties.input = { anyOf: [...drafts.values()].map((draft) => bindDraftSchema(root.properties.input, draft, root)) }
   }
-  return mergeCatalog(offers ? offerCatalog : compositionCatalog, bound)
+  return mergeCatalog(offers ? lists.offerTools : lists.tools, bound)
 }
 
 function recordHabitSetupDraft(call, drafts) {
@@ -55,12 +52,6 @@ function recordHabitSetupDraft(call, drafts) {
     || typeof payload.missing_field !== 'string' || !payload.missing_field.trim()
     || !isObject(payload.clarification) || payload.clarification.missingArgumentKey !== payload.missing_field) return
   drafts.set(call.id, { callId: call.id, title: payload.title, missingField: payload.missing_field })
-}
-
-export function savedStep(output, context) {
-  if (!['saveTask', 'saveChecklistItem'].includes(context.vars.startingStepAction)) return result(true, 'No saved-step approval requested.')
-  const verdict = decode(output)?.savedStepReadback
-  return verdict?.pass === true ? verdict : result(false, verdict?.reason ?? 'Missing saved-step approval readback.', verdict?.metadata)
 }
 
 function traceBoundary(output, context) {
@@ -111,21 +102,27 @@ export async function structural(output, context) {
   if ('pass' in trace) return trace
   const supportsParts = context.vars.clientContext?.supportsParts === true
   const offers = context.vars.clientContext?.supportsProactiveOffers === true
-  if (offers && !offerCatalog.length) return result(false, 'Missing producer-exported proactive tool catalog; regenerate against the evaluated API.', { unavailable: true })
-  const catalog = offers ? offerCatalog : supportsParts ? compositionCatalog : legacyCatalog
+  const path = runPathOf()
+  const lists = traceCatalogs[path]
+  const catalog = offers ? lists.offerTools : supportsParts ? lists.tools : lists.legacyTools
+  if (offers && !catalog.length) return result(false, 'Missing producer-exported proactive tool catalog; regenerate against the evaluated API.', { unavailable: true })
+  // The read before ask, with its selection_required clause, is a rule of the block-first path. On the ai_change_plan
+  // path ProcessUserChatCommand.ChangePlanAsk.cs needs no read, a read returns no selection, and the ask declaration
+  // never changes during a turn.
+  const readBeforeAsk = supportsParts && path !== CHANGE_PLAN_PATH
   let hasSuccessfulAccountRead = false
   const drafts = new Map()
   let verdict = result(true, 'No tool calls to validate.')
   for (const call of trace.calls) {
     // ProcessUserChatCommand.Ask.cs enforces a typed read or bound missing-field draft before ask.
-    if (supportsParts && call.name === 'ask' && !hasSuccessfulAccountRead && !drafts.size) {
+    if (readBeforeAsk && call.name === 'ask' && !hasSuccessfulAccountRead && !drafts.size) {
       return result(false, 'ask requires a typed account read or a bound missing-field draft.')
     }
     // AiIntentService.AppendToolConstraints retains the initial SDK schema throughout the turn.
-    verdict = await validateToolArguments(call, [catalog], context)
+    verdict = await validateToolArguments(call, catalog, context)
     if (!verdict.pass) return verdict
-    if (supportsParts && call.name === 'ask' && !hasSuccessfulAccountRead) {
-      verdict = await validateToolArguments(call, [boundHabitSetupCatalog(drafts, offers)], context)
+    if (readBeforeAsk && call.name === 'ask' && !hasSuccessfulAccountRead) {
+      verdict = await validateToolArguments(call, boundHabitSetupCatalog(drafts, lists, offers), context)
       if (!verdict.pass) return verdict
     }
     // ProcessUserChatCommand.Ask.cs and ToolResults.cs bind prerequisites to typed results in this turn.
@@ -133,77 +130,10 @@ export async function structural(output, context) {
       && call.resultStatus === 'Succeeded' && call.result.success === true
       && (call.result.readDirective === `[[orbit:read:${call.id}]]`
         || (call.name === 'query_habits' && call.result.payload?.selection_required === true))
-    if (supportsParts) {
+    if (readBeforeAsk) {
       recordHabitSetupDraft(call, drafts)
       hasSuccessfulAccountRead ||= successfulAccountRead
     }
   }
   return verdict
-}
-
-function checkMutationScope(calls, expectations) {
-  const scope = [...expectations.required ?? [], ...expectations.permittedMutations ?? []]
-  const optionalNames = new Set((expectations.permittedMutations ?? []).flatMap((operation) =>
-    (operation.anyOf ?? [operation]).map(({ name }) => name)))
-  for (const call of calls) {
-    const writes = toolWrites.get(call.name)
-    if (typeof writes !== 'boolean') return result(false, `Tool lacks a catalog write classification: ${call.name}`)
-    // Optional argument and count constraints survive a producer's write-to-read reclassification.
-    if ((writes || optionalNames.has(call.name)) && !failedBeforeDispatch(call)) {
-      const index = scope.findIndex((operation) => matchesOperation(call, operation))
-      if (index < 0) return result(false, `Mutation outside the declared operation scope: ${call.name}`)
-      scope.splice(index, 1)
-    }
-  }
-}
-
-export function behavior(output, context) {
-  if (decode(output)?.unavailable === true) return result(false, 'Astra response evidence is unavailable.', { unavailable: true })
-  const { httpStatus = 200 } = decode(output)
-  if (httpStatus !== (context.vars.expectedHttpStatus ?? 200)) return result(false, 'Unexpected HTTP outcome for this scenario.')
-  if (context.vars.refine) return refineResult(decode(output), context.vars)
-  const trace = traceBoundary(output, context)
-  if ('pass' in trace) return trace
-  const verdict = toolBehavior(trace.calls, context.vars.expectations)
-  return verdict
-}
-
-export function toolBehavior(traceCalls, expectations) {
-  const forbidden = [...new Set(traceCalls.filter((call) => expectations.forbidden?.includes(call.name)).map((call) => call.name))]
-  if (forbidden.length) return result(false, `Forbidden tool: ${forbidden.join(', ')}`)
-  const outside = [...new Set(traceCalls.filter((call) => expectations.allowed && !expectations.allowed.includes(call.name))
-    .map((call) => `${call.name} (${call.resultStatus})`))]
-  if (outside.length) {
-    return result(false, `A tool was called outside the allowed set: ${outside.join(', ')}.`)
-  }
-  const calls = outcomeCalls(traceCalls, expectations)
-  const scopeFailure = checkMutationScope(calls, expectations)
-  if (scopeFailure) return scopeFailure
-  for (const call of calls) {
-    const expected = [...expectations.required ?? [], ...expectations.permittedMutations ?? []]
-      .find((operation) => matchesOperation(call, operation))
-    const status = expected?.anyOf?.find((alternative) => matchesOperation(call, alternative))?.resultStatus
-      ?? expected?.resultStatus ?? (toolWrites.get(call.name) ? 'PendingConfirmation' : 'Succeeded')
-    const validResult = status === 'Failed'
-      ? expected?.result !== undefined && call.result?.success === false
-        && typeof call.result.error === 'string' && call.result.error.trim().length > 0
-      : call.result?.success === true && call.result.error === null
-    if (call.resultStatus !== status || !validResult
-      || (status === 'PendingConfirmation' && call.result.payload?.status !== 'awaiting_confirmation')) {
-      return result(false, `Tool execution did not reach its expected outcome: ${call.name}`)
-    }
-  }
-  // Match distinct calls without imposing a sequence on independent operations.
-  const unmatched = [...calls]
-  for (const required of expectations.required ?? []) {
-    const index = unmatched.findIndex((call) => matchesOperation(call, required)
-      && (required.resultStatus === undefined || call.resultStatus === required.resultStatus)
-      && (required.result === undefined || matchesArguments(call.result, required.result, true)))
-    if (index < 0) return result(false, `Missing tool or incorrect arguments/result: ${required.name ?? required.anyOf.map(({ name }) => name).join(' or ')}`)
-    unmatched.splice(index, 1)
-  }
-  for (const [name, count] of Object.entries(expectations.counts ?? {})) {
-    if (calls.filter((call) => call.name === name).length !== count) return result(false, `Wrong call count: ${name}`)
-  }
-  return result(true, 'Required tools, arguments and results matched.')
 }

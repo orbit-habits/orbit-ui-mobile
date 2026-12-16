@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
@@ -95,6 +96,7 @@ describe('habit suggestion actions on web', () => {
   })
   it('Edit opens the existing habit form carrying the complete draft', async () => {
     mount(); await click('Edit')
+    await waitForLazyContent()
     expect(await screen.findByRole('dialog')).toHaveTextContent('Create form')
     expect(mocks.create.mock.lastCall?.[0]).toMatchObject({ open: true, initialSuggestion: draft })
   })

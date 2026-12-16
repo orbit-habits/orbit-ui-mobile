@@ -33,7 +33,7 @@ export function SidebarAccount({ account, accountEmail, collapsed }: Readonly<{ 
         </span>
         <span className={collapsed ? 'sr-only' : 'flex min-w-0 flex-1 flex-col'}>
           <PersonalText data-shell-account-name="">{account}</PersonalText>
-          {accountEmail ? <PersonalText data-shell-account-email="" className="text-[12px] font-normal text-[var(--fg-3)]">{accountEmail}</PersonalText> : null}
+          {accountEmail ? <PersonalText data-shell-account-email="" size="xs" weight={400} tone="fg3">{accountEmail}</PersonalText> : null}
         </span>
       </Menu.Trigger>
     </div>
@@ -42,8 +42,8 @@ export function SidebarAccount({ account, accountEmail, collapsed }: Readonly<{ 
       align="start"
       title={label}
       header={<div data-shell-account-menu-header="" className="flex min-w-0 flex-col gap-1 px-3 py-2 text-[14px] text-[var(--fg-1)]">
-        <PersonalText className="font-medium">{account}</PersonalText>
-        {accountEmail ? <PersonalText expanded className="text-[12px] text-[var(--fg-3)]">{accountEmail}</PersonalText> : null}
+        <PersonalText weight={500}>{account}</PersonalText>
+        {accountEmail ? <PersonalText expanded size="xs" tone="fg3">{accountEmail}</PersonalText> : null}
       </div>}
       items={[{ id: 'signOut', label: t('profile.settingsRows.signOut') }]}
       onSelect={() => void logout()}

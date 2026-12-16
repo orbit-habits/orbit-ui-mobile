@@ -89,7 +89,7 @@ describe('how a case selects its grade method', () => {
     expect(refine.options).toBeUndefined()
     expect(refine.assert).toBeUndefined()
     expect(configuration.defaultTest.assert.map((assertion) => assertion.metric))
-      .toEqual(['toolStructure', 'toolBehavior', 'composition', 'savedStep', 'proactiveOffers', 'finalAnswer'])
+      .toEqual(['toolStructure', 'composition', 'proactiveOffers', 'finalAnswer'])
     expect(configuration.tests).toBe('file://grade-method.mjs:corpusTests')
   })
 

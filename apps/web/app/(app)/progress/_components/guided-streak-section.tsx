@@ -58,7 +58,7 @@ function StreakGapActions({ state, repair, onRepair }: Readonly<{
   const locale = useLocale()
   const isDesktop = useIsDesktop()
   const status = extractBackendStatus(repair.error)
-  if (!state.showGap) return null
+  if (!state.showGap || state.gapUnavailable) return null
   return (
     <div data-streak-repair="" className="flex flex-col items-start gap-3 rounded-[12px] bg-[var(--bg-well)] p-4">
       {state.canRepair
@@ -95,7 +95,7 @@ function useRepairFlow(state: StreakRepairState, repair: StreakScreen['repair'])
   }
 }
 
-/** Sequência under `orbit_guided_flows`: Orbit states the streak, and a gap shows its return path on the screen. */
+/** Sequência under `orbit_guided_flows`: Orbit states the streak, and a gap shows its return path on the screen. The path follows the summary, so it moves nothing that the loading frame draws. */
 export function GuidedStreakSection(inputs: StreakScreenInputs) {
   const headingId = useId()
   const t = useTranslations()
@@ -112,13 +112,15 @@ export function GuidedStreakSection(inputs: StreakScreenInputs) {
     daysUntilNextFreeze: freeze.daysUntilNextFreeze,
   }) : null
   return (
-    <section aria-labelledby={headingId} aria-busy={streak.loading} data-progress-streak-summary="" data-progress-guided="" className="flex w-full flex-col gap-4"><h2 id={headingId} className="sr-only">{t('progressScreen.sections.streak')}</h2>
-      <StreakOrbitRow line={line ? t(line.key, line.values) : null} />
-      <StreakStrip streak={streak} />
+    <>
+      <section aria-labelledby={headingId} aria-busy={streak.loading} data-progress-streak-summary="" data-progress-guided="" className="flex w-full flex-col gap-4"><h2 id={headingId} className="sr-only">{t('progressScreen.sections.streak')}</h2>
+        <StreakOrbitRow line={line ? t(line.key, line.values) : null} />
+        <StreakStrip streak={streak} />
+        {inputs.canView ? <StreakDetails streak={streak} repairOnScreen /> : <StreakLockedFigures longestStreak={streak.longestStreak} currentStreak={streak.currentStreak} />}
+      </section>
       {inputs.canView && freeze.streakInfo ? <StreakGapActions state={repairState} repair={streak.repair} onRepair={flow.start} /> : null}
-      {inputs.canView ? <StreakDetails streak={streak} repairOnScreen /> : <StreakLockedFigures longestStreak={streak.longestStreak} currentStreak={streak.currentStreak} />}
       {flow.open ? <ProgressSubscreenLayer><StreakRepairFlow state={repairState} repair={streak.repair} onClose={flow.close} onRepaired={flow.repaired} /></ProgressSubscreenLayer> : null}
       {flow.repairedCount !== null ? <ResultDialog title={t('result.title')} sentence={t('result.streak.repaired', { count: flow.repairedCount })} primaryLabel={t('result.streak.see')} onPrimary={flow.dismissResult} onClose={flow.dismissResult} /> : null}
-    </section>
+    </>
   )
 }

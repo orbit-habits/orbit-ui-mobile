@@ -98,6 +98,7 @@ import { getCurrentRouteTransitionIntent, resetRouteTransitionIntent } from '@/l
 import { useShellStore } from '@/stores/shell-store'
 import { useUIStore } from '@/stores/ui-store'
 import { useAppToastStore } from '@/stores/app-toast-store'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { ACCOUNT_CHANGED_ERROR_CODE } from '@/app/actions/action-result'
 
@@ -116,6 +117,7 @@ function DraftGuard({ leaving, onNavigate }: Readonly<{ leaving: boolean; onNavi
 
 async function renderPaletteContent(content: ReactNode) {
   const view = render(content)
+  await waitForLazyContent()
   if (useShellStore.getState().paletteOpen) await screen.findByRole('combobox')
   return view
 }

@@ -2,6 +2,7 @@ import { expect, type Locator } from '@playwright/test'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 
 async function measureTab(tab: Locator) {
   return tab.evaluate((button) => {
@@ -49,14 +50,14 @@ for (const width of [412, 840]) {
           if (active) await expect(tab).toHaveAttribute('aria-current', 'page')
           else await expect(tab).not.toHaveAttribute('aria-current')
           await page.mouse.move(0, 0)
-          const resting = await measureTab(tab)
+          const resting = await onLiveNode(tab, () => measureTab(tab))
           expect(resting.label).toBe(resting.labelToken)
           const target = await tab.boundingBox()
           expect(target!.width).toBeGreaterThanOrEqual(48)
           expect(target!.height).toBeGreaterThanOrEqual(48)
           await tab.hover()
           await expect.poll(async () => (await measureTab(tab)).indicatorFill).toBe(resting.token)
-          const hovered = await measureTab(tab)
+          const hovered = await onLiveNode(tab, () => measureTab(tab))
           expect(hovered).toMatchObject({
             buttonFill: 'rgba(0, 0, 0, 0)', indicatorFill: resting.token,
             radius: 16, width: 56, height: 32, label: resting.label, hovered: true,
@@ -65,7 +66,7 @@ for (const width of [412, 840]) {
           expect(contrastOnSurface(hovered.icon, [hovered.canvas, hovered.indicatorFill])).toBeGreaterThanOrEqual(3)
           await page.mouse.down()
           try {
-            const pressed = await measureTab(tab)
+            const pressed = await onLiveNode(tab, () => measureTab(tab))
             expect(pressed).toMatchObject({ buttonFill: hovered.buttonFill, indicatorFill: hovered.indicatorFill, label: resting.label, hovered: true, pressed: true })
           } finally {
             await page.mouse.move(0, 0)

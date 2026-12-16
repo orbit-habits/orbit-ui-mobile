@@ -10,7 +10,8 @@ import { runBounded } from "./bounded-process.mjs"
 import { workerEnvironment } from "./config.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { GATE_TIMEOUT_SECONDS } from "./gate-commands.mjs"
-import { GEMINI_WORKER_MARK, geminiAccountOf, geminiBlockLogFile, geminiCliLog, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiUsageReading, writeGeminiHome } from "./gemini-runner.mjs"
+import { GEMINI_STANDARDS_VARIABLE, GEMINI_WORKER_MARK, geminiAccountOf, geminiBlockLogFile, geminiCliLog, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiUsageReading, writeGeminiHome } from "./gemini-runner.mjs"
+import { doneEvidenceOf } from "./order.mjs"
 
 /** The model of every worker launch, except the launch at a cap, which runs the coordinator model. */
 export const WORKER_MODEL = "claude-sonnet-5-5"
@@ -75,7 +76,14 @@ export const WORKER_SKILLS_OFF = Object.freeze([
   "android-release", "audit-security", "dev-server", "driver", "flag", "investigate", "ios-release", "morning", "over-limit", "progress", "questions", "release", "ticket",
 ])
 
-/** The GitHub writes that a code worker may never run, and the questions run and the harness review may. The `gh` hook blocks every other write of a code worker. */
+/** The file that only the review loads. A code worker reads it only when the text of its ticket names it, because the work then edits it. */
+export const STANDARDS_FILE = "CODING_STANDARDS.md"
+const STANDARDS_DENY = `Read(**/${STANDARDS_FILE})`
+
+/** True when the body of the ticket, or a plain comment of it, names `STANDARDS_FILE`: the work then edits it, so the run drops the read deny. */
+export const ticketLiftsStandards = (ticket) => [ticket.body, ...ticket.comments.filter((entry) => (entry.kind ?? null) === null).map((entry) => entry.body)].some((text) => text.includes(STANDARDS_FILE))
+
+/** The GitHub writes that a code worker may never run, and the questions run and the harness review may, and the read of the coding standards, which only the review loads. The `gh` hook blocks every other write of a code worker. */
 export const CODE_WORKER_DENY = Object.freeze([
   "Bash(git push*)",
   "Bash(gh pr create*)",
@@ -83,6 +91,7 @@ export const CODE_WORKER_DENY = Object.freeze([
   "Bash(gh issue close*)",
   "Bash(gh issue comment*)",
   "Bash(gh issue edit*)",
+  STANDARDS_DENY,
 ])
 
 const GH_HOOK = fileURLToPath(new URL("./worker-gh-hook.mjs", import.meta.url))
@@ -136,7 +145,7 @@ export const listSkillNames = (skillsRoot) => {
 /**
  * The `--settings` JSON. `skillOverrides` takes the values "on", "name-only", "user-invocable-only" and "off"
  * in claude 2.1.329 (its settings schema), and "off" hides a skill from the model and from its slash name.
- * A `codeWorker` gets the GitHub limits. `own` is its `{ worktree, branch }`: with null it may edit no pull request.
+ * A `codeWorker` gets the GitHub limits. `own` is its `{ worktree, branch }`: with null it may edit no pull request. `own.standards` drops the read deny of `STANDARDS_FILE`, because a Claude Code `Read` deny also blocks the edit.
  * A `codeWorker` also gets the gate hook of the `Stop` event. `gate` is `{ run, head }`, or null for a `find` or `replan` run.
  */
 export const workerSettings = ({ hotPath, skillNames, keepSkills = [SKILL_KEPT_ON], codeWorker = true, own = null, gate = {} }) => ({
@@ -144,7 +153,7 @@ export const workerSettings = ({ hotPath, skillNames, keepSkills = [SKILL_KEPT_O
   autoMemoryEnabled: false,
   outputStyle: "default",
   skillOverrides: Object.fromEntries([...new Set([...skillNames, ...WORKER_SKILLS_OFF])].filter((name) => !keepSkills.includes(name)).map((name) => [name, "off"])),
-  permissions: { deny: [...WORKER_DENY, ...(codeWorker ? CODE_WORKER_DENY : [])] },
+  permissions: { deny: [...WORKER_DENY, ...(codeWorker ? CODE_WORKER_DENY.filter((rule) => !(own?.standards && rule === STANDARDS_DENY)) : [])] },
   ...(codeWorker ? { hooks: ghHooks(own, gate) } : {}),
 })
 
@@ -191,17 +200,26 @@ export const workerEnvironmentFor = (parentEnvironment, token) => {
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
     BRAIN_SESSION_CAPTURE: "1",
+    // A worker run waits on long tool calls between turns, so it keeps the long cache TTL that a short print run does not need.
+    CLAUDE_CODE_PROMPT_CACHE_TTL: "1h",
     GH_TOKEN: token,
   }
   if (parentEnvironment.CLAUDE_CODE_TMPDIR) environment.CLAUDE_CODE_TMPDIR = parentEnvironment.CLAUDE_CODE_TMPDIR
   return environment
 }
 
-/** The worker token from the Keychain, or null when the item is missing. The token is never logged. */
-export const readWorkerToken = async ({ run = runBounded } = {}) => {
-  const result = await run("security", ["find-generic-password", "-s", KEYCHAIN_ITEM, "-w"], { timeoutMs: 15 * 1000 })
-  const token = typeof result.stdout === "string" ? result.stdout.trim() : ""
-  return result.status === 0 && token !== "" ? token : null
+/**
+ * The worker token of the repository owner from the Keychain: a fine-grained token reaches one resource owner only. The item of
+ * that owner wins, the plain item is the fallback, and null means that both are missing. The token is never logged.
+ */
+export const readWorkerToken = async ({ owner, run = runBounded } = {}) => {
+  if (!owner) throw new Error("a worker token needs the owner of its repository")
+  for (const item of [`${KEYCHAIN_ITEM}-${owner}`, KEYCHAIN_ITEM]) {
+    const result = await run("security", ["find-generic-password", "-s", item, "-w"], { timeoutMs: 15 * 1000 })
+    const token = typeof result.stdout === "string" ? result.stdout.trim() : ""
+    if (result.status === 0 && token !== "") return token
+  }
+  return null
 }
 
 /** The variables that make `gh auth token` print an environment token in place of the keyring login. */
@@ -247,6 +265,7 @@ export const geminiInvocation = ({ home, parentEnvironment, token, own = null, g
   if (typeof model !== "string" || model === "") throw new Error("a Gemini run needs a model: the code has no default Gemini model")
   const environment = { ...geminiEnvironment(workerEnvironmentFor(parentEnvironment, token)), [GEMINI_WORKER_MARK]: "1" }
   if (own !== null) Object.assign(environment, { ORBIT_WORKER_WORKTREE: own.worktree, ORBIT_WORKER_BRANCH: own.branch })
+  if (own?.standards) environment[GEMINI_STANDARDS_VARIABLE] = "1"
   if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head })
   return { command: geminiCommand({ model }), environment, gemini: { home: geminiHomeDirectory(home), model, group: geminiQuotaGroup(model), cwd: own?.worktree ?? cwd } }
 }
@@ -318,12 +337,34 @@ const LIMIT_PATTERNS = [/^(?:Fable|Haiku|Mythos|Opus|Sonnet)(?: [^·\n]{1,40})? 
 export const isUsageLimitMessage = (text) => typeof text === "string" && (LIMIT_PREFIXES.some((prefix) => text.startsWith(prefix)) || LIMIT_PATTERNS.some((pattern) => pattern.test(text)))
 
 /** The CLI text for a prompt that a `UserPromptSubmit` hook refused, for example a usage budget hook of the machine. The run did no work. */
-const REFUSED_START = "UserPromptSubmit operation blocked by hook"
+const REFUSED_START = "UserPromptSubmit operation blocked by hook:"
+/** The line of a refusal that names the time at which the hook lets a start pass again. */
+const REFUSED_UNTIL = /^The next day of the window starts at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) \(([\w+/-]+)\)\./m
+
+/** The epoch ms of the wall time `YYYY-MM-DD HH:MM` in an IANA zone, or null for a time or a zone that the runtime does not know. */
+const zonedTime = (wall, timeZone) => {
+  const utc = (text) => Date.parse(`${text.replace(" ", "T")}:00Z`)
+  try {
+    const format = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "short" })
+    const offsetAt = (instant) => utc(format.format(instant)) - instant
+    // The second pass reads the offset at the result, so a change of offset between the two instants does not move it.
+    return utc(wall) - offsetAt(utc(wall) - offsetAt(utc(wall)))
+  } catch {
+    return null
+  }
+}
+
+/** The refusal of a start and its end. The CLI quotes the order after the refusal, so only the text before that quote is read. */
+const refusedStartOf = (resultText) => {
+  const [message] = resultText.split("\n\nOriginal prompt:")
+  const next = REFUSED_UNTIL.exec(message)
+  return { message, until: next === null ? null : zonedTime(next[1], next[2]) }
+}
 
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 
 /** The verdict for a run that did not stop at a limit or at sign-in. */
-export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null })
+export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, done: null })
 
 /** The question of the last line of a result, when that line is `NEEDS_DECISION: <question>`. */
 const decisionOf = (resultText) => {
@@ -351,7 +392,8 @@ export const finalResult = (logText) => {
       authenticationFailed: failed && apiError === "authentication_failed",
       error: failed && typeof record.result === "string" ? record.result : null,
       needsDecision: failed ? null : decisionOf(record.result),
-      ...(typeof record.result === "string" && record.result.startsWith(REFUSED_START) && { startRefused: true }),
+      done: failed ? null : doneEvidenceOf(record.result),
+      ...(typeof record.result === "string" && record.result.startsWith(REFUSED_START) && { refusedStart: refusedStartOf(record.result) }),
     }
     apiError = null
   }
@@ -563,6 +605,9 @@ export const KILL_REASONS = Object.freeze({ "hard-ceiling": "passed its hard cei
 /** Kills the whole process group of a worker. The driver calls it for a worker that it did not start. */
 export const killWorkerTree = killTree
 
+// The agy command is a wrapper that execs the antigravity binary, so a Gemini worker shows as antigravity.
+const namesWorker = (command) => /\b(?:claude|agy)\b|(?:^|\/)antigravity(?:\s|$)/.test(command)
+
 /** True when `pid` names a live process whose command line holds `claude` or `agy`. A pid file that outlives a reboot can name an unrelated process, which is never a worker. */
 export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
   try {
@@ -571,12 +616,27 @@ export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
     return false
   }
   const listed = run("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" })
-  // The agy command is a wrapper that execs the antigravity binary, so a Gemini worker shows as antigravity.
-  return listed.status === 0 && /\b(?:claude|agy)\b|(?:^|\/)antigravity(?:\s|$)/.test(listed.stdout ?? "")
+  return listed.status === 0 && namesWorker(listed.stdout ?? "")
 }
 
-/** The process ids that hold a worktree: a live driver pid file, or a process whose command line names the path. */
-export const worktreeOccupants = (worktree, { stateDirectory, run = spawnSync, alive = (pid) => isWorkerProcess(pid, { run }), ownPid = process.pid }) => {
+/** The pid and the command line of every live process, from one `ps -axo pid,command` read. */
+export const processCommands = ({ run = spawnSync } = {}) => {
+  const listed = run("ps", ["-axo", "pid,command"], { encoding: "utf8" })
+  if (listed.status !== 0) throw new Error(`ps failed: ${(listed.stderr ?? "").trim()}`)
+  return listed.stdout.split("\n").flatMap((line) => {
+    const [, pid, command] = /^\s*(\d+)\s+(.*)$/.exec(line) ?? []
+    return command === undefined ? [] : [{ pid: Number(pid), command }]
+  })
+}
+
+/**
+ * The process ids that hold a worktree: a live driver pid file, or a process whose command line names the path.
+ * `processes` is a `processCommands` read that several worktrees share, and it then answers both questions. Without it, the call reads the process table itself.
+ */
+export const worktreeOccupants = (worktree, {
+  stateDirectory, run = spawnSync, processes = null, ownPid = process.pid,
+  alive = processes === null ? (pid) => isWorkerProcess(pid, { run }) : (pid) => processes.some((entry) => entry.pid === pid && namesWorker(entry.command)),
+}) => {
   const path = resolve(worktree)
   const pids = new Set()
   for (const name of readdirSync(stateDirectory).filter((entry) => entry.endsWith(".pid"))) {
@@ -585,12 +645,9 @@ export const worktreeOccupants = (worktree, { stateDirectory, run = spawnSync, a
       if (resolve(file.worktree) === path && alive(file.pid)) pids.add(file.pid)
     } catch { /* a pid file that cannot be read names no worker */ }
   }
-  const listed = run("ps", ["-axo", "pid,command"], { encoding: "utf8" })
-  if (listed.status !== 0) throw new Error(`ps failed: ${(listed.stderr ?? "").trim()}`)
   const named = new RegExp(`${escapeRegex(path)}(?![\\w.-])`)
-  for (const line of listed.stdout.split("\n")) {
-    const [, pid, command] = /^\s*(\d+)\s+(.*)$/.exec(line) ?? []
-    if (command !== undefined && Number(pid) !== ownPid && named.test(command)) pids.add(Number(pid))
+  for (const { pid, command } of processes ?? processCommands({ run })) {
+    if (pid !== ownPid && named.test(command)) pids.add(pid)
   }
   return [...pids].sort((left, right) => left - right)
 }

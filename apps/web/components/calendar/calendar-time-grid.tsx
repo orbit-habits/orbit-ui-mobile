@@ -163,7 +163,7 @@ function TimedBlock({
         className={`flex min-w-0 flex-1 flex-col items-start justify-between gap-1 overflow-hidden rounded-[inherit] group-hover/time-block:bg-[var(--bg-hover-opaque)] group-active/time-block:bg-[var(--bg-hover-opaque)] transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)] motion-safe:group-active/time-block:scale-[0.96] ${isFuture ? 'bg-transparent' : 'bg-[var(--bg-well)]'}`}
         style={{ padding: SPACING.s4, boxShadow: `inset 0 0 0 1px var(${isFuture ? '--hairline-ghost' : '--hairline'})` }}
       >
-        <PersonalText data-testid="time-grid-event-name" style={{ width: '100%', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', lineHeight: 1.4, color: 'var(--fg-1)' }}>{block.entry.title}</PersonalText>
+        <PersonalText data-testid="time-grid-event-name" size="xs" leading="readable" tone="fg1" fill>{block.entry.title}</PersonalText>
         <span className="flex w-full min-w-0 items-center gap-1">
         <span aria-hidden="true" className="relative inline-flex shrink-0">
           <StatusRing status={outcome.status} size={24} label={t(outcome.labelKey)} />

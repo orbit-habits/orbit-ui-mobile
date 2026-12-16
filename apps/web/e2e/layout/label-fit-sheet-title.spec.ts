@@ -25,28 +25,38 @@ async function measureTitle(sheet: Locator) {
   await sheet.evaluate(() => document.fonts.ready)
   return sheet.locator('header').evaluate((header) => {
     const heading = header.querySelector<HTMLElement>('.orbit-sheet-title')!
-    const typedTitle = heading.querySelector<HTMLElement>('.orbit-sheet-typed-title')
+    const typedTitle = heading.querySelector<HTMLElement>('[data-personal-text]')
     const text = typedTitle ?? heading
     const close = header.querySelector<HTMLElement>('.orbit-sheet-close')!
     const titleBounds = heading.getBoundingClientRect()
     const closeBounds = close.getBoundingClientRect()
     const style = getComputedStyle(text)
+    const textBounds = text.getBoundingClientRect()
     const probe = text.cloneNode(true) as HTMLElement
     probe.style.webkitLineClamp = 'unset'
     probe.style.position = 'absolute'
     probe.style.visibility = 'hidden'
-    probe.style.width = `${text.getBoundingClientRect().width}px`
+    probe.style.width = `${textBounds.width}px`
     text.parentElement!.append(probe)
     const fullHeight = probe.getBoundingClientRect().height
     probe.remove()
-    const range = document.createRange()
-    range.selectNodeContents(heading)
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
+    const tops: number[] = []
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim()) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0 && rect.top < textBounds.bottom && rect.bottom > textBounds.top
+          && tops.every((top) => Math.abs(top - rect.top) > 2)) {
+          tops.push(rect.top)
+        }
+      }
+    }
     return {
-      lines: typedTitle
-        ? text.getBoundingClientRect().height / Number.parseFloat(style.lineHeight)
-        : new Set(Array.from(range.getClientRects(), (rectangle) => rectangle.top)).size,
+      lines: tops.length,
       clamp: style.webkitLineClamp,
-      truncated: fullHeight > text.getBoundingClientRect().height + 1,
+      truncated: fullHeight > textBounds.height + 1,
       closeWidth: closeBounds.width, closeHeight: closeBounds.height,
       targetGap: closeBounds.left - titleBounds.right,
       availableWidth: closeBounds.left - Number.parseFloat(getComputedStyle(header).gap) - titleBounds.left,
@@ -74,14 +84,16 @@ for (const width of [320, 360, 384, 412, 600]) {
           await row.getByRole('button', { name: words.habits.actions.more, exact: true }).click()
           const sheet = page.getByRole('dialog', { name: longTitle, exact: true })
           await expect(sheet).toBeVisible()
-          const measured = await measureTitle(sheet)
-          expect(measured.lines).toBeCloseTo(2, 1)
-          expect(measured.clamp).toBe('2')
-          expect(measured.truncated).toBe(true)
-          expect(measured.closeWidth).toBeGreaterThanOrEqual(48)
-          expect(measured.closeHeight).toBeGreaterThanOrEqual(48)
-          expect(measured.targetGap).toBeGreaterThanOrEqual(16)
-          expect(measured.titleWidth).toBeCloseTo(measured.availableWidth, 0)
+          await expect(async () => {
+            const measured = await measureTitle(sheet)
+            expect(measured.lines).toBe(2)
+            expect(measured.clamp).toBe('2')
+            expect(measured.truncated).toBe(true)
+            expect(measured.closeWidth).toBeGreaterThanOrEqual(48)
+            expect(measured.closeHeight).toBeGreaterThanOrEqual(48)
+            expect(measured.targetGap).toBeGreaterThanOrEqual(16)
+            expect(measured.titleWidth).toBeCloseTo(measured.availableWidth, 0)
+          }).toPass({ timeout: 15_000 })
           if (textScale === 1) {
             await markUserText(page, [longTitle, shortTitle])
             await markRequiredLabels(sheet.getByRole('menuitem', { name: words.common.edit, exact: true }))
@@ -89,7 +101,7 @@ for (const width of [320, 360, 384, 412, 600]) {
           }
           const trigger = sheet.getByRole('button', { name: longTitle, exact: true })
           await trigger.click()
-          const fullText = sheet.locator('.orbit-sheet-full-title')
+          const fullText = sheet.locator('.orbit-sheet-full-title [data-personal-text]')
           await expect(fullText).toBeVisible()
           await expect(fullText).toHaveText(longTitle)
           expect(await fullText.evaluate((element) => getComputedStyle(element).webkitLineClamp)).toBe('none')
@@ -99,7 +111,7 @@ for (const width of [320, 360, 384, 412, 600]) {
           const shortRow = page.locator('[data-habit-title]').filter({ has: page.locator('[data-personal-text]', { hasText: /^Ler$/ }) })
           await shortRow.getByRole('button', { name: words.habits.actions.more, exact: true }).click()
           const shortSheet = page.getByRole('dialog', { name: shortTitle, exact: true })
-          expect((await measureTitle(shortSheet)).lines).toBeCloseTo(1, 1)
+          await expect.poll(async () => (await measureTitle(shortSheet)).lines).toBe(1)
           await expect(shortSheet.getByRole('button', { name: shortTitle, exact: true })).toHaveCount(0)
           await expect(shortSheet.getByRole('heading', { name: shortTitle, exact: true })).toBeVisible()
           await expect(shortSheet.locator('.orbit-sheet-title [title]')).toHaveCount(0)
@@ -113,7 +125,7 @@ for (const width of [320, 360, 384, 412, 600]) {
         const heading = sheet.getByRole('heading')
         await markRequiredLabels(heading)
         await expectLabelsFit(page, sheet)
-        expect((await measureTitle(sheet)).lines).toBeCloseTo(1, 1)
+        await expect.poll(async () => (await measureTitle(sheet)).lines).toBe(1)
       })
     })
   }

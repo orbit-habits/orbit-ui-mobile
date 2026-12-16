@@ -11,13 +11,12 @@ import type { TagSelectionState } from '@/hooks/use-tag-selection'
 import { useProfile } from '@/hooks/use-profile'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { DateField } from '@/components/ui/date-field'
-import { Bell, Calendar, CheckCircle, Clock, Clock3, Repeat } from '@/components/ui/icons'
+import { Bell, BellRing, Calendar, CalendarCheck, CheckCircle, Clock, Clock3, FastForward, Moon, Repeat, Sun, X } from '@/components/ui/icons'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Input } from '@/components/ui/input'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon, type OptionGlyph } from '@/components/ui/option-icon'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { PillButton } from '@/components/ui/pill-button'
-import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { Proposed } from '@/components/ui/proposed'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SummaryCard, SummaryLink, type SummaryChipValue } from '@/components/ui/summary-card'
@@ -68,6 +67,9 @@ interface ViewInput {
   formHelpers: HabitFormHelpers
 }
 
+const WHEN_ICONS: Record<HabitWhenChoice, OptionGlyph> = { today: CalendarCheck, tomorrow: FastForward, everyDay: Repeat, noDate: Calendar }
+const TIME_ICONS: Record<(typeof HABIT_TIME_OPTIONS)[number], OptionGlyph> = { '08:00': Sun, '14:00': Clock, '20:00': Moon }
+
 function useTokens() {
   const { currentScheme, currentTheme } = useAppTheme()
   return useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
@@ -102,7 +104,7 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
       marks={flow.mode === 'create' ? flow.localRead.consumed : []} marksLabel={t('habits.form.understood')}
       focusRequest={focusRequest || backendFormFieldFocusRequest('title', formHelpers.backendFocusField, formHelpers.backendFocusRequest)}
       onChange={(value) => { setHint(undefined); flow.changeTitle(value) }} />,
-    primary: { label: t('habits.flow.continue'), onPress: submit, loading: flow.reading },
+    primary: { label: t('habits.flow.continue'), onPress: submit },
   }
 }
 
@@ -128,9 +130,11 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const repeatWords = preview?.kind === 'repeat' ? preview.text : undefined
   const summary = useSummaryValues(formHelpers)
   const proposed = flow.proposals.schedule
-  const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today) : null
+  const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
   const keeping = proposed && text === null
   const shownText = text ?? (proposed && guess === null ? summary.when : '')
+  const dayUnknown = flow.today === null
+  const wordsWait = dayUnknown && !keeping && shownText.trim() !== ''
   const askOrbit = async (words: string) => {
     const read = await flow.interpretWhenWords(words)
     if (read.kind === 'stale') return
@@ -150,9 +154,10 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
     setIssue(undefined)
     setPreview(flow.previewWhenWords(value))
   }
+  const dropWords = () => { setText(null); setIssue(undefined); setPreview(null) }
   const proposedLabel = t('habits.detail.proposed')
   const quick = (choice: HabitWhenChoice, label: string) => (
-    <OptionCard key={choice} label={label} selected={guess === choice} proposed={guess === choice ? { label: proposedLabel } : undefined} onSelect={() => { setPreview(null); flow.answerWhen(choice) }} />
+    <OptionCard key={choice} label={label} leading={<OptionIcon icon={WHEN_ICONS[choice]} />} selected={guess === choice} loading={dayUnknown && choice !== 'noDate'} proposed={guess === choice ? { label: proposedLabel } : undefined} onSelect={() => { dropWords(); flow.answerWhen(choice) }} />
   )
   return {
     question: t('habits.flow.when.question'),
@@ -164,13 +169,12 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       {quick('noDate', t('habits.flow.when.noDate'))}
     </>,
     free: <>
-      <Proposed proposed={keeping && guess === null} scope="field" label={proposedLabel}>
+      <Proposed keepMounted inset proposed={keeping && guess === null} scope="field" label={proposedLabel}>
         <Input label={t('habits.flow.when.freeLabel')} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <View accessible accessibilityLabel={t('habits.form.dateInterpreting')} accessibilityState={{ busy: true }}><OrbitMascot size={16} color={tokens.fg3} reading /></View> : undefined} onChange={typeText} onSubmit={submitText} />
       </Proposed>
-      <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today : undefined} onChange={(date) => { if (date) { setPreview(null); flow.chooseDate(date) } }} />
-      {proposed ? null : <PrimaryActionSlot><PillButton variant="ghost" onClick={submitText}>{t('habits.flow.continue')}</PillButton></PrimaryActionSlot>}
+      <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} />
     </>,
-    ...(proposed ? { primary: { label: t('habits.flow.continue'), onPress: submitText } } : {}),
+    primary: { label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, variant: proposed ? undefined : 'ghost' },
   }
 }
 
@@ -186,16 +190,16 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
     line: t('habits.flow.time.line'),
     options: <>
       {HABIT_TIME_OPTIONS.map((time) => (
-        <OptionCard key={time} label={displayTime(time)} selected={dueTime === time} proposed={proposed && dueTime === time ? { label: proposedLabel } : undefined} onSelect={() => flow.answerTime(time)} />
+        <OptionCard key={time} label={displayTime(time)} leading={<OptionIcon icon={TIME_ICONS[time]} />} selected={dueTime === time} proposed={proposed && dueTime === time ? { label: proposedLabel } : undefined} onSelect={() => flow.answerTime(time)} />
       ))}
-      <OptionCard label={t('habits.flow.time.none')} onSelect={() => flow.answerTime(null)} />
+      <OptionCard label={t('habits.flow.time.none')} leading={<OptionIcon icon={X} />} onSelect={() => flow.answerTime(null)} />
     </>,
     free: (
-      <Proposed proposed={proposed && !isQuickTime} scope="field" label={proposedLabel}>
-        <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={flow.answerTime} onClear={() => flow.answerTime(null)} />
+      <Proposed keepMounted inset proposed={proposed && !isQuickTime} scope="field" label={proposedLabel}>
+        <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={flow.answerTime} onClear={() => flow.answerTime(null)} onTyping={flow.touchTime} />
       </Proposed>
     ),
-    ...(proposed ? { primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(dueTime) } } : {}),
+    ...(proposed || flow.awaitsProposal ? { primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(dueTime), reserved: !proposed } } : {}),
   }
 }
 
@@ -206,8 +210,8 @@ export function useReminderView({ flow, formHelpers }: Readonly<ViewInput>): Flo
     question: t('habits.flow.reminder.question', { time: displayTime(formHelpers.form.watch('dueTime') ?? '') }),
     line: t('habits.flow.reminder.line'),
     options: <>
-      <OptionCard label={t('habits.flow.reminder.yes')} onSelect={() => flow.answerReminder(true)} />
-      <OptionCard label={t('habits.flow.reminder.no')} onSelect={() => flow.answerReminder(false)} />
+      <OptionCard label={t('habits.flow.reminder.yes')} leading={<OptionIcon icon={BellRing} />} onSelect={() => flow.answerReminder(true)} />
+      <OptionCard label={t('habits.flow.reminder.no')} leading={<OptionIcon icon={Bell} />} onSelect={() => flow.answerReminder(false)} />
     </>,
   }
 }

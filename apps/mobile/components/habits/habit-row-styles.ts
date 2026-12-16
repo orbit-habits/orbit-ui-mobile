@@ -38,11 +38,6 @@ export const styles = StyleSheet.create({
     minWidth: 0,
     gap: 4,
   },
-  title: {
-    fontFamily: 'Geist_500Medium',
-    letterSpacing: -0.08,
-    lineHeight: 20,
-  },
   meta: {
     fontFamily: 'GeistMono_400Regular',
     fontSize: 12,

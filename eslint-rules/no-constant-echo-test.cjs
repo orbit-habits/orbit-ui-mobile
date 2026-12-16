@@ -41,14 +41,26 @@ module.exports = {
   create(context) {
     const sourceCode = context.sourceCode
 
+    const isCodeModuleSource = (source) =>
+      source?.type === "Literal" && typeof source.value === "string" && !isSupportModule(source.value)
+
+    const isDynamicCodeImport = (definition) => {
+      if (definition.type !== "Variable") return false
+      const init = definition.node.init
+      return (
+        init?.type === "AwaitExpression" &&
+        init.argument.type === "ImportExpression" &&
+        isCodeModuleSource(init.argument.source)
+      )
+    }
+
     const isImportedFromCodeModule = (identifier) => {
       const variable = findVariable(sourceCode.getScope(identifier), identifier.name)
       if (!variable) return false
       return variable.defs.some(
         (definition) =>
-          definition.type === "ImportBinding" &&
-          typeof definition.parent?.source?.value === "string" &&
-          !isSupportModule(definition.parent.source.value),
+          (definition.type === "ImportBinding" && isCodeModuleSource(definition.parent?.source)) ||
+          isDynamicCodeImport(definition),
       )
     }
 

@@ -58,7 +58,7 @@ export const outsideSteps = (answer, rules) => {
 
 /** The default `run`: the claude CLI in a folder that holds no project file. Resolves the stdout, or null. */
 const runClaude = async (args, { cwd, timeoutMs }) => {
-  const result = await runBounded(CLAUDE_BIN(), args, { cwd, timeoutMs, env: { ...process.env, BRAIN_SESSION_CAPTURE: "1" } })
+  const result = await runBounded(CLAUDE_BIN(), args, { cwd, timeoutMs, env: { ...process.env, BRAIN_SESSION_CAPTURE: "1", CLAUDE_CODE_PROMPT_CACHE_TTL: "5m" } })
   return result.status === 0 && result.stdout ? result.stdout : null
 }
 

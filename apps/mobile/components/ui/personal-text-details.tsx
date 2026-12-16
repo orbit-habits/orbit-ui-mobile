@@ -2,14 +2,14 @@ import { SPACING } from '@orbit/shared/theme'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sheet } from '@/components/ui/sheet'
-import { View, type TextStyle } from 'react-native'
+import { View } from 'react-native'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { ChevronDown } from '@/components/ui/icons'
-import { PersonalText } from '@/components/ui/personal-text'
+import { PersonalText, type PersonalTextTypography } from '@/components/ui/personal-text'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
-export function PersonalTextDetails({ children, textStyle, lines = 2, iconOnly = false, proposed = false, outset = false, clamped: labelClamped = false }: Readonly<{ children: string; textStyle?: TextStyle; lines?: 1 | 2; iconOnly?: boolean; proposed?: boolean; outset?: boolean; clamped?: boolean }>) {
+export function PersonalTextDetails({ children, typography, lines = 2, iconOnly = false, proposed = false, outset = false, clamped: labelClamped = false }: Readonly<{ children: string; typography?: PersonalTextTypography; lines?: 1 | 2; iconOnly?: boolean; proposed?: boolean; outset?: boolean; clamped?: boolean }>) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const [clamped, setClamped] = useState(false)
@@ -29,14 +29,14 @@ export function PersonalTextDetails({ children, textStyle, lines = 2, iconOnly =
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const content = (interactive: boolean) => {
-    const color = proposed ? interactive ? tokens.fg2 : tokens.fg3 : tokens.fg1
-    const style = { color, fontSize: 14, lineHeight: 19.6, fontFamily: 'Geist_500Medium', ...textStyle }
+    const defaultTone = proposed ? interactive ? 'fg2' as const : 'fg3' as const : 'fg1' as const
+    const drawn = { ...(typography ?? { size: 'sm' as const, weight: 500 as const, leading: 'readable' as const }), tone: typography?.tone ?? defaultTone }
     return <>
     {!iconOnly ? <View style={{ flex: 1, minWidth: 0 }}>
       <View accessibilityElementsHidden={expanded} importantForAccessibility={expanded ? 'no-hide-descendants' : 'auto'} style={expanded ? { position: 'absolute', width: '100%', opacity: 0, pointerEvents: 'none' } : undefined}>
-        <PersonalText lines={lines} onClampedChange={measureClamped} style={style}>{children}</PersonalText>
+        <PersonalText lines={lines} onClampedChange={measureClamped} {...drawn}>{children}</PersonalText>
       </View>
-      {expanded ? <PersonalText expanded style={style}>{children}</PersonalText> : null}
+      {expanded ? <PersonalText expanded {...drawn}>{children}</PersonalText> : null}
     </View> : null}
     {canDisclose ? <ChevronDown accessible={false} color={tokens.fg2} size={20} strokeWidth={2} style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined} /> : null}
   </>
@@ -47,6 +47,6 @@ export function PersonalTextDetails({ children, textStyle, lines = 2, iconOnly =
     {canDisclose ? <InsetFocusPressable accessibilityRole="button" accessibilityLabel={iconOnly ? t('common.showFullText', { name: children }) : children} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} style={({ pressed }) => ({ ...rowStyle, overflow: 'hidden', backgroundColor: pressed || focused || hovered ? tokens.bgHover : 'transparent' })}>
       {({ pressed }) => content(pressed || focused || hovered)}
     </InsetFocusPressable> : <View style={rowStyle}>{content(false)}</View>}
-    {iconOnly && expanded ? <Sheet title={children} titleMode="typed" onClose={() => setExpanded(false)}><PersonalText expanded style={{ color: tokens.fg1, fontSize: 14, lineHeight: 19.6, fontFamily: 'Geist_400Regular' }}>{children}</PersonalText></Sheet> : null}
+    {iconOnly && expanded ? <Sheet title={children} titleMode="typed" onClose={() => setExpanded(false)}><PersonalText expanded size="sm" weight={400} leading="readable" tone="fg1">{children}</PersonalText></Sheet> : null}
   </View>
 }

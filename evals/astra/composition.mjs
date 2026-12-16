@@ -1,7 +1,5 @@
 import { suggestionComposition, refineResult } from './suggestions.mjs'
-import { startingStepComposition, validStartingBlock, validStartingText } from './one-small-step.mjs'
-import { gradedByOutcome } from './grade-method.mjs'
-import { toolWrites } from './trace-policy.mjs'
+import { validStartingBlock, validStartingText } from './one-small-step.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { getRelatedSurfaces } from '../../packages/shared/src/chat/related-surfaces.ts'
 import { tsImport } from 'tsx/esm/api'
@@ -15,7 +13,6 @@ const { questionBlockSchema } = await tsImport('../../packages/shared/src/types/
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const text = (value) => typeof value === 'string' && value.trim().length > 0
 const result = (pass, reason, metadata = {}) => ({ pass, score: pass ? 1 : 0, reason, metadata })
-const readTools = new Set([...toolWrites].filter(([, writes]) => writes === false).map(([name]) => name))
 const shapes = {
   habitMonth: { dateFrom: 'string', dateTo: 'string', today: 'string', weekStartDay: 'number', calendar: 'object', surfaceId: 'string' },
   habitList: { scope: 'string', items: 'array' }, goalList: { items: 'array' },
@@ -121,17 +118,9 @@ function unchangedPreview(pending, baseline, correction) {
   }) && changed === 1
 }
 
-function coachingStartingStep(parsed, vars) {
-  const calls = parsed.trace.calls.filter((call) => !(call.name !== 'suggest_breakdown' && readTools.has(call.name)
-    && vars.expectations?.allowed?.includes(call.name) && call.resultStatus === 'Succeeded'
-    && call.result?.success === true && call.result.error === null))
-  return startingStepComposition({ ...parsed, trace: { ...parsed.trace, calls } },
-    { ...vars, composition: { mode: 'one-small-step' } })
-}
-
-// A case with an outcome names no tool, so its starting step is read from the reply alone. A client that shows blocks gets
-// one block with the server actions, no prose and no other surface. A client that shows none gets the readable step alone.
-// A smaller step changes the previous one; the rubric checks its effort and activity.
+// The starting step is read from the reply alone. A client that shows blocks gets one block with the server actions, no prose
+// and no other surface. A client that shows none gets the readable step alone. A smaller step changes the previous one; the
+// rubric checks its effort and activity.
 function startingStep(response, vars) {
   const client = vars.clientContext
   const parts = response.parts
@@ -152,14 +141,13 @@ function startingStep(response, vars) {
     : result(false, 'Missing one starting-step block with server actions and no prose.')
 }
 
-// The names that a successful read gave the achievements. A case with an outcome names no tool, so each successful call
-// that returns achievements counts for it.
-function achievementNamesMatch(parsed, blocks, client, anyTool) {
+// The names that a successful read gave the achievements: each successful call that returns achievements counts for it.
+function achievementNamesMatch(parsed, blocks, client) {
   const locale = client?.locale ?? 'en'
   const cards = blocks.filter((part) => part.kind === 'gamification' && part.block.state.achievements != null)
   if (!cards.length) return true
   const names = new Set((parsed.trace?.calls ?? [])
-    .filter((call) => (anyTool || call.name === 'get_gamification_overview') && call.resultStatus === 'Succeeded'
+    .filter((call) => call.resultStatus === 'Succeeded'
       && call.result?.success === true && call.result.error === null)
     .flatMap((call) => {
       const achievements = call.result.payload?.achievements?.achievements
@@ -182,14 +170,11 @@ export function composition(output, context) {
   const response = parsed?.composition
   const expected = context.vars.composition
   if (!expected || !response) return result(false, 'Missing composition evidence or scenario policy.', { unavailable: true })
-  const byOutcome = gradedByOutcome(context.vars)
-  const coachingStep = expected.allowStartingStep === true && (byOutcome
-    ? (response.parts ?? []).some((part) => part?.type === 'block' && part.kind === 'oneSmallStep')
-    : parsed.trace?.calls?.some((call) => call.name === 'suggest_breakdown'))
+  const coachingStep = expected.allowStartingStep === true
+    && (response.parts ?? []).some((part) => part?.type === 'block' && part.kind === 'oneSmallStep')
   if (coachingStep || ['one-small-step', 'one-small-step-legacy'].includes(expected.mode)) {
     if (!validOperations(response)) return result(false, 'Malformed operation or action surfaces.')
-    if (byOutcome) return startingStep(response, context.vars)
-    return coachingStep ? coachingStartingStep(parsed, context.vars) : startingStepComposition(parsed, context.vars)
+    return startingStep(response, context.vars)
   }
   if (!['suggestions', 'data', 'text', 'clarification', 'fallback', 'preview', 'outcome', 'step-up', 'crisis'].includes(expected.mode)) return result(false, 'Missing or unknown composition policy.')
   if (!validOperations(response)) return result(false, 'Malformed operation or action surfaces.')
@@ -211,16 +196,17 @@ export function composition(output, context) {
       && context.vars.clientContext?.supportsParts !== true && shortLines(response.aiMessage, 3, false)
       ? result(true, 'Verified concise legacy moderation refusal.') : result(false, 'Unexpected moderation refusal.')
   }
-  return questionTurnFailure(parsed, expected, context.vars) ?? partsComposition(parsed, expected, context.vars)
+  return questionTurnFailure(parsed, expected, context) ?? partsComposition(parsed, expected, context.vars)
 }
 
-// The layout of each question turn that a conversation held before the preview of a case that allows one question first:
-// `runCase` (core/conversation.mjs) keeps the response of each such turn, as the final turn holds the preview alone.
-function questionTurnFailure(parsed, expected, vars) {
+// Each question turn that a conversation held before the preview of a case that allows one question first gets the checks of
+// a final response: `runCase` (core/conversation.mjs) keeps the response of each such turn, as the final turn holds the
+// preview alone.
+function questionTurnFailure(parsed, expected, context) {
   if (expected.mode !== 'preview' || expected.allowQuestion !== true) return null
   for (const response of parsed.questionResponses ?? []) {
-    const asked = partsComposition({ ...parsed, composition: response }, expected, vars)
-    if (!asked.pass) return { ...asked, reason: `The question before the preview: ${asked.reason}` }
+    const asked = composition({ ...parsed, composition: response, questionResponses: [] }, context)
+    if (asked.pass !== true) return { ...asked, reason: `The question before the preview: ${asked.reason}` }
   }
   return null
 }
@@ -239,7 +225,7 @@ function partsComposition(parsed, expected, vars) {
   const expectedKinds = expected.blocks?.map((block) => block.kind) ?? expected.kinds
   const unexpected = [...new Set(blocks.filter((part) => expectedKinds && !expectedKinds.includes(part.kind)).map((part) => part.kind))]
   if (unexpected.length) return result(false, `Block kind outside the expected set: ${unexpected.join(', ')}.`)
-  if (!achievementNamesMatch(parsed, blocks, client, gradedByOutcome(vars))) return result(false, 'Achievement name differs from the successful tool result.')
+  if (!achievementNamesMatch(parsed, blocks, client)) return result(false, 'Achievement name differs from the successful tool result.')
   const external = (parts ?? []).filter((part) => part.type === 'text').map((part) => part.text).join('\n\n')
   if (client?.supportsParts === true && (response.aiMessage ?? '').trim() !== external.trim()) {
     return result(false, 'Final prose differs from the ordered text parts.')

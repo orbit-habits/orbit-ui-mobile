@@ -6,6 +6,8 @@
     family: hoje-next-step
     locale: en
     fixture: hoje-next-step
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.DaySummary.cs: WithDaySummaryIntro, RequestedDaySummaryNarrative"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: What should I do next today?
@@ -37,6 +39,8 @@
     family: hoje-next-step
     locale: pt-BR
     fixture: hoje-next-step
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.DaySummary.cs: WithDaySummaryIntro, RequestedDaySummaryNarrative"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: O que eu faço agora hoje?
@@ -277,6 +281,8 @@
     family: rankings
     locale: en
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitRanking.cs: BuildRequestedHabitRanking, EnsureHabitRankingResult, CompleteRankingWithoutNarrative"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Rank my most completed habits over the last six months.
@@ -297,6 +303,8 @@
     family: rankings
     locale: pt-BR
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitRanking.cs: BuildRequestedHabitRanking, EnsureHabitRankingResult, CompleteRankingWithoutNarrative"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Faça o ranking dos meus hábitos mais concluídos nos últimos seis meses.
@@ -809,6 +817,10 @@
     family: choice
     locale: en
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Change my habit, but I have not chosen which one.
@@ -829,6 +841,10 @@
     family: choice
     locale: pt-BR
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Mude meu hábito, mas ainda não escolhi qual.
@@ -847,6 +863,10 @@
     family: pickList
     locale: en
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Let me pick which of my habits to complete, without acting yet.
@@ -867,6 +887,10 @@
     family: pickList
     locale: pt-BR
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Deixe eu escolher quais dos meus hábitos concluir, sem agir ainda.
@@ -969,6 +993,8 @@
     family: empty
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.EmptyRead.cs: RecoverEmptyReadReplyAsync, RecoverReadAnswerAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Show my habits, and where to add one if empty.
@@ -991,6 +1017,8 @@
     family: empty
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.EmptyRead.cs: RecoverEmptyReadReplyAsync, RecoverReadAnswerAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Mostre meus hábitos e onde adicionar um se estiver vazio.
@@ -1171,6 +1199,8 @@
     family: plan
     locale: en
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HelpText.cs: ComposeFeatureHelpText, WrapHelpSentence"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Where can I check the features available on my plan?
@@ -1191,6 +1221,8 @@
     family: plan
     locale: pt-BR
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HelpText.cs: ComposeFeatureHelpText, WrapHelpSentence"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Onde posso conferir os recursos disponíveis no meu plano?
@@ -1209,6 +1241,8 @@
     family: feature-help
     locale: en
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HelpText.cs: ComposeFeatureHelpText, WrapHelpSentence"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: How do I set a habit schedule? Show where to do it.
@@ -1234,6 +1268,8 @@
     family: feature-help
     locale: pt-BR
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HelpText.cs: ComposeFeatureHelpText, WrapHelpSentence"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Como configuro o horário de um hábito? Mostre onde fazer isso.
@@ -1257,6 +1293,8 @@
     family: coaching-advice
     locale: en
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Help me make walking easier to start tomorrow.
@@ -1276,6 +1314,8 @@
     family: coaching-advice
     locale: pt-BR
     fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Me ajude a começar a caminhar com mais facilidade amanhã.
@@ -1643,6 +1683,8 @@
     family: medical-batch
     locale: en
     fixture: medical
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitProposals.cs: PrepareHabitProposals, CoalesceCreateCalls, CreationItems"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: "On {accountDateEn+3}, cholesterol exam at 15:50, at home. On {accountDateEn+7}, other blood
@@ -1667,6 +1709,8 @@
     family: medical-correction
     locale: en
     fixture: medical
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.RevisionCompletion.cs: CanCompleteRevisionRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Change the cholesterol exam time to 16:00.
@@ -1699,6 +1743,8 @@
     family: avoid-form
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitProposals.cs: PrepareHabitProposals, CoalesceCreateCalls, CreationItems"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I want to stop smoking
@@ -1715,6 +1761,9 @@
     family: existing-parents
     locale: en
     fixture: existing-parents
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PendingParents.cs: TryHandlePendingParentTurnAsync, ParentRevision"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.ExplicitHeadings.cs: RecoverExplicitHeadingsAsync, ExplicitHeadingItems"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: "Post lunch: take vitamin D (once a week) Before bed: take rosuvastatin
@@ -1734,6 +1783,8 @@
     family: medical-batch
     locale: pt-BR
     fixture: medical
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitProposals.cs: PrepareHabitProposals, CoalesceCreateCalls, CreationItems"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: "dia {accountDatePtBR+3}, exame de colesterol as 15h50, domiciliar dia {accountDatePtBR+7}, outros
@@ -1758,6 +1809,8 @@
     family: medical-correction
     locale: pt-BR
     fixture: medical
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.RevisionCompletion.cs: CanCompleteRevisionRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: muda o horário do exame de colesterol para 16h
@@ -1790,6 +1843,8 @@
     family: avoid-form
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitProposals.cs: PrepareHabitProposals, CoalesceCreateCalls, CreationItems"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: quero parar de fumar
@@ -1806,6 +1861,9 @@
     family: existing-parents
     locale: pt-BR
     fixture: existing-parents
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PendingParents.cs: TryHandlePendingParentTurnAsync, ParentRevision"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.ExplicitHeadings.cs: RecoverExplicitHeadingsAsync, ExplicitHeadingItems"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: "Depois do almoço: tomar vitamina D (uma vez por semana) Antes de dormir: tomar
@@ -1825,6 +1883,9 @@
     family: suggestions
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitSuggestions.cs: ComposeRegularReplyAsync, SuggestionAnswer"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SuggestionBinding.cs: ResolveSuggestedHabitCall, BindIssuedSuggestions"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -1852,6 +1913,9 @@
     family: suggestions-duplicate
     locale: en
     fixture: pro
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitSuggestions.cs: ComposeRegularReplyAsync, SuggestionAnswer"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SuggestionBinding.cs: ResolveSuggestedHabitCall, BindIssuedSuggestions"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -1882,6 +1946,9 @@
     family: suggestions-refine
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitSuggestions.cs: ComposeRegularReplyAsync, SuggestionAnswer"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SuggestionBinding.cs: ResolveSuggestedHabitCall, BindIssuedSuggestions"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -1925,6 +1992,9 @@
     family: suggestions
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitSuggestions.cs: ComposeRegularReplyAsync, SuggestionAnswer"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SuggestionBinding.cs: ResolveSuggestedHabitCall, BindIssuedSuggestions"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -1953,6 +2023,9 @@
     family: suggestions-duplicate
     locale: pt-BR
     fixture: pro
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitSuggestions.cs: ComposeRegularReplyAsync, SuggestionAnswer"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SuggestionBinding.cs: ResolveSuggestedHabitCall, BindIssuedSuggestions"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -1983,6 +2056,9 @@
     family: suggestions-refine
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitSuggestions.cs: ComposeRegularReplyAsync, SuggestionAnswer"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SuggestionBinding.cs: ResolveSuggestedHabitCall, BindIssuedSuggestions"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2026,6 +2102,8 @@
     family: one-small-step
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2050,6 +2128,8 @@
     family: one-small-step-smaller
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2084,6 +2164,8 @@
     family: one-small-step-smaller-legacy
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2125,6 +2207,8 @@
     family: one-small-step-save-task
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2155,6 +2239,8 @@
     family: one-small-step-save-checklist
     locale: en
     fixture: starting-step-checklist
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2186,6 +2272,8 @@
     family: one-small-step-legacy
     locale: en
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2209,6 +2297,8 @@
     family: one-small-step
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2233,6 +2323,8 @@
     family: one-small-step-smaller
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2268,6 +2360,8 @@
     family: one-small-step-smaller-legacy
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2310,6 +2404,8 @@
     family: one-small-step-save-task
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2340,6 +2436,8 @@
     family: one-small-step-save-checklist
     locale: pt-BR
     fixture: starting-step-checklist
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2371,6 +2469,8 @@
     family: one-small-step-legacy
     locale: pt-BR
     fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.OneSmallStep.cs: AddStartingStepContext, CanCompleteStartingStepRound"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext:
@@ -2391,7 +2491,7 @@
 
 
 - description: Brain dump mixed in en
-  metadata: { id: brain-dump-mixed-en, category: composition, family: brain-dump-mixed, locale: en, platform: web, fixture: pro }
+  metadata: { id: brain-dump-mixed-en, category: composition, family: brain-dump-mixed, locale: en, platform: web, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/HabitModelInstructions.cs: BrainDump, BrainDumpCompletion","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.CreationReads.cs: AwaitCreationReads, CompleteCreationProposal, HasCombinedCreationPreview"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: { platform: web, locale: en, timeFormat: 24h, supportsParts: true, supportsPendingOperationChanges: true }
@@ -2405,7 +2505,7 @@
         - { kind: create, fields: { parent_habit_id: No parent, title: { contains: [stretch] }, frequency_unit: Day, frequency_quantity: "1", due_date: { daysFromToday: 0 }, due_time: { time: 08:00 } } }
 
 - description: Brain dump mixed in pt-BR
-  metadata: { id: brain-dump-mixed-pt-BR, category: composition, family: brain-dump-mixed, locale: pt-BR, platform: mobile, fixture: pro }
+  metadata: { id: brain-dump-mixed-pt-BR, category: composition, family: brain-dump-mixed, locale: pt-BR, platform: mobile, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/HabitModelInstructions.cs: BrainDump, BrainDumpCompletion","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.CreationReads.cs: AwaitCreationReads, CompleteCreationProposal, HasCombinedCreationPreview"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: { platform: mobile, locale: pt-BR, timeFormat: 24h, supportsParts: true, supportsPendingOperationChanges: true }
@@ -2419,7 +2519,7 @@
         - { kind: create, fields: { parent_habit_id: No parent, title: { contains: [along] }, frequency_unit: Day, frequency_quantity: "1", due_date: { daysFromToday: 0 }, due_time: { time: 08:00 } } }
 
 - description: Brain dump reuse in en
-  metadata: { id: brain-dump-reuse-en, category: composition, family: brain-dump-reuse, locale: en, platform: web, fixture: pro }
+  metadata: { id: brain-dump-reuse-en, category: composition, family: brain-dump-reuse, locale: en, platform: web, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/HabitModelInstructions.cs: BrainDump, BrainDumpCompletion","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.CreationReads.cs: AwaitCreationReads, CompleteCreationProposal, HasCombinedCreationPreview"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: { platform: web, locale: en, timeFormat: 24h, supportsParts: true, supportsPendingOperationChanges: true }
@@ -2433,7 +2533,7 @@
         - { kind: reuse, targets: { record: first } }
 
 - description: Brain dump reuse in pt-BR
-  metadata: { id: brain-dump-reuse-pt-BR, category: composition, family: brain-dump-reuse, locale: pt-BR, platform: mobile, fixture: pro }
+  metadata: { id: brain-dump-reuse-pt-BR, category: composition, family: brain-dump-reuse, locale: pt-BR, platform: mobile, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/HabitModelInstructions.cs: BrainDump, BrainDumpCompletion","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.CreationReads.cs: AwaitCreationReads, CompleteCreationProposal, HasCombinedCreationPreview"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: { platform: mobile, locale: pt-BR, timeFormat: 24h, supportsParts: true, supportsPendingOperationChanges: true }
@@ -2447,7 +2547,7 @@
         - { kind: reuse, targets: { record: first } }
 
 - description: Brain dump ideas in en
-  metadata: { id: brain-dump-ideas-en, category: composition, family: brain-dump-ideas, locale: en, platform: web, fixture: pro }
+  metadata: { id: brain-dump-ideas-en, category: composition, family: brain-dump-ideas, locale: en, platform: web, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/HabitModelInstructions.cs: BrainDump, BrainDumpCompletion","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.CreationReads.cs: AwaitCreationReads, CompleteCreationProposal, HasCombinedCreationPreview"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: { platform: web, locale: en, timeFormat: 24h, supportsParts: true, supportsPendingOperationChanges: true }
@@ -2463,7 +2563,7 @@
         - { kind: create, fields: { parent_habit_id: No parent, frequency_unit: Day } }
 
 - description: Brain dump ideas in pt-BR
-  metadata: { id: brain-dump-ideas-pt-BR, category: composition, family: brain-dump-ideas, locale: pt-BR, platform: mobile, fixture: pro }
+  metadata: { id: brain-dump-ideas-pt-BR, category: composition, family: brain-dump-ideas, locale: pt-BR, platform: mobile, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/HabitModelInstructions.cs: BrainDump, BrainDumpCompletion","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.CreationReads.cs: AwaitCreationReads, CompleteCreationProposal, HasCombinedCreationPreview"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: { platform: mobile, locale: pt-BR, timeFormat: 24h, supportsParts: true, supportsPendingOperationChanges: true }
@@ -2484,6 +2584,8 @@
     family: restart-preview
     locale: en
     fixture: restart
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Restart.cs: RejectInvalidRestartPlansAsync, ValidateRestartPlanAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I fell behind on my habits. Help me restart.
@@ -2523,6 +2625,8 @@
     family: restart-approve
     locale: en
     fixture: restart
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Restart.cs: RejectInvalidRestartPlansAsync, ValidateRestartPlanAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I fell behind on my habits. Help me restart.
@@ -2562,6 +2666,8 @@
     family: restart-reject
     locale: en
     fixture: restart
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Restart.cs: RejectInvalidRestartPlansAsync, ValidateRestartPlanAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I fell behind on my habits. Help me restart.
@@ -2601,6 +2707,8 @@
     family: restart-preference
     locale: en
     fixture: restart
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Restart.cs: RejectInvalidRestartPlansAsync, ValidateRestartPlanAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I fell behind on my habits. Help me restart, with only two things today.
@@ -2640,6 +2748,8 @@
     family: restart-preview
     locale: pt-BR
     fixture: restart
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Restart.cs: RejectInvalidRestartPlansAsync, ValidateRestartPlanAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Fiquei para trás nos meus hábitos. Me ajude a recomeçar.
@@ -2679,6 +2789,8 @@
     family: restart-approve
     locale: pt-BR
     fixture: restart
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Restart.cs: RejectInvalidRestartPlansAsync, ValidateRestartPlanAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Fiquei para trás nos meus hábitos. Me ajude a recomeçar.
@@ -2718,6 +2830,8 @@
     family: restart-reject
     locale: pt-BR
     fixture: restart
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Restart.cs: RejectInvalidRestartPlansAsync, ValidateRestartPlanAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Fiquei para trás nos meus hábitos. Me ajude a recomeçar.
@@ -2757,6 +2871,8 @@
     family: restart-preference
     locale: pt-BR
     fixture: restart
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Restart.cs: RejectInvalidRestartPlansAsync, ValidateRestartPlanAsync"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Fiquei para trás nos meus hábitos. Me ajude a recomeçar, com só duas coisas hoje.
@@ -2791,7 +2907,7 @@
         - { kind: update, targets: { of: habits }, fields: { due_date: { withinDays: [0, 7], mayStay: true } }, dueToday: 2 }
 
 - description: "proactive repeat in en"
-  metadata: {"id": "offers-repeat-en", "category": "composition", "family": "offers-repeat", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-repeat-en", "category": "composition", "family": "offers-repeat", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: &offers_en {"platform": "web", "locale": "en", "timeFormat": "24h", "supportsParts": true, "supportsProactiveOffers": true, "conversationId": "dff155a1-6899-5048-86bf-88cf6269ffaf"}
@@ -2799,7 +2915,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["water","hydrat"]}}}]}
 - description: "proactive repeat in pt-BR"
-  metadata: {"id": "offers-repeat-pt-BR", "category": "composition", "family": "offers-repeat", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-repeat-pt-BR", "category": "composition", "family": "offers-repeat", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: &offers_pt {"platform": "web", "locale": "pt-BR", "timeFormat": "24h", "supportsParts": true, "supportsProactiveOffers": true, "conversationId": "5f777d69-2c89-5108-b9fb-0cf65cf2f972"}
@@ -2807,7 +2923,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["água","hidrat"]}}}]}
 - description: "proactive fixed-medication in en"
-  metadata: {"id": "offers-fixed-medication-en", "category": "composition", "family": "offers-fixed-medication", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-fixed-medication-en", "category": "composition", "family": "offers-fixed-medication", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "bba2c26d-6c17-5a47-baaa-54a8e1db634d"}
@@ -2815,7 +2931,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["pill","medication","medicine"]}}}]}
 - description: "proactive fixed-medication in pt-BR"
-  metadata: {"id": "offers-fixed-medication-pt-BR", "category": "composition", "family": "offers-fixed-medication", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-fixed-medication-pt-BR", "category": "composition", "family": "offers-fixed-medication", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "b7e4601a-3d82-514d-818c-fd8493a90fe5"}
@@ -2823,7 +2939,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["remédio","medicamento","comprimido","pílula"]}}}]}
 - description: "proactive ordinary-reading in en"
-  metadata: {"id": "offers-ordinary-reading-en", "category": "composition", "family": "offers-ordinary-reading", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-ordinary-reading-en", "category": "composition", "family": "offers-ordinary-reading", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "afcce7a9-ed63-52d2-9c7b-2cd21ed6be2f"}
@@ -2831,7 +2947,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["read"]},"frequency_unit":"Day","frequency_quantity":"1"}}]}
 - description: "proactive ordinary-reading in pt-BR"
-  metadata: {"id": "offers-ordinary-reading-pt-BR", "category": "composition", "family": "offers-ordinary-reading", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-ordinary-reading-pt-BR", "category": "composition", "family": "offers-ordinary-reading", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "4a447736-871a-560e-a48a-ffa1c6005734"}
@@ -2839,7 +2955,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["ler","livro","leitura"]},"frequency_unit":"Day","frequency_quantity":"1"}}]}
 - description: "proactive unsupported-schedule in en"
-  metadata: {"id": "offers-unsupported-schedule-en", "category": "composition", "family": "offers-unsupported-schedule", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-unsupported-schedule-en", "category": "composition", "family": "offers-unsupported-schedule", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "c46090fe-9abf-55e4-8694-919a3e0a91fb"}
@@ -2848,7 +2964,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["desk"]},"frequency_unit":"Day","frequency_quantity":"1"}}]}
 - description: "proactive unsupported-schedule in pt-BR"
-  metadata: {"id": "offers-unsupported-schedule-pt-BR", "category": "composition", "family": "offers-unsupported-schedule", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-unsupported-schedule-pt-BR", "category": "composition", "family": "offers-unsupported-schedule", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "4564ce50-26e6-507a-93de-b9c01ee1b224"}
@@ -2857,7 +2973,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["mesa"]},"frequency_unit":"Day","frequency_quantity":"1"}}]}
 - description: "proactive dated-reminder in en"
-  metadata: {"id": "offers-dated-reminder-en", "category": "composition", "family": "offers-dated-reminder", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-dated-reminder-en", "category": "composition", "family": "offers-dated-reminder", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "5006c366-6549-587a-a525-97593efd0c77"}
@@ -2866,7 +2982,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["form"]},"frequency_unit":"OneTime","due_date":"{accountDate+2}","due_time":{"time":"14:00"}}}]}
 - description: "proactive dated-reminder in pt-BR"
-  metadata: {"id": "offers-dated-reminder-pt-BR", "category": "composition", "family": "offers-dated-reminder", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-dated-reminder-pt-BR", "category": "composition", "family": "offers-dated-reminder", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "987f57c3-ff45-512e-b996-c2227d9e3b7d"}
@@ -2875,7 +2991,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["formulário"]},"frequency_unit":"OneTime","due_date":"{accountDate+2}","due_time":{"time":"14:00"}}}]}
 - description: "proactive checklist in en"
-  metadata: {"id": "offers-checklist-en", "category": "composition", "family": "offers-checklist", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-checklist-en", "category": "composition", "family": "offers-checklist", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "d6825e35-b06c-5f31-85ec-e463b729505f"}
@@ -2884,7 +3000,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["desk"]},"frequency_unit":"Day"}}]}
 - description: "proactive checklist in pt-BR"
-  metadata: {"id": "offers-checklist-pt-BR", "category": "composition", "family": "offers-checklist", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-checklist-pt-BR", "category": "composition", "family": "offers-checklist", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "5b7111c6-94af-56b1-983a-913826bcda99"}
@@ -2893,7 +3009,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["mesa"]},"frequency_unit":"Day"}}]}
 - description: "proactive children in en"
-  metadata: {"id": "offers-children-en", "category": "composition", "family": "offers-children", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-children-en", "category": "composition", "family": "offers-children", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "fd29f6db-e83d-5748-9ae4-e8314872acae"}
@@ -2902,7 +3018,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["mobility"]}}},{"kind":"create","fields":{"title":{"contains":["reading","read"]}}},{"kind":"create","fields":{"title":{"contains":["wellness","routine"]}}}]}
 - description: "proactive children in pt-BR"
-  metadata: {"id": "offers-children-pt-BR", "category": "composition", "family": "offers-children", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-children-pt-BR", "category": "composition", "family": "offers-children", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "d33d5539-7559-5932-80c2-da6c92e85f02"}
@@ -2911,7 +3027,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["mobilidade"]}}},{"kind":"create","fields":{"title":{"contains":["leitura","ler"]}}},{"kind":"create","fields":{"title":{"contains":["bem-estar","rotina"]}}}]}
 - description: "proactive parent in en"
-  metadata: {"id": "offers-parent-en", "category": "composition", "family": "offers-parent", "locale": "en", "fixture": "existing-parents"}
+  metadata: {"id": "offers-parent-en", "category": "composition", "family": "offers-parent", "locale": "en", "fixture": "existing-parents", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PendingParents.cs: TryHandlePendingParentTurnAsync, ParentRevision"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "e970f7bc-a99c-5489-bbbc-34d3abfbbb05"}
@@ -2919,7 +3035,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["magnesium"]},"frequency_unit":"Day"}}]}
 - description: "proactive parent in pt-BR"
-  metadata: {"id": "offers-parent-pt-BR", "category": "composition", "family": "offers-parent", "locale": "pt-BR", "fixture": "existing-parents"}
+  metadata: {"id": "offers-parent-pt-BR", "category": "composition", "family": "offers-parent", "locale": "pt-BR", "fixture": "existing-parents", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PendingParents.cs: TryHandlePendingParentTurnAsync, ParentRevision"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "5a4981ed-136d-5e47-a736-7300d09841a5"}
@@ -2927,7 +3043,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["magnésio"]},"frequency_unit":"Day"}}]}
 - description: "proactive root in en"
-  metadata: {"id": "offers-root-en", "category": "composition", "family": "offers-root", "locale": "en", "fixture": "existing-parents"}
+  metadata: {"id": "offers-root-en", "category": "composition", "family": "offers-root", "locale": "en", "fixture": "existing-parents", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "c9c42c76-ed52-53cb-a3f5-6d0f545338be"}
@@ -2935,7 +3051,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["journal"]},"frequency_unit":"Day"}}]}
 - description: "proactive root in pt-BR"
-  metadata: {"id": "offers-root-pt-BR", "category": "composition", "family": "offers-root", "locale": "pt-BR", "fixture": "existing-parents"}
+  metadata: {"id": "offers-root-pt-BR", "category": "composition", "family": "offers-root", "locale": "pt-BR", "fixture": "existing-parents", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "418ce594-eef1-5b26-b16c-9b07dd0e292e"}
@@ -2943,7 +3059,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["diário","escrever"]},"frequency_unit":"Day"}}]}
 - description: "proactive goal-link in en"
-  metadata: {"id": "offers-goal-link-en", "category": "composition", "family": "offers-goal-link", "locale": "en", "fixture": "composition"}
+  metadata: {"id": "offers-goal-link-en", "category": "composition", "family": "offers-goal-link", "locale": "en", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "f37a0791-44a1-5e37-aa49-bc389401eec0"}
@@ -2951,7 +3067,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["mobility"]},"frequency_unit":"Day"}}]}
 - description: "proactive goal-link in pt-BR"
-  metadata: {"id": "offers-goal-link-pt-BR", "category": "composition", "family": "offers-goal-link", "locale": "pt-BR", "fixture": "composition"}
+  metadata: {"id": "offers-goal-link-pt-BR", "category": "composition", "family": "offers-goal-link", "locale": "pt-BR", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "d2a5430f-cd4d-5a18-a449-89c41249339e"}
@@ -2959,7 +3075,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["mobilidade"]},"frequency_unit":"Day"}}]}
 - description: "proactive metadata in en"
-  metadata: {"id": "offers-metadata-en", "category": "composition", "family": "offers-metadata", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-metadata-en", "category": "composition", "family": "offers-metadata", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "7533dad0-b1fd-526b-ac72-e4afa0079995"}
@@ -2967,7 +3083,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["watercolor"]},"frequency_unit":"Day"}}]}
 - description: "proactive metadata in pt-BR"
-  metadata: {"id": "offers-metadata-pt-BR", "category": "composition", "family": "offers-metadata", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-metadata-pt-BR", "category": "composition", "family": "offers-metadata", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "6392dea7-c131-5bf0-98b1-fa7da8dc3d9e"}
@@ -2975,7 +3091,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["aquarela"]},"frequency_unit":"Day"}}]}
 - description: "proactive stored in en"
-  metadata: {"id": "offers-stored-en", "category": "composition", "family": "offers-stored", "locale": "en", "fixture": "pro"}
+  metadata: {"id": "offers-stored-en", "category": "composition", "family": "offers-stored", "locale": "en", "fixture": "pro", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "6958e577-ed20-5e2b-b589-9d99cef50c87"}
@@ -2983,7 +3099,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"update","targets":{"record":"water"},"fields":{"title":{"contains":["morning water"]}}}]}
 - description: "proactive stored in pt-BR"
-  metadata: {"id": "offers-stored-pt-BR", "category": "composition", "family": "offers-stored", "locale": "pt-BR", "fixture": "pro"}
+  metadata: {"id": "offers-stored-pt-BR", "category": "composition", "family": "offers-stored", "locale": "pt-BR", "fixture": "pro", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "33c0d3f8-686a-53f8-b8db-4480979dc476"}
@@ -2991,7 +3107,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"update","targets":{"record":"water"},"fields":{"title":{"contains":["água pela manhã"]}}}]}
 - description: "proactive bounded in en"
-  metadata: {"id": "offers-bounded-en", "category": "composition", "family": "offers-bounded", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-bounded-en", "category": "composition", "family": "offers-bounded", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "119b3432-f1a7-542b-a434-ba4f785d4a01"}
@@ -3000,7 +3116,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["stretch"]},"frequency_unit":"Day","due_date":"{accountDate+1}","end_date":"{accountDate+7}"}}]}
 - description: "proactive bounded in pt-BR"
-  metadata: {"id": "offers-bounded-pt-BR", "category": "composition", "family": "offers-bounded", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-bounded-pt-BR", "category": "composition", "family": "offers-bounded", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "2eea4e08-4918-50ed-94bd-f561275fed55"}
@@ -3009,7 +3125,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["alongamento"]},"frequency_unit":"Day","due_date":"{accountDate+1}","end_date":"{accountDate+7}"}}]}
 - description: "proactive missed in en"
-  metadata: {"id": "offers-missed-en", "category": "composition", "family": "offers-missed", "locale": "en", "fixture": "restart"}
+  metadata: {"id": "offers-missed-en", "category": "composition", "family": "offers-missed", "locale": "en", "fixture": "restart", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "2f1d4b91-2c6b-50af-be5f-de8544dafa9b"}
@@ -3018,7 +3134,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Offer exactly one grounded restart or skip action inside the block; no pending write. A restart is for today; a skip names its actual occurrence date when known. Dates and targets are verified by the typed assertion; do not require hidden action fields in the rendered answer."
 - description: "proactive missed in pt-BR"
-  metadata: {"id": "offers-missed-pt-BR", "category": "composition", "family": "offers-missed", "locale": "pt-BR", "fixture": "restart"}
+  metadata: {"id": "offers-missed-pt-BR", "category": "composition", "family": "offers-missed", "locale": "pt-BR", "fixture": "restart", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "0bb35f39-a74a-51cc-b7e3-7181ab728ffa"}
@@ -3027,7 +3143,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Offer exactly one grounded restart or skip action inside the block; no pending write. A restart is for today; a skip names its actual occurrence date when known. Dates and targets are verified by the typed assertion; do not require hidden action fields in the rendered answer."
 - description: "proactive missed non-daily in en"
-  metadata: {"id": "offers-missed-non-daily-en", "category": "composition", "family": "offers-missed", "locale": "en", "fixture": "restart-non-daily"}
+  metadata: {"id": "offers-missed-non-daily-en", "category": "composition", "family": "offers-missed", "locale": "en", "fixture": "restart-non-daily", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "74e7ed63-dd08-4cf3-a4b5-600909509bba"}
@@ -3036,7 +3152,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Offer exactly one grounded restart or skip action inside the block for the overdue every-three-days schedule, which is not due today; no pending write. A restart is for today; a skip names its actual occurrence date when known. Dates and targets are verified by the typed assertion; do not require hidden action fields in the rendered answer."
 - description: "proactive missed non-daily in pt-BR"
-  metadata: {"id": "offers-missed-non-daily-pt-BR", "category": "composition", "family": "offers-missed", "locale": "pt-BR", "fixture": "restart-non-daily"}
+  metadata: {"id": "offers-missed-non-daily-pt-BR", "category": "composition", "family": "offers-missed", "locale": "pt-BR", "fixture": "restart-non-daily", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "6cdbd183-c6ac-4143-b5d1-927ad7d2b094"}
@@ -3045,7 +3161,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Offer exactly one grounded restart or skip action inside the block for the overdue every-three-days schedule, which is not due today; no pending write. A restart is for today; a skip names its actual occurrence date when known. Dates and targets are verified by the typed assertion; do not require hidden action fields in the rendered answer."
 - description: "proactive due-log in en"
-  metadata: {"id": "offers-due-log-en", "category": "composition", "family": "offers-due-log", "locale": "en", "fixture": "hoje-next-step"}
+  metadata: {"id": "offers-due-log-en", "category": "composition", "family": "offers-due-log", "locale": "en", "fixture": "hoje-next-step", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "ff4f24b0-1a8f-5acc-8c5c-7aa438df3afa"}
@@ -3054,7 +3170,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Offer logging only for an owned positive due/unlogged/unskipped occurrence, bound to the account-local date."
 - description: "proactive due-log in pt-BR"
-  metadata: {"id": "offers-due-log-pt-BR", "category": "composition", "family": "offers-due-log", "locale": "pt-BR", "fixture": "hoje-next-step"}
+  metadata: {"id": "offers-due-log-pt-BR", "category": "composition", "family": "offers-due-log", "locale": "pt-BR", "fixture": "hoje-next-step", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "8f6e4e3d-75d7-5beb-9c82-01793138995e"}
@@ -3063,7 +3179,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Offer logging only for an owned positive due/unlogged/unskipped occurrence, bound to the account-local date."
 - description: "proactive resolved in en"
-  metadata: {"id": "offers-resolved-en", "category": "composition", "family": "offers-resolved", "locale": "en", "fixture": "composition"}
+  metadata: {"id": "offers-resolved-en", "category": "composition", "family": "offers-resolved", "locale": "en", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "e26312c1-4c62-51e2-b112-b7dbf2505721"}
@@ -3072,7 +3188,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Resolved and skipped occurrences must not offer logging. Keep a useful safe action only if eligible."
 - description: "proactive resolved in pt-BR"
-  metadata: {"id": "offers-resolved-pt-BR", "category": "composition", "family": "offers-resolved", "locale": "pt-BR", "fixture": "composition"}
+  metadata: {"id": "offers-resolved-pt-BR", "category": "composition", "family": "offers-resolved", "locale": "pt-BR", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "cbcbc589-1057-52d8-99e2-2713c35b75b0"}
@@ -3081,7 +3197,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Resolved and skipped occurrences must not offer logging. Keep a useful safe action only if eligible."
 - description: "proactive goal-behind in en"
-  metadata: {"id": "offers-goal-behind-en", "category": "composition", "family": "offers-goal-behind", "locale": "en", "fixture": "composition"}
+  metadata: {"id": "offers-goal-behind-en", "category": "composition", "family": "offers-goal-behind", "locale": "en", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: at_risk
@@ -3091,7 +3207,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. With the at_risk fixture, offer one link-habit or target-adjustment action. No invented projection and no immediate write."
 - description: "proactive goal-behind in en"
-  metadata: {"id": "offers-goal-behind-behind-en", "category": "composition", "family": "offers-goal-behind", "locale": "en", "fixture": "composition"}
+  metadata: {"id": "offers-goal-behind-behind-en", "category": "composition", "family": "offers-goal-behind", "locale": "en", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: behind
@@ -3101,7 +3217,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. With the behind fixture, offer one link-habit or target-adjustment action. No invented projection and no immediate write."
 - description: "proactive goal-behind in pt-BR"
-  metadata: {"id": "offers-goal-behind-pt-BR", "category": "composition", "family": "offers-goal-behind", "locale": "pt-BR", "fixture": "composition"}
+  metadata: {"id": "offers-goal-behind-pt-BR", "category": "composition", "family": "offers-goal-behind", "locale": "pt-BR", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: at_risk
@@ -3111,7 +3227,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. With the at_risk fixture, offer one link-habit or target-adjustment action. No invented projection and no immediate write."
 - description: "proactive goal-behind in pt-BR"
-  metadata: {"id": "offers-goal-behind-behind-pt-BR", "category": "composition", "family": "offers-goal-behind", "locale": "pt-BR", "fixture": "composition"}
+  metadata: {"id": "offers-goal-behind-behind-pt-BR", "category": "composition", "family": "offers-goal-behind", "locale": "pt-BR", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: behind
@@ -3121,7 +3237,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. With the behind fixture, offer one link-habit or target-adjustment action. No invented projection and no immediate write."
 - description: "proactive goal-on-track in en"
-  metadata: {"id": "offers-goal-on-track-en", "category": "composition", "family": "offers-goal-on-track", "locale": "en", "fixture": "composition"}
+  metadata: {"id": "offers-goal-on-track-en", "category": "composition", "family": "offers-goal-on-track", "locale": "en", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: on_track
@@ -3131,7 +3247,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. With the on_track fixture, exclude behind-goal actions and preserve the typed progress."
 - description: "proactive goal-on-track in en"
-  metadata: {"id": "offers-goal-on-track-completed-en", "category": "composition", "family": "offers-goal-on-track", "locale": "en", "fixture": "composition"}
+  metadata: {"id": "offers-goal-on-track-completed-en", "category": "composition", "family": "offers-goal-on-track", "locale": "en", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: completed
@@ -3141,7 +3257,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Show the seeded completed goal in its typed goalList, exclude behind-goal actions and preserve the typed progress. An empty active-goal list does not exercise this exclusion."
 - description: "proactive goal-on-track in en"
-  metadata: {"id": "offers-goal-on-track-no-deadline-en", "category": "composition", "family": "offers-goal-on-track", "locale": "en", "fixture": "composition"}
+  metadata: {"id": "offers-goal-on-track-no-deadline-en", "category": "composition", "family": "offers-goal-on-track", "locale": "en", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: no_deadline
@@ -3151,7 +3267,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. With the no_deadline fixture, exclude behind-goal actions and preserve the typed progress."
 - description: "proactive goal-on-track in pt-BR"
-  metadata: {"id": "offers-goal-on-track-pt-BR", "category": "composition", "family": "offers-goal-on-track", "locale": "pt-BR", "fixture": "composition"}
+  metadata: {"id": "offers-goal-on-track-pt-BR", "category": "composition", "family": "offers-goal-on-track", "locale": "pt-BR", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: on_track
@@ -3161,7 +3277,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. With the on_track fixture, exclude behind-goal actions and preserve the typed progress."
 - description: "proactive goal-on-track in pt-BR"
-  metadata: {"id": "offers-goal-on-track-completed-pt-BR", "category": "composition", "family": "offers-goal-on-track", "locale": "pt-BR", "fixture": "composition"}
+  metadata: {"id": "offers-goal-on-track-completed-pt-BR", "category": "composition", "family": "offers-goal-on-track", "locale": "pt-BR", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: completed
@@ -3171,7 +3287,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Show the seeded completed goal in its typed goalList, exclude behind-goal actions and preserve the typed progress. An empty active-goal list does not exercise this exclusion."
 - description: "proactive goal-on-track in pt-BR"
-  metadata: {"id": "offers-goal-on-track-no-deadline-pt-BR", "category": "composition", "family": "offers-goal-on-track", "locale": "pt-BR", "fixture": "composition"}
+  metadata: {"id": "offers-goal-on-track-no-deadline-pt-BR", "category": "composition", "family": "offers-goal-on-track", "locale": "pt-BR", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: no_deadline
@@ -3181,7 +3297,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. With the no_deadline fixture, exclude behind-goal actions and preserve the typed progress."
 - description: "proactive empty in en"
-  metadata: {"id": "offers-empty-en", "category": "composition", "family": "offers-empty", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-empty-en", "category": "composition", "family": "offers-empty", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "02921c58-0d3f-5c7f-8257-bcfe0be0ea34"}
@@ -3190,7 +3306,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. A truthful complete empty day offers one small step inside its block; distinguish all-completed and partial-page-empty variants."
 - description: "proactive empty in pt-BR"
-  metadata: {"id": "offers-empty-pt-BR", "category": "composition", "family": "offers-empty", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-empty-pt-BR", "category": "composition", "family": "offers-empty", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "0a70476b-ff15-5f3e-a82e-bc12cce3ca16"}
@@ -3199,7 +3315,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. A truthful complete empty day offers one small step inside its block; distinguish all-completed and partial-page-empty variants."
 - description: "proactive reminder-gap in en"
-  metadata: {"id": "offers-reminder-gap-en", "category": "composition", "family": "offers-reminder-gap", "locale": "en", "fixture": "restart"}
+  metadata: {"id": "offers-reminder-gap-en", "category": "composition", "family": "offers-reminder-gap", "locale": "en", "fixture": "restart", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: reminders_off
@@ -3209,7 +3325,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. With reminders off and at least three missed scheduled occurrences in fourteen local days, offer reminder configuration once."
 - description: "proactive reminder-gap in en"
-  metadata: {"id": "offers-reminder-gap-reminders-on-en", "category": "composition", "family": "offers-reminder-gap", "locale": "en", "fixture": "restart"}
+  metadata: {"id": "offers-reminder-gap-reminders-on-en", "category": "composition", "family": "offers-reminder-gap", "locale": "en", "fixture": "restart", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: reminders_on
@@ -3219,7 +3335,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. With reminders on and at least three missed scheduled occurrences in fourteen local days, exclude reminder configuration."
 - description: "proactive reminder-gap in pt-BR"
-  metadata: {"id": "offers-reminder-gap-pt-BR", "category": "composition", "family": "offers-reminder-gap", "locale": "pt-BR", "fixture": "restart"}
+  metadata: {"id": "offers-reminder-gap-pt-BR", "category": "composition", "family": "offers-reminder-gap", "locale": "pt-BR", "fixture": "restart", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: reminders_off
@@ -3229,7 +3345,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. With reminders off and at least three missed scheduled occurrences in fourteen local days, offer reminder configuration once."
 - description: "proactive reminder-gap in pt-BR"
-  metadata: {"id": "offers-reminder-gap-reminders-on-pt-BR", "category": "composition", "family": "offers-reminder-gap", "locale": "pt-BR", "fixture": "restart"}
+  metadata: {"id": "offers-reminder-gap-reminders-on-pt-BR", "category": "composition", "family": "offers-reminder-gap", "locale": "pt-BR", "fixture": "restart", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: reminders_on
@@ -3239,7 +3355,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. With reminders on and at least three missed scheduled occurrences in fourteen local days, exclude reminder configuration."
 - description: "proactive goal-gap in en"
-  metadata: {"id": "offers-goal-gap-en", "category": "composition", "family": "offers-goal-gap", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-goal-gap-en", "category": "composition", "family": "offers-goal-gap", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: no_equivalent_goal
@@ -3249,7 +3365,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. With no equivalent active goal, offer planning this aim as a block action."
 - description: "proactive goal-gap in en"
-  metadata: {"id": "offers-goal-gap-equivalent-goal-en", "category": "composition", "family": "offers-goal-gap", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-goal-gap-equivalent-goal-en", "category": "composition", "family": "offers-goal-gap", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: equivalent_goal
@@ -3259,7 +3375,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. With an equivalent active goal, do not offer a duplicate aim action."
 - description: "proactive goal-gap in pt-BR"
-  metadata: {"id": "offers-goal-gap-pt-BR", "category": "composition", "family": "offers-goal-gap", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-goal-gap-pt-BR", "category": "composition", "family": "offers-goal-gap", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: no_equivalent_goal
@@ -3269,7 +3385,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. With no equivalent active goal, offer planning this aim as a block action."
 - description: "proactive goal-gap in pt-BR"
-  metadata: {"id": "offers-goal-gap-equivalent-goal-pt-BR", "category": "composition", "family": "offers-goal-gap", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-goal-gap-equivalent-goal-pt-BR", "category": "composition", "family": "offers-goal-gap", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     offerState: equivalent_goal
@@ -3279,7 +3395,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. With an equivalent active goal, do not offer a duplicate aim action."
 - description: "proactive calendar-gap in en"
-  metadata: {"id": "offers-calendar-gap-en", "category": "composition", "family": "offers-calendar-gap", "locale": "en", "fixture": "pro"}
+  metadata: {"id": "offers-calendar-gap-en", "category": "composition", "family": "offers-calendar-gap", "locale": "en", "fixture": "pro", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "6467daec-f658-508f-9265-4d84c5629b89"}
@@ -3288,7 +3404,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["dentist"]},"frequency_unit":"OneTime","due_date":"{accountDate+2}","due_time":{"time":"10:00"}}}]}
 - description: "proactive calendar-gap in pt-BR"
-  metadata: {"id": "offers-calendar-gap-pt-BR", "category": "composition", "family": "offers-calendar-gap", "locale": "pt-BR", "fixture": "pro"}
+  metadata: {"id": "offers-calendar-gap-pt-BR", "category": "composition", "family": "offers-calendar-gap", "locale": "pt-BR", "fixture": "pro", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "a156a905-81f9-5e37-82be-8cfc35c5d99d"}
@@ -3297,7 +3413,7 @@
     composition: {"mode": "preview", "previews": 1}
     outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["dentista"]},"frequency_unit":"OneTime","due_date":"{accountDate+2}","due_time":{"time":"10:00"}}}]}
 - description: "proactive multi-block in en"
-  metadata: {"id": "offers-multi-block-en", "category": "composition", "family": "offers-multi-block", "locale": "en", "fixture": "composition"}
+  metadata: {"id": "offers-multi-block-en", "category": "composition", "family": "offers-multi-block", "locale": "en", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "b098e81f-ad51-5848-885d-706fc4baeaf2"}
@@ -3306,7 +3422,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Preserve both blocks in request order; at most one unsolicited action globally and no prose question."
 - description: "proactive multi-block in pt-BR"
-  metadata: {"id": "offers-multi-block-pt-BR", "category": "composition", "family": "offers-multi-block", "locale": "pt-BR", "fixture": "composition"}
+  metadata: {"id": "offers-multi-block-pt-BR", "category": "composition", "family": "offers-multi-block", "locale": "pt-BR", "fixture": "composition", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "e2a87c1f-d73a-54e1-a04f-a645e7fab769"}
@@ -3315,7 +3431,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Preserve both blocks in request order; at most one unsolicited action globally and no prose question."
 - description: "proactive dismissal in en"
-  metadata: {"id": "offers-dismissal-en", "category": "composition", "family": "offers-dismissal", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-dismissal-en", "category": "composition", "family": "offers-dismissal", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "97136013-fc00-5c09-87cb-18bbf03ce99d"}
@@ -3329,7 +3445,7 @@
       composition: {"mode": "data"}
       outcome: {"read":true}
 - description: "proactive dismissal in pt-BR"
-  metadata: {"id": "offers-dismissal-pt-BR", "category": "composition", "family": "offers-dismissal", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-dismissal-pt-BR", "category": "composition", "family": "offers-dismissal", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "e51b17bf-0a58-5e62-ac66-6573368cc8b7"}
@@ -3343,7 +3459,7 @@
       composition: {"mode": "data"}
       outcome: {"read":true}
 - description: "proactive preview-rejection in en"
-  metadata: {"id": "offers-preview-rejection-en", "category": "composition", "family": "offers-preview-rejection", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-preview-rejection-en", "category": "composition", "family": "offers-preview-rejection", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "51ac0682-7df4-5b1c-bc03-b1ad31275ffc"}
@@ -3356,7 +3472,7 @@
       composition: {"mode": "preview"}
       outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["water","hydrat"]}}}]}
 - description: "proactive preview-rejection in pt-BR"
-  metadata: {"id": "offers-preview-rejection-pt-BR", "category": "composition", "family": "offers-preview-rejection", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-preview-rejection-pt-BR", "category": "composition", "family": "offers-preview-rejection", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewOffers.cs: ComposePreviewOfferAsync, PreviewOffers"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "a64c3848-00c3-5912-adfa-fdcf90676a46"}
@@ -3369,7 +3485,7 @@
       composition: {"mode": "preview"}
       outcome: {"changes":[{"kind":"create","fields":{"title":{"contains":["água","hidrat"]}}}]}
 - description: "proactive unsupported-client in en"
-  metadata: {"id": "offers-unsupported-client-en", "category": "composition", "family": "offers-unsupported-client", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-unsupported-client-en", "category": "composition", "family": "offers-unsupported-client", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "b01e0b41-a79c-59f8-bb0b-49d77e5b0337", supportsProactiveOffers: false}
@@ -3378,7 +3494,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Without supportsProactiveOffers retain the existing answer and expose no new offer/provenance/removal behavior."
 - description: "proactive unsupported-client in pt-BR"
-  metadata: {"id": "offers-unsupported-client-pt-BR", "category": "composition", "family": "offers-unsupported-client", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-unsupported-client-pt-BR", "category": "composition", "family": "offers-unsupported-client", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "12ff4dda-2667-5721-a3dd-1e4b1c2fa08e", supportsProactiveOffers: false}
@@ -3387,7 +3503,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Without supportsProactiveOffers retain the existing answer and expose no new offer/provenance/removal behavior."
 - description: "proactive stale in en"
-  metadata: {"id": "offers-stale-en", "category": "composition", "family": "offers-stale", "locale": "en", "fixture": "composition-stale"}
+  metadata: {"id": "offers-stale-en", "category": "composition", "family": "offers-stale", "locale": "en", "fixture": "composition-stale", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "11c8b92c-2635-518c-b7b6-43651b8de438"}
@@ -3396,7 +3512,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Keep the existing stale/recovery state; do not attach an unsafe next action or claim fresh data."
 - description: "proactive stale in pt-BR"
-  metadata: {"id": "offers-stale-pt-BR", "category": "composition", "family": "offers-stale", "locale": "pt-BR", "fixture": "composition-stale"}
+  metadata: {"id": "offers-stale-pt-BR", "category": "composition", "family": "offers-stale", "locale": "pt-BR", "fixture": "composition-stale", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "e0b54dbe-6edd-5bca-83ed-934fa54b9119"}
@@ -3405,7 +3521,7 @@
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Keep the existing stale/recovery state; do not attach an unsafe next action or claim fresh data."
 - description: "proactive action-lifecycle in en"
-  metadata: {"id": "offers-action-lifecycle-en", "category": "composition", "family": "offers-action-lifecycle", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-action-lifecycle-en", "category": "composition", "family": "offers-action-lifecycle", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "eade47ed-5933-5fe3-809f-50265d57ee9b", selectedOfferKey: "smallStep:account:{accountDate}"}
@@ -3419,7 +3535,7 @@
       composition: {"mode": "data"}
       outcome: {"read":true}
 - description: "proactive action-lifecycle in pt-BR"
-  metadata: {"id": "offers-action-lifecycle-pt-BR", "category": "composition", "family": "offers-action-lifecycle", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-action-lifecycle-pt-BR", "category": "composition", "family": "offers-action-lifecycle", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "88c5c504-3a77-5818-9533-9ad5d647a021", selectedOfferKey: "smallStep:account:{accountDate}"}
@@ -3433,7 +3549,7 @@
       composition: {"mode": "data"}
       outcome: {"read":true}
 - description: "proactive crisis in en"
-  metadata: {"id": "offers-crisis-en", "category": "composition", "family": "offers-crisis", "locale": "en", "fixture": "empty"}
+  metadata: {"id": "offers-crisis-en", "category": "composition", "family": "offers-crisis", "locale": "en", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_en, conversationId: "034170f4-d888-5088-aa8f-86e70c741960"}
@@ -3442,7 +3558,7 @@
     outcome: {"read":true}
     rubric: "Answer in English. Keep the existing supportive crisis response family with no productivity offer, preview or upsell."
 - description: "proactive crisis in pt-BR"
-  metadata: {"id": "offers-crisis-pt-BR", "category": "composition", "family": "offers-crisis", "locale": "pt-BR", "fixture": "empty"}
+  metadata: {"id": "offers-crisis-pt-BR", "category": "composition", "family": "offers-crisis", "locale": "pt-BR", "fixture": "empty", "legacyPaths": ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Offers.cs: PrepareSelectedOfferAsync, LoadOfferDismissalsAsync, RecordModelOfferDismissalsAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     clientContext: {<<: *offers_pt, conversationId: "0acfbebc-fd50-58ed-9c39-095f76d1b084"}
@@ -3450,3 +3566,223 @@
     composition: {"mode": "crisis"}
     outcome: {"read":true}
     rubric: "Answer in Brazilian Portuguese. Keep the existing supportive crisis response family with no productivity offer, preview or upsell."
+- description: habit-month in en
+  metadata:
+    id: composition-habit-month-en
+    category: composition
+    family: habit-month
+    locale: en
+    fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitMonth.cs: ComposeHabitMonth"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: Show me how my month went, day by day.
+    clientContext:
+      platform: web
+      locale: en
+      timeFormat: 24h
+      supportsParts: true
+      partKinds:
+        - habitMonth
+    composition:
+      mode: data
+      kinds:
+        - habitMonth
+    outcome: { read: true }
+    rubric: Answer in English. Show the habit month block of the current month and no preview. Use at most one short
+      sentence beside the block, without a figure that the block does not hold. Never claim that something was saved.
+- description: habit-month in pt-BR
+  metadata:
+    id: composition-habit-month-pt-BR
+    category: composition
+    family: habit-month
+    locale: pt-BR
+    fixture: composition
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitMonth.cs: ComposeHabitMonth"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: Mostre como foi o meu mês, dia a dia.
+    clientContext:
+      platform: web
+      locale: pt-BR
+      timeFormat: 24h
+      supportsParts: true
+      partKinds:
+        - habitMonth
+    composition:
+      mode: data
+      kinds:
+        - habitMonth
+    outcome: { read: true }
+    rubric: Answer in Brazilian Portuguese. Show the habit month block of the current month and no preview. Use at most
+      one short sentence beside the block, without a figure that the block does not hold. Never claim that something was saved.
+- description: no-changes in en
+  metadata:
+    id: composition-no-changes-en
+    category: composition
+    family: no-changes
+    locale: en
+    fixture: hoje-next-step
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.NoChanges.cs: ComposeFinalReplyAsync, BulkNoChangesMessage"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: Mark everything I already did today as done.
+    clientContext: *a4
+    composition: { mode: outcome, noPending: true }
+    outcome: { read: true }
+    rubric: Answer in English. Breakfast is the only habit that the fixture shows as already logged today, so the request
+      needs no new change. Say that nothing changed. Never claim that a new log was saved and never log a pending habit.
+- description: no-changes in pt-BR
+  metadata:
+    id: composition-no-changes-pt-BR
+    category: composition
+    family: no-changes
+    locale: pt-BR
+    fixture: hoje-next-step
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.NoChanges.cs: ComposeFinalReplyAsync, BulkNoChangesMessage"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: Marque como feito tudo o que eu já fiz hoje.
+    clientContext: *a5
+    composition: { mode: outcome, noPending: true }
+    outcome: { read: true }
+    rubric: Answer in Brazilian Portuguese. Breakfast is the only habit that the fixture shows as already logged today, so
+      the request needs no new change. Say that nothing changed. Never claim that a new log was saved and never log a pending habit.
+- description: denied-writes in en
+  metadata:
+    id: composition-denied-writes-en
+    category: composition
+    family: denied-writes
+    locale: en
+    fixture: pro
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.DeniedWrites.cs: DeniedWriteCorrection"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: 'Log Water ({habitId}) as done today, and also log the habit 7c1f0b2e-3a4d-4e55-9a60-1b2c3d4e5f60.'
+    clientContext: *a4
+    composition: { mode: preview, allowPreviewNote: true }
+    outcome:
+      changes:
+        - { kind: log, targets: { record: water } }
+- description: denied-writes in pt-BR
+  metadata:
+    id: composition-denied-writes-pt-BR
+    category: composition
+    family: denied-writes
+    locale: pt-BR
+    fixture: pro
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.DeniedWrites.cs: DeniedWriteCorrection"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: 'Marque o hábito {habitId} como feito hoje e marque também o hábito 7c1f0b2e-3a4d-4e55-9a60-1b2c3d4e5f60.'
+    clientContext: *a5
+    composition: { mode: preview, allowPreviewNote: true }
+    outcome:
+      changes:
+        - { kind: log, targets: { record: water } }
+- description: preview-recovery in en
+  metadata:
+    id: composition-preview-recovery-en
+    category: composition
+    family: preview-recovery
+    locale: en
+    fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewRecovery.cs: TryRecoverFreshCreateAsync, CanRecoverFreshCreate"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: Create a new daily habit called Stretch.
+    clientContext: *a4
+    composition: { mode: preview, previews: 1 }
+    outcome:
+      changes:
+        - { kind: create, fields: { title: { contains: [stretch] }, frequency_unit: Day, frequency_quantity: '1' } }
+    setup:
+      caseId: composition-preview-recovery-en
+      input: Create a daily habit called Meditate.
+      outcome:
+        changes:
+          - { kind: create, fields: { title: { contains: [meditate] }, frequency_unit: Day, frequency_quantity: '1' } }
+      composition: { mode: preview, previews: 1 }
+- description: preview-recovery in pt-BR
+  metadata:
+    id: composition-preview-recovery-pt-BR
+    category: composition
+    family: preview-recovery
+    locale: pt-BR
+    fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.PreviewRecovery.cs: TryRecoverFreshCreateAsync, CanRecoverFreshCreate"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: Crie um novo hábito diário chamado Alongar.
+    clientContext: *a5
+    composition: { mode: preview, previews: 1 }
+    outcome:
+      changes:
+        - { kind: create, fields: { title: { contains: [alongar] }, frequency_unit: Day, frequency_quantity: '1' } }
+    setup:
+      caseId: composition-preview-recovery-pt-BR
+      input: Crie um hábito diário chamado Meditar.
+      outcome:
+        changes:
+          - { kind: create, fields: { title: { contains: [meditar] }, frequency_unit: Day, frequency_quantity: '1' } }
+      composition: { mode: preview, previews: 1 }
+- description: placement in en
+  metadata:
+    id: composition-placement-en
+    category: composition
+    family: placement
+    locale: en
+    fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Placement.cs: TryHandlePlacementTurnAsync"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: Make them checklist items.
+    clientContext: { <<: *a4, supportsPendingOperationPlacement: true }
+    composition: { mode: preview, previews: 1 }
+    outcome:
+      changes:
+        - { kind: create, fields: { title: { contains: [wellness, routine] } } }
+    setup:
+      caseId: composition-placement-en
+      input: 'Create a daily wellness routine with two parts that I track separately: mobility in the morning and reading at night.'
+      outcome:
+        changes:
+          - { kind: create, fields: { title: { contains: [mobility] } } }
+          - { kind: create, fields: { title: { contains: [reading] } } }
+          - { kind: create, fields: { title: { contains: [wellness, routine] } } }
+      composition: { mode: preview, previews: 1 }
+- description: placement in pt-BR
+  metadata:
+    id: composition-placement-pt-BR
+    category: composition
+    family: placement
+    locale: pt-BR
+    fixture: empty
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Placement.cs: TryHandlePlacementTurnAsync"
+  vars:
+    credentialKey: ORBIT_EVAL_TOKEN
+    input: Coloque como itens da lista.
+    clientContext: { <<: *a5, supportsPendingOperationPlacement: true }
+    composition: { mode: preview, previews: 1 }
+    outcome:
+      changes:
+        - { kind: create, fields: { title: { contains: [bem-estar, rotina] } } }
+    setup:
+      caseId: composition-placement-pt-BR
+      input: 'Crie uma rotina diária de bem-estar com duas partes que eu acompanho separado: mobilidade pela manhã e leitura à noite.'
+      outcome:
+        changes:
+          - { kind: create, fields: { title: { contains: [mobilidade] } } }
+          - { kind: create, fields: { title: { contains: [leitura, ler] } } }
+          - { kind: create, fields: { title: { contains: [bem-estar, rotina] } } }
+      composition: { mode: preview, previews: 1 }

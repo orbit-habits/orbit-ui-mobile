@@ -15,7 +15,7 @@ import { API } from '@orbit/shared/api'
 import { getMcpEndpointUrl } from '@orbit/shared/utils/advanced-settings'
 import { McpCodeClient } from '@/components/profile/mcp-code-client'
 import { ApiKeyList } from '@/components/profile/api-key-list'
-import { ApiKeyCreateFlow, ApiKeyReveal } from '@/components/profile/api-key-create-flow'
+import { ApiKeyCreateFlow, ApiKeyReveal, ApiKeyScopeList } from '@/components/profile/api-key-create-flow'
 import { stepUpMessageResponseSchema } from '@orbit/shared/types/step-up'
 import { useApiKeyManagement } from '@/app/advanced-api-keys'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
@@ -30,6 +30,7 @@ import { RowList } from '@/components/ui/row-list'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { StepUp } from '@/components/ui/step-up'
 import { Switch } from '@/components/ui/switch'
+import { Text as AppText } from '@/components/ui/text'
 import { useOffline } from '@/hooks/use-offline'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { apiClient } from '@/lib/api-client'
@@ -38,6 +39,7 @@ import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
 import { beginStepUpChallenge, clearPendingApiKeyPermission, readPendingApiKeyPermission, rememberApiKeyCreationPermission, readApiKeyExpiryDraft, retainApiKeyExpiryDraft } from '@/lib/step-up-storage'
+import { setPendingApiKeyRevoke } from '@/lib/pending-api-key-revoke'
 import { useAuthStore } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 
@@ -78,7 +80,7 @@ function CreateKeySheet({
   const tokens = useTokens()
   const { t } = useTranslation()
   const { sheetRef, closeSheet } = useSheetHost()
-  const [scope, setScope] = useState('')
+  const [scopes, setScopes] = useState<string[]>([])
   const [name, setName] = useState('')
   const [nameFocusRequest, setNameFocusRequest] = useState(0)
   const [expiryFocusRequest, setExpiryFocusRequest] = useState(0)
@@ -87,7 +89,7 @@ function CreateKeySheet({
   const expiryError = expiryFocusRequest > 0 && !validateApiKeyExpiry(expiresAt).valid
   const nameError = nameFocusRequest > 0 ? getApiKeyNameError(name) : null
   const dismissGuard = useDismissGuard({
-    isDirty: name !== '' || scope !== '' || expiresAt !== '',
+    isDirty: name !== '' || scopes.length > 0 || expiresAt !== '',
     onDismiss: () => closeSheet(onClose),
   })
   async function submit() {
@@ -101,10 +103,9 @@ function CreateKeySheet({
       }
       return
     }
-    const trimmedScope = scope.trim()
-    if (scoped && !trimmedScope) return
+    if (scoped && scopes.length === 0) return
     const result = await onCreate(
-      { name: form.data.name, ...(scoped ? { scopes: [trimmedScope] } : {}), expiresAtUtc: form.data.expiresAt },
+      { name: form.data.name, ...(scoped ? { scopes } : {}), expiresAtUtc: form.data.expiresAt },
       () => Promise.resolve(closeSheet(onCreateGrantRequired)),
     )
     if (result) closeSheet(() => onCreated(result))
@@ -120,7 +121,7 @@ function CreateKeySheet({
         actions={(
           <ActionRow>
             <PillButton size="sm" variant="ghost" disabled={busy} onClick={dismissGuard.requestDismiss}>{t('common.cancel')}</PillButton>
-            <PillButton size="sm" disabled={scoped && !scope.trim()} loading={busy} onClick={() => void submit()}>{t('profile.apiKeys.scopeAction')}</PillButton>
+            <PillButton size="sm" disabled={scoped && scopes.length === 0} loading={busy} onClick={() => void submit()}>{t('profile.apiKeys.scopeAction')}</PillButton>
           </ActionRow>
         )}
       >
@@ -156,15 +157,7 @@ function CreateKeySheet({
               onSubmit={() => void submit()}
             /></View> : null}
           </View>
-          {scoped ? (
-            <Input
-              label={t('profile.apiKeys.scopeLabel')}
-              value={scope}
-              onChange={setScope}
-              disabled={busy}
-              onSubmit={() => void submit()}
-            />
-          ) : null}
+          {scoped ? <ApiKeyScopeList showQuestion scopes={scopes} onChange={setScopes} disabled={busy} /> : null}
           {error ? <Text accessibilityRole="alert" style={[styles.message, { color: tokens.statusBadText }]}>{error}</Text> : null}
         </View>
       </Sheet>
@@ -347,7 +340,7 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
 
-  async function start() {
+  async function begin(revokeKeyId: string | null) {
     if (busy) return
     const startingAccountGeneration = getAccountGeneration()
     const ownsAccount = () => getAccountGeneration() === startingAccountGeneration
@@ -363,8 +356,10 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
       await beginStepUpChallenge('keys', accountId)
       if (!ownsAccount()) return
       rememberApiKeyCreationPermission(isReadOnly)
+      setPendingApiKeyRevoke(revokeKeyId === null || accountId === null ? null : { keyId: revokeKeyId, accountId })
       retainApiKeyExpiryDraft(expiresAt)
       router.push('/step-up?operation=keys')
+      setBusy(false)
     } catch {
       if (!ownsAccount()) return
       setError(true)
@@ -372,7 +367,7 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
     }
   }
 
-  return { busy, error, start }
+  return { busy, error, start: () => begin(null), startRevoke: (keyId: string) => begin(keyId) }
 }
 
 export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<ProfileApiKeysProps>) {
@@ -395,6 +390,7 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
     hasProAccess: hasProAccess && unlocked,
     isOnline,
     queryClient,
+    onRevokeGrantRequired: stepUp.startRevoke,
     t,
   })
 
@@ -466,6 +462,9 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
           {management.createKeyError && !creationMode ? (
             <Text accessibilityRole="alert" style={[styles.message, { color: tokens.statusBadText }]}>{management.createKeyError}</Text>
           ) : null}
+          {management.revokeKeyError ? (
+            <AppText accessibilityRole="alert" fit="prose" size="sm" tone="statusBadText">{management.revokeKeyError}</AppText>
+          ) : null}
           {stepUp.error ? <Text accessibilityRole="alert" style={[styles.message, { color: tokens.statusBadText }]}>{t('stepUp.requestError')}</Text> : null}
           <McpCodeClient endpoint={getMcpEndpointUrl(API_BASE)} />
         </>
@@ -521,6 +520,7 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
         onCancel={() => management.setRevokingKeyId(null)}
         onConfirm={() => {
           if (revokingKey) {
+            management.clearRevokeKeyError()
             management.revokeKeyMutation.mutate(revokingKey.id)
             management.setRevokingKeyId(null)
           }

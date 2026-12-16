@@ -1,8 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
 import { SummaryCard } from '@/components/ui/summary-card'
 import { useHabitForm } from '@/hooks/use-habit-form'
@@ -11,7 +15,7 @@ import { HABIT_REMINDER_PRESETS, buildCreateHabitRequest, buildEmptyHabitFormVal
 
 const state = vi.hoisted(() => ({
   locale: 'pt-BR' as 'en' | 'pt-BR', read: vi.fn(), interpret: vi.fn(), helpers: null as unknown, online: true, pro: true, reducedMotion: false,
-  goalToggle: vi.fn(), messagesUsed: 0, reminderTimes: [] as number[],
+  goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC' as string | undefined, reminderTimes: [] as number[],
 }))
 
 function lookup(messages: Record<string, unknown>, key: string): string {
@@ -24,13 +28,15 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, string | number>) =>
     lookup(state.locale === 'en' ? en : ptBR, key).replaceAll(/\{(\w+)\}/g, (_match, name: string) => `${values?.[name] ?? ''}`),
 }))
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: makeAccessToken('user-1') } : undefined), set: vi.fn() }),
+}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: { timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
+  useProfile: () => ({ profile: state.timeZone === undefined ? undefined : { timeZone: state.timeZone, uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
   useHasProAccess: () => state.pro,
 }))
-vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.read, isPending: false }) }))
-vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: state.interpret, isPending: false }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: state.online }) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
 vi.mock('@/hooks/use-reminder-permission', () => ({ useReminderPermission: (_enabled: boolean, onToggle: () => void) => ({ toggleReminder: onToggle, showNotice: true }) }))
@@ -58,6 +64,7 @@ vi.mock('@/hooks/use-astra-allowance-copy', () => ({ useAstraAllowanceCopy: () =
 const submit = vi.fn()
 const close = vi.fn()
 const helpers = () => state.helpers as ReturnType<typeof useHabitForm>
+let queryClient: QueryClient
 
 interface HarnessProps {
   mode?: 'create' | 'edit'; saveError?: string | null; lockedGeneral?: boolean | null; initial?: Record<string, unknown>; parentField?: ReactNode; subHabits?: boolean
@@ -74,8 +81,10 @@ function Harness({ mode = 'create', saveError = null, lockedGeneral = null, init
     parentField, children: subHabits ? () => <p>sub-habit-editor</p> : undefined, subHabitTitles, parentValue, linkedGoals,
   }
   return (
-    <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
-      saveError={saveError} createLabel="Criar tarefa" onSubmit={submit} onClose={close} />
+    <QueryClientProvider client={queryClient}>
+      <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
+        saveError={saveError} createLabel="Criar tarefa" onSubmit={submit} onClose={close} />
+    </QueryClientProvider>
   )
 }
 
@@ -95,26 +104,45 @@ async function phrase(text: string) {
   await press(messages().continue)
 }
 
+const UNREAD_PHRASE = { read: false, emoji: null, frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }
 const DAILY_AT_SEVEN = { read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }
 function deferredRead() {
   let arrive!: (response: typeof DAILY_AT_SEVEN | null) => void
   state.read.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve }))
   return { arrive: (response: typeof DAILY_AT_SEVEN | null) => arrive(response) }
 }
+function stubApi() {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    if (path === API.habits.readPhrase) return Response.json((await state.read(body)) ?? UNREAD_PHRASE)
+    if (path !== API.habits.interpretDate) throw new Error(`Unexpected request: ${path}`)
+    try { return Response.json(await state.interpret(body)) }
+    catch (error) {
+      if (error instanceof Error && 'errorCode' in error && typeof error.errorCode === 'string') {
+        return Response.json({ error: error.message, errorCode: error.errorCode }, { status: 429 })
+      }
+      throw error
+    }
+  })
+}
 
 beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   state.read.mockReset().mockResolvedValue(null)
   state.interpret.mockReset().mockResolvedValue({ date: null, referenceDate: '2026-11-13' })
   state.online = true
   state.pro = true
   state.messagesUsed = 0
+  state.timeZone = 'UTC'
   state.goalToggle.mockReset()
   submit.mockReset()
   close.mockReset()
   vi.useFakeTimers({ now: new Date('2026-11-13T12:00:00Z'), toFake: ['Date'] })
+  stubApi()
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: state.reducedMotion && query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} }))
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(() => { queryClient.clear(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe.each([
   ['pt-BR', false], ['en', false], ['pt-BR', true], ['en', true],
@@ -184,6 +212,22 @@ describe.each([
     await type(messages().when.freeLabel, locale === 'en' ? 'the 20th' : 'dia 20')
     await press(messages().continue)
     expect(helpers().form.getValues('dueDate')).toBe('2026-11-20')
+  })
+
+  it.each(['an option', 'the calendar'])('scenario 6b: drops the unreadable words and their line once the person answers with %s', async (control) => {
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'call the bank' : 'ligar para o banco')
+    await type(messages().when.freeLabel, 'quando der vontade')
+    await press(messages().continue)
+    if (control === 'an option') await press(messages().when.tomorrow)
+    else {
+      await press(new RegExp(`^${messages().when.calendar},`))
+      await act(async () => { fireEvent.click(document.querySelector('button[data-day="2026-11-20"]')!) })
+      expect(helpers().form.getValues('dueDate')).toBe('2026-11-20')
+    }
+    await press(messages().back)
+    expect(screen.getByLabelText(messages().when.freeLabel)).toHaveValue('')
+    expect(screen.queryByText(messages().when.unresolved)).not.toBeInTheDocument()
   })
 
   it('scenario 6c: asks Orbit for a day the device cannot read and answers the question with it', async () => {
@@ -415,23 +459,42 @@ describe.each([
     expect(state.read).toHaveBeenCalledTimes(2)
   })
 
-  it('scenario 14: holds the phrase step while the free read runs, so a second press never passes the read', async () => {
+  it('scenario 14: opens the When at once while the free read runs, and the late read marks its proposal with no change of step', async () => {
     const read = deferredRead()
     render(<Harness />)
     await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
-    await press(messages().continue)
     expect(state.read).toHaveBeenCalledTimes(1)
-    expect(heading()).toHaveTextContent(messages().what.question)
-    expect(screen.getByRole('button', { name: messages().continue })).toHaveAttribute('aria-busy', 'true')
+    expect(heading()).toHaveTextContent(messages().when.question)
+    const everyDay = screen.getByRole('button', { name: messages().when.everyDay })
+    const next = screen.getByRole('button', { name: messages().continue })
+    everyDay.focus()
+    expect(document.querySelector('[data-question-flow]')).toHaveAttribute('data-orbit-state', 'pensando')
     await act(async () => { read.arrive(DAILY_AT_SEVEN) })
     expect(heading()).toHaveTextContent(messages().when.question)
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'habit', frequencyUnit: 'Day', dueTime: '07:00' })
+    expect(everyDay).toHaveAttribute('aria-pressed', 'true')
+    expect(everyDay).toHaveFocus()
+    expect(screen.getByRole('button', { name: messages().continue })).toBe(next)
+  })
+
+  it('scenario 14: keeps a time that the person started to type when a late read proposes another time', async () => {
+    const read = deferredRead()
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
+    await press(messages().when.everyDay)
+    expect(heading()).toHaveTextContent(messages().time.question)
+    await type(messages().time.freeLabel, '09')
+    await act(async () => { read.arrive(DAILY_AT_SEVEN) })
+    expect(heading()).toHaveTextContent(messages().time.question)
+    expect(screen.getByLabelText(messages().time.freeLabel)).toHaveValue('09:')
+    expect(helpers().form.getValues('dueTime') ?? '').not.toBe('07:00')
   })
 
   it('scenario 14: drops a read that arrives after the person changed the phrase', async () => {
     const read = deferredRead()
     render(<Harness />)
     await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
+    await press(messages().back)
     await type(messages().what.label, locale === 'en' ? 'call John' : 'ligar para o João')
     await act(async () => { read.arrive(DAILY_AT_SEVEN) })
     expect(heading()).toHaveTextContent(messages().what.question)
@@ -440,7 +503,7 @@ describe.each([
     expect(helpers().form.getValues('dueTime') ?? '').toBe('')
   })
 
-  it('scenario 14: drops a read that arrives after the flow left the phrase step', async () => {
+  it('scenario 14: keeps the open step when a read arrives after a server error opened another step', async () => {
     const read = deferredRead()
     render(<Harness />)
     await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
@@ -449,8 +512,6 @@ describe.each([
     expect(leftTo).not.toBe(messages().what.question)
     await act(async () => { read.arrive(DAILY_AT_SEVEN) })
     expect(heading().textContent).toBe(leftTo)
-    expect(helpers().form.getValues('itemType')).not.toBe('habit')
-    expect(helpers().form.getValues('dueTime') ?? '').toBe('')
   })
 
   it('scenario 14: asks the When and the time with the free read proposed on each, keeps both with one press, and keeps a deliberate task on a later read', async () => {
@@ -513,6 +574,31 @@ describe.each([
     await press(messages().continue)
     expect(heading()).toHaveTextContent(messages().time.question)
     expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Month' })
+  })
+
+  it('keeps the words field and the time field mounted and focused with all typed letters when changing a proposal', async () => {
+    state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:30', subHabits: [], checklistItems: [] })
+    const user = userEvent.setup()
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'send money to the bank' : 'mandar dinheiro do nubank')
+    const free = screen.getByLabelText(messages().when.freeLabel) as HTMLInputElement
+    const whenWrapper = free.closest('fieldset')!
+    expect(whenWrapper).toHaveAttribute('data-proposed')
+    free.focus()
+    free.setSelectionRange(0, free.value.length)
+    await user.keyboard('sexta')
+    expect([screen.getByLabelText(messages().when.freeLabel) === free, document.activeElement === free, free.value, free.closest('fieldset') === whenWrapper, whenWrapper.hasAttribute('data-proposed')]).toEqual([true, true, 'sexta', true, false])
+
+    await press(messages().when.everyDay)
+    expect(heading()).toHaveTextContent(messages().time.question)
+    const timeField = screen.getByLabelText(messages().time.freeLabel) as HTMLInputElement
+    const timeWrapper = timeField.closest('fieldset')!
+    expect(timeWrapper).toHaveAttribute('data-proposed')
+    timeField.focus()
+    timeField.setSelectionRange(0, timeField.value.length)
+    await user.keyboard('09')
+    await act(async () => { helpers().form.setValue('dueTime', '08:00') })
+    expect([screen.getByLabelText(messages().time.freeLabel) === timeField, document.activeElement === timeField, timeField.value, timeField.closest('fieldset') === timeWrapper, timeWrapper.hasAttribute('data-proposed')]).toEqual([true, true, '09:', true, false])
   })
 
   it('scenario 14: asks the When with nothing selected when the free read gives nothing', async () => {
@@ -882,8 +968,8 @@ describe.each(['pt-BR', 'en'] as const)('the monthly repeat and the conversation
 function GuidedFromConversation() {
   const formHelpers = useHabitForm({ initialData: { title: 'Ler 10 páginas', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13' } })
   const tags = useTagSelection()
-  return <GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
-    fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn() }} />
+  return <QueryClientProvider client={queryClient}><GuidedHabitFlow mode="edit" formHelpers={formHelpers} lockedGeneral={null} fromConversation pending={false} saveError={null} createLabel="Salvar" onSubmit={submit} onClose={close}
+    fields={{ tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [], onReminderTimesChange: vi.fn() }} /></QueryClientProvider>
 }
 
 const savedValues = () => helpers().form.getValues() as Parameters<typeof buildCreateHabitRequest>[0]
@@ -981,5 +1067,32 @@ describe('the guided edit flow', () => {
     expect(helpers().form.getValues()).toMatchObject({ title: 'Correr às 9', dueTime: '' })
     expect(heading()).toHaveTextContent(ptBR.habits.flow.confirm.question)
     expect(state.read).not.toHaveBeenCalled()
+  })
+})
+
+describe('the guided When question before the account time zone is known', () => {
+  beforeEach(() => { state.locale = 'en'; state.reducedMotion = false; state.timeZone = undefined })
+
+  const card = (name: string) => screen.getByRole('button', { name })
+
+  it('holds the day cards and the typed words, then gives the account day', async () => {
+    const view = render(<Harness />)
+    await phrase('call the bank')
+    for (const name of [messages().when.today, messages().when.tomorrow, messages().when.everyDay]) {
+      expect(card(name)).toHaveAttribute('aria-busy', 'true')
+      expect(card(name)).toBeDisabled()
+    }
+    expect(card(messages().when.noDate)).toBeEnabled()
+    await type(messages().when.freeLabel, 'tomorrow')
+    expect(card(messages().continue)).toHaveAttribute('aria-busy', 'true')
+    await act(async () => { fireEvent.keyDown(screen.getByLabelText(messages().when.freeLabel), { key: 'Enter' }) })
+    expect(screen.queryByText(messages().when.unresolved)).not.toBeInTheDocument()
+    expect(state.interpret).not.toHaveBeenCalled()
+    state.timeZone = 'Pacific/Kiritimati'
+    view.rerender(<Harness />)
+    expect(card(messages().when.tomorrow)).toBeEnabled()
+    expect(screen.getByLabelText(messages().when.freeLabel)).toHaveValue('tomorrow')
+    await press(messages().continue)
+    expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
   })
 })

@@ -21,7 +21,7 @@ describe('proposed picker names', () => {
     let tree: ReturnType<typeof renderer.create>
     await renderer.act(() => { tree = renderer.create(<PickerRow proposed name="Health" selected={false} disabled={false} onToggle={vi.fn()} value="" />) })
     const control = () => tree.root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'Health')[0]!
-    const color = () => StyleSheet.flatten(tree.root.findAll((node: TestNode) => node.type === 'Text' && node.props.children === 'Health')[0]!.props.style).color
+    const color = () => StyleSheet.flatten(tree.root.findAll((node: TestNode) => node.type === 'Text' && node.props.children === 'Health' && node.props.importantForAccessibility !== 'no-hide-descendants')[0]!.props.style).color
     try {
       expect(color()).toBe(tokens.fg3)
       await renderer.act(() => control().props.onPressIn())

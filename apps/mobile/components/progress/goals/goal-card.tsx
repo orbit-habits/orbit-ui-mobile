@@ -6,6 +6,7 @@ import { PADDING } from '@orbit/shared/theme'
 import { getProgressGoalLabelKey } from '@orbit/shared/utils'
 import { useRingSweep } from '@/components/goals/goal-detail-drawer/use-ring-sweep'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressValue } from '@/components/motion/press-value'
 import { Badge } from '@/components/ui/badge'
 import { PersonalText } from '@/components/ui/personal-text'
 import { insetHairlineRing } from '@/components/ui/inset-hairline-ring'
@@ -24,10 +25,10 @@ function GoalIndicator({ goal, sweepFrom, onSwept }: Readonly<{ goal: Goal; swee
   return <View testID={`goal-ring-${goal.id}`} data-ring-sweep={shown === goal.progressPercentage ? 'rest' : 'sweeping'}><ProgressRing value={shown} size={44} label={label} sweepDuration={planned ? 'slow' : 'base'} /></View>
 }
 
-function goalCardSurfaceStyle(pressed: boolean, isDragging: boolean, tokens: AppTokensV2) {
+function goalCardSurfaceStyle(isDragging: boolean, tokens: AppTokensV2) {
   return [
     styles.goalCard,
-    { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard, outlineColor: tokens.hairlineGhost },
+    { outlineColor: tokens.hairlineGhost },
     isDragging ? { ...shadowsV2.shadow2, outlineColor: tokens.hairlineStrong, opacity: 0.5 } : null,
   ]
 }
@@ -69,7 +70,7 @@ export function GoalCard({ goal, index, total, canReorder, isDragging, sweepFrom
   const { t } = useTranslation()
   const { suppressPress, ...gesture } = useGoalDrag(canReorder ? onDrag : undefined)
   const focusRef = useRef<View>(null)
-  const [pressed, setPressed] = useState(false)
+  const press = usePressValue()
   useEffect(() => {
     onRegister(goal.id, focusRef.current)
     return () => onRegister(goal.id, null)
@@ -83,11 +84,11 @@ export function GoalCard({ goal, index, total, canReorder, isDragging, sweepFrom
       accessibilityHint={canReorder ? t('progressScreen.goals.reorderHint') : undefined}
       accessibilityActions={canReorder ? [{ name: 'decrement', label: t('progressScreen.goals.moveUp') }, { name: 'increment', label: t('progressScreen.goals.moveDown') }] : undefined}
       onAccessibilityAction={canReorder ? (event) => moveGoalByAccessibilityAction(event.nativeEvent.actionName, goal.id, index, onMove) : undefined}
-      {...gesture} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} onPress={() => { if (!suppressPress()) onOpen() }}
+      {...gesture} onPressIn={press.onPressIn} onPressOut={press.onPressOut} onPress={() => { if (!suppressPress()) onOpen() }}
       style={isDragging ? styles.goalCardLifted : null}>
-      <PressScale pressed={pressed || isDragging} disabled={false} style={goalCardSurfaceStyle(pressed, isDragging, tokens)}>
+      <PressScale pressed={isDragging || press.pressed} disabled={false} style={goalCardSurfaceStyle(isDragging, tokens)} restStyle={{ backgroundColor: tokens.bgCard }} pressedStyle={{ backgroundColor: tokens.bgHover }}>
         <View style={styles.goalCopy}>
-          <PersonalText ellipsizeMode="tail" style={[styles.goalTitle, { color: abandoned ? tokens.fg2 : tokens.fg1 }]}>{goal.title}</PersonalText>
+          <PersonalText size="md" weight={500} leading="readable" tone={abandoned ? 'fg2' : 'fg1'}>{goal.title}</PersonalText>
           <View style={styles.goalMeta}>
             {labelKey ? <Badge variant={abandoned ? 'outline' : 'solid'}>{t(labelKey)}</Badge> : null}
             {!abandoned ? <Text style={[styles.meta, { color: tokens.fg2 }]}>{t('progressScreen.goals.progress', { current: goal.currentValue, target: goal.targetValue, unit: goal.unit })}</Text> : null}
@@ -102,7 +103,6 @@ export function GoalCard({ goal, index, total, canReorder, isDragging, sweepFrom
 const styles = StyleSheet.create({
   goalCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: PADDING.recordInset, borderRadius: 20, overflow: 'hidden', ...insetHairlineRing },
   goalCardLifted: { zIndex: 2 },
-  goalTitle: { fontFamily: 'Geist_500Medium', fontSize: 17, lineHeight: 24 },
   goalMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   goalCopy: { flex: 1, minWidth: 0, gap: 4 },
   meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16 },

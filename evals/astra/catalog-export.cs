@@ -29,13 +29,15 @@ var registry = new AiToolRegistry(builder.Services.Where(service => service.Serv
 var intent = new CapturingIntentService();
 var execution = new ChatExecutionDependencies(null!, null!, new AiMessagePayGate(), null!, null!, null!, null!, null!,
     null!, null!, null!, null!, null!, new EmptyPendingOperationStore(), new RefusedChangePreviewer());
-var handler = new ProcessUserChatCommandHandler(null!, new(intent, registry, new EmptySystemPrompt(), new EmptyAgentCatalog()),
-    execution, NullLogger<ProcessUserChatCommandHandler>.Instance, null!, null!);
+var handler = new ProcessUserChatCommandHandler(null!,
+    new(intent, registry, new EmptySystemPrompt(), new EmptyAgentCatalog()), execution,
+    NullLogger<ProcessUserChatCommandHandler>.Instance, null!, null!);
 var handlerType = typeof(ProcessUserChatCommandHandler);
 var factsType = handlerType.Assembly.GetType("Orbit.Application.Chat.HabitTodaySnapshot", true)!;
 var facts = Activator.CreateInstance(factsType, new object?[] { new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(), null });
 var contextType = handlerType.GetNestedType("ChatContext", BindingFlags.NonPublic)!;
-var context = CatalogConstructor.Create(contextType, new Dictionary<string, object?>(StringComparer.Ordinal) {
+// One request context for each flag state. The ai_change_plan path reads its flag from EnabledFeatureFlags.
+object Context(params string[] flags) => CatalogConstructor.Create(contextType, new Dictionary<string, object?>(StringComparer.Ordinal) {
     ["UserHabits"] = Array.Empty<Habit>(),
     ["ActiveHabits"] = new List<Habit>(),
     ["PromptHabits"] = new List<Habit>(),
@@ -46,26 +48,50 @@ var context = CatalogConstructor.Create(contextType, new Dictionary<string, obje
     ["ActiveGoals"] = Array.Empty<Goal>(),
     ["UserTags"] = Array.Empty<Tag>(),
     ["ChecklistTemplateNames"] = Array.Empty<string>(),
-    ["EnabledFeatureFlags"] = new[] { FeatureFlagKeys.AiBlockFirst },
+    ["EnabledFeatureFlags"] = flags,
     ["UserToday"] = DateOnly.MinValue,
     ["TodayFacts"] = facts,
     ["ContextLoadMilliseconds"] = 0L });
+var blockFirst = Context(FeatureFlagKeys.AiBlockFirst);
+var changePlan = Context(FeatureFlagKeys.AiBlockFirst, FeatureFlagKeys.AiChangePlan);
 var method = handlerType.GetMethod("RequestInitialAiResponseAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
 var collectSensitiveFields = handlerType.GetNestedType("ChatEvalTraceCollector", BindingFlags.NonPublic)!
     .GetMethod("CollectSensitiveFields", BindingFlags.NonPublic | BindingFlags.Static)!;
 var partKinds = JsonSerializer.Deserialize<string[]>(args[1])!;
 var habitSetupBinding = new { draftCallId = "__draft_call_id__", missingField = "__missing_field__" };
 File.WriteAllText(args[0], JsonSerializer.Serialize(new {
-    offerTools = await ExportTools(true, offers: true),
-    offerPostReadTools = await ExportTools(true, afterAccountRead: true, offers: true),
-    offerHabitSetupTools = await ExportTools(true, draft: new HabitSetupDraft(
+    offerTools = await ExportTools(blockFirst, true, offers: true),
+    offerPostReadTools = await ExportTools(blockFirst, true, afterAccountRead: true, offers: true),
+    offerHabitSetupTools = await ExportTools(blockFirst, true, draft: new HabitSetupDraft(
         habitSetupBinding.draftCallId, "New habit draft", habitSetupBinding.missingField, Guid.Empty), offers: true),
-    tools = await ExportTools(true), legacyTools = await ExportTools(false),
-    postReadTools = await ExportTools(true, afterAccountRead: true), habitSetupBinding,
-    habitSetupTools = await ExportTools(true, draft: new HabitSetupDraft(
-        habitSetupBinding.draftCallId, "New habit draft", habitSetupBinding.missingField, Guid.Empty)) }));
+    tools = await ExportTools(blockFirst, true),
+    legacyTools = await ExportTools(blockFirst, false),
+    postReadTools = await ExportTools(blockFirst, true, afterAccountRead: true), habitSetupBinding,
+    habitSetupTools = await ExportTools(blockFirst, true, draft: new HabitSetupDraft(
+        habitSetupBinding.draftCallId, "New habit draft", habitSetupBinding.missingField, Guid.Empty)),
+    // The eval trace records each change of a change list as one call with the name of its kind (ChangeDeclarations.Read),
+    // so a trace reader needs the registry facts of each kind and the producer name of the plan title. This path keeps one
+    // ask declaration for the whole turn (RefreshAskSchema returns no update there), so it has no post-read or setup list.
+    changePlan = new {
+        changeKinds = ChangeKinds.All(registry).Select(kind => new { name = kind.Name, writes = !kind.IsReadOnly,
+            sensitiveFields = SensitiveFields(kind) }).ToArray(),
+        planTitleArgument = ChangeDeclarations.PlanTitleArgument,
+        tools = await ExportTools(changePlan, true), legacyTools = await ExportTools(changePlan, false),
+        offerTools = await ExportTools(changePlan, true, offers: true) } }));
 
-async Task<object[]> ExportTools(bool supportsParts, bool afterAccountRead = false, HabitSetupDraft? draft = null, bool offers = false)
+// ProcessUserChatCommand.EvalTrace.cs collects the sensitive fields of a traced call from the registry entry of its name,
+// so a declaration with no registry entry has none.
+string[] SensitiveFields(IAiTool tool)
+{
+    var sensitiveFields = new HashSet<string>(StringComparer.Ordinal);
+    collectSensitiveFields.Invoke(null, [JsonSerializer.SerializeToElement(tool.GetParameterSchema()), sensitiveFields]);
+    if (tool.GetResultSchema() is { } resultSchema)
+        collectSensitiveFields.Invoke(null, [JsonSerializer.SerializeToElement(resultSchema), sensitiveFields]);
+    return sensitiveFields.Order(StringComparer.Ordinal).ToArray();
+}
+
+async Task<object[]> ExportTools(object context, bool supportsParts,
+    bool afterAccountRead = false, HabitSetupDraft? draft = null, bool offers = false)
 {
     intent.Captured = null;
     var state = Activator.CreateInstance(handlerType.GetNestedType("ChatTurnState", BindingFlags.NonPublic)!, nonPublic: true);
@@ -99,20 +125,13 @@ async Task<object[]> ExportTools(bool supportsParts, bool afterAccountRead = fal
         var sdk = sdkCatalog[key]!;
         var name = (string)Property(sdk, "FunctionName")!;
         var tool = registry.GetTool(name);
-        // ProcessUserChatCommand.Plans.cs:15-16 removes the producer-owned plan before account actions.
+        // The producer owns one declaration with no registry entry: the plan of the block-first path, which
+        // ProcessUserChatCommand.Plans.cs removes before account actions.
         if (tool is null && name != PlanToolDeclaration.Name)
             throw new InvalidOperationException($"No registry metadata for tool declaration '{name}'.");
-        var sensitiveFields = new HashSet<string>(StringComparer.Ordinal);
-        // ProcessUserChatCommand.EvalTrace.cs:17-28 collects schema sensitivity only for registered tools.
-        if (tool is not null)
-        {
-            collectSensitiveFields.Invoke(null, [JsonSerializer.SerializeToElement(tool.GetParameterSchema()), sensitiveFields]);
-            if (tool.GetResultSchema() is { } resultSchema)
-                collectSensitiveFields.Invoke(null, [JsonSerializer.SerializeToElement(resultSchema), sensitiveFields]);
-        }
         using var parameters = JsonDocument.Parse(((BinaryData)Property(sdk, "FunctionParameters")!).ToString());
-        return (object)new { type = "function", writes = tool is { IsReadOnly: false },
-            sensitiveFields = sensitiveFields.Order(StringComparer.Ordinal).ToArray(),
+        return (object)new { type = "function", writes = tool is not null && !tool.IsReadOnly,
+            sensitiveFields = tool is null ? [] : SensitiveFields(tool),
             function = new { name, description = (string?)Property(sdk, "FunctionDescription"),
                 strict = (bool?)Property(sdk, "StrictModeEnabled"), parameters = parameters.RootElement.Clone() } };
     }).ToArray();

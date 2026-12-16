@@ -79,10 +79,10 @@ const trackedFiles = () =>
     .split("\n")
     .filter(Boolean)
 
-const printFindings = (perFile, limitPerFile = 3) => {
+const printFindings = (perFile) => {
   for (const [file, findings] of perFile) {
     console.error(`${file}: ${findings.length}`)
-    for (const finding of findings.slice(0, limitPerFile)) {
+    for (const finding of findings) {
       console.error(`  L${finding.line} ${finding.kind}: …${finding.snippet}…`)
     }
   }

@@ -58,7 +58,7 @@ function StreakGapActions({ state, repair, tokens, onRepair }: Readonly<{
   const { t, i18n } = useTranslation()
   const { width } = useWindowDimensions()
   const status = extractBackendStatus(repair.error)
-  if (!state.showGap) return null
+  if (!state.showGap || state.gapUnavailable) return null
   return (
     <View testID="streak-repair" style={[styles.gapWell, { backgroundColor: tokens.bgWell }]}>
       {state.canRepair
@@ -86,7 +86,7 @@ function useRepairFlow(state: StreakRepairState, repair: StreakScreen['repair'])
   }
 }
 
-/** Sequência under `orbit_guided_flows`: Orbit states the streak, and a gap shows its return path on the screen. */
+/** Sequência under `orbit_guided_flows`: Orbit states the streak, and a gap shows its return path on the screen. The path follows the summary, so it moves nothing that the loading frame draws. */
 export function GuidedStreakSection(inputs: StreakScreenInputs) {
   const { t } = useTranslation()
   const streak = useStreakScreen(inputs)
@@ -102,14 +102,16 @@ export function GuidedStreakSection(inputs: StreakScreenInputs) {
     daysUntilNextFreeze: freeze.daysUntilNextFreeze,
   }) : null
   return (
-    <View accessibilityState={{ busy: streak.loading }} testID="progress-streak-section" style={styles.section}><Text accessibilityRole="header" style={progressStyles.screenReaderTitle}>{t('progressScreen.sections.streak')}</Text>
-      <StreakOrbitRow line={line ? t(line.key, line.values) : null} tokens={inputs.tokens} />
-      <StreakStrip streak={streak} tokens={inputs.tokens} />
+    <>
+      <View accessibilityState={{ busy: streak.loading }} testID="progress-streak-section" style={styles.section}><Text accessibilityRole="header" style={progressStyles.screenReaderTitle}>{t('progressScreen.sections.streak')}</Text>
+        <StreakOrbitRow line={line ? t(line.key, line.values) : null} tokens={inputs.tokens} />
+        <StreakStrip streak={streak} tokens={inputs.tokens} />
+        {inputs.canView ? <StreakDetails streak={streak} tokens={inputs.tokens} repairOnScreen /> : <StreakLockedFigures longestStreak={streak.longestStreak} currentStreak={streak.currentStreak} tokens={inputs.tokens} />}
+      </View>
       {inputs.canView && freeze.streakInfo ? <StreakGapActions state={repairState} repair={streak.repair} tokens={inputs.tokens} onRepair={flow.start} /> : null}
-      {inputs.canView ? <StreakDetails streak={streak} tokens={inputs.tokens} repairOnScreen /> : <StreakLockedFigures longestStreak={streak.longestStreak} currentStreak={streak.currentStreak} tokens={inputs.tokens} />}
       {flow.open ? <StreakRepairFlow state={repairState} repair={streak.repair} onClose={flow.close} onRepaired={flow.repaired} /> : null}
       {flow.repairedCount !== null ? <ResultDialog title={t('result.title')} sentence={t('result.streak.repaired', { count: flow.repairedCount })} primaryLabel={t('result.streak.see')} onPrimary={flow.dismissResult} onClose={flow.dismissResult} /> : null}
-    </View>
+    </>
   )
 }
 

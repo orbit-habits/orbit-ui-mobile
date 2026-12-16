@@ -20,7 +20,8 @@ const PRIMITIVE_SET = new Set(PRIMITIVE_FILES)
 const WORKSPACES = [["apps", "mobile"], ["apps", "web"]].map((parts) => parts.join("/"))
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/
 const SKIP_FILE = /\.d\.[cm]?ts$|(?:^|\/)(?:__tests__|e2e|test-mocks|test-support)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/
-const RULE_FILES = [["no-raw-text", "no-raw-text.cjs"], ["no-truncation-outside-primitives", "no-truncation-outside-primitives.cjs"]]
+const RULE_FILES = [["no-raw-text", "no-raw-text.cjs"], ["no-truncation-outside-primitives", "no-truncation-outside-primitives.cjs"], ["no-style-on-primitive", "no-style-on-primitive.cjs"], ["no-arbitrary-text-size", "no-arbitrary-text-size.cjs"], ["no-t-in-html-element", "no-t-in-html-element.cjs"]]
+const WEB_ONLY_RULES = new Set(["no-t-in-html-element"])
 const RULE_IDS = RULE_FILES.map(([name]) => `local/${name}`)
 const USAGE = "usage: lint-changed.mjs [--base <ref>] [--head <ref>] [--root <dir>] [--workspace <dir>]"
 
@@ -61,7 +62,7 @@ const loadLinter = (root, workspace) => {
       files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
       languageOptions: { parser: loaded.parser, ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } },
       plugins: { local: { rules: pluginRules } },
-      rules: Object.fromEntries(RULE_FILES.map(([name]) => [`local/${name}`, "error"])),
+      rules: Object.fromEntries(RULE_FILES.filter(([name]) => workspace === "apps/web" || !WEB_ONLY_RULES.has(name)).map(([name]) => [`local/${name}`, "error"])),
     }],
   })
 }

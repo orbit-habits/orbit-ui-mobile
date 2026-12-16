@@ -45,6 +45,7 @@ export function buildChatClientContext({
     supportsAccountRowsCard: true,
     supportsPendingOperationChanges: true,
     supportsPendingOperationPlacement: true,
+    supportsPendingOperationEntityDetail: true,
     supportsToolSteps: true,
     supportsFollowUps: true,
     supportsFollowUpContext: true,

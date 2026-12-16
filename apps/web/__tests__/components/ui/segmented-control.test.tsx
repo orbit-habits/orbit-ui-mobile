@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import type { SegmentedControlProps } from '@orbit/shared/contracts/navigation'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
@@ -290,6 +291,7 @@ it('keeps activeView when selecting in a folded menu and changing locale back to
   const { rerender } = render(<NextIntlClientProvider locale="en" messages={en}><StoredView /></NextIntlClientProvider>)
   try {
     await user.click(screen.getByRole('button', { name: `${en.habits.viewsLabel}: ${en.habits.viewToday}` }))
+    await waitForLazyContent()
     await user.click(await screen.findByRole('menuitemcheckbox', { name: en.habits.viewGeneral, checked: false }))
     await waitFor(() => expect(useUIStore.getState().activeView).toBe('general'))
     expect(screen.getByRole('button', { name: `${en.habits.viewsLabel}: ${en.habits.viewGeneral}` })).toBeInTheDocument()

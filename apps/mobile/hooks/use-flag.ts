@@ -3,5 +3,6 @@ import { resolveFlag } from '@orbit/shared/utils'
 import { useConfig } from './use-config'
 
 export function useFlag(key: FeatureKey): boolean {
-  return resolveFlag(useConfig().resolvedConfig, key)
+  const { resolvedConfig, lastKnownFlags } = useConfig()
+  return resolveFlag(resolvedConfig, key, lastKnownFlags)
 }

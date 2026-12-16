@@ -31,7 +31,7 @@ export function CalendarEntryDetails({ entries, title, displayTime, onClose }: R
     <View style={styles.content}>
       {entries.length >= 8 ? <Input label={t('calendar.entrySearch')} value={query} onChange={(value) => { setQuery(value); setPage(0) }} autoComplete="off" /> : null}
       {visible.map((entry) => <View key={entry.habitId} style={styles.entry}>
-        <PersonalText expanded selectable style={[styles.title, { color: tokens.fg1 }]}>{entry.title}</PersonalText>
+        <PersonalText expanded selectable role="row" leading="readable">{entry.title}</PersonalText>
         <Text style={[styles.meta, { color: tokens.fg2 }]}>{t('calendar.entryMeta', { time: entry.dueTime ? displayTime(entry.dueTime) : t('calendar.timeGrid.noSetTime'), status: t(calendarEntryOutcome(entry).labelKey) })}</Text>
       </View>)}
       {matching.length === 0 ? <View style={styles.searchEmpty}><Text style={[styles.empty, { color: tokens.fg2 }]}>{t('calendar.entrySearchEmpty', { query: query.trim() })}</Text><IconButton edge="start" label={t('calendar.dayDetail.clearEventSearch')} onClick={() => { setQuery(''); setPage(0) }}><X size={20} strokeWidth={1.5} accessible={false} /></IconButton></View> : null}
@@ -48,7 +48,6 @@ const styles = StyleSheet.create({
   content: { gap: 24 },
   searchEmpty: { gap: 12, alignItems: 'flex-start' },
   entry: { gap: 4 },
-  title: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 23.8 },
   meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8 },
   empty: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24.8 },
 })

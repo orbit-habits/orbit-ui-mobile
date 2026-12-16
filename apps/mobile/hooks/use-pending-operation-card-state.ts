@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { createPendingOperationAuthorizationState, reconcilePendingOperationAuthorizationState, matchesPendingOperationAuthorization, getPendingOperationExecutionStatus, getPendingOperationExecutionCanRetry, getPendingOperationVerificationResult, getPreparedPendingOperationStepUp, type PendingOperationExecutionResult, type PreparedPendingOperationStepUp, type PendingOperationStepUpPreparationResult, type PendingOperationCardStatus } from '@orbit/shared/hooks'
+import { createPendingOperationAuthorizationState, reconcilePendingOperationAuthorizationState, matchesPendingOperationAuthorization, getPendingOperationExecutionStatus, getPendingOperationExecutionCanRetry, getPendingOperationExecutionNextAction, getPendingOperationVerificationResult, getPreparedPendingOperationStepUp, type PendingOperationExecutionResult, type PreparedPendingOperationStepUp, type PendingOperationStepUpPreparationResult, type PendingOperationCardStatus } from '@orbit/shared/hooks'
 import type { AgentOperationResult } from '@orbit/shared/types/ai'
+import type { AstraNextAction } from '@orbit/shared/types/astra-offer'
 
 interface PendingOperationCardState {
   busy: boolean
@@ -10,6 +11,7 @@ interface PendingOperationCardState {
   closingStepUp: PreparedPendingOperationStepUp | undefined
   status: PendingOperationCardStatus
   completedOperation: AgentOperationResult | undefined
+  completedNextAction: AstraNextAction | null | undefined
   canRetry: boolean
   completeStepUp: (result: PendingOperationExecutionResult) => void
   closeStepUp: () => void
@@ -40,7 +42,7 @@ export function usePendingOperationCardState({
   pendingOperationId: string
   previewFingerprint?: string | null
   authorizationVersion?: number
-  settledState?: Partial<Pick<PendingOperationCardState, 'status' | 'completedOperation' | 'canRetry' | 'dismissed'>>
+  settledState?: Partial<Pick<PendingOperationCardState, 'status' | 'completedOperation' | 'completedNextAction' | 'canRetry' | 'dismissed'>>
   onConfirmExecute: (id: string) => Promise<PendingOperationExecutionResult>
   onPrepareStepUp: (id: string) => Promise<PendingOperationStepUpPreparationResult>
 }>): PendingOperationCardState {
@@ -72,7 +74,7 @@ export function usePendingOperationCardState({
     try {
       const result = await onConfirmExecute(pendingOperationId)
       if (isCurrent()) setAuthorization((current) => ({
-        ...current, status: getPendingOperationExecutionStatus(result), completedOperation: result.response?.operation,
+        ...current, status: getPendingOperationExecutionStatus(result), completedOperation: result.response?.operation, completedNextAction: getPendingOperationExecutionNextAction(result),
         canRetry: getPendingOperationExecutionCanRetry(result),
       }))
     } finally {
@@ -97,7 +99,7 @@ export function usePendingOperationCardState({
 
   const completeStepUp = useCallback((result: PendingOperationExecutionResult) => {
     if (isCurrent()) setAuthorization((current) => ({
-      ...current, preparedStepUp: undefined, status: getPendingOperationExecutionStatus(result), completedOperation: result.response?.operation,
+      ...current, preparedStepUp: undefined, status: getPendingOperationExecutionStatus(result), completedOperation: result.response?.operation, completedNextAction: getPendingOperationExecutionNextAction(result),
       canRetry: getPendingOperationExecutionCanRetry(result),
     }))
   }, [isCurrent])
@@ -114,6 +116,7 @@ export function usePendingOperationCardState({
     closingStepUp: synchronized.closingStepUp,
     status: synchronized.status,
     completedOperation: synchronized.completedOperation,
+    completedNextAction: synchronized.completedNextAction,
     canRetry: synchronized.canRetry,
     completeStepUp,
     clearClosingStepUp,

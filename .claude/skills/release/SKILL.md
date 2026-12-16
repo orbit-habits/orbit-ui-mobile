@@ -13,15 +13,15 @@ The driver releases every platform together on a steady cadence: the release tra
 
 The code of the train is `tools/lib/release-train.mjs`. It uses the tools and the rules of this skill: `tools/release-plan.mjs` for the plan and the planned SHA, the exact `dispatchCommand`, `tools/wait-release.mjs` for each run and the live commit, and the verifications below.
 
-- `/release` with no argument runs `node tools/drive.mjs --release-now`. The driver starts the train on its next tick, within 2 minutes. Cadence and the last stop do not hold it.
+- `/release` with no argument runs `node tools/drive.mjs --release-now`. The driver starts the train on its next release tick, which runs each minute. The GraphQL pause of the driver tick does not hold it. Cadence and the last stop do not hold it.
 - `node tools/drive.mjs --release-status` prints the newest train: what it released and where it stopped.
 - `node tools/drive.mjs --dry-run` prints each step that the train would take.
-- Each tick makes at most one dispatch or one check. The state is the file `release-train.json` in the driver state directory. A restart resumes the train and never dispatches a step twice.
+- The release loop of the driver makes one release tick each 60 seconds, on its own loop beside the driver tick. Each release tick makes at most one dispatch or one check. The state is the file `release-train.json` in the driver state directory. A restart resumes the train and never dispatches a step twice.
 - Production of a service starts only after staging serves the planned commit with a healthy status.
-- A failed dispatch, a failed run, a failed verification or a `wait-release.mjs` ceiling stops the train at that service. Later services do not start. The driver files one Bug ticket with the run link, the step and the error.
+- A failed dispatch, a failed run, a failed verification or a `wait-release.mjs` ceiling stops the train at that service. Later services do not start. The driver files one Bug ticket with the run link, the step and the error. A stopped train starts again at the same planned commits 60 minutes after its stop, and the 4 hour cadence does not hold it. A retry at the same planned commit that stops at the same step with the same error files no second ticket. A merge that changes a planned commit starts a train at once.
 - A refusal for a missing green Tests or Guards run gets one more release dispatch. If the planned commit has green runs on `main`, the train dispatches no tests. If it has no green runs and `main` is at that commit, the train dispatches `test.yml` and `guards.yml` and waits for both. If `main` moved, the train waits for the runs at that commit.
 - When no commit qualifies for web or mobile, the train skips that service and releases the others. Any other unreadable baseline starts no train.
-- An API release with a migration runs without a hold: the production job of `orbit-api` `release.yml` takes a fresh Render export before it deploys. A Terraform step under `## Manual steps` holds only the API step when its pull request changes `src/`, `Dockerfile`, `.github/workflows/release.yml` or `.github/scripts/`. The release carries no other path. The driver files one harness Bug ticket that names the step, and the train goes on with the other services.
+- An API release with a migration runs without a hold: the production job of `orbit-api` `release.yml` takes a fresh Render export before it deploys. A Terraform step under `## Manual steps` holds only the API step when its pull request changes `src/`, `Dockerfile`, `.github/workflows/release.yml` or `.github/scripts/`. The release carries no other path. The driver files one harness Bug ticket that names the step and the pull requests, and the train goes on with the other services. A hold for other pull requests files its own ticket.
 - Mobile skips when no file under `apps/mobile` or `packages/shared` changed since the newest mobile production record. Web skips when no `apps/web` or `packages/shared` file changed since the served commit.
 
 Run the steps below by hand only for a branch-selected staging release, or when the owner asks for one service.
@@ -51,10 +51,10 @@ gh workflow run release.yml --repo <owner>/<repo> --ref main -f environment=<pro
 
 Production needs staging to serve the same commit with healthy status. Web and Android also need green PR Tests and Guards at the selected SHA. The train never bypasses staging admission. Add `-f force_unstaged=true -f override_reason="<reason>"` to a hand dispatch only when the owner asks for it.
 
-`gh workflow run` returns no run id. Record the dispatch time and the `main` SHA. List the recent runs and select the unique new run with that `main` SHA. If no unique run matches, stop.
+`gh workflow run` prints the URL of the run that it created. Take the run id from that URL. If it prints no URL, stop. Use the `headSha` of that run as the workflow SHA, because `main` can move before the run starts.
 
 ```text
-gh run list --repo <owner>/<repo> --workflow release.yml --branch main --limit 10 --json databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch
+gh run view <databaseId> --repo <owner>/<repo> --json headSha,status,conclusion,url
 node tools/wait-release.mjs --repo <owner>/<repo> --run <databaseId> --sha <planned SHA> --workflow-sha <main workflow SHA> --service-url <selected service origin>
 ```
 
@@ -82,12 +82,12 @@ Each hand Android dispatch builds the planned Android SHA. The selected branch s
 
 | Selected branch | `--ref` | `source_sha` | Workflow SHA |
 |---|---|---|---|
-| `main` | `main` | planned Android SHA | head of `main` at the dispatch |
+| `main` | `main` | planned Android SHA | `headSha` of the dispatched run |
 | another branch (staging) | that branch | empty | planned Android SHA |
 
 The workflow accepts only a commit of `main` as `source_sha`. For another branch, dispatch only while the branch head is the planned Android SHA. If the head moved, plan again.
 
-Record the dispatch time and the workflow SHA. Select the unique new run with that workflow SHA. If no unique run matches, stop. Then run the waiter:
+Take the run id from the URL that `gh workflow run` prints. If it prints no URL, stop. Pass the `headSha` of that run as `--workflow-sha`. For another branch, stop if `headSha` differs from the planned Android SHA. Then run the waiter:
 
 ```text
 node tools/wait-release.mjs --repo <owner>/orbit-ui-mobile --workflow android --run <databaseId> --sha <planned Android SHA> --workflow-sha <workflow SHA>

@@ -1,3 +1,4 @@
+import { sheetHeaderView } from '../../support/sheet-header'
 import React from 'react'
 import { Pressable, StyleSheet, type ViewStyle } from 'react-native'
 import Yoga, { type Node as YogaNode } from 'yoga-layout'
@@ -160,7 +161,7 @@ describe('DateField sheet geometry (mobile)', () => {
       await TestRenderer.act(async () => { tree.root.findByProps({ accessibilityLabel: 'common.selectYear' }).props.onPress(); await Promise.resolve() })
       expect(tree.root.findAllByType('ScrollView')).toHaveLength(1)
       TestRenderer.act(() => {
-        tree.root.findByType(TrueSheet).props.header.props.onLayout({ nativeEvent: { layout: { height: 56 } } })
+        sheetHeaderView(tree.root.findByType(TrueSheet).props.header).props.onLayout({ nativeEvent: { layout: { height: 56 } } })
       })
       const bodyInstance = tree.root.findByProps({ testID: 'sheet-virtualized-body' })
       const bodyStyle = StyleSheet.flatten(bodyInstance.props.style)

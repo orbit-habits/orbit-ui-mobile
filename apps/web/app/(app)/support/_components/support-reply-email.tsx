@@ -32,7 +32,8 @@ export function SupportReplyEmail({ email }: Readonly<{ email: string }>) {
           expanded={expanded}
           id={`${id}-value`}
           translate="no"
-          className="w-full min-w-0 text-base leading-[1.5]"
+          role="body"
+          fill
         >
           {email}
         </PersonalText>

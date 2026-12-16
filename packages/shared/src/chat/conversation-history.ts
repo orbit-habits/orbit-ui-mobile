@@ -2,11 +2,12 @@ import { loadModule } from '../utils/load-module'
 import { API } from '../api/endpoints'
 import type { ConversationPage } from '../types/conversation'
 import type { ChatStoreState } from '../stores/chat-store'
+import type { ChatClientContext } from '../types/chat'
 
 export interface ConversationCursor { conversationId?: string; beforeOrder?: number | string }
 
-export function conversationPagePath(cursor: ConversationCursor = {}): string {
-  const query = new URLSearchParams({ pageSize: '40' })
+export function conversationPagePath(clientContext: ChatClientContext, cursor: ConversationCursor = {}): string {
+  const query = new URLSearchParams({ pageSize: '40', clientContext: JSON.stringify(clientContext) })
   if (cursor.conversationId) query.set('conversationId', cursor.conversationId)
   if (cursor.beforeOrder !== undefined) query.set('beforeOrder', String(cursor.beforeOrder))
   return `${API.chat.latestConversation}?${query.toString()}`

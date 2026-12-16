@@ -88,12 +88,20 @@ const reminderWhenResponseSchema = z.enum(['same_day', 'day_before', 'SameDay', 
     return when
   })
 
+const API_TIME_ONLY_PATTERN = /^((?:[01]\d|2[0-3]):[0-5]\d):[0-5]\d(?:\.\d{1,7})?$/
+
+function dropReminderClockSeconds(time: string): string {
+  return API_TIME_ONLY_PATTERN.exec(time)?.[1] ?? time
+}
+
 export const scheduledReminderTimeSchema = scheduledReminderTimeRequestSchema.extend({
   when: reminderWhenResponseSchema,
+  time: z.string().transform(dropReminderClockSeconds),
 })
 
 export const relativeReminderTimeSchema = relativeReminderTimeRequestSchema.extend({
   when: reminderWhenResponseSchema.nullable().optional(),
+  time: z.string().transform(dropReminderClockSeconds).nullable().optional(),
 })
 
 export const repeatReminderOptionsSchema = z.object({
@@ -363,6 +371,11 @@ export const createHabitRequestSchema = z.object({
 })
 
 export type CreateHabitRequest = z.infer<typeof createHabitRequestSchema>
+
+/** The answer of the create endpoint: the id of the stored habit, which the result dialog reads back. */
+export const createHabitResponseSchema = z.object({ id: z.string().min(1) })
+
+export type CreateHabitResponse = z.infer<typeof createHabitResponseSchema>
 
 export const habitSetupSuggestionRequestSchema = z.object({
   title: z.string(),

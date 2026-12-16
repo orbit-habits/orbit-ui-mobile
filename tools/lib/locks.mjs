@@ -23,11 +23,11 @@ const ROW_GEOMETRY_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test
 const DRIVER_ENTRY = "tools/drive.mjs"
 const FIT_SPEC_PATTERN = "data-fit=[\"']?label"
 
-const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/web/e2e/layout/text-overflow-geometry.ts", ".github/workflows/test.yml", ".github/scripts/plan-test-jobs.mjs", ".github/scripts/changed-paths.sh"])
+const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/web/e2e/layout/text-overflow-geometry.ts", ".github/workflows/test.yml", ".github/scripts/plan-test-jobs.mjs", ".github/scripts/plan-web-shards.mjs", ".github/scripts/changed-paths.sh"])
 const DESIGN_PATTERN = /^eslint-rules\/|(?:^|\/)eslint\.config\.[^/]+$/
 
 /** The `tools/lib` files that `tools/drive.mjs` imports on main, and the lock file itself. */
-const DRIVER_LIBRARIES = ["accounts", "bounded-process", "config", "driver-health", "driver-pin", "driver-review", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "hq-record", "locks", "notice-text", "order", "owner-steps", "release-train", "stage-budgets", "worker-gate-hook", "worker"]
+const DRIVER_LIBRARIES = ["accounts", "bounded-process", "config", "driver-health", "driver-pin", "driver-review", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "hq-record", "locks", "notice-text", "order", "owner-steps", "release-train", "settle-trash", "stage-budgets", "work-finder", "worker-gate-hook", "worker"]
 const GATE_EXACT = new Set(["tools/drive.mjs", ...DRIVER_LIBRARIES.map((name) => `tools/lib/${name}.mjs`), ".claude/orchestrator.json", ".github/scripts/check-pr-metadata.mjs", ".github/scripts/check-pr-metadata.test.mjs", ".github/workflows/pr-metadata.yml"])
 /** The support helpers of the tools cases start with an underscore. */
 const GATE_PATTERN = /^tools\/__tests__\/_[^/]+\.mjs$/

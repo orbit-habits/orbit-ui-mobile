@@ -1,7 +1,7 @@
 import { SMALL_PILL_VISIBLE_MIN, SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { PersonalText } from '@/components/ui/personal-text'
 import { DestinationIcon } from '@/components/navigation/destination-icon'
-import { nestedControlFill, surfaceHighlighted, useRowFeedback } from '@/hooks/use-row-feedback'
+import { FeedbackView, useNestedControlFill, useRowPressFeedback, useSurfaceFill } from '@/hooks/use-row-feedback'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
@@ -45,20 +45,22 @@ export function NotificationRow({ item, onOpen, onDelete }: Readonly<{
   onDelete: (item: NotificationItem) => void
 }>) {
   const { t } = useTranslation()
-  const bodyFeedback = useRowFeedback()
-  const deleteFeedback = useRowFeedback()
+  const bodyFeedback = useRowPressFeedback()
+  const deleteFeedback = useRowPressFeedback()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const targetKey = getNotificationTargetKey(item.url, item.habitId)
   const guided = useFlag('orbit_guided_flows')
   const unread = !item.isRead
+  const rowFill = useSurfaceFill(bodyFeedback.state, [deleteFeedback.state], tokens.bgHover)
+  const deleteFill = useNestedControlFill(deleteFeedback.state, tokens)
   return (
     <View testID={item.isRead ? 'notification-read' : 'notification-unread'}
       style={[styles.wrapper, unread && !guided && { backgroundColor: tokens.bgCard, boxShadow: `inset 0 0 0 1px ${tokens.hairline}` }]}>
       {guided ? <UnreadSurface unread={unread} tokens={tokens} /> : null}
-      <View testID="notification-row-feedback" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-        style={[styles.fill, { backgroundColor: surfaceHighlighted(bodyFeedback.highlighted, [deleteFeedback]) ? tokens.bgHover : 'transparent' },
-          bodyFeedback.focused && { outlineWidth: 2, outlineStyle: 'solid', outlineColor: tokens.primary, outlineOffset: -3,
+      <FeedbackView testID="notification-row-feedback" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+        style={[styles.fill, rowFill,
+          bodyFeedback.state.focused && { outlineWidth: 2, outlineStyle: 'solid', outlineColor: tokens.primary, outlineOffset: -3,
             borderWidth: 4, borderStyle: 'solid', borderColor: tokens.fg1 }]} />
       <Pressable accessibilityRole="button"
         accessibilityLabel={`${item.title}. ${t(item.isRead ? 'notifications.read' : 'notifications.unread')}${targetKey ? `. ${t(targetKey)}` : ''}`}
@@ -70,10 +72,7 @@ export function NotificationRow({ item, onOpen, onDelete }: Readonly<{
         </View>
         <View style={styles.content}>
           <View style={styles.topRow}>
-            <View style={styles.titleSlot}><PersonalText testID="notification-title" style={[styles.title, {
-              fontFamily: item.isRead ? 'Geist_400Regular' : 'Geist_500Medium',
-              color: item.isRead ? tokens.fg2 : tokens.fg1,
-            }]}>{item.title}</PersonalText></View>
+            <View style={styles.titleSlot}><PersonalText testID="notification-title" size="base" leading="readable" weight={item.isRead ? 400 : 500} tone={item.isRead ? 'fg2' : 'fg1'}>{item.title}</PersonalText></View>
             <Text style={[styles.meta, { color: tokens.fg2 }]}>
               {formatNotificationRelativeTime(item.createdAtUtc, (key, values) => t(`notifications.${key}`, values))}
             </Text>
@@ -90,9 +89,9 @@ export function NotificationRow({ item, onOpen, onDelete }: Readonly<{
         onPress={() => onDelete(item)}
         {...deleteFeedback.handlers}
         style={styles.deleteButton}>
-        <View testID="notification-delete-feedback" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-          style={[styles.deleteFill, { backgroundColor: nestedControlFill(deleteFeedback, tokens) },
-            deleteFeedback.focused && { outlineWidth: 2, outlineStyle: 'solid', outlineColor: tokens.primary, outlineOffset: -3,
+        <FeedbackView testID="notification-delete-feedback" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+          style={[styles.deleteFill, deleteFill,
+            deleteFeedback.state.focused && { outlineWidth: 2, outlineStyle: 'solid', outlineColor: tokens.primary, outlineOffset: -3,
               borderWidth: 4, borderStyle: 'solid', borderColor: tokens.fg1 }]} />
         <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none">
           <Trash2 size={20} color={tokens.statusBad} />
@@ -113,7 +112,6 @@ const styles = StyleSheet.create({
   content: { flex: 1, minWidth: 0, gap: 4 },
   topRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   titleSlot: { flex: 1, minWidth: 0 },
-  title: { fontSize: 16, lineHeight: 22.4 },
   meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12 },
   body: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
   target: { flexDirection: 'row', alignItems: 'center', gap: 8 },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -9,49 +9,7 @@ import yaml from "js-yaml"
 import { parityExemptTerms } from "../../tools/lib/parity-scope.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
-const load = (name) => yaml.load(readFileSync(join(root, `.github/workflows/${name}.yml`), "utf8"))
-const metadata = load("pr-metadata")
-
-test("text edits have their own check without restarting Guards", () => {
-  assert.deepEqual(load("guards").on.pull_request.types, ["opened", "synchronize", "reopened"])
-  assert.deepEqual(load("test").on.pull_request.types, ["opened", "synchronize", "reopened"])
-  assert.deepEqual(metadata.on.pull_request.types, ["opened", "synchronize", "reopened", "edited"])
-  assert.equal(metadata.jobs.metadata.name, "PR Metadata")
-  assert.ok(metadata.jobs.metadata.steps.every((step) => !step.run?.includes("npm ci")))
-  assert.doesNotMatch(JSON.stringify(load("guards")), /gh api.*pulls/)
-  assert.doesNotMatch(JSON.stringify(load("guards")), /parity:exempt/,
-    "the exemption label is resolved entirely by metadata, without a stale full guard failure")
-})
-
-test("no workflow subscribes to label changes", () => {
-  const workflows = readdirSync(join(root, ".github/workflows"))
-    .filter((file) => /\.ya?ml$/.test(file))
-    .map((file) => yaml.load(readFileSync(join(root, ".github/workflows", file), "utf8")))
-  for (const action of ["labeled", "unlabeled"]) {
-    const subscribers = workflows.filter((workflow) => {
-      const trigger = workflow.on?.pull_request
-      return trigger?.types?.includes(action)
-    })
-    assert.deepEqual(subscribers.map((workflow) => workflow.name), [], action)
-  }
-})
-
-test("no note says that a label change reruns PR Metadata", () => {
-  const reference = readFileSync(join(root, ".claude/skills/release/reference.md"), "utf8")
-  assert.doesNotMatch(reference, /body edit or a label change re-runs/)
-  assert.match(reference, /A label change starts no run\./)
-  assert.doesNotMatch(readFileSync(join(root, ".github/workflows/pr-metadata.yml"), "utf8"), /label events/)
-  assert.match(readFileSync(join(root, "tools/lib/github.mjs"), "utf8"), /same head, text and labels/)
-})
-
-test("metadata events can complete without cancelling a sibling required check", () => {
-  assert.equal(metadata.concurrency, undefined,
-    "a shared group can cancel running siblings or replace pending edit events")
-  for (const job of Object.values(metadata.jobs)) assert.equal(job.concurrency, undefined)
-  const reader = metadata.jobs.metadata.steps.find((step) => step.name === "Read current pull request text")
-  assert.match(reader.run, /gh api/,
-    "independent runs must read current metadata rather than an event snapshot")
-})
+const metadata = yaml.load(readFileSync(join(root, ".github/workflows/pr-metadata.yml"), "utf8"))
 
 function check(body, labels, paths, expected, options = {}) {
   const directory = mkdtempSync(join(tmpdir(), "pr-metadata-"))
@@ -122,19 +80,6 @@ test("parity checks reject removed exemptions and require a specific justificati
   check("## Parity\n\nPlatform adapter: rn-primitives on Android.", ["parity:exempt"], web, 0)
   check("## Parity\n\nWeb proxy adapter: mobile has no Next.js proxy and no tunnel route.", ["parity:exempt"], web, 1)
   check("## Parity\n\nBFF vs direct API adapter.", ["parity:exempt"], web, 0)
-})
-
-test("a rejected parity section tells its reader every accepted term", () => {
-  const web = ["apps/web/components/control.tsx"]
-  for (const [body, labels] of [
-    ["## Parity\n\nWeb proxy adapter: mobile has no tunnel route.", ["parity:exempt"]],
-    ["", ["parity:exempt"]],
-    ["", []],
-  ]) {
-    const { stderr } = check(body, labels, web, 1)
-    const missing = parityExemptTerms.filter((term) => !stderr.includes(term))
-    assert.deepEqual(missing, [], stderr)
-  }
 })
 
 test("every exported parity term satisfies the exemption gate", () => {

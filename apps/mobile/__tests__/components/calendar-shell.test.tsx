@@ -468,7 +468,7 @@ describe('Calendar options (mobile)', () => {
     if (fontScale === 2) {
       const text = geometry.texts.find((text) => text.label === words.calendar.showRecurring)!;
       const tick = geometry.parts.find((part) => part.slot === 'check-row-tick')!;
-      expect(tick.top + tick.height / 2).toBeCloseTo(text.top + 23.8 * fontScale / 2, 0);
+      expect(tick.top + tick.height / 2).toBeCloseTo(text.top + text.height / text.lines / 2, 0);
     }
     for (const label of [words.calendar.showRecurring, words.calendar.googleCalendar, words.calendar.legendTitle]) {
       const text = geometry.texts.find((text) => text.label === label)!;

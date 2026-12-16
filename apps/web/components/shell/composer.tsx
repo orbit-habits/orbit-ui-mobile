@@ -80,7 +80,7 @@ function AttachmentTray({
       ))}
     </div>
     {selectedName ? <Sheet title={words.trayLabel} onClose={() => setSelectedName(null)}>
-      <PersonalText expanded className="m-0 text-base text-[var(--fg-1)]">{selectedName}</PersonalText>
+      <PersonalText expanded size="base" tone="fg1">{selectedName}</PersonalText>
     </Sheet> : null}
   </>
 }

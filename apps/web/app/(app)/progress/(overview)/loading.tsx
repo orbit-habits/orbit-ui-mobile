@@ -2,9 +2,11 @@
 
 import { useTranslations } from 'next-intl'
 import { RootNotificationHeader } from '@/components/navigation/root-notification-header'
+import { useFlag } from '@/hooks/use-flag'
+import { GuidedProgressLoading } from '../_components/guided-progress-overview'
 import { WindowFigureLoading, WindowFrame } from '../_components/progress-window'
 
-export default function ProgressLoading() {
+function CurrentProgressLoading() {
   const t = useTranslations()
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-[740px] flex-col" data-progress-screen="overview" data-route-loading="">
@@ -17,4 +19,8 @@ export default function ProgressLoading() {
       </div>
     </div>
   )
+}
+
+export default function ProgressLoading() {
+  return useFlag('orbit_guided_flows') ? <GuidedProgressLoading /> : <CurrentProgressLoading />
 }

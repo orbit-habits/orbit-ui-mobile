@@ -125,7 +125,7 @@ export function EditNameSheet({ open, onClose, guided = false }: Readonly<EditNa
           accessibilityLabel={t('profile.editName.label')}
           testID="edit-name-input"
         />
-        {profile?.email ? <PersonalText expanded selectable style={[styles.label, { color: tokens.fg2 }]}>{profile.email}</PersonalText> : null}
+        {profile?.email ? <PersonalText expanded selectable size="sm" weight={500} tone="fg2">{profile.email}</PersonalText> : null}
         {error ? (
           <Text
             accessibilityRole="alert"

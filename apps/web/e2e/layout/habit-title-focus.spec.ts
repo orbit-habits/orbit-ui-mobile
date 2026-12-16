@@ -77,16 +77,15 @@ for (const width of [412, 1100]) {
         await expect(target).not.toBeFocused()
         const styles = await target.evaluate((element) => {
           const style = getComputedStyle(element)
-          return { outline: style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0, shadow: style.boxShadow }
+          return { outline: style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0, shadow: style.boxShadow, frame: style.getPropertyValue('--hairline-strong').trim() }
         })
         expect(styles.outline).toBe(false)
         expect(await target.evaluate((element) => element.matches(':focus-visible'))).toBe(false)
         if (target === heading) expect(styles.shadow).toBe('none')
         else {
-          const frame = await target.evaluate((element) => getComputedStyle(element).getPropertyValue('--hairline-strong').trim())
           const shadows = styles.shadow.match(/rgba?\([^)]*\)[^,]*/g) ?? []
           const painted = shadows.filter((shadow) => !/^rgba\(0,\s*0,\s*0,\s*0\)/.test(shadow))
-          expect(painted).toEqual([`${frame.replaceAll(' ', '').replaceAll(',', ', ')} 0px 0px 0px 1.5px inset`])
+          expect(painted).toEqual([`${styles.frame.replaceAll(' ', '').replaceAll(',', ', ')} 0px 0px 0px 1.5px inset`])
           expect(await readFieldIndicators(target, 'button', { includeDescendants: true })).toEqual(['button:shadow'])
         }
       }

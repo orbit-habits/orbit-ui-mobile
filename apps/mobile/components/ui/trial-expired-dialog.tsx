@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { AccessibilityInfo, findNodeHandle, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { focusAfterMount } from '@/lib/focus-after-mount'
 import { useTranslation } from 'react-i18next'
 import { PADDING } from '@orbit/shared/theme'
 import { ActionRow } from '@/components/ui/action-row'
@@ -28,10 +29,7 @@ export function TrialExpiredDialog({ pausedFeatures, savingsPercent, onSeePlans,
   const reducedMotion = usePrefersReducedMotion()
   const primaryRef = useRef<View>(null)
 
-  useEffect(() => {
-    const target = findNodeHandle(primaryRef.current)
-    if (target !== null) AccessibilityInfo.setAccessibilityFocus(target)
-  }, [])
+  useEffect(() => focusAfterMount(primaryRef.current), [])
 
   return (
     <Modal transparent visible animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={onClose}>
@@ -58,12 +56,12 @@ export function TrialExpiredDialog({ pausedFeatures, savingsPercent, onSeePlans,
             <View style={styles.fullWidth}>
               <SettingsGroup>
                 {pausedFeatures.map((featureKey) => (
-                  <ListRow readOnly textMode="label" key={featureKey} title={t(featureKey)} description={t('trial.expired.paused')} />
+                  <ListRow readOnly textMode="label" placement="column" key={featureKey} title={t(featureKey)} description={t('trial.expired.paused')} />
                 ))}
               </SettingsGroup>
             </View>
             <ActionRow align="center">
-              <View style={styles.fullWidth}><PillButton buttonRef={primaryRef} onClick={onSeePlans}>{t('trial.expired.subscribe')}</PillButton></View>
+              <View style={styles.fullWidth}><PillButton buttonRef={primaryRef} matchedWidth onClick={onSeePlans}>{t('trial.expired.subscribe')}</PillButton></View>
               <PillButton variant="ghost" size="sm" onClick={onContinueFree}>{t('trial.expired.continueFree')}</PillButton>
             </ActionRow>
           </View>

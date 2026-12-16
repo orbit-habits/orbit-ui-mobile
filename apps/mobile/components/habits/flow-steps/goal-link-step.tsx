@@ -9,7 +9,9 @@ import { CreateGoalSheet } from '@/components/goals/create-goal-sheet'
 import { useLinkableGoals } from '@/components/habits/goal-linking-field'
 import { Input } from '@/components/ui/input'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
+import { Plus, Target } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PickerRow } from '@/components/ui/picker-row'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -66,9 +68,9 @@ export function useGoalLinkStepView(props: Readonly<GoalLinkStepProps>): FlowSte
     options: <>
       {leadingQuickOptions(activeGoals, leading, QUICK_GOALS).map((goal) => {
         const selected = selectedSet.has(goal.id)
-        return <OptionCard key={goal.id} personal label={t('habits.flow.goals.option', { title: goal.title, percent: Math.round(goal.progressPercentage) })} selected={selected} disabled={!selected && atGoalLimit} disabledReason={limitReason} onSelect={() => onToggleGoal(goal.id)} />
+        return <OptionCard key={goal.id} personal label={t('habits.flow.goals.option', { title: goal.title, percent: Math.round(goal.progressPercentage) })} leading={<OptionIcon icon={Target} />} selected={selected} disabled={!selected && atGoalLimit} disabledReason={limitReason} onSelect={() => onToggleGoal(goal.id)} />
       })}
-      <OptionCard label={t('habits.form.createGoal')} disabled={atGoalLimit} disabledReason={limitReason} onSelect={linking.openCreateGoal} />
+      <OptionCard label={t('habits.form.createGoal')} leading={<OptionIcon icon={Plus} />} disabled={atGoalLimit} disabledReason={limitReason} onSelect={linking.openCreateGoal} />
     </>,
     free: <>
       {goalsQuery.isLoading ? <Skeleton variant="settings" rows={2} label={t('common.loading')} /> : null}

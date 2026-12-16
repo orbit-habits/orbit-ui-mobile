@@ -19,6 +19,7 @@ import { SettingsGroup } from '@/components/ui/settings-group'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
+import { waitForLazyContent } from './lazy-content'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from './chromium'
 import { readControlPaint } from '@/e2e/layout/control-paint'
 
@@ -324,6 +325,7 @@ describe('rendered light hover contrast', () => {
 
     it.each(cases)('keeps $name readable at ' + width, async ({ element, ...scenario }) => {
       const { container, unmount } = render(element)
+      await waitForLazyContent()
       const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
       try {
         const variables = Object.entries(resolveWebThemeVariables('orange', 'light')).map(([key, value]) => `${key}:${value}`).join(';')

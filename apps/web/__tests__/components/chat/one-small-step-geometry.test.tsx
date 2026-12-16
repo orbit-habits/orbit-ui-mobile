@@ -82,9 +82,9 @@ describe('one small step production geometry', () => {
         expect(text.clamp).toBe('2')
       }
       expect(geometry.texts[1]).toMatchObject({
-        fontSize: typeRoles.h2.size,
-        lineHeight: typeRoles.h2.size * typeRoles.h2.lineHeight,
-        letterSpacing: typeRoles.h2.size * typeRoles.h2.letterSpacingEm,
+        fontSize: typeRoles.h2.size * textScale,
+        lineHeight: typeRoles.h2.size * textScale * typeRoles.h2.lineHeight,
+        letterSpacing: typeRoles.h2.size * textScale * typeRoles.h2.letterSpacingEm,
         fontWeight: String(typeRoles.h2.weight),
       })
     } finally { await page.close() }

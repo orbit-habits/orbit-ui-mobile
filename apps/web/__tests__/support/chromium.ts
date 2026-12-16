@@ -6,6 +6,9 @@ export type HookRegistrar = (hook: () => Promise<void> | void, timeout?: number)
 
 export const CHROME_LAUNCH_HOOK_TIMEOUT_MS = 45_000
 
+// WHY: the headless shell rounds text widths to whole pixels on Linux (Today measures 38 against 33.08), which fails the geometry suites. Chrome for Testing keeps the unrounded widths and is its own bundle in the Playwright cache, never Google Chrome.app. https://playwright.dev/docs/browsers#chromium-new-headless-mode
+const CHROME_CHANNEL = 'chromium'
+
 const CHROME_LAUNCH_TIMEOUT_MS = 30_000
 export const CHROME_WARM_START_TIMEOUT_MS = 120_000
 const CHROME_CONNECT_TIMEOUT_MS = 10_000
@@ -47,7 +50,7 @@ export function launchChrome(options?: Parameters<typeof chromium.launchServer>[
   // WHY: launchServer runs its launch without a deadline and ignores this timeout. https://github.com/thomasluizon/orbit-tickets/issues/315
   const serverLaunch = withinLaunchBudget(chromium.launchServer({
     ...options,
-    channel: 'chrome',
+    channel: CHROME_CHANNEL,
     host: '127.0.0.1',
     timeout: CHROME_LAUNCH_TIMEOUT_MS,
   }))
@@ -61,7 +64,7 @@ export function launchChrome(options?: Parameters<typeof chromium.launchServer>[
       throw cause
     }
   }).catch((cause: unknown) => {
-    throw new Error('Chrome launch failed for the installed chrome channel.', { cause })
+    throw new Error('Chrome launch failed.', { cause })
   })
   let shutdown: Promise<void> | undefined
   return Object.assign(browserLaunch, {
@@ -90,7 +93,7 @@ export async function warmChrome(): Promise<void> {
       reject(new Error(`Chrome warm start exceeded ${CHROME_WARM_START_TIMEOUT_MS}ms in the ${step} step.`))
     }, CHROME_WARM_START_TIMEOUT_MS)
   })
-  const browserLaunch = chromium.launch({ channel: 'chrome', timeout: CHROME_WARM_START_TIMEOUT_MS })
+  const browserLaunch = chromium.launch({ channel: CHROME_CHANNEL, timeout: CHROME_WARM_START_TIMEOUT_MS })
   try {
     const browser = await Promise.race([browserLaunch, deadline])
     try {

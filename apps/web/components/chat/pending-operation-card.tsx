@@ -2,6 +2,7 @@
 
 import { StructuredPreviewField } from './structured-preview-field'
 import { AstraOffer } from './astra-offer'
+import { ApiKeyReveal } from '@/components/profile/api-key-create-flow'
 import { IconButton } from '@/components/ui/icon-button'
 
 import { WeekdayPicker } from '@/components/ui/weekday-picker'
@@ -236,7 +237,8 @@ function PlacementChoice({ itemName, placement, labels, disabled, busy, onSelect
 }
 
 const pendingOperationRenderers = {
-  blockFrame: (props) => <BlockFrame {...props} items={props.items.map((item) => ({ ...item, meta: item.id === 'remaining' ? item.meta : undefined, label: typeof item.label === 'string' && item.id !== 'remaining' ? <PreviewItemTitle key={item.id} title={item.label} meta={item.meta} icon={item.icon} rename={item.rename} proposed={item.proposed} /> : item.label }))} />,
+  apiKeyReveal: (key) => <ApiKeyReveal createdKey={{ key }} />,
+  blockFrame: (props) => <BlockFrame {...props} items={props.items.map((item) => ({ ...item, meta: item.id === 'remaining' ? item.meta : undefined, label: typeof item.label === 'string' && item.id !== 'remaining' ? <PreviewItemTitle key={item.id} title={item.label} meta={item.meta} detail={item.detail} icon={item.icon} rename={item.rename} proposed={item.proposed} /> : item.label }))} />,
   button: ({ label, ...props }) => <PreviewButton label={label} {...props} />,
   confirmSheet: (props) => <ConfirmSheet {...props} />,
   stepUp: (props) => <div className="basis-full min-w-0"><StepUp {...props} /></div>,

@@ -25,8 +25,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-acceptance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
+  group: desktop-acceptance-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # A pull request runs the Windows job when a file that the job reads changed and no pass exists for those inputs.
@@ -74,7 +74,8 @@ jobs:
             exit 0
           fi
           git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/desktop-paths.txt"
-          if grep -E '^apps/desktop/|^tools/desktop-bench/|^package(-lock)?\.json$|^\.github/actions/desktop-(acceptance-setup|nsis-tools)/|^\.github/workflows/desktop-acceptance\.yml$' "$RUNNER_TEMP/desktop-paths.txt" | grep -Ev '^(apps/desktop|tools/desktop-bench)/.*\.md$' > /dev/null; then
+          # WHY: one awk reads the whole file. A grep pipe into a grep that stops at its first match dies of SIGPIPE under pipefail.
+          if awk '/^apps\/desktop\/|^tools\/desktop-bench\/|^package(-lock)?\.json$|^\.github\/actions\/desktop-(acceptance-setup|nsis-tools)\/|^\.github\/workflows\/desktop-acceptance\.yml$/ && !/^(apps\/desktop|tools\/desktop-bench)\/.*\.md$/ { found = 1 } END { exit !found }' "$RUNNER_TEMP/desktop-paths.txt"; then
             echo 'run=true' >> "$GITHUB_OUTPUT"
           else
             echo 'run=false' >> "$GITHUB_OUTPUT"

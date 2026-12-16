@@ -190,7 +190,7 @@ describe('the template question inside the checklist step', () => {
     render(<Harness />)
     await press('Usar modelo')
     expect(heading()).toHaveTextContent('Qual modelo você quer usar?')
-    expect(heading()).toHaveAccessibleDescription('Um modelo é uma lista de passos que eu guardei para você usar de novo.')
+    expect(heading()).toHaveAccessibleDescription('Uma lista de passos guardada para reusar.')
     await press('Treino, 2 itens')
     expect(state.items).toEqual(items('Alongar', 'Correr'))
     expect(heading()).toHaveTextContent('Tem passos dentro disso?')
@@ -208,7 +208,7 @@ describe('the template question inside the checklist step', () => {
   it('says there is no template and offers the item editor', async () => {
     render(<Harness />)
     await press('Usar modelo')
-    expect(heading()).toHaveAccessibleDescription('Ainda não tenho modelos seus, então escreva os passos que eu guardo.')
+    expect(heading()).toHaveAccessibleDescription('Sem modelos ainda. Escreva os passos.')
     expect(screen.queryByRole('group', { name: 'Qual modelo você quer usar?' })).not.toBeInTheDocument()
     await press('Escrever passos')
     expect(heading()).toHaveTextContent('Tem passos dentro disso?')
@@ -218,7 +218,7 @@ describe('the template question inside the checklist step', () => {
     state.templatesError = true
     render(<Harness />)
     await press('Usar modelo')
-    expect(heading()).toHaveAccessibleDescription('Um modelo é uma lista de passos que eu guardei para você usar de novo.')
+    expect(heading()).toHaveAccessibleDescription('Uma lista de passos guardada para reusar.')
     expect(screen.getByText('Não foi possível carregar seus modelos. Tente de novo.')).toBeInTheDocument()
     await press(ptBR.common.retry)
     expect(state.refetchTemplates).toHaveBeenCalledTimes(1)
@@ -263,11 +263,11 @@ describe('the save question inside the checklist step', () => {
   it('asks for a name, shows the hint on an empty save and keeps the list as a template', async () => {
     render(<Harness initial={items('Alongar', 'Correr')} />)
     await press('Salvar modelo')
-    expect(heading()).toHaveTextContent('Que nome vai ter esse modelo?')
+    expect(heading()).toHaveTextContent('Qual o nome do modelo?')
     await press('Salvar')
     expect(state.create).not.toHaveBeenCalled()
     expect(screen.getByText('Escreva um nome para o modelo.')).toBeInTheDocument()
-    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Que nome vai ter esse modelo?' }), { target: { value: ' Treino ' } }) })
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Qual o nome do modelo?' }), { target: { value: ' Treino ' } }) })
     let finish!: () => void
     state.create.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
     const save = screen.getByRole('button', { name: 'Salvar' })
@@ -280,11 +280,11 @@ describe('the save question inside the checklist step', () => {
   it('stays on the question with the error text when the save fails', async () => {
     render(<Harness initial={items('Alongar')} />)
     await press('Salvar modelo')
-    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Que nome vai ter esse modelo?' }), { target: { value: 'Treino' } }) })
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Qual o nome do modelo?' }), { target: { value: 'Treino' } }) })
     state.create.mockRejectedValue(new Error('offline'))
     await press('Salvar')
     expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível salvar o modelo. Tente de novo.')
-    expect(heading()).toHaveTextContent('Que nome vai ter esse modelo?')
+    expect(heading()).toHaveTextContent('Qual o nome do modelo?')
   })
 })
 

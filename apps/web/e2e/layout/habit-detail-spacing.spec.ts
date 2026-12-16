@@ -10,6 +10,7 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { measureScrollbarGutter } from './scrollbar-geometry'
+import { countVisibleLines } from './title-word-geometry'
 
 const habitId = 'habit-1'
 const metrics = habitMetricsSchema.parse({
@@ -80,7 +81,7 @@ for (const width of [412, 1280]) {
             const between = slots.slice(slots.indexOf(headerSlot) + 1, slots.indexOf(strip))
             const sections = [headerSlot, ...between, strip]
             const adjacentSectionGaps = sections.slice(1).map((section, index) => section.getBoundingClientRect().top - sections[index]!.getBoundingClientRect().bottom)
-            const interveningSections = between.map((section) => section.querySelector('[data-testid="detail-children"]') ? 'children' : section.querySelector('[role="checkbox"]') && section.querySelector('[role="progressbar"]') ? 'checklist' : 'unknown')
+            const interveningSections = between.map((section) => section.matches('[data-today-astra-slot]') ? 'orbit' : section.querySelector('[data-testid="detail-children"]') ? 'children' : section.querySelector('[role="checkbox"]') && section.querySelector('[role="progressbar"]') ? 'checklist' : 'unknown')
             const metadata = Array.from(header.querySelectorAll('[data-habit-detail-tags], [data-habit-detail-description]'))
             let previousBottom = copy.getBoundingClientRect().bottom
             const metadataGaps = metadata.map((block) => {
@@ -112,7 +113,6 @@ for (const width of [412, 1280]) {
               controlsToCopy: copy.getBoundingClientRect().top - controls.getBoundingClientRect().bottom,
               wellAboveCopy: well.getBoundingClientRect().bottom <= copy.getBoundingClientRect().top,
               copyEndsHeader: copy.getBoundingClientRect().bottom === row.getBoundingClientRect().bottom,
-              titleLines: (titleButton.getBoundingClientRect().height - Number.parseFloat(titleButtonStyle.paddingTop) - Number.parseFloat(titleButtonStyle.paddingBottom)) / Number.parseFloat(headingStyle.lineHeight),
               titleWhiteSpace: titleButtonStyle.whiteSpace,
               titleOverflow: titleButtonStyle.textOverflow,
               titleLineClamp: titleButtonStyle.webkitLineClamp,
@@ -153,7 +153,7 @@ for (const width of [412, 1280]) {
           expect(geometry.titleHorizontalOverflow).toBe(false)
           expect(geometry.titleVerticalOverflow).toBe(false)
           expect(geometry.contentHorizontalOverflow).toBe(false)
-          if (width === 412 && title !== 'Beber água') expect(geometry.titleLines).toBeGreaterThan(1)
+          if (width === 412 && title !== 'Beber água') await expect.poll(() => column.locator('header h1 [data-personal-text]').evaluate(countVisibleLines)).toBeGreaterThan(1)
           expect(geometry.titleSize).toBe(width === 412 ? '22px' : '28px')
           expect(geometry.titleWeight).toBe('500')
           expect(geometry.titleFont).toBe(geometry.displayFont)
@@ -162,10 +162,10 @@ for (const width of [412, 1280]) {
           if (!hasTags && !hasDescription) expect(geometry.headerToFirstSection).toBe(24)
           expect(geometry.contentToFirstSection).toBe(24)
           expect(geometry.stripLabelInset).toBe(0)
-          expect(geometry.adjacentSectionGaps).toEqual(Array(hasTags ? 3 : 2).fill(24))
+          expect(geometry.adjacentSectionGaps).toEqual(Array(hasTags ? 4 : 3).fill(24))
           expect(geometry.metadataGaps).toEqual(Array(Number(hasTags) + Number(hasDescription)).fill(12))
           expect(geometry.zeroHeightSlots).toBe(0)
-          expect(geometry.interveningSections).toEqual(hasTags ? ['checklist', 'children'] : ['children'])
+          expect(geometry.interveningSections).toEqual(hasTags ? ['orbit', 'checklist', 'children'] : ['orbit', 'children'])
           expect(geometry.emptyLiveRegion).toBe(true)
         })
       }

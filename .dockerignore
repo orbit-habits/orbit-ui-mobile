@@ -8,6 +8,7 @@
 **/playwright-report
 **/__tests__
 apps/web/e2e
+apps/web/test-support
 apps/web/playwright.config.ts
 apps/mobile
 apps/desktop

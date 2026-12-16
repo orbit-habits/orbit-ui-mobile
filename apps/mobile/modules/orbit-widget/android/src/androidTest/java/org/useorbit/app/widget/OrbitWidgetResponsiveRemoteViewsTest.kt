@@ -11,6 +11,7 @@ import android.graphics.Rect
 import android.util.SizeF
 import android.view.ViewGroup
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.BaseAdapter
@@ -398,6 +399,48 @@ class OrbitWidgetResponsiveRemoteViewsTest {
             assertEquals(View.GONE, tree.findViewById<View>(R.id.widget_loading).visibility)
             assertEquals(View.GONE, tree.findViewById<View>(R.id.widget_streak_group).visibility)
             assertEquals("Nada agendado", tree.findViewById<TextView>(R.id.widget_empty_text).text.toString())
+        }
+    }
+
+    @Test
+    fun narrowRowKeepsTheNameAndWideRowKeepsBothBadges() {
+        val grandchild = ApiHabit("page", "Page", false, false, null, null, null, false, null)
+        val child = ApiHabit("chapter", "Read one chapter", false, false, null, 0, 1, false, listOf(grandchild))
+        val habits = listOf(ApiHabit("read", "Read 10 pages", false, false, null, 0, 1, false, listOf(child)))
+        for (language in listOf("en", "pt-BR")) {
+            assertTrue(context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE).edit()
+                .putString("habits_json", Gson().toJson(HabitWidgetResponse(0, language, true, 1, habits)))
+                .putString("habits_session", OrbitWidgetModule.sessionKey(SIGNED_IN_TOKEN))
+                .putLong("habits_updated_at", System.currentTimeMillis()).commit())
+            for ((width, scale) in listOf(160f, 172f, 279f, 280f, 360f).flatMap { listOf(it to 1f, it to 2f) }) {
+                val scaled = context.createConfigurationContext(
+                    Configuration(context.resources.configuration).apply { fontScale = scale })
+                val factory = OrbitWidgetFactory(scaled, appWidgetId, TALL_HEIGHT_DP, width)
+                factory.onDataSetChanged()
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    val density = context.resources.displayMetrics.density
+                    for (position in 0..1) {
+                        val row = factory.getViewAt(position).apply(scaled, hostView)
+                        row.measure(View.MeasureSpec.makeMeasureSpec((width * density).toInt(), View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec((48 * density).toInt(), View.MeasureSpec.EXACTLY))
+                        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+                        val title = row.findViewById<TextView>(R.id.item_title)
+                        val characters = if (title.layout.getEllipsisCount(0) > 0) {
+                            title.layout.getEllipsisStart(0)
+                        } else title.text.length
+                        val badge = row.findViewById<View>(R.id.item_checklist_badge).visibility
+                        val sample = "$language row $position at ${width.toInt()}dp, font $scale: $characters characters"
+                        Log.i("OrbitRowMeasure", "$sample, badges ${badge == View.VISIBLE}")
+                        assertTrue(sample, characters >= if (scale == 1f) 5 else 1)
+                        val expected = mapOf(160f to View.GONE, 172f to View.GONE, 360f to View.VISIBLE)[width]
+                        if (scale == 1f && expected != null) assertEquals(sample, expected, badge)
+                        if (position == 0) {
+                            assertEquals(sample, badge, row.findViewById<View>(R.id.item_children_badge).visibility)
+                        }
+                    }
+                }
+                factory.onDestroy()
+            }
         }
     }
 

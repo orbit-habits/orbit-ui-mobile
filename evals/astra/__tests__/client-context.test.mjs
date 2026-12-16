@@ -4,7 +4,6 @@ import { parse } from 'yaml'
 import { buildChatClientContext } from '../../../packages/shared/src/chat/client-context.ts'
 import { beforeEach } from '../hooks.mjs'
 import AstraHttpProvider from '../http-provider.mjs'
-import { fileURLToPath } from 'node:url'
 import { composition } from '../composition.mjs'
 import gradingInput from '../grading-input.mjs'
 import { outcome } from '../client-path.mjs'
@@ -40,8 +39,8 @@ it('assigns an explicit parts composition policy to every main catalog case', ()
     expect(scenario.metadata.platform).toMatch(/^(web|mobile)$/)
     expect(['data', 'text', 'clarification', 'preview', 'outcome']).toContain(scenario.vars.composition?.mode)
   }
-  expect(configuration.defaultTest.vars).not.toHaveProperty('clientContextJson')
-  expect(configuration.defaultTest.vars).not.toHaveProperty('composition')
+  expect(configuration.defaultTest.vars ?? {}).not.toHaveProperty('clientContextJson')
+  expect(configuration.defaultTest.vars ?? {}).not.toHaveProperty('composition')
 })
 // The legacy profile language calls of a pt-BR case with no locale in its context, and the chat reply of the test.
 function legacyApi(reply, requests = []) {
@@ -57,8 +56,7 @@ function legacyApi(reply, requests = []) {
     return reply(request.headers.get('x-orbit-request-id'))
   }
 }
-const provider = () => new AstraHttpProvider({ config: { ...configuration.providers[0].config, url: 'https://astra.invalid/api/chat',
-  transformResponse: `file://${fileURLToPath(new URL('../response.mjs', import.meta.url))}` } })
+const provider = () => new AstraHttpProvider({ config: { ...configuration.providers[0].config, url: 'https://astra.invalid/api/chat' } })
 const legacyContext = [{ path: '/api/chat/stream', context: { conversationId: expect.stringMatching(/^[0-9a-f-]{36}$/u) } }]
 
 it('keeps legacy previews limited to their readable aiMessage for grading on the client path', async () => {

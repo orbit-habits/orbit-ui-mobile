@@ -14,6 +14,7 @@ import { ShellWide } from '@/components/shell/shell-wide'
 import { CommandPalette } from '@/components/command/command-palette'
 import { useShellStore } from '@/stores/shell-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }))
@@ -62,6 +63,7 @@ describe('sidebar and palette keycap geometry in Chromium', () => {
     const control = sidebar.querySelector('button:has(kbd)')!
     expect(control.querySelector('kbd')).toHaveTextContent(hint)
     fireEvent.click(control)
+    await waitForLazyContent()
     const palette = await screen.findByRole('dialog', { name: messages.command.title })
     expect([...palette.querySelectorAll('kbd')].map((key) => key.textContent)).toEqual(['↑↓', '↵', 'esc'])
     const page = await browser.newPage({ viewport: { width, height: 900 } })

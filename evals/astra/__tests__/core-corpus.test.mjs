@@ -2,8 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
 import { EQUAL_MODEL_INPUT_ATTEMPTS, LOCALES, MUST_PASS_ATTEMPTS, MUST_PASS_K_VARIABLE, OTHER_ATTEMPTS, PHRASINGS_PER_LOCALE, attemptsFor, coreCases, coreDescriptors,
-  corpusDigest, corpusDigestFor, digestOf, mustPassKOf, situations } from '../core/corpus.mjs'
+  corpusDigest, corpusDigestFor, digestOf, imageBytes, mustPassKOf, situations, ticketMonthOf } from '../core/corpus.mjs'
 import { mustPass, other } from '../core/tests.mjs'
+const repository = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
 
 const cases = coreCases()
 const configuration = (name) => parse(readFileSync(new URL(`../core/${name}.promptfooconfig.yaml`, import.meta.url), 'utf8'))
@@ -42,7 +43,7 @@ it('runs the must-pass cases at k=3 and the other cases at k=1, as two runs', ()
   // Producer: promptfoo 0.125.1 appendRunEvalOptionsForTestCase repeats a test `testCase.options.repeat` times, and a
   // global repeat only where a test names none. No config holds a global repeat that could disagree with the k of a case.
   for (const [name, tests] of [['must-pass', 'file://tests.mjs:mustPass'], ['other', 'file://tests.mjs:other']]) {
-    expect(configuration(name)).toMatchObject({ tests, evaluateOptions: { maxConcurrency: 1 } })
+    expect(configuration(name)).toMatchObject({ tests, evaluateOptions: { maxConcurrency: 4 } })
     expect(configuration(name).evaluateOptions).not.toHaveProperty('repeat')
   }
   expect(mustPass().map(({ options }) => options.repeat)).toEqual(Array(90).fill(MUST_PASS_ATTEMPTS))
@@ -74,6 +75,32 @@ it('gives a k=1 run its own corpus digest and keeps the digest of the k=3 run', 
   expect(digestOf(cases.map(({ options, ...withoutRepeat }) => withoutRepeat))).toBe(corpusDigest)
   expect(coreDescriptors(1).filter(({ mustPass: required }) => required).map(({ k }) => k)).toEqual(Array(90).fill(1))
   expect(coreDescriptors(1).filter(({ mustPass: required }) => !required)).toEqual(coreDescriptors().filter(({ mustPass: required }) => !required))
+})
+
+// The path of a run is no input of the digest: no case holds it, so a run of each path measures the corpus of main.
+it('keeps both corpus digests and each case when the run names a path', () => {
+  const digests = [corpusDigestFor(MUST_PASS_ATTEMPTS), corpusDigestFor(EQUAL_MODEL_INPUT_ATTEMPTS)]
+  const measured = JSON.stringify([...mustPass(), ...other()])
+  for (const path of ['block-first', 'change-plan']) {
+    vi.stubEnv('ORBIT_EVAL_ASTRA_PATH', path)
+    expect([corpusDigestFor(MUST_PASS_ATTEMPTS), corpusDigestFor(EQUAL_MODEL_INPUT_ATTEMPTS)]).toEqual(digests)
+    expect(JSON.stringify([...mustPass(), ...other()])).toBe(measured)
+  }
+  expect(measured).not.toMatch(/block-first|change-plan|ORBIT_EVAL_ASTRA_PATH|ai_change_plan/u)
+})
+
+// The documents that tell an operator how to run the eval name the path setting, its two values, the flag that each
+// value needs and the daily ceiling of each environment (orbit-api infra/configuration.tf).
+it('states the run path setting and the daily ceiling of each environment in the skill and in TESTING.md', () => {
+  for (const path of ['.claude/skills/ai-eval/SKILL.md', 'TESTING.md']) {
+    const text = repository(path).replace(/\s+/gu, ' ')
+    expect(text, path).toContain('`ORBIT_EVAL_ASTRA_PATH` names the path that a run measures')
+    for (const value of ['`block-first`', '`change-plan`', '`ai_change_plan`', '`changePlan`']) expect(text, path).toContain(value)
+    expect(text, path).toMatch(/stops when `features\.ai_change_plan\.enabled` does not agree with the path/u)
+    expect(text, path).toMatch(/refuses? windows of two paths in one verdict/u)
+    expect(text, path).toMatch(/1\.20 USD on staging and 0\.50 USD on production/u)
+    expect(text, path).not.toMatch(/0\.50 USD (?:a|per UTC) day/u)
+  }
 })
 
 it('holds each owner turn on record as a must-pass case, word for word in pt-BR', () => {
@@ -216,9 +243,18 @@ it('gives the same corpus digest on each machine', () => {
 })
 
 // Producer: orbit-api ChatController.MaxChatRequestBytes limits the whole chat form to 10 MB.
-it('holds the image of the owner image turn as a PNG inside the chat request limit', () => {
-  const image = readFileSync(new URL('../core/fixtures/cinema-ticket.png', import.meta.url))
-  expect(image.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-  expect(image.length).toBeLessThan(10 * 1024 * 1024)
-  expect(situations.filter((situation) => situation.image).map((situation) => situation.id)).toEqual(['owner-image-create'])
+it('holds a cinema ticket of each month as a PNG inside the chat request limit', () => {
+  for (let month = 1; month <= 12; month++) {
+    const image = imageBytes(`cinema-ticket-${String(month).padStart(2, '0')}.png`)
+    expect(image.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    expect(image.length).toBeLessThan(10 * 1024 * 1024)
+  }
+  const withImage = situations.filter((situation) => situation.image)
+  expect(withImage.map((situation) => situation.id)).toEqual(['owner-image-create'])
+  expect(withImage[0].image).toBe(`cinema-ticket-${withImage[0].expected.changes[0].fields.due_date.monthDay.slice(0, 2)}.png`)
 })
+
+it.each([['2026-12-15', '01'], ['2026-12-03', '12'], ['2026-12-04', '01'], ['2026-11-03', '11'], ['2026-11-30', '12'], ['2027-01-01', '01']])(
+  'shows on %s the ticket of month %s, a day 7 that has not passed', (day, month) => {
+    expect(ticketMonthOf(new Date(`${day}T12:00:00Z`))).toBe(month)
+  })

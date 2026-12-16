@@ -5,6 +5,7 @@ import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-f
 import { calendarMonthResponseSchema } from '@orbit/shared/types/habit'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 
 const calendarMonth = calendarMonthResponseSchema.parse({
   habits: [makeHabitScheduleItem({
@@ -50,13 +51,13 @@ for (const width of [412, 1280]) {
         await expect(time).toBeVisible()
         await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${mode}\\b`))
         await page.mouse.move(0, 0)
-        const resting = await timePaint(time, '--fg-3')
+        const resting = await onLiveNode(time, () => timePaint(time, '--fg-3'))
         expect(resting.actual).toBe(resting.expected)
 
         if (width === 1280) {
           await row.hover()
           await expect(async () => {
-            const hovered = await timePaint(time, '--fg-2')
+            const hovered = await onLiveNode(time, () => timePaint(time, '--fg-2'))
             expect(hovered.actual).toBe(hovered.expected)
             expect(hovered.actual).not.toBe(resting.actual)
           }).toPass({ timeout: 3000 })

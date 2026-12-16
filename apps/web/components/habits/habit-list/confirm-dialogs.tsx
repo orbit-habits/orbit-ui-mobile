@@ -81,7 +81,7 @@ function ParentPromptConfirmation({ t, parentPrompt, onSelectParentAncestor, onC
             <div key={habit.id} className="flex min-w-0 items-start gap-2">
               <Checkbox disabled={!open} checked={index < sheetPrompt.selectedCount} onChange={(checked) => onSelectParentAncestor(index, checked)} label={parentPromptMessage(t, mode, habit.isBadHabit, habit.title)} />
               <div className="flex min-w-0 flex-1 flex-col gap-1 py-2">
-                <PersonalText unclamped className="text-sm text-[var(--fg-1)]">{habit.title}</PersonalText>
+                <PersonalText unclamped size="sm" tone="fg1">{habit.title}</PersonalText>
                 <span className="text-sm text-[var(--fg-2)]">{parentPromptRowLabel(t, mode, habit.isBadHabit)}</span>
               </div>
             </div>

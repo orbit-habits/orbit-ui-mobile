@@ -30,6 +30,9 @@ ruleTester.run('no-constant-echo-test', rule('no-constant-echo-test'), {
     'import { X_LIMIT } from "../lib/x"; expect(X_LIMIT).toBeGreaterThan(3)',
     'import { X_LIMIT } from "../lib/x"; function run(X_LIMIT) { expect(X_LIMIT).toBe(280) }',
     'import { count } from "../lib/x"; expect(count(input)).toBe(3)',
+    'async () => { const { fixture } = await import("../test-support/factories"); expect(fixture.id).toBe("a") }',
+    'async () => { const { count } = await import("../lib/x"); expect(count(input)).toBe(3) }',
+    'async () => { const { X_LIMIT } = load(); expect(X_LIMIT).toBe(280) }',
   ],
   invalid: [
     {
@@ -54,6 +57,14 @@ ruleTester.run('no-constant-echo-test', rule('no-constant-echo-test'), {
     },
     {
       code: 'import { LABEL } from "../lib/x"; expect(LABEL).toBe(`habits`)',
+      errors: [{ messageId: 'constantEcho' }],
+    },
+    {
+      code: 'async () => { const { geist } = await import("@/app/fonts"); expect(geist.variable).toBe("--font-geist") }',
+      errors: [{ messageId: 'constantEcho' }],
+    },
+    {
+      code: 'async () => { const limits = await import("../lib/limits"); expect(limits.MAX).toEqual(5) }',
       errors: [{ messageId: 'constantEcho' }],
     },
   ],

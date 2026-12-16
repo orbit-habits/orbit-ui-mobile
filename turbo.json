@@ -89,7 +89,9 @@
         "$TURBO_ROOT$/apps/web/tsconfig.json",
         "$TURBO_ROOT$/design/canvas/_ds/*/tokens/colors.css",
         "$TURBO_ROOT$/packages/shared/src/**",
-        "$TURBO_ROOT$/tools/__tests__/android-deployment-fixture.json"
+        "$TURBO_ROOT$/tools/__tests__/android-deployment-fixture.json",
+        "$TURBO_ROOT$/tools/android-boot.mjs",
+        "$TURBO_ROOT$/tools/lib/store-capture-devices.mjs"
       ]
     },
     "test:cross-app": {
@@ -106,6 +108,7 @@
         "$TURBO_ROOT$/DESIGN.md",
         "$TURBO_ROOT$/design/brand/png/orbit-platform-icon-512.png",
         "$TURBO_ROOT$/tools/lib/escape-regex.mjs",
+        "$TURBO_ROOT$/tools/test-tools.mjs",
         "$TURBO_ROOT$/apps/desktop/src-tauri/src/*.js",
         "$TURBO_ROOT$/packages/shared/src/**"
       ]
@@ -121,6 +124,7 @@
         "$TURBO_ROOT$/design/brand/png/orbit-platform-icon-512.png",
         "$TURBO_ROOT$/tools/arch-map.mjs",
         "$TURBO_ROOT$/tools/lib/escape-regex.mjs",
+        "$TURBO_ROOT$/tools/test-tools.mjs",
         "$TURBO_ROOT$/apps/mobile/**/*.{ts,tsx,js,jsx}",
         "$TURBO_ROOT$/apps/desktop/**/*.{ts,tsx}",
         "$TURBO_ROOT$/apps/desktop/locales/*.json",

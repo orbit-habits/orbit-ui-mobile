@@ -1,4 +1,5 @@
 import type { AgentExecuteOperationResponse, AgentOperationResult } from '../types/ai'
+import { astraNextActionSchema, type AstraNextAction } from '../types/astra-offer'
 import { bulkCreateResponseSchema, partialBulkMutationSchema, type BulkCreateResponse, type PartialBulkMutation } from '../types/habit'
 
 export type PendingOperationExecutionResult = {
@@ -28,6 +29,7 @@ export interface PendingOperationAuthorizationState {
   closingStepUp: PreparedPendingOperationStepUp | undefined
   status: PendingOperationCardStatus
   completedOperation: AgentOperationResult | undefined
+  completedNextAction?: AstraNextAction | null
   canRetry: boolean
   dismissed: boolean
 }
@@ -36,9 +38,9 @@ export function createPendingOperationAuthorizationState(
   sourceId: string,
   sourceFingerprint: string | null | undefined,
   authorizationVersion = 0,
-  settled?: Partial<Pick<PendingOperationAuthorizationState, 'status' | 'completedOperation' | 'canRetry' | 'dismissed'>>,
+  settled?: Partial<Pick<PendingOperationAuthorizationState, 'status' | 'completedOperation' | 'completedNextAction' | 'canRetry' | 'dismissed'>>,
 ): PendingOperationAuthorizationState {
-  return { sourceId, sourceFingerprint, authorizationVersion, confirmOpen: false, preparedStepUp: undefined, closingStepUp: undefined, status: settled?.status, completedOperation: settled?.completedOperation, canRetry: settled?.canRetry ?? false, dismissed: settled?.dismissed ?? false }
+  return { sourceId, sourceFingerprint, authorizationVersion, confirmOpen: false, preparedStepUp: undefined, closingStepUp: undefined, status: settled?.status, completedOperation: settled?.completedOperation, completedNextAction: settled?.completedNextAction, canRetry: settled?.canRetry ?? false, dismissed: settled?.dismissed ?? false }
 }
 
 export function matchesPendingOperationAuthorization(
@@ -72,9 +74,30 @@ export function getPendingOperationExecutionStatus(
   return result.ok && operation?.status === 'Succeeded' && !hasFailedItems && !getPendingOperationPartialMutation(operation) ? 'done' : 'failed'
 }
 
+/** The execute response is not parsed on the clients, so the offer is checked here before a card keeps it. */
+export function getPendingOperationExecutionNextAction(result: PendingOperationExecutionResult): AstraNextAction | null {
+  if (getPendingOperationExecutionStatus(result) !== 'done') return null
+  const parsed = astraNextActionSchema.nullish().safeParse(result.response?.nextAction)
+  return parsed.success ? parsed.data ?? null : null
+}
+
 export function getPendingOperationPartialMutation(operation?: AgentOperationResult): PartialBulkMutation | undefined {
   const parsed = partialBulkMutationSchema.safeParse(operation?.payload)
   return parsed.success ? parsed.data : undefined
+}
+
+export function getCreatedApiKeySecret(operation?: AgentOperationResult): string | undefined {
+  if (operation?.sourceName !== 'manage_api_keys' || operation.status !== 'Succeeded') return undefined
+  const payload = operation.payload
+  if (typeof payload !== 'object' || payload === null || !('key' in payload)) return undefined
+  return typeof payload.key === 'string' && payload.key.length > 0 ? payload.key : undefined
+}
+
+export function redactCompletedOperationSecret(operation?: AgentOperationResult): AgentOperationResult | undefined {
+  if (!operation || !getCreatedApiKeySecret(operation)) return operation
+  const payload = { ...(operation.payload as Record<string, unknown>) }
+  delete payload.key
+  return { ...operation, payload }
 }
 
 export function reportsPendingOperationItemResults(operation?: AgentOperationResult): operation is AgentOperationResult {

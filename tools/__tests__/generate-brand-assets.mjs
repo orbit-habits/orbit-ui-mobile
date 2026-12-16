@@ -32,6 +32,7 @@ const expectedAssets = [
   ["apps/mobile/assets/splash-icon.png", 1024, 1024],
   ["apps/mobile/store/feature-graphic.png", 1024, 500],
   ["apps/web/app/apple-icon.png", 180, 180],
+  ["apps/web/app/opengraph-image.png", 1200, 630],
   ["apps/web/public/favicon-16.png", 16, 16],
   ["apps/web/public/favicon-32.png", 32, 32],
   ["apps/web/public/logo-no-bg.png", 96, 96],
@@ -80,7 +81,7 @@ export const cases = async () => {
     "generate-brand-assets.mjs",
     "writes the complete derived asset inventory",
     ["--write", "--root", outputRoot],
-    { status: 0, stdout: /generated 36 brand assets/ },
+    { status: 0, stdout: /generated 37 brand assets/ },
   )
 
   for (const [relativePath, width, height] of expectedAssets) {

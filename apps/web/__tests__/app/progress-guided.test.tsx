@@ -10,6 +10,7 @@ import { deriveStreakFreezeState } from '@orbit/shared/utils/gamification-select
 import { createMockAchievement } from '@orbit/shared/__tests__/factories'
 import type { StreakInfo } from '@orbit/shared/types/gamification'
 import { ProgressContent } from '@/app/(app)/progress/_components/progress-content'
+import ProgressRouteLoading from '@/app/(app)/progress/(overview)/loading'
 import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 
 const mocks = vi.hoisted(() => ({
@@ -188,6 +189,25 @@ describe('Progresso root with orbit_guided_flows on', () => {
   })
 })
 
+describe('Progresso root route fallback', () => {
+  it('draws the guided loading frame, with the window question under Orbit', () => {
+    const { container } = renderIn('en', <ProgressRouteLoading />)
+    expect(container.querySelector('[data-route-loading][data-progress-guided]')).not.toBeNull()
+    expect(rootMascots(container)).toHaveLength(1)
+    expect(orbitLine(container)).toBeNull()
+    expect(screen.getByRole('heading', { level: 2, name: en.progressScreen.sections.windowQuestion })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: en.progressScreen.sections.window })).toBeNull()
+  })
+
+  it('draws the current loading frame with the flag off', () => {
+    mocks.flag = false
+    const { container } = renderIn('en', <ProgressRouteLoading />)
+    expect(container.querySelector('[data-route-loading]')).not.toBeNull()
+    expect(container.querySelector('[data-asset="orbit-mascot"]')).toBeNull()
+    expect(screen.getByRole('heading', { level: 2, name: en.progressScreen.sections.window })).toBeInTheDocument()
+  })
+})
+
 describe('Progresso root bar selection', () => {
   it('changes the line to the pressed day, moves the readout and starts no request', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
@@ -360,6 +380,21 @@ describe('Sequência with orbit_guided_flows on', () => {
     expect(container.querySelector('[data-streak-orbit-line]')).toHaveTextContent('One day with nothing logged.')
     expect(rootMascots(container)[0]).toHaveAttribute('data-orbit-state', 'parado')
     expect(within(container.querySelector('[data-streak-repair]')!).getByRole('button', { name: /Repair/ })).toBeInTheDocument()
+  })
+
+  it('puts the repair block after the summary, so the loaded streak moves none of it', () => {
+    setStreak('repair available')
+    const { container } = renderIn('en', <ProgressContent screen="streak" />)
+    const summary = container.querySelector('[data-progress-streak-summary]')!
+    expect(summary.querySelector('[data-streak-repair]')).toBeNull()
+    expect(summary.nextElementSibling).toBe(container.querySelector('[data-streak-repair]'))
+  })
+
+  it('says why a gap has no date to repair and draws no repair block', () => {
+    setStreak('repair unavailable')
+    const { container } = renderIn('en', <ProgressContent screen="streak" />)
+    expect(container.querySelector('[data-streak-orbit-line]')).toHaveTextContent(en.progressScreen.streak.gapUnavailable)
+    expect(container.querySelector('[data-streak-repair]')).toBeNull()
   })
 
   it.each([

@@ -196,6 +196,38 @@ describe('iOS build and release boundaries', () => {
     }
   })
 
+  it.each(['ios-build', 'ios-release'])('%s fails the install step when every pod install attempt fails', (name) => {
+    const job = Object.values(readWorkflow<string>(name).jobs).find((candidate) => candidate['runs-on'] === XCODE_27_HOSTED_RUNNER)!
+    const script = job.steps.find((step) => step.name === 'Generate the iOS project and install pods')!.run!
+    const directory = mkdtempSync(join(tmpdir(), 'orbit-ios-pods-'))
+    const appDirectory = join(directory, 'apps/mobile')
+    mkdirSync(appDirectory, { recursive: true })
+    mkdirSync(join(directory, 'node_modules/.bin'), { recursive: true })
+    const calls = join(directory, 'calls')
+    writeFileSync(join(directory, 'node_modules/.bin/expo'), '#!/bin/sh\necho "expo $*" >> "$CALLS"\nmkdir -p ios\n', { mode: 0o755 })
+    writeFileSync(join(directory, 'sleep'), '#!/bin/sh\necho "sleep $*" >> "$CALLS"\n', { mode: 0o755 })
+    writeFileSync(join(directory, 'pod'), `#!/bin/sh
+      echo "pod $*" >> "$CALLS"
+      test "$(grep -c '^pod ' "$CALLS")" -gt "$FAILURES"
+    `, { mode: 0o755 })
+    const install = (failures: number) => {
+      rmSync(calls, { force: true })
+      const { status } = spawnSync('/bin/bash', ['-e', '-c', script], {
+        cwd: appDirectory, env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, CALLS: calls, FAILURES: String(failures) },
+      })
+      return { passed: status === 0, calls: readFileSync(calls, 'utf8').trim().split('\n') }
+    }
+    const prebuild = 'expo prebuild --platform ios --no-install'
+    const retries = ['sleep 60', 'pod install --repo-update', 'sleep 180', 'pod install --repo-update']
+    try {
+      expect(install(0)).toEqual({ passed: true, calls: [prebuild, 'pod install'] })
+      expect(install(2)).toEqual({ passed: true, calls: [prebuild, 'pod install', ...retries] })
+      expect(install(3)).toEqual({ passed: false, calls: [prebuild, 'pod install', ...retries] })
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
   it.each([
     ['no compiler calls', 0, 0, 0, 0, false],
     ['only uncacheable calls', 0, 0, 0, 4, false],

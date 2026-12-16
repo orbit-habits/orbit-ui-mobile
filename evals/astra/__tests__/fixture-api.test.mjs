@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { publicApi } from '../fixtures/api.mjs'
+import { fixtureTimeoutMs, publicApi } from '../fixtures/api.mjs'
 
 const success = () => new Response(null, { status: 204 })
 // Producer: DistributedRateLimitFilter.OnActionExecutionAsync rejects before the controller.
@@ -326,4 +326,9 @@ it.each([
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 409 })))
   expect(await outcome(api('POST', 'ai/pending-operations/11111111-1111-4111-8111-111111111111/revise', {})))
     .toEqual({ error: `Fixture API POST ai/pending-operations/{id}/revise failed: ${cause}.` })
+})
+
+it('gives the eval snapshot read 60 s and every other call 15 s', () => {
+  expect(fixtureTimeoutMs('eval/snapshot')).toBe(60000)
+  expect(fixtureTimeoutMs('habits')).toBe(15000)
 })

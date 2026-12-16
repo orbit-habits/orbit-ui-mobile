@@ -38,7 +38,7 @@ describe('Menu interaction colours in Chromium', () => {
       expect(await heading.evaluate((element) => element.tagName)).toBe('SPAN')
       expect(await page.getByRole('button', { name: title }).count()).toBe(0)
       expect(await heading.locator('[data-personal-text]').evaluate((element) => getComputedStyle(element).textDecorationLine)).toBe('none')
-      const words = await page.locator('.orbit-sheet-typed-title > span').evaluateAll((elements) =>
+      const words = await page.locator('.orbit-sheet-title-content [data-personal-text] > span').evaluateAll((elements) =>
         elements.map((element) => ({ text: element.textContent, decoration: getComputedStyle(element).textDecorationLine })))
       expect(words.map((word) => word.text)).toEqual(title.split(' '))
       for (const word of words) expect(word.decoration, word.text).toBe('none')

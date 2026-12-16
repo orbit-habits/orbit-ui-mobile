@@ -156,6 +156,7 @@ import {
 import { HabitCreateFrame } from '@/components/habits/habit-create-frame'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { useShellNoticeSlot } from '@/hooks/use-shell-notice-slot'
+import { useRouteFocus } from '@/hooks/use-route-focus'
 import { ShellHeader } from '@/components/shell/shell-header'
 import { PageHeader } from '@/components/ui/page-header'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
@@ -783,9 +784,9 @@ describe('DestinationShell', () => {
     function Detail() {
       return <><ShellHeader><AppBar title="Habit" titleIsHeading={false} /></ShellHeader><h1 tabIndex={-1}>Read</h1></>
     }
-    const view = render(<DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>)
+    const view = render(<><RouteFocusProbe /><DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell></>)
     mocks.pathname = '/habits/h1'
-    view.rerender(<DestinationShell onCreate={() => {}}><Detail /></DestinationShell>)
+    view.rerender(<><RouteFocusProbe /><DestinationShell onCreate={() => {}}><Detail /></DestinationShell></>)
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Read' })).toHaveFocus())
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Habit').closest('[data-shell-header]')).toBeInTheDocument()
@@ -932,10 +933,10 @@ describe('DestinationShell', () => {
     const onBack = vi.fn()
     const incoming = <PageHeader key="incoming" title="Support" backLabel="Back to Profile" onBack={onBack} />
     function App({ retainingPrevious, showIncoming = true }: { retainingPrevious: boolean; showIncoming?: boolean }) {
-      return <DestinationShell onCreate={() => {}}>
+      return <><RouteFocusProbe /><DestinationShell onCreate={() => {}}>
         {retainingPrevious ? <PageHeader key="previous" title="Previous" backLabel="Previous back" onBack={() => {}} /> : null}
         {showIncoming ? incoming : <h1>Profile</h1>}
-      </DestinationShell>
+      </DestinationShell></>
     }
     const view = render(<App retainingPrevious />)
     expect(screen.getByRole('button', { name: 'Back to Profile' })).toBeInTheDocument()
@@ -1075,6 +1076,11 @@ it.each(['/', '/calendar', '/progress', '/profile'].flatMap((pathname) => [false
   expect(mocks.push).not.toHaveBeenCalled()
   expect(screen.getByRole('textbox', { name: 'Draft' })).toHaveValue('Written draft')
 })
+
+function RouteFocusProbe() {
+  useRouteFocus(mocks.pathname)
+  return null
+}
 
 function HeaderSlotProbe({ children }: { children: ReactNode }) {
   return <ShellHeader>{children}</ShellHeader>

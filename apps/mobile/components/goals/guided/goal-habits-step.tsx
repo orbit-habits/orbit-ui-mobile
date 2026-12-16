@@ -8,10 +8,11 @@ import { MAX_HABITS_PER_GOAL } from '@orbit/shared/validation'
 import { joinNamedItems, leadingQuickOptions, searchByTitle, toggleSelectedId } from '@orbit/shared/utils'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { IconButton } from '@/components/ui/icon-button'
-import { Plus } from '@/components/ui/icons'
+import { Plus, Repeat } from '@/components/ui/icons'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Input } from '@/components/ui/input'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { PickerRow } from '@/components/ui/picker-row'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useHabits } from '@/hooks/use-habit-queries'
@@ -61,7 +62,7 @@ export function useGoalHabitsView({ selectedIds, goalType, onChange, onContinue 
     options: loaded && items.length > 0 ? <>
       {leadingQuickOptions(items, leading, QUICK_OPTIONS).map((habit) => {
         const selected = selectedIds.includes(habit.id)
-        return <OptionCard key={habit.id} personal label={habit.title} selected={selected} disabled={!selected && atLimit} disabledReason={t('goals.form.habitLimit')} onSelect={() => toggle(habit.id)} />
+        return <OptionCard key={habit.id} personal label={habit.title} leading={<OptionIcon icon={Repeat} />} selected={selected} disabled={!selected && atLimit} disabledReason={t('goals.form.habitLimit')} onSelect={() => toggle(habit.id)} />
       })}
     </> : undefined,
     free: <>

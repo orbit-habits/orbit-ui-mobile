@@ -5,6 +5,7 @@ import { useLocale } from 'next-intl'
 import { createUseGuidedHabitFlow, type GuidedHabitFlowForm } from '@orbit/shared/hooks/guided-habit-flow-core'
 import { isHabitAstraLimitReached, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
+import { useAccountTimeZone } from '@/hooks/use-account-time-zone'
 import { useDateInterpretation } from '@/hooks/use-date-interpretation'
 import { useHabitPhraseRead } from '@/hooks/use-habit-phrase-read'
 import { useOffline } from '@/hooks/use-offline'
@@ -28,6 +29,7 @@ interface GuidedHabitFlowOptions {
 export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange }: Readonly<GuidedHabitFlowOptions>) {
   const { form } = formHelpers
   const { profile } = useProfile()
+  const timeZone = useAccountTimeZone()
   const { isOnline } = useOffline()
   const { mutateAsync: readPhrase } = useHabitPhraseRead()
   const { mutateAsync: interpretDateRequest } = useDateInterpretation()
@@ -40,7 +42,7 @@ export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, onReminde
   return useGuidedHabitFlowCore({
     mode, lockedGeneral, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange,
     locale: useLocale(),
-    timeZone: profile?.timeZone,
+    timeZone,
     isOnline,
     helpers: formHelpers,
     form: flowForm,

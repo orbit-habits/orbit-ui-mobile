@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { pendingOperationExecutionPatch } from '../chat/pending-operation-message-state'
-import { getPendingOperationExecutionCanRetry, getPendingOperationExecutionStatus, getPendingOperationItemResults, getPendingOperationPartialMutation } from '../hooks/pending-operation-card-core'
-import { makeBulkCreateExecutionResponse, makeBulkUpdateExecutionResponse } from '../test-support/pending-operation-preview-fixtures'
+import { getCreatedApiKeySecret, getPendingOperationExecutionCanRetry, getPendingOperationExecutionStatus, getPendingOperationItemResults, getPendingOperationPartialMutation } from '../hooks/pending-operation-card-core'
+import { CREATED_API_KEY_SECRET, makeBulkCreateExecutionResponse, makeBulkUpdateExecutionResponse, makeCreateApiKeyExecutionResponse } from '../test-support/pending-operation-preview-fixtures'
 import { COMPACT_FAILED_INDEXES, makeCompactBulkCreateExecution, PARTIAL_BULK_LOG_PAYLOAD, UNCHANGED_BULK_LOG_EXECUTION } from '../test-support/conversation-fixtures'
 import { bulkCreateResponseSchema } from '../types/habit'
 import { agentOperationResultSchema } from '../types/ai'
+import { apiKeyCreateResponseSchema } from '../types/api-key'
 
 describe('producer batch outcomes', () => {
   it('retains retry for a rolled-back creation in the message state', () => {
@@ -84,5 +85,28 @@ describe('partial bulk mutations', () => {
     const operation = agentOperationResultSchema.parse({ ...JSON.parse(UNCHANGED_BULK_LOG_EXECUTION), payload: JSON.parse(PARTIAL_BULK_LOG_PAYLOAD) })
     expect(getPendingOperationExecutionStatus({ ok: true, response: { operation } })).toBe('failed')
     expect(getPendingOperationPartialMutation(operation)).toEqual({ partial: true, applied_count: 0, total_matched: 2, unchanged_count: 1 })
+  })
+})
+
+describe('created API key secret handling', () => {
+  const operation = makeCreateApiKeyExecutionResponse().operation
+
+  it('carries a created key payload that matches the ApiKeyCreateResponse schema', () => {
+    expect(apiKeyCreateResponseSchema.parse(operation.payload)).toEqual(operation.payload)
+  })
+
+  it('extracts the secret only from a succeeded manage_api_keys creation payload', () => {
+    expect(getCreatedApiKeySecret(operation)).toBe(CREATED_API_KEY_SECRET)
+    expect(getCreatedApiKeySecret({ ...operation, payload: { id: 'key-1' } })).toBeUndefined()
+    expect(getCreatedApiKeySecret({ ...operation, status: 'Failed' })).toBeUndefined()
+    expect(getCreatedApiKeySecret({ ...operation, sourceName: 'create_habit' })).toBeUndefined()
+  })
+
+  it('redacts payload.key from the persisted message state patch and leaves the live operation whole', () => {
+    const patch = pendingOperationExecutionPatch({ ok: true, response: { operation } })
+    expect(patch.status).toBe('done')
+    expect(patch.completedOperation?.payload).toEqual({ ...(operation.payload as object), key: undefined })
+    expect(JSON.stringify(patch)).not.toContain(CREATED_API_KEY_SECRET)
+    expect(getCreatedApiKeySecret(operation)).toBe(CREATED_API_KEY_SECRET)
   })
 })

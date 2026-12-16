@@ -1,0 +1,26 @@
+{
+  "locale": "pt-BR",
+  "name": "Orbit: hábitos e rotina com IA",
+  "subtitle": "Comece e recomece sem culpa",
+  "shortDescription": "Hábitos com IA para começar e recomeçar sem culpa. Amigável para TDAH.",
+  "promotionalText": "Conte ao Orbit o que você quer fazer, digitando ou falando, e ele monta seus hábitos. Perdeu um dia? Retome pelo Hoje, sem perder o histórico.",
+  "keywords": "tdah,sobrecarga,planner,lembretes,metas,sequência,tarefas,checklist,agenda,organização,widget",
+  "whatsNew": "Converse com o Orbit para montar hábitos, registrar o dia em uma frase ou mudar vários hábitos de uma vez. Toda mudança mostra uma prévia antes de salvar. Fluxos guiados passo a passo, congelamentos de sequência, metas vinculadas e o widget na tela inicial ajudam você a começar e retomar após perder um dia.",
+  "fullDescription": "Você sabe o que precisa fazer. O difícil é manter a rotina de pé.\n\nO Orbit é uma IA que acompanha os seus hábitos, e não um app de hábitos com uma IA num canto. Ele é para quem começa empolgado, perde um dia e depois sente que ficou mais difícil voltar. Se montar uma rotina virou mais uma tarefa que você não consegue terminar, deixe essa parte com o Orbit.\n\nÉ só contar para o Orbit\nO Orbit fica no caminho principal, não escondido em um menu. Conte ao Orbit o que você quer fazer, e ele transforma isso em hábitos para o seu dia.\n• Descreva um hábito do seu jeito, digitando ou falando, e o Orbit monta para você.\n• Mande a foto de uma agenda ou de uma lista de tarefas, e o Orbit sugere hábitos a partir dela.\n• Peça para passar a caminhada e a leitura para a noite, e ele muda as duas de uma vez.\n• Pergunte como foi a semana, e o Orbit responde com base nas suas sequências e taxas de conclusão reais.\n\nNada muda sem a sua aprovação\nAntes de qualquer mudança, o Orbit mostra uma prévia. Você aprova, edita ou recusa. Se recusar, nada é salvo.\n\nFeito para recomeçar\nPerder um dia não precisa acabar com a rotina.\n• Retome pelo Hoje. O seu histórico continua lá.\n• Conforme a sua sequência cresce, o Orbit guarda congelamentos, e você escolhe quando usar um para reparar o dia de ontem.\n• Conte ao Orbit que você perdeu um dia, e ele ajuda você a retomar.\n\nQuando montar o sistema é a parte difícil\nSe você convive com TDAH, disfunção executiva ou simplesmente com sobrecarga, é na hora de montar tudo que a coisa costuma travar. O Orbit deixa tudo pequeno e amigável para TDAH.\n• Comece com um hábito só. O Orbit divide um plano maior em hábitos pequenos.\n• Configure lembretes antes ou depois do horário de cada hábito.\n• Use um checklist nos hábitos que têm vários passos.\n• Registre hábitos mesmo sem internet. O Orbit sincroniza quando a conexão voltar.\n• Um widget na tela inicial mostra os hábitos de hoje, e os de amanhã quando não há nada marcado para hoje.\n\nTem mais no Orbit\n• Metas ligadas aos hábitos que fazem cada uma andar\n• Progresso por semana, mês ou ano\n• Conquistas e o Orbit Wrapped, um resumo da sua semana, do seu mês ou do seu ano para rever e compartilhar\n• Modo claro e modo escuro\n• Exportação dos seus dados\n• Português e inglês\n\nGrátis e Pro\nO Orbit é grátis para começar, com 5 mensagens de IA por dia e hábitos com lembretes. Nos primeiros 7 dias, você usa o Pro de graça.\nO Pro traz:\n• 250 mensagens de IA por semana\n• Os eventos da agenda da sua conta Google ao lado dos hábitos\n• Uma retrospectiva de cada semana e de cada mês, com o que vale mudar\n• O Orbit percebendo, sem você pedir, quando algo fica para trás\n\nO Orbit Pro é o único plano pago, mensal ou anual. O Orbit não tem anúncios. Você cancela quando quiser. O plano muda quanto você pode pedir ao Orbit, nunca os seus hábitos e registros.\n\nO Orbit é uma IA e pode errar. O Orbit não substitui aconselhamento médico ou profissional.\n\nPara o Orbit, uma frase basta.",
+  "appStoreSubscriptionFooter": "A assinatura do Orbit Pro é renovada automaticamente pela sua Conta Apple, a menos que você cancele até 24 horas antes do fim do período atual. Você gerencia ou cancela a assinatura nos Ajustes da sua Conta Apple.\nTermos de Uso: https://app.useorbit.org/terms\nPolítica de Privacidade: https://app.useorbit.org/privacy",
+  "marketingUrl": "https://useorbit.org",
+  "supportUrl": "https://useorbit.org",
+  "privacyPolicyUrl": "https://app.useorbit.org/privacy",
+  "featureGraphic": {
+    "headline": ["Hábitos sem", "dever de casa."],
+    "supporting": "Conte ao Orbit o que você fez. Ele registra seus hábitos."
+  },
+  "frames": [
+    { "slug": "01-conversation", "headline": ["Conte o que fez.", "O Orbit registra."] },
+    { "slug": "02-today", "headline": ["Só o que", "o dia pede."] },
+    { "slug": "03-create", "headline": ["Escreva do seu jeito.", "O Orbit monta."] },
+    { "slug": "04-calendar", "headline": ["Perdeu um dia?", "É só retomar."] },
+    { "slug": "05-progress", "headline": ["Veja o que", "virou hábito."] },
+    { "slug": "06-routine", "headline": ["Sua rotina", "num lugar só."] }
+  ]
+}

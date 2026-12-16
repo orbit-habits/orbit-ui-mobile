@@ -8,6 +8,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { ArrowUp, Check, Lock } from '@/components/ui/icons'
 import { blockDesktopWebReload } from '@/lib/web-reload-state'
 import { focusComposerInput } from '@/lib/focus-composer'
+import { focusMovedAwayFrom } from '@/lib/focus-moved-away'
 import { QuestionControls } from './question-controls'
 import { QuestionCounters, QuestionInViewNav, useFocusQuestionInView, useQuestionInView } from './question-in-view'
 
@@ -63,7 +64,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
         })}
       </div>}
       actions={<div className="flex w-full min-w-0 flex-col items-end gap-2">
-        <IconButton label={t('chat.choice.submit')} loading={state.acting} disabled={view.submitDisabled} onClick={() => void controller.submit(props, words, locale)}><ArrowUp size={20} aria-hidden="true" /></IconButton>
+        <IconButton label={t('chat.choice.submit')} loading={state.acting} disabled={view.submitDisabled} onClick={() => void controller.submit(props, words, locale, focusMovedAwayFrom(root))}><ArrowUp size={20} aria-hidden="true" /></IconButton>
         <p aria-live="polite" aria-atomic="true" role={view.statusError ? 'alert' : 'status'} className={view.statusError ? 'text-sm text-[var(--status-bad-text)]' : 'text-sm text-[var(--fg-3)]'}>{view.status}</p>
       </div>} />}
   </div>

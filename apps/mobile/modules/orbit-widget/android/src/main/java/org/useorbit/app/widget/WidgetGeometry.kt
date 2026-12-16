@@ -28,3 +28,8 @@ internal fun calculateWidgetGeometry(
 
 internal fun widgetHeaderHeightDp(widthDp: Float, heightDp: Float, fontScale: Float): Float =
     if (widthDp <= 200f && heightDp >= 192f && fontScale > 1f) 72f * maxOf(1f, fontScale) else 48f
+
+// A child row keeps 84 dp for its insets, mark and gaps. The other 196 dp hold text, so they grow
+// with the font: the start of the name, the checklist badge and the deeper count.
+internal fun widgetRowShowsExtras(rowWidthDp: Float, fontScale: Float): Boolean =
+    rowWidthDp >= 84f + 196f * maxOf(1f, fontScale)

@@ -26,9 +26,8 @@ for (const locale of ['en', 'pt-BR'] as const) {
         const messages = locale === 'en' ? en : ptBr
         await page.getByRole('button', { name: messages.habits.editHabit }).click()
         const fields = page.getByRole('dialog', { name: messages.habits.editHabit, exact: true })
-        await fields.getByRole('button', { name: new RegExp(messages.habits.form.timingAndReminder) }).click()
-        const timing = page.getByRole('dialog', { name: messages.habits.form.timingAndReminder, exact: true })
-        const notice = timing.getByRole('status').filter({ hasText: messages.habits.form.reminderPermissionNeeded })
+        await fields.getByRole('button', { name: new RegExp(`^${messages.habits.flow.summary.reminder}, `) }).click()
+        const notice = fields.getByRole('status').filter({ hasText: messages.habits.form.reminderPermissionNeeded })
         await expect(notice).toBeVisible()
         const control = notice.getByRole('link', { name: messages.habits.form.reminderPermissionNeeded, exact: true })
         await expect(notice.locator('a, button, input, select, textarea, [tabindex="0"]')).toHaveCount(1)

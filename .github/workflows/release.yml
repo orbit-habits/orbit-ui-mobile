@@ -182,6 +182,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # WHY: A new owner namespace holds no copy until refresh-node-base.yml runs, so the build copies a missing one.
+      - name: Restore a missing Node base image
+        env:
+          NODE_BASE: ghcr.io/${{ steps.owner.outputs.owner }}/orbit-node-base:22-bookworm-slim
+        run: |
+          set -euo pipefail
+          if ! docker buildx imagetools inspect "$NODE_BASE" >/dev/null; then
+            docker buildx imagetools create --tag "$NODE_BASE" docker.io/library/node:22-bookworm-slim
+            echo "Restored the missing ${NODE_BASE} from Docker Hub" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Build and push production image
         if: inputs.environment == 'production'
         id: build_production
@@ -265,6 +275,25 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      # WHY: Render deploys an imageUrl only from the image repository that the service holds, and answers another one with
+      # a bare HTTP 400: https://api-docs.render.com/reference/create-deploy
+      - name: Require the Render service to pull this image repository
+        env:
+          SERVICE_ID: ${{ inputs.environment == 'production' && vars.RENDER_WEB_SERVICE_ID || inputs.environment == 'staging' && vars.RENDER_WEB_STAGING_SERVICE_ID || '' }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          set -euo pipefail
+          # The deploy job refuses an absent service ID or key, after the build records the digest for a first release.
+          if [ -z "$SERVICE_ID" ] || [ -z "$RENDER_API_KEY" ]; then exit 0; fi
+          source "$GITHUB_WORKSPACE/.github/scripts/render-api.sh"
+          pushed="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<< "$GITHUB_REPOSITORY_OWNER")/orbit-web"
+          configured=$(render_get "https://api.render.com/v1/services/${SERVICE_ID}" | jq -er '.imagePath')
+          configured=${configured%@*}
+          configured=${configured%:*}
+          if [ "$configured" != "$pushed" ]; then
+            echo "::error::Render service ${SERVICE_ID} pulls ${configured}, but this release pushes ${pushed}. Switch the image of the service, then release again (apps/web/DEPLOYMENT.md, Repository transfer)"
+            exit 1
+          fi
       - name: Require healthy staging commit
         if: inputs.environment == 'production'
         env:
@@ -330,7 +359,7 @@ jobs:
     if: inputs.environment == 'production'
     needs: [build, admission, desktop-release]
     runs-on: ubuntu-latest
-    # The deploy poll stops at 10 minutes and each health check at 3.
+    # The deploy poll stops at 10 minutes, the service URL check at 3 and the public host check, with its 60 s hold, at 4.
     timeout-minutes: 20
     environment:
       name: production
@@ -346,6 +375,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
       - name: Deploy web digest
         env:
           IMAGE: ${{ needs.build.outputs.image }}
@@ -406,7 +439,7 @@ jobs:
           }
           check_health "$origin"
           deployment_url="https://${PRODUCTION_WEB_HOST}"
-          check_health "$deployment_url"
+          node "$GITHUB_WORKSPACE/.github/scripts/verify-web-health.mjs" "$deployment_url" 240
           echo "Verified public host ${deployment_url} at ${SOURCE_SHA}" >> "$GITHUB_STEP_SUMMARY"
           echo "smoke_base_url=${deployment_url}" >> "$GITHUB_OUTPUT"
           echo "deployment_url=${deployment_url}" >> "$GITHUB_OUTPUT"
@@ -437,8 +470,8 @@ jobs:
     if: inputs.environment == 'staging'
     needs: [build, desktop-release]
     runs-on: ubuntu-latest
-    # The health wait stops at 15 minutes and the API wake at 5; the smoke suite takes about 2.
-    timeout-minutes: 25
+    # The health wait, with its 60 s hold, stops at 16 minutes and the API wake at 5; the smoke suite takes about 2.
+    timeout-minutes: 26
     environment:
       name: staging
       deployment: false
@@ -451,6 +484,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
       - name: Mark staging smoke pending
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -495,19 +532,7 @@ jobs:
           set -euo pipefail
           if [ -z "$STAGING_WEB_ORIGIN" ]; then echo "::error::Missing STAGING_NEXT_PUBLIC_SITE_URL" >&2; exit 1; fi
           origin="${STAGING_WEB_ORIGIN%/}"
-          deadline=$((SECONDS + 900))
-          last_body='<no response>'
-          while (( SECONDS <= deadline )); do
-            body=$(curl -sS --fail-with-body --max-time 5 "${origin}/api/health") &&
-              jq -e --arg sha "$SOURCE_SHA" '.status == "ok" and .commit == $sha' <<< "$body" >/dev/null 2>&1 && break
-            if [ -n "${body:-}" ]; then last_body="$body"; fi
-            remaining=$((deadline - SECONDS))
-            if (( remaining <= 0 )); then
-              echo "Health at ${origin} did not report status ok and commit ${SOURCE_SHA}. Last observed body: ${last_body}" >&2
-              exit 1
-            fi
-            if (( remaining > 10 )); then sleep 10; else sleep "$remaining"; fi
-          done
+          node "$GITHUB_WORKSPACE/.github/scripts/verify-web-health.mjs" "$origin" 960
           echo "deployment_url=${origin}" >> "$GITHUB_OUTPUT"
           echo "Verified staging ${origin} at ${SOURCE_SHA}" >> "$GITHUB_STEP_SUMMARY"
           echo "Deployed SHA: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
@@ -516,10 +541,6 @@ jobs:
           ref: ${{ needs.build.outputs.source_sha }}
           path: staging-smoke-source
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
       # The root checkout is the commit of this workflow, so the action is present. Only staging-smoke-source holds the release commit.
       - name: Restore the npm cache
         uses: ./.github/actions/restore-npm-cache

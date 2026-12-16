@@ -3,7 +3,7 @@ import {
   type ProposedProps,
 } from '@orbit/shared/contracts/blocks'
 import { tintProposedChildren, type ProposedTintAdapter } from './proposed-tint'
-import { Children, cloneElement, Fragment, type CSSProperties } from 'react'
+import { cloneElement, Fragment, type CSSProperties } from 'react'
 
 const proposedColorClass = 'text-[var(--fg-3)]'
 const tailwindThemeColorKeys = new Set([
@@ -139,6 +139,11 @@ const tintAdapter: ProposedTintAdapter = {
   },
 }
 
+const mountedAdapter: ProposedTintAdapter = {
+  wrapText: (child) => child,
+  visitElement: (child) => (tintAdapter.visitElement(child).kind === 'recurse' ? { kind: 'recurse' } : { kind: 'keep' }),
+}
+
 export function Proposed({ proposed, scope, label, children, inset = false, keepMounted = false, appearance }: Readonly<ProposedProps>) {
   if (!proposed && !keepMounted) return children
 
@@ -150,7 +155,7 @@ export function Proposed({ proposed, scope, label, children, inset = false, keep
       data-proposed={proposed ? '' : undefined}
       style={{ borderRadius: PROPOSED_RADIUS[scope] }}
     >
-      {proposed ? tintProposedChildren(children, tintAdapter) : Children.toArray(children)}
+      {tintProposedChildren(children, proposed ? tintAdapter : mountedAdapter)}
     </fieldset>
   )
 }

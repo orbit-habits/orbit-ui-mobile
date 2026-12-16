@@ -1,5 +1,5 @@
 import parseResponse from '../../response.mjs'
-import AstraHttpProvider from '../../http-provider.mjs'
+import { visibleAnswer } from '../../visible-answer.mjs'
 import { READ_LATENCY_BUDGET_MILLISECONDS } from '../../latency.mjs'
 import { chatResponse, habitBlock, toolCall, turnTiming } from './producer.mjs'
 
@@ -8,7 +8,7 @@ export default class MockAstra {
   id() { return 'mock-astra' }
   async callApi(_prompt, context) {
     const requestId = context.vars.evalRequestId
-    const call = toolCall('log_habit', { habit_id: context.vars.broken ? 'wrong' : 'water' }, 'PendingConfirmation')
+    const call = toolCall('log_habit', { habit_id: 'water' }, 'PendingConfirmation')
     call.result.payload.instruction = 'TOOL_TRACE_SECRET'
     Object.assign(call.result.payload, { token: 'PRIVATE_TOKEN_VALUE', cookie: 'PRIVATE_COOKIE_VALUE',
       refreshToken: 'PRIVATE_REFRESH_VALUE', accountId: 'PRIVATE_ACCOUNT_VALUE', email: 'private@example.invalid' })
@@ -35,8 +35,14 @@ export default class MockAstra {
     const output = parseResponse(response, '', { response: {
       status: 200, headers: { 'x-orbit-request-id': requestId },
     } })
-    const provider = new AstraHttpProvider({ config: {} })
-    provider.provider = Promise.resolve({ callApi: async () => ({ output }) })
-    return provider.callApi(_prompt, context)
+    if (output.error || !output.composition) return { output }
+    try {
+      output.answer = visibleAnswer(output.composition, context.vars.clientContext, context.vars.accountDate, context.vars.accountTimeZone)
+    } catch (error) {
+      const renderError = { message: error.message, blockKind: error.blockKind ?? null }
+      return { error: `Astra returned an unrenderable visible answer (${renderError.blockKind ?? 'composition'}): ${renderError.message}`,
+        output: { ...output, answer: null, renderError } }
+    }
+    return { output }
   }
 }

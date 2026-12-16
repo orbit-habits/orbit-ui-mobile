@@ -1,6 +1,7 @@
 import { composerMessages, geometryProps, liveChipSuggestions, type GeometryScenario, compileComposerGeometry } from '@/__tests__/support/composer-geometry'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { renderToString } from 'react-dom/server'
@@ -93,6 +94,7 @@ async function expectNarrowMenuPaste(page: import('@playwright/test').Page, mess
     await act(() => document.fonts.dispatchEvent(new Event('loadingdone')))
     expect(screen.queryByRole('button', { name: messages.shell.composer.paste })).not.toBeInTheDocument()
     fireEvent.pointerDown(screen.getByRole('button', { name: messages.shell.composer.actions }), { button: 0, ctrlKey: false })
+    await waitForLazyContent()
     const menu = await screen.findByRole('menu')
     const paste = within(menu).getAllByRole('menuitem')[0]!
     expect(paste).toHaveAccessibleName(messages.shell.composer.paste)
@@ -105,6 +107,7 @@ async function expectNarrowMenuPaste(page: import('@playwright/test').Page, mess
     expect([field.selectionStart, field.selectionEnd]).toEqual([14, 14])
     expect(screen.queryByRole('button', { name: messages.shell.composer.clear })).not.toBeInTheDocument()
     fireEvent.keyDown(screen.getByRole('button', { name: messages.shell.composer.actions }), { key: 'ArrowDown' })
+    await waitForLazyContent()
     const clearMenu = await screen.findByRole('menu')
     const clear = within(clearMenu).getAllByRole('menuitem')[0]!
     expect(clear).toHaveAccessibleName(messages.shell.composer.clear)

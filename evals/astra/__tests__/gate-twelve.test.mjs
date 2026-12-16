@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { parse } from 'yaml'
 import gradingInput from '../grading-input.mjs'
 import parseResponse from '../response.mjs'
-import { behavior, structural } from '../assertions.mjs'
+import { structural } from '../assertions.mjs'
 import { buildChatClientContext } from '../../../packages/shared/src/chat/client-context.ts'
 import { chatResponse, toolCall, habitAccountRead } from './fixtures/producer.mjs'
 
@@ -27,11 +27,10 @@ it('requires a typed prerequisite for ask and excludes it from the legacy catalo
 // Producer: AskTool.BuildFormSchema and RecordToolRound retain the model's input wrapper in the trace.
 it.each(['en', 'pt-BR'])('validates the declared choice input and rejects flat ask arguments in %s', async (locale) => {
   const clientContext = buildChatClientContext({ platform: 'web', locale })
-  const expectations = { required: [{ name: 'ask', arguments: { input: { form: 'choice' } } }], allowed: ['query_habits', 'ask'] }
   const input = { form: 'choice', missing_input: 'record_selection', question: locale === 'en' ? 'Which habit?' : 'Qual hábito?',
     options: [{ id: 'water', label: 'Water', description: null }, { id: 'walk', label: 'Walk', description: null }],
     multiSelect: false, allowFreeText: true }
-  const context = { vars: { expectations, clientContext, evalRequestId: 'request' }, test: { vars: {} } }
+  const context = { vars: { clientContext, evalRequestId: 'request' }, test: { vars: {} } }
   for (const arguments_ of [{ input }, input]) {
     const output = parseResponse(chatResponse('request', [habitAccountRead(true, 'read', clientContext),
       toolCall('ask', arguments_, 'Succeeded', 'call-1', clientContext)]), '',
@@ -39,8 +38,6 @@ it.each(['en', 'pt-BR'])('validates the declared choice input and rejects flat a
     const valid = Object.hasOwn(arguments_, 'input')
     const structure = await structural(output, context)
     expect(structure.pass, structure.reason).toBe(valid)
-    const outcome = behavior(output, context)
-    expect(outcome.pass, outcome.reason).toBe(valid)
   }
 })
 

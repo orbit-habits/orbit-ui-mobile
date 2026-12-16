@@ -8,10 +8,7 @@ import test from "node:test"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const script = resolve(root, ".github/scripts/plan-test-jobs.mjs")
-const tasks = {
-  "@orbit/web#test": "web0", "@orbit/web#test:cross-app": "cross0", "@orbit/mobile#test": "mobile0", "@orbit/desktop#test": "desktop0",
-  "@orbit/shared#test": "shared0", "@orbit/eslint-rules#test": "rules0", "@orbit/shared#build": "build0", "@orbit/web#build": "webbuild0",
-}
+const tasks = { "@orbit/web#test": "web0", "@orbit/mobile#test": "mobile0", "@orbit/web#build": "webbuild0" }
 
 function plan({ event = "pull_request", changed = [], hashes = tasks, workflow = "name: PR Tests\n", changedFile = true } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "plan-test-jobs-"))
@@ -75,6 +72,10 @@ test("a pull request that changes only unread documents skips the tool tests", (
   }
 })
 
+test("the plan prints no unit result key", () => {
+  assert.deepEqual(Object.keys(plan().outputs), ["layout-key", "web-matrix", "web", "type-check", "lint", "web-full", "tools"])
+})
+
 test("a pull request that changes any other path starts the tool tests", () => {
   const skipped = []
   for (const path of ["tools/example.mjs", ".claude/skills/example/SKILL.md", ".github/workflows/guards.yml", "eslint-rules/no-comments.cjs", "lefthook.yml", "TESTING.md", "README.md", "DESIGN.md", "a-path-that-no-list-names.txt"]) {
@@ -98,6 +99,7 @@ const caseModuleInputs = {
   github: [".github/required-checks.json"],
   "android-boot": ["apps/mobile/lib/api-base.ts", "packages/shared/src/i18n/en.json"],
   "check-native-module-copies and the node_modules readers": ["apps/mobile/app.json", "package-lock.json"],
+  "lockfile-floors": ["package-lock.json", "evals/astra/package-lock.json", "tools/react-doctor-gate/package-lock.json", ".github/package.json", ".github/package-lock.json", ".github/Cargo.toml", ".github/go.mod"],
   "generate-brand-assets and build-ds-bundle": ["design/brand/orbit-lockup.svg", "design/brand/orbit-mark.svg", "design/canvas/example.svg"],
 }
 
@@ -140,48 +142,43 @@ test("no tool or CI script writes a GitHub skip instruction into a commit messag
   assert.deepEqual(marked, [])
 })
 
-test("each result key follows only its own Turbo tasks and the workflow file", () => {
-  const base = plan().outputs
-  assert.match(base["web-unit-key"], /^web-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.match(base["web-cross-app-unit-key"], /^web-cross-app-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.match(base["mobile-unit-key"], /^mobile-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.match(base["workspace-unit-key"], /^workspace-unit-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.deepEqual(plan({ hashes: { ...tasks, "@orbit/shared#build": "build1" } }).outputs, base, "a task outside the groups changes no key")
-  const keys = ["web-unit-key", "web-cross-app-unit-key", "mobile-unit-key", "workspace-unit-key"]
-  for (const [task, group] of [["@orbit/web#test", "web-unit-key"], ["@orbit/web#test:cross-app", "web-cross-app-unit-key"], ["@orbit/mobile#test", "mobile-unit-key"], ["@orbit/eslint-rules#test", "workspace-unit-key"]]) {
-    const changed = plan({ hashes: { ...tasks, [task]: "changed" } }).outputs
-    for (const key of keys) {
-      assert.equal(changed[key] !== base[key], key === group, `${task} must change only ${group}`)
-    }
-  }
-  const edited = plan({ workflow: "name: PR Tests\n# edited\n" }).outputs
-  for (const key of keys) assert.notEqual(edited[key], base[key], key)
-})
-
-test("the layout pass key follows the web build hash, the layout inputs and the workflow file", () => {
+test("the layout pass key follows the web build hash, the hermetic build check and the workflow file", () => {
   const base = plan().outputs["layout-key"]
   assert.match(base, /^layout-pass-[0-9a-f]{24}-[0-9a-f]{24}$/)
   assert.equal(plan({ hashes: { ...tasks, "@orbit/web#test": "changed", "@orbit/mobile#test": "changed" } }).outputs["layout-key"], base, "a unit test hash changes no layout key")
   assert.notEqual(plan({ hashes: { ...tasks, "@orbit/web#build": "webbuild1" } }).outputs["layout-key"], base)
   assert.notEqual(plan({ workflow: "name: PR Tests\n# edited\n" }).outputs["layout-key"], base)
   assert.equal(plan({ event: "push", changedFile: false }).outputs["layout-key"], base, "every event reads the same key")
-  for (const path of ["../layout-shard-timings.json", "plan-layout-shards.mjs", "../../tools/check-hermetic-web-build.mjs"]) {
-    assert.ok(readFileSync(join(root, ".github/scripts", path), "utf8").length > 0, `the layout key reads ${path}`)
-  }
+  assert.ok(readFileSync(join(root, "tools/check-hermetic-web-build.mjs"), "utf8").length > 0, "the layout key reads tools/check-hermetic-web-build.mjs")
 })
 
-test("a missing Turbo task fails and a pull request needs its changed paths", () => {
-  const { "@orbit/mobile#test": _mobile, ...withoutMobile } = tasks
-  const missing = plan({ hashes: withoutMobile })
-  assert.equal(missing.status, 1)
-  assert.match(missing.stderr, /@orbit\/mobile#test/)
-  const { "@orbit/web#test:cross-app": _crossApp, ...withoutCrossApp } = tasks
-  const missingCrossApp = plan({ hashes: withoutCrossApp })
-  assert.equal(missingCrossApp.status, 1)
-  assert.match(missingCrossApp.stderr, /@orbit\/web#test:cross-app/)
+test("a missing web build task fails and a pull request needs its changed paths", () => {
   const { "@orbit/web#build": _build, ...withoutBuild } = tasks
   const missingBuild = plan({ hashes: withoutBuild })
   assert.equal(missingBuild.status, 1)
   assert.match(missingBuild.stderr, /@orbit\/web#build/)
   assert.equal(plan({ changedFile: false }).status, 2)
+})
+
+test("every event gets the matrix of the whole web suite", () => {
+  const legs = (project, total) => Array.from({ length: total }, (_, index) => ({ project, shard: index + 1, total }))
+  for (const options of [{ changed: ["apps/web/app/page.tsx"] }, { event: "push", changedFile: false }, { event: "workflow_dispatch", changedFile: false }]) {
+    const { status, outputs } = plan(options)
+    assert.equal(status, 0)
+    assert.deepEqual(JSON.parse(outputs["web-matrix"]), { include: [...legs("chromium", 16), ...legs("jsdom", 3)] })
+  }
+})
+
+test("web-full is true only for a pull request path that every web test reads or that the module graph does not show", () => {
+  const full = ["package.json", "package-lock.json", "apps/web/package.json", "packages/shared/package.json", "apps/web/vitest.config.ts",
+    "apps/web/vitest/timed-sequencer.mjs", "apps/web/__tests__/setup.ts", "apps/web/__tests__/support/reduced-motion-setup.ts",
+    "packages/shared/src/index.ts", "packages/shared/src/test-support/flag-state.ts", "apps/web/app/globals.css",
+    "packages/shared/src/theme/spacing.css", "apps/web/tailwind-hover-variant.mjs", ".github/workflows/test.yml"]
+  const selected = ["apps/web/components/chat/prompt-library.tsx", "apps/web/components/ui/pill-button.tsx",
+    "apps/web/__tests__/support/flow-layout.ts", "packages/shared/src/utils/index.ts", "tools/drive.mjs", "apps/mobile/package.json"]
+  for (const [paths, expected] of [[full, "true"], [selected, "false"]]) {
+    for (const path of paths) assert.equal(plan({ changed: [path] }).outputs["web-full"], expected, path)
+  }
+  assert.equal(plan({ changed: ["apps/web/app/page.tsx", "package.json"] }).outputs["web-full"], "true", "one path is enough")
+  for (const event of ["push", "workflow_dispatch"]) assert.equal(plan({ event, changedFile: false }).outputs["web-full"], "true", event)
 })

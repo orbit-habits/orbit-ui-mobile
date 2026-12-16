@@ -174,12 +174,12 @@ it.each([
   expect(sheetSlotButtons('sheet-actions')).toEqual([en.common.cancel, en.profile.apiKeys.scopeAction])
   expectSmallSheetActions()
   expect(screen.getByRole('button', { name: en.profile.apiKeys.scopeAction })).toBeDisabled()
-  fireEvent.change(screen.getByRole('textbox', { name: en.profile.apiKeys.scopeLabel }), { target: { value: 'habits:read' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: en.profile.apiKeys.scopes.readHabits }))
   expect(screen.getByRole('button', { name: en.profile.apiKeys.scopeAction })).toBeEnabled()
   expect(expiryField()).toHaveValue(expiry)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.profile.apiKeys.scopeAction })) })
   expect(management.handleCreateKey).toHaveBeenCalledExactlyOnceWith({
-    name: 'Personal key', scopes: ['habits:read'], isReadOnly: false, expiresAtUtc,
+    name: 'Personal key', scopes: ['read_habits'], isReadOnly: false, expiresAtUtc,
   }, expect.any(Function))
   expect(screen.getByText(ACCOUNT_A_KEY)).toBeInTheDocument()
   expect(sheetSlotButtons('sheet-actions')).toEqual([en.orbitMcp.done])
@@ -312,7 +312,7 @@ it.each([false, true])('asks for a name before creating a key with scoped=%s', a
   const name = screen.getByRole('textbox', { name: en.orbitMcp.keyName })
   expect(name).toHaveAttribute('placeholder', en.orbitMcp.keyNamePlaceholder)
   expect(name).toBeRequired()
-  if (scoped) fireEvent.change(screen.getByRole('textbox', { name: en.profile.apiKeys.scopeLabel }), { target: { value: ' habits:read ' } })
+  if (scoped) fireEvent.click(screen.getByRole('checkbox', { name: en.profile.apiKeys.scopes.readHabits }))
   const submit = screen.getByRole('button', { name: en.profile.apiKeys.scopeAction })
   fireEvent.change(name, { target: { value: '   ' } })
   fireEvent.click(submit)
@@ -328,7 +328,7 @@ it.each([false, true])('asks for a name before creating a key with scoped=%s', a
   fireEvent.change(name, { target: { value: `  ${('x'.repeat(48) + '😀')}  ` } })
   await act(async () => { fireEvent.click(submit) })
   expect(management.handleCreateKey).toHaveBeenCalledWith(
-    { name: ('x'.repeat(48) + '😀'), ...(scoped ? { scopes: ['habits:read'] } : {}), isReadOnly: false, expiresAtUtc: null },
+    { name: ('x'.repeat(48) + '😀'), ...(scoped ? { scopes: ['read_habits'] } : {}), isReadOnly: false, expiresAtUtc: null },
     expect.any(Function),
   )
   expect(screen.getByText(ACCOUNT_A_KEY)).toBeInTheDocument()
@@ -423,10 +423,26 @@ it.each([true, false])('submits read-only permission %s for simple and scoped ke
   await chooseApiKeyCreation(en.profile.apiKeys.createScoped, en.profile.apiKeys.create)
   const submit = screen.getByRole('button', { name: en.profile.apiKeys.scopeAction })
   expect(submit).toBeDisabled()
-  fireEvent.change(screen.getByLabelText(en.profile.apiKeys.scopeLabel), { target: { value: '  habits:read  ' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: en.profile.apiKeys.scopes.readHabits }))
   fireEvent.change(screen.getByRole('textbox', { name: en.orbitMcp.keyName }), { target: { value: 'Personal key' } })
   await act(async () => { fireEvent.click(submit) })
-  expect(management.handleCreateKey).toHaveBeenLastCalledWith({ name: 'Personal key', scopes: ['habits:read'], isReadOnly: readOnly, expiresAtUtc: null }, expect.any(Function))
+  expect(management.handleCreateKey).toHaveBeenLastCalledWith({ name: 'Personal key', scopes: ['read_habits'], isReadOnly: readOnly, expiresAtUtc: null }, expect.any(Function))
+})
+
+it('shows the scope question as visible text above the list in the scoped sheet', async () => {
+  renderUnlockedKeys()
+  await chooseApiKeyCreation(en.profile.apiKeys.createScoped, en.profile.apiKeys.create)
+  expect(screen.getByText(en.profile.apiKeys.scopeLabel)).toBeVisible()
+  expect(screen.getByRole('group', { name: en.profile.apiKeys.scopeLabel })).toContainElement(screen.getByRole('checkbox', { name: en.profile.apiKeys.scopes.readHabits }))
+})
+
+it('sends every checked scope in one create request', async () => {
+  renderUnlockedKeys()
+  await chooseApiKeyCreation(en.profile.apiKeys.createScoped, en.profile.apiKeys.create)
+  fireEvent.click(screen.getByRole('checkbox', { name: en.profile.apiKeys.scopes.writeHabits }))
+  fireEvent.click(screen.getByRole('checkbox', { name: en.profile.apiKeys.scopes.readHabits }))
+  await submitNamedKey()
+  expect(management.handleCreateKey).toHaveBeenCalledExactlyOnceWith({ name: 'Personal key', scopes: ['read_habits', 'write_habits'], isReadOnly: false, expiresAtUtc: null }, expect.any(Function))
 })
 
 it('freezes permission and both create entries while a read-only request is pending', async () => {
@@ -471,7 +487,7 @@ it('hides permission at key capacity and retains fresh authentication for scoped
 
 async function submitScopedKey() {
   await chooseApiKeyCreation(en.profile.apiKeys.createScoped, en.profile.apiKeys.create)
-  fireEvent.change(screen.getByLabelText(en.profile.apiKeys.scopeLabel), { target: { value: 'habits:read' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: en.profile.apiKeys.scopes.readHabits }))
   await submitNamedKey()
 }
 
@@ -521,7 +537,7 @@ it.each([
     await submitNamedKey()
   }
   expect(expiryField()).toHaveValue('2099-12-31T23:59')
-  expect(management.handleCreateKey).toHaveBeenLastCalledWith({ name: 'Personal key', isReadOnly: true, expiresAtUtc: '2099-12-31T23:59:00.000Z', ...(mode === 'scoped' ? { scopes: ['habits:read'] } : {}) }, expect.any(Function))
+  expect(management.handleCreateKey).toHaveBeenLastCalledWith({ name: 'Personal key', isReadOnly: true, expiresAtUtc: '2099-12-31T23:59:00.000Z', ...(mode === 'scoped' ? { scopes: ['read_habits'] } : {}) }, expect.any(Function))
   returned.unmount()
   render(<QueryClientProvider client={queryClient}><ProfileApiKeys profile={proProfile()} unlocked /></QueryClientProvider>)
   expect(screen.getByRole('switch', { name: en.orbitMcp.readOnlyKeyLabel })).not.toBeChecked()

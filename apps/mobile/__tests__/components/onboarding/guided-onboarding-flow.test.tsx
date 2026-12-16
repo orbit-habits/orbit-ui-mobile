@@ -9,6 +9,7 @@ import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { OverlayHost } from '@/components/ui/overlay-host'
 import { MODAL_TRANSITION_FALLBACK_MS } from '@/components/ui/native-window-host'
+import { QUESTION_FLOW_ID } from '../../../../../tools/android-boot.mjs'
 
 const mocks = vi.hoisted(() => ({
   language: 'en', isLive: true, pro: true, reducedMotion: false, suggestionAvailable: false,
@@ -104,7 +105,12 @@ afterEach(async () => {
   await TestRenderer.act(() => { for (const tree of trees.splice(0)) tree.unmount() })
 })
 
-describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: ptBR }] as const)('Android guided onboarding in $language', ({ language, messages }) => {
+it('draws on the first screen of a new install the resource id that the Android release boot check waits for', async () => {
+  const tree = await mount()
+  expect(hosts(tree).map((node) => node.props.testID)).toContain(QUESTION_FLOW_ID)
+})
+
+describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: ptBR }] as const)('Android guided onboarding in $language',({ language, messages }) => {
   const flow = messages.onboarding.flow
   const guided = flow.guided
   beforeEach(() => { mocks.language = language })

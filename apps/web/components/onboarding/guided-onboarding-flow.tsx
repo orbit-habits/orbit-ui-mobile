@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { useLocale, useTranslations } from 'next-intl'
 import { motionDurations, motionEasings, motionLayerTiming } from '@orbit/shared/theme'
-import { MAX_HABIT_INTERVAL_WEEKS } from '@orbit/shared/types/habit'
+import { MAX_HABIT_INTERVAL_WEEKS, type FrequencyUnit } from '@orbit/shared/types/habit'
 import type { FlowStepView, QuestionFlowProps } from '@orbit/shared/contracts/flow'
 import {
   buildOnboardingScheduleFromPhrase,
@@ -42,7 +42,9 @@ import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { ListRow } from '@/components/ui/list-row'
+import { ArrowRight, Bell, BellRing, Book, Calendar, CalendarClock, CalendarDays, Clock, Droplet, Home, Moon, RefreshCw, Repeat, Shuffle, Sun, Walk, X } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon, type OptionGlyph } from '@/components/ui/option-icon'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 import { Proposed } from '@/components/ui/proposed'
@@ -58,6 +60,11 @@ import type { OnboardingDecisionProps } from './onboarding-flow'
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
 const WEEKDAYS: readonly string[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
 const useGuidedNavigation = createUseGuidedOnboardingNavigation({ useState })
+
+const STARTER_ICONS: Record<(typeof ONBOARDING_STARTERS)[number], OptionGlyph> = { water: Droplet, walk: Walk, read: Book, tidy: Home }
+const MODE_ICONS: Record<OnboardingScheduleMode, OptionGlyph> = { fixed: CalendarDays, flexible: Shuffle, interval: Repeat, oneTime: Calendar }
+const UNIT_ICONS: Record<FrequencyUnit, OptionGlyph> = { Day: Sun, Week: CalendarDays, Month: Calendar, Year: CalendarClock }
+const TIME_ICONS: Record<(typeof HABIT_TIME_OPTIONS)[number], OptionGlyph> = { '08:00': Sun, '14:00': Clock, '20:00': Moon }
 
 export interface GuidedOnboardingProps extends OnboardingDecisionProps {
   /** The emoji of the habit: the one the model proposed or the one the person chose, or empty. */
@@ -125,7 +132,7 @@ function usePhraseView(props: GuidedOnboardingProps, cadenceOfPhrase: string | n
     question: t('onboarding.flow.guided.what.question'),
     line,
     options: ONBOARDING_STARTERS.map((key) => (
-      <OptionCard key={key} label={t(`onboarding.flow.what.starterLabels.${key}`)} selected={props.sentence === t(`onboarding.flow.what.starters.${key}`)}
+      <OptionCard key={key} label={t(`onboarding.flow.what.starterLabels.${key}`)} leading={<OptionIcon icon={STARTER_ICONS[key]} />} selected={props.sentence === t(`onboarding.flow.what.starters.${key}`)}
         onSelect={() => props.onStarter(t(`onboarding.flow.what.starters.${key}`))} />
     )),
     free: <PhraseField label={t('onboarding.flow.guided.what.question')} value={props.sentence} placeholder={t('onboarding.flow.what.placeholder')} maxLength={100} hint={hint}
@@ -145,7 +152,7 @@ function modeView(props: GuidedOnboardingProps, t: Translate, onMode: (mode: Onb
     question: t('onboarding.flow.when.scheduleMode'),
     line: null,
     options: ONBOARDING_MODE_OPTIONS.map((mode) => (
-      <OptionCard key={mode} label={t(`onboarding.flow.guided.mode.${mode}`)} selected={!props.schedule.isGeneral && current === mode} onSelect={() => onMode(mode)} />
+      <OptionCard key={mode} label={t(`onboarding.flow.guided.mode.${mode}`)} leading={<OptionIcon icon={MODE_ICONS[mode]} />} selected={!props.schedule.isGeneral && current === mode} onSelect={() => onMode(mode)} />
     )),
   }
 }
@@ -159,8 +166,8 @@ function daysView(props: GuidedOnboardingProps, t: Translate, onDone: () => void
     question: t('onboarding.flow.when.daysLabel'),
     line: null,
     options: <>
-      <OptionCard label={t('onboarding.flow.guided.days.everyDay')} selected={props.schedule.days.length === DAYS.length} onSelect={() => setDays(DAYS)} />
-      <OptionCard label={t('onboarding.flow.guided.days.weekdays')} onSelect={() => setDays(WEEKDAYS)} />
+      <OptionCard label={t('onboarding.flow.guided.days.everyDay')} leading={<OptionIcon icon={Repeat} />} selected={props.schedule.days.length === DAYS.length} onSelect={() => setDays(DAYS)} />
+      <OptionCard label={t('onboarding.flow.guided.days.weekdays')} leading={<OptionIcon icon={CalendarDays} />} onSelect={() => setDays(WEEKDAYS)} />
     </>,
     free: <>
       <WeekdayPicker label={t('onboarding.flow.when.daysLabel')} days={props.schedule.days} onToggleDay={props.onToggleDay}
@@ -178,7 +185,7 @@ function unitView(props: GuidedOnboardingProps, t: Translate, onDone: () => void
     question: t('onboarding.flow.when.frequencyUnitLabel'),
     line: null,
     options: ONBOARDING_UNIT_OPTIONS.map((unit) => (
-      <OptionCard key={unit} label={t(`onboarding.flow.when.units.${unit.toLowerCase()}`)} selected={current === unit} onSelect={() => { props.onFrequencyUnit(unit); onDone() }} />
+      <OptionCard key={unit} label={t(`onboarding.flow.when.units.${unit.toLowerCase()}`)} leading={<OptionIcon icon={UNIT_ICONS[unit]} />} selected={current === unit} onSelect={() => { props.onFrequencyUnit(unit); onDone() }} />
     )),
   }
 }
@@ -204,8 +211,8 @@ function useTimeView(props: GuidedOnboardingProps, onDone: () => void): StepView
     question: t('onboarding.flow.guided.time.question'),
     line: t('onboarding.flow.guided.time.line'),
     options: <>
-      {HABIT_TIME_OPTIONS.map((time) => <OptionCard key={time} label={displayTime(time)} selected={props.schedule.dueTime === time} onSelect={() => answer(time)} />)}
-      <OptionCard label={t('onboarding.flow.guided.time.none')} selected={props.schedule.dueTime === ''} onSelect={() => answer('')} />
+      {HABIT_TIME_OPTIONS.map((time) => <OptionCard key={time} label={displayTime(time)} leading={<OptionIcon icon={TIME_ICONS[time]} />} selected={props.schedule.dueTime === time} onSelect={() => answer(time)} />)}
+      <OptionCard label={t('onboarding.flow.guided.time.none')} leading={<OptionIcon icon={X} />} selected={props.schedule.dueTime === ''} onSelect={() => answer('')} />
     </>,
     free: <TimeField label={t('onboarding.flow.guided.time.freeLabel')} value={toTime24(props.schedule.dueTime)} onChange={props.onTime} onClear={() => props.onTime('')} />,
     primary: { label: t('onboarding.flow.continue'), onPress: onDone },
@@ -261,23 +268,23 @@ function useRemindView(props: GuidedOnboardingProps, onEdit: (step: OnboardingQu
   const { displayTime } = useTimeFormat()
   const previewTime = displayTime(getOnboardingReminderPreviewTime(props.schedule.dueTime))
   const { titleKey, bodyKey } = getOnboardingRemindCopy(props.reminderState, props.isLive)
-  const continueOption = <OptionCard label={t('onboarding.flow.remind.continue')} onSelect={props.onContinueWithout} />
+  const continueOption = <OptionCard label={t('onboarding.flow.remind.continue')} leading={<OptionIcon icon={ArrowRight} />} onSelect={props.onContinueWithout} />
   if (props.reminderState === 'ask') {
     return {
       question: t('onboarding.flow.guided.remind.question', { time: previewTime }),
       line: t('onboarding.flow.guided.remind.line'),
       options: <>
-        <OptionCard label={t('onboarding.flow.guided.remind.allow')} onSelect={props.onAllow} />
-        <OptionCard label={t('onboarding.flow.remind.deny')} onSelect={props.onContinueWithout} />
+        <OptionCard label={t('onboarding.flow.guided.remind.allow')} leading={<OptionIcon icon={BellRing} />} onSelect={props.onAllow} />
+        <OptionCard label={t('onboarding.flow.remind.deny')} leading={<OptionIcon icon={Bell} />} onSelect={props.onContinueWithout} />
       </>,
       free: <ReminderPreview title={props.createdTitle} time={previewTime} />,
     }
   }
   const body = <IntroSentence>{t(`onboarding.flow.remind.${bodyKey}`)}</IntroSentence>
   const base = { question: t(`onboarding.flow.remind.${titleKey}`), line: null, free: body }
-  if (props.reminderState === 'failed') return { ...base, options: <><OptionCard label={t('onboarding.flow.retry')} onSelect={props.onAllow} />{continueOption}</> }
-  if (props.reminderState === 'no-time') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.setTime')} onSelect={() => onEdit('time')} />{continueOption}</> }
-  if (props.reminderState === 'no-day') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.setDays')} onSelect={() => onEdit('days')} />{continueOption}</> }
+  if (props.reminderState === 'failed') return { ...base, options: <><OptionCard label={t('onboarding.flow.retry')} leading={<OptionIcon icon={RefreshCw} />} onSelect={props.onAllow} />{continueOption}</> }
+  if (props.reminderState === 'no-time') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.setTime')} leading={<OptionIcon icon={Clock} />} onSelect={() => onEdit('time')} />{continueOption}</> }
+  if (props.reminderState === 'no-day') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.setDays')} leading={<OptionIcon icon={CalendarDays} />} onSelect={() => onEdit('days')} />{continueOption}</> }
   return { ...base, primary: { label: t('onboarding.flow.remind.continue'), onPress: props.onContinueWithout, loading: props.reminderDecision === 'declining' } }
 }
 

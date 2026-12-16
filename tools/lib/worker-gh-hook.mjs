@@ -6,6 +6,8 @@
  * or `gh run view`. The driver watches CI, so a worker ends its run after its last commit.
  * Claude and `agy` workers both run this hook, so the one rule holds for each of them.
  * It reads the command text, so it does not see a `gh` call that a script or a `bash -c` string makes.
+ * It copies no flag table of `env`, `sudo`, `timeout` or `xargs`: it blocks a `gh`, `git`, `sleep` or `watch` word behind their flags.
+ * No list of wrappers is complete, so it fails closed: a `gh` or `git` word behind another program is denied, unless that program runs none.
  */
 
 import { spawnSync } from "node:child_process"
@@ -16,7 +18,13 @@ import { parseArgs } from "node:util"
 
 /** Words that can stand before a program, so the program is a later word of the command. */
 const PREFIX_WORDS = new Set(["!", "{", "builtin", "command", "do", "elif", "else", "env", "exec", "if", "nice", "nohup", "sudo", "then", "time", "timeout", "until", "while", "xargs"])
-const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
+const ASSIGNMENT = /^[A-Za-z_]\w*(?:\[.*\])?\+?=/
+const DURATION = /^(?:\d+(?:\.\d*)?|\.\d+)[smhd]?$/
+/** The programs that this hook rules on, so a flag of a prefix word may not stand before one. */
+const GUARDED_PROGRAMS = new Set(["gh", "git", "sleep", "watch"])
+const CALL_PROGRAMS = new Set(["gh", "git"])
+/** Programs that start no other program from their arguments, so a `gh` or `git` word after one of them is data. */
+const NON_RUNNING_PROGRAMS = new Set(["cat", "chmod", "cp", "echo", "egrep", "fgrep", "file", "grep", "head", "ls", "printf", "stat", "strings", "tail", "type", "wc", "whereis", "which"])
 
 /** The `gh` commands that a code worker may run in each group: the reads and the local checkout. */
 const GH_ALLOWED = Object.freeze({
@@ -148,31 +156,112 @@ export const shellCommands = (text) => {
   return commands
 }
 
-/** The place of the program in the words of one command, after the prefix words, the assignments and the flags of a prefix. */
-const programAt = (words) => {
+const nameOf = (word) => word.slice(word.lastIndexOf("/") + 1)
+
+/**
+ * The prefix of one command: the prefix words, the assignments, and the flags and numbers after a prefix word. `at` is the first word
+ * after it, and `flag` is the place of the first flag in it, or -1. `command -v` and `command -V` are a `lookup`: they run nothing.
+ */
+const prefixOf = (words) => {
   let prefixed = false
-  let index = 0
-  for (; index < words.length; index++) {
-    if (PREFIX_WORDS.has(words[index])) prefixed = true
-    else if (!ASSIGNMENT.test(words[index]) && !(prefixed && /^(?:-.*|\d+[smhd]?)$/.test(words[index]))) break
+  let flag = -1
+  let lookup = false
+  let xargs = false
+  let at = 0
+  for (; at < words.length; at++) {
+    const word = words[at]
+    if (PREFIX_WORDS.has(nameOf(word))) {
+      prefixed = true
+      if (nameOf(word) === "xargs") xargs = true
+    }
+    else if (prefixed && word.startsWith("-")) {
+      if (flag === -1 && /^-[vV]$/.test(word) && nameOf(words[at - 1]) === "command") lookup = true
+      else if (flag === -1) flag = at
+    } else if (prefixed && nameOf(words[at - 1] ?? "") === "timeout" && !ASSIGNMENT.test(word) && !DURATION.test(word)) {
+      // `timeout` reads its duration with strtod (`1e3`, `inf`, `0x10`), so a word that is no plain duration can still be one.
+      if (flag === -1) flag = at
+    } else if (!ASSIGNMENT.test(word) && !(prefixed && DURATION.test(word))) break
   }
-  return index
+  return { at, flag, lookup, xargs }
+}
+
+/**
+ * The place of the program in the words of one command. `flag` is the prefix flag that hides a `gh`, `git`, `sleep` or `watch`
+ * word, or null. That word is then read as the program, so a push and a CI wait keep their own reason. `xargs` says that `xargs`
+ * stood in the prefix: it appends the words of its stdin to the call, and the hook cannot read stdin. `lookup` says that the command
+ * is `command -v` or `command -V`, which runs nothing.
+ */
+const programOf = (words) => {
+  const { at, flag, lookup, xargs } = prefixOf(words)
+  const hidden = flag === -1 ? -1 : words.findIndex((word, index) => index > flag && GUARDED_PROGRAMS.has(nameOf(word)))
+  return hidden === -1 ? { at, flag: null, lookup: lookup && flag === -1, xargs } : { at: hidden, flag: words[flag], lookup: false, xargs }
+}
+
+/** The places of the `gh` and `git` words behind a program that can run them: a wrapper that no list names. */
+const wrappedCalls = (words) => {
+  const { at, lookup } = programOf(words)
+  const program = nameOf(words[at] ?? "")
+  if (lookup || CALL_PROGRAMS.has(program) || NON_RUNNING_PROGRAMS.has(program)) return []
+  return words.flatMap((word, index) => (index > at && CALL_PROGRAMS.has(nameOf(word)) ? [index] : []))
+}
+
+/**
+ * The places where the program of one command can start. A flag of a prefix word can take the next word as its value, and the
+ * hook copies no flag table, so after such a flag each later word can be the program. So can each wrapped `gh` or `git` word.
+ */
+export const programStarts = (words) => {
+  const { at, flag, lookup } = prefixOf(words)
+  if (lookup && flag === -1) return []
+  const starts = flag === -1 ? [at] : words.map((_, index) => index).slice(flag + 1)
+  return [...new Set([...starts, ...wrappedCalls(words)])]
 }
 
 /** The arguments of the `gh` call of one command and the place of `gh` in it, or null when the command runs another program. */
 const ghCallOf = (words) => {
-  const index = programAt(words)
+  const { at: index } = programOf(words)
   return /(?:^|\/)gh$/.test(words[index] ?? "") ? { at: index, args: words.slice(index + 1) } : null
 }
 
-/** The first two words of a `gh` call that are no flag and no repository value. */
+/** The flag that gh reads with no value before the verb, at the root and at each group: `--help[=true|false]`. */
+const BARE_FLAGS = new Set(["--help"])
+
+/**
+ * The flags that print help or the version only as the last word of a call. Before the verb, gh has no `-h` shorthand and no group
+ * `--version`, so cobra gives them the next word, and `repo create` and `repo edit` read `-h` as `--homepage`.
+ */
+const LAST_FLAGS = new Set(["-h", "--version"])
+
+/**
+ * The first two words of a `gh` call that are no flag and no repository value, and the first flag that stands before the second
+ * word and that the hook does not know, as `{ flag, after }` (`after` is the number of words before it), or null.
+ * Cobra gives the next word to a flag that its command does not know, so the hook cannot tell which word is the verb after such a flag.
+ * The repository flag (`-R`, `--repo`, `--repo=<value>`, `-R<value>`) and `--help` are known, and `-h` and `--version` are known as the last word.
+ */
 const commandWords = (args) => {
   const words = []
+  let stray = null
   for (let index = 0; index < args.length && words.length < 2; index++) {
-    if (args[index] === "-R" || args[index] === "--repo") index++
-    else if (!args[index].startsWith("-")) words.push(args[index])
+    const argument = args[index]
+    if (argument === "-R" || argument === "--repo") index++
+    else if (!argument.startsWith("-")) words.push(argument)
+    else if (!BARE_FLAGS.has(argument) && !(LAST_FLAGS.has(argument) && index === args.length - 1) && !argument.startsWith("--repo=") && !/^-R./.test(argument)) stray ??= { flag: argument, after: words.length }
   }
-  return words
+  return { words, stray }
+}
+
+/**
+ * Why a `gh` call has a flag that the hook cannot place before its verb, or null. The `api` group and the read groups take no verb,
+ * so a flag after their name is fine: `apiDenial` reads the flags of `gh api`.
+ */
+const strayDenial = (commands) => {
+  for (const words of commands) {
+    const call = ghCallOf(words)
+    if (call === null) continue
+    const { words: named, stray } = commandWords(call.args)
+    if (stray === null || (stray.after > 0 && (named[0] === "api" || GH_READ_GROUPS.has(named[0])))) continue
+    return `\`${stray.flag}\` stands before the verb of a \`gh\` call, so the hook cannot tell which word is the verb. Put the verb right after the group, as in \`gh pr view\``
+  }
+  return null
 }
 
 /** `gh pr edit --help` prints help. A `--help` after another flag can be the value of that flag, so it does not count. */
@@ -246,15 +335,15 @@ const labelDenial = (value) => {
 }
 
 /** True for the program `name` in the words of one command. */
-const runs = (words, name) => new RegExp(`(?:^|/)${name}$`).test(words[programAt(words)] ?? "")
+const runs = (words, name) => new RegExp(`(?:^|/)${name}$`).test(words[programOf(words).at] ?? "")
 
 /** Why the call waits on CI, or null: `gh pr checks --watch`, `gh run watch`, `watch` over `gh`, or a loop of `sleep` with `gh pr checks` or `gh run view`. */
 const waitDenial = (commands) => {
   const calls = commands.map((words) => ({ words, call: ghCallOf(words) }))
-  const reads = calls.filter(({ call }) => call !== null).map(({ call }) => commandWords(call.args))
+  const reads = calls.filter(({ call }) => call !== null).map(({ call }) => commandWords(call.args).words)
   const watching = calls.some(({ call }) => {
     if (call === null) return false
-    const [group, verb] = commandWords(call.args)
+    const [group, verb] = commandWords(call.args).words
     return (group === "run" && verb === "watch") || (group === "pr" && verb === "checks" && call.args.some((argument) => argument === "--watch" || argument.startsWith("--watch=")))
   })
   const polling = commands.some((words) => LOOP_WORDS.has(words[0])) && commands.some((words) => runs(words, "sleep")) && reads.some(([group, verb]) => (group === "pr" && verb === "checks") || (group === "run" && verb === "view"))
@@ -296,7 +385,7 @@ const ownPullDenial = ({ verb, args, cwd, own, read }) => {
 
 /** The verb of a `git` call: the first word that is no flag, after `-C <path>` and `-c <name=value>`. */
 const gitVerb = (words) => {
-  const at = programAt(words)
+  const { at } = programOf(words)
   if (!/(?:^|\/)git$/.test(words[at] ?? "")) return null
   for (let index = at + 1; index < words.length; index++) {
     if (words[index] === "-C" || words[index] === "-c") index++
@@ -305,8 +394,25 @@ const gitVerb = (words) => {
   return null
 }
 
-const PUSH_REASON = "the driver pushes your commits. Commit your work and end your run"
-const PULL_REASON = "the driver opens the pull request. Write its title and body to `orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`), commit your work and end your run"
+/**
+ * Why a `gh` or `git` call behind `xargs` is not fixed by its text, or null. `xargs` appends the words of its stdin after the last word
+ * of the text (POSIX `xargs`), so a call with no verb can become a push or a merge, and `gh api`, `gh pr checks` and `gh run view` can
+ * gain a write or a `--watch` flag. The hook copies no flag or verb table: a call that the text leaves open is denied.
+ */
+const xargsDenial = (words, call) => {
+  const fix = "Write the whole command in the text, as in `gh pr view 50`, and never let `xargs` complete a `gh` or `git` call"
+  const { at } = programOf(words)
+  if (/(?:^|\/)git$/.test(words[at] ?? "")) return gitVerb(words) === null ? `\`xargs\` appends its stdin words to \`git\`, so the text does not fix the verb. ${fix}` : null
+  if (call === null) return null
+  const [group, verb] = commandWords(call.args).words
+  if (group === undefined || (verb === undefined && !GH_READ_GROUPS.has(group) && group !== "api")) return `\`xargs\` appends its stdin words to \`gh\`, so the text does not fix the group and the verb. ${fix}`
+  if (group === "api" || (group === "pr" && verb === "checks") || (group === "run" && verb === "view")) return `\`xargs\` appends its stdin words to \`gh ${group === "api" ? group : `${group} ${verb}`}\`, which can add a write or \`--watch\`. ${fix}`
+  return null
+}
+
+const wrappedReason = (program, word) => `\`${program}\` can run the \`${word}\` word after it, so the hook cannot read the call. Start the call with \`gh\` or \`git\` and write the whole call, as in \`gh pr view 50\``
+const PUSH_REASON = "the driver pushes your commits. Commit every file change and end your run"
+const PULL_REASON = "the driver opens a pull request only for a branch that has none. For such a branch, write the title and body to `orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`). Change an open body with `gh pr edit --body-file`. Commit every file change and end your run"
 
 const run = (executable, args, cwd) => {
   const result = spawnSync(executable, args, { cwd, encoding: "utf8", timeout: 20 * 1000 })
@@ -327,12 +433,22 @@ const SYSTEM_READ = Object.freeze({
 export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
   let onlyOwnWrites = true
   const commands = shellCommands(command)
+  const stray = strayDenial(commands)
+  if (stray !== null) return stray
   const waiting = waitDenial(commands)
   if (waiting !== null) return waiting
   for (const words of commands) {
     if (gitVerb(words) === "push") return PUSH_REASON
+    const { flag } = programOf(words)
+    if (flag !== null) return `\`${flag}\` follows a prefix word, so the hook cannot tell which word is the program. Write the program first, as in \`gh pr view\`, with no prefix flag before it`
+    const [wrapped] = wrappedCalls(words)
+    if (wrapped !== undefined) return wrappedReason(words[programOf(words).at], nameOf(words[wrapped]))
     const call = ghCallOf(words)
-    const [group, verb] = call === null ? [] : commandWords(call.args)
+    if (programOf(words).xargs) {
+      const open = xargsDenial(words, call)
+      if (open !== null) return open
+    }
+    const [group, verb] = call === null ? [] : commandWords(call.args).words
     if (call !== null && group === "pr" && Object.hasOwn(OWN_PULL_FLAGS, verb ?? "") && !isHelp(call.args)) {
       if (!onlyOwnWrites || call.at !== 0 || call.args[0] !== group || call.args[1] !== verb) return `start the Bash call with \`gh pr ${verb}\`, with no command, variable or flag before it`
       const reason = ownPullDenial({ verb, args: call.args.slice(2), cwd, own, read })

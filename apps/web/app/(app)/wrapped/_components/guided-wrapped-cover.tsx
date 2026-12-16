@@ -5,6 +5,7 @@ import { animate } from 'motion/react'
 import { useTranslations } from 'next-intl'
 import { motionDurations } from '@orbit/shared/theme'
 import { RECAP_SHARE_PERIODS, type RecapSharePeriod } from '@orbit/shared/utils'
+import { AppToastHost } from '@/components/ui/app-toast-host'
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
@@ -55,6 +56,7 @@ function StartAction({ wide, loading, onStart }: Readonly<{ wide: boolean; loadi
  * The Wrapped cover under `orbit_guided_flows`: Orbit, the title of the period, the Orbit line and the period question in one centred block.
  * The title takes no focus, so the line is not its description: the polite region reads the empty line once and the alert reads the error once.
  * Wide, the block holds the middle row of a three row grid, so it sits in the centre of the column and the start action hangs 24 under it.
+ * A toast takes its own slot in the column, 24 above the pinned start action, so it never covers it.
  */
 export function GuidedWrappedCover({ period, onSelectPeriod, state, onStart, onRetry }: Readonly<WrappedCoverProps>) {
   const t = useTranslations()
@@ -100,6 +102,7 @@ export function GuidedWrappedCover({ period, onSelectPeriod, state, onStart, onR
         </div>
       </div>
       <span role="status" aria-live="polite" className="sr-only">{announcement}</span>
+      <div className="mx-auto w-full max-w-[440px] px-4 pb-6 empty:hidden"><AppToastHost /></div>
       {wide ? null : start}
     </div>
   )

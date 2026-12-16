@@ -3,18 +3,10 @@ export { ASTRA_BUTTON_GAP, ASTRA_STACK_CLEARANCE } from './astra-button'
 export { getSegmentedControlLayout } from './segmented-control'
 export { achievementEmoji } from './achievement-emoji'
 export { createStepUpSessionState, type StepUpSessionState } from './step-up-session'
-export { activeApiKeys, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
-export {
-  API_KEY_CREATE_QUESTION_KEYS,
-  apiKeyCreatePosition,
-  apiKeyCreatePrimary,
-  apiKeyTextStepIssue,
-  readApiKeyCreateSubmission,
-  type ApiKeyCreatePosition,
-  type ApiKeyCreateStep,
-  type ApiKeyCreateSubmission,
-  type ApiKeyQuestionStep,
-} from './api-key-create-flow'
+export { createPendingApiKeyRevoke, type PendingApiKeyRevoke, type PendingApiKeyRevokeStore } from './pending-api-key-revoke'
+export { activeApiKeys, prependCreatedApiKey, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
+export { API_KEY_CREATE_QUESTION_KEYS, API_KEY_SCOPE_OPTIONS, toggleApiKeyScope, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, readApiKeyCreateSubmission } from './api-key-create-flow'
+export type { ApiKeyCreatePosition, ApiKeyCreateStep, ApiKeyCreateSubmission, ApiKeyQuestionStep } from './api-key-create-flow'
 export { habitInitial } from './habit-initial'
 export { mapCompletionSeries } from './completion-series'
 export { createClientId } from './client-id'
@@ -129,6 +121,7 @@ export {
   extractBackendRequestId,
   extractBackendStatus,
   isPayGateError,
+  isApiKeyCreationChallengeRequired,
   getErrorMessage,
   getFriendlyErrorKey,
   getFriendlyErrorMessage,
@@ -136,7 +129,8 @@ export {
   validateApiResponse,
   validateApiRequest,
 } from './error-utils'
-export { isFeatureEnabled, resolveFlag } from './config'
+export { isFeatureEnabled, lastKnownFlagsOf, resolveFlag } from './config'
+export type { LastKnownFlags } from './config'
 export { getMarkdownImageLabel, stripInlineMarkdown } from './markdown'
 export { splitDescriptionLinks } from './description-links'
 export {

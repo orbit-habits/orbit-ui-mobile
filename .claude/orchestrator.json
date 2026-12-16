@@ -2,6 +2,7 @@
   "launchTicket": 2220,
   "tickets": {
     "repository": "thomasluizon/orbit-tickets",
+    "formerRepositories": ["thomasluizon/orbit-tickets"],
     "projectOwner": "thomasluizon",
     "projectNumber": 2,
     "projectId": "PVT_kwHOBE6dNc4Bfy2y",

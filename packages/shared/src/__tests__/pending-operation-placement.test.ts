@@ -28,6 +28,13 @@ describe('pending placement contract', () => {
     expect(request.clientContext).toHaveProperty('supportsPendingOperationPlacement', true)
   })
 
+  it('retains the same-title detail and parses an item without it', () => {
+    const item = { itemId: '0', entityId: null, entityName: 'Water', fields: [], stateFingerprint: 'state' }
+    expect(pendingOperationItemSchema.parse({ ...item, entityDetail: 'Morning, 5 of 6' })).toHaveProperty('entityDetail', 'Morning, 5 of 6')
+    expect(pendingOperationItemSchema.parse(item)).not.toHaveProperty('entityDetail')
+    expect(pendingOperationItemSchema.parse({ ...item, entityDetail: null })).toHaveProperty('entityDetail', null)
+  })
+
   it('accepts legacy items and rejects unrecognized placement values', () => {
     const legacy = { itemId: '0', entityId: null, entityName: 'Water', fields: [], stateFingerprint: 'state' }
     expect(pendingOperationItemSchema.parse(legacy)).toEqual(legacy)

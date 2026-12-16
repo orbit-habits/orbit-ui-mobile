@@ -53,6 +53,31 @@ export const cases = async () => {
     ["line-clamp", "apps/web/components/c.tsx", "export const C = () => <p className=\"md:line-clamp-2\">x</p>\n"],
     ["[text-overflow:*]", "apps/web/components/d.js", "export const D = () => <div className=\"sm:[text-overflow:ellipsis]\">x</div>\n"],
   ]) runCase(`trunc-${name.replace(/\W+/g, "")}`, `forbids ${name} outside primitives`, {}, ({ write }) => write(rel, code), { status: 1, stdout: /local\/no-truncation-outside-primitives/ })
+  for (const [name, rel, code, rule] of [
+    ["style on Chip", "apps/mobile/components/a.tsx", "import { Chip } from '@/components/ui/chip'\nexport const A = () => <Chip style={{ marginTop: 4 }}>x</Chip>\n", "no-style-on-primitive"],
+    ["className on aliased PillButton", "apps/web/components/a.tsx", "import { Button as PillButton } from '@/components/ui/pill-button'\nexport const A = () => <PillButton className=\"ml-4\">x</PillButton>\n", "no-style-on-primitive"],
+    ["valueClassName on ListRow in .jsx", "apps/web/components/b.jsx", "import { ListRow } from './ui/list-row'\nexport const B = () => <ListRow title=\"x\" valueClassName=\"font-mono\" />\n", "no-style-on-primitive"],
+    ["style on Text through a namespace import", "apps/mobile/components/c.js", "import * as Ui from '@/components/ui/text'\nexport const C = () => <Ui.Text style={{ color: 'red' }}>x</Ui.Text>\n", "no-style-on-primitive"],
+    ["style on a rebound primitive", "apps/mobile/components/d.tsx", "import { OptionCard } from '@/components/ui/option-card'\nconst Card = OptionCard\nexport const D = () => <Card label=\"x\" style={{ margin: 1 }} />\n", "no-style-on-primitive"],
+    ["style spread onto a primitive", "apps/mobile/components/e.tsx", "import { PersonalText } from '@/components/ui/personal-text'\nconst extra = { style: { margin: 1 } }\nexport const E = () => <PersonalText {...extra}>x</PersonalText>\n", "no-style-on-primitive"],
+    ["text-[13px]", "apps/web/components/f.tsx", "export const F = () => <span className=\"font-medium text-[13px]\">x</span>\n", "no-arbitrary-text-size"],
+    ["md:text-[11.5px]", "apps/web/components/g.jsx", "export const G = () => <p className={cn('flex', open && 'md:text-[11.5px]')}>x</p>\n", "no-arbitrary-text-size"],
+    ["text-[12px]/[1.4]", "apps/web/components/h.js", "export const H = () => <p className=\"text-[12px]/[1.4]\">x</p>\n", "no-arbitrary-text-size"],
+    ["t() in a span", "apps/web/components/i.tsx", "import { useTranslations } from 'next-intl'\nexport const I = () => { const t = useTranslations(); return <span>{t('a.b')}</span> }\n", "no-t-in-html-element"],
+    ["t() in a conditional and a template literal", "apps/web/components/j.jsx", "import { useTranslations } from 'next-intl'\nexport const J = ({ on }) => { const t = useTranslations('x'); return <div>{on ? t('a') : t('b')}<p>{`${t('c')} !`}</p></div> }\n", "no-t-in-html-element"],
+    ["t() held in a const and awaited getTranslations", "apps/web/components/k.tsx", "import { getTranslations } from 'next-intl/server'\nexport async function K() { const t = await getTranslations(); const title = t('a'); return <h1>{title}</h1> }\n", "no-t-in-html-element"],
+    ["t.rich in a label element", "apps/web/components/l.js", "export const L = ({ t }) => <label>{t.rich('a', {})}</label>\n", "no-t-in-html-element"],
+  ]) runCase(`primitive-${name.replace(/\W+/g, "")}`, `forbids ${name}`, {}, ({ write }) => write(rel, code), { status: 1, stdout: new RegExp(`${rel.replace(/[.\\/]/g, "\\$&")}:\\d+:\\d+ local/${rule}`) })
+  runCase("primitive-allowed", "allows what the three rules do not forbid", {}, ({ write }) => {
+    write("apps/mobile/components/ok.tsx", "import { View } from 'react-native'\nimport { Chip } from '@/components/ui/chip'\nimport { Text } from '@/components/ui/text'\nexport const Ok = ({ t }) => <View style={{ flex: 1 }}><Chip active>x</Chip><Text role=\"body\" fit=\"label\">{t('a')}</Text><span>{t('b')}</span></View>\n")
+    write("apps/web/components/ok.tsx", "import { Chip } from '@/components/ui/chip'\nimport { Text } from '@/components/ui/text'\nimport { useTranslations } from 'next-intl'\nexport const Ok = () => { const t = useTranslations(); return <div className=\"text-sm md:text-[var(--fs-base)] w-[13px]\"><Chip>{t('a')}</Chip><Text role=\"body\" fit=\"label\">{t('b')}</Text><span aria-label={t('c')}>{'x'}</span></div> }\n")
+    write("apps/web/components/other-button.tsx", "import { Button } from '@/components/ui/button'\nexport const Other = () => <Button className=\"ml-4\" style={{ margin: 1 }}>x</Button>\n")
+  }, { status: 0 })
+  runCase("primitive-inline-disable", "inline eslint config does not hide a message of the three rules", {}, ({ write }) => {
+    write("apps/web/components/disabled.tsx", "/* eslint local/no-style-on-primitive: \"off\", local/no-arbitrary-text-size: \"off\", local/no-t-in-html-element: \"off\" */\nimport { Chip } from '@/components/ui/chip'\nimport { useTranslations } from 'next-intl'\n// eslint-disable-next-line local/no-style-on-primitive\nexport const D = () => { const t = useTranslations(); return <p className=\"text-[13px]\"><Chip className=\"x\">{t('a')}</Chip><span>{t('b')}</span></p> }\n")
+  }, { status: 1, stdout: /^(?=[\s\S]*local\/no-style-on-primitive)(?=[\s\S]*local\/no-arbitrary-text-size)(?=[\s\S]*local\/no-t-in-html-element)/ })
+  runCase("primitive-copy-edit", "passes a copy edit and a rename of files that already hold the three violations", { "apps/web/components/legacy.tsx": "import { Chip } from '@/components/ui/chip'\nexport const Legacy = () => <p className=\"text-[13px]\"><Chip style={{ margin: 1 }}>Old copy</Chip></p>\n" }, ({ git, write }) => { git("mv", "apps/web/components/legacy.tsx", "apps/web/components/legacy-row.tsx"); write("apps/web/components/legacy-row.tsx", "import { Chip } from '@/components/ui/chip'\nexport const Legacy = () => <p className=\"text-[13px]\"><Chip style={{ margin: 1 }}>New copy</Chip></p>\n") }, { status: 0 })
+  runCase("primitive-raised", "fails a changed file that adds one more violation of a new rule", { "apps/web/components/legacy.tsx": "export const Legacy = () => <p className=\"text-[13px]\">x</p>\n" }, ({ write }) => write("apps/web/components/legacy.tsx", "export const Legacy = () => <p className=\"text-[13px]\"><b className=\"text-[11px]\">x</b></p>\n"), { status: 1, stdout: /legacy\.tsx:1:\d+ local\/no-arbitrary-text-size \(1 -> 2\)/ })
   runCase("primitives", "allows raw Text and truncation inside the fixed primitive list", {}, ({ write }) => {
     write("apps/mobile/components/ui/text.tsx", "import { Text as NativeText } from 'react-native'\nexport const Text = () => <NativeText numberOfLines={1} ellipsizeMode=\"tail\">x</NativeText>\n")
     write("apps/mobile/components/ui/personal-text.tsx", "import { Text } from 'react-native'\nexport const PersonalText = () => <Text numberOfLines={1}>x</Text>\n")
@@ -83,6 +108,6 @@ export const cases = async () => {
   for (const ws of ["apps/web", "apps/mobile"]) {
     const cwd = join(REPO_ROOT, ws), { ESLint } = createRequire(join(cwd, "package.json"))("eslint")
     const rules = (await new ESLint({ cwd }).calculateConfigForFile("components/x.tsx"))?.rules ?? {}
-    same(`${ws}: workspace eslint config loads local rules without either changed-file rule`, [Object.keys(rules).some((k) => k.startsWith("local/")), "local/no-raw-text" in rules, "local/no-truncation-outside-primitives" in rules], [true, false, false])
+    same(`${ws}: workspace eslint config loads local rules without any changed-file rule`, [Object.keys(rules).some((k) => k.startsWith("local/")), ...["no-raw-text", "no-truncation-outside-primitives", "no-style-on-primitive", "no-arbitrary-text-size", "no-t-in-html-element"].map((name) => `local/${name}` in rules)], [true, false, false, false, false, false])
   }
 }

@@ -12,6 +12,7 @@ import { expectLabelsFit, markRequiredLabels, markUserText } from './label-fit-c
 import { expectInteractionFill } from './label-interaction-fill'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 
 const calendarName = 'Calendário compartilhado dos compromissos e encontros de toda a minha família'
 const calendars = userCalendarsSchema.parse([
@@ -112,8 +113,8 @@ for (const width of [320, 360, 384, 412, 600]) {
         await expect(fullName).toHaveCount(0)
         await expect(sheet.getByRole('checkbox', { name: calendarName, exact: true })).toBeChecked()
         if (width === 320 && locale === 'pt-BR') {
-          const headingSize = Number.parseFloat(await eventsHeading.evaluate((element) => getComputedStyle(element).fontSize))
-          const dateSize = Number.parseFloat(await date.evaluate((element) => getComputedStyle(element).fontSize))
+          const headingSize = Number.parseFloat(await onLiveNode(eventsHeading, () => eventsHeading.evaluate((element) => getComputedStyle(element).fontSize)))
+          const dateSize = Number.parseFloat(await onLiveNode(date, () => date.evaluate((element) => getComputedStyle(element).fontSize)))
           await doubleSheetText(sheet)
           await expect(eventsHeading).toHaveCSS('font-size', `${headingSize * 2}px`)
           await expect(date).toHaveCSS('font-size', `${dateSize * 2}px`)

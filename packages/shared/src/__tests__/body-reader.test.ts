@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { getBodyReader, readBodyChunks } from '../utils/body-reader'
 
 function streamOf(...chunks: string[]): ReadableStream<Uint8Array> {
@@ -41,6 +41,31 @@ describe('readBodyChunks', () => {
     const body = streamOf('a', 'b')
     for await (const _chunk of readBodyChunks(body)) break
     expect(body.locked).toBe(false)
+  })
+})
+
+describe('readBodyChunks cancel', () => {
+  it('cancels the body when the consumer stops early, so a later abort has no open stream to reject', async () => {
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) { controller.enqueue(new TextEncoder().encode('a')) },
+      cancel() { cancelled = true },
+    })
+    for await (const _chunk of readBodyChunks(body)) break
+    expect(cancelled).toBe(true)
+  })
+
+  it('swallows a cancel that rejects', async () => {
+    const reader = { read: vi.fn().mockResolvedValueOnce({ done: false, value: new Uint8Array([1]) }), releaseLock: vi.fn(), cancel: vi.fn().mockRejectedValue(new DOMException('aborted', 'AbortError')) }
+    for await (const _chunk of readBodyChunks({ getReader: () => reader })) break
+    expect(reader.cancel).toHaveBeenCalledOnce()
+    expect(reader.releaseLock).toHaveBeenCalledOnce()
+  })
+
+  it('reads a reader that has no cancel', async () => {
+    const reader = { read: vi.fn().mockResolvedValue({ done: true }), releaseLock: vi.fn() }
+    for await (const _chunk of readBodyChunks({ getReader: () => reader })) break
+    expect(reader.releaseLock).toHaveBeenCalledOnce()
   })
 })
 

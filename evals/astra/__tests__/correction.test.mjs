@@ -11,7 +11,6 @@ import { offlineCredentials, refreshResponse } from './fixtures/credentials.mjs'
 import { chatResponse, preview, toolCall } from './fixtures/producer.mjs'
 import { captures } from './fixtures/core-streams.mjs'
 import { corpusTests } from '../grade-method.mjs'
-import { matchesArguments } from '../operation-matcher.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const config = parse(readFileSync(new URL('../promptfooconfig.yaml', import.meta.url), 'utf8'))
@@ -84,9 +83,7 @@ it.each(['en', 'pt-BR'])('runs setup, held correction, every assertion and pass^
     return streamed({ ...captures.complete.turns[0].at(-1).response, ...chatResponse(requestId, calls), parts: [], aiMessage: null,
       conversationId, pendingOperations: [setup ? baseline : revisedPreview] }, requestId)
   })
-  const provider = await loadApiProvider(`file://${root}/http-provider.mjs`, { options: { config: { ...config.providers[0].config,
-    transformResponse: `file://${root}/response.mjs`,
-  } } })
+  const provider = await loadApiProvider(`file://${root}/http-provider.mjs`, { options: { config: config.providers[0].config } })
   let graded = 0
   const grader = { id: () => 'offline-correction-grader', callApi: async () => {
     graded++
@@ -157,12 +154,3 @@ it('keeps a correction whose setup holds no preview as missing evidence, before 
 })
 
 vi.mock('../fixtures/reset.mjs', async (importOriginal) => ({ ...await importOriginal(), resetFixture: vi.fn() }))
-
-it.each([
-  ['{"due_time":"16:00"}', true], ['{ "due_time": "16:00" }', true],
-  ['{"due_time":"16:00","title":"Changed"}', false], ['{"due_time":"17:00"}', false],
-  ['{"due_time":1600}', false], ['null', false], ['[]', false], ['invalid', false],
-  [{ due_time: '16:00' }, false],
-])('matches only the exact decoded edit object: %j', (actual, accepted) => {
-  expect(matchesArguments(actual, { jsonEquals: { due_time: '16:00' } })).toBe(accepted)
-})

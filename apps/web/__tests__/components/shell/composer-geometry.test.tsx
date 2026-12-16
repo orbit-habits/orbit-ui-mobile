@@ -2,6 +2,7 @@ import { geometryProps, type GeometryScenario, compileComposerGeometry } from '@
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createRef } from 'react'
 import { INTERACTION_FILL_CLEARANCE, motionDurations } from '@orbit/shared/theme'
@@ -199,6 +200,7 @@ describe('Composer compact geometry in Chromium', () => {
           }
         }
         fireEvent.pointerDown(screen.getByRole('button', { name: en.shell.composer.actions }), { button: 0, ctrlKey: false })
+        await waitForLazyContent()
         const menu = await screen.findByRole('menu')
         const markup = width < 900 ? menu.closest('[role="dialog"]')!.outerHTML : menu.outerHTML
         await page.setContent(`<style>${stylesheet}</style>${markup}`)
@@ -218,6 +220,7 @@ describe('Composer compact geometry in Chromium', () => {
     'keeps disabled attachment menu fills at rest on hover at $width in $mode', async ({ width, mode }) => {
       const view = render(<Composer {...geometryProps('atLimit', en, false)} />)
       fireEvent.pointerDown(screen.getByRole('button', { name: en.shell.composer.actions }), { button: 0, ctrlKey: false })
+      await waitForLazyContent()
       const menu = await screen.findByRole('menu')
       const markup = width < 900 ? menu.closest('[role="dialog"]')!.outerHTML : menu.outerHTML
       const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
@@ -249,6 +252,7 @@ describe('Composer compact geometry in Chromium', () => {
         { id: 'file', label: en.shell.composer.attach.file, icon: 'file' },
         { id: 'delete', label: 'Delete', icon: 'trash', destructive: true },
       ]} /></Menu.Root>)
+      await waitForLazyContent()
       const menu = await screen.findByRole('menu')
       const markup = width < 900 ? menu.closest('[role="dialog"]')!.outerHTML : menu.outerHTML
       const page = await browser.newPage({ viewport: { width, height: 915 } })
@@ -314,6 +318,7 @@ describe('Composer compact geometry in Chromium', () => {
         const trigger = screen.getByRole('button', { name: surface === 'actions' ? messages.shell.composer.actions : props.attachments![0]!.name })
         if (surface === 'actions') fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
         else fireEvent.click(trigger)
+        await waitForLazyContent()
         const dialog = await screen.findByRole('dialog')
         const markup = dialog.outerHTML
         view.unmount()

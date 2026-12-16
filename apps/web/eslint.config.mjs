@@ -17,6 +17,7 @@ import noDoubleAssertion from "../../eslint-rules/no-double-assertion.cjs"
 import noFeatureKeyAssertion from "../../eslint-rules/no-feature-key-assertion.cjs"
 import noConstantEchoTest from "../../eslint-rules/no-constant-echo-test.cjs"
 import noSourceTextTest from "../../eslint-rules/no-source-text-test.cjs"
+import noCacheOrTranslatorSpy from "../../eslint-rules/no-cache-or-translator-spy.cjs"
 import noDynamicTailwindClass from "../../eslint-rules/no-dynamic-tailwind-class.cjs"
 import noGradientText from "../../eslint-rules/no-gradient-text.cjs"
 import noJsxLogicalAnd from "../../eslint-rules/no-jsx-logical-and.cjs"
@@ -164,6 +165,7 @@ export default [
           "no-feature-key-assertion": noFeatureKeyAssertion,
           "no-constant-echo-test": noConstantEchoTest,
           "no-source-text-test": noSourceTextTest,
+          "no-cache-or-translator-spy": noCacheOrTranslatorSpy,
           "no-rejecting-animation-wait": noRejectingAnimationWait,
           "no-dynamic-tailwind-class": noDynamicTailwindClass,
           "no-gradient-text": noGradientText,
@@ -334,6 +336,10 @@ export default [
     files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}", "e2e/**/*.{ts,tsx}"],
     ignores: LIE_2_EXCEPTIONS,
     rules: { "local/no-source-text-test": "error" },
+  },
+  {
+    files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
+    rules: { "local/no-cache-or-translator-spy": "error" },
   },
   {
     files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}", "e2e/**/*.{ts,tsx}"],

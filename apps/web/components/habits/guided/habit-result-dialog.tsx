@@ -17,14 +17,28 @@ interface HabitResultDialogProps {
 
 /**
  * The result dialog of a saved habit. The sentence names the facts of the saved record, read back from
- * the query cache, never the draft. The dialog opens only once the saved record is there.
+ * the query cache, never the draft. The dialog opens only once the saved record is there. When the read fails,
+ * the dialog still opens with a plain sentence, because the save worked and a person must never see silence.
  */
 export function HabitResultDialog({ habitId, change, onClose, onOpenDestination, onCreateAnother }: Readonly<HabitResultDialogProps>) {
   const t = useTranslations()
   const locale = useLocale()
   const { profile } = useProfile()
   const { displayTime } = useTimeFormat()
-  const { data: saved } = useHabitDetail(habitId)
+  const { data: saved, error } = useHabitDetail(habitId)
+  if (!saved && error) {
+    return (
+      <ResultDialog
+        title={t('result.title')}
+        sentence={t('result.savedUnread')}
+        primaryLabel={t('result.seeToday')}
+        onPrimary={() => onOpenDestination('/')}
+        secondaryLabel={onCreateAnother ? t('result.createAnother') : undefined}
+        onSecondary={onCreateAnother}
+        onClose={onClose}
+      />
+    )
+  }
   if (!saved) return null
   const item = {
     itemType: saved.frequencyUnit || saved.isFlexible ? 'habit' as const : 'task' as const,

@@ -36,7 +36,7 @@ export function start(command, argumentsList, { log, ...options } = {}) {
       else reject(new Error(`${command} exited ${status ?? signal}: ${stderr.slice(-3000)}${log ? `; see ${log}` : ''}`))
     })
   })
-  done.catch(() => {})
+  done.catch(() => { /* handle.done keeps this failure for the code that awaits it. This only stops an unhandled rejection before that await. */ })
   const handle = { child, done, log }
   active.add(handle)
   child.once('close', () => active.delete(handle))
@@ -77,7 +77,7 @@ export async function stop(handle) {
   } else {
     try { process.kill(-handle.child.pid, 'SIGKILL') } catch (error) { if (error.code !== 'ESRCH') throw error }
   }
-  await handle.done.catch(() => {})
+  await handle.done.catch(() => { /* The kill above ends the process with a failure, so done rejects. This line only waits for the process to close. */ })
 }
 
 export async function waitFor(read, label, timeout = 120000) {

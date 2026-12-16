@@ -673,6 +673,7 @@ describe('logged parent row', () => {
   afterEach(() => { document.documentElement.style.fontSize = '' })
   const nextDue = { kind: 'future' as const, label: 'due tomorrow' }
   const titleOf = () => document.querySelector<HTMLElement>('[data-habit-row-title-block] > :first-child')!
+  const titleColor = () => titleOf().classList.contains('text-[var(--habit-row-meta-color)]') ? 'var(--habit-row-meta-color)' : titleOf().style.color
   const visibleTokens = () => [...document.querySelectorAll<HTMLElement>('[data-habit-row-meta] [data-habit-row-meta-token]')]
     .map((token) => token.textContent!.replace(/·$/, ''))
   const hiddenLabels = () => [...document.querySelectorAll('.sr-only')].map((node) => node.textContent)
@@ -682,14 +683,14 @@ describe('logged parent row', () => {
   it.each([false, true])('dims the title and shows the next due label last, selecting=%s', (selectMode) => {
     render(<HabitRow habit={loggedParent()} state="done" hasChildren childProgress={{ done: 0, total: 2 }}
       selectMode={selectMode} meta={['0 of 2', nextDue]} />)
-    expect({ color: titleOf().style.color, opacity: titleOf().style.opacity, tokens: visibleTokens(), hidden: hiddenLabels() })
+    expect({ color: titleColor(), opacity: titleOf().style.opacity, tokens: visibleTokens(), hidden: hiddenLabels() })
       .toEqual({ color: 'var(--habit-row-meta-color)', opacity: '', tokens: ['habits.form.typeHabit', '0 of 2', 'due tomorrow'], hidden: [] })
     if (!selectMode) expect(document.querySelector<HTMLElement>('[data-habit-check]')!.style.background).toBe('var(--fg-1)')
   })
 
   it('keeps the title colour and the hidden label of a logged row with no sub-habits', () => {
     render(<HabitRow habit={loggedParent({ title: 'Leaf', hasSubHabits: false })} state="done" meta={[nextDue]} />)
-    expect({ color: titleOf().style.color, tokens: visibleTokens(), hidden: hiddenLabels() })
+    expect({ color: titleColor(), tokens: visibleTokens(), hidden: hiddenLabels() })
       .toEqual({ color: 'var(--fg-1)', tokens: ['habits.form.typeHabit'], hidden: ['due tomorrow'] })
   })
 
@@ -702,13 +703,13 @@ describe('logged parent row', () => {
 
   it('keeps the ratio check and the normal title of a parent with every sub-habit done and no log of its own', () => {
     render(<HabitRow habit={loggedParent({ isLoggedInRange: false })} state="empty" hasChildren childProgress={{ done: 2, total: 2 }} meta={['2 of 2', nextDue]} />)
-    expect({ color: titleOf().style.color, tokens: visibleTokens(), hidden: hiddenLabels() })
+    expect({ color: titleColor(), tokens: visibleTokens(), hidden: hiddenLabels() })
       .toEqual({ color: 'var(--fg-1)', tokens: ['habits.form.typeHabit', '2 of 2'], hidden: ['due tomorrow'] })
   })
 
   it('dims a completed one-time parent task, which carries no next due label', () => {
     render(<HabitRow habit={loggedParent({ isLoggedInRange: false, isCompleted: true, frequencyUnit: null })} state="done" hasChildren childProgress={{ done: 0, total: 2 }} meta={['0 of 2']} />)
-    expect({ color: titleOf().style.color, tokens: visibleTokens(), fill: document.querySelector<HTMLElement>('[data-habit-check]')!.style.background })
+    expect({ color: titleColor(), tokens: visibleTokens(), fill: document.querySelector<HTMLElement>('[data-habit-check]')!.style.background })
       .toEqual({ color: 'var(--habit-row-meta-color)', tokens: ['habits.rowTypeTask', '0 of 2'], fill: 'var(--fg-1)' })
   })
 

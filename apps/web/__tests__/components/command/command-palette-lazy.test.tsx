@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { CommandPalette, CommandPaletteBackground } from '@/components/command/command-palette'
 import { useShellStore } from '@/stores/shell-store'
 import { useUIStore } from '@/stores/ui-store'
+import { settlesInOneTask, waitForLazyContent } from '@/__tests__/support/lazy-content'
 
 const loaded = vi.hoisted(() => {
   let releaseMenu = () => {}
@@ -81,10 +82,9 @@ it('defers the real palette until its trigger, then searches, navigates and rest
   owner.unmount()
   expect(useShellStore.getState().paletteOpen).toBe(false)
   expect(useUIStore.getState().openOverlayIds).toEqual([])
-  await act(async () => {
-    loaded.releaseMenu()
-    await loaded.menuReady
-  })
+  loaded.releaseMenu()
+  await waitForLazyContent(loaded.menuReady)
+  expect(await settlesInOneTask(import('@/components/command/command-palette-dialog'))).toBe(true)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
   render(<PaletteHarness />)

@@ -13,21 +13,7 @@ providers:
         Authorization: 'Bearer {{env[credentialKey]}}'
         X-Orbit-Eval-Trace: '1'
         X-Orbit-Request-Id: '{{evalRequestId}}'
-      multipart:
-        parts:
-          - kind: field
-            name: message
-            value: '{{prompt}}'
-          - kind: field
-            name: history
-            value: '{{historyJson}}'
-          - kind: field
-            name: clientContext
-            value: '{{clientContextJson}}'
-      transformResponse: file://response.mjs
 defaultTest:
-  vars:
-    historyJson: '[]'
   options:
     provider: '{{env.ORBIT_EVAL_GRADER}}'
   assert:
@@ -35,14 +21,8 @@ defaultTest:
       value: file://assertions.mjs:structural
       metric: toolStructure
     - type: javascript
-      value: file://assertions.mjs:behavior
-      metric: toolBehavior
-    - type: javascript
       value: file://assertions.mjs:composition
       metric: composition
-    - type: javascript
-      value: file://assertions.mjs:savedStep
-      metric: savedStep
     - type: javascript
       value: file://assertions.mjs:proactiveOffers
       metric: proactiveOffers

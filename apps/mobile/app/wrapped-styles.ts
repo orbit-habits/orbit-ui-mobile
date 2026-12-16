@@ -53,7 +53,6 @@ export const styles = StyleSheet.create({
   },
   introTitleWide: { fontSize: 44, lineHeight: 48.4, letterSpacing: -1.32 },
   introTitle: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 34, lineHeight: 37, letterSpacing: -1.02 },
-  topHabitTitle: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 34, lineHeight: 37, letterSpacing: -0.68 },
   introSlide: { gap: 16 },
   weekdaySlide: { gap: 24 },
   streakSlide: { gap: 24 },

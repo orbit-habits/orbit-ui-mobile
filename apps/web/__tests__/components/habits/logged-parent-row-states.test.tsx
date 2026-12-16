@@ -24,7 +24,7 @@ function renderCase({ habit, hasChildren, depth, selectedDate }: LoggedParentRow
   </NextIntlClientProvider>)
   const row = container.querySelector<HTMLElement>('[data-testid="habit-row"]')!
   return {
-    dimmed: row.querySelector<HTMLElement>('[data-habit-row-title-block] > :first-child')!.style.color === 'var(--habit-row-meta-color)',
+    dimmed: row.querySelector<HTMLElement>('[data-habit-row-title-block] > :first-child')!.classList.contains('text-[var(--habit-row-meta-color)]'),
     nextDueVisible: [...row.querySelectorAll<HTMLElement>('[data-habit-row-meta] [data-habit-row-meta-token]')].at(-1)?.textContent.replace(/·$/, '') === 'due tomorrow',
   }
 }

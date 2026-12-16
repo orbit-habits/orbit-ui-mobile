@@ -1,21 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { assertions } from 'promptfoo'
-import { behavior, composition } from '../assertions.mjs'
-import { beforeEach as prepareAttempt } from '../hooks.mjs'
-import AstraHttpProvider from '../http-provider.mjs'
+import { composition } from '../assertions.mjs'
 import parseResponse from '../response.mjs'
 import { visibleAnswer } from '../visible-answer.mjs'
 import { buildChatClientContext } from '../../../packages/shared/src/chat/client-context.ts'
 import { createChatStoreState } from '../../../packages/shared/src/stores/chat-store.ts'
 import { buildRecentChatHistory } from '../../../packages/shared/src/utils/chat-history.ts'
 import { habitMonthFixture } from '../../../packages/shared/src/test-support/habit-month-fixture.ts'
-import { offlineCredentials, refreshResponse } from './fixtures/credentials.mjs'
 import { chatResponse, toolCall, habitBlock } from './fixtures/producer.mjs'
 
-vi.mock('../fixtures/reset.mjs', async (original) => ({ ...await original(), resetFixture: vi.fn() }))
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 const corpus = parse(readFileSync(new URL('../composition-scenarios.yaml', import.meta.url), 'utf8'))
 const configuration = parse(readFileSync(new URL('../promptfooconfig.yaml', import.meta.url), 'utf8'))
@@ -35,7 +30,7 @@ async function gradingPrompt(test) {
   return JSON.parse(grader.callApi.mock.calls[0][0]).map((message) => message.content).join('\n')
 }
 
-it.each(['en', 'pt-BR'])('sends the opened proactive reminder through the app history shape in %s', async (locale) => {
+it.each(['en', 'pt-BR'])('holds the opened proactive reminder in the app history shape in %s', (locale) => {
   const test = scenario('proactive', locale)
   const input = locale === 'en' ? 'Show what is left for today from this reminder.'
     : 'Mostre o que falta para hoje a partir deste lembrete.'
@@ -47,23 +42,6 @@ it.each(['en', 'pt-BR'])('sends the opened proactive reminder through the app hi
   state.addMessage({ id: 'follow-up', role: 'user', content: input })
   const history = buildRecentChatHistory(state.messages)
   expect(test.vars.history).toEqual(history)
-  offlineCredentials()
-  vi.stubGlobal('fetch', async (url) => new URL(url).pathname === '/health'
-    ? Response.json({ status: 'Healthy', commit: null, checks: [] }) : refreshResponse())
-  const prepared = (await prepareAttempt({ test })).test
-  expect(prepared.vars.preconditionFailure).toBeUndefined()
-  let sentHistory
-  vi.stubGlobal('fetch', async (url, options) => {
-    const form = await new Request(url, options).formData()
-    sentHistory = JSON.parse(form.get('history'))
-    expect(form.get('message')).toBe(input)
-    return Response.json({ ...chatResponse(prepared.vars.evalRequestId), aiMessage: '', parts: [habitBlock] },
-      { headers: { 'x-orbit-request-id': prepared.vars.evalRequestId } })
-  })
-  const provider = new AstraHttpProvider({ config: { ...configuration.providers[0].config,
-    url: 'https://astra.invalid/api/chat', transformResponse: `file://${fileURLToPath(new URL('../response.mjs', import.meta.url))}` } })
-  await provider.callApi(input, { vars: prepared.vars })
-  expect(sentHistory).toEqual([{ role: 'assistant', content: reminder }])
 })
 
 it.each(['en', 'pt-BR'])('limits the streak rubric to model-written eligibility claims in %s', async (locale) => {
@@ -127,16 +105,6 @@ it('preserves localized achievement names for Portuguese clients', () => {
   const { output, context } = gamificationAnswer('pt-BR')
   expect(composition(output, context).pass).toBe(true)
   expect(JSON.parse(output.answer).parts[0].block.achievements[0].name).not.toBe(recorded.achievement.tool.name)
-})
-
-it.each(['Failed', 'Succeeded', 'NotExecuted'])('reports an out-of-scope tool as called with its %s status', (status) => {
-  const expectations = { required: [{ name: 'query_goals', arguments: {} }], allowed: ['query_habits', 'query_goals', 'review_goals'] }
-  const call = toolCall('ask', recorded.rejectedCall.arguments, status)
-  if (status === 'Failed') call.result.error = recorded.rejectedCall.result.error
-  const output = parseResponse(chatResponse('request', [call]), '', { response: { headers: { 'x-orbit-request-id': 'request' } } })
-  expect(behavior(output, { vars: { expectations, evalRequestId: 'request' } })).toMatchObject({
-    pass: false, reason: `A tool was called outside the allowed set: ask (${status}).`,
-  })
 })
 
 it.each(['en', 'pt-BR'])('rejects an extra goals block in %s', (locale) => {

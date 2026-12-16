@@ -1,3 +1,4 @@
+import { sheetHeaderView } from '../../support/sheet-header'
 import { PersonalText } from '@/components/ui/personal-text'
 import { expectPressFill } from '../../support/press-feedback'
 import { deliverTitleLines } from '../../support/sheet-title-layout'
@@ -139,7 +140,7 @@ vi.mock('@/app/advanced-api-keys', () => ({
 }))
 
 function typedTitleControl(tree: ReturnType<typeof TestRenderer.create>) {
-  return tree.root.findByType(TrueSheet).props.header.props.children[0].props.children
+  return sheetHeaderView(tree.root.findByType(TrueSheet).props.header).props.children[0].props.children
 }
 
 describe('Sheet (mobile)', () => {
@@ -289,7 +290,7 @@ describe('Sheet (mobile)', () => {
     })
     await TestRenderer.act(() => tree.root.findByType(Draft).findByType(Text).props.onPress())
     if (titleMode === 'typed') await TestRenderer.act(() => typedTitleControl(tree).props.children.props.onClampedChange(true))
-    const header = tree.root.findByType(TrueSheet).props.header
+    const header = sheetHeaderView(tree.root.findByType(TrueSheet).props.header)
     const heading = titleMode === 'typed' ? typedTitleControl(tree) : header.props.children[0]
     const titleText = heading.type === Text ? heading : heading.props.children
     expect(titleText.props.numberOfLines).toBeUndefined()
@@ -374,7 +375,7 @@ describe('Sheet (mobile)', () => {
           (node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel === 'habits.actions.more',
         ).props.onPress())
         const nativeSheet = tree.root.findByType(TrueSheet)
-        const header = nativeSheet.props.header
+        const header = sheetHeaderView(nativeSheet.props.header)
         let headerTree!: ReturnType<typeof TestRenderer.create>
         await TestRenderer.act(() => { headerTree = TestRenderer.create(header) })
         const measured = measureProfileRow(headerTree.toJSON(), 320, 2)
@@ -440,7 +441,7 @@ describe('Sheet (mobile)', () => {
       tree = TestRenderer.create(<Sheet open accessibleTitle="Reschedule with AI" />)
       await Promise.resolve()
     })
-    const header = tree!.root.findByType(TrueSheet).props.header
+    const header = sheetHeaderView(tree!.root.findByType(TrueSheet).props.header)
     expect(header.props.accessibilityLabel).toBe('Reschedule with AI')
     expect(header.props.children[0].props.accessible).toBe(true)
     expect(header.props.children[0].props.accessibilityLabel).toBe('Reschedule with AI')
@@ -560,7 +561,7 @@ describe('Sheet (mobile)', () => {
     TestRenderer.act(() => nativeSheet.props.onDismissAttempt({ nativeEvent: null }))
     expect(onAttemptDismiss).toHaveBeenCalledTimes(1)
     expect(nativeSheet.props.header).toBeDefined()
-    const close = nativeSheet.props.header.props.children.flat().find((child: { props?: { accessibilityLabel?: string } } | null) => child?.props?.accessibilityLabel === 'common.close')
+    const close = sheetHeaderView(nativeSheet.props.header).props.children.flat().find((child: { props?: { accessibilityLabel?: string } } | null) => child?.props?.accessibilityLabel === 'common.close')
     expect(close).toBeDefined()
     TestRenderer.act(() => close.props.onPress())
     expect(onAttemptDismiss).toHaveBeenCalledTimes(2)
@@ -831,7 +832,7 @@ describe('Sheet close path (mobile)', () => {
     })
 
     const nativeSheet = tree.root.findByType(TrueSheet)
-    const closeControl = nativeSheet.props.header.props.children.at(-1)
+    const closeControl = sheetHeaderView(nativeSheet.props.header).props.children.at(-1)
 
     await TestRenderer.act(async () => {
       closeControl.props.onPress()
@@ -849,7 +850,7 @@ it('fills the real sheet header close target with the neutral interaction token'
   let headerTree: ReturnType<typeof TestRenderer.create>
   TestRenderer.act(() => { headerTree = TestRenderer.create(tree!.root.findByType(TrueSheet).props.header) })
   expectPressFill(headerTree, 'common.close', createTokensV2().bgHover, 999)
-  const close = tree!.root.findByType(TrueSheet).props.header.props.children.at(-1)
+  const close = sheetHeaderView(tree!.root.findByType(TrueSheet).props.header).props.children.at(-1)
   for (const pressed of [false, true]) {
     const shape = StyleSheet.flatten(close.props.style({ pressed }))
     expect(shape.width).toBeGreaterThanOrEqual(48)
@@ -886,7 +887,7 @@ it.each([false, true])('adds side insets to every sheet slot with virtualizedBod
     const footer = StyleSheet.flatten(sheet.props.footer.props.style)
     expect(footer.paddingLeft ?? 0).toBe(0)
     expect(footer.paddingRight ?? 0).toBe(0)
-    const styles = [sheet.props.header.props.style, sheet.props.footer.props.children[1].props.style, virtualizedBody ? body.props.style : body.props.contentContainerStyle]
+    const styles = [sheetHeaderView(sheet.props.header).props.style, sheet.props.footer.props.children[1].props.style, virtualizedBody ? body.props.style : body.props.contentContainerStyle]
     for (const declared of styles) {
       const style = StyleSheet.flatten(declared)
       expect(style.paddingLeft).toBe((style.paddingHorizontal ?? 0) + 28)

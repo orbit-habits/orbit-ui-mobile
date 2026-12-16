@@ -78,7 +78,7 @@ const run = spawnSync('claude', [
   '--no-session-persistence',
 ], {
   cwd: tmpdir(),
-  env: { ...process.env, CLAUDE_CODE_DISABLE_ATTACHMENTS: '1' },
+  env: { ...process.env, CLAUDE_CODE_DISABLE_ATTACHMENTS: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' },
   input: buildPrompt(claim),
   encoding: 'utf8',
   timeout: TIMEOUT_MS,

@@ -12,6 +12,7 @@ import { HabitList } from '@/components/habit-list'
 import { i18n } from '@/lib/i18n'
 import { createTokensV2 } from '@/lib/theme'
 import { configCache } from '@/lib/config-cache'
+import { StyleSheet } from 'react-native'
 import { __resetTestHostConfig, __setWindowDimensions } from '@/test-mocks/react-native'
 
 vi.unmock('react-i18next')
@@ -141,7 +142,7 @@ function textsIn(node: ReactTestInstance): string[] {
 }
 
 function titleColor(rowNode: ReactTestInstance, title: string): unknown {
-  const text = rowNode.findAll((node) => String(node.type) === 'Text' && node.props.children === title)[0]!
+  const text = rowNode.findAll((node) => String(node.type) === 'Text' && node.props.children === title && (StyleSheet.flatten(node.props.style) as { opacity?: number }).opacity !== 0)[0]!
   return [text.props.style].flat(Infinity).reduce((color: unknown, style) => (style as { color?: unknown } | null)?.color ?? color, undefined)
 }
 

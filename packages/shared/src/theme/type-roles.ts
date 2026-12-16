@@ -109,6 +109,11 @@ export const typeRoles = {
 
 export type TypeRoleName = keyof typeof typeRoles
 
+/** Emphasis within a role is one weight step up and never a size change (DESIGN.md, Typography). */
+export function emphasisWeight(weight: TypeRole['weight']): TypeRole['weight'] {
+  return weight === 400 ? 500 : weight === 500 ? 600 : 700
+}
+
 export const RESPONSIVE_TYPE_BREAKPOINT = 640
 
 export const responsiveTypeRoles = {

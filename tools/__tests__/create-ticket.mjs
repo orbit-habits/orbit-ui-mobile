@@ -86,6 +86,14 @@ export const cases = () => {
   const none = createPlan("none")
   check(TOOL, "creates a ticket whose Precedent and Measure are none with a reason", argv(withBest("Precedent: none: searched rive.app and lottiefiles.com\nMeasure: none: no cost to measure")), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(none.plan), cwd: REPO_ROOT })
 
+  const repeated = (lines) => stage(`create-ticket/repeated-${lines.length}.md`, `Body\n\n## Scope\n\nPoll the board every 60 seconds.\n\n## Best approach\n\nPrecedent: GitHub GraphQL limits https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api\n${lines}\n\n## Every place\n\nSearch: x\n`)
+  const noCost = createPlan("no-cost")
+  check(TOOL, "refuses a ticket for repeated work with no Cost line and names the line", argv(repeated("Measure: none: no profile")), { status: 1, stderr: /needs a `Cost:` line[\s\S]*cannot carry `Measure: none`/ }, { env: orcaEnv(noCost.plan) })
+  T(`${TOOL}: the refusal of a missing Cost line made no GitHub write`, Object.values(noCost.markers).every((marker) => existsSync(marker)))
+  const withCost = createPlan("with-cost")
+  check(TOOL, "creates a ticket for repeated work with a Cost line and a measured Measure line", argv(repeated("Cost: board read: 4000 points per hour and 40000 at ten times the board: 5000 points per hour\nMeasure: 125 points a tick, target under 4000 on the real board")), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(withCost.plan), cwd: REPO_ROOT })
+  T(`${TOOL}: a ticket for repeated work with a Cost line ran every creation write`, Object.values(withCost.markers).every((marker) => !existsSync(marker)))
+
   const ownerEnv = (plan) => ({ ...orcaEnv(plan), ...ownerStepsEnv("create-ticket/owner-steps") })
   const robotStep = createPlan("robot-step")
   check(TOOL, "refuses a ticket that gives the owner a step outside the allowed list and names the step", argv(stage("create-ticket/robot-step.md", `Full ticket body\nThe owner rejects the build in the store console.\n${SECTIONS}`)), { status: 1, stderr: /gives the owner only[\s\S]*- The owner rejects the build in the store console\./ }, { env: ownerEnv(robotStep.plan) })

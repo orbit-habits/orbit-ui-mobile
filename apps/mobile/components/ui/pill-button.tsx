@@ -4,7 +4,7 @@ import { ActionRowContext } from './action-row'
 import type { ButtonProps } from '@orbit/shared/contracts/actions'
 import {
   StyleSheet,
-  Text,
+  Text as NativeText,
   type ViewStyle,
   type PressableProps,
   View,
@@ -18,17 +18,17 @@ import { ThemedMotionPressable } from './motion-pressable'
 import { SkeletonFace } from './skeleton'
 import { OrbitMascot } from './orbit-mascot'
 import { useOrbitReadMotionAllowed } from './orbit-read-motion'
+import { ThemedText, type TextFit, type ControlTextTone } from './text'
 
 const SMALL_PILL_HIT_PADDING = (TOUCH_TARGET_MIN - SMALL_PILL_VISIBLE_MIN) / 2
 
-function buttonTextColors(tokens: ReturnType<typeof createTokensV2>, quiet: boolean): Record<ButtonVariant, string> {
-  return {
-    primary: tokens.fgOnPrimary,
-    secondary: tokens.bg,
-    ghost: quiet ? tokens.fg2 : tokens.fg1,
-    destructive: tokens.fgOnBad,
-    caution: tokens.fgOnOverdue,
-  }
+const FILL_TONES: Record<ButtonVariant, ControlTextTone> = { primary: 'fgOnPrimary', secondary: 'bg', ghost: 'fg1', destructive: 'fgOnBad', caution: 'fgOnOverdue' }
+const LABEL_ROLES = { sm: 'secondary', md: 'body' } as const
+
+function buttonTone(variant: ButtonVariant, quiet: boolean, waiting: boolean, apple: boolean): ControlTextTone {
+  if (apple && !waiting) return 'appleInk'
+  if (variant === 'ghost' && quiet) return 'fg2'
+  return waiting ? 'fg1' : FILL_TONES[variant]
 }
 
 export function waitingTextColor(tokens: AppTokensV2, variant: ButtonVariant, quiet: boolean): string {
@@ -87,17 +87,18 @@ interface PillBoxInput {
   readonly matchedWidth: boolean
   readonly hasLeadingIcon: boolean
   readonly signIn: boolean
+  readonly ringWidth: number
 }
 
-function pillBoxStyle({ sizeSpec, iconOnly, minimumHeight, edge, matchedWidth, hasLeadingIcon, signIn }: PillBoxInput): ViewStyle {
+function pillBoxStyle({ sizeSpec, iconOnly, minimumHeight, edge, matchedWidth, hasLeadingIcon, signIn, ringWidth }: PillBoxInput): ViewStyle {
   if (iconOnly) return iconOnlyStyle(minimumHeight ?? Math.max(sizeSpec.height, SMALL_PILL_VISIBLE_MIN), edge)
   return {
     height: minimumHeight === undefined && !signIn ? Math.max(sizeSpec.height, SMALL_PILL_VISIBLE_MIN) : undefined,
     minHeight: Math.max(minimumHeight ?? 0, SMALL_PILL_VISIBLE_MIN),
     width: matchedWidth ? MATCHED_PILL_WIDTH : undefined,
-    paddingVertical: SPACING.s4,
-    paddingHorizontal: sizeSpec.paddingX,
-    paddingStart: hasLeadingIcon ? sizeSpec.paddingX - 2 : sizeSpec.paddingX,
+    paddingVertical: SPACING.s4 - ringWidth,
+    paddingHorizontal: sizeSpec.paddingX - ringWidth,
+    paddingStart: (hasLeadingIcon ? sizeSpec.paddingX - 2 : sizeSpec.paddingX) - ringWidth,
     gap: sizeSpec.gap,
   }
 }
@@ -120,7 +121,7 @@ function ghostOutlineWidth(variant: ButtonVariant, brand: ButtonProps['brand'], 
   return variant === 'ghost' && brand !== 'apple' && !borderless ? 1.5 : 0
 }
 
-type NativeButtonProps = Readonly<ButtonProps & { retainLeadingIcon?: boolean } & Omit<PressableProps, 'children' | 'onFocus' | 'onBlur'> & { ref?: Ref<View>; buttonRef?: Ref<View>; accessibilityRole?: 'button' | 'link'; quiet?: boolean; borderless?: boolean; expanded?: boolean; onFocus?: () => void; onBlur?: () => void; onHoverIn?: () => void; onHoverOut?: () => void }>
+type NativeButtonProps = Readonly<ButtonProps & { retainLeadingIcon?: boolean } & Omit<PressableProps, 'children' | 'onFocus' | 'onBlur' | 'style'> & { style?: never; ref?: Ref<View>; buttonRef?: Ref<View>; accessibilityRole?: 'button' | 'link'; quiet?: boolean; borderless?: boolean; expanded?: boolean; onFocus?: () => void; onBlur?: () => void; onHoverIn?: () => void; onHoverOut?: () => void }>
 
 export function Button(props: NativeButtonProps) {
   const { currentScheme, currentTheme } = useAppTheme()
@@ -155,12 +156,14 @@ export function ThemedButton({
   leadingIcon,
   retainLeadingIcon = false,
   brand,
+  signInAction,
   hint,
   accessibilityRole = 'button',
   quiet = false,
   borderless = false,
   formId: _formId,
   edge,
+  style: _style,
   ...pressableProps
 }: NativeButtonProps & { tokens: AppTokensV2; themeMode?: ThemeMode }) {
   const composedRef = useComposedRefs(ref, buttonRef)
@@ -170,12 +173,13 @@ export function ThemedButton({
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
 
-  const signIn = signInButtonSpec(brand)
+  const signIn = signInButtonSpec(brand, signInAction)
   const appleColors = brand === 'apple' ? APPLE_SIGN_IN_BUTTON.colors[themeMode] : null
   const readMotionAllowed = useOrbitReadMotionAllowed()
   const iconBusy = loading && loadingFace === 'icon' && readMotionAllowed
   const skeletonWaiting = waitsOnSkeletonFace(loading, appleColors !== null, iconBusy)
-  const textColor = skeletonWaiting ? waitingTextColor(tokens, variant, quiet) : appleColors?.ink ?? buttonTextColors(tokens, quiet)[variant]
+  const tone = buttonTone(variant, quiet, skeletonWaiting, appleColors !== null)
+  const textColor = tone === 'appleInk' ? appleColors!.ink : tokens[tone]
   const leadingGlyph = buttonLeadingGlyph(leadingIcon, textColor)
 
   const outlineWidth = ghostOutlineWidth(variant, brand, borderless)
@@ -201,15 +205,15 @@ export function ThemedButton({
       style={({ pressed }) => [
         styles.base,
         retainLeadingIcon ? { maxWidth: '100%' } : null,
-        pillBoxStyle({ sizeSpec, iconOnly, minimumHeight, edge, matchedWidth, hasLeadingIcon: Boolean(leadingIcon), signIn: signIn !== null }),
+        pillBoxStyle({ sizeSpec, iconOnly, minimumHeight, edge, matchedWidth, hasLeadingIcon: Boolean(leadingIcon), signIn: signIn !== null, ringWidth: outlineWidth }),
         signIn ? signInPillStyle(signIn) : null,
         skeletonWaiting ? waitingFaceStyle(variant, outlineWidth) : variantFaceStyle({ variant, tokens, pressed: pressed && !disabled && !iconBusy, hovered: hovered && !disabled && !iconBusy, elevated, quiet, ghostBorderWidth: outlineWidth, brandFill: appleColors?.fill }),
         focused ? buttonFocusStyle(variant, appleColors?.ink ?? tokens.fg1) : null,
         nativelyDisabled && !skeletonWaiting && !iconBusy ? styles.disabled : null,
       ]}
     >
-      <ButtonContents tokens={tokens} skeletonWaiting={skeletonWaiting} retainLeadingIcon={retainLeadingIcon} iconOnly={iconOnly} leadingGlyph={leadingGlyph} textColor={textColor}
-        signIn={signIn} outlineWidth={outlineWidth} labelSize={signIn ? SIGN_IN_TITLE_SIZE : sizeSpec.fontSize}>{children}</ButtonContents>
+      <ButtonContents tokens={tokens} themeMode={themeMode} skeletonWaiting={skeletonWaiting} retainLeadingIcon={retainLeadingIcon} iconOnly={iconOnly} leadingGlyph={leadingGlyph} textColor={textColor}
+        signIn={signIn} outlineWidth={outlineWidth} tone={tone} role={LABEL_ROLES[size]}>{children}</ButtonContents>
     </ThemedMotionPressable>
   )
 }
@@ -231,32 +235,23 @@ function ButtonLead({ signIn, outlineWidth, children }: Readonly<{ signIn: SignI
   return <View style={{ height: signInLeadHeight(signIn, outlineWidth), alignSelf: 'flex-start', justifyContent: 'center' }}>{children}</View>
 }
 
-function labelWrapping(signIn: SignInButtonSpec | null, retainLeadingIcon: boolean, fontScale: number) {
-  if (signIn) return { numberOfLines: undefined, shrink: styles.labelShrink }
-  return { numberOfLines: retainLeadingIcon && fontScale > 1.3 ? undefined : 1, shrink: retainLeadingIcon ? styles.labelShrink : null }
+function labelFit(retainLeadingIcon: boolean, fontScale: number): TextFit {
+  return retainLeadingIcon && fontScale > 1.3 ? 'prose' : 'label'
 }
 
-function ButtonContents({ tokens, skeletonWaiting, retainLeadingIcon, iconOnly, leadingGlyph, children, textColor, signIn, outlineWidth, labelSize }: Readonly<Pick<ButtonProps, 'children' | 'iconOnly'> & {
-  tokens: AppTokensV2; skeletonWaiting: boolean; retainLeadingIcon: boolean; leadingGlyph: React.ReactNode; textColor: string; signIn: SignInButtonSpec | null; outlineWidth: number; labelSize: number
+function ButtonContents({ tokens, themeMode, skeletonWaiting, retainLeadingIcon, iconOnly, leadingGlyph, children, textColor, signIn, outlineWidth, tone, role }: Readonly<Pick<ButtonProps, 'children' | 'iconOnly'> & {
+  tokens: AppTokensV2; themeMode: ThemeMode; skeletonWaiting: boolean; retainLeadingIcon: boolean; leadingGlyph: React.ReactNode; textColor: string; signIn: SignInButtonSpec | null; outlineWidth: number; tone: ControlTextTone; role: 'secondary' | 'body'
 }>) {
   const { fontScale } = useWindowDimensions()
   const iconColor = isValidElement<{ color?: string }>(children) ? children.props.color : undefined
-  const wrapping = labelWrapping(signIn, retainLeadingIcon, fontScale)
   const lead = iconOnly ? buttonLeadingGlyph(children, iconColor ?? textColor) : leadingGlyph
   return <>
       {skeletonWaiting ? <SkeletonFace tokens={tokens} /> : null}
       {signIn && lead ? <ButtonLead signIn={signIn} outlineWidth={outlineWidth}>{lead}</ButtonLead> : lead}
       {iconOnly ? null : (
-        <Text
-          numberOfLines={wrapping.numberOfLines}
-          style={[
-            styles.label,
-            wrapping.shrink,
-            { color: textColor, fontSize: labelSize },
-          ]}
-        >
-          {children}
-        </Text>
+        signIn
+          ? <NativeText style={[styles.providerTitle, { color: textColor }]}>{children}</NativeText>
+          : <ThemedText emphasis tokens={tokens} themeMode={themeMode} role={role} fit={labelFit(retainLeadingIcon, fontScale)} tone={tone}>{children}</ThemedText>
       )}
   </>
 }
@@ -274,10 +269,9 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.4,
   },
-  label: {
+  providerTitle: {
     fontFamily: 'Geist_500Medium',
-  },
-  labelShrink: {
+    fontSize: SIGN_IN_TITLE_SIZE,
     flexShrink: 1,
   },
 })

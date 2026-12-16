@@ -121,7 +121,7 @@ function WrappedPageContent({ initialSelection }: Readonly<{
           )}
         />
       )}
-      {!playerOpen ? <AppToastHost placement="page" /> : null}
+      {!playerOpen && !guided ? <AppToastHost placement="page" /> : null}
     </main>
   )
 }

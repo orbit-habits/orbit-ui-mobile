@@ -42,6 +42,10 @@ const cases: { name: string; role: string; element: ReactElement }[] = [
   { name: 'menu delete', role: 'menuitem', element: <Menu.Root open={true}><Menu.Trigger accessibilityLabel="Menu trigger" /><Menu.Content presentation="sheet" items={[{ id: 'delete', label: 'Delete', destructive: true }]}  /></Menu.Root> },
 ]
 
+function isShownText(node: ReactTestInstance) {
+  return String(node.type) === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants'
+}
+
 function pressedFill(control: ReactTestInstance): string {
   const painted = control.findAll((node) => String(node.type) === 'View' && (node.props['data-press-fill'] !== undefined || node.props['data-slot'] === 'list-row-fill'))[0] ?? control
   const style = painted.props.style as StyleProp<ViewStyle> | ((state: { pressed: boolean }) => StyleProp<ViewStyle>)
@@ -109,18 +113,18 @@ describe('light hover text on Android', () => {
       const textOwner = () => name === 'personal row error'
         ? tree.root.findAll((node) => String(node.type) === 'View' && node.props['data-slot'] === 'list-row-body')[0]!
         : control
-      const restingColors = textOwner().findAll((node) => String(node.type) === 'Text')
+      const restingColors = textOwner().findAll(isShownText)
         .map((label) => StyleSheet.flatten(label.props.style as StyleProp<TextStyle>).color)
       await act(() => { (control.props.onPressIn as (() => void) | undefined)?.() })
       control = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === role)[0]!
-      const pressedColors = textOwner().findAll((node) => String(node.type) === 'Text')
+      const pressedColors = textOwner().findAll(isShownText)
         .map((label) => StyleSheet.flatten(label.props.style as StyleProp<TextStyle>).color)
       expect(pressedColors).toEqual(restingColors.map((color) => color === neutralColors.light.fg3 ? neutralColors.light.fg2 : color))
       const fill = pressedFill(control)
       expect(fill).toBe(neutralColors.light.bgHover)
       for (const surface of [neutralColors.light.bg, neutralColors.light.bgElev]) {
         expect(contrastOnSurface(surface, [surface, fill])).toBeGreaterThanOrEqual(1.25)
-        const text = textOwner().findAll((node) => String(node.type) === 'Text')
+        const text = textOwner().findAll(isShownText)
         expect(text.length).toBeGreaterThan(0)
         for (const label of text) {
           const color = StyleSheet.flatten(label.props.style as StyleProp<TextStyle>).color as string
@@ -191,7 +195,7 @@ describe('tab indicator contrast on Android', () => {
       onSelect={vi.fn()} />) })
     const tab = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'tab')[0]!
     const measure = () => {
-      const label = tab().findAll((node) => String(node.type) === 'Text')[0]!
+      const label = tab().findAll(isShownText)[0]!
       const indicator = tab().findAll((node) => typeof node.type === 'string' && node.props.testID === 'tab-indicator-hoje')[0]!
       const icon = indicator.findAll((node) => node.type === DestinationIcon)[0]!
       return {

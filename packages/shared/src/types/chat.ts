@@ -37,6 +37,7 @@ export const chatClientContextSchema = z.object({
   supportsAccountRowsCard: z.boolean().optional(),
   supportsPendingOperationChanges: z.boolean().optional(),
   supportsPendingOperationPlacement: z.boolean().optional(),
+  supportsPendingOperationEntityDetail: z.boolean().optional(),
   supportsToolSteps: z.boolean().optional(),
   supportsFollowUps: z.boolean().optional(),
   supportsFollowUpContext: z.boolean().optional(),
@@ -233,6 +234,7 @@ export const periodTotalCardSchema = z.object({
   series: completionSeriesSchema,
   habitId: z.uuid().nullish(),
   read: readBlockMetadataSchema.nullish(),
+  habitTitle: z.string().nullish(),
 })
 
 export const periodComparisonCardSchema = z.object({
@@ -645,6 +647,7 @@ export const chatMessageSchema = z.object({
     recordedOutcome: z.enum(['approved', 'edited', 'expired']).optional(),
     status: z.enum(['done', 'failed']).optional(),
     completedOperation: agentOperationResultSchema.optional(),
+    completedNextAction: astraNextActionSchema.nullish().catch(null),
     canRetry: z.boolean().optional(),
     dismissed: z.boolean().optional(),
     rejected: z.boolean().optional(),

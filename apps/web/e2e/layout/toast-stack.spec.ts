@@ -45,6 +45,7 @@ for (const width of [412, 1352]) {
         }
         await toasts.getByRole('button', { name: words.notifications.deleteUndo, exact: true }).click()
         await expect(toasts).toHaveCount(0)
+        await page.clock.resume()
         const [first, second, third] = notifications.items
         await expect(page.getByText(third!.title, { exact: true })).toBeVisible()
         await expect(page.getByText(first!.title, { exact: true })).toHaveCount(0)

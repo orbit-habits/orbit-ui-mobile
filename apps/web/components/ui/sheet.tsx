@@ -202,7 +202,7 @@ export function Sheet({ title, centred = false, titleMode = 'label', accessibleT
 
 function ExpandedSheetTitle({ title, titleMode, clamped, expanded, id }: Readonly<Pick<SheetProps, 'title' | 'titleMode'> & { clamped: boolean; expanded: boolean; id: string }>) {
   if (!title || titleMode !== 'typed' || !clamped) return null
-  return <div id={id} hidden={!expanded}><PersonalText expanded className="orbit-sheet-full-title">{title}</PersonalText></div>
+  return <div id={id} hidden={!expanded} className="orbit-sheet-full-title"><PersonalText expanded role="body" size="md" tone="fg1">{title}</PersonalText></div>
 }
 
 function SheetTitleContent({ title, titleMode, accessibleTitle, expanded, onToggle, fullTitleId, clamped, onClampedChange }: Pick<SheetProps, 'title' | 'titleMode' | 'accessibleTitle'> & {
@@ -214,7 +214,7 @@ function SheetTitleContent({ title, titleMode, accessibleTitle, expanded, onTogg
 }) {
   const t = useTranslations()
   if (!title || titleMode !== 'typed') return <SheetLabelTitle text={title ?? accessibleTitle ?? t('common.appName')} />
-  const text = <PersonalText className="orbit-sheet-typed-title" onClampedChange={onClampedChange}>{title}</PersonalText>
+  const text = <PersonalText onClampedChange={onClampedChange}>{title}</PersonalText>
   return clamped ? <button type="button" className="orbit-sheet-title-content orbit-sheet-title-button" aria-expanded={expanded}
     aria-controls={fullTitleId} onClick={onToggle}>{text}</button>
     : <span className="orbit-sheet-title-content">{text}</span>

@@ -1,11 +1,13 @@
 import type { AgentOperationResult, PendingAgentOperation } from '../types/ai'
 import type { ChatMessage } from '../types/chat'
-import { getPendingOperationExecutionCanRetry, getPendingOperationExecutionStatus, type PendingOperationExecutionResult } from '../hooks/pending-operation-card-core'
+import type { AstraNextAction } from '../types/astra-offer'
+import { getPendingOperationExecutionCanRetry, getPendingOperationExecutionNextAction, getPendingOperationExecutionStatus, redactCompletedOperationSecret, type PendingOperationExecutionResult } from '../hooks/pending-operation-card-core'
 
 export interface PendingOperationMessageState {
   recordedOutcome?: 'approved' | 'edited' | 'expired'
   status?: 'done' | 'failed'
   completedOperation?: AgentOperationResult
+  completedNextAction?: AstraNextAction | null
   canRetry?: boolean
   dismissed?: boolean
   rejected?: boolean
@@ -19,7 +21,8 @@ export interface PendingOperationMessageState {
 export function pendingOperationExecutionPatch(result: PendingOperationExecutionResult): PendingOperationMessageState {
   return {
     status: getPendingOperationExecutionStatus(result),
-    completedOperation: result.response?.operation,
+    completedOperation: redactCompletedOperationSecret(result.response?.operation),
+    completedNextAction: getPendingOperationExecutionNextAction(result) ?? undefined,
     canRetry: getPendingOperationExecutionCanRetry(result),
   }
 }

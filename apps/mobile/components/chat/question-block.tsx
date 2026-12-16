@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AccessibilityInfo, findNodeHandle, Text, View } from 'react-native'
+import { AccessibilityInfo, Text, View } from 'react-native'
 import { QuestionBlockController, questionBlockStatus, type QuestionBlockProps, type QuestionControlProps, type QuestionWords } from '@orbit/shared/chat'
 import { BlockFrame } from '@/components/ui/block-frame'
 import { IconButton } from '@/components/ui/icon-button'
 import { ArrowUp, Check, Lock } from '@/components/ui/icons'
 import { focusComposerInput } from '@/lib/composer-focus'
+import { focusAfterMount } from '@/lib/focus-after-mount'
+import { focusMovedAwayFrom } from '@/lib/focus-moved-away'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { QuestionControls } from './question-controls'
@@ -20,10 +22,7 @@ function QuestionPanel({ invalid, firstInvalid, validationAttempt, showPrompt, a
   useEffect(() => {
     if (lastValidation.current === validationAttempt) return
     lastValidation.current = validationAttempt
-    if (firstInvalid && prompt.current) {
-      const handle = findNodeHandle(prompt.current)
-      if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle)
-    }
+    if (firstInvalid) return focusAfterMount(prompt.current)
   }, [firstInvalid, validationAttempt])
   const hasPrompt = showPrompt || invalid
   return <View style={{ minWidth: 0, gap: 12 }}>
@@ -48,6 +47,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
   const tokens = createTokensV2(currentScheme, currentTheme)
   const [controller] = useState(() => new QuestionBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
+  const root = useRef<View>(null)
   const questions = props.block.questions
   const inView = useQuestionInView(questions, state)
   const anchorQuestion = useFocusQuestionInView(inView.enabled, inView.index)
@@ -59,14 +59,13 @@ export function QuestionBlock(props: QuestionBlockProps) {
   const focusClosed = useCallback((element: View | null) => {
     if (!element || !focusWhenClosed) return
     element.focus()
-    const handle = findNodeHandle(element)
-    if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle)
+    return focusAfterMount(element)
   }, [focusWhenClosed])
   const frameTitle = props.block.title || questions[0]!.prompt
   const titleContent = questionFrameTitle({ inView, blockTitle: props.block.title, first: questions[0]!, invalidIds: state.invalidIds, anchor: anchorQuestion, color: tokens.fg1 })
   const Glyph = view.answered ? Check : Lock
   const controlWords = { yes: words.yes, no: words.no, recommended: t('chat.placement.recommended'), freeText: t('chat.choice.freeText'), required: t('common.required') }
-  return <View style={{ minWidth: 0 }} testID="answer-block-question">
+  return <View ref={root} style={{ minWidth: 0 }} testID="answer-block-question">
     {view.closed ? <View accessible accessibilityLabel={view.closed} tabIndex={-1} ref={focusClosed} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
       <Glyph size={20} strokeWidth={1.5} accessible={false} color={tokens.fg3} /><Text accessible={false} style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, color: tokens.fg3 }}>{view.closed}</Text>
     </View> : <BlockFrame state={state.acting ? 'acting' : 'resting'} title={frameTitle} wrapTitle items={[]} titleContent={titleContent}
@@ -79,7 +78,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
           invalid={state.invalidIds.includes(question.id)} firstInvalid={state.invalidIds[0] === question.id} validationAttempt={state.validationAttempt} showPrompt={Boolean(props.block.title) || questions.indexOf(question) > 0} anchor={anchorQuestion} />)}
       </View>}
       actions={<View style={{ minWidth: 0, width: '100%', alignItems: 'flex-end', gap: 8 }}>
-        <IconButton label={t('chat.choice.submit')} loading={state.acting} disabled={view.submitDisabled} onClick={() => void controller.submit(props, words, i18n.language)}><ArrowUp size={20} accessible={false} /></IconButton>
+        <IconButton label={t('chat.choice.submit')} loading={state.acting} disabled={view.submitDisabled} onClick={() => void controller.submit(props, words, i18n.language, focusMovedAwayFrom(root))}><ArrowUp size={20} accessible={false} /></IconButton>
         <Text accessibilityLiveRegion="polite" accessibilityRole={view.statusError ? 'alert' : undefined} style={{ fontSize: 14, lineHeight: 20, color: view.statusError ? tokens.statusBadText : tokens.fg3 }}>{view.status}</Text>
       </View>} />}
   </View>

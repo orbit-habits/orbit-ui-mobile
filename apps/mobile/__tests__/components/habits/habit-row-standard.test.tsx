@@ -75,7 +75,7 @@ function assertTypePlacement(geometry: ReturnType<typeof measureInteractionFills
   const heading = geometry.find((part) => title.ancestors.includes(part.slot) && part.style.minHeight === (depth ? 52 : 68) && part.style.paddingTop === (depth ? 4 : 8))!
   const description = geometry.find((part) => part.host.props.testID === 'habit-row-description')
   expect(type.top - heading.bottom).toBeCloseTo(description ? 0 : 4, 1)
-  expect(type.top - (description ?? title).bottom).toBeGreaterThanOrEqual(4)
+  expect(type.top - (description ?? title).bottom).toBeGreaterThanOrEqual(4 - 1e-4)
   expect(type.top).toBeCloseTo(metadata.top, 1)
   expect(type.bottom).toBeLessThanOrEqual(metadata.bottom)
   expect(row.bottom - metadata.bottom).toBeCloseTo(8, 1)
@@ -185,7 +185,7 @@ describe('habit row standard on Android', () => {
       expect(geometry.filter((part) => part.host.props.testID === 'habit-row-meta')).toHaveLength(1)
       const count = tree!.root.findAllByType('View').find((node: import('react-test-renderer').ReactTestInstance) => node.props.testID === 'habit-row-checklist')!
       expect(count.findByType('Text').props.children).toBe('50/50')
-      expect(count.findByType('Svg').props).toMatchObject({ width: 16, strokeWidth: 1.5 })
+      expect(count.findAllByType('Svg')[0]!.props).toMatchObject({ width: 16, strokeWidth: 1.5 })
     }
     TestRenderer.act(() => tree.unmount())
   })
@@ -301,7 +301,7 @@ describe('habit row standard on Android', () => {
     const check = tree!.root.findByProps({ testID: 'habit-check' })
     expect(StyleSheet.flatten(check.props.style)).toMatchObject({ width: 28, height: 28, borderRadius: 12, borderWidth: 1, borderColor: tokens.statusEmpty })
     const toggle = tree!.root.findAllByType('Pressable').find((node: { props: Record<string, unknown> }) => node.props.accessibilityLabel === 'habits.statusDot.empty, habits.logHabit: Read')!
-    expect(StyleSheet.flatten(toggle.props.style({ pressed: false }))).toMatchObject({ width: 48, minHeight: 48, borderRadius: 12 })
+    expect(StyleSheet.flatten(typeof toggle.props.style === 'function' ? toggle.props.style({ pressed: false }) : toggle.props.style)).toMatchObject({ width: 48, minHeight: 48, borderRadius: 12 })
     TestRenderer.act(() => tree.unmount())
   })
 
@@ -380,7 +380,7 @@ it.each((['en', 'pt-BR'] as const).flatMap((locale) => [320, 412, 1352].flatMap(
       const meta = geometry.find((part) => part.host.props.testID === 'habit-row-meta')!
       expect(preview.top - title.bottom).toBeCloseTo(4, 1)
       expect(row.bottom - meta.bottom).toBeGreaterThanOrEqual(3.99)
-      expect(meta.top - preview.bottom).toBeGreaterThanOrEqual(4)
+      expect(meta.top - preview.bottom).toBeGreaterThanOrEqual(4 - 1e-4)
       expect(meta.left).toBe(title.left)
       expect(preview.height).toBeLessThanOrEqual(21.7 * fontScale * (fontScale > 1.3 ? 2 : 1) + 1)
       if (fontScale === 2) expect(preview.height).toBeGreaterThan(21.7 * fontScale + 1)

@@ -91,7 +91,7 @@ function HabitSearch({ search, guided, onCreateHabit }: Readonly<{ search: Retur
         <CommandSearchField search={search.text} setSearch={search.changeText} activePageLabel={null} onBack={() => {}} searchMode plain onFieldFocus={look.onFieldFocus} onFieldBlur={look.onFieldBlur} />
       </SearchQuestionBlock>
       : <CommandSearchField search={search.text} setSearch={search.changeText} activePageLabel={null} onBack={() => {}} searchMode />}
-    {hasQuery && <CommandList label={t('habits.search.title')} aria-busy={search.busy} className="px-4 py-2">
+    {hasQuery && <CommandList label={t('habits.search.title')} aria-busy={search.busy} className={guided ? 'mx-auto w-full max-w-[592px] px-4 py-2' : 'px-4 py-2'}>
       {guided
         ? <GuidedSearchOutcome search={search} entries={entries} mascotRef={look.mascotRef} lookAt={look.lookAt} onOpen={openHabit} onCreate={createHabit} createRefusal={!isOnline && createRefusal} />
         : <CurrentSearchOutcome search={search} entries={entries} onOpen={openHabit} onCreate={createHabit} createRefusal={!isOnline && createRefusal} />}

@@ -29,7 +29,7 @@ function GoalName({ name, onOpen }: Readonly<{ name: string; onOpen: () => void 
     onBlur={() => setFocused(false)}
     onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
     style={({ pressed }) => ({ minHeight: TOUCH_TARGET_MIN, alignSelf: 'stretch', marginHorizontal: -SPACING.s8, minWidth: 0, justifyContent: 'center', paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, borderRadius: 12, overflow: 'hidden', backgroundColor: pressed || focused || hovered ? tokens.bgHover : 'transparent' })}>
-    <PersonalText style={{ color: tokens.fg1, fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 19.6 }}>{name}</PersonalText>
+    <PersonalText size="sm" weight={500} tone="fg1" leading="readable">{name}</PersonalText>
   </InsetFocusPressable>
 }
 

@@ -61,7 +61,9 @@ afterEach(() => { if (tree) TestRenderer.act(() => tree!.unmount()); tree = unde
 it('reopens the latest thread and requests earlier turns with a native scroll anchor', async () => {
   await open()
   expect(text('Review ready')).toHaveLength(1)
-  expect(requests.read).toHaveBeenCalledWith('/api/chat/conversations/latest?pageSize=40')
+  const firstPage = new URL(requests.read.mock.calls[0]![0] as string, 'https://orbit.test')
+  expect(firstPage.pathname + '?pageSize=' + firstPage.searchParams.get('pageSize')).toBe('/api/chat/conversations/latest?pageSize=40')
+  expect(JSON.parse(firstPage.searchParams.get('clientContext')!)).toMatchObject({ platform: 'mobile', supportsPendingOperationEntityDetail: true })
   expect(useChatStore.getState().conversationId).toBe(storedConversationId)
   const list = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'FlatList')[0]!
   expect(list.props.maintainVisibleContentPosition).toEqual({ minIndexForVisible: 0 })

@@ -101,6 +101,11 @@ describe('habit server actions', () => {
   })
 
   describe('createHabit', () => {
+    it('rejects a create answer without a habit id, so the person sees the save error and never silence', async () => {
+      mockApiResponse({})
+      await expect(createHabit({ title: 'Read' }, 'account-a')).rejects.toBeDefined()
+    })
+
     it('returns a serializable refresh rejection for the client boundary', async () => {
       resolveServerSessionMock
         .mockResolvedValueOnce({

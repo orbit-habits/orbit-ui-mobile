@@ -11,6 +11,7 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-session'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 
 function readSurfaceFill(surface: Element) {
   const probe = document.createElement('span')
@@ -33,7 +34,7 @@ function readOwnPaint(control: Element) {
 async function expectInnermostFill(page: Page, surface: Locator, body: Locator, nested: Locator) {
   await page.mouse.move(0, 0)
   await expect.poll(async () => (await surface.evaluate(readSurfaceFill)).fill).toBe('rgba(0, 0, 0, 0)')
-  const resting = (await surface.evaluate(readSurfaceFill)).fill
+  const resting = (await onLiveNode(surface, () => surface.evaluate(readSurfaceFill))).fill
   await nested.hover()
   await expect.poll(() => nested.evaluate(readOwnPaint), 'nested control paints the visible neutral hover fill').toBe(true)
   await expect.poll(async () => (await surface.evaluate(readSurfaceFill)).fill, 'surface fill while the nested control is hovered').toBe(resting)
@@ -55,6 +56,7 @@ function surfaceOf(control: Locator) {
   return control.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " orbit-list-action-surface ") or contains(concat(" ", normalize-space(@class), " "), " orbit-notification-surface ")][1]')
 }
 
+const COUNT_WITH_LOADABLE_ROWS = 5
 const calendars = userCalendarsSchema.parse([
   { id: 'family', name: 'Family', accessRole: 'owner', primary: false, backgroundColor: null, isSynced: true },
 ])
@@ -68,32 +70,39 @@ for (const width of [412, 1352]) {
       const profile = profileSchema.parse({ ...profileFixture, language: 'en', plan: 'pro', hasProAccess: true, hasGoogleConnection: true, themePreference: colorScheme })
       test.use({ viewport: { width, height: 915 }, colorScheme, appLocale: 'en', subscriptionState: 'trial', layoutProfile: profile, layoutCalendars: calendars })
 
-      test('keeps the Avisos row at rest while delete is under the pointer', async ({ page, context }) => {
-        const notifications = notificationsResponseSchema.parse({
-          items: [false, true].map((isRead) => createMockNotification({ id: `nested-${isRead}`, isRead })),
-          unreadCount: 1,
+      test.describe('Avisos', () => {
+        test('keeps the Avisos row at rest while delete is under the pointer', async ({ page, context }) => {
+          const notifications = notificationsResponseSchema.parse({
+            items: [false, true].map((isRead) => createMockNotification({ id: `nested-${isRead}`, isRead })),
+            unreadCount: 1,
+          })
+          await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }, { path: API.notifications.list, body: notifications }])
+          await page.goto('/notifications')
+          const rows = page.locator('[data-read]')
+          await expect(rows).toHaveCount(2)
+          for (const row of await rows.all()) {
+            const [body, remove] = [row.getByRole('button').first(), row.getByRole('button').last()]
+            await expectInnermostFill(page, surfaceOf(body), body, remove)
+          }
         })
-        await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }, { path: API.notifications.list, body: notifications }])
-        await page.goto('/notifications')
-        const rows = page.locator('li[data-read]')
-        await expect(rows).toHaveCount(2)
-        for (const row of await rows.all()) {
-          const [body, remove] = [row.getByRole('button').first(), row.getByRole('button').last()]
-          await expectInnermostFill(page, surfaceOf(body), body, remove)
-        }
       })
 
       test('keeps the checklist template row at rest while delete is under the pointer', async ({ page, context }) => {
-        const templates = [checklistTemplateSchema.parse({ id: 'workout', name: 'Workout', items: ['Run', 'Stretch'] })]
+        const templates = Array.from({ length: COUNT_WITH_LOADABLE_ROWS }, (_, index) => checklistTemplateSchema.parse({ id: `template-${index}`, name: `Workout ${index}`, items: ['Run', 'Stretch'] }))
         await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }, { path: API.checklistTemplates.list, body: templates }])
         await page.goto('/habits/new')
         const screen = page.locator('[data-habit-create-screen]')
-        await expect(screen).toBeVisible()
-        await screen.getByRole('button', { name: en.habits.form.moreDetails }).click()
-        await screen.locator('.habit-form-disclosure[data-open="true"]').getByRole('button', { name: en.habits.form.useTemplate }).click()
-        const sheet = page.getByRole('dialog', { name: en.habits.form.templates, exact: true })
-        const body = sheet.getByRole('button', { name: 'Workout', exact: true })
-        const remove = sheet.getByRole('button', { name: `${en.common.delete}: Workout`, exact: true })
+        const { flow } = en.habits
+        const button = (name: string) => screen.getByRole('button', { name, exact: true })
+        await screen.getByRole('textbox', { name: flow.what.label, exact: true }).fill('Walk')
+        await button(flow.continue).click()
+        await button(flow.when.noDate).click()
+        await button(flow.more).click()
+        await screen.locator('[data-question-row]').filter({ hasText: flow.optional.checklist }).click()
+        await button(flow.checklist.useTemplate).click()
+        const row = screen.locator('[data-template-row]').first()
+        const body = row.getByRole('button').first()
+        const remove = row.getByRole('button', { name: `${en.common.delete}: Workout 0`, exact: true })
         await expect(remove).toBeVisible()
         await expectInnermostFill(page, surfaceOf(body), body, remove)
       })

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { hydrateRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { expect as expectBrowser } from '@playwright/test'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
@@ -63,6 +64,7 @@ describe('Today list options hydration', () => {
       expect(within(container).queryByRole('menu')).toBeNull()
       expect(trigger.closest('[data-shell-header]')).not.toBeNull()
       await userEvent.click(trigger)
+      await waitForLazyContent()
       const menu = await within(document.body).findByRole('menu', { name: en.habits.listOptions })
       for (const isFetching of [true, false]) {
         await act(async () => { root?.render(surface('en', isFetching)) })
@@ -97,6 +99,7 @@ describe('Today list options hydration', () => {
       await page.exposeFunction('pressTodayOptions', async () => {
         presses += 1
         await userEvent.click(trigger)
+        await waitForLazyContent()
         await within(document.body).findByRole('menu', { name: words.habits.listOptions })
         await synchronize()
       })

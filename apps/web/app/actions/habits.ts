@@ -35,6 +35,8 @@ import {
   bulkMoveHabitParentRequestSchema,
   bulkMoveHabitParentResultSchema,
   createHabitRequestSchema,
+  createHabitResponseSchema,
+  type CreateHabitResponse,
   updateHabitRequestSchema,
   validateApiRequest,
   skipHabitRequestSchema,
@@ -47,13 +49,13 @@ import { wrapServerAction, type ServerActionResult } from './action-result'
 export async function createHabit(
   data: CreateHabitRequest,
   intendedAccountId: string | null,
-): Promise<ServerActionResult<{ id: string }>> {
+): Promise<ServerActionResult<CreateHabitResponse>> {
   return wrapServerAction(() => {
     const request = validateApiRequest(data, createHabitRequestSchema)
     return serverAuthMutate(API.habits.create, {
       method: 'POST',
       body: JSON.stringify(request),
-    }, intendedAccountId)
+    }, intendedAccountId, createHabitResponseSchema)
   })
 }
 

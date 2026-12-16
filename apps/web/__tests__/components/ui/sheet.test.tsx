@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { HabitRow } from '@/components/habits/habit-row'
 import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -146,6 +147,7 @@ describe('Sheet', () => {
     render(<QueryClientProvider client={new QueryClient()}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked /></QueryClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'profile.apiKeys.revokeNamed' }))
     const title = en.profile.apiKeys.revokeNamedQuestion.replace('{name}', namedKey.name)
+    await waitForLazyContent()
     const dialog = await screen.findByRole('dialog', { name: title })
     const heading = screen.getByRole('button', { name: title })
     expect(heading).toHaveAttribute('aria-expanded', 'false')
@@ -173,6 +175,7 @@ describe('Sheet', () => {
       hasSubHabits actions={actions} />)
     try {
       fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
+      await waitForLazyContent()
       const dialog = await screen.findByRole('dialog', { name: title })
       dialog.style.width = '320px'
       dialog.style.fontSize = '200%'

@@ -18,6 +18,10 @@ const { getItemMock, setItemMock, removeItemMock } = vi.hoisted(() => ({
   removeItemMock: vi.fn(),
 }))
 
+const { captureExceptionMock } = vi.hoisted(() => ({ captureExceptionMock: vi.fn() }))
+
+vi.mock('@sentry/react-native', () => ({ captureException: captureExceptionMock }))
+
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: getItemMock,
@@ -36,6 +40,7 @@ describe('mobile query client', () => {
     getItemMock.mockReset()
     setItemMock.mockReset()
     removeItemMock.mockReset()
+    captureExceptionMock.mockReset()
   })
 
   it('uses the expected retry and stale defaults', () => {
@@ -205,6 +210,30 @@ describe('mobile query client', () => {
     expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache:user-1')
   })
 
+  it.each([3, 4])('discards a version %i snapshot whose habit detail holds a reminder time with seconds', async (version) => {
+    await setQueryCacheScope('user-1')
+    const detailKey = habitKeys.detail('habit-1')
+    getItemMock.mockResolvedValue(
+      JSON.stringify({
+        version,
+        entries: [
+          {
+            queryKey: detailKey,
+            state: {
+              data: { id: 'habit-1', scheduledReminders: [{ when: 'day_before', time: '18:00:00' }] },
+              dataUpdatedAt: 1,
+            },
+          },
+        ],
+      }),
+    )
+
+    await restoreQueryCache()
+
+    expect(queryClient.getQueryData(detailKey)).toBeUndefined()
+    expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache:user-1')
+  })
+
   it('discards the legacy unversioned array cache format', async () => {
     await setQueryCacheScope('user-1')
     getItemMock.mockResolvedValue(
@@ -262,6 +291,33 @@ describe('mobile query client', () => {
 
     expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache:user-1')
     expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache')
+  })
+
+  it('reports storage and parse failures across scope switch, persist, clear and restore', async () => {
+    await setQueryCacheScope('user-1')
+    queryClient.setQueryData(['good'], { ok: true }, { updatedAt: 123 })
+
+    const writeFailure = new Error('disk full')
+    setItemMock.mockRejectedValueOnce(writeFailure)
+    await expect(persistQueryCache()).resolves.toBeUndefined()
+
+    getItemMock.mockResolvedValueOnce('{corrupt')
+    await expect(restoreQueryCache()).resolves.toBeUndefined()
+
+    const clearFailure = new Error('storage unavailable')
+    removeItemMock.mockRejectedValueOnce(clearFailure)
+    await expect(clearPersistedQueryCache()).resolves.toBeUndefined()
+
+    const scopeFailure = new Error('remove failed on scope switch')
+    removeItemMock.mockRejectedValueOnce(scopeFailure)
+    await expect(setQueryCacheScope('user-2')).resolves.toBeUndefined()
+
+    expect(captureExceptionMock.mock.calls).toEqual([
+      [writeFailure],
+      [expect.any(SyntaxError)],
+      [clearFailure],
+      [scopeFailure],
+    ])
   })
 })
 

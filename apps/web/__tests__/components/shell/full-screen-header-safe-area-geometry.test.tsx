@@ -3,6 +3,7 @@ import { createRef } from 'react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
@@ -77,6 +78,7 @@ describe('full-screen header safe rectangles', () => {
       for (const ideas of [false, true]) {
         if (ideas) {
           fireEvent.click(screen.getByRole('button', { name: 'chat.templates.browse' }))
+          await waitForLazyContent()
           await screen.findByRole('heading', { name: 'chat.templates.title' })
           await page.locator('body').evaluate((body, markup) => { body.innerHTML = markup }, view.container.innerHTML)
         }

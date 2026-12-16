@@ -16,15 +16,18 @@ import { setLayoutFixtureSession } from './profile-session'
 const selectedDate = LAYOUT_FIXED_TIME.slice(0, 10)
 const profile = profileSchema.parse({ ...profileFixture, language: 'pt-BR', weekStartDay: 1, hasProAccess: true, hasGoogleConnection: true, uses24HourClock: true })
 
-for (const { width, slow, count, locale } of [412, 1352].flatMap((width) => [1, 2, 4].flatMap((count) => ['en', 'pt-BR'].flatMap((locale) => [false, true].map((slow) => ({ width, slow, count, locale }))))).concat([320, 840].flatMap((width) => [false, true].map((slow) => ({ width, slow, count: 1, locale: 'pt-BR' }))))) {
+const classicCases = [412, 1352].flatMap((width) => [1, 2, 4].flatMap((count) => ['en', 'pt-BR'].flatMap((locale) => [false, true].map((slow) => ({ width, slow, count, locale, guided: false }))))).concat([320, 840].flatMap((width) => [false, true].map((slow) => ({ width, slow, count: 1, locale: 'pt-BR', guided: false }))))
+const guidedCases = [320, 412, 840, 1352].flatMap((width) => ['en', 'pt-BR'].flatMap((locale) => [false, true].map((slow) => ({ width, slow, count: 1, locale, guided: true }))))
+
+for (const { width, slow, count, locale, guided } of [...classicCases, ...guidedCases]) {
   const messages = locale === 'en' ? en : ptBR
   const localizedProfile = profileSchema.parse({ ...profile, language: locale })
   const month = calendarMonthResponseSchema.parse({
     habits: Array.from({ length: count }, (_, index) => makeHabitScheduleItem({ id: `habit-${index}`, title: index === 0 ? 'Ler' : index === 3 ? 'Caminhar pelo bairro depois do trabalho e conversar com amigos' : `Habit ${index}`, children: [], hasSubHabits: false, dueDate: selectedDate, dueTime: '08:00', scheduledDates: [selectedDate] })),
     logs: {},
   })
-  test.describe(`Calendar month loading ${count} habits in ${locale} at ${width}px${slow ? ' with slow CPU and delayed events' : ''}`, () => {
-    test.use({ appLocale: locale === 'en' ? 'en' : 'pt-BR', viewport: { width, height: 915 }, layoutProfile: localizedProfile, subscriptionState: 'trial', layoutCalendars: [] })
+  test.describe(`Calendar month loading ${count} habits in ${locale} at ${width}px${slow ? ' with slow CPU and delayed events' : ''}${guided ? ' with the guided Orbit line' : ''}`, () => {
+    test.use({ appLocale: locale === 'en' ? 'en' : 'pt-BR', viewport: { width, height: 915 }, layoutProfile: localizedProfile, subscriptionState: 'trial', layoutCalendars: [], guidedFlows: guided })
 
     test('keeps the grid, first element below it and figures stationary when the month lands', async ({ page, context }) => {
       let releaseMonth = () => {}
@@ -69,6 +72,7 @@ for (const { width, slow, count, locale } of [412, 1352].flatMap((width) => [1, 
         if (slow) await expect(page.getByTestId('calendar-day-card-slot').getByRole('progressbar', { name: messages.calendar.fetchingEvents })).toBeVisible()
         releaseEvents()
         await (await eventsResponse).finished()
+        if (guided) await expect(page.getByTestId('calendar-orbit-line')).toBeVisible()
         const loading = await measure()
         expect(loading.gridHeight).toBeGreaterThan(0)
         const monthResponse = page.waitForResponse((response) => new URL(response.url()).pathname === API.habits.calendarMonth)

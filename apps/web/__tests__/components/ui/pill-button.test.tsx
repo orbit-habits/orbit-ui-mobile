@@ -24,6 +24,15 @@ import {
 
 describe('PillButton', () => {
 
+  it('gives the sign-in card action the Google pill height, padding and title size', () => {
+    render(<><PillButton signInAction>Continue</PillButton><PillButton brand="google" variant="ghost">Continue with Google</PillButton></>)
+    const geometry = (name: string) => {
+      const { minHeight, height, fontSize, paddingInline, paddingBlock } = screen.getByRole('button', { name }).style
+      return { minHeight, height, fontSize, paddingInline, paddingBlock }
+    }
+    expect(geometry('Continue')).toEqual(geometry('Continue with Google'))
+  })
+
   it('defaults ordinary pills to small', () => {
     render(<PillButton>Continue</PillButton>)
     expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('data-size', 'sm')

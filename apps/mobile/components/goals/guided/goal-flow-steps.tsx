@@ -13,13 +13,16 @@ import {
   parseDatePhrase,
   resolveGoalDeadlineChoice,
   goalStepHintFor,
+  type GoalDeadlineChoice,
   type GoalDraftPort,
   type GoalFlowStep,
   type GoalStepHint,
 } from '@orbit/shared/utils'
 import { DateField } from '@/components/ui/date-field'
 import { Input } from '@/components/ui/input'
+import { Calendar, CalendarDays, Flame, Target, X } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon, type OptionGlyph } from '@/components/ui/option-icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { SummaryCard, type SummaryChipValue } from '@/components/ui/summary-card'
@@ -35,6 +38,8 @@ export interface GoalStepContext {
   /** True when the deadline already holds an answer, as the stored goal of an edit does. A fresh draft has none, so no deadline option shows as chosen. */
   deadlineAnswered?: boolean
 }
+
+const DEADLINE_ICONS: Record<GoalDeadlineChoice, OptionGlyph> = { none: X, monthEnd: Calendar, yearEnd: CalendarDays }
 
 export function useWhatView({ draft, hint, submit }: GoalStepContext): FlowStepView {
   const { t } = useTranslation()
@@ -56,8 +61,8 @@ export function useTrackView({ draft, advance }: GoalStepContext): FlowStepView 
     question: t('goals.form.typeQuestion'),
     line: t('goals.flow.track.line'),
     options: <>
-      <OptionCard label={t('goals.form.typeStandard')} selected={draft.goalType === 'Standard'} onSelect={() => answer('Standard')} />
-      <OptionCard label={t('goals.form.typeStreak')} selected={draft.goalType === 'Streak'} onSelect={() => answer('Streak')} />
+      <OptionCard label={t('goals.form.typeStandard')} leading={<OptionIcon icon={Target} />} selected={draft.goalType === 'Standard'} onSelect={() => answer('Standard')} />
+      <OptionCard label={t('goals.form.typeStreak')} leading={<OptionIcon icon={Flame} />} selected={draft.goalType === 'Streak'} onSelect={() => answer('Streak')} />
     </>,
   }
 }
@@ -102,7 +107,7 @@ export function useDeadlineView({ draft, advance, deadlineAnswered = false }: Go
     options: <>
       {GOAL_DEADLINE_CHOICES.map(({ choice, label }) => {
         const value = resolveGoalDeadlineChoice(choice, now, profile?.timeZone)
-        return <OptionCard key={choice} label={t(label)} selected={answered && draft.deadline === value} onSelect={() => choose(value)} />
+        return <OptionCard key={choice} label={t(label)} leading={<OptionIcon icon={DEADLINE_ICONS[choice]} />} selected={answered && draft.deadline === value} onSelect={() => choose(value)} />
       })}
     </>,
     free: <>

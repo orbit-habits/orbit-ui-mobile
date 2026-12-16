@@ -1,21 +1,21 @@
 import type { ReactElement } from 'react'
 import { Pressable, StyleSheet, type StyleProp, type TextStyle } from 'react-native'
 import { act, create } from 'react-test-renderer'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { createMockNotification } from '@orbit/shared/__tests__/factories'
+import { profileKeys } from '@orbit/shared/query'
+import { createMockNotification, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { controlStyle } from '@/__tests__/support/press-feedback'
 import { ListRow } from '@/components/ui/list-row'
 import { NotificationRow } from '@/components/navigation/notification-row'
 import { CalendarSyncEventRow } from '@/components/calendar-sync/calendar-sync-event-row'
 import { HabitBlockRow } from '@/components/chat/habit-block-row'
 import { PickerRow } from '@/components/ui/picker-row'
 import { createStyles } from '@/components/calendar-sync/calendar-import-styles'
-import { MotionPressable } from '@/components/ui/motion-pressable'
 import { createTokensV2 } from '@/lib/theme'
 
-vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
-vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (time: string) => time }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 
 const tokens = createTokensV2('orange', 'dark')
@@ -28,12 +28,12 @@ interface FeedbackNode {
     accessibilityRole?: string
     style?: StyleProp<TextStyle>
     'data-slot'?: string
-    onPressIn?: () => void
-    onPressOut?: () => void
-    onHoverIn?: () => void
-    onHoverOut?: () => void
-    onFocus?: () => void
-    onBlur?: () => void
+    onPressIn?: (event?: object) => void
+    onPressOut?: (event?: object) => void
+    onHoverIn?: (event?: object) => void
+    onHoverOut?: (event?: object) => void
+    onFocus?: (event?: object) => void
+    onBlur?: (event?: object) => void
     onTouchStart?: () => void
     onTouchEnd?: () => void
     onTouchCancel?: () => void
@@ -52,18 +52,20 @@ const trees: FeedbackTree[] = []
 afterEach(() => { void act(() => { trees.splice(0).forEach((tree) => tree.unmount()) }) })
 
 function mount(element: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(profileKeys.detail(), createMockProfile())
   let tree!: FeedbackTree
-  void act(() => { tree = create(element) })
+  void act(() => { tree = create(<QueryClientProvider client={client}>{element}</QueryClientProvider>) })
   trees.push(tree)
   return tree
 }
 
 function trigger(node: FeedbackNode, handler: 'onPressIn' | 'onPressOut' | 'onHoverIn' | 'onHoverOut' | 'onFocus' | 'onBlur') {
-  void act(() => { node.props[handler]?.() })
+  void act(() => { node.props[handler]?.({}) })
 }
 
 function background(node: FeedbackNode) {
-  return StyleSheet.flatten(node.props.style).backgroundColor
+  return String(controlStyle(node).backgroundColor)
 }
 
 function pressable(tree: FeedbackTree, label: string) {
@@ -102,6 +104,7 @@ const surfaces: Surface[] = [
     parentFill: (tree) => tree.root.findAll((node) => node.type === 'View' && node.props['data-slot'] === 'list-row-fill')[0]!,
     body: (tree) => tree.root.findAll((node) => node.type === 'Pressable')[0]!,
     nested: (tree) => [pressable(tree, 'Remove row')],
+    ownFill: (tree) => tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'list-row-action-feedback')[0]!,
   },
   {
     name: 'calendar import event row',
@@ -109,7 +112,7 @@ const surfaces: Surface[] = [
       dismissPending={false} styles={createStyles()} tokens={tokens} t={((key: string) => key) as TFunction} onToggle={vi.fn()} onDismiss={vi.fn()} />),
     parentFill: (tree) => tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'calendar-event-feedback')[0]!,
     body: (tree) => tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'checkbox')[0]!,
-    nested: (tree) => tree.root.findAll((node) => node.type === MotionPressable && node.props.accessibilityRole === 'button' && typeof node.props.onPressIn === 'function'),
+    nested: (tree) => tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button'),
   },
 ]
 
@@ -118,7 +121,7 @@ function slotEvent(node: FeedbackNode, handler: 'onTouchStart' | 'onTouchEnd' | 
 }
 
 function textColor(tree: FeedbackTree, text: string) {
-  const node = tree.root.findAll((candidate) => candidate.type === 'Text' && candidate.props.children === text)[0]!
+  const node = tree.root.findAll((candidate) => candidate.type === 'Text' && candidate.props.children === text && (candidate.props as { importantForAccessibility?: string }).importantForAccessibility !== 'no-hide-descendants')[0]!
   return StyleSheet.flatten(node.props.style).color
 }
 

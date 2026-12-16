@@ -14,6 +14,7 @@ import { setLayoutProfileSession } from './profile-session'
 import { readControlPaint } from './control-paint'
 import { measureNotificationFill, measureOwnFill } from './notification-fill-geometry'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 
 const selectedDate = '2026-09-04'
 const calendarMonth = calendarMonthResponseSchema.parse({
@@ -67,8 +68,9 @@ async function expectTouchPressFill(control: Locator, separateBody?: Locator) {
     await expectFillShape(control, 'touch press')
     if (separateBody) {
       await expect(separateBody).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      const measured = await control.locator('..').evaluate(measureNotificationFill)
-      expect(measured.fills).toEqual([await control.evaluate(measureOwnFill)])
+      const surface = control.locator('..')
+      const measured = await onLiveNode(surface, () => surface.evaluate(measureNotificationFill))
+      expect(measured.fills).toEqual([await onLiveNode(control, () => control.evaluate(measureOwnFill))])
       expect(measured.bodyPaints).toEqual([])
     }
   } finally {

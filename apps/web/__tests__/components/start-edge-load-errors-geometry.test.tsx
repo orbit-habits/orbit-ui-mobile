@@ -16,6 +16,7 @@ import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { GoalHabitsPicker } from '@/components/goals/goal-habits-field'
 import { useShellStore } from '@/stores/shell-store'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { measureStartEdgeIconAction } from '@/__tests__/support/start-edge-icon-action'
@@ -85,6 +86,7 @@ describe('start-edge retry actions below load error text in Chromium', () => {
     useShellStore.setState({ paletteOpen: Boolean(palette) })
     const { container } = render(<NextIntlClientProvider locale={locale} messages={messages}>{owner(messages)}</NextIntlClientProvider>)
     if (query) {
+      await waitForLazyContent()
       fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'walk' } })
       await screen.findByText(messages.habits.search.loadError)
     }

@@ -56,13 +56,14 @@ export function RadioRow({ label, selection, hideMeta, wrapLabel, textMode, desc
   const supportingReason = Boolean(blocked && textMode === 'personal' && reason)
   const content = (pressed = false) => {
     const labelColor = selection && !selected ? tokens.fg2 : tokens.fg1
-    const secondaryColor = pressed || (selected && !proposed) ? tokens.fg2 : tokens.fg3
-    const personalColor = proposed ? secondaryColor : tokens.fg1
+    const secondaryTone = pressed || (selected && !proposed) ? 'fg2' as const : 'fg3' as const
+    const secondaryColor = tokens[secondaryTone]
+    const personalTone = proposed ? secondaryTone : 'fg1' as const
     const optionColor = proposed ? secondaryColor : labelColor
     const title = <>
         {leading ? <View data-slot="list-row-icon" style={styles.leading}>{leading}</View> : null}
         <View style={[styles.textBlock, radioTextBlockStyle(wrapLabel)]}>
-          {textMode === 'personal' ? <PersonalText data-slot="list-row-title" expanded={disabled ? disclosed : selected} style={[styles.label, { color: personalColor, lineHeight: 22.4 }]}>{label}</PersonalText> : <Text data-slot="list-row-title" style={[styles.label, { color: optionColor }, wrappingStyle]}>{label}</Text>}
+          {textMode === 'personal' ? <PersonalText data-slot="list-row-title" expanded={disabled ? disclosed : selected} size="base" weight={400} leading="readable" tone={personalTone}>{label}</PersonalText> : <Text data-slot="list-row-title" style={[styles.label, { color: optionColor }, wrappingStyle]}>{label}</Text>}
           {description ? <Text style={[styles.description, { color: secondaryColor }]}>{description}</Text> : null}
           {!supportingReason && blocked && reason ? <Text style={[styles.reason, { color: secondaryColor }]}>{reason}</Text> : null}
         </View>

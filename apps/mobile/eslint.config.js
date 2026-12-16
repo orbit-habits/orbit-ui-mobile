@@ -27,6 +27,7 @@ const noDoubleAssertion = require("../../eslint-rules/no-double-assertion.cjs")
 const noFeatureKeyAssertion = require("../../eslint-rules/no-feature-key-assertion.cjs")
 const noConstantEchoTest = require("../../eslint-rules/no-constant-echo-test.cjs")
 const noSourceTextTest = require("../../eslint-rules/no-source-text-test.cjs")
+const noCacheOrTranslatorSpy = require("../../eslint-rules/no-cache-or-translator-spy.cjs")
 const noDraggableOnscroll = require("../../eslint-rules/no-draggable-onscroll.cjs")
 const noJsxLogicalAnd = require("../../eslint-rules/no-jsx-logical-and.cjs")
 const noOvershootEasing = require("../../eslint-rules/no-overshoot-easing.cjs")
@@ -149,6 +150,7 @@ module.exports = defineConfig([
           "no-feature-key-assertion": noFeatureKeyAssertion,
           "no-constant-echo-test": noConstantEchoTest,
           "no-source-text-test": noSourceTextTest,
+          "no-cache-or-translator-spy": noCacheOrTranslatorSpy,
           "no-draggable-onscroll": noDraggableOnscroll,
           "no-jsx-logical-and": noJsxLogicalAnd,
           "no-overshoot-easing": noOvershootEasing,
@@ -302,6 +304,10 @@ module.exports = defineConfig([
     files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
     ignores: LIE_2_EXCEPTIONS,
     rules: { "local/no-source-text-test": "error" },
+  },
+  {
+    files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
+    rules: { "local/no-cache-or-translator-spy": "error" },
   },
   {
     files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],

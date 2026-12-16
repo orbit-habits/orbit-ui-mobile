@@ -1,16 +1,24 @@
 import { defineConfig } from 'vitest/config'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { pathToFileURL } from 'node:url'
 import { createStallDiagnostics } from './vitest/stall-diagnostics'
 import { findProjectTests } from './vitest/project-tests.mjs'
 import { TimedSequencer } from './vitest/timed-sequencer.mjs'
+import { sourceReach } from './vitest/source-reach.mjs'
 
 const { chromiumTests, crossAppTests } = findProjectTests(__dirname)
 
 const stallDiagnostics = createStallDiagnostics()
 
+// WHY: `.dockerignore` excludes `**/__tests__`, so `next build` type-checks this file without `__tests__/`. https://github.com/thomasluizon/orbit-tickets/issues/2465
+const delayLazyModulesUrl = pathToFileURL(path.resolve(__dirname, '__tests__/support/delay-lazy-modules.mjs')).href
+const delayLazyModules = () => (import(delayLazyModulesUrl) as Promise<{ delayLazyModules: () => Plugin }>)
+  .then((module) => module.delayLazyModules())
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), sourceReach(__dirname)],
   test: {
     environment: 'jsdom',
     ...stallDiagnostics,
@@ -25,6 +33,8 @@ export default defineConfig({
     projects: [
       {
         extends: true,
+        // WHY: the delay puts each lazy component import past the 1000 ms findBy budget, so a test without waitForLazyContent fails. https://github.com/thomasluizon/orbit-tickets/issues/2553
+        plugins: [delayLazyModules()],
         test: {
           name: 'jsdom',
           include: ['__tests__/**/*.test.{ts,tsx}'],
@@ -42,6 +52,7 @@ export default defineConfig({
       },
       {
         extends: true,
+        plugins: [delayLazyModules()],
         test: {
           name: 'chromium',
           setupFiles: ['./__tests__/setup.ts', './__tests__/support/reduced-motion-setup.ts'],

@@ -69,12 +69,12 @@ it('keeps selected option foreground and completed habit foreground separate', a
   const page = await browser.newPage()
   try {
     await page.setContent(`<style>${stylesheet}</style><div class="dark" style="${Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')}">${container.innerHTML}</div>`)
-    const colors = await page.getByRole('checkbox').evaluateAll(rows => rows.map(row => getComputedStyle((row.closest('[data-habit-block-row], [data-slot="list-row-body"]') ?? row).querySelector('[data-slot="check-row-label"], [data-personal-text]')!).color))
+    const colors = await page.getByRole('checkbox').evaluateAll(rows => rows.map(row => getComputedStyle((row.closest('[data-habit-block-row], [data-slot="list-row-body"]') ?? row).querySelector('[data-slot="check-row-label"] [data-fit], [data-personal-text]')!).color))
     const tokens = await page.locator('.dark').evaluate(element => { const probe = document.createElement('span'); element.append(probe); probe.style.color = 'var(--fg-3)'; const resting = getComputedStyle(probe).color; probe.style.color = 'var(--fg-3)'; const completed = getComputedStyle(probe).color; probe.remove(); return { resting, completed } })
     expect(colors).toEqual([tokens.resting, tokens.resting, tokens.completed])
     fireEvent.click(container.querySelector('[role="checkbox"]')!)
     await page.setContent(`<style>${stylesheet}</style><div class="dark" style="${Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')}">${container.innerHTML}</div>`)
-    const selected = await page.getByRole('checkbox').first().evaluate(row => getComputedStyle((row.closest('[data-habit-block-row], [data-slot="list-row-body"]') ?? row).querySelector('[data-slot="check-row-label"], [data-personal-text]')!).color)
+    const selected = await page.getByRole('checkbox').first().evaluate(row => getComputedStyle((row.closest('[data-habit-block-row], [data-slot="list-row-body"]') ?? row).querySelector('[data-slot="check-row-label"] [data-fit], [data-personal-text]')!).color)
     const foreground = await page.locator('.dark').evaluate(element => { const probe = document.createElement('span'); probe.style.color = 'var(--fg-1)'; element.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color })
     expect(selected).toBe(foreground)
   } finally { await page.close() }

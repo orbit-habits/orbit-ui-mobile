@@ -197,7 +197,7 @@ function CalendarDayRows({
         <span className="relative flex min-w-0 items-start" style={{ gap: 8, paddingInline: SPACING.s16, paddingBlock: SPACING.s12 }}>
           <HabitRowLeading title={entry.title} emoji={entry.emoji} emojiSize={22} wellSize={46} wellRadius={12} />
           <span className="flex min-w-0 flex-1 flex-col" style={{ gap: 4 }}>
-            <PersonalText className=" text-base  text-[var(--fg-1)]">{entry.title}</PersonalText>
+            <PersonalText size="base" tone="fg1">{entry.title}</PersonalText>
             <span className="font-mono text-xs tabular-nums text-[var(--fg-2)]">{value}</span>
           </span>
           <StatusRing status={outcome.status} size={24} label={outcome.ringLabel} />

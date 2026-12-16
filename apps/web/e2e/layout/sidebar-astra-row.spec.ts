@@ -5,6 +5,7 @@ import { test } from './upgrade-fixtures'
 import { expectInteractionFill } from './label-interaction-fill'
 import { inspectFocusedRing, readOutlineVisibility } from './focus-indicators'
 import { getShellConversationEntry } from './shell-conversation-entry'
+import { onLiveNode } from './on-live-node'
 
 for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
   for (const width of [1100, 1352, 1440]) {
@@ -55,7 +56,7 @@ for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
         expect(outline.clippedBy).toEqual([])
         expect((await inspectFocusedRing(page))?.indicators).toHaveLength(1)
         await expect(row).toHaveCSS('border-radius', '12px')
-        const neutral = await calendar.evaluate(element => getComputedStyle(element).color)
+        const neutral = await onLiveNode(calendar, () => calendar.evaluate(element => getComputedStyle(element).color))
         await page.keyboard.press('Enter')
         const conversation = page.locator('[data-shell-conversation]')
         await expect(conversation.locator('[data-composer-input]')).toBeFocused()
