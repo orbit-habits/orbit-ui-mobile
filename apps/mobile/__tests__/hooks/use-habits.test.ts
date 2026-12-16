@@ -3895,6 +3895,18 @@ describe('mobile log request account day', () => {
       expect(client.getQueryData<HabitDetail>(detailKey)?.children.map((row) => row.id)).toEqual(['a', 'b'])
     })
 
+    it('keeps a sibling log when the undo takes a queued delete back', async () => {
+      client.setQueryData(key, [parent()])
+      client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
+
+      await send(useDeleteHabit(), 'a')
+      expect(queuedMutations()).toHaveLength(1)
+      await send(useLogHabit(), { habitId: 'b', intent: 'log' })
+      useAppToastStore.getState().triggerAction()
+
+      await vi.waitFor(() => expect(client.getQueryData<HabitScheduleItem[]>(key)![0]?.children.map((row) => [row.id, row.isCompleted])).toEqual([['a', false], ['b', true]]))
+    })
+
     it('keeps a newer write of a detail cache', async () => {
       const detailKey = habitKeys.detail('parent')
       client.setQueryData(key, [parent()])
