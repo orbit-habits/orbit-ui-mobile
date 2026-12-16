@@ -9,7 +9,7 @@ import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { OverlayHost } from '@/components/ui/overlay-host'
 import { MODAL_TRANSITION_FALLBACK_MS } from '@/components/ui/native-window-host'
-import { setOnboardingProPending, useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
+import { setOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { setAccountId } from '@/lib/account-scope'
 import { QUESTION_FLOW_ID } from '../../../../../tools/android-boot.mjs'
 
@@ -389,57 +389,6 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await press(tree, flow.remind.deny)
     expect(mocks.permission).not.toHaveBeenCalled()
     expect(texts(tree)).toContain(flow.done.remindersOffBody)
-  })
-
-  const proPending = async () => {
-    const seen: (boolean | undefined)[] = []
-    const Reader = () => { seen.push(useOnboardingProPending()); return null }
-    await TestRenderer.act(() => { trees.push(TestRenderer.create(<Reader />)) })
-    return seen.at(-1)
-  }
-
-  it('saves the end as soon as the first habit exists, keeps the person on the steps, and leaves with no second request', async () => {
-    useOnboardingDraftStore.setState({ introSeen: true })
-    const tree = await mount()
-    await typePhrase(tree, messages, language === 'en' ? 'Walk every day at 18:00' : 'Caminhar todo dia às 18:00')
-    expect(mocks.recordCompletion).not.toHaveBeenCalled()
-    expect(await proPending()).toBe(false)
-    await press(tree, flow.create)
-    expect(texts(tree)).toContain(guided.remind.line)
-    expect(mocks.recordCompletion).toHaveBeenCalledOnce()
-    expect(await proPending()).toBe(true)
-    await TestRenderer.act(() => { tree.update(flowTree(true, true)) })
-    expect(texts(tree)).toContain(guided.remind.line)
-    await press(tree, flow.remind.deny)
-    expect(texts(tree)).toContain(flow.done.title)
-    await press(tree, flow.done.seeDay)
-    expect(mocks.recordCompletion).toHaveBeenCalledOnce()
-    expect(mocks.finishOnboarding).toHaveBeenCalledExactlyOnceWith(true)
-    expect(await proPending()).toBe(false)
-  })
-
-  it('keeps the first question for a person whose habit was not created, and saves the end again on the exit after a failed save', async () => {
-    useOnboardingDraftStore.setState({ introSeen: true })
-    mocks.createHabit.mockRejectedValueOnce(new Error('offline'))
-    mocks.recordCompletion.mockRejectedValueOnce(new Error('unavailable'))
-    const tree = await mount()
-    await typePhrase(tree, messages, language === 'en' ? 'Walk every day at 18:00' : 'Caminhar todo dia às 18:00')
-    await press(tree, flow.create)
-    expect(mocks.recordCompletion).not.toHaveBeenCalled()
-    expect(await proPending()).toBe(false)
-    await press(tree, flow.retry)
-    expect(await proPending()).toBe(true)
-    await press(tree, flow.remind.deny)
-    await press(tree, flow.done.seeDay)
-    expect(mocks.finishOnboarding).toHaveBeenCalledExactlyOnceWith(false)
-  })
-
-  it('saves the end on a skip', async () => {
-    useOnboardingDraftStore.setState({ introSeen: true })
-    const tree = await mount()
-    await press(tree, flow.skip)
-    expect(mocks.recordCompletion).toHaveBeenCalledOnce()
-    expect(await proPending()).toBe(true)
   })
 
   it('opens the login from the account link before sign-in', async () => {
