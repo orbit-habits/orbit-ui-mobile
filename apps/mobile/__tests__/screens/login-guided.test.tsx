@@ -187,15 +187,16 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     const turnstile = { turnstileSiteKey: 'site-key', turnstileToken: null, turnstileResetKey: 0, onTurnstileToken: vi.fn() }
     const t = show('email', locale, { overrides: turnstile })
     expect(heading().map(textOf)).toEqual([t('auth.email')])
-    const busy = () => (button(t('auth.sendCode'))!.props.accessibilityState as { busy?: boolean } | undefined)?.busy ?? false
+    const busy = (name = t('auth.sendCode')) => (button(name)!.props.accessibilityState as { busy?: boolean } | undefined)?.busy ?? false
     expect({ busy: busy(), hint: button(t('auth.sendCode'))!.props.accessibilityHint }).toEqual({ busy: false, hint: undefined })
     expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
     close()
     show('email', locale, { overrides: { ...turnstile, awaitsCheck: true } })
     expect(busy()).toBe(true)
     close()
-    show('code', locale, { overrides: turnstile })
+    show('code', locale, { overrides: { ...turnstile, awaitsCheck: true } })
     expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
+    expect(busy(t('auth.verify'))).toBe(true)
   })
 
   it('asks the code question, and the Orbit line states where the code went', () => {

@@ -538,10 +538,7 @@ it('tells the form each state of the check', async () => {
   })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
   for (const state of ['solved', 'failed']) {
-    await TestRenderer.act(async () => {
-      renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } })
-      await Promise.resolve()
-    })
+    await TestRenderer.act(() => renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } }))
   }
   expect(onStateChange.mock.calls.map(([state]) => state)).toEqual(['idle', 'loading', 'solved', 'failed'])
 })

@@ -116,41 +116,32 @@ it('uses a fresh token for web send, resend, and verify requests', async () => {
   expect(result.current.turnstileResetKey).toBe(3)
 })
 
-const sentCodes = () => fetchMock.mock.calls
-  .filter(([url]) => toUrlString(url).includes('/api/auth/send-code'))
+const sentCodes = () => fetchMock.mock.calls.filter(([url]) => toUrlString(url).includes('/api/auth/send-code'))
   .map(([, options]) => JSON.parse(typeof options?.body === 'string' ? options.body : '{}') as Record<string, unknown>)
-
 it('holds an early Continue as a loading button and sends the code by itself when the check passes', async () => {
   vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
   const { result } = renderHook(() => useLoginFlow())
   act(() => result.current.onTurnstileState('loading'))
   act(() => result.current.setEmail('user@test.com'))
   expect(result.current.awaitsCheck).toBe(false)
-
   await act(async () => { await result.current.sendCode() })
   expect(result.current.awaitsCheck).toBe(true)
   expect(sentCodes()).toEqual([])
-
   act(() => result.current.onTurnstileToken('late-token'))
   await waitFor(() => expect(result.current.step).toBe('code'))
   expect(sentCodes()).toEqual([expect.objectContaining({ email: 'user@test.com', turnstileToken: 'late-token' })])
   expect(result.current.awaitsCheck).toBe(false)
 })
-
-it.each([
-  ['the person changes the address', (flow: ReturnType<typeof useLoginFlow>) => flow.setEmail('other@test.com')],
-  ['the person starts Google', (flow: ReturnType<typeof useLoginFlow>) => flow.signInWithGoogle()],
-])('drops the held send when %s', async (_name, change) => {
+it.each(['address', 'Google'])('drops the held send when the person changes to another way in: %s', async (way) => {
   vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
   const { result } = renderHook(() => useLoginFlow())
   act(() => result.current.setEmail('user@test.com'))
   await act(async () => { await result.current.sendCode() })
-  act(() => change(result.current))
+  act(() => { if (way === 'Google') void result.current.signInWithGoogle(); else result.current.setEmail('other@test.com') })
   expect(result.current.awaitsCheck).toBe(false)
   await act(async () => { result.current.onTurnstileToken('late-token') })
   expect(sentCodes()).toEqual([])
 })
-
 it('stops the loading button when the check fails, and Continue starts the check again and sends the code', async () => {
   vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
   const { result } = renderHook(() => useLoginFlow())
@@ -159,7 +150,6 @@ it('stops the loading button when the check fails, and Continue starts the check
   act(() => result.current.onTurnstileState('failed'))
   expect(result.current.awaitsCheck).toBe(false)
   const { turnstileResetKey } = result.current
-
   await act(async () => { await result.current.sendCode() })
   expect(result.current.turnstileResetKey).toBe(turnstileResetKey + 1)
   expect(result.current.awaitsCheck).toBe(true)
@@ -176,7 +166,9 @@ it('submits a completed code when a delayed widget token arrives', async () => {
 
   act(() => result.current.onCodeChange('123456'))
   expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(result.current.awaitsCheck).toBe(true)
   act(() => result.current.onTurnstileToken('delayed-verify-token'))
+  expect(result.current.awaitsCheck).toBe(false)
   await waitFor(() => expect(requestBodyFor(fetchMock, '/api/auth/verify-code')).toMatchObject({
     code: '123456', turnstileToken: 'delayed-verify-token',
   }))

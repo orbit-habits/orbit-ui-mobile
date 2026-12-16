@@ -220,6 +220,13 @@ describe.each(authLocales)('mobile auth composition in %s', (locale) => {
     expect(termsAction).toHaveBeenCalledTimes(1)
     act(() => tree.unmount())
   })
+  it.each([false, true])('keeps Verify busy while a full code waits for the human check: %s', (awaitsCheck) => {
+    const { t } = setFixture('code', locale)
+    mocks.flow.awaitsCheck = awaitsCheck
+    const tree = render()
+    expect(button(tree.root, t('auth.verify'))?.props.accessibilityState).toMatchObject({ busy: awaitsCheck })
+    act(() => tree.unmount())
+  })
   it.each(['resend ready', 'code expired'] as const)('puts the busy state on resend for %s', (state) => {
     const { t } = setFixture(state, locale)
     mocks.flow.isSubmitting = true

@@ -136,8 +136,9 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
     const waiting = show('email', locale, { overrides: { ...turnstile, awaitsCheck: true } })
     expect(screen.getByRole('button', { name: t('auth.sendCode') })).toHaveAttribute('aria-busy', 'true')
     waiting.unmount()
-    const code = show('code', locale, { overrides: { turnstileSiteKey: 'site-key', turnstileToken: null, turnstileResetKey: 0, onTurnstileToken: vi.fn() } })
+    const code = show('code', locale, { overrides: { ...turnstile, awaitsCheck: true } })
     expect(code.container.querySelector('form [data-turnstile]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: t('auth.verify') })).toHaveAttribute('aria-busy', 'true')
   })
 
   it('asks the code question, and the Orbit line states where the code went', () => {
