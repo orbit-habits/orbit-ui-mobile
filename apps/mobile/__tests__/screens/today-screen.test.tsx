@@ -86,8 +86,14 @@ const listBoundary = vi.hoisted(() => ({
   unmounts: 0,
   editHabit: (_habit: unknown) => {},
   editedHabit: null as { id: string } | null,
-  setShowBulkDeleteConfirm: vi.fn(),
+  openBulkDelete: () => {},
+  bulkDeleteOpen: false,
 }))
+function useBulkDeleteQuestion() {
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = React.useState(false)
+  listBoundary.openBulkDelete = () => setShowBulkDeleteConfirm(true)
+  return { showBulkDeleteConfirm, setShowBulkDeleteConfirm }
+}
 vi.mock('@/hooks/use-push-notifications', () => ({ usePushNotifications: () => ({ requestFirstUsePermission: mocks.firstUsePermission }) }))
 vi.mock('@/components/ui/sheet', async () => ({
   ...await import('@/__tests__/support/sheet-double'),
@@ -248,8 +254,9 @@ vi.mock('@/app/(tabs)/use-today-motion', () => ({
 }))
 
 vi.mock('@/components/today/today-modals', () => ({
-  TodayModals: (props: { editHabit: NormalizedHabit | null }) => {
+  TodayModals: (props: { editHabit: NormalizedHabit | null; showBulkDeleteConfirm: boolean }) => {
     listBoundary.editedHabit = props.editHabit
+    listBoundary.bulkDeleteOpen = props.showBulkDeleteConfirm
     return null
   },
 }))
@@ -281,8 +288,7 @@ vi.mock('@/app/(tabs)/use-today-selection', () => ({
     handleOpenBulkSkip: vi.fn(),
     handleOpenBulkDelete: vi.fn(),
     clearSelection: mocks.clearSelection,
-    showBulkDeleteConfirm: false,
-    setShowBulkDeleteConfirm: listBoundary.setShowBulkDeleteConfirm,
+    ...useBulkDeleteQuestion(),
     confirmBulkDelete: vi.fn(),
   }),
 }))
@@ -463,10 +469,12 @@ describe('Hoje date boundaries', () => {
     await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
     listBoundary.unmounts = 0
     await TestRenderer.act(() => { listBoundary.editHabit(pendingHabit) })
+    await TestRenderer.act(() => { listBoundary.openBulkDelete() })
     expect(listBoundary.editedHabit).toBe(pendingHabit)
+    expect(listBoundary.bulkDeleteOpen).toBe(true)
     await TestRenderer.act(() => { useUIStore.getState().resetToday() })
     expect(listBoundary.editedHabit).toBeNull()
-    expect(listBoundary.setShowBulkDeleteConfirm).toHaveBeenCalledWith(false)
+    expect(listBoundary.bulkDeleteOpen).toBe(false)
     expect(listBoundary.unmounts).toBe(0)
     await TestRenderer.act(() => tree.unmount())
   })

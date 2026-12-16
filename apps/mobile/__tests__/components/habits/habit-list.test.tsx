@@ -481,12 +481,16 @@ vi.mock('@/hooks/use-profile', () => ({
   }),
 }))
 
-vi.mock('@/hooks/use-drill-navigation', () => ({
-  useDrillNavigation: (_byId: unknown, _updated: unknown, options: HabitVisibilityOptions) => {
-    capturedDrillOptions = options
-    return mockDrillState
-  },
-}))
+const drillOwner = vi.hoisted(() => ({ actual: false }))
+vi.mock('@/hooks/use-drill-navigation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-drill-navigation')>()
+  return {
+    useDrillNavigation: (...args: Parameters<typeof actual.useDrillNavigation>) => {
+      capturedDrillOptions = args[2]
+      return drillOwner.actual ? actual.useDrillNavigation(...args) : mockDrillState
+    },
+  }
+})
 
 vi.mock('@/hooks/use-config', () => ({
   useConfig: () => ({
@@ -765,6 +769,7 @@ describe('HabitList', () => {
     useAppToastStore.setState({ currentToast: null, queue: [] })
     mockHabitsDataUpdatedAt = 1
     useActualHabitVisibility = false
+    drillOwner.actual = false
     habitListRefetch.mockReset()
     habitListRefetch.mockResolvedValue(undefined)
     bulkLogMutateAsync.mockReset()
@@ -6411,17 +6416,21 @@ describe('HabitList', () => {
   })
 
   it('expands collapsed rows, leaves the drill and closes each sheet on a Hoje tap, with no remount', async () => {
+    drillOwner.actual = true
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY] })
     const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY] })
     seedHabits([parent, child])
     const onAllCollapsedChange = vi.fn()
     const ref = React.createRef<HabitListHandle>()
     let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = createTestTree(<HabitList ref={ref} view="today" filters={{}} showCompleted onCreatePress={vi.fn()} onAllCollapsedChange={onAllCollapsedChange} />) })
+    TestRenderer.act(() => { tree = createTestTree(<QueryClientProvider client={client}>
+      <HabitList ref={ref} view="today" filters={{}} showCompleted onCreatePress={vi.fn()} onAllCollapsedChange={onAllCollapsedChange} />
+    </QueryClientProvider>) })
     const list = () => tree.root.findByType('DraggableFlatList')
     const mountedList = list()
-    const row = () => tree.root.findAllByType(HabitRow).filter(isInteractiveRow)
-      .find((node: { props: { habit: NormalizedHabit } }) => node.props.habit.id === parent.id)!
+    const rows = () => tree.root.findAllByType(HabitRow).filter(isInteractiveRow)
+    const row = () => rows().find((node: { props: { habit: NormalizedHabit } }) => node.props.habit.id === parent.id)!
     TestRenderer.act(() => { ref.current!.collapseAll() })
     expect(onAllCollapsedChange).toHaveBeenLastCalledWith(true)
     for (const [open, title] of [['onDelete', 'habits.deleteConfirmTitle'], ['onDuplicate', 'habits.duplicateConfirmTitle']] as const) {
@@ -6435,7 +6444,11 @@ describe('HabitList', () => {
     TestRenderer.act(() => { hoje.tap() })
     expect(tree.root.findAllByProps({ testID: 'create-sub-habit' })).toHaveLength(0)
     expect(onAllCollapsedChange).toHaveBeenLastCalledWith(false)
-    expect(mockDrillState.drillReset).toHaveBeenCalled()
     expect(list()).toBe(mountedList)
+    await TestRenderer.act(async () => { row().props.actions.onDrillInto(); await Promise.resolve() })
+    expect(row()).toBeUndefined()
+    await TestRenderer.act(async () => { hoje.tap(); await Promise.resolve() })
+    expect(row()).toBeDefined()
+    client.clear()
   })
 })

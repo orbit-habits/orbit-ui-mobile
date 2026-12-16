@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { formatAPIDate, getAccountDay, normalizeHabitQueryData } from '@orbit/shared/utils'
@@ -11,7 +11,7 @@ import { ShellScrollerProvider } from '@/components/shell/shell-scroller-context
 import { useUIStore } from '@/stores/ui-store'
 
 const navigation = vi.hoisted(() => ({ pathname: '/', date: null as string | null, timeZone: 'UTC', width: 600, push: vi.fn() }))
-const screenBoundary = vi.hoisted(() => ({ unmounts: 0, setShowBulkDeleteConfirm: vi.fn() }))
+const screenBoundary = vi.hoisted(() => ({ unmounts: 0, openBulkDelete: () => {} }))
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
   useParams: () => ({}),
@@ -19,7 +19,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: navigation.push, replace: navigation.push }),
 }))
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
-vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => navigation.width >= 1024 }))
+vi.mock('@/hooks/use-is-desktop', () => ({ useIsDesktop: () => navigation.width >= 768, useIsWideDesktop: () => navigation.width >= 1024 }))
 vi.mock('@/hooks/use-profile', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-profile')>(),
   useProfile: () => ({ profile: createMockProfile({ timeZone: navigation.timeZone }) }),
@@ -35,7 +35,11 @@ vi.mock('@/app/(app)/use-today-habits-data', () => ({ useTodayHabitsData: () => 
   ...normalizeHabitQueryData([createMockHabitScheduleItem()]),
   filters: {}, hasFetched: true, habitsCount: 1,
 }) }))
-vi.mock('@/app/(app)/use-today-selection', () => ({ useTodaySelection: () => ({ showBulkDeleteConfirm: false, setShowBulkDeleteConfirm: screenBoundary.setShowBulkDeleteConfirm }) }))
+vi.mock('@/app/(app)/use-today-selection', () => ({ useTodaySelection: () => {
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false)
+  screenBoundary.openBulkDelete = () => setShowBulkDeleteConfirm(true)
+  return { showBulkDeleteConfirm, setShowBulkDeleteConfirm }
+} }))
 vi.mock('@/components/habits/selection-tray', () => ({ SelectionTray: () => null }))
 vi.mock('@/components/habits/habit-list', () => ({
   HabitList: function MockHabitList(props: { view: string; selectedDate?: Date; searchQuery: string; showCompleted: boolean }) {
@@ -64,6 +68,17 @@ beforeEach(() => {
 })
 
 afterEach(() => { vi.useRealTimers() })
+
+it('closes the bulk delete question on a Hoje tap, with no remount', async () => {
+  navigation.date = null
+  render(<Surface />)
+  act(() => { screenBoundary.openBulkDelete() })
+  await act(async () => { await vi.dynamicImportSettled() })
+  expect(await screen.findByRole('dialog', { name: 'habits.bulkDeleteTitle' })).toBeInTheDocument()
+  await act(async () => { useUIStore.getState().resetToday() })
+  expect(screen.queryByRole('dialog', { name: 'habits.bulkDeleteTitle' })).not.toBeInTheDocument()
+  expect(screenBoundary.unmounts).toBe(0)
+})
 
 it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap((view) => ['/', '/calendar', '/progress', '/profile', '/habits/example'].map((from) => ({ width, view, from })))))(
   'resets Hoje through its real navigation entry at $width from $from with $view selected, including a second press', async ({ width, view, from }) => {
@@ -94,7 +109,6 @@ it.each([600, 1100, 1352].flatMap((width) => ['today', 'all', 'general'].flatMap
       fireEvent.click(nav.querySelector<HTMLAnchorElement>('a[href="/"]')!)
       rendered.rerender(<Surface />)
       expect.soft(screenBoundary.unmounts).toBe(0)
-      expect.soft(screenBoundary.setShowBulkDeleteConfirm).toHaveBeenCalledWith(false)
       const list = screen.getByTestId('list')
       expect.soft(list).toHaveAttribute('data-view', 'today')
       expect.soft(list).toHaveAttribute('data-date', expectedDate)

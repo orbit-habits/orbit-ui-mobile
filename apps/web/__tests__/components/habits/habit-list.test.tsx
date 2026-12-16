@@ -325,12 +325,16 @@ vi.mock('@/hooks/use-habit-visibility', async () => {
   }
 })
 
-vi.mock('@/hooks/use-drill-navigation', () => ({
-  useDrillNavigation: (_byId: unknown, _updated: unknown, options: HabitVisibilityOptions) => {
-    capturedDrillOptions = options
-    return mockDrillState
-  },
-}))
+const drillOwner = vi.hoisted(() => ({ actual: false }))
+vi.mock('@/hooks/use-drill-navigation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-drill-navigation')>()
+  return {
+    useDrillNavigation: (...args: Parameters<typeof actual.useDrillNavigation>) => {
+      capturedDrillOptions = args[2]
+      return drillOwner.actual ? actual.useDrillNavigation(...args) : mockDrillState
+    },
+  }
+})
 
 vi.mock('@/hooks/use-config', () => ({
   useConfig: () => ({
@@ -400,6 +404,7 @@ vi.mock('@/components/habits/habit-row', async (importOriginal) => {
       onDetail?: () => void
       onAddSubHabit?: () => void
       onMoveParent?: () => void
+      onDrillInto?: () => void
       onReschedule?: () => void
       onToggleSelection?: () => void
     }
@@ -441,6 +446,9 @@ vi.mock('@/components/habits/habit-row', async (importOriginal) => {
         duplicate
       </button>
       <button data-testid={`move-${habit.id}`} onClick={actions?.onMoveParent}>Move</button>
+      <button data-testid={`drill-${habit.id}`} onClick={actions?.onDrillInto}>
+        drill
+      </button>
       <button data-testid={`detail-${habit.id}`} onClick={actions?.onDetail}>
         detail
       </button>
@@ -626,6 +634,7 @@ describe('HabitList', () => {
     skipFlow.scheduleItems = null
     useAppToastStore.setState({ currentToast: null, queue: [] })
     rowImplementation.actual = false
+    drillOwner.actual = false
     accountDate.timeZone = undefined
     capturedDrillOptions = undefined
     vi.clearAllMocks()
@@ -5355,7 +5364,8 @@ describe('HabitList across an account change', () => {
     mockHabitsData.topLevelHabits = [parent]
   }
 
-  it('expands collapsed rows and leaves the drill on a Hoje tap, with no remount', () => {
+  it('expands collapsed rows and leaves the drill on a Hoje tap, with no remount', async () => {
+    drillOwner.actual = true
     seedParentAndChild()
     const ref = React.createRef<HabitListHandle>()
     const onAllCollapsedChange = vi.fn()
@@ -5365,8 +5375,11 @@ describe('HabitList across an account change', () => {
     expect(onAllCollapsedChange).toHaveBeenLastCalledWith(true)
     act(() => { hoje.tap() })
     expect(onAllCollapsedChange).toHaveBeenLastCalledWith(false)
-    expect(mockDrillState.drillReset).toHaveBeenCalledOnce()
     expect(container.querySelector('[data-content-fade]')).toBe(content)
+    await act(async () => { fireEvent.click(screen.getByTestId('drill-parent')) })
+    expect(screen.queryByTestId('habit-card-parent')).toBeNull()
+    await act(async () => { hoje.tap() })
+    expect(await screen.findByTestId('habit-card-parent')).toBeInTheDocument()
   })
 
   it.each(['delete', 'duplicate', 'edit', 'add-sub', 'move'])('closes the %s surface on a Hoje tap', async (action) => {
