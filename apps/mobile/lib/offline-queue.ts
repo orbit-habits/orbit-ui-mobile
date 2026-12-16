@@ -24,6 +24,8 @@ interface QueueMetaRow {
   clientEntityId?: string | null
   dependsOn?: string[]
   lastError?: string | null
+  intent?: 'log' | 'unlog'
+  joinKey?: string
 }
 
 interface QueueRow {
@@ -132,6 +134,8 @@ function buildMeta(mutation: PersistedQueuedMutation): QueueMetaRow {
     clientEntityId: mutation.clientEntityId ?? null,
     dependsOn: mutation.dependsOn ?? [],
     lastError: mutation.lastError ?? null,
+    ...(mutation.intent ? { intent: mutation.intent } : {}),
+    ...(mutation.joinKey ? { joinKey: mutation.joinKey } : {}),
   }
 }
 
@@ -159,6 +163,8 @@ function mapRow(row: QueueRow): PersistedQueuedMutation {
     clientEntityId: meta.clientEntityId ?? null,
     dependsOn: meta.dependsOn ?? [],
     lastError: meta.lastError ?? null,
+    ...(meta.intent === 'log' || meta.intent === 'unlog' ? { intent: meta.intent } : {}),
+    ...(typeof meta.joinKey === 'string' ? { joinKey: meta.joinKey } : {}),
   }
 }
 
@@ -451,16 +457,17 @@ export function getById(id: string): PersistedQueuedMutation | null {
 }
 
 export function update(id: string, patch: Partial<PersistedQueuedMutation>): void {
-  if (!getById(id)) return
+  const existing = getById(id)
+  if (!existing) return
+  upsert(getDb(), { ...existing, ...patch, dependsOn: patch.dependsOn ?? existing.dependsOn }, currentAccountId())
+  emitQueueCount()
+}
+
+/** Writes the same patch to many queued mutations in one transaction. */
+export function updateMany(ids: readonly string[], patch: Partial<PersistedQueuedMutation>): void {
+  const wanted = new Set(ids)
   const updated = getAll().map((mutation) =>
-    mutation.id === id
-      ? {
-          ...mutation,
-          ...patch,
-          dependsOn: patch.dependsOn ?? mutation.dependsOn,
-        }
-      : mutation,
-  )
+    wanted.has(mutation.id) ? { ...mutation, ...patch, dependsOn: patch.dependsOn ?? mutation.dependsOn } : mutation)
   replaceAll(updated)
 }
 

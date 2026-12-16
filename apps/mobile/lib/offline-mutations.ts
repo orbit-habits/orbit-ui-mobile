@@ -57,7 +57,23 @@ import {
   replaceEntityReferences,
   subscribeQueueClear,
   update,
+  updateMany,
 } from './offline-queue'
+import {
+  JOIN_SPECS,
+  buildJoinedBody,
+  deriveJoinKey,
+  findJoinedResult,
+  joinEntryOf,
+  joinedItemError,
+  isJoinableType,
+  joinedResultSchema,
+  refusedJoinedRequest,
+  segmentJoinRun,
+  type JoinEntry,
+  type JoinKind,
+  type JoinedResult,
+} from './offline-queue-join'
 import { clearOfflineEntity, getResolvedEntityId, markOfflineTombstone, resolveOfflineEntity, setOfflineEntityStatus, upsertOfflineEntity } from './offline-state'
 import { getCurrentConnectivity } from './offline-runtime'
 import { setPendingIdempotencyKey } from './idempotency-key'
@@ -179,6 +195,7 @@ export interface QueuedMutationBuildOptions {
   clientEntityId?: string | null
   dependsOn?: string[]
   maxRetries?: number
+  intent?: 'log' | 'unlog'
 }
 
 let queuedMutationSequence = 0
@@ -297,6 +314,7 @@ export function buildQueuedMutation({
   clientEntityId = null,
   dependsOn = [],
   maxRetries = 3,
+  intent,
 }: QueuedMutationBuildOptions): QueuedMutation {
   return {
     ...(parentPromptContinuation ? { parentPromptContinuation } : {}),
@@ -317,6 +335,7 @@ export function buildQueuedMutation({
     clientEntityId,
     dependsOn,
     lastError: null,
+    ...(intent ? { intent } : {}),
   }
 }
 
@@ -1186,11 +1205,130 @@ type FlushOutcome = {
   droppedMutations: DroppedMutation[]
 }
 
+type FlushTotals = { succeeded: number; failed: number; stopReason: FlushStopReason; dropped: DroppedMutation[]; notified: number }
+
+function emptyTotals(): FlushTotals {
+  return { succeeded: 0, failed: 0, stopReason: null, dropped: [], notified: 0 }
+}
+
+function addStep(totals: FlushTotals, step: FlushStepResult): void {
+  totals.succeeded += step.succeededDelta
+  totals.failed += step.failedDelta
+  if (step.dropped) totals.dropped.push(step.dropped)
+  totals.stopReason ??= step.stopReason
+}
+
+function notifyNewDrops(totals: FlushTotals): void {
+  for (const dropped of totals.dropped.slice(totals.notified)) notifyDroppedMutation(dropped)
+  totals.notified = totals.dropped.length
+}
+
+// A bulk route that answered 404 or 405 is missing on this server: the replay sends the singles until the app restarts.
+const unavailableJoinKinds = new Set<JoinKind>()
+
+async function takeJoinableRun(
+  pending: PersistedQueuedMutation[],
+  start: number,
+): Promise<{ segments: JoinEntry[][]; consumed: number } | null> {
+  const live = new Map(getAll().map((mutation) => [mutation.id, mutation]))
+  const entries: JoinEntry[] = []
+  let index = start
+  for (; index < pending.length; index += 1) {
+    const current = live.get(pending[index]!.id)
+    if (!current) continue
+    if (!isJoinableType(current.type)) break
+    const resolved = await resolveMutationReferences(current)
+    const entry = getPendingOfflineDependencies(resolved).length === 0 ? joinEntryOf(resolved, unavailableJoinKinds) : null
+    if (!entry || (entries.length > 0 && entry.kind !== entries[0]!.kind)) break
+    entries.push(entry)
+  }
+  return entries.length < 2 ? null : { segments: segmentJoinRun(entries), consumed: index - start }
+}
+
+async function replayAsSingles(
+  members: PersistedQueuedMutation[],
+  touchedScopes: Set<MutationScope>,
+): Promise<FlushTotals> {
+  const totals = emptyTotals()
+  for (const member of members) {
+    addStep(totals, await processQueuedMutationFlush(member, touchedScopes))
+    if (totals.stopReason) break
+  }
+  return totals
+}
+
+async function failJoinedRequest(
+  kind: JoinKind,
+  members: PersistedQueuedMutation[],
+  error: unknown,
+  touchedScopes: Set<MutationScope>,
+): Promise<FlushTotals> {
+  const refusedStatus = refusedJoinedRequest(error)
+  if (refusedStatus !== null) {
+    if (refusedStatus === 404 || refusedStatus === 405) unavailableJoinKinds.add(kind)
+    updateMany(members.map((member) => member.id), { status: 'pending', joinKey: undefined })
+    return replayAsSingles(members, touchedScopes)
+  }
+  const totals = emptyTotals()
+  for (const member of members) {
+    const failure = await handleFlushFailure({ ...member, endpoint: JOIN_SPECS[kind].endpoint }, error, touchedScopes)
+    addStep(totals, {
+      failedDelta: failure.incrementFailed ? 1 : 0, stopReason: failure.stopReason, succeededDelta: 0, dropped: failure.dropped,
+    })
+  }
+  return totals
+}
+
+async function processJoinedRequest(
+  segment: JoinEntry[],
+  touchedScopes: Set<MutationScope>,
+): Promise<FlushTotals> {
+  const kind = segment[0]!.kind
+  const spec = JOIN_SPECS[kind]
+  const members = segment.map((entry) => entry.mutation)
+  const joinKey = deriveJoinKey(kind, members.map((member) => member.id))
+  updateMany(members.map((member) => member.id), { status: 'syncing', lastError: null, joinKey })
+
+  let response: JoinedResult | undefined
+  try {
+    response = await apiClient(spec.endpoint, {
+      method: spec.method,
+      body: buildJoinedBody(kind, segment.map((entry) => entry.item)),
+      idempotencyKey: joinKey,
+    }, joinedResultSchema)
+  } catch (error: unknown) {
+    return failJoinedRequest(kind, members, error, touchedScopes)
+  }
+
+  const totals = emptyTotals()
+  const unanswered: PersistedQueuedMutation[] = []
+  for (const [index, entry] of segment.entries()) {
+    const result = findJoinedResult(response, index, entry.item)
+    if (!result) {
+      unanswered.push(entry.mutation)
+    } else if (result.status === 'Success' || spec.failureIsSuccess(result)) {
+      await finalizeSuccessfulFlush(entry.mutation, undefined, touchedScopes)
+      totals.succeeded += 1
+    } else {
+      const failure = await handleFlushFailure(entry.mutation, joinedItemError(result), touchedScopes)
+      addStep(totals, {
+        failedDelta: failure.incrementFailed ? 1 : 0, stopReason: failure.stopReason, succeededDelta: 0, dropped: failure.dropped,
+      })
+    }
+  }
+  if (unanswered.length > 0) {
+    updateMany(unanswered.map((member) => member.id), { status: 'pending', joinKey: undefined })
+    const rest = await replayAsSingles(unanswered, touchedScopes)
+    totals.succeeded += rest.succeeded
+    totals.failed += rest.failed
+    totals.dropped.push(...rest.dropped)
+    totals.stopReason ??= rest.stopReason
+  }
+  return totals
+}
+
 async function runQueueFlush(): Promise<FlushOutcome> {
-  let succeeded = 0
-  let failed = 0
-  let stopReason: FlushStopReason = null
-  const droppedMutations: DroppedMutation[] = []
+  const totals = emptyTotals()
   const touchedScopes = new Set<MutationScope>()
   const mutations = getAll()
   const pending = [...mutations]
@@ -1204,24 +1342,37 @@ async function runQueueFlush(): Promise<FlushOutcome> {
     pending.splice(dependencyIndex, 0, mutation)
   }
 
-  for (const originalMutation of pending) {
-    const step = await processQueuedMutationFlush(originalMutation, touchedScopes)
-    succeeded += step.succeededDelta
-    failed += step.failedDelta
-    if (step.dropped) {
-      droppedMutations.push(step.dropped)
-      notifyDroppedMutation(step.dropped)
+  let index = 0
+  while (index < pending.length && !totals.stopReason) {
+    // WHY: one request that changes many items makes one call, so a run of one kind joins into the bulk route.
+    const run = isJoinableType(pending[index]!.type) ? await takeJoinableRun(pending, index) : null
+    if (!run) {
+      addStep(totals, await processQueuedMutationFlush(pending[index]!, touchedScopes))
+      notifyNewDrops(totals)
+      index += 1
+      continue
     }
-    if (step.stopReason) {
-      stopReason = step.stopReason
-      break
+    index += run.consumed
+    for (const segment of run.segments) {
+      if (segment.length < 2) {
+        addStep(totals, await processQueuedMutationFlush(segment[0]!.mutation, touchedScopes))
+      } else {
+        const joined = await processJoinedRequest(segment, touchedScopes)
+        totals.succeeded += joined.succeeded
+        totals.failed += joined.failed
+        totals.dropped.push(...joined.dropped)
+        totals.stopReason ??= joined.stopReason
+      }
+      notifyNewDrops(totals)
+      if (totals.stopReason) break
     }
   }
+  const droppedMutations = totals.dropped
 
   await invalidateTouchedScopes(touchedScopes)
   await persistQueryCache()
 
-  return { succeeded, failed, remaining: count(), stopReason, droppedMutations }
+  return { succeeded: totals.succeeded, failed: totals.failed, remaining: count(), stopReason: totals.stopReason, droppedMutations }
 }
 
 export async function flushQueuedMutations(): Promise<OfflineFlushResult> {

@@ -65,35 +65,11 @@ export const queuedMutationSchema = z.object({
   suppressParentSettlement: z.boolean().optional(),
   parentPromptContinuation: parentPromptContinuationSchema.optional(),
   lastError: z.string().nullable().optional(),
+  intent: z.enum(['log', 'unlog']).optional(),
+  joinKey: z.string().optional(),
 })
 export type QueuedMutation = z.infer<typeof queuedMutationSchema>
 export type PersistedQueuedMutation = Omit<QueuedMutation, 'type'> & { type: string }
-
-const syncBatchMutationSchema = z.object({
-  entity: z.string(),
-  action: z.string(),
-  id: z.string().nullable().optional(),
-  data: z.record(z.string(), z.unknown()).nullable().optional(),
-})
-
-export const syncBatchRequestSchema = z.object({
-  mutations: z.array(syncBatchMutationSchema),
-})
-export type SyncBatchRequest = z.infer<typeof syncBatchRequestSchema>
-
-export const syncMutationResultSchema = z.object({
-  index: z.number(),
-  status: z.enum(['success', 'failed']),
-  error: z.string().nullable().optional(),
-})
-export type SyncMutationResult = z.infer<typeof syncMutationResultSchema>
-
-export const syncBatchResponseSchema = z.object({
-  processed: z.number(),
-  failed: z.number(),
-  results: z.array(syncMutationResultSchema),
-})
-export type SyncBatchResponse = z.infer<typeof syncBatchResponseSchema>
 
 const syncDeletedRefSchema = z.object({
   id: z.string(),

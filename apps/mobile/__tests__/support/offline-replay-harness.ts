@@ -38,7 +38,7 @@ export const netInfoBoundary = {
 export interface RecordedRequest { path: string; method: string; body: string | null; idempotencyKey: string | null }
 
 const requests: RecordedRequest[] = []
-const scripted: Response[] = []
+const scripted: (Response | Error)[] = []
 
 function recordingFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -50,6 +50,7 @@ function recordingFetch(input: string | URL | Request, init?: RequestInit): Prom
   }
   requests.push(request)
   const response = scripted.shift()
+  if (response instanceof Error) return Promise.reject(response)
   if (response) return Promise.resolve(response)
   return Promise.resolve(request.method === 'POST' && request.path === '/api/habits' ? Response.json({ id: 'habit-1' }) : new Response(null, { status: 204 }))
 }
@@ -93,6 +94,7 @@ export async function startOfflineReplayHarness() {
     paths: () => requests.map((request) => request.path),
     setOnline: (value: boolean) => { online = value },
     respondOnce: (response: Response) => { scripted.push(response) },
+    failOnce: (error: Error) => { scripted.push(error) },
     seed: (...mutations: Parameters<typeof queue.enqueue>[0][]) => { for (const mutation of mutations) queue.enqueue(mutation) },
     queued: () => queue.getAll(),
     queuedTypes: () => queue.getAll().map((mutation) => mutation.type),
