@@ -42,7 +42,7 @@ describe('measured sheet titles in Chromium', () => {
           return () => document.removeEventListener('replace-sheet-title', replace);
         }, []);
         return <NextIntlClientProvider locale={configuration.locale} messages={configuration.locale === 'en' ? en : pt} timeZone="UTC">
-          <Sheet title={title} titleMode="typed" onClose={() => {}}><input aria-label="Draft" defaultValue="Keep this" /></Sheet>
+          <Sheet title={title} accessibleTitle={title ? undefined : 'Prompt'} titleMode="typed" onClose={() => {}}><input aria-label="Draft" defaultValue="Keep this" /></Sheet>
         </NextIntlClientProvider>;
       }
       createRoot(document.getElementById('root')).render(<App />);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
@@ -137,6 +137,20 @@ describe('measured sheet titles in Chromium', () => {
       await page.setViewportSize({ width: 320, height: 915 })
       await control.waitFor()
       expect(await control.getAttribute('aria-expanded')).toBe('false')
+    } finally { await page.close() }
+  })
+
+  it.each([320, 375, 1280])('keeps the close control of an untitled sheet at the end edge at %i', async (width) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' })
+    try {
+      await page.setContent(`<style>${stylesheet}</style><div id="root"></div><script id="configuration" type="application/json">${JSON.stringify({ locale: 'en' })}</script>`)
+      await loadAppFonts(page)
+      await page.addScriptTag({ content: script })
+      await page.locator('.orbit-sheet-close').waitFor()
+      expect(await page.locator('.orbit-sheet-close').evaluate((close) => {
+        const header = close.closest('header')!
+        return header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight) - close.getBoundingClientRect().right
+      })).toBe(0)
     } finally { await page.close() }
   })
 })
