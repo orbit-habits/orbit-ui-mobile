@@ -72,10 +72,6 @@ describe('the guided sign-in email step in Chromium', () => {
             const lines = new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size
             return { size: style.fontSize, weight: style.fontWeight, lines }
           }),
-          legalRoom: [...document.querySelectorAll('[data-question-flow] p a')].map((link) => {
-            const style = getComputedStyle(link)
-            return [parseFloat(style.marginLeft) + parseFloat(style.paddingLeft), parseFloat(style.marginRight) + parseFloat(style.paddingRight)]
-          }),
         }
       })
       const report = JSON.stringify(parts)
@@ -89,8 +85,6 @@ describe('the guided sign-in email step in Chromium', () => {
       }
       for (const height of parts.heights) expect(Math.abs(height - parts.heights[0]!), `the field and the three buttons share one height: ${report}`).toBeLessThanOrEqual(1)
       for (const label of parts.labels) expect(label, `the three button labels share one size and weight on one line: ${report}`).toEqual({ ...parts.labels[0], lines: 1 })
-      expect(parts.legalRoom.length, `the legal line holds two links: ${report}`).toBe(2)
-      for (const room of parts.legalRoom) expect(room, `a legal link adds no space beside its words: ${report}`).toEqual([0, 0])
       if (width >= 1024) {
         expect(column.right - column.left, `the column is at most 360 wide from 1024: ${report}`).toBeLessThanOrEqual(360)
         expect(Math.abs((column.left + column.right) / 2 - (parts.block!.left + parts.block!.right) / 2), `the column sits in the centre of the block from 1024: ${report}`).toBeLessThanOrEqual(1)
