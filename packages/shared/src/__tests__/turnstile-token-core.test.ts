@@ -73,7 +73,6 @@ it('runs one held send with the next token, and ends the wait while the check is
   const controller = new TurnstileTokenController((next) => { state = next })
   const view = () => controller.view(state, 'site-key')
   const send = vi.fn()
-
   view().holdSend(send)
   expect(view().waiting).toBe(true)
   view().onToken(null)
@@ -82,7 +81,6 @@ it('runs one held send with the next token, and ends the wait while the check is
   view().onToken('second-token')
   expect(send, 'one held send runs once').toHaveBeenCalledOnce()
   expect(view().waiting).toBe(false)
-
   view().holdSend(send)
   view().dropSend()
   view().onToken('token-after-drop')
@@ -90,7 +88,6 @@ it('runs one held send with the next token, and ends the wait while the check is
   view().awaitCheck()
   view().onToken('token-for-the-code')
   expect(send, 'a dropped or replaced send does not run').toHaveBeenCalledOnce()
-
   view().holdSend(send)
   view().checkState('failed', false)
   expect(view().waiting).toBe(false)
@@ -98,7 +95,6 @@ it('runs one held send with the next token, and ends the wait while the check is
   view().holdSend(send)
   expect(state.resetKey, 'a press starts the stopped check again').toBe(resetKey + 1)
   expect(view().waiting).toBe(true)
-
   controller.clear()
   expect(view().waiting).toBe(false)
   view().onToken('token-after-offline')

@@ -83,6 +83,12 @@ describe.each(authLocales)('auth screen composition in %s', (locale) => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/privacy', '/terms'])
     expect(links[0]?.closest('p')).toHaveTextContent(`First ${privacyLabel}, then ${termsLabel}.`)
   })
+  it.each([false, true])('keeps Verify busy while a full code waits for the human check: %s', (awaitsCheck) => {
+    const { t } = setFixture('code', locale)
+    mocks.flow.awaitsCheck = awaitsCheck
+    render(<LoginContent />)
+    expect(screen.getByRole('button', { name: t('auth.verify') }).getAttribute('aria-busy') === 'true').toBe(awaitsCheck)
+  })
   it.each(['resend ready', 'code expired'] as const)('puts the busy state on resend for %s', (state) => {
     const { t } = setFixture(state, locale)
     mocks.flow.isSubmitting = true
