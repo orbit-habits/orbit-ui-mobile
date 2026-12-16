@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process"
 import { join } from "node:path"
 
-import { REPO_ROOT, check, stage } from "./_harness.mjs"
+import { addedLines } from "../check-test-mocks.mjs"
+import { REPO_ROOT, check, same, stage } from "./_harness.mjs"
 
 let fixtures = 0
 const run = (status, name, lines, stderr) =>
@@ -117,6 +119,12 @@ export const cases = () => {
   passes("a callback prop that shares its name with a JSX attribute of a factory", ["vi.mock('@/components/button', () => ({ Button: (props) => <Pressable onPress={props.onPress} /> }))", "it('presses', () => { const onPress = vi.fn(); render(<Row onPress={onPress} />); expect(onPress).toHaveBeenCalled() })"])
   passes("a callback prop that shares its name with a renamed binding of a factory", ["vi.mock('@/components/sheet', () => ({ Sheet: ({ onClose: close }) => close }))", "it('closes', () => { const onClose = vi.fn(); render(<Row onClose={onClose} />); expect(onClose).toHaveBeenCalled() })"])
   passes("a callback prop that shares its name with a method of a factory", ["vi.mock('@/components/flow', () => ({ flow: { onDone() {} } }))", "it('ends', () => { const onDone = vi.fn(); render(<Row onDone={onDone} />); expect(onDone).toHaveBeenCalled() })"])
+
+  same("check-test-mocks.mjs: the added lines come from the new side of each hunk, and a pure deletion adds none", [...addedLines("@@ -3 +3 @@\n-a\n+b\n@@ -9,2 +9,0 @@\n-c\n-d\n@@ -20,0 +19,2 @@\n+e\n+f\n")], [3, 19, 20])
+  const older = execFileSync("git", ["grep", "-lE", "expect\\(mocks\\.[a-zA-Z]+\\)\\.toHaveBeenCalled", "HEAD", "--", "apps/web/__tests__/components/profile/delete-account-modal.test.tsx"], { cwd: REPO_ROOT, encoding: "utf8" }).trim().replace("HEAD:", "")
+  check("check-test-mocks.mjs", "an older assertion of a changed file fails with no base", ["--files", older], { status: 1, stderr: /mocks\./ })
+  check("check-test-mocks.mjs", "an older assertion passes against a base that holds it", ["--base", "HEAD", "--files", older], { status: 0 })
+  check("check-test-mocks.mjs", "--base with --all is a usage error", ["--base", "HEAD", "--all"], { status: 2, stderr: /usage/ })
 
   check("check-test-mocks.mjs", "a file that is not a test is left alone", ["--files", stage("test-mocks/not-a-test.tsx", "vi.mock('@/lib/x', () => ({ x: mocks.x }))\nexpect(mocks.x).toHaveBeenCalled()")], { status: 0 })
   check("check-test-mocks.mjs", "no argument is a usage error", [], { status: 2, stderr: /usage/ })
