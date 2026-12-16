@@ -363,6 +363,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   ])('ends the first habit on the last screen with no dialog over it: $name', async ({ pro, isLive, action }) => {
     mocks.pro = pro
     mocks.isLive = isLive
+    if (!isLive) mocks.createHabit.mockImplementation((input: Parameters<ReturnType<typeof useOnboardingDraftStore.getState>['bufferHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)) }))
     useOnboardingDraftStore.setState({ introSeen: true })
     const tree = await mount()
     await typePhrase(tree, messages, language === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00')
@@ -371,7 +372,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await press(tree, guided.remind.allow)
     expect(mocks.permission).toHaveBeenCalledTimes(1)
     expect(texts(tree)).toContain(language === 'en' ? 'Walk' : 'Caminhar')
-    expect(hosts(tree).some((node) => node.props.testID === 'result-dialog')).toBe(false)
+    expect(hosts(tree).some((node) => node.props.testID === 'result-dialog-centre')).toBe(false)
     expect(texts(tree)).not.toContain(messages.result.seeToday)
     expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, false)
     await press(tree, action)

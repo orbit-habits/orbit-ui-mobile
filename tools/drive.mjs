@@ -27,7 +27,7 @@ import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, holderStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, capAfterReview, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, capAfterReview, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, tracksOf, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
@@ -5513,6 +5513,8 @@ const remainingEnded = (ticket, history, open) => {
 }
 const waitCloseRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
 const waitClosed = (ticket, last) => waitCloseRecord(ticket, last) !== undefined
+/** True when the first `Tracks` mention of a pull request is this ticket, so its merge bar checked this ticket. A joined pull request names it on a later line. */
+const tracksFirst = (env, ticket, pull) => tracksOf(pull.body, env.config.tickets.repository, env.config.tickets.formerRepositories) === ticket.number
 
 const waitRepoKey = (env, token) => {
   const lower = token.replace(/^[`"']+|[`"']+$/g, "").toLowerCase()
@@ -5918,12 +5920,19 @@ const holdClose = async (env, ticket, last) => {
   return false
 }
 
+/** The text of a `Remaining: none` merge that can prove the measure of a ticket: the whole body, or for a joined pull request only the `Measured:` lines that name the ticket as `#<N>`. */
+const measureEvidence = (env, ticket, pull) => {
+  if (tracksFirst(env, ticket, pull)) return [pull.body]
+  const named = new RegExp(`#${ticket.number}(?!\\d)`)
+  return pull.body.split("\n").filter((line) => named.test(line))
+}
+
 /** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. Returns false when the Measure bar holds the close. */
 const closeFinished = async (env, mem, ticket, merged) => {
   const last = merged.at(-1)
   const waitRecord = waitCloseRecord(ticket, last)
   const sessionRecord = ownerWorkRecord(ticket, last)
-  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).map((pull) => pull.body), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
+  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).flatMap((pull) => measureEvidence(env, ticket, pull)), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
   if (!holdsMeasureBar(ticket, evidence)) return holdClose(env, ticket, last)
   const recorded = waitRecord !== undefined
   const unfinished = !recorded && !ticketIsFinished(ticket, merged)
@@ -5964,12 +5973,14 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
       if (!finishedIn(merged)) continue
       // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
       if (finishedChangeOf(ticket, merged) !== null) { logChange(env, mem, { scope: `close-held ticket#${ticket.number}`, signature: "change", item: `ticket#${ticket.number}`, action: "close-held", reason: "a newer ticket change is not in a merged pull request" }); continue }
-      // A Remaining line with every item met ends the ticket as a `Remaining: none` merge would, so the permanent fix rule holds here too.
-      if (!ticketIsFinished(ticket, merged) && !waitClosed(ticket, merged.at(-1))) {
+      // A `Remaining: none` merge that names this ticket first met the permanent fix rule at its merge bar. A met Remaining line and a joined merge meet it here.
+      const finished = ticketIsFinished(ticket, merged)
+      const barred = finished && merged.some((pull) => REMAINING_NONE.test(pull.body) && tracksFirst(env, ticket, pull))
+      if (!barred && !waitClosed(ticket, merged.at(-1))) {
         const ending = { number: merged.at(-1).number, body: "Remaining: none" }
         const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
         const failures = fixFailures(ending, fix)
-        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, "close on a met Remaining line") }); continue }
+        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, finished ? "close on a joined pull request" : "close on a met Remaining line") }); continue }
       }
       if (await closeFinished(env, mem, ticket, merged)) closed.add(ticket.number)
     } catch (error) {

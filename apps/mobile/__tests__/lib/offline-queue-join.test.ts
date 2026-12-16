@@ -100,13 +100,11 @@ describe('offline queue join on replay', () => {
       type, scope: 'habits', endpoint: type === 'bulkDeleteHabits' ? API.habits.bulk : API.habits.bulkRestore,
       method: type === 'bulkDeleteHabits' ? 'DELETE' : 'POST', payload: { habitIds: doomed }, entityType: 'habit',
     })
+    const queuedA = logsA.map((habitId) => log(habitId))
     const bulkDelete = bulk('bulkDeleteHabits')
+    const queuedB = logsB.map((habitId) => log(habitId))
     const bulkRestore = bulk('bulkRestoreHabits')
-    harness.seed(
-      ...logsA.map((habitId) => log(habitId)), bulkDelete,
-      ...logsB.map((habitId) => log(habitId)), bulkRestore,
-      ...logsC.map((habitId) => log(habitId)),
-    )
+    harness.seed(...queuedA, bulkDelete, ...queuedB, bulkRestore, ...logsC.map((habitId) => log(habitId)))
     harness.respondOnce(results(logsA))
     harness.respondOnce(results(doomed))
     harness.respondOnce(results(logsB))

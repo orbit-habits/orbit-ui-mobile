@@ -25,6 +25,7 @@ export {
 
 export type { HabitListKey, HabitListSnapshots } from './keys'
 export { attachNotificationPolling } from './notification-polling'
+export { pickQueryFields } from './pick-query-fields'
 export {
   restoreCachedHabitDetails,
   updateCachedHabitDetails,
