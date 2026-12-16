@@ -3,10 +3,9 @@ import { Platform } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ReviewMomentSheet } from '@/components/review-moment/review-moment-sheet'
-import { createTokensV2, tintFromPrimary } from '@/lib/theme'
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 
 const translateCalls = vi.hoisted(() => [] as [string, Record<string, unknown> | undefined][])
@@ -25,7 +24,7 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 
 vi.mock('@/components/ui/pill-button', () => ({
   PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
-    React.createElement('PillButtonStub', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName }, children),
+    React.createElement('PillButtonStub', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName ?? (typeof children === 'string' ? children : undefined) }, children),
 }))
 
 
@@ -49,8 +48,6 @@ vi.mock('@/hooks/use-review-reminder', () => ({
 
 const TestRenderer = require('react-test-renderer')
 
-const tokens = createTokensV2('orange', 'dark')
-const primaryTint = tintFromPrimary(tokens, 0.14)
 
 type RenderedNode = {
   type: unknown
@@ -143,9 +140,9 @@ describe('ReviewMomentSheet (mobile)', () => {
 
     expect(findByType(tree, 'Sheet')).toHaveLength(1)
     const glyphs = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')
-    expect(glyphs).toHaveLength(0)
-    expect(JSON.stringify(tree.toJSON())).not.toContain(primaryTint)
-    expect(JSON.stringify(tree.toJSON())).not.toContain(tokens.primary)
+    expect(glyphs).toHaveLength(1)
+    expect(glyphs[0]!.props['data-orbit-state']).toBe('feliz')
+    expect(glyphs[0]!.props.accessible).toBe(false)
     expect(JSON.stringify(tree.toJSON())).toContain('reviewMoment.streakTitle')
     expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
       'review-streak-7',
@@ -158,8 +155,8 @@ describe('ReviewMomentSheet (mobile)', () => {
     await armReview('review-streak-7')
     await settle()
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['reviewMoment.notNow', 'reviewMoment.cta'])
-    expectSmallSheetActions(tree.root)
+    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['reviewMoment.cta', 'reviewMoment.notNow'])
+    expectStackedSheetActions(tree.root)
     expect(sheetActionsUseActionPair(tree.root)).toBe(true)
     expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
   })
@@ -185,11 +182,11 @@ describe('ReviewMomentSheet (mobile)', () => {
   it.each([
     { key: 'review-streak-7', title: 'reviewMoment.streakTitle', body: 'reviewMoment.streakBody' },
     { key: 'review-level-5', title: 'reviewMoment.levelTitle', body: 'reviewMoment.levelBody' },
-  ])('holds no Orbit and no Orbit line for $key, and renders the same sheet with orbit_guided_flows on and off', async ({ key, title, body }) => {
+  ])('holds one Orbit in Feliz and no Orbit line for $key, and renders the same sheet with orbit_guided_flows on and off', async ({ key, title, body }) => {
     const current = await render()
     await armReview(key)
     await settle()
-    const withoutNativeTags = (tree: RenderedTree) => JSON.stringify(tree.toJSON()).replaceAll(/"__nativeTag":\d+/g, '')
+    const withoutNativeTags = (tree: RenderedTree) => JSON.stringify(tree.toJSON()).replaceAll(/"__nativeTag":\d+/g, '').replaceAll(/orbit-planet-\w+/g, 'orbit-planet')
     const currentSheet = withoutNativeTags(current)
     TestRenderer.act(() => current.unmount())
     currentTree = null
@@ -201,11 +198,11 @@ describe('ReviewMomentSheet (mobile)', () => {
     await settle()
 
     expect(withoutNativeTags(tree)).toBe(currentSheet)
-    expect(findByType(tree, 'Sheet')[0]!.props.title).toBe(title)
-    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')).toHaveLength(0)
+    expect(findByType(tree, 'Sheet')[0]!.props.accessibleTitle).toBe(title)
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')).toHaveLength(1)
     expect(tree.root.findAll((node) => node.type === 'Text' && typeof node.props.children === 'string')
       .map((node) => node.props.children)).toEqual([title, body])
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['reviewMoment.notNow', 'reviewMoment.cta'])
+    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['reviewMoment.cta', 'reviewMoment.notNow'])
   })
 
   it.each([
