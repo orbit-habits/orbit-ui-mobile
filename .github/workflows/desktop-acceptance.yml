@@ -25,8 +25,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-acceptance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
+  group: desktop-acceptance-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # A pull request runs the Windows job when a file that the job reads changed and no pass exists for those inputs.

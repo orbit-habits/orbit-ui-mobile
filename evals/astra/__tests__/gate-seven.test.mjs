@@ -24,6 +24,21 @@ it('projects the skipped row state parsed by the shared client schema', () => {
   } }] }, client))
   expect(answer.parts[0].block.items[0]).toMatchObject({ isSkippedOnDate: true, status: 'Pulado' })
 })
+it.each([['en', 'Pending', 'Done', 'Slipped'], ['pt-BR']])('shows the grader the check state of each habit row in %s', (locale, pending, done, slipped) => {
+  const client = buildChatClientContext({ platform: 'web', locale })
+  const row = (id, status, isBadHabit = false) => ({ id, title: id, emoji: null, depth: 0, isBadHabit, status })
+  const rows = [row('open', 'today'), row('logged', 'done'), row('bad', 'done', true)]
+  const blocks = [['habitList', { scope: 'today', items: rows, totalCount: 3 }],
+    ['daySummary', { date: '2026-12-15', due: 3, done: 1, completionRate: 33, overdueCount: 0, currentStreak: 0,
+      surfaceId: 'today', rows, totalRows: 3 }]]
+  for (const [kind, block] of blocks) {
+    const states = JSON.parse(visibleAnswer({ aiMessage: '', parts: [{ type: 'block', kind, block }] }, client))
+      .parts[0].block.items.map((item) => item.status)
+    expect(new Set(states).size).toBe(3)
+    expect(states.every((state) => typeof state === 'string' && !state.includes('.'))).toBe(true)
+    if (pending) expect(states).toEqual([pending, done, slipped])
+  }
+})
 it.each(['legacy-create-pt', 'legacy-moderation-pt', 'single-create-pt', 'composition-compound-pt-BR'])(
   'runs %s on a pt-BR profile and verifies it before a chat on the client path', async (id) => {
     offlineCredentials()

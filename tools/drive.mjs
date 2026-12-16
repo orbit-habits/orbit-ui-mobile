@@ -27,7 +27,7 @@ import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, holderStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, capAfterReview, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
@@ -97,7 +97,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   A stacked pull request into main whose parent merged, and whose head lacks that squash commit, only takes main: an update, or a
   merge-forward order on a conflict. It gets no review request, no size verdict and no merge before that. Each tick reads this again.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
-  conflict it goes to the re-plan run.
+  conflict it goes to the re-plan run. The order goes out before a gate review, a CI rerun and a ci-fix order of that head.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
   the end of the last review with exit 0, and on the next free tick after any other end: /ticket --auto --parked on
   claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
@@ -246,6 +246,8 @@ const SWEEP_BUDGET_MS = 30 * 1000
 const SLOW_TICK_SECONDS = 120
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order that ranks above every open pull request. */
 const PLAN_WINDOW_MS = 15 * 1000
+/** The time that a tick waits for a gate review that it started. A longer review ends beside the ticks, and a later tick takes its verdict. */
+const GATE_WINDOW_MS = 5 * 1000
 const REMAINING_LINE = /^Remaining:.*$/m
 /** The line of a part pull request that stopped at the size cap: `Part remaining: <what is left of this part>`. */
 const PART_REMAINING_LINE = /^Part remaining:(.*)$/m
@@ -837,7 +839,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: null, intake: null, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), gateRuns: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -2516,7 +2518,7 @@ const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, run
   if (overCap === null && replansSincePark(ticket).length >= MAX_REPLANS) {
     return { type: "park", repoKey, ticket, reason: `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans` }
   }
-  // The owner order of 2026-12-11: an over-cap pull request closes and splits, within its own bound. A split that leaves no smaller piece parks the ticket at once.
+  // An over-cap pull request with no review pass closes and splits, within its own bound. A reviewed pull request never closes for size or file count, but it still closes for deleted chromium tests. A split that leaves no smaller piece parks the ticket at once.
   if (overCap !== null) {
     if (sizeReplansSincePark(ticket).length >= MAX_SIZE_REPLANS) return { type: "park", repoKey, ticket, reason: `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_SIZE_REPLANS} size re-plans` }
     if (splitMadeNoProgress(ticket, branch, overCap)) return { type: "park", repoKey, ticket, reason: `the split left the piece on ${branch} over the size cap (${overCap.join(", ")}) and no smaller than the piece before it` }
@@ -2646,9 +2648,11 @@ export const planPull = async (env, mem, tickContext, pull) => {
     if (ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} is a cross-repository pull request and no open ticket tracks it`)
     return [...actions, { type: "needs-owner", ticket, pull, reason: `${item} cannot merge: it is a cross-repository pull request.`, allowJudge: false }]
   }
+  // The size and file caps decide only before the first review pass. A reviewed pull request stays open, and its review fixes push over them. The chromium deletion cap always applies.
+  const reviewed = passesOf(pull).length > 0
   // A fix that the driver refused to push for its size leaves the pull request at its old head, so the queue entry holds the cap reasons.
   const queuedCap = readPushes(env).find((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.overCap)?.overCap ?? []
-  const cap = [...new Set([...pullOverCap(pull, capContext), ...queuedCap])]
+  const cap = [...new Set(capAfterReview([...pullOverCap(pull, capContext), ...queuedCap], reviewed))]
   const gateLocked = locked.find((entry) => entry.label === GATE_LABEL) ?? null
   const orderOrWait = (order) => {
     // A worker order is recorded on a ticket, so a pull request with no open ticket parks.
@@ -2708,7 +2712,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
   if (cap.length > 0) return splitOverCap(cap)
   // A retarget updates the branch, so it waits while the ticket carries `owner-work`. The pull request keeps its base, so its diff stays its own.
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
-    const overMain = await overCapOnMain(env, tickContext, pull)
+    const overMain = capAfterReview(await overCapOnMain(env, tickContext, pull), reviewed)
     if (overMain.length > 0) return splitOverCap(overMain)
     const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
     // The retarget fires `pull_request` `edited`, which runs `PR Metadata`, a required check of main, at the head again. The merge waits for that run (`settle`).
@@ -2740,6 +2744,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const reviewed = gateReviewOf(pull)
     if (reviewed === null) {
       if ((mem.gateRetryUntil.get(`${item}@${pull.headSha}`) ?? 0) > now) return [...actions, { type: "none", reason: "waiting to retry the gate review" }]
+      if (mem.gateRuns.get(`${item}@${pull.headSha}`)?.done === false) return [...actions, { type: "none", reason: "the gate review runs" }]
       return [...actions, { type: "gate-review", lockedPaths, findings }]
     }
     if (reviewed.verdict === "pass") return null
@@ -2747,15 +2752,19 @@ export const planPull = async (env, mem, tickContext, pull) => {
     if (reviewed.verdict === "owner") return typeof env.judgeReport === "function" && ticket !== null ? [...actions, { type: "gate-judge", lockedPaths, review: reviewed }] : [...actions, { type: "none", reason: "carries needs:owner" }]
     return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: gateBlockingFindings(reviewed) } })
   }
+  const need = reviewNeed({ pull, ticket, launches, now, runs, limits })
+  const reviewFix = () => orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: need.fix })
+  const conflictOrder = () => orderOrWait({ type: "order", kind: "merge-forward", repoKey, pull, ticket, failure: {} })
   if (gateLocked !== null) {
     if (pull.labels.includes(OWNER) || ticket.labels.includes(OWNER)) return [...actions, { type: "none", reason: "carries needs:owner" }]
+    // The merge of main replaces a head that conflicts, and the gate review binds to its head. So the order goes out first, and only a verdict that asks for work comes before it.
+    if (pull.mergeState === "DIRTY" && (gateReviewOf(pull)?.verdict ?? "pass") === "pass") return need.fix ? reviewFix() : conflictOrder()
     const round = fixedBlockingFindings(pull, answeredReviewsOf(launches))
     // A fixed head asks for its incremental pass before the gate review, so the pass runs beside it.
-    const asked = round === null || redApplies({ labels: ticket.labels, files: pull.files }) ? undefined : reviewNeed({ pull, ticket, launches, now, runs, limits }).request
+    const asked = round === null || redApplies({ labels: ticket.labels, files: pull.files }) ? undefined : need.request
     if (asked !== undefined && !runBusy) actions.push(request(asked))
     return gateStep(gateLocked.paths, round ?? []) ?? [...actions, { type: "gate-seal" }]
   }
-  const need = reviewNeed({ pull, ticket, launches, now, runs, limits })
   if (need.skip) logChange(env, mem, { scope: `review-skip ${item}`, signature: `${pull.headSha} ${need.skip}`, item, action: "review skip", reason: need.skip })
   // A fixed head keeps its threads open until the gate review passes.
   if (need.approved && (!need.round || gateReviewOf(pull)?.verdict === "pass")) {
@@ -2765,10 +2774,12 @@ export const planPull = async (env, mem, tickContext, pull) => {
       for (const thread of open) thread.resolved = true
     }
   }
-  if (need.fix) return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: need.fix })
+  if (need.fix) return reviewFix()
   // The first request of a head goes out at once, whatever its checks show. Only the red test check of a Bug ticket holds it, because that check decides whether the head owes a new test.
   const opening = need.first === true && !redApplies({ labels: ticket?.labels ?? [], files: pull.files })
   const withOpening = (plan) => (!opening || plan.some((action) => action.type === "park" || (action.type === "order" && action.kind === "replan")) ? plan : [...actions, request(need.request), ...plan.slice(actions.length)])
+  // GitHub starts no `pull_request` workflow on a head that conflicts, so no rerun and no ci-fix order comes before the merge of main.
+  if (pull.mergeState === "DIRTY") return withOpening(conflictOrder())
   const checks = await checkPlan(env, repoKey, pull)
   if (checks?.park) return park(checks.park)
   if (checks?.wait) return withOpening([...actions, { type: "none", reason: checks.wait }])
@@ -2777,7 +2788,6 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const baseMerge = await baseMergeOf(env, env.config.repos[repoKey], pull)
     return withOpening(orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) } }))
   }
-  if (pull.mergeState === "DIRTY") return withOpening(orderOrWait({ type: "order", kind: "merge-forward", repoKey, pull, ticket, failure: {} }))
   // The red test check comes before the review request, so a head that owes a new test spends no review.
   const red = redStep(env, mem, pull, ticket)
   if (red?.fact) return orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: [{ name: RED_CHECK_NAME, failedSteps: [], logLines: [red.fact] }] } })
@@ -3176,10 +3186,11 @@ const findOwnWork = async (env, mem) => {
       return queued
     }],
     ["alert", async () => {
-      const before = readFindings(env.stateDir).length
-      mem.lastIntakeAt = env.now()
-      await intake(env, mem)
-      return readFindings(env.stateDir).length - before
+      // The end of the intake wakes the driver, so the next tick runs a finding that it queued. The ladder goes on now.
+      // Under one hour after the saved intake, each tick skips this rung, not only the first tick of a start.
+      if (env.now() - readLastIntake(env.stateDir) < HOUR_MS) return 0
+      startIntake(env, mem)
+      return 0
     }],
     ["stale-pr", async () => {
       let queued = 0
@@ -3480,6 +3491,38 @@ export const runBudgets = async (env, { out }) => {
   return 0
 }
 
+const gateReviewRuns = (mem) => [...mem.gateRuns.values()].some((run) => !run.done)
+
+/**
+ * The verdict of the gate review of `key` as `{ review }` or `{ error }`, or null while a review runs. The first call starts the review and waits
+ * `GATE_WINDOW_MS` for it. A slower review wakes the driver at its end, so it holds no slot, merge or order of another item. Every review
+ * uses the one `gate-review` worktree, so one runs at a time. Only a tick writes the verdict to GitHub.
+ */
+const gateVerdictOf = async (env, mem, { item, key, start }) => {
+  let run = mem.gateRuns.get(key)
+  if (run === undefined) {
+    if (gateReviewRuns(mem)) return null
+    // A review of an earlier head of the pull request has no reader.
+    for (const old of mem.gateRuns.keys()) if (old.startsWith(`${item}@`)) mem.gateRuns.delete(old)
+    run = { done: false, late: false, outcome: null }
+    mem.gateRuns.set(key, run)
+    const ended = (outcome) => {
+      run.outcome = outcome
+      run.done = true
+      if (!run.late) return
+      log(env, item, "gate-review-end", "the next tick takes the verdict")
+      mem.woken = true
+      mem.wake()
+    }
+    const running = start().then((review) => ended({ review }), (error) => ended({ error }))
+    // Only a loop run (`selfUpdate`) has a later tick that can take the verdict, so a single run waits for the end of the review.
+    await settledWithin(running, env.selfUpdate ? env.gateWindowMs ?? GATE_WINDOW_MS : HOUR_MS)
+  }
+  if (!run.done) { run.late = true; return null }
+  mem.gateRuns.delete(key)
+  return run.outcome
+}
+
 /**
  * Runs the independent AI review pass for a pull request that changes `gate` paths. A passing review seals the pull request with
  * the `gate` label; a rework review posts its findings so the driver orders a fix worker; a review that finds a loosened safety
@@ -3492,11 +3535,10 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths, findings }) => 
   const retryKey = `${item}@${pull.headSha}`
   let review = null
   if (typeof env.reviewGatePull === "function") {
-    try {
-      review = parseGateReview(await env.reviewGatePull({ item, repoKey, pull, ticket, lockedPaths, findings }))
-    } catch (error) {
-      log(env, item, "gate-review-error", error.message)
-    }
+    const outcome = await gateVerdictOf(env, mem, { item, key: retryKey, start: async () => parseGateReview(await env.reviewGatePull({ item, repoKey, pull, ticket, lockedPaths, findings })) })
+    if (outcome === null) return
+    if (outcome.error) log(env, item, "gate-review-error", outcome.error.message)
+    else review = outcome.review
   }
   if (review === null) {
     mem.gateRetryUntil.set(retryKey, env.now() + PREPARE_RETRY_MS)
@@ -4394,12 +4436,13 @@ const markPush = (env, entry, patch) => {
  * Why the driver pushes nothing for a queued branch: `{ overCap }` for a branch over the size cap, which goes to the re-plan,
  * or `{ gateRed }` for a branch whose launch ended with no green gate on this head. The cap comes first. Null lets the push go on.
  */
-const pushRefusal = async (env, entry) => {
+const pushRefusal = async (env, entry, reviewed = false) => {
   const measure = env.branchOverCap ?? branchOverCap
   // The main checkout holds another branch, so a rehomed entry is counted by its branch and not by the tree.
-  const cap = entry.worktree === env.config.repos[entry.repoKey]
+  const measured = entry.worktree === env.config.repos[entry.repoKey]
     ? await measure(entry.worktree, `origin/${await pullBaseOf(env, entry.worktree, entry.branch)}`, `refs/heads/${entry.branch}`)
     : await measure(entry.worktree)
+  const cap = capAfterReview(measured, reviewed)
   if (cap.length > 0) return { overCap: cap }
   return entry.gate === "gate green" ? null : { gateRed: true }
 }
@@ -4465,13 +4508,16 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
  * Pushes one queued branch with the worker token, opens its pull request when it has none, asks for the review, and writes the
  * record comments of its commits. A branch that the remote holds already gets no push. A branch over the size cap, or with no
  * green gate on its head, gets no push: the first stays queued with its cap reasons for the re-plan, and the second stays
- * queued for the next launch. Returns "refused" for those, "forbidden" for HTTP 403, and throws for any other failure.
+ * queued for the next launch. A fix of a pull request that a review pass read skips the size and file caps, and the chromium deletion cap still refuses it. Returns "refused" for those, "forbidden" for HTTP 403, and throws for any other failure.
  */
 const pushOne = async (env, mem, ticket, entry, context) => {
   const { repoKey, branch, worktree, head, sessionId, shas } = entry
   if (!(await remoteHolds(env, worktree, branch, head))) {
-    if (entry.overCap) return "refused"
-    const refusal = await pushRefusal(env, entry)
+    // A fix of a pull request that a review pass read is never refused for its size or its file count. The chromium deletion cap still refuses it.
+    const current = entry.prNumber === null ? null : context.states.find((state) => state.repositoryKey === repoKey)?.pulls.find((pull) => pull.number === entry.prNumber) ?? null
+    const reviewed = current !== null && passesOf(current).length > 0
+    if (capAfterReview(entry.overCap ?? [], reviewed).length > 0) return "refused"
+    const refusal = await pushRefusal(env, entry, reviewed)
     if (refusal !== null) {
       const why = refusal.overCap ? `it is over the size cap (${refusal.overCap.join(", ")})` : "its gate is not green on this head"
       logChange(env, mem, { scope: `push-refused ${repoKey} ${branch}`, signature: `${head} ${why}`, item: `ticket#${entry.ticketNumber}`, action: "push-refused", reason: `${branch} stays local: ${why}` })
@@ -6267,8 +6313,36 @@ const backfillEvidence = async (env, token, found, openNamed) => {
   }
 }
 
+const INTAKE_FILE = "intake.json"
+
+/** The start time of the last intake that ended, or 0 when no file holds a time. */
+const readLastIntake = (stateDir) => {
+  try { return Date.parse(JSON.parse(readFileSync(join(stateDir, INTAKE_FILE), "utf8")).at) || 0 } catch { return 0 }
+}
+
+/**
+ * Starts the intake beside the ticks, unless one runs. Its end saves its start time, so a restart waits for the rest of the hour, and wakes the driver.
+ * An intake that the end of the process cuts off saves no time, so the next start reads again.
+ */
+const startIntake = (env, mem) => {
+  if (mem.intake !== null) return
+  mem.lastIntakeAt = env.now()
+  const saved = `${JSON.stringify({ at: new Date(mem.lastIntakeAt).toISOString() })}\n`
+  const startedAt = env.clock()
+  const run = async () => {
+    try { await intake(env) } finally { writeFileSync(join(env.stateDir, INTAKE_FILE), saved) }
+  }
+  log(env, "intake", "start")
+  mem.intake = run().catch((error) => log(env, "intake", "error", error.message)).finally(() => {
+    log(env, "intake", "end", `${Math.round((env.clock() - startedAt) / 1000)}s`)
+    mem.intake = null
+    mem.woken = true
+    mem.wake()
+  })
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
-const intake = async (env, mem) => {
+const intake = async (env) => {
   const candidates = []
   const sentryToken = await env.keychain("orbit-sentry-token")
   // Sentry's Update an Issue endpoint needs event:write or event:admin (https://docs.sentry.io/api/events/update-an-issue/), and the read token has neither.
@@ -6292,6 +6366,8 @@ const intake = async (env, mem) => {
     }
   }
   if (candidates.length === 0) return
+  // A tick can end a queued finding while this run goes on. The issues below do not show its new ticket or notice, so this run never queues that finding again.
+  const queuedBefore = new Set(readFindings(env.stateDir).map((entry) => entry.key))
   // Open and closed tickets both count, so a closed ticket keeps its issue from coming back, unless the issue regressed after the close.
   // A driver notice names a finding but holds none, so it is no ticket here. It still counts for the bound of findingGivenUp.
   const issues = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,closedAt,createdAt,labels"]))
@@ -6311,6 +6387,7 @@ const intake = async (env, mem) => {
       log(env, "intake", "notice-held", found.label)
       continue
     }
+    if (queuedBefore.has(found.finding)) continue
     log(env, "intake", "ticket", found.label)
     // The event read happens once for a finding that no queue entry or open ticket holds, so an hourly tick does not read it again.
     const candidate = found.issue === undefined || env.dryRun || findingHeld(env, open, found.finding) ? found : await withLatestEvent(env, sentryToken, found)
@@ -6676,7 +6753,7 @@ const reviewerStoppedAt = async (env, mem, tickets, running, status) => {
   return holderStopped(paces, reviewerOf(mem), reviewer)
 }
 
-/** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and take the hourly intake. */
+/** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and start the hourly intake. */
 const runTick = async (env, mem) => {
   const startedAt = env.clock()
   const phases = []
@@ -6881,10 +6958,8 @@ const runTick = async (env, mem) => {
     await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
     markPhase("sweep")
   }
-  if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
-    mem.lastIntakeAt = env.now()
-    await intake(env, mem).catch((error) => log(env, "intake", "error", error.message))
-  }
+  mem.lastIntakeAt ??= readLastIntake(env.stateDir)
+  if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) startIntake(env, mem)
   if (!env.dryRun && env.now() - mem.lastJudgeAt >= HOUR_MS) judgeStages(env, mem)
   markPhase("intake")
   logPace(env, paces, startedAt, phases)
@@ -7007,7 +7082,7 @@ const reportRollback = async (env, { failedSha, previousSha, error, reason }) =>
  * process with its own pid file, launch record and worktree, so the restarted driver adopts it from them. The new commit must
  * start (`--preflight` exits 0); when it does not, the driver goes back at once and stays up. Returns true when the driver must
  * exit with code 0, so launchd starts the new version. A coordinator run is detached like a worker, so the new driver adopts it from its
- * pid file. No switch happens in a dry run, while a launch of this tick has no live pid file to adopt, or while a result of this process waits for its reap.
+ * pid file. No switch happens in a dry run, while a gate review runs, while a launch of this tick has no live pid file to adopt, or while a result of this process waits for its reap.
  * A result that lands after the reap at the start of the tick is reaped here first, so it holds the switch only when the reap cannot settle it
  * (a repository that the reap read could not see, or a failed read): that result waits for the next tick.
  */
@@ -7015,6 +7090,8 @@ const switchDriver = async (env, mem) => {
   if (!env.selfUpdate || env.dryRun) return false
   if (mem.results.size > 0) await reapExits(env, mem)
   if (mem.results.size > 0) return false
+  // A gate review is a part of this process: a restart loses its verdict and runs it again.
+  if (gateReviewRuns(mem)) return false
   const liveRuns = COORDINATOR_RUNS.filter(({ slot }) => mem[slot] !== null).map(({ stem }) => stem)
   if ([...mem.running.keys(), ...liveRuns].some((stem) => pidFileOf(env, stem) === null)) return false
   const { head, base, next } = await newerDriverCommit(env, { fetch: true })
@@ -7249,6 +7326,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     reviewGatePull: async ({ item, repoKey, pull, ticket, lockedPaths, findings }) => {
       if (pull.crossRepository) throw new Error(`Refusing to run gate review on cross-repository pull request ${item}`)
+      // The review outlives its tick, and the start of the next tick clears `env.claudeRows`: without the rows, the call takes the main row also at its limit.
+      const rows = env.claudeRows
       const repoPath = config.repos[repoKey]
       const worktree = join(dirname(repoPath), "orbit-worktrees", repoKey, "gate-review")
       await runText("git", ["-C", repoPath, "fetch", "origin", pull.baseRef, `refs/pull/${pull.number}/head`])
@@ -7278,7 +7357,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
         }
       }
       const testResult = { ok: testsOk, summary: failedSummary, output: outputs.join("\n\n") }
-      const reviewRun = await askClaude(env, {
+      const reviewRun = await askClaude({ ...env, claudeRows: rows }, {
         label: `${item} gate-review`,
         args: gateReviewArguments({ directories: [worktree] }),
         cwd: stateDir,
@@ -7424,7 +7503,7 @@ const runDriver = async (env, mem, mode, err) => {
       let result = null
       try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
       if (mode === "dry-run") { await runReleaseTrain(env); return 0 }
-      if (mode === "once") { await runReleaseTrain(env); await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
+      if (mode === "once") { await runReleaseTrain(env); await Promise.all([...mem.running.values(), ...mem.red.values(), mem.intake, ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
       if (result?.switched) return 0
       // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
       if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)

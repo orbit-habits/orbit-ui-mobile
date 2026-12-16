@@ -170,7 +170,7 @@ describe('Calendar day circle', () => {
         TestRenderer.act(() => { (handler as () => void)() })
         const boxes = measureDaySurface(header.toJSON(), width)
         const fills = boxes.filter((box) => box.testID === 'day-press-fill')
-        if (event === 'onPressIn') expect(fills).toHaveLength(1)
+        expect(fills.filter((fill) => fill.style.backgroundColor !== 'transparent')).toHaveLength(event === 'onPressIn' ? 1 : 0)
         for (const fill of fills) expectCircle(fill, boxes.find(box => box.testID === 'day-circle' && Math.abs(box.column.centerX - fill.column.centerX) < 0.5 && Math.abs(box.centerY - fill.centerY) < 0.5)!.centerX)
         expectDays(header, width, 'month')
       }

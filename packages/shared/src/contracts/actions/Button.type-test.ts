@@ -31,6 +31,7 @@ type ExpectedButtonBase = {
 type ExpectedLabelledVariant = ExpectedButtonBase & {
   children: string
   brand?: 'google' | 'apple'
+  signInAction?: boolean
   leadingIcon?: React.ReactNode
   accessibleName?: string
   iconOnly?: never
@@ -45,6 +46,7 @@ type ExpectedIconOnlyVariant = ExpectedButtonBase & {
   accessibleName?: never
   leadingIcon?: never
   brand?: never
+  signInAction?: never
 }
 
 export type ButtonTypeContract = [

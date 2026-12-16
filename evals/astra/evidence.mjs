@@ -129,7 +129,10 @@ function resultEvidence(result, name) {
       ? { ...Object.fromEntries(payloadFields.filter((key) => Object.hasOwn(result.payload, key)
         && (scalar(result.payload[key]) || (Array.isArray(result.payload[key]) && result.payload[key].every(scalar))))
         .map((key) => [key, result.payload[key]])),
-      ...(name === 'suggest_habits' && Array.isArray(result.payload.drafts) ? { drafts: result.payload.drafts } : {}) } : null }
+      ...(name === 'suggest_habits' && Array.isArray(result.payload.drafts) ? { drafts: result.payload.drafts } : {}),
+      // Producer: orbit-api ChangeError (change, path, code). The message and the candidates stay out: they can name a record.
+      ...(Array.isArray(result.payload.errors) ? { errors: result.payload.errors.filter((error) => error && typeof error === 'object')
+        .map(({ change, path, code }) => ({ change: scalar(change) ? change : null, path: scalar(path) ? path : null, code: scalar(code) ? code : null })) } : {}) } : null }
 }
 
 function offerContextEvidence(vars, withheld) {

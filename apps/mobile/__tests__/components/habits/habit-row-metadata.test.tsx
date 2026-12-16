@@ -115,8 +115,8 @@ describe('integrated native row metadata', () => {
       expect(checklist.type).not.toBe('Text')
       expect(checklist.props.onPress).toBeUndefined()
       expect(checklist.findByType('Text').props.children).toBe('2/5')
-      expect(checklist.findAllByType('Svg')).toHaveLength(1)
-      const svg = checklist.findByType('Svg')
+      expect(checklist.findAllByType('Svg'), 'one icon for each tint of the press cross-fade').toHaveLength(2)
+      const svg = checklist.findAllByType('Svg')[0]!
       expect(svg.props.width).toBe(scale > 1.3 ? 24 : 16)
       expect(svg.props.strokeWidth).toBe(1.5)
       expect(checklist.findAllByType('Path').map((node: import('react-test-renderer').ReactTestInstance) => node.props.d)).toContain('M3.5 5.5l1.5 1.5l2.5 -2.5')

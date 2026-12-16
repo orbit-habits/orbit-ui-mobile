@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AccessibilityInfo, findNodeHandle, Text, View } from 'react-native'
+import { AccessibilityInfo, Text, View } from 'react-native'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -18,6 +18,7 @@ import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
 import { focusComposerInput } from '@/lib/composer-focus'
+import { focusAfterMount } from '@/lib/focus-after-mount'
 import { focusMovedAwayFrom } from '@/lib/focus-moved-away'
 
 type AnswerContentProps = Readonly<{
@@ -70,8 +71,7 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
   const focusLine = useCallback((element: View | null) => {
     if (!element || !focus) return
     element.focus()
-    const handle = findNodeHandle(element)
-    if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle)
+    return focusAfterMount(element)
   }, [focus])
   const Glyph = answered ? Check : Lock
   return <View accessible accessibilityLabel={text} tabIndex={-1} ref={focusLine} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>

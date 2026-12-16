@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-acceptance-producers-${{ github.run_id }}
-  cancel-in-progress: true
+  group: desktop-acceptance-producers-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   native:

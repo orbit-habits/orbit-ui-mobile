@@ -234,6 +234,7 @@ export const periodTotalCardSchema = z.object({
   series: completionSeriesSchema,
   habitId: z.uuid().nullish(),
   read: readBlockMetadataSchema.nullish(),
+  habitTitle: z.string().nullish(),
 })
 
 export const periodComparisonCardSchema = z.object({

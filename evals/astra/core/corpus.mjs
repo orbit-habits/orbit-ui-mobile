@@ -27,7 +27,14 @@ export function mustPassKOf(environment = process.env) {
   return k
 }
 
-const source = parse(readFileSync(new URL('./situations.yaml', import.meta.url), 'utf8'))
+// The month of the cinema ticket: the next day 7 that is more than 3 days after the UTC day. The ticket shows no year, so
+// a ticket of a month that has passed makes a question about the date a correct answer, and the case allows no question.
+export function ticketMonthOf(now = new Date()) {
+  const soon = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 3))
+  return String((soon.getUTCMonth() + (soon.getUTCDate() < 7 ? 0 : 1)) % 12 + 1).padStart(2, '0')
+}
+
+const source = parse(readFileSync(new URL('./situations.yaml', import.meta.url), 'utf8').replaceAll('{ticketMonth}', ticketMonthOf()))
 export const situations = source.situations
 
 // The one model-graded assertion of the core set: the text of a read answer. The transform gives the grader the drawn

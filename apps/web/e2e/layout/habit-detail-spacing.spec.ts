@@ -10,6 +10,7 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { measureScrollbarGutter } from './scrollbar-geometry'
+import { countVisibleLines } from './title-word-geometry'
 
 const habitId = 'habit-1'
 const metrics = habitMetricsSchema.parse({
@@ -112,7 +113,6 @@ for (const width of [412, 1280]) {
               controlsToCopy: copy.getBoundingClientRect().top - controls.getBoundingClientRect().bottom,
               wellAboveCopy: well.getBoundingClientRect().bottom <= copy.getBoundingClientRect().top,
               copyEndsHeader: copy.getBoundingClientRect().bottom === row.getBoundingClientRect().bottom,
-              titleLines: (titleButton.getBoundingClientRect().height - Number.parseFloat(titleButtonStyle.paddingTop) - Number.parseFloat(titleButtonStyle.paddingBottom)) / Number.parseFloat(headingStyle.lineHeight),
               titleWhiteSpace: titleButtonStyle.whiteSpace,
               titleOverflow: titleButtonStyle.textOverflow,
               titleLineClamp: titleButtonStyle.webkitLineClamp,
@@ -153,7 +153,7 @@ for (const width of [412, 1280]) {
           expect(geometry.titleHorizontalOverflow).toBe(false)
           expect(geometry.titleVerticalOverflow).toBe(false)
           expect(geometry.contentHorizontalOverflow).toBe(false)
-          if (width === 412 && title !== 'Beber água') expect(geometry.titleLines).toBeGreaterThan(1)
+          if (width === 412 && title !== 'Beber água') await expect.poll(() => column.locator('header h1 [data-personal-text]').evaluate(countVisibleLines)).toBeGreaterThan(1)
           expect(geometry.titleSize).toBe(width === 412 ? '22px' : '28px')
           expect(geometry.titleWeight).toBe('500')
           expect(geometry.titleFont).toBe(geometry.displayFont)

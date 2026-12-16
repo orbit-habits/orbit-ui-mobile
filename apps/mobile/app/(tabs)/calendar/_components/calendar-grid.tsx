@@ -19,6 +19,7 @@ import type { AppTokensV2 } from '@/lib/theme'
 import { DayCell } from '@/components/dates/day-cell'
 import { MonthGrid } from '@/components/dates/month-grid'
 import { DayCircleSkeleton } from '@/components/dates/day-column-content'
+import { usePressValue } from '@/components/motion/press-value'
 import { CalendarSlide } from './calendar-slide'
 
 export type GridDay = CalendarMonthDay
@@ -72,15 +73,15 @@ function CalendarGridDayBody({
   onSelectDay: (dateStr: string) => void
   selected: boolean
 }>) {
-  const [pressed, setPressed] = useState(false)
+  const press = usePressValue()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const contents = <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.dayBody}>
-    <DayCell {...dayCell} pressed={pressed || hovered} focused={focused} />
+    <DayCell {...dayCell} pressed={hovered} press={press.pressed} focused={focused} />
   </View>
   if (!cell.isCurrentMonth) return contents
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibleName} accessibilityState={{ selected }}
-    onPress={() => onSelectDay(cell.dateStr)} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    onPress={() => onSelectDay(cell.dateStr)} onPressIn={press.onPressIn} onPressOut={press.onPressOut} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
     testID={`calendar-day-select-${cell.dateStr}`} style={styles.dayButton}>{contents}</Pressable>
 }

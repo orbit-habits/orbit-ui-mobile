@@ -70,7 +70,7 @@ export const geminiUsageReading = (text, group) => {
   return null
 }
 
-const LIMIT_TEXT = /RESOURCE_EXHAUSTED|quota (?:is |has been )?(?:exhausted|exceeded|reached)|out of credits|\b429\b/i
+const LIMIT_TEXT = /RESOURCE_EXHAUSTED|quota (?:is |has been )?(?:exhausted|exceeded|reached)|usage limit reached|out of credits|\b429\b/i
 const CAPACITY_TEXT = /MODEL_CAPACITY_EXHAUSTED/
 const SIGN_IN_TEXT = /not logged in|log in\b|sign in\b|\b401\b|unauthenticated/i
 

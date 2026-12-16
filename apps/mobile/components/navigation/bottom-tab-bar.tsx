@@ -1,13 +1,36 @@
 import { SelectionIndicator, type SelectionBounds } from '@/components/ui/selection-indicator'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressValue } from '@/components/motion/press-value'
 import { INTERACTION_FILL_CLEARANCE, SPACING, SHELL_CONTENT_MAX_WIDTH, TAB_BAR_MIN_HEIGHT } from '@orbit/shared/theme'
-import { TAB_BAR_LABEL_MAX_FONT_SCALE, type TabBarProps } from '@orbit/shared/contracts/navigation'
+import { TAB_BAR_LABEL_MAX_FONT_SCALE, type TabBarItem, type TabBarProps } from '@orbit/shared/contracts/navigation'
 import { useId, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type PressableProps } from 'react-native'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useShellContentStyle } from '@/components/shell/shell-side-insets'
 import { Portal } from '@rn-primitives/portal'
-import { createTokensV2 } from '@/lib/theme'
+import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+
+const AnimatedView = Animated.createAnimatedComponent(View)
+
+type BottomTabProps = Readonly<Pick<PressableProps, 'onLayout' | 'onHoverIn' | 'onHoverOut' | 'onLongPress' | 'onPressOut' | 'onPress' | 'onFocus' | 'onBlur'> & {
+  item: TabBarItem
+  active: boolean
+  hovered: boolean
+  focused: boolean
+  tokens: AppTokensV2
+}>
+
+function BottomTab({ item, active, hovered, focused, tokens, onPressOut, ...handlers }: BottomTabProps) {
+  const press = usePressValue()
+  const indicatorStyle = useAnimatedStyle(() => ({ backgroundColor: hovered || press.pressed.value ? tokens.bgHover : 'transparent' }))
+  return <Pressable {...handlers} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{ selected: active }} testID={`tab-${item.id}-${active ? 'current' : 'inactive'}`}
+    onPressIn={press.onPressIn} onPressOut={(event) => { press.onPressOut(); onPressOut?.(event) }} style={styles.tab}>
+    {item.icon ? <AnimatedView testID={`tab-indicator-${item.id}`} style={[styles.indicator, indicatorStyle]}><PressScale pressed={press.pressed} disabled={false}>{item.icon({ active })}</PressScale></AnimatedView> : null}
+    <PressScale pressed={press.pressed} disabled={false} style={styles.labelLayer}><Text maxFontSizeMultiplier={TAB_BAR_LABEL_MAX_FONT_SCALE} style={[styles.label, { color: active ? tokens.primarySoft : tokens.fg3 }]}>{item.label}</Text></PressScale>
+    {focused ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.focusIndicator, { outlineWidth: 2, outlineStyle: 'solid', outlineColor: tokens.primary, outlineOffset: -2 }]} /> : null}
+  </Pressable>
+}
 
 export function BottomTabBar({ items, activeId, onSelect, label }: Readonly<TabBarProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
@@ -31,20 +54,14 @@ export function BottomTabBar({ items, activeId, onSelect, label }: Readonly<TabB
       {items.map((item, index) => {
         const active = index === activeIndex
         return (
-          <Pressable onLayout={(event) => { const bounds = event.nativeEvent.layout; setTabBounds((previous) => JSON.stringify(previous[item.id]) === JSON.stringify(bounds) ? previous : { ...previous, [item.id]: bounds }) }} key={item.id} accessibilityRole="tab" accessibilityLabel={item.label}
-            accessibilityState={{ selected: active }} testID={`tab-${item.id}-${active ? 'current' : 'inactive'}`}
+          <BottomTab key={item.id} item={item} active={active} hovered={hoveredId === item.id} focused={focusedId === item.id} tokens={tokens}
+            onLayout={(event) => { const bounds = event.nativeEvent.layout; setTabBounds((previous) => JSON.stringify(previous[item.id]) === JSON.stringify(bounds) ? previous : { ...previous, [item.id]: bounds }) }}
             onHoverIn={() => setHoveredId(item.id)} onHoverOut={() => setHoveredId(null)}
             onLongPress={fontScale > TAB_BAR_LABEL_MAX_FONT_SCALE ? () => setPreviewId(item.id) : undefined}
+            // WHY: the press look runs on a shared value in BottomTab. This state only closes the long press preview. https://github.com/thomasluizon/orbit-tickets/issues/2372
             onPressOut={() => setPreviewId(null)}
             onPress={() => onSelect(item.id)} onFocus={() => setFocusedId(item.id)}
-            onBlur={() => { setFocusedId(null); setPreviewId(null) }}
-            style={styles.tab}>
-            {({ pressed }) => <>
-              {item.icon ? <View testID={`tab-indicator-${item.id}`} style={[styles.indicator, (pressed || hoveredId === item.id) && { backgroundColor: tokens.bgHover }]}><PressScale pressed={pressed} disabled={false}>{item.icon({ active })}</PressScale></View> : null}
-              <PressScale pressed={pressed} disabled={false} style={styles.labelLayer}><Text maxFontSizeMultiplier={TAB_BAR_LABEL_MAX_FONT_SCALE} style={[styles.label, { color: active ? tokens.primarySoft : tokens.fg3 }]}>{item.label}</Text></PressScale>
-              {focusedId === item.id ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.focusIndicator, { outlineWidth: 2, outlineStyle: 'solid', outlineColor: tokens.primary, outlineOffset: -2 }]} /> : null}
-            </>}
-          </Pressable>
+            onBlur={() => { setFocusedId(null); setPreviewId(null) }} />
         )
       })}
       </View>
