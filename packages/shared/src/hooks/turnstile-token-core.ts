@@ -45,6 +45,8 @@ export function turnstileBridgeRetryDelayMs(retry: number): number {
 export const TURNSTILE_CHALLENGE_HEIGHT = 65
 export const TURNSTILE_CHALLENGE_HOST = 'challenges.cloudflare.com'
 
+export type TurnstileWidgetState = 'idle' | 'loading' | 'interactive' | 'solved' | 'failed' | 'expired'
+
 /** The bridge page tells the app each stage of Cloudflare's script load, so the app names its own deadline as the web widget does. */
 export type TurnstileBridgeStage = 'script_started' | 'script_loaded'
 

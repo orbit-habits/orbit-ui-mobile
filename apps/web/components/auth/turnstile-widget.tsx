@@ -8,13 +8,11 @@ import { useReducedMotion } from 'motion/react'
 import { addBreadcrumb, captureMessage } from '@sentry/nextjs'
 import {
   createTurnstileLoadFailureReporter, startActiveDeadline, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS,
-  type TurnstileBridgeStage,
+  type TurnstileBridgeStage, type TurnstileWidgetState,
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { useCurrentTheme } from '@/stores/theme-store'
 import { SkeletonFace } from '@/components/ui/skeleton'
-
-type WidgetState = 'idle' | 'loading' | 'interactive' | 'solved' | 'failed' | 'expired'
 
 type ChallengeFailure = Readonly<{ kind: 'script' | 'script_deadline' | 'challenge' | 'unsupported' | 'run_deadline'; code?: string }>
 
@@ -22,7 +20,7 @@ type ChallengeProps = Readonly<{
   siteKey: string
   resetKey: number
   onToken: (token: string | null) => void
-  onStateChange?: (state: WidgetState) => void
+  onStateChange?: (state: TurnstileWidgetState) => void
   onFailure?: (failure: ChallengeFailure) => void
   onScriptStage?: (stage: TurnstileBridgeStage) => void
   onTimeout?: () => void
@@ -212,7 +210,7 @@ function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFa
   const retryTimerRef = useRef<number | undefined>(undefined)
   const callbacksRef = useRef({ onToken, onStateChange, onTimeout })
   const handledResetKey = useRef(resetKey)
-  const [state, setState] = useState<WidgetState>('idle')
+  const [state, setState] = useState<TurnstileWidgetState>('idle')
   const [runSigns, setRunSigns] = useState(0)
   const { holdFailure, clearHeldFailures, recordFinalFailure, startReport } = useLoadFailureReport(resetKey, onFailure)
   const { loaded, loadAgain } = useTurnstileScript({
@@ -239,7 +237,7 @@ function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFa
     if (!container || !loaded) return
     let active = true
 
-    function update(next: WidgetState, token: string | null = null) {
+    function update(next: TurnstileWidgetState, token: string | null = null) {
       if (!active) return
       window.clearTimeout(retryTimerRef.current)
       if (next === 'loading') setRunSigns((value) => value + 1)

@@ -827,7 +827,10 @@ describe('email-link attempt ownership', () => {
     expect(new URL(window.location.href).searchParams.get('returnUrl') === '/progress').toBe(true)
     mocks.search = 'returnUrl=%2Fprogress'
     rerender()
+    act(() => result.current.onTurnstileState('loading'))
+    expect(result.current.awaitsCheck, 'the link waits for the check with a loading button').toBe(true)
     act(() => result.current.onTurnstileToken('fresh-widget-token'))
+    expect(result.current.awaitsCheck).toBe(false)
     await waitFor(() => expect(verificationCount()).toBe(1))
     mocks.search = link()
     rerender()

@@ -18,7 +18,7 @@ interface EmailStepProps {
   isGoogleLoading: boolean
   isAppleLoading?: boolean
   isOnline: boolean
-  canSubmitTurnstile: boolean
+  awaitsCheck: boolean
   turnstileWidget: ReactNode
   fieldError?: string
   errorKey: string | null
@@ -66,7 +66,7 @@ export function LoginLegalConsent({ t }: Readonly<{ t: ReturnType<typeof useTran
 }
 
 export function EmailStep({ email, emailFocusRequest, onEmailChange, isSubmitting, isGoogleLoading, isAppleLoading = false, isOnline,
-  canSubmitTurnstile, turnstileWidget, errorKey, errorMessage, fieldError: backendFieldError, onSendCode, onSignInWithGoogle, onSignInWithApple, t, sendCodeLabel }: Readonly<EmailStepProps>) {
+  awaitsCheck, turnstileWidget, errorKey, errorMessage, fieldError: backendFieldError, onSendCode, onSignInWithGoogle, onSignInWithApple, t, sendCodeLabel }: Readonly<EmailStepProps>) {
   const isBusy = isSubmitting || isGoogleLoading || isAppleLoading
   const { field: fieldError, provider: googleError, send: sendError } = deriveLoginEmailErrors({ isOnline, fieldError: backendFieldError, errorKey, errorMessage })
   return (
@@ -79,7 +79,7 @@ export function EmailStep({ email, emailFocusRequest, onEmailChange, isSubmittin
         <div className="flex flex-col gap-3">
           {!isOnline && <LoginOfflineNotice t={t} />}
           {sendError && <p role="alert" className="text-sm text-[var(--status-bad-text)]">{sendError}</p>}
-          <PillButton disabled={isBusy || !email.trim() || !isOnline || !canSubmitTurnstile} loading={isSubmitting}>
+          <PillButton disabled={isBusy || !email.trim() || !isOnline} loading={isSubmitting || awaitsCheck}>
             {sendCodeLabel ?? t('auth.sendCode')}
           </PillButton>
         </div>
