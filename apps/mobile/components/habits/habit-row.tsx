@@ -258,7 +258,7 @@ function useHabitRowMetadataFit(visibleMetaParts: HabitRowMetaPart[], fitWholeSt
   return { onContentWidth, onTokenWidth, narrow: habitRowMetaNeedsSupportingLine(widths, measurements.contentWidth, fitWholeStrip) }
 }
 
-function getHabitRowDates(selectedDate: Date | undefined, today: string | undefined) {
+function useHabitRowDates(selectedDate: Date | undefined, today: string | undefined) {
   const todayStr = today ?? formatAPIDate(new Date())
   const scopedDate = selectedDate ? formatAPIDate(selectedDate) : undefined
   return {
@@ -304,15 +304,9 @@ export const HabitRow = memo(function HabitRow({
   const { displayTime, displayReminderClock: displayClock } = useTimeFormat()
 
   const isChild = depth > 0
-  const { todayStr, selectedDateStr, scopedDate } = getHabitRowDates(selectedDate, today)
+  const { todayStr, selectedDateStr, scopedDate } = useHabitRowDates(selectedDate, today)
 
   const isDoneForRange = isHabitDoneForRange(habit)
-  const status = useMemo(
-    () => computeHabitCardStatus(habit, selectedDate),
-    [habit, selectedDate],
-  )
-
-  const isOverdue = status === 'overdue'
   const dateModel = buildHabitRowDateModel(habit, scopedDate, todayStr)
   const { canLog, dateStatusKey } = dateModel
   const completionStatusUnavailable = completionStatusUnavailableOverride || dateModel.completionStatusUnavailable
@@ -340,6 +334,12 @@ export const HabitRow = memo(function HabitRow({
   const description = stripInlineMarkdown(habit.description ?? '')
   const futureHint = metaParts.find((part): part is { kind: 'future'; label: string } => typeof part !== 'string' && part.kind === 'future')
 
+  const status = useMemo(
+    () => computeHabitCardStatus(habit, selectedDate, todayStr),
+    [habit, selectedDate, todayStr],
+  )
+
+  const isOverdue = status === 'overdue'
   const dotState = resolveHabitRowDotState(isDoneForRange, habit.isBadHabit, isOverdue)
 
   const emoji = habit.emoji
