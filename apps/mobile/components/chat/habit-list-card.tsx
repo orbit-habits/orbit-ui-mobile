@@ -23,6 +23,7 @@ const PAGE_SIZE = 20
 const useHabitBlockLog = createUseHabitBlockLog({ useState, useRef })
 
 export function HabitListCard({ habitList }: Readonly<{ habitList: HabitListCardData }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
   const navigate = useChatNavigation()
   const logHabit = useLogHabit()

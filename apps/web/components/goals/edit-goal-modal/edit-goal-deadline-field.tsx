@@ -20,6 +20,7 @@ export function EditGoalDeadlineField({
   deadline,
   onChangeDeadline,
 }: Readonly<EditGoalDeadlineFieldProps>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   return (
     <div style={{ padding: "var(--orbit-space-16) var(--orbit-space-0) var(--orbit-space-16)" }}>

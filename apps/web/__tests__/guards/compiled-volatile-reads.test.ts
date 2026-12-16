@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
-type Node = { type: string; name?: string; callee?: Node; property?: Node; object?: Node; arguments?: Node[]; test?: Node; consequent?: Node; left?: Node; right?: Node }
+type Node = { type: string; name?: string; callee?: Node; property?: Node; object?: Node; arguments?: Node[]; test?: Node; consequent?: Node; left?: Node; right?: Node; key?: Node; value?: Node }
 
 const require = createRequire(import.meta.url)
 const babel = require('@babel/core') as { transformSync: (code: string, options: object) => { ast: Node } }
@@ -13,7 +13,13 @@ const root = path.resolve(__dirname, '../../../..')
 const CHANGES_UNDER_THE_SAME_ARGUMENTS = [
   'watch', 'getValues', 'mayOrbitRunLoop', 'isOrbitMotionEnabled', 'getTodayDate', 'dailySummaryQueryOptions',
   'getReturningInterval', 'formatNotificationRelativeTime', 'nowDate', 'repairStateOf',
+  'createHabitVisibilityHelpers', 'gamificationStreakPresentation', 'getCachedCalendarDayMap', 'habitListReadControl', 'habitListRowState',
 ]
+// WHY: a default parameter reads the clock only when the caller omits it: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Default_parameters
+const ARGUMENTS_WITH_THE_DAY = new Map([
+  ['apiKeyExpiryFirstDay', 2], ['buildCalendarDayMap', 3], ['buildSearchEntries', 4], ['deriveStreakFreezeState', 3], ['getTrialDaysLeft', 2],
+  ['getTrialUrgent', 2], ['isGoalDeadlinePast', 2], ['normalizeHabitQueryData', 4], ['validateApiKeyExpiry', 2],
+])
 const RUNS_ITS_CALLBACK_IN_RENDER = new Set(['every', 'filter', 'find', 'findIndex', 'flatMap', 'from', 'map', 'reduce', 'some', 'sort', 'toSorted'])
 // WHY: Next.js runs no React Compiler on server code, and these modules render once for each request: https://github.com/vercel/next.js/blob/canary/packages/next/src/build/get-babel-loader-config.ts
 const isServerEntry = (file: string, source: string) => /apps\/web\/app\/(.*\/)?(page|layout)\.tsx$/.test(file) && !source.startsWith("'use client'")
@@ -28,18 +34,27 @@ const readsClock = (node: Node) =>
   (node.type === 'NewExpression' && node.callee?.name === 'Date' && node.arguments?.length === 0) ||
   (node.type === 'CallExpression' && node.callee?.object?.name === 'Date' && node.callee.property?.name === 'now')
 
+const changesUnderTheSameArguments = (node: Node, name: string) =>
+  CHANGES_UNDER_THE_SAME_ARGUMENTS.includes(name) || (node.arguments?.length ?? 0) < (ARGUMENTS_WITH_THE_DAY.get(name) ?? 0)
+
+// WHY: TanStack Query runs a `select` in render, and a cached one does not run again: https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations
+function runInRender(node: Node): Node[] {
+  if (node.type === 'ObjectProperty') return node.key?.name === 'select' && node.value ? [node.value] : []
+  return node.type === 'CallExpression' && RUNS_ITS_CALLBACK_IN_RENDER.has(node.callee?.property?.name ?? '') ? node.arguments ?? [] : []
+}
+
 function cachedCalls(node: Node, cached = false, runsInRender = false, callbacks = new Map<string, Node>()): string[] {
   if (node.type === 'AssignmentExpression' && node.right?.type.includes('Function')) callbacks.set(node.left?.name ?? '', node.right)
   if (node.type.includes('Function') && !runsInRender) cached = false
   if (node.type === 'IfStatement' && node.test && readsMemoCache(node.test)) cached = true
   const name = node.type === 'CallExpression' ? node.callee?.property?.name ?? node.callee?.name ?? '' : ''
-  const read = readsClock(node) ? 'clock' : CHANGES_UNDER_THE_SAME_ARGUMENTS.includes(name) ? name : null
-  const runsArguments = node.type === 'CallExpression' && RUNS_ITS_CALLBACK_IN_RENDER.has(node.callee?.property?.name ?? '')
-  const hoisted = cached && runsArguments ? node.arguments?.flatMap((argument) => callbacks.get(argument.name ?? '') ?? []) ?? [] : []
+  const read = readsClock(node) ? 'clock' : changesUnderTheSameArguments(node, name) ? name : null
+  const callbacksInRender = runInRender(node)
+  const hoisted = cached ? callbacksInRender.flatMap((argument) => callbacks.get(argument.name ?? '') ?? []) : []
   return [
     ...(cached && read ? [read] : []),
     ...hoisted.flatMap((callback) => cachedCalls(callback, true, true, callbacks)),
-    ...children(node).flatMap((child) => cachedCalls(child, cached, runsArguments && node.arguments?.includes(child), callbacks)),
+    ...children(node).flatMap((child) => cachedCalls(child, cached, callbacksInRender.includes(child), callbacks)),
   ]
 }
 
@@ -70,8 +85,16 @@ describe('React Compiler and reads that change under the same arguments', () => 
     expect(compiledCachedCalls(clock, 'rows.tsx')).toEqual(['clock', 'clock'])
   })
 
+  it('finds a helper call that gets no day, also in a query select', () => {
+    const rows = 'export function useRows(ids) { const past = isGoalDeadlinePast(ids[0]); const rows = useQuery({ queryKey: ids, select: (data) => buildCalendarDayMap(data, ids) }); return { past, rows } }'
+
+    expect(compiledCachedCalls(rows, 'rows.ts')).toEqual(['isGoalDeadlinePast', 'buildCalendarDayMap'])
+    expect(compiledCachedCalls('export function Due({ due, today }) { return <p title={isGoalDeadlinePast(due, today)} /> }', 'due.tsx')).toEqual([])
+  })
+
   it('finds no cached read in the code of web, mobile and shared', () => {
-    const reads = new RegExp(`new Date\\(\\)|Date\\.now\\(|\\b(${CHANGES_UNDER_THE_SAME_ARGUMENTS.join('|')})\\(`)
+    const names = [...CHANGES_UNDER_THE_SAME_ARGUMENTS, ...ARGUMENTS_WITH_THE_DAY.keys()]
+    const reads = new RegExp(`new Date\\(\\)|Date\\.now\\(|\\b(${names.join('|')})\\(`)
     const offenders = ['apps/web', 'apps/mobile', 'packages/shared/src'].flatMap((directory) => sources(path.join(root, directory)))
       .flatMap((file) => {
         const source = readFileSync(file, 'utf8')

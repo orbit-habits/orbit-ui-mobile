@@ -192,6 +192,7 @@ export {
 } from '@orbit/shared/utils'
 
 export function useSearchHabits(filters: HabitsFilter) {
+  'use no memo' // WHY: React Compiler would cache the query select, so it would not run again on a new day. https://react.dev/reference/react-compiler/directives/use-no-memo
   return useQuery({
     queryKey: habitKeys.search(filters as Record<string, unknown>),
     queryFn: () => fetchJson<PaginatedResponse<HabitScheduleItem>>(

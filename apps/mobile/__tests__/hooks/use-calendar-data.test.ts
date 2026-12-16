@@ -276,3 +276,25 @@ it('decodes source-serialized clock reminders in the calendar query', async () =
     relativeReminders: [{ when: 'same_day' }, { when: 'day_before' }],
   }] })
 })
+
+it('marks an open day as missed after midnight with the same calendar data', () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2025, 0, 16, 23, 59) })
+  mocks.data = { habits: [buildHabit()], logs: {} } as unknown as CalendarMonthResponse
+  const month = new Date(2025, 0, 1)
+  let result!: CalendarDataResult
+  function Probe() {
+    result = useCalendarData(month)
+    return null
+  }
+  let tree!: import('react-test-renderer').ReactTestRenderer
+  TestRenderer.act(() => { tree = TestRenderer.create(React.createElement(Probe)) })
+  try {
+    expect(result.dayMap.get('2025-01-16')?.[0]?.status).toBe('upcoming')
+    vi.setSystemTime(new Date(2025, 0, 17, 0, 1))
+    TestRenderer.act(() => { tree.update(React.createElement(Probe)) })
+    expect(result.dayMap.get('2025-01-16')?.[0]?.status).toBe('missed')
+  } finally {
+    TestRenderer.act(() => tree.unmount())
+    vi.useRealTimers()
+  }
+})

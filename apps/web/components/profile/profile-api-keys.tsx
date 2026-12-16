@@ -71,6 +71,7 @@ function CreateKeySheet({
   onExpiryChange,
   onCreated,
 }: Readonly<CreateKeySheetProps>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const { sheetRef, closeSheet } = useSheetHost()
   const [scopes, setScopes] = useAccountScopedState<string[]>([])

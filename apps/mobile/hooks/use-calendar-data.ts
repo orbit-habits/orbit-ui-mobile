@@ -5,12 +5,13 @@ import { endOfMonth, startOfMonth } from 'date-fns'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { habitKeys, QUERY_STALE_TIMES, getCachedCalendarDayMap } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
-import { buildCalendarDayMap, formatAPIDate } from '@orbit/shared/utils'
+import { buildCalendarDayMap, formatAPIDate, parseAPIDate } from '@orbit/shared/utils'
 import { calendarMonthResponseSchema } from '@orbit/shared/types/habit'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import { apiClient } from '@/lib/api-client'
 
 function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = true) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const query = useQuery({
     queryKey: habitKeys.calendar(rangeStart, rangeEnd),
     queryFn: async () => calendarMonthResponseSchema.parse(await apiClient<unknown>(
@@ -20,10 +21,11 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
     enabled,
   })
 
+  const today = formatAPIDate(new Date())
   const dayMap = useMemo<Map<string, CalendarDayEntry[]>>(() => {
     if (!query.data) return new Map()
-    return buildCalendarDayMap(query.data, { from: rangeStart, to: rangeEnd })
-  }, [query.data, rangeStart, rangeEnd])
+    return buildCalendarDayMap(query.data, { from: rangeStart, to: rangeEnd }, parseAPIDate(today))
+  }, [query.data, rangeStart, rangeEnd, today])
 
   return {
     dayMap,
@@ -40,6 +42,7 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
  * organization, query key, and dayMap memoization policy.
  */
 export function useCalendarData(currentMonth: Date) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const monthStart = formatAPIDate(startOfMonth(currentMonth))
   const monthEnd = formatAPIDate(endOfMonth(currentMonth))
   const queryClient = useQueryClient()
