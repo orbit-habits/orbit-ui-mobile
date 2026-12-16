@@ -50,7 +50,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         expect(await step.evaluate(measureTextOverflow)).toEqual([])
         expect(geometry.wrappedActions).toEqual([])
         if (branch === 'trial') {
-          await expect(step.getByRole('button', { name: messages.onboarding.flow.done.seeDay, exact: true })).toHaveCount(1)
+          await expect(page.locator('[data-onboarding-exit]').getByRole('button', { name: messages.onboarding.flow.done.seeDay, exact: true })).toHaveCount(1)
           await expect(step.locator('[data-tier-content]')).toHaveCount(0)
           expect(geometry.tiers).toEqual([])
         } else {
@@ -60,5 +60,24 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         }
       })
     }
+  }
+  for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 667 }]) {
+    test(`${locale} onboarding trial keeps its exit above the tab bar at ${viewport.width}`, async ({ page, context }) => {
+      await page.setViewportSize(viewport)
+      const profile = profileSchema.parse({ ...profileFixture, hasCompletedOnboarding: true, language: locale, isTrialActive: true, hasProAccess: true, plan: 'pro', trialEndsAt: '2026-09-11T12:00:00Z' })
+      await setLayoutProfileSession(context, profile)
+      await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
+      await page.addInitScript(({ key, language }) => {
+        localStorage.setItem(key, '1')
+        document.cookie = `i18n_locale=${language};path=/;samesite=strict`
+      }, { key: buildAccountScopedStorageKey(ONBOARDING_PRO_PENDING_KEY, 'hermetic-perf-user'), language: locale })
+      await page.goto('/')
+      const exit = page.locator('[data-onboarding-exit]').getByRole('button', { name: messages.onboarding.flow.done.seeDay, exact: true })
+      await expect(exit).toBeInViewport({ ratio: 1 })
+      const tabBar = await page.getByRole('navigation', { name: messages.nav.mainNavigation }).last().boundingBox()
+      const button = await exit.boundingBox()
+      expect(button!.y + button!.height).toBeLessThanOrEqual(tabBar!.y)
+      await exit.click({ trial: true })
+    })
   }
 }
