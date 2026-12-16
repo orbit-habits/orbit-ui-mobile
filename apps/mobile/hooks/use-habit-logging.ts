@@ -377,7 +377,7 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
       habitId, includeCount: false, includeLists: !today,
     })
     if (!today) return
-    return getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
+    void getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
       if (context?.account.stillCurrent() === false) return
       if (!habitsData) return
       const normalized = normalizeHabits(habitsData)

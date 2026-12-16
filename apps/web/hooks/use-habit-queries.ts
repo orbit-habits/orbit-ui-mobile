@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createUseDelayedLoading } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { CancelledError, hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
-import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
+import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   buildHabitQueryString,
@@ -86,8 +86,15 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
     [query.data],
   )
 
+  const { refetch: refetchQuery } = query
+  const refetch = useCallback<typeof refetchQuery>(async (refetchOptions) => {
+    await waitForHabitListWrites(queryClient)
+    return refetchQuery({ cancelRefetch: false, ...refetchOptions })
+  }, [queryClient, refetchQuery])
+
   return {
     ...query,
+    refetch,
     showLoading,
     getChildren,
   }

@@ -757,7 +757,8 @@ describe('mobile habit hooks', () => {
     const variables = { habitId: 'last', intent: 'log' as const }
     const context = await log.onMutate?.(variables)
     log.onSuccess?.({ logId: 'log-last', isFirstCompletionToday: false, currentStreak: 1 }, variables, context)
-    await Promise.resolve(log.onSettled?.({ logId: 'log-last', isFirstCompletionToday: false, currentStreak: 1 }, null, variables, context))
+    log.onSettled?.({ logId: 'log-last', isFirstCompletionToday: false, currentStreak: 1 }, null, variables, context)
+    await vi.waitFor(() => expect(useUIStore.getState().activeCelebration).not.toBeNull())
     expect(useUIStore.getState().activeCelebration?.payload).toEqual({ count: 1 })
     expect(useUIStore.getState().queuedCelebrations).toHaveLength(0)
   })
@@ -795,7 +796,8 @@ describe('mobile habit hooks', () => {
     const variables = { habitId: 'created', intent: 'log' as const }
     const context = await log.onMutate?.(variables)
     log.onSuccess?.({ logId: 'log-created', isFirstCompletionToday: false, currentStreak: 1 }, variables, context)
-    await Promise.resolve(log.onSettled?.({ logId: 'log-created', isFirstCompletionToday: false, currentStreak: 1 }, null, variables, context))
+    log.onSettled?.({ logId: 'log-created', isFirstCompletionToday: false, currentStreak: 1 }, null, variables, context)
+    await vi.waitFor(() => expect(useUIStore.getState().activeCelebration).not.toBeNull())
     expect(useUIStore.getState().activeCelebration?.payload).toEqual({ count: 2 })
     expect(useUIStore.getState().queuedCelebrations).toHaveLength(0)
   })

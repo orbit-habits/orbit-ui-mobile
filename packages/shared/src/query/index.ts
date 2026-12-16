@@ -45,6 +45,10 @@ export {
   invalidateHabitDependents,
   invalidateDerivedHabitLogQueries,
   invalidateBulkMoveParentQueries,
+  habitListMutationKey,
+  countHabitListWrites,
+  waitForHabitListWrites,
+  refetchHabitLists,
 } from './habit-cache'
 
 export {
