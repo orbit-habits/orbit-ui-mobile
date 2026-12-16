@@ -28,7 +28,6 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
     // WHY: the habit list refetch of a change event reads the write count, so the stand-in client answers it.
     isMutating: () => 0,
     getQueryCache: () => ({ findAll: () => [] }),
-    isMutating: () => 0,
   },
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
