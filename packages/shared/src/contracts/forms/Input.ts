@@ -24,17 +24,18 @@ type InputBase = {
   onCancel?: () => void
   trailing?: React.ReactNode
   radius?: 12 | 16
-  minimumHeight?: number
 }
 
 type SingleLineInput = {
   multiline?: never
   rows?: never
+  minimumHeight?: number
 }
 
 type MultilineInput = {
   multiline: true
   rows?: number
+  minimumHeight?: never
 } & (
   | { marks?: never; marksLabel?: never }
   | { marks: readonly { start: number; end: number }[]; marksLabel: string }
