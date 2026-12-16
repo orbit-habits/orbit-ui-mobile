@@ -1,16 +1,13 @@
-import { randomUUID } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { healthyApi, readCredentials, refreshCredential, safeFailureMessage } from '../credentials.mjs'
 import { createAccountPool, poolKeysOf } from '../core/account-pool.mjs'
 import { clientContextOf, openConversation, sendTurn } from '../core/client-turn.mjs'
 import { accountFeatures, approvePendingOperation, publicApi, requireEvalAccess, requireEvalTrace, requireRunPath } from '../fixtures/api.mjs'
 import { requireEvalOrigin, resetFixture } from '../fixtures/reset.mjs'
 import { runPathOf } from '../trace-policy.mjs'
+import { writeAttempt } from './attempts.mjs'
 import { attemptPasses, judge, judgeReadback, measureTurn } from './evidence.mjs'
 import { kindById } from './kinds.mjs'
 
-export const REPORT_DIRECTORY = fileURLToPath(new URL('../reports/bulk-80/', import.meta.url))
 const CHUNK = 100
 
 let pool = null
@@ -104,9 +101,8 @@ async function attempt(kind, key) {
 }
 
 function record(evidence, apiCommit) {
-  mkdirSync(`${REPORT_DIRECTORY}attempts`, { recursive: true })
   const stored = { ...evidence, apiCommit, pass: attemptPasses(evidence) }
-  writeFileSync(`${REPORT_DIRECTORY}attempts/${evidence.kind}-${randomUUID().slice(0, 8)}.json`, `${JSON.stringify(stored, null, 2)}\n`)
+  writeAttempt(stored)
   return stored
 }
 

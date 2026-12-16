@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { bulkOutcome } from '../bulk/assert.mjs'
+import { readAttempts, startAttempts, writeAttempt } from '../bulk/attempts.mjs'
 import { attemptPasses, judge, judgeReadback, measureTurn, tableOf } from '../bulk/evidence.mjs'
 import { BULK_K_VARIABLE, BULK_ONLY_VARIABLE, bulkCases, bulkKOf, habitTitles, kinds, renamedTitles, selectedKinds } from '../bulk/kinds.mjs'
 
@@ -113,6 +117,21 @@ describe('the assertion and the table', () => {
     expect(table.split('\n')).toHaveLength(3)
     expect(table).toContain('1,1,1')
     expect(table).toContain('1,1,2')
+  })
+})
+
+describe('the attempts of a run', () => {
+  it('counts only the attempts of the newest run', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'bulk-80-'))
+    try {
+      for (const pass of [false, true]) {
+        startAttempts(directory)
+        for (let count = 0; count < 3; count++) writeAttempt({ kind: 'edit-shared', pass }, directory)
+      }
+      expect(readAttempts(directory)).toEqual(Array(3).fill({ kind: 'edit-shared', pass: true }))
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 })
 
