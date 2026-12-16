@@ -11,7 +11,7 @@ import { conversationHistory } from '@/lib/conversation-history'
 import { useThrottleStore } from '@/stores/throttle-store'
 import { useCallback,useEffect,useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { habitKeys,profileKeys } from '@orbit/shared/query'
+import { habitKeys, profileKeys, refetchHabitLists } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { ChatClientContext } from '@orbit/shared/types/chat'
 import type { Profile } from '@orbit/shared/types/profile'
@@ -305,7 +305,7 @@ type ChatBreakdownRefreshInputs = Pick<ChatComposerState, 'queryClient'>
 
 export function useChatBreakdownRefresh(queryClient: ChatBreakdownRefreshInputs['queryClient']) {
   function handleBreakdownConfirmed() {
-    void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+    void refetchHabitLists(queryClient)
     void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   }
   return { handleBreakdownConfirmed }

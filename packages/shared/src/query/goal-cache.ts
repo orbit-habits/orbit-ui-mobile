@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/query-core'
 import { goalKeys, habitKeys } from './keys'
+import { refetchHabitLists } from './habit-cache'
 import type { Goal, GoalDetailWithMetrics, LinkedHabitInfo } from '../types/goal'
 import type { HabitScheduleItem } from '../types/habit'
 import { updateGoalProgressDetail, updateGoalProgressItem, updateGoalStatusDetail, updateGoalStatusItem, updateGoalDetailItem, updateGoalListItem } from '../utils/goal-mutations'
@@ -55,7 +56,7 @@ export async function invalidateGoalQueries(
   }
 
   if (options?.includeHabits) {
-    await queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+    void refetchHabitLists(queryClient)
     await queryClient.invalidateQueries({ queryKey: habitKeys.details() })
   }
 }

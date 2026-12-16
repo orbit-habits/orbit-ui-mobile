@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
-import { calendarKeys, gamificationKeys, habitKeys } from '@orbit/shared/query'
+import { calendarKeys, gamificationKeys, habitKeys, refetchHabitLists } from '@orbit/shared/query'
 import { resolveSystemLocale } from '@orbit/shared/utils'
 import { readShowGeneralOnToday, writeShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 import { useAccountId } from '@/lib/account-scope'
@@ -90,7 +90,7 @@ export function usePreferenceControls() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: habitKeys.calendarPrefix() })
-      void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+      void refetchHabitLists(queryClient)
       void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })
     },
   })
@@ -123,7 +123,7 @@ export function usePreferenceControls() {
       await queryClient.cancelQueries({ queryKey: calendarKeys.all })
       await queryClient.invalidateQueries({ queryKey: calendarKeys.all })
       await queryClient.invalidateQueries({ queryKey: gamificationKeys.all, refetchType: 'none' })
-      await queryClient.invalidateQueries({ queryKey: habitKeys.all })
+      void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
     },
   })
 
