@@ -42,7 +42,7 @@ describe('PromptSheet', () => {
     const dialog = await screen.findByRole('dialog', { name: copy.title })
     const prompt = dialog.querySelector('[data-prompt-sheet]')!
     expect(prompt).toHaveTextContent(copy.title)
-    expect(screen.getByText(copy.body)).toBeInTheDocument()
+    expect(prompt).toHaveTextContent(copy.body)
     expect(prompt.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2)
   })
 

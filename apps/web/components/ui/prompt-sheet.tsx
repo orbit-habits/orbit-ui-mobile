@@ -6,6 +6,7 @@ import { ActionRow } from '@/components/ui/action-row'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 import { Sheet, type SheetHandle } from '@/components/ui/sheet'
+import { Text } from '@/components/ui/text'
 
 const STACK_ITEM = 'w-full max-w-[420px]'
 
@@ -28,9 +29,9 @@ export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, o
     <Sheet ref={ref} open accessibleTitle={title} onClose={onClose} onAttemptDismiss={onAttemptDismiss} actions={<PromptActions {...actions} />}>
       <div data-prompt-sheet="" data-orbit-state={orbitState} className="-mt-2 mx-auto flex w-full max-w-[420px] flex-col items-center gap-3 text-center">
         <OrbitMascot size={96} state={orbitState} />
-        <div className="flex flex-col gap-3">
-          <p aria-hidden="true" className="font-display text-[28px] leading-[33px] text-balance text-[var(--fg-1)]">{title}</p>
-          {sentence ? <p className="text-base leading-6 text-[var(--fg-2)]">{sentence}</p> : null}
+        <div className="flex flex-col gap-3 text-balance">
+          <Text aria-hidden="true" role="h1" fit="prose" align="center">{title}</Text>
+          {sentence ? <Text role="body" tone="fg2" fit="prose" align="center">{sentence}</Text> : null}
         </div>
         {children}
       </div>
