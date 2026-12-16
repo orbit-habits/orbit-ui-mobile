@@ -3102,7 +3102,7 @@
     "close": "Close privacy policy",
     "title": "Privacy policy",
     "headerTitle": "Privacy",
-    "lastUpdated": "Last updated: November 2026",
+    "lastUpdated": "Last updated: December 2026",
     "intro": {
       "title": "Introduction",
       "body": "Orbit is a personal habit tracking app. We take your privacy seriously and are committed to protecting your personal data. This policy explains what data we store, how we use it, and your rights under the LGPD (Lei Geral de Proteção de Dados) and equivalent data-protection laws."
@@ -3147,7 +3147,7 @@
     "cookies": {
       "title": "Cookies and browser storage",
       "essential": "The web app uses auth_token and refresh_token cookies to keep you signed in. Cookies and browser storage also remember preferences such as language and theme. The public website saves your analytics choice in local storage (orbit_analytics_consent), including when you decline.",
-      "analytics": "On the public website, optional PostHog analytics use cookies and browser storage only after you select Allow. They measure page views, page exits, and clicks on links to the web app or Google Play. A browser identifier can be shared with the web app and linked to your account if you sign in. Session recording is disabled.",
+      "analytics": "On the public website, optional PostHog analytics use cookies and browser storage only after you select Allow. They measure page views, page exits, and clicks on links to the web app or {store, select, appStore {to an app store} other {Google Play}}. A browser identifier can be shared with the web app and linked to your account if you sign in. Session recording is disabled.",
       "withdraw": "To withdraw consent for the public website, close its open tabs, clear cookies and site data for useorbit.org and its subdomains in your browser settings, then return and select Decline. This also removes shared analytics identifiers and signs you out of the web app."
     },
     "noSell": {
@@ -3156,7 +3156,7 @@
     },
     "security": {
       "title": "Data Security",
-      "body": "All connections to Orbit use HTTPS encryption. Authentication uses rotating refresh sessions. Payment information is handled entirely by Stripe and never touches our servers."
+      "body": "All connections to Orbit use HTTPS encryption. Authentication uses rotating refresh sessions. Payment information is handled entirely by {store, select, appStore {Apple} googlePlay {Google Play} other {Stripe}} and never touches our servers."
     },
     "retention": {
       "notion": "Notion: shared page records and encrypted connection credentials are kept while connected. Disconnecting deletes everything Orbit stored from Notion.",
@@ -3168,7 +3168,7 @@
       "reminderHistory": "Sent reminder, slip alert, and streak freeze records: kept for 90 days from the record date.",
       "syncRecords": "Records deleted for offline sync: kept for 31 days before permanent removal.",
       "calendarSuggestions": "Google Calendar import suggestions that you do not import: kept for 14 days.",
-      "billingRecords": "Operational request and billing records: processed requests and Google Play billing notifications are kept for 30 days; processed Stripe webhook events are kept for 90 days.",
+      "billingRecords": "Operational request and billing records: processed requests{store, select, appStore {} other { and Google Play billing notifications}} are kept for 30 days; processed {store, select, appStore {payment} googlePlay {payment} other {Stripe}} webhook events are kept for 90 days.",
       "afterDeletion": "Account deletion: personal data is permanently erased 7 days after confirmation, or 7 days after the end of the current paid period, whichever is later, except where the law requires limited records."
     },
     "googleScopes": {
@@ -3180,7 +3180,7 @@
     },
     "dataResidency": {
       "title": "Where Your Data Is Stored",
-      "body": "Render hosts the web application, API, and database in Ohio, United States. Orbit uses Amazon SES for transactional and marketing emails and Amazon S3 for file uploads in us-east-2 (Ohio, United States). PostHog processes product, web traffic, and performance analytics in its US Cloud. Other processors, including OpenAI, Stripe, Google, and Cloudflare Turnstile, may process data outside Brazil. International transfers to these providers rely on the safeguards the LGPD allows for international transfers, including contractual commitments from each provider."
+      "body": "Render hosts the web application, API, and database in Ohio, United States. Orbit uses Amazon SES for transactional and marketing emails and Amazon S3 for file uploads in us-east-2 (Ohio, United States). PostHog processes product, web traffic, and performance analytics in its US Cloud. Other processors, including OpenAI, {store, select, appStore {Apple, Google,} googlePlay {Google,} other {Stripe, Google,}} and Cloudflare Turnstile, may process data outside Brazil. International transfers to these providers rely on the safeguards the LGPD allows for international transfers, including contractual commitments from each provider."
     },
     "automatedProcessing": {
       "title": "AI & Automated Processing",
@@ -3714,7 +3714,7 @@
       "freeHeading": "7x more AI messages.",
       "trustLine": "No lock-in, and no card is ever stored in Orbit.",
       "cancelAnytime": "Cancel whenever you like.",
-      "handOff": "Payment happens with our provider. Orbit never holds your card details.",
+      "handOff": "{store, select, googlePlay {Google Play takes the payment. Orbit never holds your card details.} other {Payment happens with our provider. Orbit never holds your card details.}}",
       "stayFree": "Stay on the free plan",
       "allowanceLabel": "AI allowance",
       "freeAllowance": "5",
@@ -3753,7 +3753,7 @@
       "coupon": {
         "line": "With your coupon, {percent}% off the first charge."
       },
-      "renewalNote": "The subscription renews itself at the end of the period, and you can turn that off in the portal.",
+      "renewalNote": "{store, select, googlePlay {Your subscription renews automatically until you cancel. Manage or cancel it in Google Play under Subscriptions.} other {The subscription renews itself at the end of the period, and you can turn that off in the portal.}}",
       "loading": "Fetching the amounts",
       "error": "We could not fetch the amounts just now. Check the connection and try again.",
       "retry": "Try again"
@@ -3780,6 +3780,7 @@
         "proBodyWeekly": "{limit, plural, one {Your # message a week is on, along with the calendar, the retrospective and Orbit noticing things.} other {Your # messages a week are on, along with the calendar, the retrospective and Orbit noticing things.}}",
         "canceledBody": "The subscription is canceled and will not renew. Everything in Pro stays on until the period ends.",
         "pastDueBody": "The last charge did not go through. Everything in Pro stays on while the provider retries; updating the card in the portal fixes it.",
+        "pastDueStoreBody": "The last charge did not go through. Everything in Pro stays on while the store retries; updating your payment method in your store account fixes it.",
         "lifetimeBadge": "Lifetime"
       },
       "payment": {
@@ -3818,6 +3819,7 @@
       "error": "Couldn't load billing details",
       "retry": "Try again",
       "portalFailed": "The portal did not open.",
+      "storeFailed": "The subscription settings did not open.",
       "portalReturned": "Subscription details refreshed",
       "offline": "You are offline. Reconnect to manage billing.",
       "lapsed": {
@@ -4573,7 +4575,7 @@
     "close": "Close terms of use",
     "title": "Terms of use",
     "headerTitle": "Terms",
-    "lastUpdated": "Last updated: June 2026",
+    "lastUpdated": "Last updated: December 2026",
     "intro": {
       "title": "Agreement",
       "body": "These terms of use govern your use of Orbit, a personal habit tracking app. By creating an account or using Orbit, you agree to these terms. If you do not agree, do not use the app."
@@ -4592,7 +4594,7 @@
     },
     "subscription": {
       "title": "Subscriptions & Billing",
-      "intro": "Orbit offers a free tier and a paid Pro subscription billed monthly or yearly {store, select, appStore {through the App Store} googlePlay {through Google Play} other {through Stripe}}.",
+      "intro": "{store, select, appStore {Orbit offers a free tier and a paid Pro subscription billed monthly or yearly through the App Store.} googlePlay {Orbit offers a free tier and a paid Pro subscription billed monthly or yearly through Google Play.} other {Orbit offers a free tier and a paid Pro subscription billed monthly or yearly. Web purchases go through Stripe, Android purchases through Google Play and iPhone purchases through the App Store, and renewal, cancellation and refunds follow the rules of that provider.}}",
       "autoRenew": "Paid subscriptions renew automatically at the end of each billing period at the then-current price, unless you cancel before the renewal date.",
       "cancel": "You can cancel at any time from your subscription settings; cancellation is as easy as signing up and takes effect at the end of the current paid period.",
       "refunds": "Except where required by applicable consumer-protection law, payments are non-refundable for partial periods. We will honor refund rights granted by Brazilian consumer law (CDC)."

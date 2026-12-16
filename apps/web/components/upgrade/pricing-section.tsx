@@ -1,6 +1,7 @@
 import type { AstraAllowance } from '@orbit/shared/utils'
 import { ProPitch } from './pro-pitch'
 import { useTranslations } from 'next-intl'
+import { getStoreName } from '@orbit/shared/utils/store-name'
 import Link from 'next/link'
 import { PlanSelection } from './plan-selection'
 import { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
@@ -96,10 +97,10 @@ export function PricingSection({
                 {t('upgrade.convert.cancelAnytime')}
               </p>
               <p className="max-w-[52ch] text-pretty text-sm leading-[1.55] text-[var(--fg-3)]">
-                {t('upgrade.plans.renewalNote')}
+                {t('upgrade.plans.renewalNote', { store: getStoreName('web') })}
               </p>
               <p className="max-w-[52ch] text-pretty text-sm leading-[1.55] text-[var(--fg-3)]">
-                {t('upgrade.convert.handOff')}
+                {t('upgrade.convert.handOff', { store: getStoreName('web') })}
               </p>
             </div> : null}
             <StayFreeLink href={stayFreeHref} disabled={checkoutLoading !== null} onStayFree={onStayFree} t={t} />

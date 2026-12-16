@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import React from 'react'
 import { render, screen } from '@testing-library/react'
-import { NextIntlClientProvider } from 'next-intl'
+import { createTranslator, NextIntlClientProvider } from 'next-intl'
 import en from '../../../packages/shared/src/i18n/en.json'
 import ptBR from '../../../packages/shared/src/i18n/pt-BR.json'
 import PrivacyPage from '@/app/(public)/privacy/page'
@@ -33,6 +33,8 @@ const architecture: ArchitectureMap = (() => {
   return JSON.parse(readFileSync(join(REPO_ROOT, 'architecture.json'), 'utf8')) as ArchitectureMap
 })()
 
+const onWeb = (value: string) => createTranslator({ locale: 'en', messages: { value } })('value', { store: 'web' })
+
 const SECTION_METADATA_KEYS = new Set(['title', 'intro'])
 
 function disclosureValues(section: Record<string, string>) {
@@ -58,7 +60,7 @@ describe('privacy policy disclosures', () => {
 
     expect(messages.privacy).toHaveProperty('cookies')
     for (const disclosure of Object.values(messages.privacy.cookies)) {
-      expect(screen.getByText(disclosure)).toBeInTheDocument()
+      expect(screen.getByText(onWeb(disclosure))).toBeInTheDocument()
     }
     expect(screen.getByText(messages.privacy.thirdParty.sentry)).toBeInTheDocument()
     const policyText = document.body.textContent
@@ -117,7 +119,7 @@ describe('privacy policy disclosures', () => {
       ...disclosureValues(en.privacy.retention),
     ]
     for (const disclosure of disclosures) {
-      expect(screen.getByText(disclosure)).toBeInTheDocument()
+      expect(screen.getByText(onWeb(disclosure))).toBeInTheDocument()
     }
     expect(screen.getByText(en.privacy.thirdParty.posthog)).toBeInTheDocument()
     expect(screen.getByText(en.privacy.retention.syncRecords)).toBeInTheDocument()
@@ -145,7 +147,8 @@ describe('privacy policy disclosures', () => {
       const route = architecture.i18nOwnership.byRoute.find(
         (candidate) => candidate.sourceFile === sourceFile,
       )
-      expect(route?.keys).toEqual(expect.arrayContaining(disclosureKeys))
+      const rendered = sourceFile.startsWith('apps/mobile') ? disclosureKeys.filter((key) => key !== 'privacy.thirdParty.stripe') : disclosureKeys
+      expect(route?.keys).toEqual(expect.arrayContaining(rendered))
     }
     expect(architecture.i18nOwnership.unowned).toEqual(
       expect.not.arrayContaining(disclosureKeys),
@@ -260,8 +263,8 @@ describe('privacy policy disclosures', () => {
     expect(ptBR.privacy.dataResidency.body).toContain('Estados Unidos')
     expect(en.privacy.dataResidency.body).toContain('Render hosts the web application, API, and database')
     expect(ptBR.privacy.dataResidency.body).toContain('A Render hospeda o aplicativo web, a API e o banco de dados')
-    expect(en.privacy.lastUpdated).toBe('Last updated: November 2026')
-    expect(ptBR.privacy.lastUpdated).toBe('Última atualização: novembro de 2026')
+    expect(en.privacy.lastUpdated).toBe('Last updated: December 2026')
+    expect(ptBR.privacy.lastUpdated).toBe('Última atualização: dezembro de 2026')
   })
 })
 

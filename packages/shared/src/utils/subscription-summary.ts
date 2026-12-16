@@ -1,5 +1,6 @@
 import type { SubscriptionStatus } from '../types/profile'
 import type { BillingDetails } from '../types/subscription'
+import { getSubscriptionBillingProvider } from './subscription-screen'
 
 interface SubscriptionSummary {
   nameKey: string
@@ -29,7 +30,8 @@ export function subscriptionSummary(status: SubscriptionStatus, billing: Billing
     bodyKey = 'upgrade.billing.plan.canceledBody'
     badgeKey = 'upgrade.billing.plan.canceledBadge'
   } else if (pastDue) {
-    bodyKey = 'upgrade.billing.plan.pastDueBody'
+    const provider = getSubscriptionBillingProvider(status)
+    bodyKey = provider === 'play' || provider === 'app_store' ? 'upgrade.billing.plan.pastDueStoreBody' : 'upgrade.billing.plan.pastDueBody'
     badgeKey = 'upgrade.billing.plan.pastDue'
   }
   return {
