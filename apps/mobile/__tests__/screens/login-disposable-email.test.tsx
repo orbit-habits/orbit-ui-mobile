@@ -67,7 +67,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en')
 })
 afterEach(async () => {
-  act(() => { mounted.splice(0).forEach((tree) => tree.unmount()) })
+  await act(async () => { await Promise.resolve(); mounted.splice(0).forEach((tree) => tree.unmount()) })
   await clearPendingGoogleAuthSession()
   vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.clearAllMocks()
 })
