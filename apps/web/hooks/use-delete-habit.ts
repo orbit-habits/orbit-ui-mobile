@@ -4,7 +4,7 @@ import { useRestoreHabit } from './use-restore-habit'
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries } from '@orbit/shared/query'
+import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,habitListMutationKey } from '@orbit/shared/query'
 import { optimisticRemoveHabits,removeHabitDetailChild } from '@orbit/shared/utils'
 import { snapshotHabitLists,updateHabitLists,restoreHabitLists } from '@/lib/habit-mutation-helpers'
 import type { HabitDetail } from '@orbit/shared/types/habit'
@@ -23,6 +23,7 @@ export function useDeleteHabit() {
   const showUndoToast = useUndoToast()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: (habitId: string, intendedAccountId) =>
       isCachedHabitDeleted(queryClient, habitId) ? Promise.resolve() : deleteHabitAction(habitId, intendedAccountId),
 

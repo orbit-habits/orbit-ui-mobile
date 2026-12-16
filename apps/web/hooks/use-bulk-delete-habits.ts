@@ -4,7 +4,7 @@ import { selectedDescendantsInSnapshots } from '@orbit/shared/hooks'
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,goalKeys,profileKeys } from '@orbit/shared/query'
+import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,goalKeys,profileKeys,habitListMutationKey } from '@orbit/shared/query'
 import { plural } from '@orbit/shared/utils'
 import { snapshotHabitLists } from '@/lib/habit-mutation-helpers'
 import type { BulkMutationOutcome, BulkDeleteResponse } from '@orbit/shared/types/habit'
@@ -23,6 +23,7 @@ export function useBulkDeleteHabits() {
   const showUndoToast = useUndoToast()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: async (
       habitIds: string[],
       intendedAccountId,

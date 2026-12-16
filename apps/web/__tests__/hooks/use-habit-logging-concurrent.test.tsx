@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, vi } from 'vitest'
-import { DAY_FILTERS, describeConcurrentHabitWrites } from '@orbit/shared/__tests__/concurrent-habit-writes'
+import { DAY_FILTERS, bindOtherWrites, describeConcurrentHabitWrites } from '@orbit/shared/__tests__/concurrent-habit-writes'
 import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
-import { useBulkLogHabits, useBulkSkipHabits, useHabits, useLogHabit, useSkipHabit } from '@/hooks/use-habits'
+import { useBulkCreateHabits, useBulkDeleteHabits, useBulkLogHabits, useBulkMoveHabitParent, useBulkSkipHabits, useCreateHabit, useCreateSubHabit, useDeleteHabit, useDuplicateHabit, useHabits, useLogHabit, useMoveHabitParent, useReorderHabits, useRestoreHabit, useSkipHabit, useUpdateChecklist, useUpdateHabit } from '@/hooks/use-habits'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -27,7 +27,9 @@ describeConcurrentHabitWrites({
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
     const { result, unmount } = renderHook(() => ({
       habits: useHabits(DAY_FILTERS, undefined, { completeDay: true }),
-      log: useLogHabit(), skip: useSkipHabit(), bulkLog: useBulkLogHabits(), bulkSkip: useBulkSkipHabits(),
+      log: useLogHabit(), skip: useSkipHabit(), bulkLog: useBulkLogHabits(), bulkSkip: useBulkSkipHabits(), remove: useDeleteHabit(),
+      restore: useRestoreHabit(), update: useUpdateHabit(), create: useCreateHabit(), createSub: useCreateSubHabit(), bulkCreate: useBulkCreateHabits(),
+      duplicate: useDuplicateHabit(), move: useMoveHabitParent(), bulkMove: useBulkMoveHabitParent(), reorder: useReorderHabits(), checklist: useUpdateChecklist(), bulkDelete: useBulkDeleteHabits(),
     }), { wrapper })
     return {
       unmount, refetch: () => result.current.habits.refetch(),
@@ -35,6 +37,8 @@ describeConcurrentHabitWrites({
       skip: (habitId) => result.current.skip.mutateAsync({ habitId }),
       bulkLog: (habitId) => result.current.bulkLog.mutateAsync([{ habitId }]),
       bulkSkip: (habitId) => result.current.bulkSkip.mutateAsync([{ habitId }]),
+      remove: (habitId) => result.current.remove.mutateAsync(habitId),
+      ...bindOtherWrites(result.current),
     }
   },
 })

@@ -2,7 +2,7 @@
 
 import { applyHabitStructurePatch } from '@orbit/shared/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails,invalidateHabitDependents,profileKeys } from '@orbit/shared/query'
+import { habitKeys,rollbackCachedHabitPatch,restoreCachedHabitDetails,invalidateHabitParentDetails,invalidateHabitDependents,profileKeys,habitListMutationKey } from '@orbit/shared/query'
 import { snapshotHabitLists,buildOptimisticHabitPatch,restoreHabitLists } from '@/lib/habit-mutation-helpers'
 import type { UpdateHabitRequest } from '@orbit/shared/types/habit'
 import { updateHabit as updateHabitAction } from '@/lib/actions/habits'
@@ -13,6 +13,7 @@ export function useUpdateHabit() {
   const queryClient = useQueryClient()
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: ({ habitId, data }: { habitId: string; data: UpdateHabitRequest }, intendedAccountId) =>
       updateHabitAction(habitId, data, intendedAccountId),
 

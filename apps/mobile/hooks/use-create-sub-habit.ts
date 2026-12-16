@@ -1,7 +1,7 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { appendHabitDetailChild } from '@orbit/shared/utils'
 import type { CreateSubHabitRequest,HabitDetail } from '@orbit/shared/types/habit'
@@ -25,6 +25,7 @@ export function useCreateSubHabit() {
     CreateSubHabitMutationInput,
     { previousLists: HabitListSnapshots; previousDetail: HabitDetail | undefined }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: async ({ parentId, data, __offlineTempId }) => {
       const tempId = __offlineTempId ?? createTempEntityId('habit')
 

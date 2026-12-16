@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { invalidateBulkMoveParentQueries } from '@orbit/shared/query'
+import { invalidateBulkMoveParentQueries,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { BulkMoveHabitParentRequest,BulkMoveHabitParentResult } from '@orbit/shared/types/habit'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
@@ -8,6 +8,7 @@ import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 export function useBulkMoveHabitParent() {
   const queryClient = useQueryClient()
   return useHabitMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: (input: BulkMoveHabitParentRequest) =>
       performQueuedApiMutation<BulkMoveHabitParentResult, never>({
         type: 'bulkMoveHabitParent',
