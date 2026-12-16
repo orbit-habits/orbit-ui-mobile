@@ -1145,7 +1145,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
 
   it('only provides counted approval copy for action keys the producer sends', () => {
     expect(Object.keys(messages.chat.operation.approveCount).sort(compareStrings)).toEqual([
-      'createHabits', 'deleteHabits', 'logHabits', 'rescheduleHabits', 'skipHabits', 'updateHabitEmojis', 'updateHabits',
+      'createHabits', 'deleteHabits', 'logHabits', 'rescheduleHabits', 'restoreHabits', 'skipHabits', 'updateHabitEmojis', 'updateHabits',
     ])
     for (const actionKey of ['bulkLogHabits', 'bulkSkipHabits']) {
       const localized = buildPendingOperationCardLabels({ ...makeCreateHabitsPreview(), actionKey }, (key, values) => translateMessages(messages, key, values), (time) => time, locale)
