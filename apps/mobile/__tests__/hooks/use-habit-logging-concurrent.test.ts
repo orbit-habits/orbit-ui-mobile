@@ -124,7 +124,7 @@ describeConcurrentHabitWrites(platform, () => {
     await platform.act(async () => { await hooks[kind]('a') })
     netState.online = true
     await advance(50)
-    await platform.act(async () => { undoToastAction(kind === 'remove' ? 'undo.habitDeleted' : 'undo.habitsDeleted')?.() })
+    await platform.act(() => { undoToastAction(kind === 'remove' ? 'undo.habitDeleted' : 'undo.habitsDeleted')?.(); return Promise.resolve() })
     await advance(900)
     expect(seen).toEqual(['abc', 'ac', 'c', 'ac'])
     expect(server.listReads).toBe(1)

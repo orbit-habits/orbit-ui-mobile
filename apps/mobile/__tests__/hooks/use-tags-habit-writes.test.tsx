@@ -23,7 +23,7 @@ let client: QueryClient
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  vi.stubGlobal('fetch', async () => new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })))
   setAccountId('account-a')
   useAuthStore.setState({ isAuthenticated: true, user: { userId: 'account-a', name: 'Alex', email: 'alex@example.com' } })
   netState.online = true
@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 it('refetches the habit lists after a habit write ends, not while a tag write settles beside it', async () => {
-  const reads = vi.fn(async () => [])
+  const reads = vi.fn(() => Promise.resolve([]))
   const stop = new QueryObserver(client, { queryKey: habitKeys.list({ dateFrom: '2026-09-12' }), queryFn: reads, staleTime: Infinity }).subscribe(() => {})
   await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(1))
   let finish!: () => void
@@ -44,7 +44,7 @@ it('refetches the habit lists after a habit write ends, not while a tag write se
   let restore!: ReturnType<typeof useRestoreTag>
   const Probe = () => { restore = useRestoreTag(); return null }
   let tree!: { unmount: () => void }
-  await TestRenderer.act(async () => { tree = TestRenderer.create(React.createElement(QueryClientProvider, { client }, React.createElement(Probe))) })
+  await TestRenderer.act(() => { tree = TestRenderer.create(React.createElement(QueryClientProvider, { client }, React.createElement(Probe))); return Promise.resolve() })
 
   await TestRenderer.act(async () => { await restore.mutateAsync('tag-1') })
   await new Promise((resolve) => setTimeout(resolve, 30))
