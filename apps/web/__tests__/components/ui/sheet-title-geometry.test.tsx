@@ -42,7 +42,7 @@ describe('measured sheet titles in Chromium', () => {
           return () => document.removeEventListener('replace-sheet-title', replace);
         }, []);
         return <NextIntlClientProvider locale={configuration.locale} messages={configuration.locale === 'en' ? en : pt} timeZone="UTC">
-          <Sheet title={title} accessibleTitle="Prompt" titleMode="typed" onClose={() => {}}><input aria-label="Draft" defaultValue="Keep this" /></Sheet>
+          <Sheet title={title} accessibleTitle={title ? undefined : 'Prompt'} titleMode="typed" onClose={() => {}}><input aria-label="Draft" defaultValue="Keep this" /></Sheet>
         </NextIntlClientProvider>;
       }
       createRoot(document.getElementById('root')).render(<App />);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
