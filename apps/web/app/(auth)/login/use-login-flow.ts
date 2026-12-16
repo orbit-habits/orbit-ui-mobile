@@ -16,6 +16,7 @@ import { getSessionEpoch } from '@/lib/session-epoch'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { useLoginCodeEntry } from '@/hooks/use-login-code-entry'
 import { fetchAuthEndpoint, getCookieValue, handleVerifySuccess, isOfflinePreflight, resolveLoginErrorState } from './login-form-helpers'
+import { capturePreAccountFinished } from '@/lib/posthog'
 import { NOTIFICATION_URL_PARAM } from '@/lib/service-worker-registration'
 import { buildConversationEntryHref, readConversationEntry } from '@/lib/conversation-entry-query'
 import type { LoginResponse } from '@orbit/shared/types/auth'
@@ -246,6 +247,7 @@ export function useLoginFlow(isAuthCallback = false) {
     const isCurrent = () => attemptScope.owns(attempt, getSessionEpoch())
     await handleVerifySuccess(response, referralCode, (verified) => {
       attemptScope.release(attempt)
+      capturePreAccountFinished('magic_code')
       setAuth(verified)
       attempt.epoch = getSessionEpoch()
     }, router, () => destination, isCurrent)

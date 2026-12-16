@@ -20,6 +20,7 @@ import { Lockup } from '@/components/ui/lockup'
 import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
 import { PillLink } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
+import { capturePreAccountFinished } from '@/lib/posthog'
 import { getGoogleAuthAppIntent, resolveAuthCallbackParams } from '@/lib/google-auth-app-intent'
 import type { LoginResponse } from '@orbit/shared/types/auth'
 
@@ -115,6 +116,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
         const result = await response.json() as LoginResponse
         if (generation !== getAccountGeneration()) throw new AuthCallbackError('session_changed')
         if (!result.wasReactivated) {
+          capturePreAccountFinished(apple ? 'apple' : 'google')
           setAuth(result)
           ownedGeneration = getAccountGeneration()
         }
@@ -152,6 +154,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
     setLoading(true)
     let ownedGeneration = expectedGeneration
     try {
+      capturePreAccountFinished(provider)
       setAuth(accountBack)
       ownedGeneration = getAccountGeneration()
       await hydrateProfilePresentation()

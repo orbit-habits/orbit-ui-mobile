@@ -6,6 +6,7 @@ import type { BackendLoginResponse } from '@orbit/shared/types/auth'
 import { completeAppleHandoff, hasAppleAuthAttempt } from '@/lib/apple-auth'
 import { clearStoredAuthReturnUrl, clearStoredReferralCode, getSafeReturnUrl, getStoredAuthReturnUrl, isAuthReturnUrlAttemptCurrent } from '@/lib/auth-flow'
 import { getSessionGeneration, useAuthStore } from '@/stores/auth-store'
+import { capturePreAccountFinished } from '@/lib/posthog'
 import { LoginContent } from './login-content'
 
 export function AppleAuthCallback() {
@@ -32,6 +33,7 @@ export function AppleAuthCallback() {
     const { response, attemptId, epoch } = owner
     const currentAttempt = () => isCurrentCallback() && isAuthReturnUrlAttemptCurrent(attemptId)
     if (!currentAttempt() || epoch !== getSessionGeneration().epoch) { reportFailure('session_changed'); return }
+    capturePreAccountFinished('apple')
     const currentSession = await login(response.token, response.refreshToken, {
       userId: response.userId, name: response.name, email: response.email,
     }, epoch, currentAttempt)

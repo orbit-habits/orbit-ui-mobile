@@ -63,3 +63,116 @@ export function takeGuidedFlowCompleted(flow: GuidedFlowId): boolean {
 export function resetGuidedFlowCompleted(flow: GuidedFlowId): void {
   completedFlows.delete(flow)
 }
+
+/** The flows that a person sees before an account exists. Their steps feed the count before the account. */
+export const PRE_ACCOUNT_FLOWS = ['onboarding', 'sign_in'] as const satisfies readonly GuidedFlowId[]
+
+export type PreAccountFlow = (typeof PRE_ACCOUNT_FLOWS)[number]
+
+/** How a person got the account. The web funnel keeps it because a full page load gives a new random name. */
+export const PRE_ACCOUNT_SIGN_IN_METHODS = ['google', 'apple', 'magic_code'] as const
+
+export type PreAccountSignInMethod = (typeof PRE_ACCOUNT_SIGN_IN_METHODS)[number]
+
+/** The three events of the count before the account. No property holds typed text, an id of a person or an email. */
+export type PreAccountEvent =
+  | { readonly name: 'pre_account_opened'; readonly properties: Record<string, never> }
+  | { readonly name: 'pre_account_step_viewed'; readonly properties: { flow: PreAccountFlow; step: string } }
+  | { readonly name: 'pre_account_finished'; readonly properties: { method: PreAccountSignInMethod } }
+
+const PRE_ACCOUNT_FLOW_SET: ReadonlySet<GuidedFlowId> = new Set(PRE_ACCOUNT_FLOWS)
+
+/** Reads a step of a flow before the account as a count event. Any other event gives null. The step list stays the one of the guided flows. */
+export function toPreAccountStepEvent(event: GuidedFlowEvent): PreAccountEvent | null {
+  if (event.name !== 'guided_flow_step_viewed' || !PRE_ACCOUNT_FLOW_SET.has(event.properties.flow)) return null
+  return { name: 'pre_account_step_viewed', properties: { flow: event.properties.flow as PreAccountFlow, step: event.properties.step } }
+}
+
+export interface PreAccountTransport {
+  /** Sends one event. An instant event leaves at once, before the client stops. */
+  capture: (event: PreAccountEvent, options?: { instant?: boolean }) => void
+  /** Stops the client and drops what it holds in memory. */
+  stop: () => void
+}
+
+export interface PreAccountSessionDeps {
+  /** Reads the saved analytics choice of the device. It runs before the client exists. */
+  isOptedOut: () => boolean | Promise<boolean>
+  /** Makes the client with a new random name. It gives null when no client can start. */
+  connect: () => Promise<PreAccountTransport | null>
+}
+
+export interface PreAccountSession {
+  /** Starts the count of one opening. The first event is `pre_account_opened`, unless `announce` is false. */
+  open: (options?: { announce?: boolean }) => void
+  step: (event: GuidedFlowEvent) => void
+  /** Sends `pre_account_finished` and stops. */
+  finish: (method: PreAccountSignInMethod) => void
+  /** Stops with no event. A pending finish still goes out first. */
+  close: () => void
+}
+
+const PRE_ACCOUNT_QUEUE_LIMIT = 24
+
+/**
+ * One count before the account. It reads the saved choice before it makes any client.
+ * Events that come before the client is ready wait in order, and a finish that comes
+ * first stops the client only after it sends.
+ */
+export function createPreAccountSession(deps: PreAccountSessionDeps): PreAccountSession {
+  let generation = 0
+  let active = false
+  let transport: PreAccountTransport | null = null
+  let finishing = false
+  let queue: Array<{ event: PreAccountEvent; instant: boolean }> = []
+
+  const send = (event: PreAccountEvent, instant: boolean) => {
+    if (transport) transport.capture(event, instant ? { instant: true } : undefined)
+    else if (queue.length < PRE_ACCOUNT_QUEUE_LIMIT) queue.push({ event, instant })
+  }
+  const stop = () => {
+    generation += 1
+    active = false
+    finishing = false
+    queue = []
+    const current = transport
+    transport = null
+    current?.stop()
+  }
+
+  return {
+    open(options) {
+      if (active) return
+      active = true
+      const mine = ++generation
+      if (options?.announce !== false) queue.push({ event: { name: 'pre_account_opened', properties: {} }, instant: false })
+      void (async () => {
+        const optedOut = await Promise.resolve(deps.isOptedOut()).catch(() => true)
+        if (optedOut || mine !== generation) { if (mine === generation) stop(); return }
+        const connected = await deps.connect().catch(() => null)
+        if (mine !== generation) { connected?.stop(); return }
+        if (!connected) { stop(); return }
+        transport = connected
+        const waiting = queue
+        queue = []
+        for (const item of waiting) connected.capture(item.event, item.instant ? { instant: true } : undefined)
+        if (finishing) stop()
+      })()
+    },
+    step(event) {
+      if (!active || finishing) return
+      const mapped = toPreAccountStepEvent(event)
+      if (mapped) send(mapped, false)
+    },
+    finish(method) {
+      if (!active || finishing) return
+      finishing = true
+      send({ name: 'pre_account_finished', properties: { method } }, true)
+      if (transport) stop()
+    },
+    close() {
+      if (!active || finishing) return
+      stop()
+    },
+  }
+}

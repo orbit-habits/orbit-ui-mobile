@@ -1,7 +1,7 @@
 import { PostHog } from 'posthog-react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Sentry from '@sentry/react-native'
-import { markGuidedFlowCompleted, type GuidedFlowEvent, type GuidedFlowId } from '@orbit/shared/utils'
+import { markGuidedFlowCompleted, type GuidedFlowEvent, type GuidedFlowId, type PreAccountSignInMethod } from '@orbit/shared/utils'
 
 const key = process.env.EXPO_PUBLIC_POSTHOG_KEY
 const PREFERENCE_KEY = 'analytics-opt-out'
@@ -29,6 +29,28 @@ let gateQueue = Promise.resolve()
 let gateVersion = 0
 let gateReady = false
 let pendingAndroidUpdateCaptures: (() => void)[] = []
+
+export interface PreAccountRelay {
+  step: (event: GuidedFlowEvent) => void
+  finish: (method: PreAccountSignInMethod) => void
+  close: () => void
+}
+
+let preAccountRelay: PreAccountRelay | null = null
+
+export function setPreAccountRelay(relay: PreAccountRelay | null): void {
+  preAccountRelay = relay
+}
+
+export function endPreAccount(): void {
+  preAccountRelay?.close()
+  preAccountRelay = null
+}
+
+/** The sign-in gives an account. Call it before the login, so the count ends with its method. */
+export function capturePreAccountFinished(method: PreAccountSignInMethod): void {
+  preAccountRelay?.finish(method)
+}
 
 export async function getAnalyticsOptOut(): Promise<boolean> {
   preferenceLoad ??= AsyncStorage.getItem(PREFERENCE_KEY).then((value) => {
@@ -74,6 +96,7 @@ export function applyPostHogGate(enabled: boolean | undefined): Promise<void> {
 
 export async function setAnalyticsOptOut(next: boolean): Promise<void> {
   await getAnalyticsOptOut()
+  if (next) endPreAccount()
   const version = ++preferenceVersion
   optedOut = next
   const gateUpdate = applyPostHogGate(serverEnabled)
@@ -97,6 +120,7 @@ export async function setAnalyticsOptOut(next: boolean): Promise<void> {
 }
 
 export function identifyPostHogUser(userId: string, previousUserId?: string | null): void {
+  endPreAccount()
   if (previousUserId && previousUserId !== userId) resetPostHogUser()
   accountId = userId.toLowerCase()
   if (posthog && analyticsEnabled) posthog.identify(accountId)
@@ -115,6 +139,7 @@ export function captureHabitLogged(): void {
 }
 
 export function captureGuidedFlowEvent(event: GuidedFlowEvent): void {
+  preAccountRelay?.step(event)
   if (posthog && analyticsEnabled) posthog.capture(event.name, event.properties)
 }
 
