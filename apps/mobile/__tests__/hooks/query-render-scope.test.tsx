@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { habitKeys, profileKeys } from '@orbit/shared/query'
-import { useHabitMetrics, useHabits } from '@/hooks/use-habit-queries'
+import { useHabitDetail, useHabitMetrics, useHabits } from '@/hooks/use-habit-queries'
 import { useProfile } from '@/hooks/use-profile'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -60,5 +60,23 @@ describe('mobile query hook render scope', () => {
 
     expect(fetchStub.mock.calls.length).toBeGreaterThan(reads)
     expect(renders).toBe(settledRenders)
+  })
+
+  it('renders a consumer that reads isFetching while its refetch is in flight', async () => {
+    fetchStub.mockRejectedValueOnce(new Error('unavailable')).mockReturnValue(new Promise(() => {}))
+    let observed: Pick<ReturnType<typeof useHabitDetail>, 'data' | 'isFetching' | 'retry'> | undefined
+    function Consumer() {
+      const detail = useHabitDetail('h-1')
+      observed = { data: detail.data, isFetching: detail.isFetching, retry: detail.retry }
+      return null
+    }
+    await TestRenderer.act(() => {
+      renderer = TestRenderer.create(<QueryClientProvider client={queryClient}><Consumer /></QueryClientProvider>)
+    })
+    await vi.waitFor(() => expect(observed?.isFetching).toBe(false))
+
+    await TestRenderer.act(() => { void observed?.retry() })
+
+    await vi.waitFor(() => expect(observed?.isFetching).toBe(true))
   })
 })
