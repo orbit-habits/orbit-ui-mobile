@@ -60,7 +60,6 @@ export {
   STAT_VALUE_SIZER,
   mergeHabitDetailWithScopedHabit,
   parseHabitHistoryDate,
-  removeHabitDetailChild,
   shouldResetHabitChecklist,
   shouldShowHabitMetrics,
   type HabitHistoryDay,
@@ -131,7 +130,9 @@ export {
 } from './error-utils'
 export { isFeatureEnabled, lastKnownFlagsOf, resolveFlag } from './config'
 export type { LastKnownFlags } from './config'
-export { getMarkdownImageLabel, stripInlineMarkdown } from './markdown'
+export { getMarkdownImageLabel } from './markdown-image-label'
+export { stripInlineMarkdown } from './markdown'
+export { removeHabitDetailChild } from './habit-detail-children'
 export { splitDescriptionLinks } from './description-links'
 export {
   resolveShellDestination,
