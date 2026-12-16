@@ -1,7 +1,7 @@
 import type { HabitDetailUpdates, HabitListKey, HabitListSnapshots } from '@orbit/shared/query'
 import { snapshotHabitLists, restoreHabitLists, discardCachedHabitSearches } from '@/lib/habit-mutation-helpers'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { habitKeys, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails } from '@orbit/shared/query'
+import { habitKeys, refetchHabitLists, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails } from '@orbit/shared/query'
 
 import { API } from '@orbit/shared/api'
 import type { HabitScheduleItem, SuggestTagsResponse } from '@orbit/shared/types/habit'
@@ -78,10 +78,10 @@ function restoreTagMutationContext(
 }
 
 async function invalidateTagMutationQueries(queryClient: TagQueryClient): Promise<void> {
+  void refetchHabitLists(queryClient)
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: tagKeys.all }),
     queryClient.invalidateQueries({ queryKey: habitKeys.details() }),
-    queryClient.invalidateQueries({ queryKey: habitKeys.lists() }),
     queryClient.invalidateQueries({ queryKey: habitKeys.searches() }),
   ])
 }

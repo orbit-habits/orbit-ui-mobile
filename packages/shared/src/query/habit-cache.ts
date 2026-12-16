@@ -12,20 +12,22 @@ import { gamificationKeys, habitKeys, profileKeys } from './keys'
 /** The mutation key of every write that changes a habit list. */
 export const habitListMutationKey = ['habits', 'list-write'] as const
 
+export type HabitListClient = Pick<QueryClient, 'invalidateQueries' | 'isMutating' | 'getMutationCache'>
+
 interface HabitListRefetchFilters {
   queryKey?: typeof habitKeys.all | ReturnType<typeof habitKeys.lists>
   refetchType?: 'all'
 }
 
-const heldRefetches = new WeakMap<QueryClient, { filters: HabitListRefetchFilters; done: Promise<void> }>()
+const heldRefetches = new WeakMap<HabitListClient, { filters: HabitListRefetchFilters; done: Promise<void> }>()
 
-export function countHabitListWrites(queryClient: QueryClient): number {
+export function countHabitListWrites(queryClient: HabitListClient): number {
   if (typeof queryClient.isMutating !== 'function') return 0
   return queryClient.isMutating({ mutationKey: habitListMutationKey })
 }
 
 /** Resolves when no write of a habit list runs. A write stays in the count until its own `onSettled` ends, so never await this there. */
-export function waitForHabitListWrites(queryClient: QueryClient): Promise<void> {
+export function waitForHabitListWrites(queryClient: HabitListClient): Promise<void> {
   if (countHabitListWrites(queryClient) === 0) return Promise.resolve()
   return new Promise((resolve) => {
     const unsubscribe = queryClient.getMutationCache().subscribe(() => {
@@ -41,7 +43,7 @@ export function waitForHabitListWrites(queryClient: QueryClient): Promise<void> 
  * waits, and the last write to end makes one refetch for all: https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query.
  * The promise ends with the refetch, so a write never awaits it in its own callbacks.
  */
-export function refetchHabitLists(queryClient: QueryClient, filters: HabitListRefetchFilters = {}): Promise<void> {
+export function refetchHabitLists(queryClient: HabitListClient, filters: HabitListRefetchFilters = {}): Promise<void> {
   const held = heldRefetches.get(queryClient)
   if (held) {
     Object.assign(held.filters, filters)

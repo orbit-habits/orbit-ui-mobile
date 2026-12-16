@@ -34,7 +34,7 @@ import * as Sentry from '@sentry/react-native'
 import { useAuthStore } from '@/stores/auth-store'
 import { hasPushSubscriptionCapacity } from '@/hooks/use-push-subscriptions'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
-import { habitKeys, proactiveKeys } from '@orbit/shared/query'
+import { habitKeys, proactiveKeys, refetchHabitLists } from '@orbit/shared/query'
 import { getAccountId } from '@/lib/account-scope'
 import { getAccountGeneration, getSessionEpoch } from '@/lib/session-epoch'
 
@@ -715,7 +715,7 @@ function usePushNotificationsController(): UsePushNotificationsReturn {
 
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        void queryClient.invalidateQueries({ queryKey: habitKeys.all })
+        void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
         void syncGrantedPermission()
       }
     })

@@ -5,6 +5,7 @@ import {
   notificationKeys, profileKeys, tagKeys,
 } from './keys'
 import { QUERY_STALE_TIMES } from './options'
+import { refetchHabitLists, type HabitListClient } from './habit-cache'
 
 type QueryKey = readonly unknown[]
 
@@ -41,7 +42,7 @@ export function accountChangeQueryKeys(change: AccountChange): QueryKey[] {
 }
 
 export function invalidateAccountEvent(
-  queryClient: Pick<QueryClient, 'invalidateQueries'>,
+  queryClient: HabitListClient,
   event: { type: 'changes' | 'resync'; payload: AccountEventPayload },
   connectionId: string | null,
 ): void {
@@ -51,7 +52,8 @@ export function invalidateAccountEvent(
     : event.payload.changes.flatMap(accountChangeQueryKeys)
   const unique = new Map(keys.map((key) => [JSON.stringify(key), key]))
   for (const queryKey of unique.values()) {
-    void queryClient.invalidateQueries({ queryKey })
+    if (queryKey === habitKeys.all) void refetchHabitLists(queryClient, { queryKey })
+    else void queryClient.invalidateQueries({ queryKey })
   }
 }
 

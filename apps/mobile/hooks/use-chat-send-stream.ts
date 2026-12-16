@@ -12,7 +12,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage"
 import { useTranslation } from "react-i18next"
 import { type ChatStreamRequest,type BlockAnswerRequest,type BlockAnswerResult,closeBlock,buildChatMessageWithFileContent,buildChatClientContext,type ChatTurnOptions,enqueueChatPrompt,sendChatPrompt,sendQueuedChatPrompt,nextQueuedChatPrompt,type PreparedChatTurn,resolveChatImageMimeType } from "@orbit/shared/chat"
 import { hasComposerContent } from "@orbit/shared/contracts/composer"
-import { habitKeys,profileKeys } from "@orbit/shared/query"
+import { habitKeys, profileKeys, refetchHabitLists } from "@orbit/shared/query"
 import type { ChatClientContext } from "@orbit/shared/types"
 import type { Profile } from "@orbit/shared/types/profile"
 import { openChatStream } from "@/lib/chat-stream"
@@ -316,7 +316,7 @@ type ChatBreakdownRefreshInputs = Pick<ChatComposerState, 'queryClient'>
 
 export function useChatBreakdownRefresh(queryClient: ChatBreakdownRefreshInputs['queryClient']) {
   const handleBreakdownConfirmed = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+    void refetchHabitLists(queryClient)
     void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   }, [queryClient])
   return { handleBreakdownConfirmed }

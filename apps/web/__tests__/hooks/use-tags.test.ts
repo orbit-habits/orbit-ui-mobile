@@ -2,9 +2,9 @@ import { makeEnrichedHabitDetail } from '@orbit/shared/test-support/habit-detail
 import { useAuthStore } from '@/stores/auth-store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
+import { MutationObserver, QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import React from 'react'
-import { habitKeys, tagKeys } from '@orbit/shared/query'
+import { habitKeys, habitListMutationKey, tagKeys } from '@orbit/shared/query'
 import { createMockGoal } from '@orbit/shared/__tests__/factories'
 import type { HabitDetail, HabitScheduleItem } from '@orbit/shared/types/habit'
 import { useAssignTags, useCreateTag, useDeleteTag, useRestoreTag, useSuggestTags, useTags, useUpdateTag } from '@/hooks/use-tags'
@@ -426,6 +426,28 @@ describe('web tag hooks', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: tagKeys.all })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
     expect(mockShowSuccess).toHaveBeenCalledWith('undo.restored')
+  })
+
+  it('refetches the habit lists after a habit write ends, not while it runs', async () => {
+    const { restoreTag } = await import('@/lib/actions/tags')
+    vi.mocked(restoreTag).mockResolvedValue(undefined)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const reads = vi.fn(async () => [makeHabit()])
+    const stop = new QueryObserver(queryClient, { queryKey: habitKeys.list({ dateFrom: '2025-01-01' }), queryFn: reads, staleTime: Infinity }).subscribe(() => {})
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(1))
+    let finish!: () => void
+    const gate = new Promise<void>((resolve) => { finish = resolve })
+    void new MutationObserver(queryClient, { mutationKey: habitListMutationKey, mutationFn: () => gate }).mutate()
+    await waitFor(() => expect(queryClient.isMutating({ mutationKey: habitListMutationKey })).toBe(1))
+    const { result } = renderHook(() => useRestoreTag(), { wrapper: createWrapper(queryClient) })
+
+    await act(async () => {
+      await result.current.mutateAsync('tag-1')
+    })
+    expect(reads).toHaveBeenCalledTimes(1)
+    finish()
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+    stop()
   })
 
   it('surfaces an error toast when restoring a tag fails', async () => {

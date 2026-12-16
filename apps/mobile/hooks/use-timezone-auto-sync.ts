@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { gamificationKeys, habitKeys, profileKeys } from '@orbit/shared/query'
+import { gamificationKeys, habitKeys, profileKeys, refetchHabitLists } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import { formatAPIDateInTimeZone, millisecondsUntilNextDay } from '@orbit/shared/utils'
 import { isQueuedResult, performQueuedApiMutation } from '@/lib/queued-api-mutation'
@@ -30,7 +30,7 @@ async function queueTimezoneSyncIfNeeded(
       old ? { ...old, timeZone: detected } : old,
     )
     void queryClient.invalidateQueries({ queryKey: gamificationKeys.all, refetchType: 'none' })
-    void queryClient.invalidateQueries({ queryKey: habitKeys.all })
+    void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
   } catch {
   }
 }
