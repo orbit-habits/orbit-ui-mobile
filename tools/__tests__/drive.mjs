@@ -5,6 +5,8 @@ import { dirname, join } from "node:path"
 
 import { marked, planPull, ticketIsFinished } from "../drive.mjs"
 import { readDriveConfig, workerEnvironment } from "../lib/config.mjs"
+import { GATE_TIMEOUT_SECONDS, readGate, recordFile } from "../lib/gate-commands.mjs"
+import { gate } from "../lib/worker-gate-hook.mjs"
 import {
   bodyFindings,
   classLines,
@@ -1134,6 +1136,78 @@ const launchCases = async () => {
   moving.ends(null, "SIGKILL")
   const hard = await moving.run
   same("lib/worker.mjs: a ceiling kill names its clock", [hard.killed, hard.killReason, hard.exitCode, hard.signal], ["hard-ceiling", "passed its hard ceiling", null, "SIGKILL"])
+
+  const gateWorktree = (directory) => {
+    for (const path of ["apps/web/package.json", "tools/check-dashes.mjs"]) { mkdirSync(dirname(join(directory, path)), { recursive: true }); writeFileSync(join(directory, path), JSON.stringify({ scripts: { "type-check": "x", lint: "x" } })) }
+    const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: directory })
+    for (const args of [["init", "-q", "--initial-branch=main"], ["add", "-A"], ["commit", "-q", "-m", "base"], ["update-ref", "refs/remotes/origin/main", "HEAD"]]) git(...args)
+    writeFileSync(join(directory, "apps/web/a.ts"), "export {}\n")
+    for (const args of [["add", "-A"], ["commit", "-q", "-m", "work"]]) git(...args)
+    return join(directory, ".git")
+  }
+  // The real gate runs at once on its own clock. The test shows its start record to the worker for `ms`, then its end record.
+  const gateFor = async ({ directory, clock }, gitDir, ms, ok = true) => {
+    let now = clock.now()
+    let during = null
+    gate({ cwd: directory, run: "worker", clock: () => now, execute: () => {
+      if (during === null) { during = readFileSync(recordFile(gitDir), "utf8"); now += ms }
+      return { command: "c", ok, tail: "" }
+    } })
+    const after = readFileSync(recordFile(gitDir), "utf8")
+    writeFileSync(recordFile(gitDir), during)
+    await clock.advance(ms)
+    writeFileSync(recordFile(gitDir), after)
+  }
+  // The log grows at each sample, so only the hard ceiling can end these runs.
+  const gatedLaunch = (name) => { let bytes = 0; const scene = workerLaunchHarness(name, { logSize: () => (bytes += 10) }); return { ...scene, gitDir: gateWorktree(scene.directory) } }
+
+  const gated = gatedLaunch("ceiling-gated")
+  await gated.clock.advance(44 * 60000)
+  await gateFor(gated, gated.gitDir, 10 * 60000)
+  gated.ends(0)
+  const gatedFacts = await gated.run
+  const { run, green, startedAt, endedAt } = readGate(gated.gitDir)
+  same("lib/worker.mjs: a 44-minute run whose Stop gate takes 10 minutes exits 0 with its gate record", [gatedFacts.exitCode, gatedFacts.killed, run, green, startedAt, endedAt], [0, null, "worker", true, new Date(44 * 60000).toISOString(), new Date(54 * 60000).toISOString()])
+
+  const twice = gatedLaunch("ceiling-two-gates")
+  await twice.clock.advance(20 * 60000)
+  await gateFor(twice, twice.gitDir, 10 * 60000, false)
+  await twice.clock.advance(24 * 60000)
+  await gateFor(twice, twice.gitDir, 10 * 60000, false)
+  same("lib/worker.mjs: the time of two gates of one run stays outside the ceiling", [twice.signals, readGate(twice.gitDir).blocks], [[], 2])
+  await twice.clock.advance(60000)
+  same("lib/worker.mjs: 45 minutes of work around two gates end the run", twice.signals, [[4242, "SIGTERM"]])
+  twice.ends(null, "SIGTERM")
+  await twice.run
+
+  const startRecord = { head: "a", green: false, failures: [], blocks: 0, earlierMs: 0, startedAt: new Date(44 * 60000).toISOString(), endedAt: null, at: null }
+  const hung = gatedLaunch("ceiling-hung-gate")
+  await hung.clock.advance(44 * 60000)
+  writeFileSync(recordFile(hung.gitDir), JSON.stringify({ ...startRecord, run: "worker" }))
+  await hung.clock.advance(GATE_TIMEOUT_SECONDS * 1000)
+  same("lib/worker.mjs: a live gate holds the ceiling up to its 1500 s limit", hung.signals, [])
+  await hung.clock.advance(60000)
+  same("lib/worker.mjs: a gate that passes 1500 s counts again, and the ceiling ends the run", hung.signals, [[4242, "SIGTERM"]])
+  hung.ends(null, "SIGTERM")
+  same("lib/worker.mjs: that run names the hard ceiling", (await hung.run).killed, "hard-ceiling")
+
+  const stale = gatedLaunch("ceiling-stale-gate")
+  writeFileSync(recordFile(stale.gitDir), JSON.stringify({ ...startRecord, run: "other-run" }))
+  await stale.clock.advance(45 * 60000)
+  same("lib/worker.mjs: the gate record of another run does not hold the ceiling", stale.signals, [[4242, "SIGTERM"]])
+  stale.ends(null, "SIGTERM")
+  await stale.run
+
+  const long = join(root, "drive-worker", "gate-26m")
+  const longGit = gateWorktree(long)
+  let longClock = 0
+  const limits = []
+  const longOutput = gate({ cwd: long, run: "worker", clock: () => longClock, execute: (_top, _entry, limitMs) => {
+    limits.push(limitMs)
+    longClock += 13 * 60000
+    return { command: "c", ok: true, tail: "" }
+  } })
+  same("lib/worker-gate-hook.mjs: a 26-minute gate is stopped by its own limit and writes a red record with its end", [limits.slice(0, 2), longOutput.reason.includes("not run: the gate spent the time limit of the Stop hook"), readGate(longGit).green, readGate(longGit).endedAt], [[600000, 600000], true, false, new Date(26 * 60000).toISOString()])
 
   const stalled = workerLaunchHarness("stalled")
   await stalled.clock.advance(9 * 60000)

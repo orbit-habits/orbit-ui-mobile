@@ -4630,6 +4630,9 @@ const pidFileOf = (env, stem) => {
   }
 }
 
+/** True when the run of a pid file spent its hard ceiling. The time of its `Stop` hook gates does not count. */
+const pastCeiling = (env, file) => env.worker.ceilingLeftMs({ ...file, startedAt: Date.parse(file.startedAt) }, env.now()) <= 0
+
 /**
  * A worker that this process did not start has no timer here, so each tick checks its three clocks from its pid file, its
  * launch record and its log: the hard ceiling, the log cap and the no-progress window. It gets SIGTERM at a clock and
@@ -4645,7 +4648,7 @@ const enforceOrphanClocks = async (env, mem) => {
       const entry = mem.orphans.get(stem) ?? { watch: env.worker.progressWatch({ worktree: record.worktree, logFile: record.logFile, startedAt: env.now(), clock: { now: env.now } }), reason: null }
       mem.orphans.set(stem, entry)
       if (entry.reason !== null) { env.worker.killWorkerTree(file.pid, "SIGKILL"); continue }
-      const reason = env.now() - Date.parse(file.startedAt) >= env.worker.WORKER_LIMITS.hardCeilingMs ? "hard-ceiling" : await entry.watch()
+      const reason = pastCeiling(env, file) ? "hard-ceiling" : await entry.watch()
       if (reason === null) continue
       entry.reason = reason
       log(env, `ticket#${record.ticketNumber}`, "kill", `a worker that this process did not start ${env.worker.KILL_REASONS[reason]}: ${record.branch}`)
@@ -4665,7 +4668,7 @@ const enforceRunCeiling = (env, mem, { stem, slot }) => {
   const file = pidFileOf(env, stem)
   if (file === null) return void mem.orphans.delete(stem)
   if (mem.orphans.has(stem)) return env.worker.killWorkerTree(file.pid, "SIGKILL")
-  if (env.now() - Date.parse(file.startedAt) < env.worker.WORKER_LIMITS.hardCeilingMs) return
+  if (!pastCeiling(env, file)) return
   mem.orphans.set(stem, { reason: "hard-ceiling" })
   log(env, stem, "kill", `a run that this process did not start ${env.worker.KILL_REASONS["hard-ceiling"]}`)
   env.worker.killWorkerTree(file.pid, "SIGTERM")
