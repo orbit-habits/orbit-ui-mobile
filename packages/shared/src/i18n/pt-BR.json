@@ -2941,7 +2941,7 @@
       "warning": "Você tem tempo para mudar de ideia. Depois disso, a conta é apagada de vez e não dá para desfazer.",
       "warningFree": "Quando você confirma, o Orbit desativa a sua conta. 7 dias depois que você confirma, o Orbit apaga a conta de vez. Entre de novo antes disso para cancelar.",
       "warningAppStore": "Apagar a conta do Orbit não cancela sua assinatura da App Store. Cancele nos ajustes da Apple para evitar novas cobranças.",
-      "warningPro": "Quando você confirma, o Orbit desativa a sua conta. O Orbit apaga a conta de vez 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma. Entre de novo antes disso para cancelar.",
+      "warningPro": "Quando você confirma, o Orbit desativa a sua conta. O Orbit apaga a conta de vez 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma: em até 30 dias a partir de hoje. Entre de novo antes disso para cancelar.",
       "warningDetail": "Todos os seus dados serão apagados de vez: hábitos, histórico de conclusão, conversas com a IA e configurações. Vamos enviar um código de confirmação para o seu e-mail.",
       "sendCode": "Enviar código",
       "sendQuestion": "Mando o código por e-mail?",

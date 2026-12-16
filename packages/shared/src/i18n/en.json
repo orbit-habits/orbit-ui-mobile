@@ -2941,7 +2941,7 @@
       "warning": "You have time to change your mind. After that, the deletion is permanent and cannot be undone.",
       "warningFree": "When you confirm, Orbit deactivates your account. 7 days after you confirm, Orbit permanently erases it. Sign in again before then to cancel.",
       "warningAppStore": "Deleting your Orbit account does not cancel your App Store subscription. Cancel it in Apple settings to stop future charges.",
-      "warningPro": "When you confirm, Orbit deactivates your account. Orbit permanently erases it 7 days after your paid period ends, and at most 30 days after you confirm. Sign in again before then to cancel.",
+      "warningPro": "When you confirm, Orbit deactivates your account. Orbit permanently erases it 7 days after your paid period ends, and at most 30 days after you confirm: up to 30 days from today. Sign in again before then to cancel.",
       "warningDetail": "All your data will be permanently deleted, including your habits, completion history, AI conversations, and settings. We'll email you a confirmation code to continue.",
       "sendCode": "Send code",
       "sendQuestion": "Can I send the code to your email?",
