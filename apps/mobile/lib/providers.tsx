@@ -50,6 +50,7 @@ import { StoreBillingProvider } from '@/hooks/store-billing-provider'
 import { PostHogProvider } from 'posthog-react-native'
 import { useConfig } from '@/hooks/use-config'
 import { applyPostHogGate, captureScreen, posthog } from './posthog'
+import { openPreAccount } from './pre-account-analytics'
 import * as Sentry from '@sentry/react-native'
 import { extractBackendStatus, isNetworkUnavailableError } from '@orbit/shared/utils'
 import { retirePersistentReminder } from './retired-persistent-reminder'
@@ -101,6 +102,16 @@ function PostHogGate() {
       if (enabled) captureScreen(screen)
     })
   }, [enabled, screen])
+
+  return null
+}
+
+function PreAccountGate() {
+  const signedOut = useAuthStore((s) => !s.isLoading && s.sessionPhase === 'signed-out')
+
+  useEffect(() => {
+    if (signedOut) openPreAccount()
+  }, [signedOut])
 
   return null
 }
@@ -238,6 +249,7 @@ function AuthInitializer({
       <ThemeProvider captureTheme={capturePreferences?.theme ?? null}>
         <View style={{ flex: 1 }}>
           {posthog ? <PostHogGate /> : null}
+          {posthog ? <PreAccountGate /> : null}
           <OfflineManager />
           <AccountEventConnection />
           <StoreBillingProvider>{children}</StoreBillingProvider>

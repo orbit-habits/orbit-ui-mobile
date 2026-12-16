@@ -3165,6 +3165,7 @@
       "apple": "Apple: for Sign in with Apple, push notifications on iOS and in the Mac app through the Apple Push Notification service, and subscription purchases through the App Store",
       "sentry": "Sentry: for crash and error reports. On Android and iOS, these include device and OS details, a random installation ID, and an approximate city inferred from the request IP address, without your name, email, or account details",
       "posthog": "PostHog (US Cloud): for product analytics linked to an account identifier and plan details, plus web traffic and performance analytics; we do not send habit or chat content",
+      "posthogBeforeAccount": "PostHog (US Cloud), before you have an account: Orbit counts that the app opened, which first steps and sign-in steps you saw, and that you reached an account. It uses a random name that lives only in memory and is gone when you close the app. It stores no identifier on your device, it never joins these counts to your account, and it never sends what you type. If you turned analytics off on this device, it sends nothing",
       "render": "Render (Ohio, United States): for web and API hosting and the database",
       "s3": "Amazon S3 (us-east-2): for file uploads",
       "turnstile": "Cloudflare Turnstile: for bot protection during sign-in"
@@ -3337,10 +3338,10 @@
         "marksLabel": "Words Orbit understood",
         "startersTitle": "If you want a start",
         "starters": {
-          "water": "Drink water in the morning",
-          "walk": "Walk 3 times a week",
-          "read": "Read before bed",
-          "tidy": "Tidy the house on Saturday"
+          "water": "Drink water every day at 8:00",
+          "walk": "Walk every Mon, Wed and Fri at 18:00",
+          "read": "Read every day at 21:30",
+          "tidy": "Tidy the house every Saturday at 10:00"
         },
         "starterLabels": {
           "water": "Drink water",

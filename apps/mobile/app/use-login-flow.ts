@@ -10,6 +10,8 @@ import { ApiClientError, extractAuthBackendMessage, getAuthCallbackErrorKey, isV
   deriveLoginEmailSubmission, recordLoginFailure, type LoginAttempts, type LoginCodeFailure } from '@orbit/shared/utils'
 import { LoginAttemptScope, readLoginEmailLink, type LoginAttempt, type LoginEmailLink } from '@orbit/shared/utils/login-attempt'
 import { useAuthStore, getSessionGeneration } from '@/stores/auth-store'
+import { capturePreAccountFinished } from '@/lib/posthog'
+import type { PreAccountSignInMethod } from '@orbit/shared/utils'
 import { apiClient } from '@/lib/api-client'
 import { useLoginCodeEntry } from '@/hooks/use-login-code-entry'
 import type { BackendLoginResponse } from '@orbit/shared/types/auth'
@@ -90,6 +92,7 @@ export function useLoginFlow(isAuthCallback = false) {
   const [codeFailure, setCodeFailure] = useState<LoginCodeFailure>(null)
   const [lockCountdown, setLockCountdown] = useState(0)
   const [accountBack, setAccountBack] = useState<BackendLoginResponse | null>(null)
+  const accountMethod = useRef<PreAccountSignInMethod>('magic_code')
   const busy = useRef(false)
   const [attemptScope] = useState(() => new LoginAttemptScope())
   const pendingAutoCode = useRef<{ code: string; attempt: LoginAttempt } | null>(null)
@@ -251,10 +254,11 @@ export function useLoginFlow(isAuthCallback = false) {
     finally { busy.current = false; setIsSubmitting(false) }
   }
 
-  async function completeLogin(response: BackendLoginResponse, attemptId: string, attempt: LoginAttempt) {
+  async function completeLogin(response: BackendLoginResponse, attemptId: string, attempt: LoginAttempt, method: PreAccountSignInMethod) {
     const isCurrentAttempt = () => attemptScope.owns(attempt, getSessionGeneration().epoch) && isAuthReturnUrlAttemptCurrent(attemptId)
     if (!isCurrentAttempt() || useAuthStore.getState().isAuthenticated) return
     attemptScope.release(attempt)
+    capturePreAccountFinished(method)
     const isCurrentLoginSession = await login(response.token, response.refreshToken, {
       userId: response.userId, name: response.name, email: response.email,
     }, attempt.epoch, isCurrentAttempt, (epoch) => {
@@ -347,8 +351,8 @@ export function useLoginFlow(isAuthCallback = false) {
           ...protection, ...(referralCode ? { referralCode } : {}) }), skipAuthRecovery: true, isCurrent, signal: controller.signal,
       })
       if (!isCurrent() || !isAuthReturnUrlAttemptCurrent(returnUrlAttempt.id)) return
-      if (response.wasReactivated) { accountAttempt.current = attempt; setAccountBack(response) }
-      else await completeLogin(response, returnUrlAttempt.id, attempt)
+      if (response.wasReactivated) { accountAttempt.current = attempt; accountMethod.current = 'magic_code'; setAccountBack(response) }
+      else await completeLogin(response, returnUrlAttempt.id, attempt, 'magic_code')
     } catch (error: unknown) { if (isCurrent()) reportVerificationFailure(error) }
     finally { attemptScope.release(attempt); busy.current = false; setIsSubmitting(false) }
   }
@@ -428,8 +432,8 @@ export function useLoginFlow(isAuthCallback = false) {
         referralCode: referralCode ?? undefined, attemptId: returnUrlAttempt.id, isCurrent })
       if (!isCurrent()) return
       if (result.response) {
-        if (result.response.wasReactivated) { accountAttempt.current = attempt; setAccountBack(result.response) }
-        else await completeLogin(result.response, returnUrlAttempt.id, attempt)
+        if (result.response.wasReactivated) { accountAttempt.current = attempt; accountMethod.current = 'apple'; setAccountBack(result.response) }
+        else await completeLogin(result.response, returnUrlAttempt.id, attempt, 'apple')
       } else if (result.url) {
         router.replace({ pathname: '/auth-callback', params: Object.fromEntries(new URL(result.url).searchParams) })
       }
@@ -461,7 +465,7 @@ export function useLoginFlow(isAuthCallback = false) {
     busy.current = true
     setIsSubmitting(true)
     setErrorKey(null)
-    try { await returnUrlAttempt.ready; await completeLogin(accountBack, returnUrlAttempt.id, attempt) }
+    try { await returnUrlAttempt.ready; await completeLogin(accountBack, returnUrlAttempt.id, attempt, accountMethod.current) }
     catch { setErrorKey('auth.errors.unknownError') }
     finally { busy.current = false; setIsSubmitting(false) }
   }

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   capturePwaInstalled: vi.fn(),
 }))
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
 vi.mock('@/hooks/use-config', () => ({ useConfig: mocks.useConfig }))
 vi.mock('@/lib/posthog', () => ({
   applyPostHogGate: mocks.applyPostHogGate,

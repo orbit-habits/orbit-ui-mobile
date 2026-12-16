@@ -3165,6 +3165,7 @@
       "apple": "Apple: para entrar com a Apple, receber notificações push no iOS e no app para Mac pelo Apple Push Notification service e comprar assinaturas pela App Store",
       "sentry": "Sentry: para relatórios de falhas e erros. No Android e no iOS, eles incluem informações do aparelho e do sistema, um identificador aleatório da instalação e a cidade aproximada, estimada pelo endereço IP da conexão, sem nome, e-mail nem dados da conta",
       "posthog": "PostHog (nuvem nos Estados Unidos): para análises de uso do produto vinculadas a um identificador da conta e a detalhes do plano, além de análises de tráfego web e desempenho; não enviamos conteúdo de hábitos nem do chat",
+      "posthogBeforeAccount": "PostHog (nuvem nos Estados Unidos), antes de você ter uma conta: o Orbit conta que o app foi aberto, quais primeiros passos e etapas de login você viu e que você chegou a uma conta. Para isso, usa um nome aleatório que fica só na memória e some quando você fecha o app. Não guarda nenhum identificador no seu aparelho, nunca liga essas contagens à sua conta e nunca envia o que você digita. Se você desativou as análises neste aparelho, nada é enviado",
       "render": "Render (Ohio, Estados Unidos): para hospedar o aplicativo web, a API e o banco de dados",
       "s3": "Amazon S3 (us-east-2): para armazenar arquivos enviados",
       "turnstile": "Cloudflare Turnstile: para proteção contra bots durante o acesso à conta"
@@ -3337,10 +3338,10 @@
         "marksLabel": "Palavras que o Orbit entendeu",
         "startersTitle": "Ideias para começar",
         "starters": {
-          "water": "Beber água pela manhã",
-          "walk": "Caminhar 3 vezes por semana",
-          "read": "Ler antes de dormir",
-          "tidy": "Arrumar a casa no sábado"
+          "water": "Beber água todo dia às 8:00",
+          "walk": "Caminhar toda seg, qua e sex às 18:00",
+          "read": "Ler todo dia às 21:30",
+          "tidy": "Arrumar a casa todo sábado às 10:00"
         },
         "starterLabels": {
           "water": "Beber água",

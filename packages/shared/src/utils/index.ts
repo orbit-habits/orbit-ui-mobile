@@ -991,6 +991,16 @@ export {
   type GuidedFlowId,
   type GuidedFlowSink,
   type GuidedFlowTracker,
+  PRE_ACCOUNT_FLOWS,
+  PRE_ACCOUNT_SIGN_IN_METHODS,
+  toPreAccountStepEvent,
+  createPreAccountSession,
+  type PreAccountEvent,
+  type PreAccountFlow,
+  type PreAccountSignInMethod,
+  type PreAccountTransport,
+  type PreAccountSession,
+  type PreAccountSessionDeps,
 } from './guided-flow-events'
 
 export { parseDatePhrase, type DatePhraseContext, type DatePhraseResult } from './date-phrase-parser'
