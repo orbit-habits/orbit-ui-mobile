@@ -641,7 +641,6 @@ select[aria-hidden="true"] {
 
 .orbit-sheet-close {
   display: inline-flex;
-  margin-inline-start: auto;
   width: 48px;
   min-height: 48px;
   flex: 0 0 auto;
