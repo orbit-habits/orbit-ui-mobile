@@ -81,7 +81,7 @@ const AGENT_INVALIDATION_KEY_FAMILIES: readonly (readonly unknown[])[] = [
 export async function invalidateAgentQueries(queryClient: QueryClient): Promise<void> {
   await Promise.all(
     AGENT_INVALIDATION_KEY_FAMILIES.map((queryKey) =>
-      queryKey === habitKeys.all ? refetchHabitLists(queryClient, { queryKey }) : queryClient.invalidateQueries({ queryKey }),
+      queryKey === habitKeys.all ? refetchHabitLists(queryClient, { queryKey: habitKeys.all }) : queryClient.invalidateQueries({ queryKey }),
     ),
   )
 }

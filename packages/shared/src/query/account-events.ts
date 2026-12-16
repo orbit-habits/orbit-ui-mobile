@@ -52,7 +52,7 @@ export function invalidateAccountEvent(
     : event.payload.changes.flatMap(accountChangeQueryKeys)
   const unique = new Map(keys.map((key) => [JSON.stringify(key), key]))
   for (const queryKey of unique.values()) {
-    if (queryKey === habitKeys.all) void refetchHabitLists(queryClient, { queryKey })
+    if (queryKey === habitKeys.all) void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
     else void queryClient.invalidateQueries({ queryKey })
   }
 }

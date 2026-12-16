@@ -22,10 +22,11 @@ describe('account events', () => {
 
   it('maps notifications and skips events from the same connection', () => {
     expect(accountChangeQueryKeys({ kind: 'notification', op: 'create', ids: [habitId] })).toContainEqual(notificationKeys.all)
-    const invalidateQueries = vi.fn()
-    invalidateAccountEvent({ invalidateQueries }, { type: 'changes', payload }, 'own')
+    const client = new QueryClient()
+    const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+    invalidateAccountEvent(client, { type: 'changes', payload }, 'own')
     expect(invalidateQueries).not.toHaveBeenCalled()
-    invalidateAccountEvent({ invalidateQueries }, { type: 'changes', payload }, 'other')
+    invalidateAccountEvent(client, { type: 'changes', payload }, 'other')
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.all })
     expect(accountChangeQueryKeys({ kind: 'futureKind', op: 'update', ids: [] })).toContainEqual(habitKeys.all)
   })
