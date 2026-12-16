@@ -177,6 +177,13 @@ async function verifyOwnedPurchases(purchases: Purchase[], isCurrent: () => bool
   return { restored, failed }
 }
 
+function settleWithin(work: Promise<unknown>, limit: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, limit)
+    void work.finally(() => { clearTimeout(timer); resolve() })
+  })
+}
+
 function isPurchaseAccountCurrent(account: { id: string | null; generation: number }) {
   return account.id === getAccountId() && account.generation === getAccountGeneration()
 }
@@ -387,17 +394,7 @@ export function useStoreBillingConnection(options?: { preferReferralOffer?: bool
     recoveryAccount.current = userId
     restoreBusy.current = true
     const account = { id: getAccountId(), generation: getAccountGeneration() }
-    let released = false
-    const release = () => {
-      clearTimeout(limit)
-      if (released) return
-      released = true
-      if (recoveryAccount.current !== userId) return
-      restoreBusy.current = false
-      setIsRestoring(false)
-    }
-    const limit = setTimeout(release, STORE_RECOVERY_TIMEOUT_MS)
-    void Promise.resolve().then(() => {
+    const recovery = Promise.resolve().then(() => {
       if (!isPurchaseAccountCurrent(account)) return []
       setIsRestoring(true)
       return getPendingTransactionsIOS()
@@ -408,7 +405,11 @@ export function useStoreBillingConnection(options?: { preferReferralOffer?: bool
       if (restored) await invalidateEntitlement(account)
       if (failed) setErrorKey('upgrade.appStore.error.serviceUnavailable')
     }).catch(() => { if (isPurchaseAccountCurrent(account)) setErrorKey('upgrade.appStore.error.serviceUnavailable') })
-      .finally(release)
+    void settleWithin(recovery, STORE_RECOVERY_TIMEOUT_MS).then(() => {
+      if (recoveryAccount.current !== userId) return
+      restoreBusy.current = false
+      setIsRestoring(false)
+    })
   }, [connected, invalidateEntitlement, isApple, userId])
 
   const clearError = useCallback(() => setErrorKey(null), [])
