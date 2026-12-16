@@ -554,6 +554,11 @@ async function handleDirectToggle(context: ParentPromptContext, habit: Normalize
   if (written) await refetch().catch(() => undefined)
 }
 
+function dismissParentPrompts({ promptedParentIdsRef, setParentPromptQueue }: ParentPromptContext) {
+  promptedParentIdsRef.current.clear()
+  setParentPromptQueue((current) => current.prompts.length ? createParentPromptQueue(current.date) : current)
+}
+
 function createParentPromptController(context: Current<ParentPromptContext>) {
   const bind = <Arguments extends unknown[], Result>(action: (context: ParentPromptContext, ...arguments_: Arguments) => Result) =>
     (...arguments_: Arguments) => action(context.current, ...arguments_)
@@ -561,7 +566,7 @@ function createParentPromptController(context: Current<ParentPromptContext>) {
     cancelParentPrompt: bind(cancelParentPrompt), checkAndPromptParentLog: bind(checkAndPromptParentLog),
     settleBulkHabitResolutions: bind(settleBulkHabitResolutions), skipFromRow: bind(skipFromRow),
     confirmParentSettlement: bind(confirmParentSettlement), selectParentAncestor: bind(selectParentAncestor),
-    handleDirectToggle: bind(handleDirectToggle),
+    handleDirectToggle: bind(handleDirectToggle), dismissParentPrompts: bind(dismissParentPrompts),
   }
 }
 

@@ -117,14 +117,6 @@ function TodayHydrationSurface({
   )
 }
 
-function ResettableTodayHydrationSurface(props: Readonly<{
-  initialToday: string
-  initialHabits: TodayInitialHabits
-}>) {
-  const todayResetVersion = useUIStore((state) => state.todayResetVersion)
-  return <TodayHydrationSurface key={todayResetVersion} {...props} />
-}
-
 function createTree(
   queryClient: QueryClient,
   initialToday: string,
@@ -134,7 +126,7 @@ function createTree(
     <QueryClientProvider client={queryClient}>
       <TestIntlProvider locale="en" messages={en}>
         <TodayProvider>
-          <ResettableTodayHydrationSurface
+          <TodayHydrationSurface
             initialToday={initialToday}
             initialHabits={initialHabits}
           />

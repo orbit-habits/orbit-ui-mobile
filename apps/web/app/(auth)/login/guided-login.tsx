@@ -32,7 +32,7 @@ interface GuidedLoginProps {
   turnstileWidget: ReactNode
 }
 
-function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turnstileWidget }: GuidedLoginProps): FlowStepView & { footer: ReactNode } {
+function emailStep({ flow, callback, onDismissCallback, turnstileWidget }: GuidedLoginProps): FlowStepView & { footer: ReactNode } {
   const { t } = flow
   const pendingProvider = getPendingAuthProvider(callback)
   const isGoogleLoading = flow.isGoogleLoading || pendingProvider === 'google'
@@ -58,7 +58,7 @@ function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turn
           {errors.send ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{errors.send}</p> : null}
           <div data-login-continue="" className="flex flex-col">
             {/* eslint-disable-next-line local/max-button-words -- the onboarding Continue keeps the consequence of the flow-ending primary action, as DESIGN.md allows. */}
-            <PillButton signInAction loading={flow.isSubmitting} focusableWhenLoading hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={submit}>
+            <PillButton signInAction loading={flow.isSubmitting || flow.awaitsCheck} focusableWhenLoading hint={flow.isOnline ? undefined : t('auth.errors.offline')} onClick={submit}>
               {flow.fromOnboarding ? t('auth.onboarding.continue') : t('auth.sendCode')}
             </PillButton>
           </div>
@@ -107,7 +107,7 @@ function codeStep({ flow, canSubmitTurnstile, turnstileWidget }: GuidedLoginProp
     ),
     primary: waiting || expired ? undefined : {
       label: t('auth.verify'), onPress: () => void flow.verifyCode(),
-      loading: flow.isSubmitting && !flow.isResending, hint: loginRefusalHint(t, flow.isOnline, canSubmitTurnstile),
+      loading: (flow.isSubmitting && !flow.isResending) || flow.awaitsCheck, hint: loginRefusalHint(t, flow.isOnline, canSubmitTurnstile),
     },
     footer: null,
   }

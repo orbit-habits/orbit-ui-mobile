@@ -126,14 +126,22 @@ describe.each(authLocales)('guided sign-in in %s', (locale) => {
     expect(screen.getByRole('button', { name: t('auth.verify') })).toHaveAccessibleDescription(t('auth.errors.offline'))
   })
 
-  it('keeps the email step and names the human check as the reason while it is not passed', () => {
-    const { t, container, unmount } = show('email', locale, { overrides: { email: 'person@example.com', turnstileSiteKey: 'site-key', turnstileToken: null, turnstileResetKey: 0, onTurnstileToken: vi.fn() } })
+  it('keeps the email step with the human check in its place, and Continue loads only while a press waits for the check', () => {
+    const turnstile = { email: 'person@example.com', turnstileSiteKey: 'site-key', turnstileToken: null, turnstileResetKey: 0, onTurnstileToken: vi.fn() }
+    const { t, container, unmount } = show('email', locale, { overrides: turnstile })
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('auth.email'))
-    expect(screen.getByRole('button', { name: t('auth.sendCode') })).toHaveAccessibleDescription(t('auth.turnstileLabel'))
+    expect(screen.getByRole('button', { name: t('auth.sendCode') })).not.toHaveAttribute('aria-busy', 'true')
     expect(container.querySelector('form [data-turnstile]')).not.toBeNull()
     unmount()
-    const code = show('code', locale, { overrides: { turnstileSiteKey: 'site-key', turnstileToken: null, turnstileResetKey: 0, onTurnstileToken: vi.fn() } })
-    expect(code.container.querySelector('form [data-turnstile]')).not.toBeNull()
+    const waiting = show('email', locale, { overrides: { ...turnstile, awaitsCheck: true } })
+    expect(screen.getByRole('button', { name: t('auth.sendCode') })).toHaveAttribute('aria-busy', 'true')
+    waiting.unmount()
+    for (const guided of [true, false]) {
+      const code = show('code', locale, { guided, overrides: { ...turnstile, awaitsCheck: true } })
+      expect(code.container.querySelector('form [data-turnstile]')).not.toBeNull()
+      expect(screen.getByRole('button', { name: t('auth.verify') }), `guided ${guided}`).toHaveAttribute('aria-busy', 'true')
+      code.unmount()
+    }
   })
 
   it('asks the code question, and the Orbit line states where the code went', () => {

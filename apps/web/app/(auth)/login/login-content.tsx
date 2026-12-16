@@ -38,7 +38,7 @@ export function LoginContent({ callback }: Readonly<{ callback?: LoginCallback }
   useSignInCompletion(guided && (account || flow.signedIn))
   const canSubmitTurnstile = !flow.turnstileSiteKey || Boolean(flow.turnstileToken)
   const turnstileWidget = flow.turnstileSiteKey && flow.isOnline
-    ? <TurnstileWidget key={flow.turnstileResetKey} siteKey={flow.turnstileSiteKey} resetKey={flow.turnstileResetKey} onToken={flow.onTurnstileToken} stackGap={guided ? 12 : 24} />
+    ? <TurnstileWidget key={flow.turnstileResetKey} siteKey={flow.turnstileSiteKey} resetKey={flow.turnstileResetKey} onToken={flow.onTurnstileToken} onStateChange={flow.onTurnstileState} stackGap={guided ? 12 : 24} />
     : null
   if (guided) return (
     <LazyMotion features={domMin}>
@@ -59,12 +59,12 @@ export function LoginContent({ callback }: Readonly<{ callback?: LoginCallback }
         <div className="flex flex-col gap-6">
           {flow.step === 'email' && <LoginHeader step="email" t={t} fromOnboarding={flow.fromOnboarding} pendingHabitCount={flow.pendingHabitCount} />}
           {flow.step === 'email' ? <LoginEmailStep flow={flow} callback={callback} callbackDismissed={callbackDismissed}
-            onDismissCallback={() => setCallbackDismissed(true)} canSubmitTurnstile={canSubmitTurnstile} turnstileWidget={turnstileWidget} />
+            onDismissCallback={() => setCallbackDismissed(true)} turnstileWidget={turnstileWidget} />
             : <CodeStep email={flow.email} codeDigits={flow.codeDigits} isSubmitting={flow.isSubmitting} isResending={flow.isResending}
               canResend={flow.canResend} resendCountdown={flow.resendCountdown} codeFailure={flow.codeFailure}
               lockCountdown={flow.lockCountdown} fieldError={flow.codeFieldError} errorSignal={flow.errorMessage} onCodeBlur={flow.onCodeBlur} codeFocusRequest={flow.codeFocusRequest} successMessage={flow.successMessage}
               isOnline={flow.isOnline} onCodeChange={flow.onCodeChange} onBackToEmail={flow.backToEmail} t={t}
-              canSubmitTurnstile={canSubmitTurnstile} turnstileWidget={turnstileWidget}
+              canSubmitTurnstile={canSubmitTurnstile} awaitsCheck={flow.awaitsCheck} turnstileWidget={turnstileWidget}
               onVerifyCode={() => void flow.verifyCode()} onResendCode={() => void flow.resendCode()} />}
         </div>
       </LoginStepStage>}
@@ -74,9 +74,9 @@ export function LoginContent({ callback }: Readonly<{ callback?: LoginCallback }
   )
 }
 
-function LoginEmailStep({ flow, callback, callbackDismissed, onDismissCallback, canSubmitTurnstile, turnstileWidget }: Readonly<{
+function LoginEmailStep({ flow, callback, callbackDismissed, onDismissCallback, turnstileWidget }: Readonly<{
   flow: ReturnType<typeof useLoginFlow>; callback: LoginCallback | undefined; callbackDismissed: boolean
-  onDismissCallback: () => void; canSubmitTurnstile: boolean; turnstileWidget: React.ReactNode
+  onDismissCallback: () => void; turnstileWidget: React.ReactNode
 }>) {
   const { t } = flow
   const pendingProvider = getPendingAuthProvider(callback)
@@ -89,7 +89,7 @@ function LoginEmailStep({ flow, callback, callbackDismissed, onDismissCallback, 
     fieldError={flow.emailFieldError}
     errorMessage={providerCallbackFailed ? t(callback?.errorKey ?? callbackErrorKey) : flow.errorMessage}
     isOnline={flow.isOnline} t={t} emailFocusRequest={flow.emailFocusRequest}
-    canSubmitTurnstile={canSubmitTurnstile} turnstileWidget={turnstileWidget}
+    awaitsCheck={flow.awaitsCheck} turnstileWidget={turnstileWidget}
     onSendCode={() => { onDismissCallback(); void flow.sendCode() }}
     onSignInWithApple={() => { onDismissCallback(); flow.signInWithApple() }}
     onSignInWithGoogle={() => { onDismissCallback(); flow.signInWithGoogle() }}
