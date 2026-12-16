@@ -356,7 +356,7 @@ export function HabitFormFields({
       <div className="flex flex-col" style={{ gap: 12 }}>
         <ListRow
           icon={detailsOpen ? 'chevron-down' : 'chevron-right'}
-          title={t('habits.form.moreDetails')}
+          title={t(detailsOpen ? 'habits.form.fewerDetails' : 'habits.form.moreDetails')}
           expanded={detailsOpen}
           controls={detailsPresented ? detailsId : undefined}
           placement="column"

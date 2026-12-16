@@ -953,6 +953,7 @@
       "repeatMore": "Repetir com mais frequência",
       "proposedByAstra": "Proposto pelo Orbit",
       "moreDetails": "Mais detalhes",
+      "fewerDetails": "Menos detalhes",
       "exactTime": "A que horas?",
       "reminders": "Lembretes",
       "endDatePlaceholder": "31/12/2026",
@@ -1193,6 +1194,7 @@
       "askAstraSeedDefault": "Como estou indo no hábito \"{title}\"? Me dá sua análise e uma dica para melhorar.",
       "orbit": {
         "lastSevenDays": "{done, plural, =0 {Você fez isso em # dos últimos 7 dias.} one {Você fez isso em # dos últimos 7 dias.} other {Você fez isso em # dos últimos 7 dias.}}",
+        "lastSevenDaysFree": "{done, plural, =0 {Você evitou isso em # dos últimos 7 dias.} one {Você evitou isso em # dos últimos 7 dias.} other {Você evitou isso em # dos últimos 7 dias.}}",
         "loadError": "Não consegui carregar este hábito.",
         "slippingLine": "Esse hábito está num ritmo mais devagar. Uma nova data pode caber melhor."
       },
@@ -1219,6 +1221,7 @@
       "linkedGoals": "Metas",
       "askAstra": "Analisar hábito",
       "moreDetails": "Mais detalhes",
+      "fewerDetails": "Menos detalhes",
       "schedule": "Frequência",
       "noValue": "Não definido",
       "delete": "Apagar hábito",

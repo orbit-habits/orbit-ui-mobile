@@ -93,7 +93,7 @@ for (const width of [320, 412, 600, 1352]) {
         await context.route(`${LAYOUT_ORIGIN}${API.habits.logs(habitId)}`, (route) => route.fulfill({ json: calendarMonth.logs.walk }))
         await context.route(`${LAYOUT_ORIGIN}${API.habits.metrics(habitId)}`, (route) => route.fulfill({ json: metrics }))
         await page.goto(`/habits/${habitId}`)
-        const details = page.getByRole('button', { name: words.habits.detail.moreDetails, exact: true })
+        const details = page.getByRole('button', { name: new RegExp(`^(${words.habits.detail.moreDetails}|${words.habits.detail.fewerDetails})$`) })
         await expect(details).toHaveAttribute('aria-expanded', 'false')
         await details.click()
         await expect(details).toHaveAttribute('aria-expanded', 'true')

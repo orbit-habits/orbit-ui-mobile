@@ -876,7 +876,7 @@ describe('HabitDetailScreen', () => {
     const disclosure = row.findAllByType('Pressable')[0]!
     expect(disclosure.props.accessibilityState).toMatchObject({ expanded: false })
     TestRenderer.act(() => disclosure.props.onPress())
-    const opened = tree.root.findAllByType('ListRow').find((node: TestNode) => node.props.title === 'habits.detail.moreDetails')!
+    const opened = tree.root.findAllByType('ListRow').find((node: TestNode) => node.props.title === 'habits.detail.fewerDetails')!
     expect(opened.props).toMatchObject({ icon: 'chevron-down', chevron: false, expanded: true })
     expect(opened.findAllByType('Pressable')[0]!.props.accessibilityState).toMatchObject({ expanded: true })
   })

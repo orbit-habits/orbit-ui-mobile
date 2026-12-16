@@ -55,11 +55,12 @@ for (const locale of ['pt-BR', 'en'] as const) {
         await page.goto('/habits/new')
         const messages = locale === 'en' ? en : ptBr
         const screen = page.locator('[data-habit-create-screen]')
-        const disclosure = screen.getByRole('button', { name: messages.habits.form.moreDetails, exact: true })
+        const disclosure = screen.getByRole('button', { name: new RegExp(`^(${messages.habits.form.moreDetails}|${messages.habits.form.fewerDetails})$`) })
         await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
 
         await disclosure.click()
         await expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+        await expect(disclosure).toHaveText(messages.habits.form.fewerDetails)
         await expect(disclosure).toHaveAttribute('aria-controls', /\S+/)
         const regionId = await disclosure.getAttribute('aria-controls')
         const region = screen.locator(`[id=${JSON.stringify(regionId)}]`)

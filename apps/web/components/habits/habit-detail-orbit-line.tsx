@@ -26,14 +26,15 @@ function useOpenHabitReview(habit: NormalizedHabit) {
   }
 }
 
-/** The Orbit line under the header: one fact from the strip. Orbit is Pensando while the reschedule suggestion loads. It opens the conversation with the review of this habit. A habit with no day done in the window shows the review label, because a count of zero reads as a miss. */
+/** The Orbit line under the header: one fact from the strip. Orbit is Pensando while the reschedule suggestion loads. It opens the conversation with the review of this habit. A habit with no day done in the window shows the review label, because a count of zero reads as a miss. A day of a habit to avoid counts as done when it has no slip, so its line says that the person avoided it. */
 export function HabitDetailOrbitLine({ habit, days, thinking = false }: Readonly<{ habit: NormalizedHabit; days: readonly HabitDayValue[] | undefined; thinking?: boolean }>) {
   const t = useTranslations()
   const guided = useFlag('orbit_guided_flows')
   const openReview = useOpenHabitReview(habit)
   if (!guided) return null
   const done = days ? countDoneInRecentDays(days, RECENT_DAYS) : 0
-  return <TodayAstraLine text={done > 0 ? t('habits.detail.orbit.lastSevenDays', { done }) : t('habits.detail.askAstra')} destination={t('habits.detail.askAstra')} gutter={false} mascotState={thinking ? 'pensando' : 'parado'} onPress={openReview} />
+  const fact = habit.isBadHabit ? 'habits.detail.orbit.lastSevenDaysFree' : 'habits.detail.orbit.lastSevenDays'
+  return <TodayAstraLine text={done > 0 ? t(fact, { done }) : t('habits.detail.askAstra')} destination={t('habits.detail.askAstra')} gutter={false} mascotState={thinking ? 'pensando' : 'parado'} onPress={openReview} />
 }
 
 /** The review row of the current surface, kept while the flag is off. */
