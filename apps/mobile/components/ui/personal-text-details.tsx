@@ -32,7 +32,7 @@ export function PersonalTextDetails({ children, typography, lines = 2, iconOnly 
     const defaultTone = proposed ? interactive ? 'fg2' as const : 'fg3' as const : 'fg1' as const
     const drawn = { ...(typography ?? { size: 'sm' as const, weight: 500 as const, leading: 'readable' as const }), tone: typography?.tone ?? defaultTone }
     return <>
-    {!iconOnly ? <View style={{ flex: 1, minWidth: 0 }}>
+    {!iconOnly ? <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 }}>
       <View accessibilityElementsHidden={expanded} importantForAccessibility={expanded ? 'no-hide-descendants' : 'auto'} style={expanded ? { position: 'absolute', width: '100%', opacity: 0, pointerEvents: 'none' } : undefined}>
         <PersonalText lines={lines} onClampedChange={measureClamped} {...drawn}>{children}</PersonalText>
       </View>

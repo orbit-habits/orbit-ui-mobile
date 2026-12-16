@@ -1,4 +1,4 @@
-import { makeRestartPlanPreview, makeTypedHabitsPreview, makeExistingHabitPreview, makeParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeBulkCreateExecutionResponse, makeTicketTaskPreview, TICKET_TASK_DESCRIPTION } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
+import { makeRestartPlanPreview, makeTypedHabitsPreview, makeExistingHabitPreview, makeParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeBulkCreateExecutionResponse, makeBulkUpdateExecutionResponse, makeTicketTaskPreview, TICKET_TASK_DESCRIPTION } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { makeOfferedTaskPreview } from '@orbit/shared/test-support/astra-offer-fixtures'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -138,6 +138,51 @@ describe('Pending preview geometry on Android', () => {
       expect(done.width).toBeGreaterThanOrEqual(pending.width - 0.5)
       for (const word of done.label.split(' ').filter(Boolean)) {
         expect(regularTextWidth(word, 12 * scale), word).toBeLessThanOrEqual(done.width)
+      }
+    } finally { TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it.each([320, 412, 1280].flatMap(width => locales.map(locale => ({ width, locale }))))('keeps a fitting settled row on one line without moving across states at $width in $locale', async ({ width, locale }) => {
+    __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: 1 })
+    await i18n.changeLanguage(locale)
+    const base = makeExistingHabitPreview('🪴', 'updateHabit')
+    const item = base.items![0]!
+    const field = { ...item.fields[0]!, entityName: 'Water the plants', oldValue: '2026-12-17', newValue: '2026-12-18', proposedValue: '2026-12-18' }
+    const preview = { ...base, expiresAtUtc: '2099-01-01T00:00:00Z', changes: [field], items: [{ ...item, entityName: 'Water the plants', fields: [field] }] }
+    let resolveConfirm!: (value: { ok: true; response: ReturnType<typeof makeBulkUpdateExecutionResponse> }) => void
+    const onConfirmExecute = vi.fn(() => new Promise<{ ok: true; response: ReturnType<typeof makeBulkUpdateExecutionResponse> }>(resolve => { resolveConfirm = resolve }))
+    const tree = render(<PendingOperationCard pendingOperation={preview} {...handlers} onConfirmExecute={onConfirmExecute} onOpenTarget={vi.fn()} />)
+    try {
+      const cardWidth = Math.min(width, 740) - 32
+      const measureState = (status: 'pending' | 'acting' | 'done') => {
+        const measured = measureProfileRow(tree.toJSON(), cardWidth, 1)
+        const row = measured.boxes.find(box => box.testID.startsWith(`block-frame-item-${item.itemId}-${status}`))!
+        const title = measured.controls.find(control => control.accessibilityLabel === 'Water the plants')!
+        const summary = measured.texts.find(text => text.label.includes('→'))!
+        const statusText = status === 'pending' ? undefined : measured.texts.find(text => text.label === i18n.t(`blockFrame.status.${status}`))!
+        return { row, title, summary, statusText }
+      }
+      const pendingState = measureState('pending')
+      expect(pendingState.summary.label.replace(/\u00a0/g, ' ')).toBe(locale === 'en' ? '12/17 → 12/18/26' : '17/12 → 18/12/26')
+      const approve = tree.root.findAllByType(Button).find((button: { props: { variant?: string } }) => button.props.variant === 'primary')
+      await TestRenderer.act(async () => { approve.findByType(Pressable).props.onPress(); await Promise.resolve() })
+      const actingState = measureState('acting')
+      await TestRenderer.act(async () => { resolveConfirm({ ok: true, response: makeBulkUpdateExecutionResponse(1, 1) }); await Promise.resolve() })
+      expect(renderedText(tree.toJSON())).toContain(i18n.t('chat.action.open'))
+      const doneState = measureState('done')
+      for (const settled of [actingState, doneState]) {
+        expect(settled.summary.clipped).toBe(false)
+        if (settled.statusText!.top < settled.title.bottom - 0.5) {
+          expect(settled.title.right).toBeLessThanOrEqual(settled.statusText!.left)
+          expect(Math.abs(settled.title.top + settled.title.height / 2 - (settled.statusText!.top + settled.statusText!.height / 2))).toBeLessThanOrEqual(1)
+          expect(Math.abs(settled.row.top - pendingState.row.top)).toBeLessThanOrEqual(1)
+        } else {
+          expect(settled.title.width).toBeCloseTo(settled.row.width - 24 + 16, 1)
+        }
+      }
+      if ((width === 412 && locale === 'en') || width === 1280) {
+        expect(actingState.statusText!.top).toBeLessThan(actingState.title.bottom - 0.5)
+        expect(doneState.statusText!.top).toBeLessThan(doneState.title.bottom - 0.5)
       }
     } finally { TestRenderer.act(() => tree.unmount()) }
   })

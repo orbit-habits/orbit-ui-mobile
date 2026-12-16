@@ -9,9 +9,9 @@ import type { LogHabitResponse } from '@orbit/shared/types/habit'
 import { checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackDatedHabitLists,updateHabitListsForDate,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch } from '@orbit/shared/query'
+import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,updateHabitListsForDate,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch } from '@orbit/shared/query'
 import { findHabitInList,getAccountDay,normalizeHabits,buildChildrenIndex,optimisticSetDatedCompletion,getFriendlyErrorMessage } from '@orbit/shared/utils'
-import { restoreHabitLists,snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
+import { snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
 import type { CalendarMonthResponse } from '@orbit/shared/types/habit'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import type { Profile } from '@orbit/shared/types/profile'
@@ -99,8 +99,8 @@ export function useSkipHabit() {
         })
       })
     },
-    onError: (error, _variables, context) => {
-      if (context) restoreHabitLists(queryClient, context.previousLists)
+    onError: (error, { habitId }, context) => {
+      if (context) rollbackCachedHabitSkip(queryClient, context.previousLists, habitId, context.skippedDate)
       showError(getFriendlyErrorMessage(error, t, 'undo.skipFailed'))
     },
     onSettled: (_result, error, { habitId }, context) => {

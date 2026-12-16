@@ -64,13 +64,13 @@ function getRowInset(indented: boolean | undefined) {
 }
 
 function getRowAlignment(settled: boolean, wrapLabel: boolean | undefined) {
-  if (settled) return 'flex-col'
+  if (settled) return 'flex-wrap items-center'
   return wrapLabel ? 'items-start' : 'items-center'
 }
 
 function RowWords({ item, settled, irreversibleLabel }: Readonly<{ item: BlockFrameItem; settled: boolean; irreversibleLabel?: string }>) {
   return (
-    <div className={`flex min-w-0 flex-col gap-1 ${settled ? '' : 'flex-1'}`}>
+    <div className={`flex min-w-0 flex-col gap-1 ${settled ? 'max-w-full flex-auto' : 'flex-1'}`}>
       <div className={`${item.wrapLabel ? 'break-words' : 'truncate'} text-sm font-medium ${item.proposed ? 'text-[var(--fg-3)]' : 'text-[var(--fg-1)]'}`}>{item.label}</div>
       {item.meta ? <div className={`${item.wrapMeta ? 'break-words leading-[1.4]' : 'truncate'} text-xs text-[var(--fg-3)]`}>{item.meta}</div> : null}
       {item.irreversible && irreversibleLabel ? (
@@ -97,7 +97,7 @@ function FrameRowContent(props: ResolvedBlockFrameRow) {
       style={getRowInset(item.indented)}
     >
       <RowWords item={item} settled={settled} irreversibleLabel={props.irreversibleLabel} />
-      <div className={`flex flex-wrap items-center gap-[8px] ${settled ? 'justify-end' : 'max-w-[60%] shrink-0'}`}>
+      <div className={`flex flex-wrap items-center gap-[8px] ${settled ? 'ml-auto justify-end' : 'max-w-[60%] shrink-0'}`}>
         {item.control}
         {isEditable && onEditItem && props.editLabel ? (
           <button

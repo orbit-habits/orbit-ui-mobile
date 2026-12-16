@@ -95,7 +95,7 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
           const item = meta.closest<HTMLElement>('[data-status]')!
           const style = getComputedStyle(item)
           return {
-            status: item.dataset.status, direction: style.flexDirection,
+            status: item.dataset.status, wrap: style.flexWrap,
             wordsWidth: item.firstElementChild!.getBoundingClientRect().width,
             wordsBottom: item.firstElementChild!.getBoundingClientRect().bottom,
             trailingTop: item.lastElementChild!.getBoundingClientRect().top,
@@ -104,7 +104,7 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
           }
         })
         expect(row.status).toBe('done')
-        expect(row.direction).toBe('column')
+        expect(row.wrap).toBe('wrap')
         expect(row.wordsWidth).toBeCloseTo(row.inner, 1)
         expect(row.trailingTop).toBeGreaterThanOrEqual(row.wordsBottom)
         expect(row.overflow).toBeLessThanOrEqual(1)
