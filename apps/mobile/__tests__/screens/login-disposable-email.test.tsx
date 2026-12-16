@@ -7,6 +7,7 @@ import { API } from '@orbit/shared/api'
 import AuthCallbackScreen from '@/app/auth-callback'
 import LoginScreen from '@/app/login'
 import { i18n } from '@/lib/i18n'
+import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
 import { createAuthReturnUrlAttempt } from '@/lib/auth-flow'
 import { AUTH_CALLBACK_URL, clearPendingGoogleAuthSession, markPendingGoogleAuthSession, setPendingGoogleAuthCallbackUrl } from '@/lib/google-auth-callback'
 
@@ -21,7 +22,6 @@ vi.mock('expo-router', () => ({
 }))
 vi.mock('expo-linking', () => ({ useLinkingURL: () => mocks.rawUrl }))
 vi.mock('expo-application', () => ({ nativeApplicationVersion: '1.0.0' }))
-vi.mock('@/lib/orbit-widget', () => ({ clearWidgetToken: () => Promise.resolve(), saveWidgetToken: () => Promise.resolve() }))
 vi.mock('react-native-webview', () => ({ WebView: () => null }))
 vi.mock('expo-web-browser', () => ({ openAuthSessionAsync: vi.fn(), WebBrowserResultType: { DISMISS: 'dismiss', CANCEL: 'cancel' } }))
 vi.mock('expo-crypto', () => ({
@@ -52,6 +52,7 @@ async function show(screen: React.ReactElement) {
 
 beforeEach(async () => {
   Platform.OS = 'android'
+  __setOrbitWidgetModuleForTests({ saveToken: () => Promise.resolve(), clearToken: () => Promise.resolve(), syncTheme: () => Promise.resolve(), syncWidgetData: () => Promise.resolve() })
   mocks.rawUrl = null
   responses = {}
   vi.stubEnv('EXPO_PUBLIC_TURNSTILE_SITE_KEY', '')

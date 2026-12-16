@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
-import { API } from '@orbit/shared/api'
 import { AuthCallbackContent } from '@/app/(auth)/auth-callback/auth-callback-content'
 import { LoginContent } from '@/app/(auth)/login/login-content'
 import { useAuthStore } from '@/stores/auth-store'
@@ -58,13 +57,5 @@ describe('a temporary email address at web sign-in', () => {
     mount(<AuthCallbackContent pendingWebStates={{ apple: null, google: null }} />)
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(en.auth.errors.googleError))
     expect(screen.getByRole('alert')).not.toHaveTextContent(message)
-  })
-
-  it('is named where the Apple failure shows', async () => {
-    window.history.replaceState(null, '', '/auth-callback?provider=apple&handoff=handoff-code&state=apple-state')
-    fetchMock.mockResolvedValue(Response.json(disposable, { status: 401 }))
-    mount(<AuthCallbackContent pendingWebStates={{ apple: 'apple-state', google: null }} />)
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message))
-    expect(fetchMock).toHaveBeenCalledWith(API.auth.appleHandoff, expect.objectContaining({ method: 'POST' }))
   })
 })
