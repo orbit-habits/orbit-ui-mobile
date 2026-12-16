@@ -94,7 +94,7 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
       hooks.unmount()
     })
 
-    it.each<[HabitWrite, HabitWrite]>([['log', 'log'], ['log', 'skip'], ['skip', 'log'], ['bulkLog', 'log']])('celebrates once, after the last of %s and %s', async (first, second) => {
+    it.each<[HabitWrite, HabitWrite]>([['log', 'log'], ['log', 'skip'], ['skip', 'log'], ['bulkLog', 'log'], ['log', 'remove'], ['remove', 'log']])('celebrates once, after the last of %s and %s', async (first, second) => {
       const { hooks, advance, write } = await startHabitWrites(platform, 'ab', { a: 150, b: 600 })
       await write(first, 'a')
       await advance(50)

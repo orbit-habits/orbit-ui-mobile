@@ -1,7 +1,7 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { ReorderHabitsRequest } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
@@ -18,6 +18,7 @@ export function useReorderHabits() {
     ReorderHabitsRequest,
     { previousLists: HabitListSnapshots }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: (data) =>
       performQueuedApiMutation<void>({
         type: 'reorderHabits',

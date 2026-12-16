@@ -5,7 +5,7 @@ import type { UseMutationOptions } from '@tanstack/react-query'
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,cachedHabitDeletionIds,refetchHabitLists } from '@orbit/shared/query'
+import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,cachedHabitDeletionIds,refetchHabitLists,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { findHabitInList,plural } from '@orbit/shared/utils'
 import type { BulkDeleteResponse,HabitScheduleItem } from '@orbit/shared/types/habit'
@@ -60,6 +60,7 @@ export function useBulkDeleteHabits() {
     string[],
     { previousLists: HabitListSnapshots; account: HabitAccount }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: createBulkDeleteHabitsMutationFn(context),
 
     onMutate: async (habitIds, _context, account) => {

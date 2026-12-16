@@ -3,7 +3,7 @@ import { type HabitAccount } from './use-habit-mutation-shared'
 import type { HabitListSnapshots,HabitDetailSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,refetchHabitLists } from '@orbit/shared/query'
+import { habitKeys,isCachedHabitDeleted,cachedHabitDeletionIds,removeDeletedHabitQueries,refetchHabitLists,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { removeHabitDetailChild } from '@orbit/shared/utils'
 import type { HabitDetail } from '@orbit/shared/types/habit'
@@ -29,6 +29,7 @@ export function useDeleteHabit({ requiresConnection = false }: { requiresConnect
     string,
     { previousLists: HabitListSnapshots; previousDetails: HabitDetailSnapshots; deletedIds: string[]; account: HabitAccount }
   >({
+    mutationKey: habitListMutationKey,
     mutationFn: (habitId) =>
       isCachedHabitDeleted(queryClient, habitId) ? Promise.resolve() : performQueuedApiMutation<void>({
         type: requiresConnection ? 'bulkCascadeDeleteHabits' : 'deleteHabit',

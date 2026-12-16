@@ -52,7 +52,7 @@ vi.mock('@/lib/offline-state', () => ({
 }))
 vi.mock('@/lib/query-client', () => ({
   persistQueryCache: vi.fn(),
-  queryClient: { invalidateQueries: replayMocks.invalidateQueries, getQueriesData: () => [] },
+  queryClient: { invalidateQueries: replayMocks.invalidateQueries, isMutating: () => 0, getQueriesData: () => [] },
 }))
 vi.mock('@/lib/sentry', () => ({ captureError: vi.fn() }))
 vi.mock('@/stores/offline-sync-store', () => ({

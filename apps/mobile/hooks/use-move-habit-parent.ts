@@ -1,7 +1,7 @@
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { habitKeys } from '@orbit/shared/query'
+import { habitKeys,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { MoveHabitParentRequest } from '@orbit/shared/types/habit'
 import { type QueuedMarker } from '@/lib/offline-mutations'
@@ -17,6 +17,7 @@ export function useMoveHabitParent() {
   }, {
     previousLists: HabitListSnapshots
   }>({
+    mutationKey: habitListMutationKey,
     mutationFn: async ({ habitId, data }) => {
       const targetEntityId =
         data.parentId?.startsWith('offline-') ? data.parentId : habitId
