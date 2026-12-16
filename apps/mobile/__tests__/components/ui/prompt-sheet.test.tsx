@@ -59,7 +59,7 @@ describe('PromptSheet on Android', () => {
     expect(actions.map((node) => node.props.testID)).toEqual(['button-primary-sm', 'button-ghost-sm', 'button-ghost-sm'])
     expect(actions.map((node) => renderedText(node))).toEqual([en.marketingConsent.prompt.accept, en.marketingConsent.prompt.decline, 'Not now'])
     expect(actions.map((node) => styleOf(node).width)).toEqual(['100%', '100%', '100%'])
-    const rows = tree.hosts().filter((node) => node.props.testID !== 'prompt-sheet' && styleOf(node).maxWidth === 420)
+    const rows = tree.hosts().filter((node) => node.props.testID !== 'prompt-sheet' && { ...styleOf(node) }.maxWidth === 420)
     expect(rows.map((node) => styleOf(node).width)).toEqual(['100%', '100%', '100%'])
     tree.unmount()
   })
