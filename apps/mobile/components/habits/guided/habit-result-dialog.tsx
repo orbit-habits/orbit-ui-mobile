@@ -19,6 +19,7 @@ interface HabitResultDialogProps {
  * the query cache, never the draft. The dialog opens only once the saved record is there.
  */
 export function HabitResultDialog({ habitId, change, optimistic, onClose, onOpenDestination, onCreateAnother }: Readonly<HabitResultDialogProps>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t, i18n } = useTranslation()
   const locale = i18n.language
   const { profile } = useProfile()

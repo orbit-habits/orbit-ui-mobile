@@ -44,6 +44,7 @@ export function NotificationRow({ item, onOpen, onDelete }: Readonly<{
   onOpen: (item: NotificationItem) => void
   onDelete: (item: NotificationItem) => void
 }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
   const bodyFeedback = useRowPressFeedback()
   const deleteFeedback = useRowPressFeedback()

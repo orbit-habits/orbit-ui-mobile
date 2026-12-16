@@ -43,14 +43,15 @@ export function computeHabitCardStatus(
     | 'scheduledDates'
     | 'dueDate'
   >,
-  selectedDate?: Date,
+  selectedDate: Date | undefined,
+  today: string,
 ): HabitCardStatus {
   if (habit.isCompleted || habit.isLoggedInRange) return 'completed'
   if (habit.isGeneral) {
     return selectedDate ? 'due-today' : 'pending'
   }
   if (habit.isOverdue) return 'overdue'
-  const selectedDateStr = formatAPIDate(selectedDate ?? new Date())
+  const selectedDateStr = selectedDate ? formatAPIDate(selectedDate) : today
   const hasTodaySchedule = hasHabitScheduleOnDate(habit, selectedDateStr)
   if (hasTodaySchedule) return 'due-today'
   return 'pending'

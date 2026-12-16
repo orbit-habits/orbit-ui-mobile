@@ -65,7 +65,7 @@ describe('habit card helpers', () => {
       frequencyUnit: null,
     })
 
-    expect(computeHabitCardStatus(habit, new Date('2025-01-02'))).toBe('overdue')
+    expect(computeHabitCardStatus(habit, new Date('2025-01-02'), '2025-01-02')).toBe('overdue')
   })
 
   it('marks overdue recurring habits as overdue regardless of frequency', () => {
@@ -84,8 +84,8 @@ describe('habit card helpers', () => {
       frequencyUnit: 'Month',
     })
 
-    expect(computeHabitCardStatus(weekly, new Date('2025-01-02'))).toBe('overdue')
-    expect(computeHabitCardStatus(monthly, new Date('2025-01-02'))).toBe('overdue')
+    expect(computeHabitCardStatus(weekly, new Date('2025-01-02'), '2025-01-02')).toBe('overdue')
+    expect(computeHabitCardStatus(monthly, new Date('2025-01-02'), '2025-01-02')).toBe('overdue')
   })
 
   it('builds flexible frequency labels', () => {
@@ -149,7 +149,7 @@ describe('habit card helpers', () => {
       isOverdue: false,
     })
 
-    expect(computeHabitCardStatus(habit, parseAPIDate('2025-01-02'))).toBe('due-today')
+    expect(computeHabitCardStatus(habit, parseAPIDate('2025-01-02'), '2025-01-02')).toBe('due-today')
   })
 
   it('falls back to dueDate when optimistic sub-habits have no instances yet', () => {
@@ -160,7 +160,14 @@ describe('habit card helpers', () => {
       isOverdue: false,
     })
 
-    expect(computeHabitCardStatus(habit, parseAPIDate('2025-01-02'))).toBe('due-today')
+    expect(computeHabitCardStatus(habit, parseAPIDate('2025-01-02'), '2025-01-02')).toBe('due-today')
+  })
+
+  it('reads the schedule of the day that the caller passes when no date is selected', () => {
+    const habit = createMockHabit({ dueDate: '2025-01-03', scheduledDates: ['2025-01-03'], instances: [], isOverdue: false })
+
+    expect(computeHabitCardStatus(habit, undefined, '2025-01-02')).toBe('pending')
+    expect(computeHabitCardStatus(habit, undefined, '2025-01-03')).toBe('due-today')
   })
 
   it('handles completed, general, and pending habit statuses', () => {
@@ -168,12 +175,14 @@ describe('habit card helpers', () => {
       computeHabitCardStatus(
         createMockHabit({ isCompleted: true }),
         parseAPIDate('2025-01-02'),
+        '2025-01-02',
       ),
     ).toBe('completed')
     expect(
       computeHabitCardStatus(
         createMockHabit({ isGeneral: true, isCompleted: false }),
         parseAPIDate('2025-01-02'),
+        '2025-01-02',
       ),
     ).toBe('due-today')
     expect(
@@ -185,6 +194,7 @@ describe('habit card helpers', () => {
           isOverdue: false,
         }),
         parseAPIDate('2025-01-02'),
+        '2025-01-02',
       ),
     ).toBe('pending')
   })

@@ -203,12 +203,12 @@ function deriveRowState(context: HabitListRenderingContext,
   habit: NormalizedHabit,
   recentlyCompleted: boolean,
 ): HabitStatus {
-  const { cardSelectedDate } = context
+  const { cardSelectedDate, todayStr } = context
 
   if (habit.isBadHabit) return 'bad'
   const completed = recentlyCompleted || isHabitDoneForRange(habit)
   if (completed) return 'done'
-  const status = computeHabitCardStatus(habit, cardSelectedDate)
+  const status = computeHabitCardStatus(habit, cardSelectedDate, todayStr)
   if (status === 'overdue') return 'overdue'
   return 'empty'
 }
