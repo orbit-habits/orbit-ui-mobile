@@ -37,10 +37,10 @@ const message = "Temporary email addresses don't work here. Use your regular ema
 const mounted: ReactTestRenderer[] = []
 let responses: Record<string, () => Response>
 
-const textOf = (node: Node): string => node.findAll((child) => child.type === 'Text').map((child) => [child.props.children].flat().join('')).join('')
-const alerts = (root: Node) => root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'alert').map(textOf)
-const button = (root: Node, label: string) => root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button').find((node) => textOf(node) === label)!
-const emailField = (root: Node) => root.findAll((node) => node.type === 'TextInput')[0]!
+const textOf = (node: Node): string => node.findAll((child) => (child.type as unknown) === 'Text').map((child) => [child.props.children].flat().join('')).join('')
+const alerts = (root: Node) => root.findAll((node) => (node.type as unknown) === 'Text' && node.props.accessibilityRole === 'alert').map(textOf)
+const button = (root: Node, label: string) => root.findAll((node) => (node.type as unknown) === 'Pressable' && node.props.accessibilityRole === 'button').find((node) => textOf(node) === label)!
+const emailField = (root: Node) => root.findAll((node) => (node.type as unknown) === 'TextInput')[0]!
 const propsOf = (node: Node) => node.props as { onPress: () => void; onChangeText: (value: string) => void; accessibilityHint?: string; value?: string }
 
 async function show(screen: React.ReactElement) {
@@ -67,7 +67,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en')
 })
 afterEach(async () => {
-  await act(async () => { mounted.splice(0).forEach((tree) => tree.unmount()) })
+  act(() => { mounted.splice(0).forEach((tree) => tree.unmount()) })
   await clearPendingGoogleAuthSession()
   vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.clearAllMocks()
 })
@@ -76,8 +76,8 @@ describe('a temporary email address at mobile sign-in', () => {
   it('is named at the email field and the typed address stays', async () => {
     responses[API.auth.sendCode] = () => Response.json(disposable, { status: 400 })
     const root = await show(<LoginScreen />)
-    await act(async () => { propsOf(emailField(root)).onChangeText('new@mailinator.com') })
-    await act(async () => { propsOf(button(root, 'Continue')).onPress() })
+    await act(() => { propsOf(emailField(root)).onChangeText('new@mailinator.com') })
+    await act(() => { propsOf(button(root, 'Continue')).onPress() })
     expect(propsOf(emailField(root)).accessibilityHint).toBe(message)
     expect(propsOf(emailField(root)).value).toBe('new@mailinator.com')
   })
@@ -86,11 +86,11 @@ describe('a temporary email address at mobile sign-in', () => {
     Platform.OS = 'ios'
     responses[API.auth.appleNative] = () => Response.json(disposable, { status: 401 })
     const root = await show(<LoginScreen />)
-    await act(async () => { propsOf(button(root, 'Continue with Apple')).onPress() })
+    await act(() => { propsOf(button(root, 'Continue with Apple')).onPress() })
     expect(alerts(root)).toEqual([message])
 
     mocks.signIn.mockRejectedValue(new Error('apple failed'))
-    await act(async () => { propsOf(button(root, 'Continue with Apple')).onPress() })
+    await act(() => { propsOf(button(root, 'Continue with Apple')).onPress() })
     expect(alerts(root)).toEqual([i18n.t('auth.errors.appleError')])
   })
 
