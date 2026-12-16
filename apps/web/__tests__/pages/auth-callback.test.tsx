@@ -7,11 +7,12 @@ import { StrictMode } from 'react'
 import type { ErrorEvent } from '@sentry/nextjs'
 import { beforeSendEvent } from '@/lib/sentry-scrub'
 import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
+import { setPreAccountRelay } from '@/lib/posthog'
+import { createPreAccountSession, type PreAccountEvent } from '@orbit/shared/utils'
 
 const mocks = vi.hoisted(() => ({ setAuth: vi.fn(), push: vi.fn(), replace: vi.fn(), generation: 0,
   hydrateProfilePresentation: vi.fn(), captureMessage: vi.fn(), addBreadcrumb: vi.fn(),
-  continueAccount: null as null | (() => void), finished: vi.fn() }))
-vi.mock('@/lib/posthog', async (original) => ({ ...await original<typeof import('@/lib/posthog')>(), capturePreAccountFinished: mocks.finished }))
+  continueAccount: null as null | (() => void) }))
 vi.mock('next-intl', () => ({ useLocale: () => 'pt-BR', useTranslations: () => (key: string) => key }))
 vi.mock('@sentry/nextjs', async (original) => ({ ...await original<typeof import('@sentry/nextjs')>(), captureMessage: mocks.captureMessage, addBreadcrumb: mocks.addBreadcrumb }))
 vi.mock('next/navigation', () => ({
@@ -49,7 +50,6 @@ describe('Google code callback', () => {
     mocks.hydrateProfilePresentation.mockReset().mockResolvedValue(undefined)
     mocks.captureMessage.mockReset()
     mocks.addBreadcrumb.mockReset()
-    mocks.finished.mockReset()
     fetchMock.mockReset()
     mocks.generation = 0
     mocks.continueAccount = null
@@ -178,13 +178,18 @@ describe('Google code callback', () => {
     const query = provider === 'apple' ? 'provider=apple&handoff=one-use' : 'code=google-code'
     window.history.replaceState(null, '', `/auth-callback?${query}&state=expected-state`)
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ userId: 'user-1', name: 'Person', email: 'person@example.test', wasReactivated: reactivated })))
+    const sent: PreAccountEvent[] = []
+    const session = createPreAccountSession({ isOptedOut: () => false, connect: () => Promise.resolve({ capture: (event) => { sent.push(event) }, stop: () => {} }) })
+    session.open({ announce: false })
+    setPreAccountRelay(session)
     render(<AuthCallbackContent pendingWebStates={{ apple: 'expected-state', google: 'expected-state' }} connectsCalendar={connectsCalendar} />)
     if (reactivated) {
       await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('account'))
       await act(async () => { mocks.continueAccount?.() })
     }
     await waitFor(() => expect(mocks.push).toHaveBeenCalledOnce())
-    expect(mocks.finished.mock.calls).toEqual(count === 1 ? [[provider]] : [])
+    setPreAccountRelay(null)
+    expect(sent).toEqual(count === 1 ? [{ name: 'pre_account_finished', properties: { method: provider } }] : [])
   })
 
   it.each(['apple', 'google'] as const)('exchanges a web-owned Android %s callback using its own pending state', async (provider) => {
