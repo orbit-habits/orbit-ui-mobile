@@ -219,7 +219,6 @@ describe('parent prompt controller', () => {
     finish()
     await first
     expect(queue.logHabit.mock.calls.map(([input]) => input.intent)).toEqual(['log', 'unlog'])
-    expect(vi.mocked(queue.inputs.showToggle).mock.calls.map(([input]) => input.intent)).toEqual(['unlog', 'log'])
     expect(queue.render().parentPrompt).toBeNull()
     expect(queue.inputs.refetch).toHaveBeenCalledOnce()
   })

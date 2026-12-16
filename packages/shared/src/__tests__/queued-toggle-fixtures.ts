@@ -58,14 +58,15 @@ export function describeQueuedToggle(platform: QueuedTogglePlatform): void {
       expect([shown(), written(), server.logWrites]).toEqual([false, false, 1])
     })
 
-    it('rolls back to the first write when the second write fails', async () => {
+    it.each([['log', 'unlog', 0], ['unlog', 'log', 1]] as const)('rolls back to the first %s when the second write, %s, fails', async (first, second, earlierWrites) => {
       const { server, shown, written, tap, advance } = await start()
-      await tap('log')
-      await tap('unlog')
+      if (earlierWrites) { await tap('log'); await advance(1000) }
+      await tap(first)
+      await tap(second)
       await advance(200)
       server.failing = 'a'
       await advance(1000)
-      expect([shown(), written(), server.logWrites]).toEqual([true, true, 2])
+      expect([shown(), written(), server.logWrites]).toEqual([first === 'log', first === 'log', earlierWrites + 2])
     })
   })
 }
