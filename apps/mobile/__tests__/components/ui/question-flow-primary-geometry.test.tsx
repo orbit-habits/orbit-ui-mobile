@@ -34,9 +34,9 @@ async function measure(width: number, primary: Primary = { label: 'Continuar', o
     if (host.props.testID === 'question-flow-step-when') return 'block'
     return typeof host.props.testID === 'string' && host.props.testID.startsWith('button-') ? 'primary' : undefined
   }, { width, height: HEIGHT })
-  const reserved = tree!.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'question-flow-reserved-action')[0] as
-    { props: { style?: StyleProp<ViewStyle>; pointerEvents?: string; importantForAccessibility?: string } } | undefined
-  return { block: boxes.get('block')!, primary: boxes.get('primary')!, reserved }
+  const hosts = (id: string) => tree!.root.findAll((node) => typeof node.type === 'string' && String(node.props.testID).startsWith(id)) as unknown as
+    { props: { style?: StyleProp<ViewStyle>; pointerEvents?: string; importantForAccessibility?: string; focusable?: boolean } }[]
+  return { block: boxes.get('block')!, primary: boxes.get('primary')!, reserved: hosts('question-flow-reserved-action')[0], focusable: hosts('button-').at(-1)!.props.focusable }
 }
 
 describe('the primary action of the question flow on Android', () => {
@@ -58,8 +58,8 @@ describe('the primary action of the question flow on Android', () => {
     const held = await measure(width, { label: 'Continuar', onPress: () => {}, reserved: true })
     expect(held.primary).toEqual(shown.primary)
     expect(held.reserved, 'the reserved action has its own hidden wrapper').toBeDefined()
-    expect([StyleSheet.flatten(held.reserved!.props.style).opacity, held.reserved!.props.pointerEvents, held.reserved!.props.importantForAccessibility])
-      .toEqual([0, 'none', 'no-hide-descendants'])
+    expect([StyleSheet.flatten(held.reserved!.props.style).opacity, held.reserved!.props.pointerEvents, held.reserved!.props.importantForAccessibility, held.focusable, shown.focusable])
+      .toEqual([0, 'none', 'no-hide-descendants', false, true])
     expect(shown.reserved).toBeUndefined()
   })
 
