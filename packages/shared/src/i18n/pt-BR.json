@@ -3315,10 +3315,10 @@
         "marksLabel": "Palavras que o Orbit entendeu",
         "startersTitle": "Ideias para começar",
         "starters": {
-          "water": "Beber água pela manhã",
-          "walk": "Caminhar 3 vezes por semana",
-          "read": "Ler antes de dormir",
-          "tidy": "Arrumar a casa no sábado"
+          "water": "Beber água todo dia às 8:00",
+          "walk": "Caminhar toda seg, qua e sex às 18:00",
+          "read": "Ler todo dia às 21:30",
+          "tidy": "Arrumar a casa todo sábado às 10:00"
         },
         "starterLabels": {
           "water": "Beber água",
