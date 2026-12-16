@@ -50,7 +50,7 @@ function createCopyStyles(tokens: AppTokensV2) {
 }
 
 const styles = StyleSheet.create({
-  content: { width: '100%', maxWidth: PANEL_MAX_WIDTH, alignSelf: 'center', alignItems: 'center', gap: 16 },
+  content: { width: '100%', maxWidth: PANEL_MAX_WIDTH, alignSelf: 'center', alignItems: 'center', gap: 12 },
   copy: { alignItems: 'center', gap: 12 },
   stackItem: { width: '100%', maxWidth: PANEL_MAX_WIDTH },
 })

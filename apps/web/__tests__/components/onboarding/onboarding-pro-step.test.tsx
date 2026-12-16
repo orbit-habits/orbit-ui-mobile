@@ -106,6 +106,19 @@ describe('Onboarding final Pro step', () => {
     await waitFor(() => expect(view.finish).toHaveBeenCalledOnce())
   })
 
+  it('says beside the exit that the save failed, and leaves on the next press', async () => {
+    const profile = createMockProfile({ hasProAccess: true, isTrialActive: true, trialEndsAt: new Date(Date.now() + 7 * 86400000).toISOString(), plan: 'pro' })
+    mocks.refetch.mockResolvedValue({ data: profile, isError: false })
+    const view = await mount(profile)
+    view.finish.mockRejectedValueOnce(new Error('unavailable'))
+    const footer = view.container.querySelector('[data-onboarding-exit]')!
+    fireEvent.click(screen.getByRole('button', { name: en.onboarding.flow.done.seeDay }))
+    await waitFor(() => expect(footer).toHaveTextContent(en.onboarding.flow.completionFailed))
+    fireEvent.click(screen.getByRole('button', { name: en.onboarding.flow.done.seeDay }))
+    await waitFor(() => expect(view.finish).toHaveBeenCalledTimes(2))
+    expect(footer).not.toHaveTextContent(en.onboarding.flow.completionFailed)
+  })
+
   it.each(['loading', 'error', 'offline', 'loaded'])('keeps the paywall decline in %s', async (state) => {
     mocks.plansState = state === 'offline' ? 'loaded' : state; mocks.online = state !== 'offline'
     const view = await mount()

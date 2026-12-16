@@ -489,6 +489,11 @@ const formerNameCases = async () => {
   same(`${N}: trackedSearch quotes one phrase for each name and keeps a body that names either`, [both.search, both.tracks(`Tracks ${OLD}#7`), both.tracks(`Tracks ${NEW}#7`), both.tracks(`Tracks ${NEW}#8`)], [`("Tracks ${NEW}#7" OR "Tracks ${OLD}#7") in:body`, true, true, false])
   same(`${N}: trackedSearch with one name keeps the plain phrase`, trackedSearch({ repository: OLD }, 7).search, `"Tracks ${OLD}#7" in:body`)
   same(`${N}: trackedSearch lists the ticket repository once when a former name repeats it`, trackedSearch({ repository: OLD, formerRepositories: [OLD] }, 7).search, `"Tracks ${OLD}#7" in:body`)
+  const joined = `## What\r\n\r\nTracks ${NEW}#5\r\nTracks ${NEW}#7\r\nTracks ${OLD}#9\r\n`
+  const counts = (number, body) => trackedSearch({ repository: NEW, formerRepositories: [OLD] }, number).tracks(body)
+  same(`${N}: a body with three Tracks lines counts for each of the three tickets, a former name on a later line included`, [5, 7, 9].map((number) => counts(number, joined)), [true, true, true])
+  same(`${N}: a later mention inside a sentence counts for no ticket`, [counts(7, `Tracks ${NEW}#5\nThe line Tracks ${NEW}#7 comes later.`), counts(7, `Tracks ${NEW}#5\nTracks ${NEW}#7 stays open.`)], [false, false])
+  same(`${N}: a longer number on a later line is no match`, counts(7, `Tracks ${NEW}#5\nTracks ${NEW}#71`), false)
   const calls = []
   const moved = { ticketRepository: NEW, formerTicketRepositories: [OLD], projectOwner: "thomasluizon" }
   const gateOf = (author) => pullComments([{ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head: "a".repeat(40), verdict: "pass", summary: "s" })}\n\ndetail` }], "github.mjs gateOf")[0]

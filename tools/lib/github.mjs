@@ -249,11 +249,15 @@ const LIST_ITEM = /^(\s*)(?:[-*+]|\d\.)\s/
 /**
  * The merged-pull-request search for one ticket under the ticket repository and each former name: one quoted
  * `Tracks <name>#<N>` phrase for each name, joined with OR, and the body test that keeps only a real match.
+ * A merged pull request counts for the ticket of its first `Tracks` mention and for each ticket that a whole
+ * `Tracks <name>#<N>` line names, so a joined pull request counts for every ticket that it ships.
  */
 export const trackedSearch = ({ repository, formerRepositories = [] }, ticketNumber) => {
-  const phrases = ticketNames(repository, formerRepositories).map((name) => `"Tracks ${name}#${ticketNumber}"`)
+  const names = ticketNames(repository, formerRepositories)
+  const phrases = names.map((name) => `"Tracks ${name}#${ticketNumber}"`)
   const search = phrases.length === 1 ? `${phrases[0]} in:body` : `(${phrases.join(" OR ")}) in:body`
-  return { search, tracks: (body) => tracksOf(body, repository, formerRepositories) === ticketNumber }
+  const wholeLine = new RegExp(`^Tracks ${namesPattern(names)}#${ticketNumber}$`, "m")
+  return { search, tracks: (body) => tracksOf(body, repository, formerRepositories) === ticketNumber || wholeLine.test(body) }
 }
 
 /**
@@ -1358,7 +1362,7 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
 }
 
 /**
- * The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null.
+ * The merge commit of the newest merged pull request that counts for the ticket by the test of `trackedSearch`, or null.
  * GitHub search does not index every pull request, so the 100 recent merged pull requests of a plain list join the search result.
  */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
