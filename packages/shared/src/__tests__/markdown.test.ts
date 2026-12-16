@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { marked, type Tokens } from 'marked'
-import { getMarkdownImageLabel, stripInlineMarkdown } from '../utils/markdown'
+import { getMarkdownImageLabel } from '../utils/markdown-image-label'
+import { stripInlineMarkdown } from '../utils/markdown'
 import { splitDescriptionLinks } from '../utils/description-links'
 
 describe('plain description links', () => {
