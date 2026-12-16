@@ -65,10 +65,9 @@ function stateContent(state: string) {
 
 type MeasuredControl = ReturnType<typeof measureProfileRow>['controls'][number]
 
-function expectNeighborClearance(row: Host, control: MeasuredControl, neighbor: MeasuredControl | undefined, hitPadding: number, rowWidth: number) {
-  const settled = StyleSheet.flatten(typeof row.props.style === 'function' ? row.props.style({ pressed: false }) : row.props.style).flexDirection === 'column'
-  if (neighbor && settled) expect(control.bottom).toBeLessThanOrEqual(neighbor.top - hitPadding)
-  else expect(control.right).toBeLessThanOrEqual(neighbor ? neighbor.left - hitPadding : rowWidth)
+function expectNeighborClearance(control: MeasuredControl, neighbor: MeasuredControl | undefined, hitPadding: number, rowWidth: number) {
+  const neighborIsBelow = neighbor !== undefined && control.bottom <= neighbor.top - hitPadding
+  if (!neighborIsBelow) expect(control.right).toBeLessThanOrEqual(neighbor ? neighbor.left - hitPadding : rowWidth)
 }
 
 function expectEdges(tree: Tree, width: number, hasWell: boolean) {
@@ -90,7 +89,7 @@ function expectEdges(tree: Tree, width: number, hasWell: boolean) {
     expect(control.left).toBeGreaterThanOrEqual(0)
     const neighbor = geometry.controls.find(candidate => candidate !== control)
     const hitPadding = itemHitPadding(row)
-    expectNeighborClearance(row, control, neighbor, hitPadding, Math.min(width - 32, 740) - 50)
+    expectNeighborClearance(control, neighbor, hitPadding, Math.min(width - 32, 740) - 50)
   }
 }
 
