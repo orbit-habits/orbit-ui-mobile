@@ -39,6 +39,7 @@ export function measureTurn({ response, trace }, writeTools = writeToolNames) {
     writeCalls: calls ? calls.filter((call) => call.resultStatus === HELD_STATUS).length : null,
     rawWriteCalls: calls ? calls.filter((call) => writeTools.has(call.name)).length : null,
     toolNames: calls ? calls.map((call) => call.name) : null,
+    asked: calls ? calls.filter((call) => call.name === 'ask').map((call) => JSON.stringify(call.arguments ?? null).slice(0, 400)) : null,
   }
 }
 

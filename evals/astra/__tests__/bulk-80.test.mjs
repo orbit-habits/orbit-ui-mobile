@@ -17,6 +17,12 @@ describe('measureTurn', () => {
     expect(measure.operations[0]).toMatchObject({ items: 80, changeTargets: 80 })
   })
 
+  it('keeps the question that the model asks instead of a write', () => {
+    const measure = measureTurn(turn({ operations: [], calls: [{ id: 'a', name: 'ask', arguments: { question: 'Which habits?' }, resultStatus: 'Succeeded' }] }))
+    expect(measure.asked).toEqual(['{"question":"Which habits?"}'])
+    expect(judge(measure).pass).toBe(false)
+  })
+
   it('keeps a missing field as null, never as zero', () => {
     const measure = measureTurn({ response: {}, trace: null })
     expect(measure).toMatchObject({ pendingOperations: null, writeCalls: null, rawWriteCalls: null })
