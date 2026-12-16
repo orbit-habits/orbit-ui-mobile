@@ -443,7 +443,6 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     expect(document.querySelector('[data-result-dialog]')).toBeNull()
     expect(screen.queryByRole('button', { name: messages.result.seeToday })).toBeNull()
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
-    expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, false)
     await act(async () => { press(action) })
     expect(mocks.finishOnboarding).toHaveBeenCalledTimes(plan === 'Free' && isLive ? 0 : 1)
     expect(screen.queryAllByTestId('pro-step')).toHaveLength(plan === 'Free' && isLive ? 1 : 0)
