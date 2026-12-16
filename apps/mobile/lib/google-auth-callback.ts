@@ -35,7 +35,7 @@ let pendingCredentials: { verifier: string; state: string } | null = null
 let pendingAttemptOperation: Promise<void> = Promise.resolve()
 export type GoogleAuthCompletion =
   | { status: 'reactivated'; response: BackendLoginResponse; sessionEpoch: number }
-  | { status: 'failed' }
+  | { status: 'failed'; errorKey?: string }
   | void
 
 let pendingCompletion: { returnUrlAttemptId: string; promise: Promise<GoogleAuthCompletion> } | null = null

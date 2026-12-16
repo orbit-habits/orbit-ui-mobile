@@ -104,7 +104,7 @@ export const gapFinding = ({ gates, date }) => ({
   optional: true,
   title: `Launch gate audit ${date}`,
   labels: ["Improvement"],
-  body: `Audit the launch gates of Orbit against the live state. The gates, from the vault note Orbit State.md:\n\n${gates}\n\nRead the live state: \`gh issue list --repo thomasluizon/orbit-tickets --label launch --state open\`, the open ticket queue, and each platform line above against its real source. A gap is one thing that stops a person from using the app, or one step of the launch pack that no open ticket holds. A gap that an open ticket already holds is no gap.\n\nFile one ticket for each gap, with one repo label and one of Bug or Improvement. Add the launch label only for a gap that stops a person from using the app. When there is no gap, file no ticket and end with the line "Gap audit: none".`,
+  body: `Audit the launch gates of Orbit against the live state. The gates, from the vault note Orbit State.md:\n\n${gates}\n\nRead the live state: \`gh issue list --repo thomasluizon/orbit-tickets --label priority:first --state open\`, the open ticket queue, and each platform line above against its real source. A gap is one thing that stops a person from using the app, or one step of the launch pack that no open ticket holds. A gap that an open ticket already holds is no gap.\n\nFile one ticket for each gap, with one repo label and one of Bug or Improvement. Add no priority label: only the owner sets priority:first, and the guard of the driver refuses it. When there is no gap, file no ticket and end with the line "Gap audit: none".`,
 })
 
 /** The state of the finder: the day of the last gap audit. */
