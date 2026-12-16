@@ -64,10 +64,12 @@ export function openHabitFlowStep(navigation: HabitFlowNavigation, step: HabitFl
 
 const CORE_STEPS: readonly HabitFlowStepKey[] = ['what', 'when', 'time', 'reminder', 'summary']
 
-/** Moves the person to the summary when a core step no longer remains, such as the date step after the phrase gave a date. */
+/** Moves the person to the next core step that remains when the open one no longer does, such as the date step after the account day arrives and the phrase gives a date. */
 export function settleHabitFlow(navigation: HabitFlowNavigation, steps: readonly HabitFlowStepId[]): HabitFlowNavigation {
   if (navigation.trail.length > 0 || isCoreStep(navigation.step, steps)) return navigation
-  return CORE_STEPS.includes(navigation.step) ? { ...navigation, step: 'summary' } : navigation
+  const place = CORE_STEPS.indexOf(navigation.step)
+  if (place < 0) return navigation
+  return { ...navigation, step: CORE_STEPS.slice(place + 1).find((step) => isCoreStep(step, steps)) ?? 'summary' }
 }
 
 export interface HabitFlowPosition {
