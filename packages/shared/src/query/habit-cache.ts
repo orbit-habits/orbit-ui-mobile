@@ -9,6 +9,53 @@ import { buildOptimisticSkipPatch, clearOptimisticSkipMarker, findHabitInList, o
 import type { HabitListSnapshots } from './keys'
 import { gamificationKeys, habitKeys, profileKeys } from './keys'
 
+/** The mutation key of every write that changes a habit list. */
+export const habitListMutationKey = ['habits', 'list-write'] as const
+
+interface HabitListRefetchFilters {
+  queryKey?: typeof habitKeys.all | ReturnType<typeof habitKeys.lists>
+  refetchType?: 'all'
+}
+
+const heldRefetches = new WeakMap<QueryClient, { filters: HabitListRefetchFilters; done: Promise<void> }>()
+
+export function countHabitListWrites(queryClient: QueryClient): number {
+  return queryClient.isMutating({ mutationKey: habitListMutationKey })
+}
+
+/** Resolves when no write of a habit list runs. A write stays in the count until its own `onSettled` ends, so never await this there. */
+export function waitForHabitListWrites(queryClient: QueryClient): Promise<void> {
+  if (countHabitListWrites(queryClient) === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    const unsubscribe = queryClient.getMutationCache().subscribe(() => {
+      if (countHabitListWrites(queryClient) > 0) return
+      unsubscribe()
+      resolve()
+    })
+  })
+}
+
+/**
+ * Refetches the habit lists. An answer that the server gives while a write runs does not have that write, so the refetch
+ * waits, and the last write to end makes one refetch for all: https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query.
+ * The promise ends with the refetch, so a write never awaits it in its own callbacks.
+ */
+export function refetchHabitLists(queryClient: QueryClient, filters: HabitListRefetchFilters = {}): Promise<void> {
+  const held = heldRefetches.get(queryClient)
+  if (held) {
+    Object.assign(held.filters, filters)
+    return held.done
+  }
+  if (countHabitListWrites(queryClient) === 0) return queryClient.invalidateQueries({ queryKey: habitKeys.lists(), ...filters })
+  const heldFilters = { ...filters }
+  const done = waitForHabitListWrites(queryClient).then(() => {
+    heldRefetches.delete(queryClient)
+    return refetchHabitLists(queryClient, heldFilters)
+  })
+  heldRefetches.set(queryClient, { filters: heldFilters, done })
+  return done
+}
+
 function includesDate(filters: HabitsFilter, date: string): boolean {
   if (!filters.dateFrom) return true
   return filters.dateFrom <= date && (!filters.dateTo || date <= filters.dateTo)
@@ -233,7 +280,7 @@ export function checkTodayAllDoneOrDefer(
   check: (habitsById: Map<string, NormalizedHabit>, childrenByParent: Map<string, string[]>, date: string) => void,
 ): boolean {
   if (loggedDate && loggedDate !== today) return false
-  if (hadPendingListRefetch || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0) return true
+  if (hadPendingListRefetch || countHabitListWrites(queryClient) > 1 || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0) return true
   const items = getTodayHabitList(queryClient, today)
   if (!items) return true
   const normalized = normalizeHabits(items)
@@ -246,7 +293,7 @@ export async function getTodayHabitListAfterRefetch(
   queryClient: QueryClient,
   date: string,
 ): Promise<HabitScheduleItem[] | undefined> {
-  await queryClient.invalidateQueries({ queryKey: habitKeys.lists(), refetchType: 'all' })
+  await refetchHabitLists(queryClient, { refetchType: 'all' })
   return findTodayHabitList(queryClient, date, true)
 }
 
@@ -255,7 +302,7 @@ export function deduplicateHabitList(items: HabitScheduleItem[]): HabitScheduleI
 }
 
 export function invalidateHabitDependents(queryClient: QueryClient, habitId: string, includeLists = true): void {
-  if (includeLists) void queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
+  if (includeLists) void refetchHabitLists(queryClient)
   void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
   void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })

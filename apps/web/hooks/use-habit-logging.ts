@@ -9,7 +9,7 @@ import type { LogHabitResponse } from '@orbit/shared/types/habit'
 import { checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,updateHabitListsForDate,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch } from '@orbit/shared/query'
+import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,updateHabitListsForDate,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey } from '@orbit/shared/query'
 import { findHabitInList,getAccountDay,normalizeHabits,buildChildrenIndex,optimisticSetDatedCompletion,getFriendlyErrorMessage } from '@orbit/shared/utils'
 import { snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
 import type { CalendarMonthResponse } from '@orbit/shared/types/habit'
@@ -28,6 +28,7 @@ import { captureAccountIntent,reportAccountChanged } from '@/lib/client-action'
 export function useLogHabit() {
   const context = useLogHabitContext()
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: ({
       habitId,
       date,
@@ -54,6 +55,7 @@ export function useSkipHabit() {
   const { showError } = useAppToast()
   type UndoInput = { habitId: string; skipId: string; previousLists: HabitListSnapshots; occurrence: { date: string; postponed: boolean }; onUndo?: () => void; intent: ReturnType<typeof captureAccountIntent> }
   const undoSkip = useAccountScopedMutation<void, Error, UndoInput>({
+    mutationKey: habitListMutationKey,
     mutationFn: (input, intendedAccountId) =>
       undoSkipHabitAction(input.habitId, input.skipId, intendedAccountId),
     onSuccess: (_result, { habitId, previousLists, occurrence, onUndo }) => {
@@ -73,6 +75,7 @@ export function useSkipHabit() {
   })
 
   return useAccountScopedMutation({
+    mutationKey: habitListMutationKey,
     mutationFn: async ({ habitId, date }: { habitId: string; date?: string; onUndo?: () => void }, intendedAccountId) => {
       const skipId = crypto.randomUUID()
       await skipHabitAction(habitId, { date, skipId }, intendedAccountId)
@@ -191,7 +194,7 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
     }
     const today = context.retryAllDoneDate
     invalidateHabitDependents(queryClient, habitId, false)
-    return getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
+    void getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
       if (!habitsData) return
       const normalized = normalizeHabits(habitsData)
       checkAllDoneCelebration(normalized, buildChildrenIndex(normalized), today, queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
