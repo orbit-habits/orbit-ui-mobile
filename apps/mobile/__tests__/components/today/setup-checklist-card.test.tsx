@@ -112,6 +112,8 @@ describe('setup checklist', () => {
     await act(async () => { (dismissButtons()[0]!.props.onPress as () => void)(); await Promise.resolve() })
     expect(renderedText()).toContain(en.today.setupChecklist.dismissError)
     expect(useUIStore.getState().setupChecklistDismissed).toBe(false)
+    await act(() => { useUIStore.getState().resetToday() })
+    expect(renderedText()).not.toContain(en.today.setupChecklist.dismissError)
     await act(async () => { (dismissButtons()[0]!.props.onPress as () => void)(); await Promise.resolve() })
     expect(page.toJSON()).toBeNull()
     await useUIStore.persist.rehydrate()

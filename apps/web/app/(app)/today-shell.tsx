@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { buildTodayHeaderMenuItems, selectTodayHeaderMenuItem, type TodayDateControlProps as SharedTodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import { useUIStore } from '@/stores/ui-store'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { MoreVertical, ChevronLeft, ChevronRight, Search } from '@/components/ui/icons'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { DestinationHeaderRow, HeaderAppearanceActions } from '@/components/navigation/root-notification-header'
@@ -27,6 +28,7 @@ function TodayHeaderActions(props: Readonly<TodayDateControlProps>) {
   const [frequencyMenu, setFrequencyMenu] = useState(false)
   const menuId = useId()
   const menuAnchorRef = useRef<HTMLButtonElement>(null)
+  useResetOnTodayReset(() => setMenuOpen(false))
   function changeMenuOpen(nextOpen: boolean) {
     if (nextOpen) setFrequencyMenu(false)
     setMenuOpen(nextOpen)
