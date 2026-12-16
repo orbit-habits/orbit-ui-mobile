@@ -33,7 +33,7 @@ export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, o
       <View testID="prompt-sheet" style={styles.content}>
         <OrbitMascot size={96} state={orbitState} />
         <View style={styles.copy}>
-          <Text accessibilityRole="header" style={copyStyles.title}>{title}</Text>
+          <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={copyStyles.title}>{title}</Text>
           {sentence ? <Text style={copyStyles.sentence}>{sentence}</Text> : null}
         </View>
         {children}
