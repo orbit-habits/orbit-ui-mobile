@@ -3,6 +3,7 @@ import { QueryClient, QueryObserver } from '@tanstack/query-core'
 import { habitListQueryOptions } from '../query/habit-list'
 import type { HabitScheduleItem } from '../types/habit'
 import { createHabitQueryNormalizer } from '../utils/habit-normalization'
+import { optimisticMoveHabitParent } from '../utils/habit-parent-optimistic'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from './factories'
 
 afterEach(() => { vi.useRealTimers() })
@@ -40,9 +41,8 @@ function makeList(): HabitScheduleItem[] {
 
 const answer = (items: HabitScheduleItem[]) => structuredClone(items)
 
-async function observeList() {
+async function observeList(server = makeList()) {
   const client = new QueryClient()
-  let server = makeList()
   const options = habitListQueryOptions({}, {}, client, {
     getAccountGeneration: () => 0,
     readPage: async () => ({ items: answer(server), page: 1, pageSize: 200, totalCount: server.length, totalPages: 1 }),
@@ -60,6 +60,10 @@ async function observeList() {
     },
     write(change: (items: HabitScheduleItem[]) => HabitScheduleItem[]) {
       client.setQueryData<HabitScheduleItem[]>(options.queryKey, (items) => change(answer(items!)))
+      return read()
+    },
+    patch(change: (items: HabitScheduleItem[]) => HabitScheduleItem[]) {
+      client.setQueryData<HabitScheduleItem[]>(options.queryKey, (items) => change(items!))
       return read()
     },
     close() {
@@ -97,6 +101,16 @@ describe('habit identity through a real query client', () => {
     expect(after.habitsById.get('second-a')!.title).toBe('Renamed')
     expect(after.topLevelHabits).toBe(before.topLevelHabits)
     expect(after.childrenByParent).toBe(before.childrenByParent)
+    list.close()
+  })
+
+  it('rebuilds a habit that an optimistic write moves under a parent', async () => {
+    const list = await observeList(['first', 'second'].map((id, position) =>
+      createMockHabitScheduleItem({ id, position, searchMatches: null, relativeReminders: null })))
+    const after = list.patch((items) => optimisticMoveHabitParent(items, 'first', 'second'))
+
+    expect(after.habitsById.get('first')!.parentId).toBe('second')
+    expect(after.childrenByParent.get('second')).toEqual(['first'])
     list.close()
   })
 
