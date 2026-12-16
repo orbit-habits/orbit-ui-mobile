@@ -2,36 +2,37 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Platform } from 'react-native'
 import PrivacyScreen from '@/app/privacy'
 import { i18n } from '@/lib/i18n'
+import { useAuthStore } from '@/stores/auth-store'
 
-const screen = vi.hoisted(() => ({ locale: 'en', text: '' }))
+const screen = vi.hoisted(() => ({ locale: 'en' }))
 
-vi.mock('@/components/legal-document-layout', () => ({
-  LegalDocumentLayout: (props: Record<string, unknown>) => {
-    screen.text = JSON.stringify(props)
-    return null
-  },
-}))
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({ t: i18n.getFixedT(screen.locale) }),
 }))
-vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => vi.fn() }))
-vi.mock('@/stores/auth-store', () => ({ useAuthStore: () => false }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }) }))
 
 const TestRenderer = require('react-test-renderer')
 
 function privacyText(platform: 'ios' | 'android', locale: string) {
   Object.defineProperty(Platform, 'OS', { configurable: true, value: platform })
   screen.locale = locale
+  let tree!: ReturnType<typeof TestRenderer.create>
   TestRenderer.act(() => {
-    TestRenderer.create(<PrivacyScreen />)
+    tree = TestRenderer.create(<PrivacyScreen />)
   })
-  return screen.text
+  const text = tree.root
+    .findAll((node: { props: { children?: unknown } }) => typeof node.props.children === 'string')
+    .map((node: { props: { children: string } }) => node.props.children)
+    .join(' ')
+  TestRenderer.act(() => tree.unmount())
+  return text
 }
 
 describe('the privacy screen names only the payment processor of its own platform', () => {
   const original = Platform.OS
   beforeAll(async () => {
+    useAuthStore.setState({ isAuthenticated: false })
     await i18n.loadLanguages(['en', 'pt-BR'])
   })
   afterAll(() => {

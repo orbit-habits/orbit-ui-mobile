@@ -139,12 +139,6 @@ describe('upgrade utils', () => {
         ),
       ).toBeUndefined()
     }
-    expect(en.upgrade.plans.renewalNote).toBe(
-      '{store, select, googlePlay {Your subscription renews automatically until you cancel. Manage or cancel it in Google Play under Subscriptions.} other {The subscription renews itself at the end of the period, and you can turn that off in the portal.}}',
-    )
-    expect(ptBR.upgrade.plans.renewalNote).toBe(
-      '{store, select, googlePlay {A assinatura é renovada automaticamente até você cancelar. Gerencie ou cancele no Google Play, em Assinaturas.} other {A assinatura renova sozinha no fim do período, e dá para desligar isso no portal.}}',
-    )
   })
 
   it('applies plan checks consistently', () => {

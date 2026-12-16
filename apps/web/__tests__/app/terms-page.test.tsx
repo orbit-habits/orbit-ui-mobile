@@ -5,7 +5,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import TermsPage from '@/app/(public)/terms/page'
 
-vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => vi.fn() }))
+vi.mock('next/navigation', () => ({ usePathname: () => '/terms', useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }) }))
 
 describe('the public terms page', () => {
   it.each([
