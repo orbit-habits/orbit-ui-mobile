@@ -8571,9 +8571,16 @@ const replanCases = async () => {
   ], [1, [true], 0, 0, 0])
 
   // A reviewed pull request over the cap is neither closed nor re-planned: the cap decides only before the first review pass.
-  const reviewedBig = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)], reviews: [review("APPROVED")] })] } })
+  // The merge bar applies the same rule, so a green, approved, reviewed pull request over the cap merges.
+  const reviewedBig = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)], reviews: [review("APPROVED")], checks: [check("Unit Tests"), check("Checks")] })] } })
   await reviewedBig.run()
-  same("drive: an approved 500-line pull request is neither closed nor re-planned", [only(reviewedBig.calls, "closePull").length, reviewedBig.launched.filter((entry) => /re-?plan/i.test(entry.order)).length, recordsOn(reviewedBig, "replan").length], [0, 0, 0])
+  same("drive: an approved, green 500-line pull request is neither closed nor re-planned, and it merges", [only(reviewedBig.calls, "closePull").length, reviewedBig.launched.filter((entry) => /re-?plan/i.test(entry.order)).length, recordsOn(reviewedBig, "replan").length, only(reviewedBig.calls, "merge").length, recordsOn(reviewedBig, "parked").length], [0, 0, 0, 1, 0])
+  const fixedOld = "e".repeat(40)
+  const fixedReview = review(CHANGES_REQUESTED, fixedOld, -60 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })
+  const fixedLaunch = comment("launch", JSON.stringify({ kind: "fix", part: null, branch: "chore/ticket-7-30", at: iso(-59 * MINUTE), reviewAt: fixedReview.submittedAt }))
+  const fixedBig = scenario({ tickets: [ticket(7, { comments: [fixedLaunch] })], gateReview: { verdict: "pass", summary: "The fix commits are correct." }, pulls: { ui: [pull(30, { commits: [{ sha: fixedOld, parents: 1 }, { sha: HEAD, parents: 1 }], diffFiles: [diffFile("apps/web/a.ts", 412)], reviews: [fixedReview], comments: [comment("ticket", "T")], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await fixedBig.run()
+  same("drive: a 412-line pull request whose review fix passed the cap and whose new head passes the gate review merges", [only(fixedBig.calls, "reviewGatePull").length, only(fixedBig.calls, "closePull").length, fixedBig.launched.length, only(fixedBig.calls, "merge").length, recordsOn(fixedBig, "parked").length], [1, 0, 0, 1, 0])
 
   // The owner decision of 2026-12-11: the size re-plan has its own count, a record at the close and a park when a split leaves no smaller piece.
   const sizeLaunch = (offset, from, reasons) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS, overCap: { branch: from, reasons } })
