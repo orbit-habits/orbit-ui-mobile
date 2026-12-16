@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bulkOutcome } from '../bulk/assert.mjs'
 import { readAttempts, startAttempts, writeAttempt } from '../bulk/attempts.mjs'
 import { attemptPasses, judge, judgeReadback, measureTurn, tableOf } from '../bulk/evidence.mjs'
+import { afterAll as endRun, beforeAll as startRun } from '../bulk/hooks.mjs'
 import { BULK_K_VARIABLE, BULK_ONLY_VARIABLE, bulkCases, bulkKOf, habitTitles, kinds, renamedTitles, selectedKinds } from '../bulk/kinds.mjs'
 
 const operation = (extra = {}) => ({ id: 'op-1', actionKey: 'updateHabits', items: Array.from({ length: 80 }, () => ({})), changeTargetCount: 80, ...extra })
@@ -121,6 +122,18 @@ describe('the assertion and the table', () => {
 })
 
 describe('the attempts of a run', () => {
+  afterEach(() => { endRun(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
+
+  it('holds no attempt of an earlier run when the run starts', async () => {
+    vi.stubEnv('ORBIT_EVAL_BASE_URL', 'https://offline.example')
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: 'Healthy', commit: 'a'.repeat(40) })))
+    startAttempts()
+    writeAttempt({ kind: 'edit-shared', pass: false })
+    expect(readAttempts()).toHaveLength(1)
+    await startRun()
+    expect(readAttempts()).toEqual([])
+  })
+
   it('counts only the attempts of the newest run', () => {
     const directory = mkdtempSync(join(tmpdir(), 'bulk-80-'))
     try {
