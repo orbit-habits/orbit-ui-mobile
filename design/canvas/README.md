@@ -3,12 +3,13 @@
 > **At a glance** - the granted canvas export and design tokens for every redesign surface.
 > Build from the active drawings and their amendments below.
 
-### Settled preview row amendment (#2048)
+### Settled preview row amendment (#2048, #2789)
 
-Under D42, the owner's #2048 order amends the `preview refresh` note in
+Under D42, the owner's #2048 and #2789 orders amend the `preview refresh` note in
 `Orbit Astra Conversation.dc.html`. On an acting, completed or failed row of a write
-preview, the outcome and the Open action move below the title and summary, inside the
-row, at the trailing edge. The words keep the full row width. The write previews are the
+preview, the words, any Open action and the outcome stay centred on one line when they
+fit. When they do not fit, the words take the full row width and the trailing group wraps
+to its own line at the trailing edge inside the row. The write previews are the
 pending operation card and the breakdown suggestion. Pending rows keep their actions
 beside the title's first line. Read blocks, the day summary and action chips keep their
 row layout while they refresh or log. The paired owners and verification live in

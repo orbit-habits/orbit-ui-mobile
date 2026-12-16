@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/query-core'
 import type { ChecklistItem,HabitDetail,HabitFullDetail,HabitScheduleItem,UpdateHabitRequest } from '../types/habit'
 import { habitKeys } from '../query/keys'
-import { updateCachedHabitDetails } from '../query/habit-cache'
+import { isCachedValueUnchanged,updateCachedHabitDetails } from '../query/habit-cache'
 import { updateCachedHabitLists } from '../query/habit-cache'
 import { optimisticPatchHabit } from '../utils/habit-optimistic'
 import { optimisticMoveHabitParent } from '../utils/habit-parent-optimistic'
@@ -26,4 +26,17 @@ export function applyHabitChecklistDetails(queryClient: QueryClient, habitId: st
   queryClient.setQueryData<HabitDetail>(habitKeys.detail(habitId), old => old ? { ...old, checklistItems: items } : old)
   queryClient.setQueryData<HabitFullDetail>(habitKeys.fullDetail(habitId), old => old ? { ...old, habit: { ...old.habit, checklistItems: items } } : old)
   return { previousDetail, previousFullDetail }
+}
+
+/** Restores the checklist of one habit in its detail caches, only while a cache still holds the failed value, so a newer write to the detail stays. */
+export function rollbackHabitChecklistDetails(
+  queryClient: QueryClient,
+  habitId: string,
+  failedItems: ChecklistItem[],
+  { previousDetail, previousFullDetail }: ReturnType<typeof applyHabitChecklistDetails>,
+) {
+  queryClient.setQueryData<HabitDetail>(habitKeys.detail(habitId), old => old && previousDetail && isCachedValueUnchanged(old.checklistItems, failedItems)
+    ? { ...old, checklistItems: previousDetail.checklistItems } : old)
+  queryClient.setQueryData<HabitFullDetail>(habitKeys.fullDetail(habitId), old => old && previousFullDetail && isCachedValueUnchanged(old.habit.checklistItems, failedItems)
+    ? { ...old, habit: { ...old.habit, checklistItems: previousFullDetail.habit.checklistItems } } : old)
 }

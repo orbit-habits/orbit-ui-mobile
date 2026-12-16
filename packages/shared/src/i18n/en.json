@@ -504,6 +504,7 @@
     "legalConsent": "By continuing, you agree to the <terms>Terms</terms> and the <privacy>Privacy policy</privacy>.",
     "errors": {
       "invalidEmail": "Use a complete email, like name@example.com",
+      "disposableEmail": "Temporary email addresses don't work here. Use your regular email.",
       "codeFormat": "Enter all 6 digits",
       "invalidCode": "That code does not match. Check the 6 digits and enter it again.",
       "codeExpired": "This code expired. It lasts 5 minutes, so ask for another.",

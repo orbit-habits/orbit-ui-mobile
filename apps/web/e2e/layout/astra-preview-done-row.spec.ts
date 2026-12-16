@@ -39,7 +39,7 @@ async function readSummary(summary: Locator) {
     const block = meta.closest('[data-conversation-block]') ?? meta.parentElement!
     return {
       text: meta.textContent!, width: meta.getBoundingClientRect().width, overflow: meta.scrollWidth - meta.clientWidth,
-      blockOverflow: block.scrollWidth - block.clientWidth, breaks, direction: rowStyle?.flexDirection,
+      blockOverflow: block.scrollWidth - block.clientWidth, breaks, wrap: rowStyle?.flexWrap,
       wordsWidth: words?.width, wordsBottom: words?.bottom, trailingTop: row?.lastElementChild?.getBoundingClientRect().top,
       rowInner: row && rowStyle ? row.getBoundingClientRect().width - parseFloat(rowStyle.paddingLeft) - parseFloat(rowStyle.paddingRight) : undefined,
     }
@@ -70,7 +70,7 @@ for (const width of [412, 1280]) {
         await page.evaluate(() => document.fonts.ready)
         const done = await readSummary(summary)
         expect(done.width).toBeGreaterThanOrEqual(pending.width - 0.5)
-        expect(done.direction).toBe('column')
+        expect(done.wrap).toBe('wrap')
         expect(done.wordsWidth!).toBeCloseTo(done.rowInner!, 1)
         expect(done.trailingTop!).toBeGreaterThanOrEqual(done.wordsBottom!)
         expect(done.overflow).toBeLessThanOrEqual(1)

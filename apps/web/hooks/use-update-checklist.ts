@@ -1,14 +1,14 @@
 'use client'
 
-import { applyHabitChecklistDetails } from '@orbit/shared/hooks'
-import type { HabitListKey } from '@orbit/shared/query'
+import { applyHabitChecklistDetails,rollbackHabitChecklistDetails } from '@orbit/shared/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { habitKeys,profileKeys } from '@orbit/shared/query'
+import { habitKeys,profileKeys,rollbackCachedHabitPatch } from '@orbit/shared/query'
 import { optimisticUpdateChecklist } from '@/lib/habit-optimistic-helpers'
 import type { ChecklistItem,HabitScheduleItem } from '@orbit/shared/types/habit'
 import { updateChecklist as updateChecklistAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { captureAccountIntent } from '@/lib/client-action'
+import { snapshotHabitLists } from '@/lib/habit-mutation-helpers'
 import { invalidateHabitListQueries } from './use-habit-mutation-shared'
 
 export function useUpdateChecklist() {
@@ -32,12 +32,10 @@ export function useUpdateChecklist() {
       ])
       if (!account.stillCurrent()) throw new Error('Account changed')
 
-      const previousLists = queryClient.getQueriesData<HabitScheduleItem[]>({
-        queryKey: habitKeys.lists(),
-      })
+      const previousLists = snapshotHabitLists(queryClient)
 
 
-      queryClient.setQueriesData<HabitScheduleItem[], { queryKey: HabitListKey }>(
+      queryClient.setQueriesData<HabitScheduleItem[]>(
         { queryKey: habitKeys.lists() },
         (old) => old ? optimisticUpdateChecklist(old, habitId, items) : old,
       )
@@ -46,17 +44,10 @@ export function useUpdateChecklist() {
       return { previousLists, previousDetail, previousFullDetail }
     },
 
-    onError: (_err, { habitId }, context) => {
+    onError: (_err, { habitId, items }, context) => {
       if (!context) return
-      for (const [key, data] of context.previousLists) {
-        if (data) queryClient.setQueryData(key, data)
-      }
-      if (context.previousDetail) {
-        queryClient.setQueryData(habitKeys.detail(habitId), context.previousDetail)
-      }
-      if (context.previousFullDetail) {
-        queryClient.setQueryData(habitKeys.fullDetail(habitId), context.previousFullDetail)
-      }
+      rollbackCachedHabitPatch(queryClient, context.previousLists, habitId, { checklistItems: items })
+      rollbackHabitChecklistDetails(queryClient, habitId, items, context)
     },
 
     onSettled: (_data, _err, { habitId }) => {

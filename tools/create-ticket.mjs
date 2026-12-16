@@ -14,7 +14,6 @@ const USAGE = `usage: create-ticket.mjs --title <text> --body-file <path|-> --la
   --milestone <title>            existing milestone title; never creates one
   --status <name>                configured board Status (default: Todo)
   --blocked-by <ORB-N|#N|N>      existing blocker; repeat for every relation
-  --stops-use                    the ticket stops a person from using the app; the only case that may take --label launch
   --help, -h                     print this usage and exit 0
 
 A ticket that adds repeated or high-volume work (a poll, a tick, a loop, a render path, a query for each item) needs a Cost: line and a measured Measure: line in ## Best approach.
@@ -37,10 +36,8 @@ const fail = (code, message) => {
 
 const valueFlags = new Set(["--title", "--body-file", "--label", "--milestone", "--status", "--blocked-by"])
 const values = new Map()
-let stopsUse = false
 for (let index = 2; index < process.argv.length; index++) {
   const flag = process.argv[index]
-  if (flag === "--stops-use") { stopsUse = true; continue }
   if (!valueFlags.has(flag)) fail(2, `${USAGE}\n\nunknown option: ${flag}`)
   const value = process.argv[index + 1]
   if (value === undefined || (value.startsWith("--") && value !== "-")) fail(2, `${USAGE}\n\n${flag} requires a value`)
@@ -73,7 +70,7 @@ try {
   if (problems.length > 0) fail(1, `create-ticket: the ticket check refuses the ticket:\n- ${problems.join("\n- ")}`)
   const outside = await ownerStepProblems(`${title}\n${body}`)
   if (outside.length > 0) fail(1, `create-ticket: ${ownerStepRefusal(outside)}`)
-  const created = await createTicket({ title, body, labels, milestone, status, blockedBy, stopsUse })
+  const created = await createTicket({ title, body, labels, milestone, status, blockedBy })
   console.log(JSON.stringify(created, null, 2))
 } catch (error) {
   fail(1, `create-ticket: ${error.message}`)

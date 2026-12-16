@@ -1,6 +1,7 @@
 'use client'
 
 import { API } from '@orbit/shared/api'
+import { getAuthCallbackErrorKey } from '@orbit/shared/utils'
 import { AuthCallbackError, createAuthCallbackFailureReporter, isAuthCallbackCancel, readAuthCallbackInput, type AuthCallbackFailureReason, type AuthCallbackState } from '@orbit/shared/utils/auth-callback-failure'
 import { addBreadcrumb, captureMessage } from '@sentry/nextjs'
 
@@ -51,6 +52,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
   const [reportFailure] = useState(() => createAuthCallbackFailureReporter(params.get('provider') === 'apple' ? 'apple' : 'google', captureMessage, addBreadcrumb))
   const { setAuth } = useAuthStore()
   const [state, setState] = useState<AuthCallbackState>('pending')
+  const [failureKey, setFailureKey] = useState<string | undefined>()
   const [accountBack, setAccountBack] = useState<LoginResponse | null>(null)
   const accountBackGeneration = useRef<number | null>(null)
   const [loading, setLoading] = useState(false)
@@ -106,7 +108,10 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
             ...(referralCode ? { referralCode } : {}) }),
         })
         if (generation !== getAccountGeneration()) throw new AuthCallbackError('session_changed')
-        if (!response.ok) throw new AuthCallbackError('exchange_failed')
+        if (!response.ok) {
+          setFailureKey(getAuthCallbackErrorKey(apple ? 'apple' : 'google', await response.json().catch(() => null)))
+          throw new AuthCallbackError('exchange_failed')
+        }
         const result = await response.json() as LoginResponse
         if (generation !== getAccountGeneration()) throw new AuthCallbackError('session_changed')
         if (!result.wasReactivated) {
@@ -168,5 +173,5 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
 
   if (appIntent) return <AppHandoff href={appIntent} />
 
-  return <LoginContent callback={{ state, provider, onContinue: () => void continueAccount(), loading }} />
+  return <LoginContent callback={{ state, provider, errorKey: failureKey, onContinue: () => void continueAccount(), loading }} />
 }
