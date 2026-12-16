@@ -8535,7 +8535,24 @@ const replanCases = async () => {
     requestsOf(hugeRed.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
   ], [1, "replan", 0])
 
-  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [] })] } })
+  // A pull request of more than 100 files reads its files from git, so these fixtures need a real repository.
+  const chromiumRepo = join(root, "drive-chromium-cap")
+  mkdirSync(chromiumRepo, { recursive: true })
+  const runIn = (...args) => spawnSync("git", ["-C", chromiumRepo, "-c", "user.name=G", "-c", "user.email=g@o.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim()
+  runIn("init", "-q", "--initial-branch=main")
+  const chromiumPaths = [1, 2, 3, 4].map((index) => `apps/web/__tests__/visual/c${index}.test.tsx`)
+  for (const path of chromiumPaths) {
+    mkdirSync(join(chromiumRepo, path, ".."), { recursive: true })
+    writeFileSync(join(chromiumRepo, path), "import { launch } from '../support/chromium'\n")
+  }
+  runIn("add", "-A")
+  runIn("commit", "-q", "-m", "base")
+  const chromiumBase = runIn("rev-parse", "HEAD")
+  runIn("rm", "-q", ...chromiumPaths)
+  runIn("commit", "-q", "-m", "drop")
+  const chromiumHead = runIn("rev-parse", "HEAD")
+  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [], baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }] })] } })
+  overHundred.env.config.repos.ui = chromiumRepo
   await overHundred.run()
   same("drive: a 101-file pull request does not merge and goes to replan with files-over-cap:101", [
     only(overHundred.calls, "merge").length,
@@ -8543,7 +8560,8 @@ const replanCases = async () => {
     JSON.parse(recordsOn(overHundred, "launch")[0] ?? "{}").kind,
     overHundred.launched[0]?.order.includes("files-over-cap:101"),
   ], [0, 1, "replan", true])
-  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [] })] } })
+  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101, reviews: [], baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }] })] } })
+  closeHundred.env.config.repos.ui = chromiumRepo
   await closeHundred.run()
   same("drive: an open over-cap pull request on the branch of a replan record closes through close-stuck", [only(closeHundred.calls, "closePull").map((entry) => entry.slice(1)), closeHundred.launched.length], [[["ui", 30]], 0])
 
@@ -8589,21 +8607,6 @@ const replanCases = async () => {
   same("drive: a 412-line pull request whose review fix passed the cap and whose new head passes the gate review merges", [only(fixedBig.calls, "reviewGatePull").length, only(fixedBig.calls, "closePull").length, fixedBig.launched.length, only(fixedBig.calls, "merge").length, recordsOn(fixedBig, "parked").length], [1, 0, 0, 1, 0])
 
   // The chromium deletion cap is no size rule: a reviewed pull request that deletes 4 chromium tests is split and never merges.
-  const chromiumRepo = join(root, "drive-chromium-cap")
-  mkdirSync(chromiumRepo, { recursive: true })
-  const runIn = (...args) => spawnSync("git", ["-C", chromiumRepo, "-c", "user.name=G", "-c", "user.email=g@o.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim()
-  runIn("init", "-q", "--initial-branch=main")
-  const chromiumPaths = [1, 2, 3, 4].map((index) => `apps/web/__tests__/visual/c${index}.test.tsx`)
-  for (const path of chromiumPaths) {
-    mkdirSync(join(chromiumRepo, path, ".."), { recursive: true })
-    writeFileSync(join(chromiumRepo, path), "import { launch } from '../support/chromium'\n")
-  }
-  runIn("add", "-A")
-  runIn("commit", "-q", "-m", "base")
-  const chromiumBase = runIn("rev-parse", "HEAD")
-  runIn("rm", "-q", ...chromiumPaths)
-  runIn("commit", "-q", "-m", "drop")
-  const chromiumHead = runIn("rev-parse", "HEAD")
   const reviewedChromium = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { baseSha: chromiumBase, headSha: chromiumHead, commits: [{ sha: chromiumHead, parents: 1 }], diffFiles: chromiumPaths.map((path) => diffFile(path, 0, 1, "DELETED")), reviews: [review("APPROVED", chromiumHead)], checks: [check("Unit Tests"), check("Checks")] })] } })
   reviewedChromium.env.config.repos.ui = chromiumRepo
   await reviewedChromium.run()

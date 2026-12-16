@@ -1109,9 +1109,7 @@ const diffFailures = (pull, context) => {
 export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pull.headSha } = {}) => {
   let files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
   // GitHub gives the first 100 files only. A deleted chromium test past them shows in the full git diff, so a pull request of more than 100 files reads it there.
-  if (cwd && Math.max(pull.changedFiles ?? 0, files.length) > PULL_FILES_LIMIT) {
-    try { files = gitFiles({ cwd, base, head }) } catch { /* the head is not in the checkout: the files that GitHub gave stand */ }
-  }
+  if (cwd && Math.max(pull.changedFiles ?? 0, files.length) > PULL_FILES_LIMIT) files = gitFiles({ cwd, base, head })
   const reasons = overCap(files, { ...(proved ? { proved } : {}), ...(cwd ? { cwd, base, head } : {}) })
   const totalFiles = Math.max(pull.changedFiles ?? 0, files.length)
   if (totalFiles > PULL_FILES_LIMIT && !reasons.some((reason) => reason.startsWith("files-over-cap:"))) {
