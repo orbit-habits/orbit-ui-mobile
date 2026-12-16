@@ -3460,7 +3460,6 @@
         "continue": "Continue"
       },
       "done": {
-        "readFailed": "I saved the habit, but I could not show its details. Try again.",
         "tellAstra": "Next time, tell Orbit what you want to do from Today.",
         "title": "Done. It is in your day.",
         "body": "When you do it, mark its ring on Today to log it.",

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Animated, type StyleProp, type ViewStyle } from 'react-native'
+import { Animated, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/lib/i18n'
@@ -332,6 +332,14 @@ describe('OnboardingComplete', () => {
     expect(accent).toBeDefined()
     expect(Reflect.get(accent!.props, 'opacity')).toBe(0)
     mocks.reducedMotion = true
+  })
+
+  it('draws the habit symbol in the text color, so the empty symbol shows on the dark theme', async () => {
+    let tree!: ReturnType<typeof TestRenderer.create>
+    await TestRenderer.act(() => { tree = TestRenderer.create(<OnboardingComplete createdHabit="Exercise" emoji="◎" remindersOff={false} skipped={false} signedOut={false} dueToday general={false} onFinish={vi.fn()} />) })
+    const symbol = tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Text' && node.props.children === '◎')[0]!
+    const name = tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Text' && node.props.children === 'Exercise')[0]!
+    expect(StyleSheet.flatten(symbol.props.style as StyleProp<TextStyle>).color).toBe(StyleSheet.flatten(name.props.style as StyleProp<TextStyle>).color)
   })
 
   it('sweeps the landing ring for the shared slow duration on the shared enter curve', async () => {
