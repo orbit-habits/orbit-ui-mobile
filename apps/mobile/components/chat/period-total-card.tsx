@@ -15,7 +15,7 @@ export function PeriodTotalCard({ card }: Readonly<{ card: PeriodTotal }>) {
   const habitTitle = card.habitTitle?.trim()
   return <BlockFrame state="resting" title={habitTitle || t(`chat.readBlock.metric.${card.metric}`)} wrapTitle titleContent={<CompactFigure value={new Intl.NumberFormat(i18n.language).format(card.value)} unit={t(`chat.figure.totalUnit.${card.metric}`, { count: card.value })} />} count={null} items={[]}
     body={<View style={{ minWidth: 0, gap: 8 }}>
-      {habitTitle ? <AppText fit="user" size="sm" tone="fg2">{habitTitle}</AppText> : null}
+      {habitTitle ? <AppText fit="prose" size="sm" tone="fg2">{habitTitle}</AppText> : null}
       <Text style={{ color: tokens.fg3, fontSize: 14 }}>{formatFigurePeriod(card.metrics.window, i18n.language, t)}</Text>
     </View>} />
 }

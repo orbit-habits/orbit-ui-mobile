@@ -14,16 +14,29 @@ vi.mock('react-i18next', () => ({
 
 interface TestNode { findAll(predicate: (node: TestNode) => boolean): TestNode[]; readonly type: unknown; readonly props: Readonly<Record<string, unknown>> }
 
-function texts(element: ReactElement): string[] {
+function textNodes(element: ReactElement): TestNode[] {
   let tree: { root: TestNode } | undefined
   void act(() => { tree = create(element) })
   if (!tree) throw new Error('Period total card did not mount')
-  return tree.root.findAll((node) => node.type === Text).map((node) => [node.props.children].flat().join(''))
+  return tree.root.findAll((node) => node.type === Text)
+}
+
+function texts(element: ReactElement): string[] {
+  return textNodes(element).map((node) => [node.props.children].flat().join(''))
 }
 
 describe('a period total', () => {
   it('names the one habit that it counts', () => {
     expect(texts(<PeriodTotalCard card={{ ...focusedPeriodTotalFixture, habitId: '00000000-0000-4000-8000-000000000001', habitTitle: 'Water' }} />)).toContain('Water')
+  })
+
+  it('wraps a long habit name instead of cutting it to one line', () => {
+    const habitTitle = 'Read 20 pages of a non-fiction book before bed'
+    const habitNode = textNodes(<PeriodTotalCard card={{ ...focusedPeriodTotalFixture, habitId: '00000000-0000-4000-8000-000000000001', habitTitle }} />)
+      .find((node) => [node.props.children].flat().join('') === habitTitle)
+    expect(habitNode).toBeDefined()
+    expect(habitNode?.props.numberOfLines).toBeUndefined()
+    expect(habitNode?.props.ellipsizeMode).toBeUndefined()
   })
 
 
