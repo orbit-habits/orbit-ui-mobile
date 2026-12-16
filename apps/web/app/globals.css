@@ -2170,6 +2170,12 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
     transition-duration: 0s !important;
   }
 
+  /* WHY: transition-property is `all` by default, so any duration above 0s makes each nested span transition the
+     line height it inherits, one after the other, and a wrapped title moves for several frames after it shows. */
+  [data-fit], [data-fit] * {
+    transition-duration: 0s !important;
+  }
+
   /* A pressed row recolours its text on the frame its fill paints. */
   :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *,
   :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *::before,

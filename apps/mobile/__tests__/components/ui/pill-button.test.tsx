@@ -48,6 +48,18 @@ function skeletonFaces(tree: any) {
 }
 
 describe('PillButton (mobile)', () => {
+  it('gives the sign-in card action the Google pill height and title size', () => {
+    const titleSize = (tree: any) => flattenStyle(tree.root.findAllByType('Text').at(-1).props.style).fontSize
+    const action = renderPill(<PillButton signInAction>Continue</PillButton>)
+    const google = renderPill(<PillButton brand="google" variant="ghost">Continue with Google</PillButton>)
+    try {
+      expect([pressableHeight(action), titleSize(action)]).toEqual([pressableHeight(google), titleSize(google)])
+    } finally {
+      action.unmount()
+      google.unmount()
+    }
+  })
+
   it('keeps the focused Astra action glyph on the skeleton face only while it is busy, with no status slot', () => {
     const onClick = vi.fn()
     const action = (loading: boolean) => <PillButton variant="ghost" retainLeadingIcon leadingIcon={<OrbitMascot size={16} />} loading={loading} focusableWhenLoading onClick={onClick}>Ask Astra</PillButton>

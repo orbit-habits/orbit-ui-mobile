@@ -23,7 +23,6 @@ export function MetricsCard({ metricsCard: snapshot }: Readonly<{ metricsCard: M
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const metricsCard = snapshot
-  const habitId = metricsCard.habitId
   const habitTitle = metricsCard.habitTitle?.trim()
   const points = metricsCard.series ? mapCompletionSeries(metricsCard.series, i18n.language) : []
   const rows = getMetricsRows(metricsCard).filter((row) => row.id === 'topHabit').map((row) => ({
@@ -42,8 +41,8 @@ export function MetricsCard({ metricsCard: snapshot }: Readonly<{ metricsCard: M
     <View style={{ width: '100%' }}>
       <BlockFrame
         state="resting"
-        title={habitId && habitTitle ? t('chat.metrics.habitTitle', { name: habitTitle }) : t('chat.metrics.title')}
-        titleMode={habitId && habitTitle ? 'typed' : 'label'}
+        title={habitTitle ? t('chat.metrics.habitTitle', { name: habitTitle }) : t('chat.metrics.title')}
+        titleMode={habitTitle ? 'typed' : 'label'}
         count={null}
         items={rows}
         body={<FigureList>{!metricsCard.read && metricsCard.periodMetrics ? <Text style={{ color: tokens.fg3, fontSize: 14 }}>{formatReadWindow(metricsCard.periodMetrics.window, i18n.language)}</Text> : null}{figures.map(figure => <CompactFigure key={figure.id} value={figure.value ?? t('chat.metrics.noFigure')} unit={t(metricsFigureLabelKey(figure.id, figure.labelKey))} />)}{chart}</FigureList>}
