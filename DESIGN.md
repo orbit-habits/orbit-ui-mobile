@@ -1508,7 +1508,7 @@ A one-press reversible action never opens it. Log, skip, select and reorder keep
 
 A sheet in which Orbit offers one thing draws `PromptSheet`. It composes `Sheet` and keeps the one close path of `useSheetHost`. The calendar import, the import with Orbit, the marketing email consent, the referral, the milestone share and the review request use it. A destructive confirmation and the end of trial dialog never use it.
 
-The header row holds the close control and no visible title. The accessible name of the sheet is the title. The body is one centred column, 420 at most: Orbit at 96, the title, one sentence, then any extra content that the offer already has. Orbit is decorative and hidden from assistive technology. It loops as `OrbitMascot` defines, and it never hops. The gap is 16 between Orbit and the text, and 12 between the title and the sentence.
+The header row holds the close control and no visible title. The accessible name of the sheet is the title. The body is one centred column, 420 at most: Orbit at 96, the title, one sentence, then any extra content that the offer already has. Orbit is decorative and hidden from assistive technology. It loops as `OrbitMascot` defines, and it never hops. The gap is 12 between Orbit, the title and the sentence. The close control sits at the end edge, with or without a title.
 
 The title is Space Grotesk 28 over 33, balanced where the platform allows it. The sentence is Geist 16 over 24 in `--fg-2`. Orbit is Feliz after a milestone (the referral, the milestone share and the review request) and Parado in the other offers.
 
