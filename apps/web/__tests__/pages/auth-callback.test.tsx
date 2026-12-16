@@ -25,6 +25,7 @@ vi.mock('@/stores/auth-store', () => ({
     const state = { setAuth: mocks.setAuth, isAuthenticated: false, sessionInactive: false }
     return selector ? selector(state) : state
   },
+  useHeldAccountId: () => null,
   withCookieSettingLogin: (task: () => Promise<unknown>) => task(),
 }))
 vi.mock('@/app/(auth)/login/login-content', () => ({
@@ -172,9 +173,8 @@ describe('Google code callback', () => {
   })
 
   it.each([
-    ['google', false, false, 1], ['google', false, true, 1], ['google', true, false, 0], ['google', true, true, 0],
-    ['apple', true, false, 1], ['apple', true, true, 1],
-  ] as const)('counts the finish of a %s return with a pending calendar connect=%s, reactivated=%s: %i', async (provider, connectsCalendar, reactivated, count) => {
+    ['google', false], ['google', true], ['apple', false], ['apple', true],
+  ] as const)('counts the finish of a %s sign-in with its method, reactivated=%s', async (provider, reactivated) => {
     const query = provider === 'apple' ? 'provider=apple&handoff=one-use' : 'code=google-code'
     window.history.replaceState(null, '', `/auth-callback?${query}&state=expected-state`)
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ userId: 'user-1', name: 'Person', email: 'person@example.test', wasReactivated: reactivated })))
@@ -182,14 +182,14 @@ describe('Google code callback', () => {
     const session = createPreAccountSession({ isOptedOut: () => false, connect: () => Promise.resolve({ capture: (event) => { sent.push(event) }, stop: () => {} }) })
     session.open({ announce: false })
     setPreAccountRelay(session)
-    render(<AuthCallbackContent pendingWebStates={{ apple: 'expected-state', google: 'expected-state' }} connectsCalendar={connectsCalendar} />)
+    render(<AuthCallbackContent pendingWebStates={{ apple: 'expected-state', google: 'expected-state' }} />)
     if (reactivated) {
       await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('account'))
       await act(async () => { mocks.continueAccount?.() })
     }
     await waitFor(() => expect(mocks.push).toHaveBeenCalledOnce())
     setPreAccountRelay(null)
-    expect(sent).toEqual(count === 1 ? [{ name: 'pre_account_finished', properties: { method: provider } }] : [])
+    expect(sent).toEqual([{ name: 'pre_account_finished', properties: { method: provider } }])
   })
 
   it.each(['apple', 'google'] as const)('exchanges a web-owned Android %s callback using its own pending state', async (provider) => {

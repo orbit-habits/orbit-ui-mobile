@@ -5,7 +5,7 @@ import {
   notificationKeys, profileKeys, tagKeys,
 } from './keys'
 import { QUERY_STALE_TIMES } from './options'
-import { cancelHabitListReadsOnWrite, refetchHabitLists, type HabitListClient } from './habit-cache'
+import { refetchHabitLists, type HabitListClient } from './habit-cache'
 
 type QueryKey = readonly unknown[]
 
@@ -14,11 +14,10 @@ const TODAY_KEYS: QueryKey[] = [
   profileKeys.all, gamificationKeys.all, notificationKeys.all,
 ]
 
-export function configureAccountQueryDefaults(queryClient: Pick<QueryClient, 'setQueryDefaults' | 'cancelQueries' | 'isFetching'> & HabitListClient): void {
+export function configureAccountQueryDefaults(queryClient: Pick<QueryClient, 'setQueryDefaults'>): void {
   for (const queryKey of TODAY_KEYS) {
     queryClient.setQueryDefaults(queryKey, { refetchOnWindowFocus: false })
   }
-  cancelHabitListReadsOnWrite(queryClient)
 }
 
 export function accountChangeQueryKeys(change: AccountChange): QueryKey[] {

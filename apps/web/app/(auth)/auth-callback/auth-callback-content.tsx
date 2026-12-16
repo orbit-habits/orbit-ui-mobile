@@ -15,6 +15,7 @@ import { LoginContent } from '../login/login-content'
 import { getCookieValue } from '../login/login-form-helpers'
 import { hydrateProfilePresentation } from '@/lib/profile-presentation'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
+import { usePreAccountCount } from '@/hooks/use-pre-account-count'
 import { useGuidedSignIn } from '@/components/auth/guided-sign-in'
 import { Lockup } from '@/components/ui/lockup'
 import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
@@ -23,10 +24,6 @@ import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { capturePreAccountFinished } from '@/lib/posthog'
 import { getGoogleAuthAppIntent, resolveAuthCallbackParams } from '@/lib/google-auth-app-intent'
 import type { LoginResponse } from '@orbit/shared/types/auth'
-
-function countFinish(method: 'apple' | 'google', connectsCalendar: boolean) {
-  if (method === 'apple' || !connectsCalendar) capturePreAccountFinished(method)
-}
 
 function AppHandoff({ href }: Readonly<{ href: string }>) {
   const t = useTranslations()
@@ -64,6 +61,7 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
   const [loading, setLoading] = useState(false)
   const processed = useRef(false)
   const [provider, setProvider] = useState<'apple' | 'google'>('google')
+  usePreAccountCount(params.get('provider') === 'apple' || !connectsCalendar, false)
 
   useEffect(() => {
     if (processed.current) return
@@ -121,7 +119,7 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
         const result = await response.json() as LoginResponse
         if (generation !== getAccountGeneration()) throw new AuthCallbackError('session_changed')
         if (!result.wasReactivated) {
-          countFinish(apple ? 'apple' : 'google', connectsCalendar)
+          capturePreAccountFinished(apple ? 'apple' : 'google')
           setAuth(result)
           ownedGeneration = getAccountGeneration()
         }
@@ -150,7 +148,7 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
       reportFailure(error instanceof AuthCallbackError ? error.reason : failureReason)
       if (ownedGeneration === getAccountGeneration()) setState('failed')
     })
-  }, [connectsCalendar, locale, params, pendingWebState, reportFailure, router, setAuth])
+  }, [locale, params, pendingWebState, reportFailure, router, setAuth])
 
   async function continueAccount() {
     const expectedGeneration = accountBackGeneration.current
@@ -159,7 +157,7 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
     setLoading(true)
     let ownedGeneration = expectedGeneration
     try {
-      countFinish(provider, connectsCalendar)
+      capturePreAccountFinished(provider)
       setAuth(accountBack)
       ownedGeneration = getAccountGeneration()
       await hydrateProfilePresentation()

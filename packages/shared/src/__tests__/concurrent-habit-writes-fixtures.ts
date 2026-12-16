@@ -173,17 +173,6 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
       expect(readList()).toEqual(server.items())
       hooks.unmount()
     })
-
-    it('keeps a habit out of the list when a read that started before the log ends after it', async () => {
-      const { server, seen, hooks, readList, advance, write } = await startHabitWrites(platform, 'abc', { a: 150 })
-      await platform.act(async () => { void platform.getClient().invalidateQueries({ queryKey: habitKeys.lists() }) })
-      await advance(20)
-      await write('log', 'a')
-      await advance(900)
-      expect(seen).toEqual(['abc', 'bc'])
-      expect(readList()).toEqual(server.items())
-      hooks.unmount()
-    })
     more?.()
   })
 }

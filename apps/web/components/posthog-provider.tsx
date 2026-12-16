@@ -4,9 +4,9 @@ import { useEffect, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useConfig } from '@/hooks/use-config'
+import { usePreAccountCount } from '@/hooks/use-pre-account-count'
 import { getQueryClient } from '@/lib/query-client'
-import { applyPostHogGate, capturePwaInstalled, expectPreAccount } from '@/lib/posthog'
-import { useHeldAccountId } from '@/stores/auth-store'
+import { applyPostHogGate, capturePwaInstalled } from '@/lib/posthog'
 
 function PostHogGate() {
   const { config, isFetchedAfterMount, isFetching, refetch } = useConfig()
@@ -28,24 +28,11 @@ function PostHogGate() {
   return null
 }
 
-const PRE_ACCOUNT_PATHS = ['/onboarding', '/login', '/auth-callback']
+const PRE_ACCOUNT_PATHS = ['/onboarding', '/login']
 
 function PreAccountGate() {
   const pathname = usePathname()
-  const heldAccountId = useHeldAccountId()
-  const onPreAccountPath = PRE_ACCOUNT_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
-  const announce = !pathname.startsWith('/auth-callback')
-
-  useEffect(() => {
-    if (!onPreAccountPath || heldAccountId !== null) return
-    expectPreAccount()
-    let cancelled = false
-    void import('@/lib/pre-account-analytics').then((module) => {
-      if (!cancelled) module.openPreAccount({ announce })
-    })
-    return () => { cancelled = true }
-  }, [onPreAccountPath, heldAccountId, announce])
-
+  usePreAccountCount(PRE_ACCOUNT_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`)), true)
   return null
 }
 
