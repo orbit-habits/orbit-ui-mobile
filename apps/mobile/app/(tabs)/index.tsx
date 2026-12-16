@@ -35,7 +35,7 @@ import { useShellComposerSlot } from '@/components/shell/shell-composer-slot'
 import { SetupChecklistCard } from '@/components/today/setup-checklist-card'
 import { TodayAstra } from '@/components/today/today-astra'
 import { useTodayMotion } from './use-today-motion'
-import { usePushNotifications } from '@/hooks/use-push-notifications'
+import { useFirstUseNotifications } from '@/hooks/use-first-use-notifications'
 import { useProfile } from '@/hooks/use-profile'
 import { ErrorState } from '@/components/ui/error-state'
 
@@ -94,14 +94,7 @@ export default function TodayScreen() {
   useEffect(() => {
     if (!profile) setTodayFabHidden(isError)
   }, [isError, profile, setTodayFabHidden])
-  const { requestFirstUsePermission } = usePushNotifications()
-  const readyForNotifications = profile?.hasCompletedOnboarding === true
-  useFocusEffect(useCallback(() => {
-    if (!readyForNotifications) return
-    let focused = true
-    void requestFirstUsePermission(() => focused)
-    return () => { focused = false }
-  }, [readyForNotifications, requestFirstUsePermission]))
+  useFirstUseNotifications(profile)
   if (!profile) {
     return isError
       ? <><ScreenReaderHeading title={t('nav.today')} /><ErrorState fullSurface message={t('common.error')} action={<IconButton label={t('common.retry')} onClick={() => void refetch()}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>} /></>

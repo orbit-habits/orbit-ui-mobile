@@ -49,7 +49,7 @@ vi.mock('@/components/ui/app-text-input', () => ({ AppTextInput: (props: Record<
 
 
 interface TestNode { type: unknown; props: Record<string, unknown>; children: unknown[]; findAll(predicate: (node: TestNode) => boolean): TestNode[] }
-interface TestTree { root: TestNode; unmount(): void; update(element: React.ReactNode): void }
+interface TestTree { root: TestNode; unmount(): void }
 const TestRenderer: { create(element: React.ReactNode): TestTree; act(callback: () => void | Promise<void>): Promise<void> } = require('react-test-renderer')
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -57,12 +57,10 @@ const TestRenderer: { create(element: React.ReactNode): TestTree; act(callback: 
 const trees: TestTree[] = []
 type Messages = typeof en
 
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-const flowTree = (guided: boolean, finalStepOnly = false) => <QueryClientProvider client={client}><OverlayHost><OnboardingFlow guided={guided} finalStepOnly={finalStepOnly} /></OverlayHost></QueryClientProvider>
-
 async function mount(guided = true): Promise<TestTree> {
   let tree!: TestTree
-  await TestRenderer.act(async () => { tree = TestRenderer.create(flowTree(guided)); await Promise.resolve() })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  await TestRenderer.act(async () => { tree = TestRenderer.create(<QueryClientProvider client={client}><OverlayHost><OnboardingFlow guided={guided} /></OverlayHost></QueryClientProvider>); await Promise.resolve() })
   trees.push(tree)
   return tree
 }
