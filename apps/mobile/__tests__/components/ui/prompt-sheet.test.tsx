@@ -1,18 +1,16 @@
 import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { useSheetHost } from '@/components/ui/sheet'
-import { sheetTestControls } from '@/__tests__/support/sheet-double'
-import { expectStackedSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { renderedText } from '../../support/react-test-renderer'
 import { press, renderNavigation } from './navigation-render'
 
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
+vi.unmock('@/components/ui/sheet')
+vi.mock('@lodev09/react-native-true-sheet', async () => import('@/__tests__/support/native-sheet-double'))
 
 const LOCALES = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
-const react = require('react-test-renderer') as typeof import('react-test-renderer')
 
 const styleOf = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>)
 const asProps = (node: { props: unknown }) => node.props as Record<string, unknown>
@@ -23,18 +21,16 @@ function prompt(locale: (typeof LOCALES)[number], overrides: Partial<React.Compo
     secondaryLabel={copy.decline} onSecondary={vi.fn()} onClose={vi.fn()} {...overrides} />
 }
 
-afterEach(() => sheetTestControls.defer(false))
-
 describe('PromptSheet on Android', () => {
-  it.each(LOCALES)('names the sheet by its title and draws the title as the heading and the sentence under it, in $locale', (locale) => {
+  it.each(LOCALES)('says the title once, draws it over the sentence, in $locale', (locale) => {
     const copy = locale.messages.marketingConsent.prompt
     const tree = renderNavigation(prompt(locale))
-    const sheet = tree.hosts().find((node) => node.type === 'Sheet')!
-    expect(asProps(sheet)).toMatchObject({ accessibleTitle: copy.title })
-    expect(asProps(sheet).title).toBeUndefined()
-    const heading = tree.hosts().find((node) => node.props.accessibilityRole === 'header')!
-    expect(heading.props.children).toBe(copy.title)
-    expect(styleOf(heading)).toMatchObject({ fontFamily: 'SpaceGrotesk_500Medium', fontSize: 28, lineHeight: 33, textAlign: 'center' })
+    const spoken = tree.hosts().filter((node) => asProps(node).accessible !== false && node.props.accessibilityElementsHidden !== true
+      && (node.props.accessibilityLabel === copy.title && asProps(node).accessible === true || node.props.children === copy.title))
+    expect(spoken).toHaveLength(1)
+    const title = tree.hosts().find((node) => node.props.children === copy.title)!
+    expect(asProps(title)).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })
+    expect(styleOf(title)).toMatchObject({ fontFamily: 'SpaceGrotesk_500Medium', fontSize: 28, lineHeight: 33, textAlign: 'center' })
     const sentence = tree.hosts().find((node) => node.props.children === copy.body)!
     expect(styleOf(sentence)).toMatchObject({ fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24, textAlign: 'center' })
     tree.unmount()
@@ -81,40 +77,29 @@ describe('PromptSheet on Android', () => {
     tree.unmount()
   })
 
-  it('keeps the notice in the footer and the children under the sentence', () => {
+  it('keeps the children under the sentence, and the notice over the actions', () => {
     const tree = renderNavigation(prompt(LOCALES[0], { notice: <Text testID="notice">Failed</Text>, children: <Text testID="extra">Extra</Text> }))
     const hosts = tree.hosts()
-    expect(hosts.find((node) => node.props.testID === 'prompt-sheet')!.findAll((node) => node.props.testID === 'extra')).not.toHaveLength(0)
-    expect(hosts.find((node) => node.type === 'SheetActions')!.findAll((node) => node.props.testID === 'notice')).not.toHaveLength(0)
+    const content = hosts.find((node) => node.props.testID === 'prompt-sheet')!
+    expect(content.findAll((node) => node.props.testID === 'extra')).not.toHaveLength(0)
+    expect(content.findAll((node) => /^button-|^notice$/.test(String(node.props.testID)))).toHaveLength(0)
+    const order = hosts.map((node) => String(node.props.testID)).filter((id) => /^button-|^notice$|^extra$/.test(id))
+    expect(order).toEqual(['extra', 'notice', 'button-primary-sm', 'button-ghost-sm'])
     tree.unmount()
   })
 
-  it('keeps the close path of the sheet host: the close control runs onClose and closeSheet runs the exit action after the dismissal', () => {
-    const onClose = vi.fn()
-    const exit = vi.fn()
-    function Host() {
+  it('keeps the close path of the sheet host: the close control runs onClose, and closeSheet runs the exit action in its place', () => {
+    const outcomes: string[] = []
+    function Host({ exits }: Readonly<{ exits: boolean }>) {
       const { sheetRef, closeSheet } = useSheetHost()
-      return <PromptSheet ref={sheetRef} title="Title" primaryLabel="Go" onPrimary={() => closeSheet(exit)} onClose={onClose} />
+      return <PromptSheet key={String(exits)} ref={sheetRef} title="Title" primaryLabel="Go" onPrimary={() => closeSheet(() => outcomes.push('exit'))} onClose={() => outcomes.push('close')} />
     }
-    sheetTestControls.defer(true)
-    const tree = renderNavigation(<Host />)
+    const tree = renderNavigation(<Host exits />)
     press(tree.hosts().find((node) => node.props.testID === 'button-primary-sm')!)
-    expect(exit).not.toHaveBeenCalled()
-    void react.act(() => sheetTestControls.completeDismissal())
-    expect(exit).toHaveBeenCalledTimes(1)
-    expect(onClose).not.toHaveBeenCalled()
-    press(tree.hosts().find((node) => node.props.accessibilityLabel === 'attempt-dismiss')!)
-    void react.act(() => sheetTestControls.completeDismissal())
-    expect(onClose).toHaveBeenCalledTimes(1)
-    tree.unmount()
-  })
-
-  it('pins the actions in the footer and nothing in the body', () => {
-    const tree = renderNavigation(prompt(LOCALES[0]))
-    const sheetRoot = tree.hosts()[0]!
-    expect(sheetSlotButtons(sheetRoot, 'SheetActions')).toEqual([en.marketingConsent.prompt.accept, en.marketingConsent.prompt.decline])
-    expect(sheetSlotButtons(sheetRoot, 'SheetBody')).toEqual([])
-    expectStackedSheetActions(sheetRoot)
+    expect(outcomes).toEqual(['exit'])
+    tree.update(<Host exits={false} />)
+    press(tree.hosts().find((node) => node.props.accessibilityLabel === 'common.close')!)
+    expect(outcomes).toEqual(['exit', 'close'])
     tree.unmount()
   })
 })
