@@ -16,7 +16,11 @@ export function Probe() {
 describe('mobile lint of press feedback', () => {
   let eslint: ESLint
   beforeAll(async () => {
-    eslint = new ESLint({ cwd: packageRoot })
+    eslint = new ESLint({
+      cwd: packageRoot,
+      ruleFilter: ({ ruleId }) => ruleId === 'local/no-state-on-press',
+      overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+    })
     await eslint.lintText('', { filePath: typedLintHostPath })
   }, 60_000)
 
