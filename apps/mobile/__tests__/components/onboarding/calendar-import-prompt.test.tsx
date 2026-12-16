@@ -7,7 +7,7 @@ import { sheetTestControls } from '@/__tests__/support/sheet-double'
 import { useUIStore } from '@/stores/ui-store'
 import { setAccountId } from '@/lib/account-scope'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 const TestRenderer = require('react-test-renderer')
 const renderedTrees: any[] = []
@@ -50,7 +50,7 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 
 vi.mock('@/components/ui/pill-button', () => ({
   PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
-    React.createElement('PillButton', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName }, children),
+    React.createElement('PillButton', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName ?? (typeof children === 'string' ? children : undefined) }, children),
 }))
 
 function renderPrompt() {
@@ -185,18 +185,18 @@ describe('CalendarImportPrompt gating', () => {
     mocks.profile = baseProfile()
     const tree = renderPrompt()
     const body = tree.root.findByType('SheetBody')
-    const caller = body.findByType('View')
+    const caller = body.findByProps({ testID: 'prompt-sheet' })
     const style = StyleSheet.flatten(caller.props.style) ?? {}
     expect(Object.entries(style).filter(([property]) => property.startsWith('padding'))).toEqual([])
-    expect(caller.findByType('Text').props.children).toBe('onboarding.wizard.calendarDescription')
+    expect(caller.findAll((node: any) => node.type === 'Text' && node.props.children === 'onboarding.wizard.calendarDescription')).toHaveLength(1)
   })
 
   it('pins Import and Later in the sheet footer, never in the scrolling body', () => {
     mocks.profile = baseProfile()
     const tree = renderPrompt()
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['common.later', 'onboarding.wizard.calendarButton'])
-    expectSmallSheetActions(tree.root)
+    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['onboarding.wizard.calendarButton', 'common.later'])
+    expectStackedSheetActions(tree.root)
     expect(sheetActionsUseActionPair(tree.root)).toBe(true)
     expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
   })

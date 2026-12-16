@@ -18,10 +18,8 @@ import { AppToastHost } from '@/components/ui/app-toast-host'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
 import { ExpiryWarning } from '@/components/ui/expiry-warning'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { ActionRow } from '@/components/ui/action-row'
+import { useSheetHost } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { RetainedOnboardingOverlay } from '@/components/onboarding/retained-onboarding-overlay'
 import { CelebrationPanel } from '@/components/gamification/celebration-panel'
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
@@ -595,50 +593,26 @@ function GlobalOverlays({
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <MarketingConsentPrompt />}
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <ReferralPrompt />}
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <MilestoneSharePrompt />}
-      {showCalendarPrompt && !showRetainedOnboarding ? (<Sheet
+      {showCalendarPrompt && !showRetainedOnboarding ? (<PromptSheet
         ref={calendarSheetRef}
-        open
         onClose={() => (onCalendarPromptOpenChange)(false)}
         title={t(guidedFlows ? 'onboarding.wizard.calendarQuestion' : 'onboarding.wizard.calendarTitle')}
-        actions={(
-          <ActionRow>
-            <PromptQuietAction onClick={onDismissCalendarPrompt}>
-              {t('common.later')}
-            </PromptQuietAction>
-            <PillButton size="sm" onClick={onCalendarImport}>
-              {t('onboarding.wizard.calendarButton')}
-            </PillButton>
-          </ActionRow>
-        )}
-      >
-        <div className="flex flex-col items-center text-center">
-          <p className="text-sm text-[var(--fg-2)] leading-relaxed">
-            {t('onboarding.wizard.calendarDescription')}
-          </p>
-        </div>
-      </Sheet>) : null}
-      {showImportPrompt && !showRetainedOnboarding ? (<Sheet
+        sentence={t('onboarding.wizard.calendarDescription')}
+        primaryLabel={t('onboarding.wizard.calendarButton')}
+        onPrimary={onCalendarImport}
+        secondaryLabel={t('common.later')}
+        onSecondary={onDismissCalendarPrompt}
+      />) : null}
+      {showImportPrompt && !showRetainedOnboarding ? (<PromptSheet
         ref={importSheetRef}
-        open
         onClose={() => (onImportPromptOpenChange)(false)}
         title={t('onboarding.wizard.importTitle')}
-        actions={(
-          <ActionRow>
-            <PromptQuietAction onClick={onDismissImportPrompt}>
-              {t('onboarding.wizard.importNotNow')}
-            </PromptQuietAction>
-            <PillButton size="sm" onClick={onImportWithAstra}>
-              {t('onboarding.wizard.importButton')}
-            </PillButton>
-          </ActionRow>
-        )}
-      >
-        <div className="flex flex-col items-center text-center">
-          <p className="text-sm text-[var(--fg-2)] leading-relaxed">
-            {t('onboarding.wizard.importDescription')}
-          </p>
-        </div>
-      </Sheet>) : null}
+        sentence={t('onboarding.wizard.importDescription')}
+        primaryLabel={t('onboarding.wizard.importButton')}
+        onPrimary={onImportWithAstra}
+        secondaryLabel={t('onboarding.wizard.importNotNow')}
+        onSecondary={onDismissImportPrompt}
+      />) : null}
     </div>
   )
 }
