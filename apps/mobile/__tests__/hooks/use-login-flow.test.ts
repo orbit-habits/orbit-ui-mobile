@@ -1096,6 +1096,7 @@ describe('email-link attempt ownership', () => {
     mocks.params = { email: 'user@test.com', code: '123456', returnUrl: '/progress' }
     mocks.apiClient.mockResolvedValue(issuedResponse)
     const harness = await renderLoginFlow()
+    expect(harness.current.awaitsCheck, 'the link waits before the check reports a state').toBe(true)
     expect(verificationCount()).toBe(0)
     expect(mocks.dispatch).toHaveBeenCalled()
     mocks.params = { returnUrl: '/progress' }

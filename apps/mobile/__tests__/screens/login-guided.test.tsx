@@ -193,10 +193,12 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     close()
     show('email', locale, { overrides: { ...turnstile, awaitsCheck: true } })
     expect(busy()).toBe(true)
-    close()
-    show('code', locale, { overrides: { ...turnstile, awaitsCheck: true } })
-    expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
-    expect(busy(t('auth.verify'))).toBe(true)
+    for (const guided of [true, false]) {
+      close()
+      show('code', locale, { guided, overrides: { ...turnstile, awaitsCheck: true } })
+      expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
+      expect(busy(t('auth.verify')), `guided ${guided}`).toBe(true)
+    }
   })
 
   it('asks the code question, and the Orbit line states where the code went', () => {
