@@ -140,6 +140,8 @@ export const cases = () => {
   check("check-test-mocks.mjs", "with no base, each assertion of a changed file fails", against([]), { status: 1, stderr: /^2 assertion[^]*:3 [^]*:4 / })
   check("check-test-mocks.mjs", "with a base, only the assertion on the added line fails", against(["--base", "HEAD~1"]), { status: 1, stderr: /^1 assertion[^]*list\.test\.tsx:4 / })
   check("check-test-mocks.mjs", "with a base that holds each assertion, the file passes", against(["--base", "HEAD"]), { status: 0 })
+  stage(join("test-mocks", "added-lines", "new.test.tsx"), [...head, older].join("\n"))
+  check("check-test-mocks.mjs", "with a base that does not hold the file, each assertion fails", ["--root", repository, "--base", "HEAD", "--files", "new.test.tsx"], { status: 1, stderr: /^1 assertion[^]*new\.test\.tsx:3 / })
   check("check-test-mocks.mjs", "--base with --all is a usage error", ["--base", "HEAD", "--all"], { status: 2, stderr: /usage/ })
 
   check("check-test-mocks.mjs", "a file that is not a test is left alone", ["--files", stage("test-mocks/not-a-test.tsx", "vi.mock('@/lib/x', () => ({ x: mocks.x }))\nexpect(mocks.x).toHaveBeenCalled()")], { status: 0 })

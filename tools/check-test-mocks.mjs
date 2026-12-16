@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -226,7 +226,8 @@ function report(files, base, root) {
     const absolute = resolve(root, name)
     if (!existsSync(absolute)) continue
     const findings = mockAssertions(readFileSync(absolute, "utf8"), name)
-    const added = mergeBase === null || findings.length === 0 ? null : addedLines(git(root, ["diff", "--unified=0", "--no-color", "--no-ext-diff", mergeBase, "--", name]))
+    const held = mergeBase !== null && findings.length > 0 && spawnSync("git", ["cat-file", "-e", `${mergeBase}:${name}`], { cwd: root, stdio: "ignore" }).status === 0
+    const added = held ? addedLines(git(root, ["diff", "--unified=0", "--no-color", "--no-ext-diff", mergeBase, "--", name])) : null
     for (const finding of findings) if (added === null || added.has(finding.line)) offending.push(`${name}:${finding.line} expect(${finding.subject})`)
   }
   return offending
