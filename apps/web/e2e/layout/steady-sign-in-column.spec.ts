@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
-import en from '@orbit/shared/i18n/en.json'
-import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './layout-test'
 import { bundleSignInFixture } from './sign-in-fixture-bundle'
 
@@ -14,7 +12,7 @@ interface LayoutChallenge {
   options: { callback: (token: string) => void; 'before-interactive-callback': () => void; 'after-interactive-callback': () => void }
 }
 
-// WHY: Cloudflare sizes the flexible widget at 65px height, and the slot takes that height only while the wait skeleton or the challenge shows https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
+// WHY: Cloudflare sizes the flexible widget at 65px height, and the slot takes that height only while the challenge shows https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 const CHALLENGE_HEIGHT = 65
 const FAKE_TURNSTILE = `
   window.turnstile = {
