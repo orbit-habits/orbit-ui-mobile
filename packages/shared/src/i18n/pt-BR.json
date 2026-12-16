@@ -501,7 +501,7 @@
     "refresh": "Atualizar",
     "login": "Entrar",
     "codeDigit": "Dígito {n} de 6",
-    "legalConsent": "Ao continuar, você concorda com os <terms>Termos</terms> e a <privacy>Política de privacidade</privacy>.",
+    "legalConsent": "Ao continuar, você concorda com os <terms>Termos</terms> e a <privacy>Política de privacidade</privacy>",
     "errors": {
       "invalidEmail": "Use um e-mail completo, como nome@exemplo.com",
       "disposableEmail": "E-mail temporário não funciona aqui. Use o seu e-mail de sempre.",
