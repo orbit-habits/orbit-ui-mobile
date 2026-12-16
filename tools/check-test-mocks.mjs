@@ -197,16 +197,17 @@ export function mockAssertions(source, fileName = "subject.test.tsx") {
 const HOW_TO_FIX =
   "\nA line that a pull request adds to a test never asserts on a mock of this repository's own code (CODING_STANDARDS.md LIE-3).\nStub the system boundary instead (fetch, the clock, storage, a native module) and assert on what crosses it or on the rendered result.\nExample: apps/mobile/__tests__/components/profile/profile-api-keys-revoke.test.tsx stubs fetch and keeps the real apiClient."
 
-const USAGE = `usage: check-test-mocks.mjs [--base <ref>] --files <path>... | --all
+const USAGE = `usage: check-test-mocks.mjs [--root <directory>] [--base <ref>] --files <path>... | --all
 
   --files <path>...  check these test files (exit 1 on a call assertion against a mock of a module of this repository)
   --base <ref>       with --files: report only the assertions on lines that are not in the merge base with <ref>
   --all              check every tracked test file (a report of the instances that remain)
+  --root <directory> the repository to read (default: this repository)
   --help, -h         print this usage and exit 0
 
 exit codes: 0 clean, 1 an assertion on a mock of repository code, 2 usage error`
 
-const git = (args) => execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+const git = (root, args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
 
 /** The line numbers of `name` that the merge base does not hold, from the hunk headers of a diff with no context. */
 export function addedLines(diff) {
@@ -217,15 +218,15 @@ export function addedLines(diff) {
   return lines
 }
 
-function report(files, base = null) {
-  const mergeBase = base === null ? null : git(["merge-base", base, "HEAD"]).trim()
+function report(files, base, root) {
+  const mergeBase = base === null ? null : git(root, ["merge-base", base, "HEAD"]).trim()
   const offending = []
   for (const name of files.map((file) => file.replaceAll("\\", "/"))) {
     if (!TEST_FILE.test(name) || SKIPPED.test(name)) continue
-    const absolute = resolve(REPO_ROOT, name)
+    const absolute = resolve(root, name)
     if (!existsSync(absolute)) continue
     const findings = mockAssertions(readFileSync(absolute, "utf8"), name)
-    const added = mergeBase === null || findings.length === 0 ? null : addedLines(git(["diff", "--unified=0", "--no-color", "--no-ext-diff", mergeBase, "--", name]))
+    const added = mergeBase === null || findings.length === 0 ? null : addedLines(git(root, ["diff", "--unified=0", "--no-color", "--no-ext-diff", mergeBase, "--", name]))
     for (const finding of findings) if (added === null || added.has(finding.line)) offending.push(`${name}:${finding.line} expect(${finding.subject})`)
   }
   return offending
@@ -235,8 +236,10 @@ const isMain = process.argv[1] && existsSync(process.argv[1]) && realpathSync(pr
 
 if (isMain) {
   const argv = process.argv.slice(2)
-  const base = argv[0] === "--base" && argv[1] && !argv[1].startsWith("--") ? argv[1] : null
-  const [mode, ...paths] = base === null ? argv : argv.slice(2)
+  const option = (name) => (argv[0] === name && argv[1] && !argv[1].startsWith("--") ? argv.splice(0, 2)[1] : null)
+  const root = option("--root") ?? REPO_ROOT
+  const base = option("--base")
+  const [mode, ...paths] = argv
   if (mode === "--help" || mode === "-h") {
     console.log(USAGE)
     process.exit(0)
@@ -244,12 +247,12 @@ if (isMain) {
   let files
   if (mode === "--files" && paths.length > 0) files = paths
   else if (mode === "--all" && paths.length === 0 && base === null) {
-    files = execFileSync("git", ["ls-files", "-z"], { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean)
+    files = git(root, ["ls-files", "-z"]).split("\0").filter(Boolean)
   } else {
     console.error(USAGE)
     process.exit(2)
   }
-  const offending = report(files, base)
+  const offending = report(files, base, root)
   if (offending.length) {
     console.error(`${offending.length} assertion(s) on a mock of this repository's own code:`)
     offending.forEach((line) => console.error(`  ${line}`))

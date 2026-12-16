@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 
 import { addedLines } from "../check-test-mocks.mjs"
-import { REPO_ROOT, check, same, stage } from "./_harness.mjs"
+import { check, root, same, stage } from "./_harness.mjs"
 
 let fixtures = 0
 const run = (status, name, lines, stderr) =>
@@ -121,9 +122,24 @@ export const cases = () => {
   passes("a callback prop that shares its name with a method of a factory", ["vi.mock('@/components/flow', () => ({ flow: { onDone() {} } }))", "it('ends', () => { const onDone = vi.fn(); render(<Row onDone={onDone} />); expect(onDone).toHaveBeenCalled() })"])
 
   same("check-test-mocks.mjs: the added lines come from the new side of each hunk, and a pure deletion adds none", [...addedLines("@@ -3 +3 @@\n-a\n+b\n@@ -9,2 +9,0 @@\n-c\n-d\n@@ -20,0 +19,2 @@\n+e\n+f\n")], [3, 19, 20])
-  const older = execFileSync("git", ["grep", "-lE", "expect\\(mocks\\.[a-zA-Z]+\\)\\.toHaveBeenCalled", "HEAD", "--", "apps/web/__tests__/components/profile/delete-account-modal.test.tsx"], { cwd: REPO_ROOT, encoding: "utf8" }).trim().replace("HEAD:", "")
-  check("check-test-mocks.mjs", "an older assertion of a changed file fails with no base", ["--files", older], { status: 1, stderr: /mocks\./ })
-  check("check-test-mocks.mjs", "an older assertion passes against a base that holds it", ["--base", "HEAD", "--files", older], { status: 0 })
+  const test = "apps/web/__tests__/list.test.tsx"
+  const head = ["const mocks = vi.hoisted(() => ({ apiClient: vi.fn() }))", "vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))"]
+  const older = "it('reads', () => { expect(mocks.apiClient).toHaveBeenCalledTimes(1) })"
+  const repository = join(root, "test-mocks", "added-lines")
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@orbit.test", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { cwd: repository, encoding: "utf8" })
+  const save = (message, lines) => {
+    stage(join("test-mocks", "added-lines", test), `${lines.join("\n")}\n`)
+    git("add", "-A", "-f")
+    git("commit", "-q", "-m", message)
+  }
+  mkdirSync(repository, { recursive: true })
+  git("init", "-q")
+  save("base", [...head, older])
+  save("head", [...head, older, "it('writes', () => { expect(mocks.apiClient).toHaveBeenCalledWith('/a') })"])
+  const against = (base) => ["--root", repository, ...base, "--files", test]
+  check("check-test-mocks.mjs", "with no base, each assertion of a changed file fails", against([]), { status: 1, stderr: /^2 assertion[^]*:3 [^]*:4 / })
+  check("check-test-mocks.mjs", "with a base, only the assertion on the added line fails", against(["--base", "HEAD~1"]), { status: 1, stderr: /^1 assertion[^]*list\.test\.tsx:4 / })
+  check("check-test-mocks.mjs", "with a base that holds each assertion, the file passes", against(["--base", "HEAD"]), { status: 0 })
   check("check-test-mocks.mjs", "--base with --all is a usage error", ["--base", "HEAD", "--all"], { status: 2, stderr: /usage/ })
 
   check("check-test-mocks.mjs", "a file that is not a test is left alone", ["--files", stage("test-mocks/not-a-test.tsx", "vi.mock('@/lib/x', () => ({ x: mocks.x }))\nexpect(mocks.x).toHaveBeenCalled()")], { status: 0 })
