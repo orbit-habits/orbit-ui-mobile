@@ -86,6 +86,7 @@ export function useAmountView({ draft, hint, submit }: GoalStepContext): FlowSte
 }
 
 export function useDeadlineView({ draft, advance, deadlineAnswered = false }: GoalStepContext): FlowStepView {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t, i18n } = useTranslation()
   const { profile } = useProfile()
   const [words, setWords] = useState('')

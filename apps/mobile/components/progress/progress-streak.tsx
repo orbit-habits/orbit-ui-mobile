@@ -139,6 +139,7 @@ function StreakFreezeDetails({ freeze, repair, timeZone, longestStreak, currentS
   tokens: AppTokensV2
   repairOnScreen: boolean
 }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t, i18n } = useTranslation()
   const { width } = useWindowDimensions()
   const tier = t(getStreakTierLabelKey(currentStreak))
@@ -203,6 +204,7 @@ function StreakErrorSection({ onRetry }: Readonly<{ onRetry: () => void }>) {
 
 /** The current streak figure and the 14-day strip, with the skeleton in its place while the streak loads. */
 export function StreakStrip({ streak, tokens }: Readonly<{ streak: StreakScreen; tokens: AppTokensV2 }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t, i18n } = useTranslation()
   const { width } = useWindowDimensions()
   const { freeze, currentStreak, timeZone, loading } = streak

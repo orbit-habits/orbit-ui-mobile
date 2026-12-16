@@ -55,6 +55,7 @@ function OnboardingResultReadError({ retrying, onRetry, onClose }: Readonly<{ re
  * It opens only once the saved habit is there. A read that fails states the miss with a retry.
  */
 export function GuidedOnboardingResult({ habitId, optimistic, signedOut, timeZone, onPrimary, onClose }: Readonly<GuidedOnboardingResultProps>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t, i18n } = useTranslation()
   const { displayTime } = useTimeFormat()
   const { saved, failed, retrying, retry } = useSavedOnboardingHabit(habitId, signedOut, optimistic)

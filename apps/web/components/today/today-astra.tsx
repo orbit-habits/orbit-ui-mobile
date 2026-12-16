@@ -18,6 +18,7 @@ interface TodayAstraProps {
 }
 
 export function TodayAstra({ today, isTodaySelected, suppressed }: Readonly<TodayAstraProps>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const { profile } = useProfile()
   const { item: proactive, openItem } = useProactiveItem()

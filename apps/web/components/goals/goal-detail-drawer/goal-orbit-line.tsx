@@ -19,6 +19,7 @@ function deadlineSentence(fact: GoalDeadlineFact, t: Translate, locale: string):
 
 /** The date fact of the goal in the Orbit line, from the account's today. Null off the Orbit logic, with no deadline, or for a goal that is not active. */
 export function useGoalOrbitLine(goal: Goal | null, guided: boolean): string | null {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const locale = useLocale()
   const { profile } = useProfile()
