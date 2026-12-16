@@ -240,7 +240,7 @@ describe('ReferralPrompt', () => {
     render(<ReferralPrompt />)
     await arm('streak-7')
     await settle()
-    expect(screen.getByText('Share your link to invite someone to Orbit.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Share your link to invite someone to Orbit.')
   })
 
 })
