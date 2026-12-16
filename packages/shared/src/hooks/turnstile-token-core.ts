@@ -45,6 +45,8 @@ export function turnstileBridgeRetryDelayMs(retry: number): number {
 export const TURNSTILE_CHALLENGE_HEIGHT = 65
 export const TURNSTILE_CHALLENGE_HOST = 'challenges.cloudflare.com'
 
+export type TurnstileWidgetState = 'idle' | 'loading' | 'interactive' | 'solved' | 'failed' | 'expired'
+
 /** The bridge page tells the app each stage of Cloudflare's script load, so the app names its own deadline as the web widget does. */
 export type TurnstileBridgeStage = 'script_started' | 'script_loaded'
 
@@ -87,6 +89,10 @@ export function createTurnstileLoadFailureReporter(
 export interface TurnstileTokenState {
   token: string | null
   resetKey: number
+  /** A press or a complete code waits for the next token. */
+  waiting?: boolean
+  /** The check failed or expired, so no token comes until it starts again. */
+  stopped?: boolean
 }
 
 interface TokenRequest {
@@ -98,6 +104,14 @@ export interface TurnstileTokenView extends TurnstileTokenState {
   onToken: (token: string | null) => boolean
   takeToken: () => TokenRequest['protection']
   resetToken: () => void
+  waiting: boolean
+  /** Keeps one send until the next token runs it, and starts a stopped check again. */
+  holdSend: (send: () => void) => void
+  /** Drops the held send and ends the wait. */
+  dropSend: () => void
+  /** Shows the wait for a code or an email link, which replaces a held send. */
+  awaitCheck: () => void
+  checkState: (state: TurnstileWidgetState, codeWaits: boolean) => void
 }
 
 export function createTurnstileTokenState(): TurnstileTokenState {
@@ -116,27 +130,60 @@ export function takeTurnstileToken(state: TurnstileTokenState, siteKey: string |
   if (!siteKey) return { state, protection: {} }
   if (!state.token) return { state, protection: null }
   return {
-    state: { token: null, resetKey: state.resetKey + 1 },
+    state: { ...state, token: null, resetKey: state.resetKey + 1 },
     protection: { turnstileToken: state.token },
   }
 }
 
 export class TurnstileTokenController {
   private state = createTurnstileTokenState()
+  private heldSend: (() => void) | null = null
 
   constructor(private readonly publish: (state: TurnstileTokenState) => void) {}
 
   receive = (token: string | null): void => {
     this.state = receiveTurnstileToken(this.state, token)
     this.publish(this.state)
+    if (!token) return
+    const send = this.heldSend
+    this.dropSend()
+    send?.()
   }
 
   clear = (): void => {
+    this.dropSend()
     this.reset()
   }
 
   reset = (): void => {
-    this.state = { token: null, resetKey: this.state.resetKey + 1 }
+    this.state = { ...this.state, token: null, resetKey: this.state.resetKey + 1 }
+    this.publish(this.state)
+  }
+
+  holdSend = (send: () => void): void => {
+    this.heldSend = send
+    const stopped = this.state.stopped
+    this.setWait(true, false)
+    if (stopped) this.reset()
+  }
+
+  dropSend = (): void => {
+    this.heldSend = null
+    this.setWait(false)
+  }
+
+  awaitCheck = (): void => {
+    this.heldSend = null
+    this.setWait(true)
+  }
+
+  checkState = (state: TurnstileWidgetState, codeWaits: boolean): void => {
+    this.setWait(this.heldSend !== null || codeWaits, state === 'failed' || state === 'expired')
+  }
+
+  private setWait(waiting: boolean, stopped = Boolean(this.state.stopped)): void {
+    if (waiting === Boolean(this.state.waiting) && stopped === Boolean(this.state.stopped)) return
+    this.state = { ...this.state, waiting, stopped }
     this.publish(this.state)
   }
 
@@ -159,6 +206,11 @@ export class TurnstileTokenController {
       },
       takeToken: () => this.take(siteKey),
       resetToken: this.reset,
+      waiting: Boolean(state.waiting) && !state.stopped,
+      holdSend: this.holdSend,
+      dropSend: this.dropSend,
+      awaitCheck: this.awaitCheck,
+      checkState: this.checkState,
     }
   }
 }

@@ -252,13 +252,10 @@ it('uses a fresh bridge token for each mobile auth request', async () => {
   const harness = await renderLoginFlow()
   await act(() => harness.current.setEmail('user@test.com'))
 
-  expect(harness.current.canSubmitEmail).toBe(false)
+  expect(harness.current.canSubmitEmail).toBe(true)
   expect(harness.current.canSubmitCode).toBe(false)
-  await act(() => harness.current.sendCode())
-  expect(mocks.apiClient).not.toHaveBeenCalled()
 
   await act(() => harness.current.onTurnstileToken('send-token'))
-  expect(harness.current.canSubmitEmail).toBe(true)
   await act(() => harness.current.sendCode())
   expect(bodyOf(mocks.apiClient.mock.calls[0]![1])).toMatchObject({ turnstileToken: 'send-token' })
   expect(harness.current.canSubmitCode).toBe(false)
@@ -284,10 +281,52 @@ it('auto-submits a completed mobile code after its widget token arrives', async 
 
   await act(() => harness.current.onCodeChange('123456'))
   expect(mocks.apiClient).toHaveBeenCalledTimes(1)
+  expect(harness.current.awaitsCheck).toBe(true)
   await act(() => harness.current.onTurnstileToken('delayed-verify-token'))
+  expect(harness.current.awaitsCheck).toBe(false)
   expect(bodyOf(mocks.apiClient.mock.calls[1]![1])).toMatchObject({
     code: '123456', turnstileToken: 'delayed-verify-token',
   })
+})
+
+const sentCodes = () => mocks.apiClient.mock.calls.filter(([endpoint]) => endpoint === API.auth.sendCode).map(([, options]) => bodyOf(options))
+it('holds an early Continue as a loading button and sends the code by itself when the check passes', async () => {
+  vi.stubEnv('EXPO_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
+  const harness = await renderLoginFlow()
+  await act(() => harness.current.onTurnstileState('loading'))
+  await act(() => harness.current.setEmail('user@test.com'))
+  expect(harness.current.awaitsCheck).toBe(false)
+  await act(() => harness.current.sendCode())
+  expect(harness.current.awaitsCheck).toBe(true)
+  expect(sentCodes()).toEqual([])
+  await act(() => harness.current.onTurnstileToken('late-token'))
+  expect(sentCodes()).toEqual([expect.objectContaining({ email: 'user@test.com', turnstileToken: 'late-token' })])
+  expect(harness.current.awaitsCheck).toBe(false)
+  expect(harness.current.step).toBe('code')
+})
+it.each(['address', 'Google'])('drops the held send when the person changes to another way in: %s', async (way) => {
+  vi.stubEnv('EXPO_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
+  const harness = await renderLoginFlow()
+  await act(() => harness.current.setEmail('user@test.com'))
+  await act(() => harness.current.sendCode())
+  await act(() => way === 'Google' ? harness.current.signInWithGoogle() : harness.current.setEmail('other@test.com'))
+  expect(harness.current.awaitsCheck).toBe(false)
+  await act(() => harness.current.onTurnstileToken('late-token'))
+  expect(sentCodes()).toEqual([])
+})
+it('stops the loading button when the check fails, and Continue starts the check again and sends the code', async () => {
+  vi.stubEnv('EXPO_PUBLIC_TURNSTILE_SITE_KEY', 'test-site-key')
+  const harness = await renderLoginFlow()
+  await act(() => harness.current.setEmail('user@test.com'))
+  await act(() => harness.current.sendCode())
+  await act(() => harness.current.onTurnstileState('failed'))
+  expect(harness.current.awaitsCheck).toBe(false)
+  const { turnstileResetKey } = harness.current
+  await act(() => harness.current.sendCode())
+  expect(harness.current.turnstileResetKey).toBe(turnstileResetKey + 1)
+  expect(harness.current.awaitsCheck).toBe(true)
+  await act(() => harness.current.onTurnstileToken('second-token'))
+  expect(sentCodes()).toEqual([expect.objectContaining({ turnstileToken: 'second-token' })])
 })
 
 it.each(['before', 'during'])('does not replay a mobile code completed %s an offline interval', async (timing) => {
@@ -296,19 +335,16 @@ it.each(['before', 'during'])('does not replay a mobile code completed %s an off
   await act(() => harness.current.setEmail('user@test.com'))
   await act(() => harness.current.onTurnstileToken('send-token'))
   await act(() => harness.current.sendCode())
-
   if (timing === 'before') await act(() => harness.current.onCodeChange('123456'))
   mocks.isOnline = false
   await act(() => harness.rerender())
   if (timing === 'during') await act(() => harness.current.onCodeChange('123456'))
   expect(mocks.apiClient).toHaveBeenCalledTimes(1)
-
   mocks.isOnline = true
   await act(() => harness.rerender())
   await act(() => harness.current.onTurnstileToken('fresh-verify-token'))
   expect(mocks.apiClient).toHaveBeenCalledTimes(1)
   expect(harness.current.codeDigits.join('')).toBe('123456')
-
   await act(() => harness.current.verifyCode())
   expect(bodyOf(mocks.apiClient.mock.calls[1]![1])).toMatchObject({
     code: '123456', turnstileToken: 'fresh-verify-token',
@@ -1060,11 +1096,15 @@ describe('email-link attempt ownership', () => {
     mocks.params = { email: 'user@test.com', code: '123456', returnUrl: '/progress' }
     mocks.apiClient.mockResolvedValue(issuedResponse)
     const harness = await renderLoginFlow()
+    expect(harness.current.awaitsCheck, 'the link waits before the check reports a state').toBe(true)
     expect(verificationCount()).toBe(0)
     expect(mocks.dispatch).toHaveBeenCalled()
     mocks.params = { returnUrl: '/progress' }
     await act(() => harness.rerender())
+    await act(() => harness.current.onTurnstileState('loading'))
+    expect(harness.current.awaitsCheck, 'the link waits for the check with a loading button').toBe(true)
     await act(() => harness.current.onTurnstileToken('fresh-widget-token'))
+    expect(harness.current.awaitsCheck).toBe(false)
     expect(verificationCount()).toBe(1)
     mocks.params = { email: 'user@test.com', code: '123456', returnUrl: '/progress' }
     await act(() => harness.rerender())

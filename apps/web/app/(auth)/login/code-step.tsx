@@ -26,6 +26,7 @@ interface CodeStepProps {
   successMessage: string | null
   isOnline: boolean
   canSubmitTurnstile: boolean
+  awaitsCheck: boolean
   turnstileWidget: ReactNode
   onVerifyCode: () => void
   onCodeChange: (value: string) => void
@@ -59,7 +60,7 @@ export function LoginResend({ ready, countdown, disabled, loading, onResend, t }
 
 export function CodeStep({ email, codeDigits, isSubmitting, isResending, canResend, resendCountdown, lockCountdown,
   codeFailure, fieldError: backendFieldError, onCodeBlur, codeFocusRequest, errorSignal, successMessage, isOnline, onVerifyCode, onCodeChange, onBackToEmail,
-  onResendCode, canSubmitTurnstile, turnstileWidget, t }: Readonly<CodeStepProps>) {
+  onResendCode, canSubmitTurnstile, awaitsCheck, turnstileWidget, t }: Readonly<CodeStepProps>) {
   const locked = codeFailure === 'locked'
   const waiting = locked && lockCountdown > 0
   const expired = codeFailure === 'expired'
@@ -82,7 +83,7 @@ export function CodeStep({ email, codeDigits, isSubmitting, isResending, canRese
           {turnstileWidget}
           {!isOnline && <LoginOfflineNotice t={t} />}
           {!waiting && !expired && <PillButton disabled={isSubmitting || !isOnline || codeDigits.join('').length !== 6 || !canSubmitTurnstile}
-            loading={isSubmitting && !isResending}>{t('auth.verify')}</PillButton>}
+            loading={(isSubmitting && !isResending) || awaitsCheck}>{t('auth.verify')}</PillButton>}
         </form>
         {!waiting && <div className="flex flex-col items-start gap-2">
           <LoginResend ready={canResend || expired} countdown={resendCountdown} disabled={!isOnline || isSubmitting || !canSubmitTurnstile}

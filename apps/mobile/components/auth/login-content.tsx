@@ -56,7 +56,7 @@ function CurrentLoginContent({ callback }: Readonly<{ callback?: LoginCallback }
   const sendCodeLabel = flow.fromOnboarding ? t('auth.onboarding.continue') : undefined
   const canSubmitTurnstile = !flow.turnstileSiteKey || Boolean(flow.turnstileToken)
   const turnstileWidget = flow.turnstileSiteKey && flow.isOnline
-    ? <TurnstileWidget key={flow.turnstileResetKey} siteKey={flow.turnstileSiteKey} resetKey={flow.turnstileResetKey} onToken={flow.onTurnstileToken} stackGap={24} />
+    ? <TurnstileWidget key={flow.turnstileResetKey} siteKey={flow.turnstileSiteKey} resetKey={flow.turnstileResetKey} onToken={flow.onTurnstileToken} onStateChange={flow.onTurnstileState} stackGap={24} />
     : null
   const scrollPadding = wide ? styles.scrollWide.padding : 0
   return <View style={styles.root}>
@@ -76,7 +76,7 @@ function CurrentLoginContent({ callback }: Readonly<{ callback?: LoginCallback }
               errorKey={emailErrorKey}
               errorMessage={emailErrorMessage} fieldError={flow.emailFieldError}
               isOnline={flow.isOnline} t={t} tokens={tokens} styles={styles} emailFocusRequest={flow.emailFocusRequest}
-              canSubmitTurnstile={canSubmitTurnstile} turnstileWidget={turnstileWidget}
+              awaitsCheck={flow.awaitsCheck} turnstileWidget={turnstileWidget}
               onSendCode={() => { setCallbackDismissed(true); void flow.sendCode() }}
               onSignInWithApple={() => { setCallbackDismissed(true); void flow.signInWithApple() }}
               onSignInWithGoogle={() => { setCallbackDismissed(true); void flow.signInWithGoogle() }}
@@ -86,7 +86,7 @@ function CurrentLoginContent({ callback }: Readonly<{ callback?: LoginCallback }
                 canResend={flow.canResend} resendCountdown={flow.resendCountdown} codeFailure={flow.codeFailure}
                 lockCountdown={flow.lockCountdown} fieldError={flow.codeFieldError} errorSignal={flow.errorMessage} onCodeBlur={flow.onCodeBlur} codeFocusRequest={flow.codeFocusRequest} successMessage={flow.successMessage}
                 isOnline={flow.isOnline} onCodeChange={flow.onCodeChange} onBackToEmail={flow.backToEmail} t={t}
-                canSubmitTurnstile={canSubmitTurnstile} turnstileWidget={turnstileWidget}
+                canSubmitTurnstile={canSubmitTurnstile} awaitsCheck={flow.awaitsCheck} turnstileWidget={turnstileWidget}
                 tokens={tokens} styles={styles} onVerifyCode={() => void flow.verifyCode()}
                 onResendCode={() => void flow.resendCode()} />}
           </View>
