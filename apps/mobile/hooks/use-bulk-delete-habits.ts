@@ -7,8 +7,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
 import { isCachedHabitDeleted,removeDeletedHabitQueries,habitKeys,cachedHabitDeletionIds,refetchHabitLists,habitListMutationKey } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
-import { findHabitInList,plural,restoreDeletedHabits } from '@orbit/shared/utils'
-import type { BulkDeleteResponse,HabitScheduleItem } from '@orbit/shared/types/habit'
+import { chunkBulkItems,findHabitInList,plural,restoreDeletedHabits } from '@orbit/shared/utils'
+import { bulkDeleteResponseSchema,type BulkDeleteResponse,type HabitScheduleItem } from '@orbit/shared/types/habit'
 import { isQueuedResult,OfflineMutationPreflightError,createQueuedAck,cancelQueuedDeleteForUndo } from '@/lib/offline-mutations'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { optimisticRemoveHabits } from '@/lib/habit-optimistic-helpers'
@@ -17,7 +17,8 @@ import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 import { useTranslation } from 'react-i18next'
 import { useUndoToast } from '@/hooks/use-undo-toast'
 import { apiClient } from '@/lib/api-client'
-import { useRestoreHabit } from './use-restore-habit'
+import { useBulkRestoreHabits } from './use-bulk-restore-habits'
+import { z } from 'zod'
 
 const bulkDeleteConnectionRequirements = new WeakMap<string[], boolean>()
 
@@ -93,9 +94,9 @@ export function useBulkDeleteHabits() {
 function useBulkDeleteHabitsContext() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const restoreHabit = useRestoreHabit()
+  const restoreHabits = useBulkRestoreHabits()
   const showUndoToast = useUndoToast()
-  return { queryClient, t, restoreHabit, showUndoToast }
+  return { queryClient, t, restoreHabits, showUndoToast }
 }
 
 type BulkDeleteOptions = UseMutationOptions<BulkDeleteMutationOutcome, Error, string[], { previousLists: HabitListSnapshots; account: HabitAccount }>
@@ -111,43 +112,38 @@ function createBulkDeleteHabitsMutationFn(context: ReturnType<typeof useBulkDele
       const ambiguousIds: string[] = []
       const offlineFailureIds: string[] = []
       const queuedDeletes: BulkDeleteMutationOutcome['queuedDeletes'] = []
-      for (let index = 0;index < habitIds.length;index += 4) {
+      const pendingIds = habitIds.filter((habitId) => {
+        if (!isCachedHabitDeleted(queryClient, habitId)) return true
+        results.push({ index: results.length, status: 'Success', habitId, error: null })
+        return false
+      })
+      for (const chunk of chunkBulkItems(pendingIds)) {
         if (!account.stillCurrent()) break
-        const chunk = habitIds.slice(index, index + 4)
-        const outcomes = await Promise.allSettled(chunk.map(async (habitId) => {
-          if (isCachedHabitDeleted(queryClient, habitId)) return
-          const result = await performQueuedApiMutation<void>({
-            type: requiresConnection ? 'bulkCascadeDeleteHabits' : 'deleteHabit',
+        try {
+          const result = await performQueuedApiMutation<BulkDeleteResponse>({
+            type: requiresConnection ? 'bulkCascadeDeleteHabits' : 'bulkDeleteHabits',
             scope: 'habits',
-            endpoint: API.habits.delete(habitId),
+            endpoint: API.habits.bulk,
             method: 'DELETE',
-            payload: requiresConnection ? null : { queuedAsChildless: true },
+            payload: requiresConnection ? { habitIds: chunk } : { habitIds: chunk, queuedAsChildless: true },
             entityType: 'habit',
-            targetEntityId: habitId,
-            execute: (mutation) => apiClient<void>(mutation.endpoint, {
-              method: 'DELETE', idempotencyKey: mutation.id,
-            }),
+            execute: (mutation) => apiClient<BulkDeleteResponse>(mutation.endpoint, {
+              method: 'DELETE',
+              body: JSON.stringify(bulkDeleteBody(mutation.payload, chunk)),
+              idempotencyKey: mutation.id,
+            }, bulkDeleteResponseSchema),
           })
-          if (account.stillCurrent() && !isQueuedResult(result)) await removeDeletedHabitQueries(queryClient, habitId, undefined, account.stillCurrent)
-          return result
-        }))
-        outcomes.forEach((outcome, itemIndex) => {
-          const habitId = chunk[itemIndex]
-          if (!habitId) return
-          if (outcome.status === 'rejected') {
-            recordBulkFailure(outcome.reason, [habitId], { ambiguousIds, offlineFailureIds })
-            return
+          if (isQueuedResult(result)) {
+            for (const habitId of chunk) {
+              queuedDeletes.push({ habitId, mutationId: result.queuedMutationId })
+              results.push({ index: results.length, status: 'Success', habitId, error: null })
+            }
+            continue
           }
-          if (isQueuedResult(outcome.value)) {
-            queuedDeletes.push({ habitId, mutationId: outcome.value.queuedMutationId })
-          }
-          results.push({
-            index: index + itemIndex,
-            status: 'Success',
-            habitId,
-            error: null,
-          })
-        })
+          for (const item of result.results) results.push({ ...item, index: results.length })
+        } catch (error) {
+          recordBulkFailure(error, chunk, { ambiguousIds, offlineFailureIds })
+        }
       }
       const queuedDelete = queuedDeletes[0]
       return {
@@ -160,8 +156,13 @@ function createBulkDeleteHabitsMutationFn(context: ReturnType<typeof useBulkDele
   return callback
 }
 
+function bulkDeleteBody(payload: unknown, fallback: string[]): { habitIds: string[] } {
+  const parsed = z.object({ habitIds: z.array(z.string()) }).safeParse(payload)
+  return { habitIds: parsed.success ? parsed.data.habitIds : fallback }
+}
+
 function createBulkDeleteHabitsOnSuccess(context: ReturnType<typeof useBulkDeleteHabitsContext>) {
-  const { queryClient, t, restoreHabit, showUndoToast } = context
+  const { queryClient, t, restoreHabits, showUndoToast } = context
   const callback: NonNullable<BulkDeleteOptions['onSuccess']> = async (result, _vars, context) => {
     const queuedIds = new Set(result.queuedDeletes.map((item) => item.habitId))
     for (const item of result.results) {
@@ -193,23 +194,25 @@ function createBulkDeleteHabitsOnSuccess(context: ReturnType<typeof useBulkDelet
         const locallyRestored = new Set<string>()
         const serverRestoreIds = new Set<string>()
         const droppedRestoreIds = new Set<string>()
-        await Promise.all(deleted.map(async (item) => {
-          const mutationId = queuedByHabit.get(item.habitId)
-          if (!mutationId) {
-            serverRestoreIds.add(item.habitId)
-            return
-          }
-          const outcome = await cancelQueuedDeleteForUndo(mutationId)
-          if (!context.account.stillCurrent()) return
-          if (outcome !== 'replayed') locallyRestored.add(item.habitId)
-          if (outcome === 'dropped') {
-            useOfflineSyncStore.getState().dismissDrop(mutationId)
-            droppedRestoreIds.add(item.habitId)
-            serverRestoreIds.add(item.habitId)
-          }
-          if (outcome === 'replayed' || outcome === 'uncertain') serverRestoreIds.add(item.habitId)
+        const outcomes = new Map<string, Awaited<ReturnType<typeof cancelQueuedDeleteForUndo>>>()
+        await Promise.all([...new Set(queuedByHabit.values())].map(async (mutationId) => {
+          outcomes.set(mutationId, await cancelQueuedDeleteForUndo(mutationId))
         }))
         if (!context.account.stillCurrent()) return
+        for (const mutationId of outcomes.keys()) {
+          if (outcomes.get(mutationId) === 'dropped') useOfflineSyncStore.getState().dismissDrop(mutationId)
+        }
+        for (const item of deleted) {
+          const mutationId = queuedByHabit.get(item.habitId)
+          const outcome = mutationId ? outcomes.get(mutationId) : undefined
+          if (!outcome) {
+            serverRestoreIds.add(item.habitId)
+            continue
+          }
+          if (outcome !== 'replayed') locallyRestored.add(item.habitId)
+          if (outcome === 'dropped') droppedRestoreIds.add(item.habitId)
+          if (outcome === 'dropped' || outcome === 'replayed' || outcome === 'uncertain') serverRestoreIds.add(item.habitId)
+        }
         for (const [key, snapshot] of context.previousLists) {
           if (!snapshot || locallyRestored.size === 0) continue
           queryClient.setQueryData<HabitScheduleItem[]>(key, (current) =>
@@ -221,12 +224,9 @@ function createBulkDeleteHabitsOnSuccess(context: ReturnType<typeof useBulkDelet
           void queryClient.invalidateQueries({ queryKey: habitKeys.count() })
         }
         const selectedDescendants = selectedDescendantsInSnapshots(context.previousLists, serverRestoreIds)
-        for (const habitId of serverRestoreIds) {
-          if (!selectedDescendants.has(habitId)) {
-            restoreHabit.mutate(droppedRestoreIds.has(habitId)
-              ? { habitId, reconcileNotFound: true }
-              : habitId)
-          }
+        const habitIds = [...serverRestoreIds].filter((habitId) => !selectedDescendants.has(habitId))
+        if (habitIds.length > 0) {
+          restoreHabits.mutate({ habitIds, reconcileNotFoundIds: habitIds.filter((habitId) => droppedRestoreIds.has(habitId)) })
         }
       })()
     })

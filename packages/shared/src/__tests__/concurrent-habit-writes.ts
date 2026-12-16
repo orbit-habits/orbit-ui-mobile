@@ -77,6 +77,7 @@ export async function startHabitWrites(platform: HabitWritePlatform, ids: string
     if (isLog) completed.add(id)
     else if (pathname.endsWith('/restore')) gone.delete(id)
     else if (pathname.endsWith('/skip') || pathname === API.habits.bulkSkip || init?.method === 'DELETE') gone.add(id)
+    if (pathname === API.habits.bulk && init?.method === 'DELETE') return Response.json({ results: [{ index: 0, status: 'Success', habitId: id, error: null }] })
     if (isBulk) return Response.json({ results: [{ index: 0, status: 'Success', habitId: id, logId: isLog ? `log-${id}` : null, error: null }] })
     if (isLog) return Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 })
     if (pathname.endsWith('/skip') || pathname.endsWith('/restore') || init?.method === 'DELETE') return new Response(null, { status: 204 })

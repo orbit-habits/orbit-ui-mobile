@@ -10,7 +10,7 @@ import { habitDetailSchema, type HabitScheduleItem } from '@orbit/shared/types/h
 import { OfflineNotice } from '@/components/offline-notice'
 import { Toast } from '@/components/ui/app-toast'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { useBulkDeleteHabits, useDeleteHabit } from '@/hooks/use-habits'
+import { useBulkDeleteHabits, useBulkRestoreHabits, useDeleteHabit } from '@/hooks/use-habits'
 import { useHabitDetail, useHabitFullDetail, useHabitLogs, useHabitMetrics } from '@/hooks/use-habit-queries'
 import { cancelScheduledFlush, flushQueuedMutations, getReplayState } from '@/lib/offline-mutations'
 import { clear, getAll, update } from '@/lib/offline-queue'
@@ -26,6 +26,7 @@ const mocks = await vi.hoisted(async () => {
     fetch: vi.fn<typeof fetch>(),
     showUndoToast: vi.fn(),
     showError: vi.fn(),
+    showSuccess: vi.fn(),
     captureError: vi.fn(),
   }
 })
@@ -71,10 +72,10 @@ vi.mock('@/lib/posthog', () => ({ captureHabitLogged: vi.fn() }))
 vi.mock('@/lib/sentry', () => ({ captureError: mocks.captureError }))
 vi.mock('@/hooks/use-undo-toast', () => ({ useUndoToast: () => mocks.showUndoToast }))
 vi.mock('@/hooks/use-app-toast', () => ({
-  useAppToast: () => ({ showError: mocks.showError, showSuccess: vi.fn() }),
+  useAppToast: () => ({ showError: mocks.showError, showSuccess: mocks.showSuccess }),
 }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+  useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => params ? `${key}${JSON.stringify(params)}` : key, i18n: { language: 'en' } }),
 }))
 
 let mutation: ReturnType<typeof useBulkDeleteHabits>
@@ -114,6 +115,16 @@ function serveDeletes(serverHabits: Set<string>, loseAcknowledgement = false) {
         : Response.json({ error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }, { status: 404 }))
     }
     expect(options?.method).toBe('DELETE')
+    if (habitId === 'bulk') {
+      const { habitIds } = JSON.parse(String(options?.body)) as { habitIds: string[] }
+      const results = habitIds.map((id, index) => {
+        const found = serverHabits.delete(id)
+        if (found) deletions.set(id, (deletions.get(id) ?? 0) + 1)
+        return { index, habitId: id, status: found ? 'Success' : 'Failed', error: found ? null : 'Habit not found.' }
+      })
+      if (loseAcknowledgement) return Promise.reject(new TypeError('Network request failed'))
+      return Promise.resolve(Response.json({ results }))
+    }
     if (!serverHabits.delete(habitId)) {
       return Promise.resolve(Response.json({ error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }, { status: 404 }))
     }
@@ -352,17 +363,15 @@ describe('offline bulk delete through the native queue', () => {
     expect(mocks.captureError).not.toHaveBeenCalled()
   })
 
-  it('defers two childless deletes, keeps them removed, and replays each once with its own key', async () => {
+  it('defers two childless deletes as one bulk mutation, keeps them removed, and replays it once with its own key', async () => {
     await mount()
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const outcome = await deleteSelected()
     const queued = getAll()
     expect(outcome.offlineFailureIds).toEqual([])
-    expect(queued).toHaveLength(2)
-    expect(queued.map((item) => [item.type, item.endpoint])).toEqual(
-      habitIds.map((id) => ['deleteHabit', API.habits.delete(id)]),
-    )
-    expect(queued.map((item) => item.payload)).toEqual(habitIds.map(() => ({ queuedAsChildless: true })))
+    expect(queued).toHaveLength(1)
+    expect(queued.map((item) => [item.type, item.endpoint, item.method])).toEqual([['bulkDeleteHabits', API.habits.bulk, 'DELETE']])
+    expect(queued[0]!.payload).toEqual({ habitIds, queuedAsChildless: true })
     expect(cachedIds()).toEqual([])
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
     expect(mocks.showUndoToast).toHaveBeenCalledOnce()
@@ -371,16 +380,13 @@ describe('offline bulk delete through the native queue', () => {
     const serverHabits = new Set(habitIds)
     const deletions = serveDeletes(serverHabits)
     mocks.online = true
-    expect(await flushQueuedMutations()).toMatchObject({ succeeded: 2, failed: 0, remaining: 0 })
+    expect(await flushQueuedMutations()).toMatchObject({ succeeded: 1, failed: 0, remaining: 0 })
     await flushQueuedMutations()
-    expect(mocks.fetch).toHaveBeenCalledTimes(4)
-    expect(mocks.fetch.mock.calls.map(([, options]) => options?.method)).toEqual(['GET', 'DELETE', 'GET', 'DELETE'])
-    for (const item of queued) {
-      expect(mocks.fetch).toHaveBeenCalledWith(expect.stringContaining(item.endpoint), expect.objectContaining({
-        method: 'DELETE', body: undefined,
-        headers: expect.objectContaining({ 'Idempotency-Key': item.id }),
-      }))
-    }
+    expect(mocks.fetch.mock.calls.map(([, options]) => options?.method)).toEqual(['GET', 'GET', 'DELETE'])
+    expect(mocks.fetch).toHaveBeenCalledWith(expect.stringContaining(API.habits.bulk), expect.objectContaining({
+      method: 'DELETE', body: JSON.stringify({ habitIds }),
+      headers: expect.objectContaining({ 'Idempotency-Key': queued[0]!.id }),
+    }))
     expect([...deletions.values()]).toEqual([1, 1])
     expect(serverHabits.size).toBe(0)
     expect(cachedIds()).toEqual([])
@@ -389,14 +395,14 @@ describe('offline bulk delete through the native queue', () => {
     invalidate.mockRestore()
   })
 
-  it.each([false, true])('settles lost acknowledgements on timed replay when initially online=$0', async (initiallyOnline) => {
+  it.each([false, true])('settles a lost acknowledgement of the bulk delete on timed replay when initially online=$0', async (initiallyOnline) => {
     await mount()
     const serverHabits = new Set(habitIds)
     const deletions = serveDeletes(serverHabits, true)
     mocks.online = initiallyOnline
     await deleteSelected()
     const queued = getAll()
-    expect(queued).toHaveLength(2)
+    expect(queued).toHaveLength(1)
     mocks.online = true
     await flushQueuedMutations()
     expect(getReplayState()).toBe(initiallyOnline ? 'idle' : 'waiting-on-backoff')
@@ -407,50 +413,44 @@ describe('offline bulk delete through the native queue', () => {
     expect(getAll()).toEqual([])
     expect(serverHabits.size).toBe(0)
     expect([...deletions.values()]).toEqual([1, 1])
-    for (const item of queued) {
-      const attempts = mocks.fetch.mock.calls.filter(([url]) =>
-        (url instanceof Request ? url.url : url.toString()).endsWith(item.endpoint),
-      )
-      expect(attempts.map(([, options]) => options?.method)).toEqual(initiallyOnline ? ['DELETE', 'GET'] : ['GET', 'DELETE', 'GET'])
-      expect(attempts.filter(([, options]) => options?.method === 'DELETE').map(([, options]) => options?.headers)).toEqual([
-        expect.objectContaining({ 'Idempotency-Key': item.id }),
-      ])
-    }
+    expect(mocks.fetch.mock.calls.map(([, options]) => options?.method)).toEqual(
+      initiallyOnline ? ['DELETE', 'GET', 'GET'] : ['GET', 'GET', 'DELETE', 'GET', 'GET'],
+    )
+    expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === 'DELETE').map(([, options]) => options?.headers)).toEqual([
+      expect.objectContaining({ 'Idempotency-Key': queued[0]!.id }),
+    ])
     expect(cachedIds()).toEqual([])
     expect(useOfflineSyncStore.getState().drops).toEqual([])
     expect(mocks.captureError).not.toHaveBeenCalled()
     expect(mocks.showError).not.toHaveBeenCalled()
   })
 
-  it('replays a persisted in-flight delete after relaunch while its acknowledgement is delayed', async () => {
+  it('replays a persisted in-flight bulk delete after relaunch while its acknowledgement is delayed', async () => {
     await mount()
     await deleteSelected()
     const queued = getAll()
     const serverHabits = new Set(habitIds)
-    const deletions = serveDeletes(serverHabits)
+    serveDeletes(serverHabits)
     let acknowledge: (() => void) | undefined
-    mocks.fetch.mockResolvedValueOnce(Response.json(habitDetailSchema.parse(createMockHabitScheduleItem({ id: habitIds[0] }))))
+    for (const id of habitIds) mocks.fetch.mockResolvedValueOnce(Response.json(habitDetailSchema.parse(createMockHabitScheduleItem({ id }))))
     mocks.fetch.mockImplementationOnce(() => {
-      serverHabits.delete(habitIds[0]!)
-      return new Promise((resolve) => { acknowledge = () => resolve(new Response(null, { status: 204 })) })
+      for (const id of habitIds) serverHabits.delete(id)
+      return new Promise((resolve) => { acknowledge = () => resolve(Response.json({ results: [] })) })
     })
     mocks.online = true
     const interruptedFlush = flushQueuedMutations()
-    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(3))
     expect(getAll()[0]?.status).toBe('syncing')
     try {
       await act(() => renderer.update(<></>))
       vi.resetModules()
       const relaunched = await import('@/lib/offline-mutations')
-      expect(await relaunched.flushQueuedMutations()).toMatchObject({ succeeded: 2, failed: 0, remaining: 0, droppedMutations: [] })
+      expect(await relaunched.flushQueuedMutations()).toMatchObject({ succeeded: 1, failed: 0, remaining: 0, droppedMutations: [] })
       expect(getAll()).toEqual([])
       expect(serverHabits.size).toBe(0)
-      expect(deletions.get(habitIds[1]!)).toBe(1)
-      expect(mocks.fetch).toHaveBeenCalledTimes(5)
-      expect(mocks.fetch.mock.calls.map(([, options]) => options?.method)).toEqual(['GET', 'DELETE', 'GET', 'GET', 'DELETE'])
+      expect(mocks.fetch.mock.calls.map(([, options]) => options?.method)).toEqual(['GET', 'GET', 'DELETE', 'GET', 'GET'])
       expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === 'DELETE').map(([, options]) => options?.headers)).toEqual([
         expect.objectContaining({ 'Idempotency-Key': queued[0]!.id }),
-        expect.objectContaining({ 'Idempotency-Key': queued[1]!.id }),
       ])
       expect(cachedIds()).toEqual([])
       expect(mocks.captureError).not.toHaveBeenCalled()
@@ -495,7 +495,7 @@ describe('offline bulk delete through the native queue', () => {
       children: [createMockHabitScheduleChild({ id: 'child' })],
     })])
     expect((await deleteSelected(['child'])).offlineFailureIds).toEqual([])
-    expect(getAll()).toMatchObject([{ type: 'deleteHabit', targetEntityId: 'child' }])
+    expect(getAll()).toMatchObject([{ type: 'bulkDeleteHabits', payload: { habitIds: ['child'], queuedAsChildless: true } }])
     expect(queryClient.getQueryData<HabitScheduleItem[]>(habitKeys.list({}))?.[0]?.children).toEqual([])
   })
 
@@ -504,5 +504,133 @@ describe('offline bulk delete through the native queue', () => {
     expect((await deleteSelected()).offlineFailureIds).toEqual(habitIds)
     expect(getAll()).toEqual([])
     expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('bulk delete and undo of 80 habits on Android', () => {
+  const eighty = Array.from({ length: 80 }, (_, index) => `habit-${index + 1}`)
+  const eightyHabits = () => eighty.map((id) => createMockHabitScheduleItem({ id }))
+  const bulkCalls = (method: string) => mocks.fetch.mock.calls.filter(([url, options]) =>
+    options?.method === method && String(url instanceof Request ? url.url : url).includes('/bulk'))
+  const serveBulk = (failedIds: string[] = [], missingOnRestore: string[] = []) => mocks.fetch.mockImplementation((input, options) => {
+    const url = String(input instanceof Request ? input.url : input)
+    const { habitIds } = JSON.parse(String(options?.body ?? '{"habitIds":[]}')) as { habitIds: string[] }
+    const restoring = url.endsWith('/bulk/restore')
+    const failed = restoring ? missingOnRestore : failedIds
+    return Promise.resolve(Response.json({ results: habitIds.map((habitId, index) => ({
+      index, habitId, status: failed.includes(habitId) ? 'Failed' : 'Success',
+      error: failed.includes(habitId) ? 'Habit not found.' : null,
+      ...(restoring && failed.includes(habitId) ? { errorCode: 'HABIT_NOT_FOUND' } : {}),
+    })) }))
+  })
+
+  it('sends one DELETE request and one toast online, and one restore request with one toast on undo', async () => {
+    mocks.online = true
+    serveBulk()
+    await mount(eightyHabits())
+    const outcome = await deleteSelected(eighty)
+    expect(outcome.results).toHaveLength(80)
+    expect(mocks.fetch).toHaveBeenCalledOnce()
+    expect(bulkCalls('DELETE')).toHaveLength(1)
+    expect(JSON.parse(String(bulkCalls('DELETE')[0]![1]?.body))).toEqual({ habitIds: eighty })
+    expect(cachedIds()).toEqual([])
+    expect(mocks.showUndoToast).toHaveBeenCalledOnce()
+    expect(mocks.showUndoToast.mock.calls[0]![0]).toBe('undo.habitsDeleted{"count":80}')
+
+    const undo = mocks.showUndoToast.mock.calls[0]![1] as () => void
+    await act(async () => { undo(); await vi.advanceTimersByTimeAsync(0) })
+    expect(mocks.fetch).toHaveBeenCalledTimes(2)
+    expect(bulkCalls('POST')).toHaveLength(1)
+    expect(String(bulkCalls('POST')[0]![0])).toContain(API.habits.bulkRestore)
+    expect(JSON.parse(String(bulkCalls('POST')[0]![1]?.body))).toEqual({ habitIds: eighty })
+    expect(mocks.showSuccess.mock.calls).toEqual([['undo.habitsRestored{"count":80}']])
+    expect(mocks.showError).not.toHaveBeenCalled()
+  })
+
+  it('queues one restore mutation for the undo of 80 habits offline, and replays it with one request', async () => {
+    mocks.online = true
+    serveBulk()
+    await mount(eightyHabits())
+    await deleteSelected(eighty)
+    mocks.fetch.mockClear()
+    mocks.online = false
+    const undo = mocks.showUndoToast.mock.calls[0]![1] as () => void
+    await act(async () => { undo(); await vi.advanceTimersByTimeAsync(0) })
+    expect(mocks.fetch).not.toHaveBeenCalled()
+    expect(getAll().map((item) => [item.type, item.endpoint])).toEqual([['bulkRestoreHabits', API.habits.bulkRestore]])
+    expect(getAll()[0]!.payload).toEqual({ habitIds: eighty })
+    expect(mocks.showSuccess.mock.calls).toEqual([['undo.habitsRestored{"count":80}']])
+
+    serveBulk()
+    mocks.online = true
+    expect(await flushQueuedMutations()).toMatchObject({ succeeded: 1, failed: 0, remaining: 0 })
+    expect(mocks.fetch).toHaveBeenCalledOnce()
+    expect(JSON.parse(String(bulkCalls('POST')[0]![1]?.body))).toEqual({ habitIds: eighty })
+  })
+
+  it('queues one delete mutation offline for 80 habits, and replays it with one DELETE after the reads', async () => {
+    await mount(eightyHabits())
+    await deleteSelected(eighty)
+    expect(getAll().map((item) => [item.type, item.endpoint])).toEqual([['bulkDeleteHabits', API.habits.bulk]])
+    expect((getAll()[0]!.payload as { habitIds: string[] }).habitIds).toEqual(eighty)
+    expect(mocks.fetch).not.toHaveBeenCalled()
+    expect(mocks.showUndoToast).toHaveBeenCalledOnce()
+    const serverHabits = new Set(eighty)
+    const deletions = serveDeletes(serverHabits)
+    mocks.online = true
+    expect(await flushQueuedMutations()).toMatchObject({ succeeded: 1, failed: 0, remaining: 0 })
+    expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(1)
+    expect(deletions.size).toBe(80)
+    expect(serverHabits.size).toBe(0)
+  })
+
+  it('keeps one failed habit among 80 in the list, and counts the other 79', async () => {
+    mocks.online = true
+    serveBulk(['habit-42'])
+    await mount(eightyHabits())
+    const outcome = await deleteSelected(eighty)
+    expect(bulkCalls('DELETE')).toHaveLength(1)
+    expect(outcome.results.filter((item) => item.status === 'Failed').map((item) => item.habitId)).toEqual(['habit-42'])
+    expect(cachedIds()).toEqual(['habit-42'])
+    expect(mocks.showUndoToast.mock.calls[0]![0]).toBe('undo.habitsDeleted{"count":79}')
+  })
+
+  it('reports one gone habit among 80 in the single undo toast', async () => {
+    mocks.online = true
+    serveBulk()
+    await mount(eightyHabits())
+    await deleteSelected(eighty)
+    mocks.fetch.mockClear()
+    serveBulk([], ['habit-7'])
+    const undo = mocks.showUndoToast.mock.calls[0]![1] as () => void
+    await act(async () => { undo(); await vi.advanceTimersByTimeAsync(0) })
+    expect(bulkCalls('POST')).toHaveLength(1)
+    expect(mocks.showSuccess.mock.calls).toEqual([['undo.habitsRestoredPartial{"restored":79,"gone":1}']])
+  })
+
+  it('reports an undo where every habit is gone as one error', async () => {
+    mocks.online = true
+    serveBulk()
+    await mount(eightyHabits().slice(0, 2))
+    await deleteSelected(eighty.slice(0, 2))
+    serveBulk([], eighty.slice(0, 2))
+    const undo = mocks.showUndoToast.mock.calls[0]![1] as () => void
+    await act(async () => { undo(); await vi.advanceTimersByTimeAsync(0) })
+    expect(mocks.showError).toHaveBeenCalledExactlyOnceWith('undo.restoreFailed')
+    expect(mocks.showSuccess).not.toHaveBeenCalled()
+  })
+
+  it('settles a habit that the server already removed after a dropped delete, with no gone count', async () => {
+    mocks.online = true
+    let restore!: ReturnType<typeof useBulkRestoreHabits>
+    function RestoreOwner() { restore = useBulkRestoreHabits(); return null }
+    await act(() => { renderer = create(<QueryClientProvider client={queryClient}><RestoreOwner /></QueryClientProvider>) })
+    serveBulk([], ['habit-1'])
+    await act(async () => { await restore.mutateAsync({ habitIds: ['habit-1', 'habit-2'], reconcileNotFoundIds: ['habit-1'] }) })
+    expect(bulkCalls('POST')).toHaveLength(1)
+    expect(mocks.showSuccess.mock.calls).toEqual([['undo.habitsRestored{"count":1}']])
+    mocks.showSuccess.mockClear()
+    await act(async () => { await restore.mutateAsync({ habitIds: ['habit-1', 'habit-2'] }) })
+    expect(mocks.showSuccess.mock.calls).toEqual([['undo.habitsRestoredPartial{"restored":1,"gone":1}']])
   })
 })

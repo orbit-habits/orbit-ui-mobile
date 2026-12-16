@@ -35,7 +35,7 @@ import {
   updateTimezoneRequestSchema,
   type Profile,
 } from '@orbit/shared/types/profile'
-import { bulkLogItemRequestSchema, bulkLogResultSchema, bulkSkipItemRequestSchema, bulkSkipResultSchema, habitDetailSchema, reorderHabitsRequestSchema, type HabitScheduleItem } from '@orbit/shared/types/habit'
+import { bulkDeleteResponseSchema, bulkLogItemRequestSchema, bulkLogResultSchema, bulkRestoreResponseSchema, bulkSkipItemRequestSchema, bulkSkipResultSchema, habitDetailSchema, reorderHabitsRequestSchema, type HabitScheduleItem } from '@orbit/shared/types/habit'
 import { z } from 'zod'
 import { ApiClientError, getBulkCompletionReplay, isBulkGatewayFailure, isNetworkUnavailableError, extractBackendErrorCode, findHabitInList } from '@orbit/shared/utils'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -101,6 +101,13 @@ const AUTOMATIC_REPLAY_BLOCKED_TYPES = new Set<string>([
 
 export function isAutomaticReplayBlocked(type: string): boolean {
   return AUTOMATIC_REPLAY_BLOCKED_TYPES.has(type)
+}
+
+export function wasBulkHabitDeleteQueuedAsChildless(mutation: PersistedQueuedMutation): boolean {
+  const payload = mutation.payload
+  return mutation.type === 'bulkDeleteHabits' && mutation.method === 'DELETE' &&
+    typeof payload === 'object' && payload !== null &&
+    'queuedAsChildless' in payload && payload.queuedAsChildless === true
 }
 
 export function wasHabitDeleteQueuedAsChildless(mutation: PersistedQueuedMutation): boolean {
@@ -659,7 +666,7 @@ const MUTATION_SCOPES = {
   logHabit: 'habits', skipHabit: 'habits', undoSkipHabit: 'habits', reorderHabits: 'habits', updateChecklist: 'habits',
   duplicateHabit: 'habits', moveHabitParent: 'habits', createSubHabit: 'habits',
   bulkCreateHabits: 'habits', bulkDeleteHabits: 'habits', bulkCascadeDeleteHabits: 'habits',
-  bulkLogHabits: 'habits', bulkSkipHabits: 'habits', bulkMoveHabitParent: 'habits',
+  bulkRestoreHabits: 'habits', bulkLogHabits: 'habits', bulkSkipHabits: 'habits', bulkMoveHabitParent: 'habits',
   createGoal: 'goals', updateGoal: 'goals', deleteGoal: 'goals', restoreGoal: 'goals',
   updateGoalProgress: 'goals', updateGoalStatus: 'goals', reorderGoals: 'goals', linkGoalHabits: 'goals',
   createTag: 'tags', updateTag: 'tags', deleteTag: 'tags', restoreTag: 'tags', assignTags: 'tags',
@@ -885,6 +892,17 @@ async function finalizeSuccessfulFlush(
   response: unknown,
   touchedScopes: Set<MutationScope>,
 ): Promise<void> {
+  if (mutation.type === 'bulkDeleteHabits') {
+    const deleted = bulkDeleteResponseSchema.safeParse(response)
+    for (const item of deleted.success ? deleted.data.results : []) {
+      if (item.status === 'Success') await removeDeletedHabitQueries(queryClient, item.habitId)
+    }
+  } else if (mutation.type === 'bulkRestoreHabits') {
+    const restored = bulkRestoreResponseSchema.safeParse(response)
+    for (const item of restored.success ? restored.data.results : []) {
+      if (item.status === 'Success') restoreDeletedHabitQueries(queryClient, item.habitId)
+    }
+  }
   if (mutation.targetEntityId) {
     if (mutation.type === 'deleteHabit' && mutation.method === 'DELETE') {
       await removeDeletedHabitQueries(queryClient, mutation.targetEntityId)
@@ -1092,12 +1110,66 @@ async function refuseQueuedCascadeDelete(
   return { ...dropped, itemName: habit.title }
 }
 
+/** Reads each habit of a deferred childless bulk delete: one that gained sub-habits is refused, one that is gone is skipped. */
+async function planDeferredBulkDelete(
+  mutation: PersistedQueuedMutation,
+): Promise<{ habitIds: string[]; refused: DroppedMutation[]; goneIds: string[] }> {
+  const { habitIds } = z.object({ habitIds: z.array(z.string()) }).parse(mutation.payload)
+  const keep: string[] = []
+  const refused: DroppedMutation[] = []
+  const goneIds: string[] = []
+  for (const habitId of habitIds) {
+    try {
+      const habit = await apiClient(API.habits.get(habitId), { method: 'GET' }, habitDetailSchema)
+      if (habit.children.length === 0) {
+        keep.push(habitId)
+        continue
+      }
+      refused.push({
+        ...describeDroppedMutation(
+          { ...mutation, id: `${mutation.id}:${habitId}`, type: 'deleteHabit', endpoint: API.habits.delete(habitId), targetEntityId: habitId, payload: { queuedAsChildless: true } },
+          'Deferred childless deletion refused because the habit has sub-habits',
+        ),
+        itemName: habit.title,
+      })
+    } catch (error) {
+      if (!(error instanceof ApiClientError && error.status === 404 && error.code === 'HABIT_NOT_FOUND')) throw error
+      goneIds.push(habitId)
+    }
+  }
+  return { habitIds: keep, refused, goneIds }
+}
+
+async function deliverDeferredBulkDelete(
+  mutation: PersistedQueuedMutation,
+  touchedScopes: Set<MutationScope>,
+): Promise<FlushStepResult> {
+  const plan = await planDeferredBulkDelete(mutation)
+  for (const refusal of plan.refused.slice(1)) notifyDroppedMutation(refusal)
+  const dropped = plan.refused[0] ?? null
+  const failedDelta = dropped ? 1 : 0
+  for (const habitId of plan.goneIds) await removeDeletedHabitQueries(queryClient, habitId)
+  if (plan.habitIds.length === 0) {
+    remove(mutation.id)
+    addTouchedScope(touchedScopes, mutation)
+    return { failedDelta, stopReason: null, succeededDelta: dropped ? 0 : 1, dropped }
+  }
+  const response = await apiClient<unknown>(
+    mutation.endpoint,
+    { method: 'DELETE', body: JSON.stringify({ habitIds: plan.habitIds }), idempotencyKey: mutation.id },
+    getMutationResponseSchema(mutation.type),
+  )
+  await finalizeSuccessfulFlush(mutation, response, touchedScopes)
+  return { failedDelta, stopReason: null, succeededDelta: 1, dropped }
+}
+
 async function deliverQueuedMutation(
   mutation: PersistedQueuedMutation,
   touchedScopes: Set<MutationScope>,
   accountId: string | null,
 ): Promise<FlushStepResult> {
   validateResolvedHabitReferences(mutation.type, mutation.payload)
+  if (wasBulkHabitDeleteQueuedAsChildless(mutation)) return deliverDeferredBulkDelete(mutation, touchedScopes)
   if (wasHabitDeleteQueuedAsChildless(mutation)) {
     const dropped = await refuseQueuedCascadeDelete(mutation, touchedScopes)
     if (dropped) return { failedDelta: 1, stopReason: null, succeededDelta: 0, dropped }

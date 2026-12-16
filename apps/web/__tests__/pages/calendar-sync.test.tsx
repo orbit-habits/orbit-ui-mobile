@@ -76,19 +76,20 @@ vi.mock('@/hooks/use-profile', () => ({
 }))
 
 const mockBulkMutate = vi.fn()
-vi.mock('@/hooks/use-habits', () => ({
-  useBulkCreateHabits: () => ({
-    mutate: mockBulkMutate,
-    isPending: false,
+const bulkCreateMock = () => ({
+  mutate: mockBulkMutate,
+  mutateAsync: (variables: unknown) => new Promise((resolve, reject) => {
+    mockBulkMutate(variables, { onSuccess: resolve, onError: reject })
   }),
+  isPending: false,
+})
+vi.mock('@/hooks/use-habits', () => ({
+  useBulkCreateHabits: () => bulkCreateMock(),
 }))
 
 vi.mock('@/hooks/use-bulk-create-habits', () => {
 
-return { useBulkCreateHabits: () => ({
-    mutate: mockBulkMutate,
-    isPending: false,
-  }) }
+return { useBulkCreateHabits: () => bulkCreateMock() }
 })
 
 vi.mock('@orbit/shared/api', () => ({
@@ -941,6 +942,24 @@ describe('CalendarSyncPage', () => {
     expect(screen.getByTestId('sheet-body')).not.toContainElement(importButton)
     expect(importButton).toBeDisabled()
     expect(mockBulkMutate).not.toHaveBeenCalled()
+  })
+
+  it('imports 101 selected events in two requests of 100 and 1 and shows one result', async () => {
+    const events = Array.from({ length: 101 }, (_, index) => ({
+      id: `e${index}`, title: `Event ${index}`, description: null, startDate: '2025-06-01', startTime: '08:00', endTime: '09:00',
+      isRecurring: false, recurrenceRule: null, reminders: [], calendarName: null,
+    }))
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(events) }) as unknown as typeof fetch
+    mockBulkMutate.mockImplementation((variables: { habits: { title: string }[] }, options: { onSuccess: (result: unknown) => void }) => {
+      options.onSuccess({ results: variables.habits.map((habit, index) => ({ index, status: 'Success', habitId: `id-${habit.title}`, title: habit.title, error: null, field: null })) })
+    })
+
+    renderPage()
+    await screen.findByText(personalText('Event 0'))
+    fireEvent.click(await screen.findByText(/calendar\.importButton/))
+
+    await waitFor(() => expect(screen.getByText('calendar.importDone')).toBeInTheDocument())
+    expect(mockBulkMutate.mock.calls.map(([variables]) => (variables as { habits: unknown[] }).habits.length)).toEqual([100, 1])
   })
 
   it('keeps loaded review suggestions visible and refuses writes after disconnect', async () => {

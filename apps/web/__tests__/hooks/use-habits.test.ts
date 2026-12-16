@@ -106,7 +106,8 @@ vi.mock('@/lib/actions/habits', () => ({
   createSubHabit: vi.fn(),
   moveHabitParent: vi.fn(),
   bulkCreateHabits: vi.fn(),
-  bulkDeleteHabits: vi.fn(),
+  bulkDeleteHabits: vi.fn(async (ids: string[]) => ({ results: ids.map((habitId, index) => ({ index, status: 'Success', habitId, error: null })) })),
+  bulkRestoreHabits: vi.fn(),
   bulkLogHabits: vi.fn(),
   bulkSkipHabits: vi.fn(),
   bulkMoveHabitParent: vi.fn(),
@@ -2324,87 +2325,58 @@ describe('useBulkDeleteHabits', () => {
     mockFetch.mockReset()
   })
 
-  it('deletes each selected root through the single-habit action', async () => {
-    const { useBulkDeleteHabits } = await import('@/hooks/use-habits')
-    const { deleteHabit } = await import('@/lib/actions/habits')
-    const mockedDeleteHabit = vi.mocked(deleteHabit)
-    mockedDeleteHabit.mockReset()
-    mockedDeleteHabit.mockResolvedValue(undefined)
-
-    const wrapper = createWrapper()
-    const { result } = renderHook(() => useBulkDeleteHabits(), { wrapper })
-
-    await act(async () => {
-      await result.current.mutateAsync(['h-1', 'h-2'])
-    })
-
-    expect(mockedDeleteHabit).toHaveBeenNthCalledWith(1, 'h-1', 'account-a')
-    expect(mockedDeleteHabit).toHaveBeenNthCalledWith(2, 'h-2', 'account-a')
+  const succeeded = (ids: string[], failed: string[] = []) => ({
+    results: ids.map((habitId, index) => ({ index, status: failed.includes(habitId) ? 'Failed' as const : 'Success' as const, habitId, error: failed.includes(habitId) ? 'Habit not found.' : null })),
   })
 
-  it('limits parallel deletes to four and preserves global result indices', async () => {
+  it('deletes the selected roots with one bulk action', async () => {
     const { useBulkDeleteHabits } = await import('@/hooks/use-habits')
-    const { deleteHabit } = await import('@/lib/actions/habits')
-    const mockedDeleteHabit = vi.mocked(deleteHabit)
-    let activeDeletes = 0
-    let maximumActiveDeletes = 0
-    mockedDeleteHabit.mockReset()
-    mockedDeleteHabit.mockImplementation(async () => {
-      activeDeletes += 1
-      maximumActiveDeletes = Math.max(maximumActiveDeletes, activeDeletes)
-      await Promise.resolve()
-      activeDeletes -= 1
-    })
-    const ids = Array.from({ length: 9 }, (_, index) => `h-${index}`)
-    const wrapper = createWrapper()
-    const { result } = renderHook(() => useBulkDeleteHabits(), { wrapper })
-
-    let response: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined
-    await act(async () => { response = await result.current.mutateAsync(ids) })
-
-    expect(maximumActiveDeletes).toBe(4)
-    expect(mockedDeleteHabit.mock.calls.map(([habitId]) => habitId)).toEqual(ids)
-    expect(response?.results.map((item) => item.index)).toEqual(Array.from({ length: 9 }, (_, index) => index))
+    const { bulkDeleteHabits, deleteHabit } = await import('@/lib/actions/habits')
+    vi.mocked(deleteHabit).mockReset()
+    vi.mocked(bulkDeleteHabits).mockReset().mockImplementation(async (ids) => succeeded(ids))
+    const { result } = renderHook(() => useBulkDeleteHabits(), { wrapper: createWrapper() })
+    await act(async () => { await result.current.mutateAsync(['h-1', 'h-2']) })
+    expect(bulkDeleteHabits).toHaveBeenCalledOnce()
+    expect(bulkDeleteHabits).toHaveBeenCalledWith(['h-1', 'h-2'], 'account-a')
+    expect(deleteHabit).not.toHaveBeenCalled()
   })
 
-  it('offers Undo for successful bulk deletes and restores only those habits', async () => {
+  it('offers Undo for the successful deletes and restores only those habits with one request', async () => {
     mockShowQueued.mockReset()
-    const { deleteHabit, restoreHabit } = await import('@/lib/actions/habits')
+    const { bulkDeleteHabits, bulkRestoreHabits, restoreHabit } = await import('@/lib/actions/habits')
     vi.mocked(restoreHabit).mockReset()
-    vi.mocked(deleteHabit).mockReset().mockImplementation(async (id) => {
-      if (id === 'h-2') throw new Error('Delete failed')
-    })
-    vi.mocked(restoreHabit).mockResolvedValue(undefined)
+    vi.mocked(bulkRestoreHabits).mockReset().mockImplementation(async (ids) => succeeded(ids))
+    vi.mocked(bulkDeleteHabits).mockReset().mockImplementation(async (ids) => succeeded(ids, ['h-2']))
 
     const { result } = renderHook(() => useBulkDeleteHabits(), { wrapper: createWrapper() })
-    await act(async () => {
-      await result.current.mutateAsync(['h-1', 'h-2', 'h-3'])
-    })
+    await act(async () => { await result.current.mutateAsync(['h-1', 'h-2', 'h-3']) })
 
     expect(mockShowQueued).toHaveBeenCalledWith(
       'undo.habitsDeleted:{"count":2}', 'undo.action', expect.any(Function), expect.any(Function),
     )
     const performUndo = mockShowQueued.mock.calls.at(-1)![2] as () => void
     await act(async () => { performUndo() })
-    await waitFor(() => expect(vi.mocked(restoreHabit)).toHaveBeenCalledTimes(2))
-    expect(vi.mocked(restoreHabit)).toHaveBeenCalledWith('h-1', 'account-a')
-    expect(vi.mocked(restoreHabit)).toHaveBeenCalledWith('h-3', 'account-a')
+    await waitFor(() => expect(vi.mocked(bulkRestoreHabits)).toHaveBeenCalledOnce())
+    expect(vi.mocked(bulkRestoreHabits)).toHaveBeenCalledWith(['h-1', 'h-3'], 'account-a')
+    expect(vi.mocked(restoreHabit)).not.toHaveBeenCalled()
   })
 
-  it('does not offer Undo when no bulk delete succeeds', async () => {
+  it('does not offer Undo when no bulk delete succeeds, and marks the habits as ambiguous', async () => {
     mockShowQueued.mockReset()
-    const { deleteHabit } = await import('@/lib/actions/habits')
-    vi.mocked(deleteHabit).mockReset().mockRejectedValue(new Error('Delete failed'))
+    const { bulkDeleteHabits } = await import('@/lib/actions/habits')
+    vi.mocked(bulkDeleteHabits).mockReset().mockRejectedValue(new Error('Delete failed'))
     const { result } = renderHook(() => useBulkDeleteHabits(), { wrapper: createWrapper() })
-    await act(async () => { await result.current.mutateAsync(['h-1']) })
+    let outcome!: Awaited<ReturnType<typeof result.current.mutateAsync>>
+    await act(async () => { outcome = await result.current.mutateAsync(['h-1']) })
     expect(mockShowQueued).not.toHaveBeenCalled()
+    expect(outcome).toMatchObject({ results: [], ambiguousIds: ['h-1'] })
   })
 
   it('restores a selected parent once when the response reports its child', async () => {
     mockShowQueued.mockReset()
-    const { deleteHabit, restoreHabit } = await import('@/lib/actions/habits')
-    vi.mocked(restoreHabit).mockReset().mockResolvedValue(undefined)
-    vi.mocked(deleteHabit).mockReset().mockResolvedValue(undefined)
+    const { bulkDeleteHabits, bulkRestoreHabits } = await import('@/lib/actions/habits')
+    vi.mocked(bulkRestoreHabits).mockReset().mockImplementation(async (ids) => succeeded(ids))
+    vi.mocked(bulkDeleteHabits).mockReset().mockImplementation(async (ids) => succeeded(ids))
     const queryClient = createQueryClient()
     queryClient.setQueryData(habitKeys.list({}), [makeScheduleItem({
       id: 'parent', children: [makeScheduleChild({ id: 'child' })],
@@ -2413,14 +2385,14 @@ describe('useBulkDeleteHabits', () => {
     await act(async () => { await result.current.mutateAsync(['parent', 'child']) })
     const performUndo = mockShowQueued.mock.calls.at(-1)![2] as () => void
     await act(async () => { performUndo() })
-    await waitFor(() => expect(vi.mocked(restoreHabit)).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(restoreHabit)).toHaveBeenCalledWith('parent', 'account-a')
+    await waitFor(() => expect(vi.mocked(bulkRestoreHabits)).toHaveBeenCalledOnce())
+    expect(vi.mocked(bulkRestoreHabits)).toHaveBeenCalledWith(['parent'], 'account-a')
   })
 
   it('shows the singular bulk Undo toast for one deleted habit', async () => {
     mockShowQueued.mockReset()
-    const { deleteHabit } = await import('@/lib/actions/habits')
-    vi.mocked(deleteHabit).mockReset().mockResolvedValue(undefined)
+    const { bulkDeleteHabits } = await import('@/lib/actions/habits')
+    vi.mocked(bulkDeleteHabits).mockReset().mockImplementation(async (ids) => succeeded(ids))
     const { result } = renderHook(() => useBulkDeleteHabits(), { wrapper: createWrapper() })
     await act(async () => { await result.current.mutateAsync(['h-1']) })
     expect(mockShowQueued).toHaveBeenCalledWith(
@@ -3277,23 +3249,24 @@ describe('habit optimism after account replacement', () => {
 })
 
 
-it('stops later bulk delete batches after account replacement while returning completed writes', async () => {
-  const { deleteHabit } = await import('@/lib/actions/habits')
-  const finishes: (() => void)[] = []
-  vi.mocked(deleteHabit).mockReset()
-  vi.mocked(deleteHabit).mockImplementation(() => finishes.length < 4
-    ? new Promise<void>(resolve => { finishes.push(resolve) }) : Promise.resolve())
+it('stops later bulk delete requests after account replacement while returning completed writes', async () => {
+  const { bulkDeleteHabits } = await import('@/lib/actions/habits')
+  let finish!: () => void
+  vi.mocked(bulkDeleteHabits).mockReset()
+  vi.mocked(bulkDeleteHabits).mockImplementationOnce((ids) => new Promise(resolve => {
+    finish = () => resolve({ results: ids.map((habitId, index) => ({ index, status: 'Success' as const, habitId, error: null })) })
+  }))
   const client = createQueryClient()
   const { result, unmount } = renderHook(() => useBulkDeleteHabits(), { wrapper: createWrapper(client) })
-  const ids = Array.from({ length: 5 }, (_, index) => `habit-${index}`)
+  const ids = Array.from({ length: 101 }, (_, index) => `habit-${index}`)
   let pending!: ReturnType<typeof result.current.mutateAsync>
   act(() => { pending = result.current.mutateAsync(ids) })
-  await waitFor(() => expect(finishes).toHaveLength(4))
+  await waitFor(() => expect(bulkDeleteHabits).toHaveBeenCalledTimes(1))
   useAuthStore.getState().setAuth({ userId: 'account-b', name: 'B', email: 'b@example.com' })
   let outcome!: Awaited<typeof pending>
-  await act(async () => { for (const finish of finishes) finish(); outcome = await pending })
-  expect(deleteHabit).toHaveBeenCalledTimes(4)
-  expect(outcome.results.map(result => result.habitId)).toEqual(ids.slice(0, 4))
+  await act(async () => { finish(); outcome = await pending })
+  expect(bulkDeleteHabits).toHaveBeenCalledTimes(1)
+  expect(outcome.results.map(result => result.habitId)).toEqual(ids.slice(0, 100))
   unmount()
   client.clear()
 })

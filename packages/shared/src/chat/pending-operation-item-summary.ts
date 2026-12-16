@@ -216,7 +216,7 @@ function listSummary(field: PendingOperationChange, translate: PreviewTranslatio
 }
 
 export const PREVIEW_ACTION_KEYS: readonly string[] = [
-  'deleteHabit', 'updateHabits', 'rescheduleHabits', 'logHabits', 'skipHabits', 'createHabits', 'deleteHabits',
+  'deleteHabit', 'updateHabits', 'rescheduleHabits', 'logHabits', 'skipHabits', 'createHabits', 'deleteHabits', 'restoreHabits', 'restoreTags',
   'deleteGoal', 'deleteTag', 'deleteNotification', 'deleteAllNotifications', 'deleteNotifications',
   'setCalendarSync', 'dismissCalendarImport', 'dismissCalendarSuggestion', 'syncCalendar', 'manageCalendarSync',
   'deleteUserFacts', 'updateHabitEmojis', 'createHabit', 'createSubHabit', 'updateHabit', 'duplicateHabit',

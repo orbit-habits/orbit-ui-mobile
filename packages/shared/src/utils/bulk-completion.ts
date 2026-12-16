@@ -1,6 +1,8 @@
 import type { ParentPromptContinuation } from '../types/sync'
 import { extractBackendStatus } from './error-utils'
 import { isNetworkUnavailableError } from './network-error'
+import { MAX_BULK_OPERATION_SIZE } from '../api/constants'
+import type { BulkCreateResponse } from '../types/habit'
 
 export interface BulkRetryChunk<T> {
   items: T[]
@@ -21,6 +23,44 @@ export function normalizeBulkCompletionInput<T>(input: BulkCompletionInput<T>): 
   return Array.isArray(input) ? { items: input } : input
 }
 
+/** Splits items into requests of at most the API limit (https://google.aip.dev/231). */
+export function chunkBulkItems<T>(items: readonly T[], size: number = MAX_BULK_OPERATION_SIZE): T[][] {
+  const chunks: T[][] = []
+  for (let index = 0; index < items.length; index += size) chunks.push(items.slice(index, index + size))
+  return chunks
+}
+
+/**
+ * Creates habits in requests of at most the API limit and merges the per-item results into one.
+ * A request that fails marks its own items as failed, so the earlier requests keep their result.
+ * When no request succeeds, the first error is thrown.
+ */
+export async function createHabitsInChunks<THabit extends { title: string }>(
+  habits: readonly THabit[],
+  send: (chunk: THabit[]) => Promise<BulkCreateResponse>,
+): Promise<BulkCreateResponse> {
+  const results: BulkCreateResponse['results'] = []
+  let firstError: Error | undefined
+  let succeeded = false
+  for (const chunk of chunkBulkItems(habits)) {
+    try {
+      const response = await send(chunk)
+      succeeded = true
+      for (const item of response.results) results.push({ ...item, index: results.length })
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error('Request failed', { cause: error })
+      firstError ??= failure
+      for (const habit of chunk) results.push(failedCreateItem(results.length, habit.title, failure))
+    }
+  }
+  if (!succeeded && firstError) throw firstError
+  return { results }
+}
+
+function failedCreateItem(index: number, title: string, failure: Error): BulkCreateResponse['results'][number] {
+  return { index, status: 'Failed', habitId: null, title, error: failure.message, field: null }
+}
+
 export function buildBulkCompletionChunks<T extends { habitId: string; date?: string }>(
   input: BulkCompletionInput<T>,
   createIdempotencyKey: () => string,
@@ -29,8 +69,8 @@ export function buildBulkCompletionChunks<T extends { habitId: string; date?: st
   const retainedIds = new Set(retryChunks.flatMap(chunk => chunk.items.map(bulkItemIdentity)))
   const remaining = items.filter(item => !retainedIds.has(bulkItemIdentity(item)))
   const chunks = [...retryChunks]
-  for (let index = 0; index < remaining.length; index += 100) {
-    chunks.push({ items: remaining.slice(index, index + 100), idempotencyKey: createIdempotencyKey() })
+  for (const slice of chunkBulkItems(remaining)) {
+    chunks.push({ items: slice, idempotencyKey: createIdempotencyKey() })
   }
   return chunks.map(chunk => ({
     ...chunk,
