@@ -188,6 +188,23 @@ function useGuidedRunCompletion(conditions: readonly boolean[], usedAiRead: bool
   }, [completed, usedAiRead])
 }
 
+function useSavedEnd(isLive: boolean, recordCompletion: () => Promise<void>) {
+  const recorded = useRef(false)
+  const recording = useRef<Promise<void> | null>(null)
+  function record(): Promise<void> {
+    if (recorded.current) return Promise.resolve()
+    recording.current ??= recordCompletion().then(() => { recorded.current = true }).finally(() => { recording.current = null })
+    return recording.current
+  }
+  function save(showsPro: boolean) {
+    const accountId = getHeldAccountId()
+    if (!isLive || accountId === null) return
+    if (showsPro) setOnboardingProPending(accountId, true)
+    void record().catch(() => undefined)
+  }
+  return { save, record, recorded: () => recorded.current }
+}
+
 interface StepsPhaseProps extends Omit<GuidedOnboardingProps, 'onBack' | 'onSkip'> {
   guided: boolean
   legacy: ReactNode
@@ -213,6 +230,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
   const actions = useOnboardingActions()
   const { showPersistentError } = useAppToast()
   const isLive = useOnboardingIsLive()
+  const end = useSavedEnd(isLive, actions.recordCompletion)
   const deferredPushFailure = useOnboardingDraftStore((state) => isLive && state.pushRegistrationFailed)
   const deferredHabit = useOnboardingDraftStore((state) => deferredPushFailure ? state.habits[0] : undefined)
   const [resolvingDeferredPush] = useState(deferredPushFailure)
@@ -332,6 +350,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
         const result = await actions.createHabit(input)
         setCreatedId(result.id)
       }
+      end.save(getCurrentPlan(accountProfile) !== 'Pro')
       setCreatedTitle(input.title)
       setSavedHabit({ sentence, emoji, schedule })
       setCreatedDueToday(isOnboardingHabitDueToday(schedule, new Date(), accountTimeZone))
@@ -368,10 +387,8 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
     const generation = getAccountGeneration()
     try {
       if (!isLive) useOnboardingDraftStore.getState().markOnboardingLocallyDone()
-      else if (getCurrentPlan(profile) !== 'Pro') {
-        const accountId = getHeldAccountId()
-        if (accountId !== null) setOnboardingProPending(accountId, true)
-      } else await actions.recordCompletion()
+      else if (getCurrentPlan(profile) !== 'Pro') end.save(true)
+      else await end.record()
       if (getAccountGeneration() === generation) setStep(ONBOARDING_DONE_STEP)
     } catch (error) {
       if (!reportsAccountChanged(error)) showPersistentError(t('completionFailed'), translate('errorScreen.reload'))
@@ -482,7 +499,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
     const accountId = getHeldAccountId()
     const generation = getAccountGeneration()
     try {
-      await actions.finishOnboarding()
+      await actions.finishOnboarding(end.recorded() || profile?.hasCompletedOnboarding === true)
     } catch (error) {
       if (reportsAccountChanged(error) && step !== ONBOARDING_PRO_STEP) return
       throw error

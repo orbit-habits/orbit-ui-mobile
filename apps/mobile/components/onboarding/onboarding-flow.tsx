@@ -69,6 +69,7 @@ import { useOnboardingActions, useOnboardingIsLive } from './onboarding-actions-
 import { GuidedOnboardingFlow, type GuidedOnboardingProps } from './guided-onboarding-flow'
 import { useOffline } from '@/hooks/use-offline'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
+import { captureError } from '@/lib/sentry'
 
 type ReminderDecision = 'idle' | 'allowing' | 'declining'
 interface SavedOnboardingHabit { sentence: string; emoji: string; schedule: OnboardingSchedule }
@@ -166,6 +167,23 @@ function useGuidedRunCompletion(conditions: readonly boolean[], usedAiRead: bool
   }, [completed, usedAiRead])
 }
 
+function useSavedEnd(isLive: boolean, recordCompletion: () => Promise<void>) {
+  const recorded = useRef(false)
+  const recording = useRef<Promise<void> | null>(null)
+  function record(): Promise<void> {
+    if (recorded.current) return Promise.resolve()
+    recording.current ??= recordCompletion().then(() => { recorded.current = true }).finally(() => { recording.current = null })
+    return recording.current
+  }
+  async function save() {
+    const accountId = getAccountId()
+    if (!isLive || accountId === null) return
+    void record().catch(() => undefined)
+    await setOnboardingProPending(accountId, true).catch(captureError)
+  }
+  return { save, recorded: () => recorded.current }
+}
+
 interface StepsPhaseProps extends Omit<GuidedOnboardingProps, 'onBack' | 'onSkip'> {
   guided: boolean
   legacy: ReactNode
@@ -219,7 +237,9 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   const [destinationAfterPro, setDestinationAfterPro] = useState<string | undefined>()
   const proStepRef = useRef<OnboardingProExit>(null)
   const { isOnline } = useOffline()
-  const { handedOver, settle: settleStepsWindow, stepsStep } = useGuidedStepsHandoff({ guided, finalStepOnly, step })
+  const [startedAtPro] = useState(finalStepOnly)
+  const { handedOver, settle: settleStepsWindow, stepsStep } = useGuidedStepsHandoff({ guided, finalStepOnly: startedAtPro, step })
+  const end = useSavedEnd(isLive, actions.recordCompletion)
   const suggestionRevision = useRef(0)
   const read = useMemo(() => readHabitPhrase(sentence, locale), [locale, sentence])
   const { dueTime } = schedule
@@ -280,6 +300,7 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
       }
       if (createdId) await actions.updateHabit(createdId, { ...input, isGeneral: schedule.isGeneral, isFlexible: schedule.isFlexible }, ...(timezoneDependency ? [timezoneDependency] : []))
       else { const result = await actions.createHabit(input, ...(timezoneDependency ? [timezoneDependency] : [])); setCreatedId(result.id) }
+      await end.save()
       setCreatedTitle(input.title)
       setSavedHabit({ sentence, emoji, schedule })
       setCreatedDueToday(isOnboardingHabitDueToday(schedule, new Date(), accountTimeZone))
@@ -352,12 +373,12 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
       setReminderDecision('idle')
     }
   }
-  function skip() { suggestion.cancel(); suggestionRevision.current += 1; setSuggestionPending(false); setSkipped(true); setCreatedTitle(''); setStep(ONBOARDING_DONE_STEP) }
+  function skip() { void end.save(); suggestion.cancel(); suggestionRevision.current += 1; setSuggestionPending(false); setSkipped(true); setCreatedTitle(''); setStep(ONBOARDING_DONE_STEP) }
 
   async function finishAndLeave(destination = destinationAfterPro) {
     const accountId = getAccountId()
     const generation = getAccountGeneration()
-    await actions.finishOnboarding()
+    await actions.finishOnboarding(end.recorded() || profile?.hasCompletedOnboarding === true)
     if (getAccountGeneration() !== generation) return
     if (resolvingDeferredPush) useOnboardingDraftStore.getState().reset()
     if (accountId !== null) await setOnboardingProPending(accountId, false)

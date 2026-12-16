@@ -9,11 +9,13 @@ import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { OverlayHost } from '@/components/ui/overlay-host'
 import { MODAL_TRANSITION_FALLBACK_MS } from '@/components/ui/native-window-host'
+import { setOnboardingProPending, useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
+import { setAccountId } from '@/lib/account-scope'
 import { QUESTION_FLOW_ID } from '../../../../../tools/android-boot.mjs'
 
 const mocks = vi.hoisted(() => ({
   language: 'en', isLive: true, pro: true, reducedMotion: false, suggestionAvailable: false,
-  createHabit: vi.fn(), updateHabit: vi.fn(), finishOnboarding: vi.fn(), suggest: vi.fn(), permission: vi.fn(),
+  createHabit: vi.fn(), updateHabit: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn(), suggest: vi.fn(), permission: vi.fn(),
   navigate: vi.fn(), replace: vi.fn(), completed: vi.fn(), event: vi.fn(),
 }))
 
@@ -36,7 +38,7 @@ vi.mock('@/hooks/use-push-notifications', () => ({
 vi.mock('@/lib/queued-api-mutation', () => ({ performQueuedApiMutation: vi.fn() }))
 vi.mock('@/lib/posthog', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/posthog')>()), captureGuidedFlowCompleted: mocks.completed, captureGuidedFlowEvent: mocks.event }))
 vi.mock('@/components/onboarding/onboarding-actions-context', () => ({
-  useOnboardingActions: () => ({ createHabit: mocks.createHabit, updateHabit: mocks.updateHabit, deferPushRegistration: vi.fn(), finishOnboarding: mocks.finishOnboarding }),
+  useOnboardingActions: () => ({ createHabit: mocks.createHabit, updateHabit: mocks.updateHabit, deferPushRegistration: vi.fn(), recordCompletion: mocks.recordCompletion, finishOnboarding: mocks.finishOnboarding }),
   useOnboardingIsLive: () => mocks.isLive,
 }))
 vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: () => React.createElement('ProStep') }))
@@ -47,7 +49,7 @@ vi.mock('@/components/ui/app-text-input', () => ({ AppTextInput: (props: Record<
 
 
 interface TestNode { type: unknown; props: Record<string, unknown>; children: unknown[]; findAll(predicate: (node: TestNode) => boolean): TestNode[] }
-interface TestTree { root: TestNode; unmount(): void }
+interface TestTree { root: TestNode; unmount(): void; update(element: React.ReactNode): void }
 const TestRenderer: { create(element: React.ReactNode): TestTree; act(callback: () => void | Promise<void>): Promise<void> } = require('react-test-renderer')
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -55,10 +57,12 @@ const TestRenderer: { create(element: React.ReactNode): TestTree; act(callback: 
 const trees: TestTree[] = []
 type Messages = typeof en
 
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const flowTree = (guided: boolean, finalStepOnly = false) => <QueryClientProvider client={client}><OverlayHost><OnboardingFlow guided={guided} finalStepOnly={finalStepOnly} /></OverlayHost></QueryClientProvider>
+
 async function mount(guided = true): Promise<TestTree> {
   let tree!: TestTree
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  await TestRenderer.act(async () => { tree = TestRenderer.create(<QueryClientProvider client={client}><OverlayHost><OnboardingFlow guided={guided} /></OverlayHost></QueryClientProvider>); await Promise.resolve() })
+  await TestRenderer.act(async () => { tree = TestRenderer.create(flowTree(guided)); await Promise.resolve() })
   trees.push(tree)
   return tree
 }
@@ -84,8 +88,9 @@ function progress(tree: TestTree): string | undefined {
   return hosts(tree).find((node) => node.props.accessibilityRole === 'progressbar' || (typeof node.props.accessibilityLabel === 'string' && /^(Step|Passo) \d/.test(node.props.accessibilityLabel)))?.props.accessibilityLabel as string | undefined
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks()
+  await setOnboardingProPending('account-1', false)
   mocks.language = 'en'
   mocks.isLive = true
   mocks.pro = true
@@ -93,7 +98,9 @@ beforeEach(() => {
   mocks.suggestionAvailable = false
   mocks.createHabit.mockResolvedValue({ id: 'habit-1', title: 'Walk' })
   mocks.updateHabit.mockResolvedValue(undefined)
+  mocks.recordCompletion.mockReset().mockResolvedValue(undefined)
   mocks.finishOnboarding.mockResolvedValue(undefined)
+  setAccountId('account-1')
   mocks.permission.mockResolvedValue('granted')
   useOnboardingDraftStore.setState({ introSeen: false, habits: [] })
 })
@@ -382,6 +389,57 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await press(tree, flow.remind.deny)
     expect(mocks.permission).not.toHaveBeenCalled()
     expect(texts(tree)).toContain(flow.done.remindersOffBody)
+  })
+
+  const proPending = async () => {
+    const seen: (boolean | undefined)[] = []
+    const Reader = () => { seen.push(useOnboardingProPending()); return null }
+    await TestRenderer.act(() => { trees.push(TestRenderer.create(<Reader />)) })
+    return seen.at(-1)
+  }
+
+  it('saves the end as soon as the first habit exists, keeps the person on the steps, and leaves with no second request', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount()
+    await typePhrase(tree, messages, language === 'en' ? 'Walk every day at 18:00' : 'Caminhar todo dia às 18:00')
+    expect(mocks.recordCompletion).not.toHaveBeenCalled()
+    expect(await proPending()).toBe(false)
+    await press(tree, flow.create)
+    expect(texts(tree)).toContain(guided.remind.line)
+    expect(mocks.recordCompletion).toHaveBeenCalledOnce()
+    expect(await proPending()).toBe(true)
+    await TestRenderer.act(() => { tree.update(flowTree(true, true)) })
+    expect(texts(tree)).toContain(guided.remind.line)
+    await press(tree, flow.remind.deny)
+    expect(texts(tree)).toContain(flow.done.title)
+    await press(tree, flow.done.seeDay)
+    expect(mocks.recordCompletion).toHaveBeenCalledOnce()
+    expect(mocks.finishOnboarding).toHaveBeenCalledExactlyOnceWith(true)
+    expect(await proPending()).toBe(false)
+  })
+
+  it('keeps the first question for a person whose habit was not created, and saves the end again on the exit after a failed save', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mocks.createHabit.mockRejectedValueOnce(new Error('offline'))
+    mocks.recordCompletion.mockRejectedValueOnce(new Error('unavailable'))
+    const tree = await mount()
+    await typePhrase(tree, messages, language === 'en' ? 'Walk every day at 18:00' : 'Caminhar todo dia às 18:00')
+    await press(tree, flow.create)
+    expect(mocks.recordCompletion).not.toHaveBeenCalled()
+    expect(await proPending()).toBe(false)
+    await press(tree, flow.retry)
+    expect(await proPending()).toBe(true)
+    await press(tree, flow.remind.deny)
+    await press(tree, flow.done.seeDay)
+    expect(mocks.finishOnboarding).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it('saves the end on a skip', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount()
+    await press(tree, flow.skip)
+    expect(mocks.recordCompletion).toHaveBeenCalledOnce()
+    expect(await proPending()).toBe(true)
   })
 
   it('opens the login from the account link before sign-in', async () => {

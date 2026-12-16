@@ -66,6 +66,7 @@ const onboardingActionsStub: OverlayLayerProps['onboardingActions'] = {
   createGoal: () => Promise.resolve(),
   setWeekStartDay: () => Promise.resolve(),
   deferPushRegistration: () => undefined,
+  recordCompletion: () => Promise.resolve(),
   finishOnboarding: () => Promise.resolve(),
 }
 

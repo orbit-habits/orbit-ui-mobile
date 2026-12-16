@@ -35,7 +35,10 @@ export interface OnboardingActions {
   createGoal: (input: CreateGoalRequest) => Promise<void>
   setWeekStartDay: (day: OnboardingWeekStartDay) => Promise<void>
   deferPushRegistration: () => void
-  finishOnboarding: () => Promise<void>
+  /** Saves the end of the introduction and keeps the person on the step in view. */
+  recordCompletion: () => Promise<void>
+  /** Leaves the introduction. `recorded` says that the end is already saved, so the exit waits for no request. */
+  finishOnboarding: (recorded?: boolean) => Promise<void>
   onImport?: () => void
 }
 
@@ -114,6 +117,7 @@ export function useBufferOnboardingActions(): OnboardingActions {
       createGoal: (input) => { useOnboardingDraftStore.getState().bufferGoal(input); return Promise.resolve() },
       setWeekStartDay: (day) => { useOnboardingDraftStore.getState().bufferWeekStartDay(day); return Promise.resolve() },
       deferPushRegistration: () => useOnboardingDraftStore.getState().markPushPermissionGranted(),
+      recordCompletion: () => Promise.resolve(),
       finishOnboarding: () => {
         useOnboardingDraftStore.getState().markOnboardingLocallyDone()
         router.replace('/login?from=onboarding')
@@ -122,6 +126,17 @@ export function useBufferOnboardingActions(): OnboardingActions {
     }),
     [router],
   )
+}
+
+async function recordCompletion(): Promise<void> {
+  await performQueuedApiMutation({
+    type: 'completeOnboarding',
+    scope: 'profile',
+    endpoint: API.profile.onboarding,
+    method: 'PUT',
+    payload: undefined,
+    dedupeKey: 'profile-onboarding-complete',
+  })
 }
 
 /** Post-auth factory: the retained overlay path, writing straight through to the live server state. */
@@ -158,16 +173,10 @@ export function useLiveOnboardingActions(): OnboardingActions {
         patchProfile({ weekStartDay: day })
       },
       deferPushRegistration: () => undefined,
-      finishOnboarding: async () => {
+      recordCompletion,
+      finishOnboarding: async (recorded = false) => {
         const generation = getAccountGeneration()
-        await performQueuedApiMutation({
-            type: 'completeOnboarding',
-            scope: 'profile',
-            endpoint: API.profile.onboarding,
-            method: 'PUT',
-            payload: undefined,
-            dedupeKey: 'profile-onboarding-complete',
-          })
+        if (!recorded) await recordCompletion()
         if (getAccountGeneration() !== generation) return
         queryClient.setQueryData<Profile>(profileKeys.detail(), (old) =>
           old ? { ...old, hasCompletedOnboarding: true } : old,

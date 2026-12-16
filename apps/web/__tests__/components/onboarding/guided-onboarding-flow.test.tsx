@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase } from '@orbit/shared/utils'
+import { buildAccountScopedStorageKey, buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase, ONBOARDING_PRO_PENDING_KEY } from '@orbit/shared/utils'
 import { holdAccount } from '@/__tests__/support/account-change'
 
 const mocks = vi.hoisted(() => ({
@@ -102,7 +102,8 @@ beforeEach(() => {
   mocks.flag = false
   mocks.createHabit.mockResolvedValue({ id: 'habit-1', title: 'Walk' })
   mocks.updateHabit.mockResolvedValue(undefined)
-  mocks.recordCompletion.mockResolvedValue(undefined)
+  mocks.recordCompletion.mockReset().mockResolvedValue(undefined)
+  localStorage.clear()
   mocks.finishOnboarding.mockResolvedValue(undefined)
   mocks.subscribe.mockResolvedValue({ supported: true, status: 'registered' })
   useOnboardingDraftStore.setState({ introSeen: false, onboardingLocallyDone: false, habits: [] })
@@ -448,6 +449,44 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     expect(screen.queryAllByTestId('pro-step')).toHaveLength(plan === 'Free' && isLive ? 1 : 0)
   })
 
+  const proPending = () => localStorage.getItem(buildAccountScopedStorageKey(ONBOARDING_PRO_PENDING_KEY, 'user-1'))
+
+  it.each([{ plan: 'Free', pending: '1' }, { plan: 'Pro', pending: null }] as const)('saves the end as soon as the first habit exists on the $plan plan', async ({ plan, pending }) => {
+    mocks.plan = plan
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount(locale, messages)
+    await typePhrase(messages, locale === 'en' ? 'Walk every day at 18:00' : 'Caminhar todo dia às 18:00')
+    expect(mocks.recordCompletion).not.toHaveBeenCalled()
+    expect(proPending()).toBeNull()
+    await act(async () => { press(flow.create) })
+    expect(screen.getByText(guided.remind.line)).toBeVisible()
+    expect(mocks.recordCompletion).toHaveBeenCalledOnce()
+    expect(proPending()).toBe(pending)
+    await act(async () => { press(flow.remind.deny) })
+    expect(mocks.recordCompletion).toHaveBeenCalledOnce()
+  })
+
+  it('leaves with no second request once the end is saved, and saves it again after a failed save', async () => {
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const view = mount(locale, messages)
+    await typePhrase(messages, locale === 'en' ? 'Walk every day at 18:00' : 'Caminhar todo dia às 18:00')
+    await act(async () => { press(flow.create) })
+    await act(async () => { press(flow.remind.deny) })
+    await act(async () => { press(flow.done.seeDay) })
+    expect(mocks.finishOnboarding).toHaveBeenCalledExactlyOnceWith(true)
+    view.unmount()
+    mocks.finishOnboarding.mockClear()
+    mocks.plan = 'Free'
+    mocks.recordCompletion.mockReset().mockRejectedValue(new Error('unavailable'))
+    mount(locale, messages)
+    await typePhrase(messages, locale === 'en' ? 'Walk every day at 18:00' : 'Caminhar todo dia às 18:00')
+    await act(async () => { press(flow.create) })
+    await act(async () => { press(flow.remind.deny) })
+    await act(async () => { press(flow.continue) })
+    expect(screen.getByTestId('pro-step')).toBeInTheDocument()
+    expect(proPending()).toBe('1')
+  })
+
   it('opens the login URL from the account link before sign-in', () => {
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages, { isLive: false })
@@ -479,7 +518,7 @@ describe('guided onboarding requests', () => {
   })
 
   it('keeps the completion failure message on the reminder step', async () => {
-    mocks.recordCompletion.mockRejectedValueOnce(new Error('offline'))
+    mocks.recordCompletion.mockRejectedValue(new Error('offline'))
     useOnboardingDraftStore.setState({ introSeen: true })
     mount('en', en)
     await typePhrase(en, 'Walk every Monday at 18:00')
