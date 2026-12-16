@@ -723,7 +723,10 @@ function usePushNotificationsController(): UsePushNotificationsReturn {
     const routeNotificationResponse = (response: ExpoNotificationResponse) => {
       if (response.actionIdentifier === 'done') {
         activeNotificationsModule.clearLastNotificationResponse()
-        void handleRepeatReminderAction(response).then(() => queryClient.invalidateQueries()).catch(Sentry.captureException)
+        void handleRepeatReminderAction(response).then(() => {
+          void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
+          return queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== habitKeys.all[0] })
+        }).catch(Sentry.captureException)
         return
       }
       if (!useAuthStore.getState().isAuthenticated) return

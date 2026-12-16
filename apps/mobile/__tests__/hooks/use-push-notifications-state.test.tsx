@@ -1,10 +1,10 @@
 import React from 'react'
-import type { QueryClient } from '@tanstack/react-query'
+import { MutationObserver, type QueryClient } from '@tanstack/react-query'
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as SecureStore from 'expo-secure-store'
 import { API } from '@orbit/shared/api'
-import { notificationKeys, proactiveKeys } from '@orbit/shared/query'
+import { habitKeys, habitListMutationKey, notificationKeys, proactiveKeys } from '@orbit/shared/query'
 import { API_BASE } from '@/lib/api-base'
 
 const TestRenderer = require('react-test-renderer')
@@ -1308,6 +1308,28 @@ describe('usePushNotifications', () => {
     await flush()
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(apiUrl('/api/reminders/done'), expect.objectContaining({ method: 'POST', body: JSON.stringify({ token: 'one-use' }) }))
     expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('reads the habit list again only after the running habit write when repeat Done ends', async () => {
+    await renderHarness()
+    await flush()
+    const listKey = habitKeys.list({ dateFrom: '2026-10-28', dateTo: '2026-10-28' })
+    queryClient.setQueryData(listKey, [])
+    queryClient.setQueryData(notificationKeys.lists(), { items: [], unreadCount: 0 })
+    let endWrite!: () => void
+    const write = new MutationObserver(queryClient, { mutationKey: habitListMutationKey, mutationFn: () => new Promise<void>((resolve) => { endWrite = resolve }) }).mutate()
+    const response = createNotificationResponse('repeat-done-write', '/habits/habit-1')
+    response.actionIdentifier = 'done'
+    response.notification.request.content.data = { url: '/habits/habit-1', habitId: 'habit-1', reminderAtUtc: '2026-10-28T04:00:00Z', doneToken: 'one-use' }
+    const listener = vi.mocked(notificationsModule.addNotificationResponseReceivedListener).mock.calls.at(-1)![0]
+    await TestRenderer.act(() => { listener(response) })
+    await flush()
+    expect(queryClient.getQueryState(notificationKeys.lists())?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(false)
+    endWrite()
+    await write
+    await flush()
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
   })
 
   it('opens habit detail when a recovery notification is tapped', async () => {
