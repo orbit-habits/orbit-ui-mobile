@@ -116,6 +116,7 @@ interface CreateHabitModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   presentation?: 'sheet' | 'screen'
+  deferFields?: boolean
   fromConversation?: boolean
   onCreated?: () => void
   initialSuggestion?: HabitSuggestionDraft
@@ -125,6 +126,23 @@ interface CreateHabitModalProps {
 }
 
 // react-doctor-disable-next-line no-giant-component -- create/sub-habit modal orchestrating the shared form, tag/goal/sub-habit/reminder state, AI-suggest, and dismiss-guard as one flow; extraction deferred to avoid regression without visual QA https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+/**
+ * Mounts the heavy form after the first frame of the screen, with a 100 ms floor for a frame that never comes:
+ * https://github.com/vercel-labs/await-interaction-response
+ */
+function useMountedAfterFrame(deferred: boolean): boolean {
+  const [mounted, setMounted] = useState(!deferred)
+  useEffect(() => {
+    if (mounted) return undefined
+    const mount = () => setMounted(true)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const floor = setTimeout(mount, 100)
+    const frame = requestAnimationFrame(() => { timer = setTimeout(mount, 0) })
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); clearTimeout(floor) }
+  }, [mounted])
+  return mounted
+}
+
 export function CreateHabitModal({
   open,
   onOpenChange,
@@ -133,6 +151,7 @@ export function CreateHabitModal({
   initialTitle = '',
   initialSuggestion,
   presentation = 'sheet',
+  deferFields = false,
   fromConversation = false,
   parentHabit,
 }: Readonly<CreateHabitModalProps>) {
@@ -159,6 +178,7 @@ export function CreateHabitModal({
   const guided = useFlag('orbit_guided_flows')
   const [savedHabitId, setSavedHabitId] = useState<string | null>(null)
   const [flowRun, setFlowRun] = useState(0)
+  const fieldsMounted = useMountedAfterFrame(deferFields)
   const [saveError, setSaveError] = useState<string | null>(null)
   const activeView = useUIStore((s) => s.activeView)
 
@@ -583,7 +603,7 @@ export function CreateHabitModal({
   function renderFormFields() {
     return (
       <form id={formId} onSubmit={handleSubmit}>
-        <HabitFormFields formHelpers={formHelpers} titleInputRef={titleInputRef} {...fieldProps} />
+        {fieldsMounted ? <HabitFormFields formHelpers={formHelpers} titleInputRef={titleInputRef} {...fieldProps} /> : null}
       </form>
     )
   }
@@ -646,7 +666,7 @@ export function CreateHabitModal({
         actions={guided ? undefined : renderCreateActions()}
 
       >
-        {guided ? renderGuidedFlow() : renderFormFields()}
+        {guided ? (fieldsMounted ? renderGuidedFlow() : null) : renderFormFields()}
       </HabitCreateFrame>
     )
   }

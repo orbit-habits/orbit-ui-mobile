@@ -132,6 +132,7 @@ interface CreateHabitModalProps {
   open: boolean
   onClose: () => void
   presentation?: 'sheet' | 'screen'
+  deferFields?: boolean
   leaveGuard?: ComponentType<{ leaving: boolean; requestLeave: () => void }>
   fromConversation?: boolean
   initialSuggestion?: HabitSuggestionDraft
@@ -151,6 +152,23 @@ function resolveCreateSheetTitle(
 }
 
 // react-doctor-disable-next-line no-giant-component -- form-modal shell already decomposed into create-habit-modal/* and HabitFormFields subcomponents; the remaining body is cohesive submit/suggest/reset orchestration, extraction deferred to avoid regression without device QA https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+/**
+ * Mounts the heavy form after the first frame of the screen, with a 100 ms floor for a frame that never comes:
+ * https://github.com/vercel-labs/await-interaction-response
+ */
+function useMountedAfterFrame(deferred: boolean): boolean {
+  const [mounted, setMounted] = useState(!deferred)
+  useEffect(() => {
+    if (mounted) return undefined
+    const mount = () => setMounted(true)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const floor = setTimeout(mount, 100)
+    const frame = requestAnimationFrame(() => { timer = setTimeout(mount, 0) })
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); clearTimeout(floor) }
+  }, [mounted])
+  return mounted
+}
+
 export function CreateHabitModal({
   open,
   onClose,
@@ -159,6 +177,7 @@ export function CreateHabitModal({
   initialTitle = '',
   initialSuggestion,
   presentation = 'sheet',
+  deferFields = false,
   leaveGuard,
   fromConversation = false,
   parentHabit,
@@ -183,6 +202,7 @@ export function CreateHabitModal({
   const guided = useFlag('orbit_guided_flows')
   const [saved, setSaved] = useState<{ id: string; optimistic: HabitResultItem } | null>(null)
   const [flowRun, setFlowRun] = useState(0)
+  const fieldsMounted = useMountedAfterFrame(deferFields)
   const [saveError, setSaveError] = useState<string | null>(null)
   const activeView = useUIStore((s) => s.activeView)
 
@@ -689,6 +709,10 @@ export function CreateHabitModal({
     }
   }
 
+  function renderBody() {
+    return guided ? renderGuidedFlow() : renderFormFields()
+  }
+
   function renderFormFields() {
     return (
       <View style={styles.scrollContent}>
@@ -782,7 +806,7 @@ export function CreateHabitModal({
         actions={guided ? undefined : renderCreateActions()}
 
       >
-        {guided ? renderGuidedFlow() : renderFormFields()}
+        {fieldsMounted && renderBody()}
       </HabitCreateFrame>) : null}
       {open ? null : result}
       {guided ? null : discardSheet}

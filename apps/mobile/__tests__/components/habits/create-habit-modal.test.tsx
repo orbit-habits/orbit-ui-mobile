@@ -13,6 +13,7 @@ import { ApiClientError, applyHabitPhraseRead, readHabitPhrase } from '@orbit/sh
 
 import { NotificationBell } from '@/components/navigation/notification-bell'
 import { CreateHabitModal } from '@/components/habits/create-habit-modal'
+import { HabitFormFields } from '@/components/habits/habit-form-fields'
 import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { PillButton } from '@/components/ui/pill-button'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
@@ -289,6 +290,17 @@ describe('CreateHabitModal (mobile)', () => {
     const tree = renderModal(<CreateHabitModal open initialSuggestion={habitSuggestionDraftFixture} onClose={vi.fn()} />)
     await TestRenderer.act(async () => { await Promise.resolve() })
     expect(mockFormReset).toHaveBeenCalledWith(expect.objectContaining({ title: 'Read', itemType: 'habit', emoji: '📖', dueTime: '22:00', dueEndTime: '22:15', checklistItems: [{ text: 'Choose a book', isChecked: false }, { text: 'Read a page', isChecked: false }] }))
+    tree.unmount()
+  })
+
+  it('shows the deferred screen before its form mounts', async () => {
+    const tree = renderModal(<CreateHabitModal open presentation="screen" deferFields onClose={vi.fn()} />)
+    expect(tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'common.back')).toHaveLength(1)
+    expect(tree.root.findAll((node) => node.type === HabitFormFields)).toHaveLength(0)
+    await vi.waitFor(async () => {
+      await TestRenderer.act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+      expect(tree.root.findAll((node) => node.type === HabitFormFields)).toHaveLength(1)
+    })
     tree.unmount()
   })
 
