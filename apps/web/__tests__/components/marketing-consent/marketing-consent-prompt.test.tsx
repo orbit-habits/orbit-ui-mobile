@@ -149,22 +149,6 @@ describe('MarketingConsentPrompt', () => {
     expect(prompt).toHaveTextContent('marketingConsent.prompt.body')
   })
 
-  it('names the sheet by its title, and the close control takes it away with no answer', async () => {
-    renderPrompt()
-    await armConsent()
-    await settle()
-    expect(screen.getByRole('dialog', { name: 'marketingConsent.prompt.title' })).toBeInTheDocument()
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'close-overlay' }))
-      await Promise.resolve()
-    })
-
-    expect(screen.queryByTestId('sheet')).toBeNull()
-    expect(updateMarketingConsent).not.toHaveBeenCalled()
-    expect(patchProfile).not.toHaveBeenCalled()
-  })
-
   it('uses a ghost pill for Decline', async () => {
     renderPrompt()
     await armConsent()

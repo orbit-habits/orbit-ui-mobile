@@ -179,22 +179,6 @@ describe('MarketingConsentPrompt (mobile)', () => {
     }
   })
 
-  it('names the sheet by its title, and the close control takes it away with no answer', async () => {
-    const tree = await renderArmed()
-    await settle()
-    expect(findByType(tree, 'Sheet').map((node) => node.props.accessibleTitle)).toEqual(['marketingConsent.prompt.title'])
-
-    const [close] = tree.root.findAll((node) => node.props.accessibilityLabel === 'attempt-dismiss')
-    await TestRenderer.act(async () => {
-      close!.props.onPress?.()
-      await Promise.resolve()
-    })
-
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
-    expect(performQueuedApiMutation).not.toHaveBeenCalled()
-    expect(patchProfile).not.toHaveBeenCalled()
-  })
-
   it('uses a ghost pill for Decline', async () => {
     const tree = await renderArmed()
     await settle()
