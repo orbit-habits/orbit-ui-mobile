@@ -615,7 +615,7 @@ describe('Hoje date boundaries', () => {
     expect(tree.root.findAll((node) => String(node.type) === 'PendingRing')).toHaveLength(1)
   })
 
-  it('loads the account preference when Today gains focus', async () => {
+  it('loads the preference of each account on Today', async () => {
     setAccountId('account-a')
     asyncStorageState.values.set('orbit_show_general_on_today:account-a', 'true')
     asyncStorageState.values.set('orbit_show_general_on_today:account-b', 'false')
@@ -625,22 +625,11 @@ describe('Hoje date boundaries', () => {
       await Promise.resolve()
     })
 
-    let blur: void | (() => void)
-    await TestRenderer.act(async () => {
-      blur = mocks.focusCallback?.()
-      await Promise.resolve()
-    })
-
     expect(mocks.habitFilters.at(-1)?.includeGeneral).toBe(true)
 
     await TestRenderer.act(async () => {
-      blur?.()
       setAccountId('account-b')
       tree.update(<TodayScreen />)
-      await Promise.resolve()
-    })
-    await TestRenderer.act(async () => {
-      mocks.focusCallback?.()
       await Promise.resolve()
     })
 
