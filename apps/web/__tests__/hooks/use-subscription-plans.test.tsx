@@ -119,7 +119,7 @@ describe('useSubscriptionPlans', () => {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.plans).not.toBeNull())
     expect(result.current.plans).toBeDefined()
     expect(result.current.plans!.monthly.unitAmount).toBe(999)
     expect(result.current.plans!.yearly.unitAmount).toBe(7999)
@@ -207,7 +207,7 @@ describe('useSubscriptionPlans', () => {
     await waitFor(() => expect(modal.result.current.isError).toBe(true))
     await waitFor(() => expect(upgrade.result.current.isError).toBe(true))
     expect(mockReportApiError).toHaveBeenCalledTimes(1)
-    expect(mockReportApiError).toHaveBeenCalledWith(upgrade.result.current.error)
+    expect(mockReportApiError).toHaveBeenCalledWith(queryClient.getQueryState(subscriptionKeys.plans())?.error)
   })
 
   it('does not replay a settled modal failure while upgrade refetches', async () => {
@@ -230,15 +230,14 @@ describe('useSubscriptionPlans', () => {
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
-    await waitFor(() => expect(modal.result.current.isRefetchError).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryState(subscriptionKeys.plans())?.status).toBe('error'))
 
     const upgrade = renderHook(
       () => useSubscriptionPlans(),
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
-    await waitFor(() => expect(upgrade.result.current.isSuccess).toBe(true))
-    expect(upgrade.result.current.plans).toEqual(upgradePlans)
+    await waitFor(() => expect(upgrade.result.current.plans).toEqual(upgradePlans))
     expect(mockReportApiError).not.toHaveBeenCalled()
   })
 
@@ -267,7 +266,7 @@ describe('useSubscriptionPlans', () => {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.plans).not.toBeNull())
     expect(result.current.discountedAmount(1000)).toBe(1000)
   })
 
@@ -282,7 +281,7 @@ describe('useSubscriptionPlans', () => {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.plans).not.toBeNull())
     expect(result.current.discountedAmount(1000)).toBe(800)
   })
 

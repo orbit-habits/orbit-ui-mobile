@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { subscriptionKeys } from '@orbit/shared/query'
+import { pickQueryFields, subscriptionKeys } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { BillingDetails } from '@orbit/shared/types/subscription'
 import { isMissingBillingError } from '@orbit/shared/utils'
@@ -22,8 +22,7 @@ export function useBilling(enabled = false) {
     staleTime: 5 * 60 * 1000,
   })
 
-  return {
-    ...query,
+  return pickQueryFields(query, ['isError', 'isLoading', 'refetch'], {
     billing: query.data ?? null,
-  }
+  })
 }
