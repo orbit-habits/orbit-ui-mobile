@@ -7,6 +7,8 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 import yaml from "js-yaml"
 
+import { recordRelease } from "./record-release.mjs"
+
 const root = new URL("../../", import.meta.url)
 const load = (name) => yaml.load(readFileSync(name === "release" && process.env.RELEASE_WORKFLOW_FIXTURE ? process.env.RELEASE_WORKFLOW_FIXTURE : new URL(`.github/workflows/${name}.yml`, root), "utf8"))
 const web = load("release")
@@ -177,7 +179,7 @@ test("the production gate requires a written override reason, and production dep
   assert.match(step.run, /web-staging-smoke/)
 })
 
-test("staging smoke success is published only after the selected build passes smoke", () => {
+test("staging smoke success is published only after the selected build passes smoke", async () => {
   const steps = web.jobs.staging.steps
   const smoke = stepNamed(web.jobs.staging, "Run staging smoke suite")
   assert.equal(smoke.run, "npm run test:smoke --workspace @orbit/web")
@@ -193,8 +195,18 @@ test("staging smoke success is published only after the selected build passes sm
   assert.ok(steps.indexOf(record) > steps.indexOf(smoke))
   assert.equal(smoke["continue-on-error"], undefined)
   assert.equal(record.if, undefined)
-  assert.match(record.run, /state=success/)
-  assert.match(record.run, /web-staging-smoke/)
+  assert.equal(record.run, "node .github/scripts/record-release.mjs smoke-success")
+  assert.deepEqual(record.env, { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", SOURCE_SHA: "${{ needs.build.outputs.source_sha }}" })
+  const writes = []
+  await recordRelease(record.run.split(" ").at(-1), {
+    env: { GITHUB_API_URL: "https://api.github.invalid", GITHUB_SERVER_URL: "https://github.invalid", GITHUB_REPOSITORY: "owner/repository", GITHUB_RUN_ID: "123", SOURCE_SHA: sha },
+    fetch: async (url, { body }) => {
+      writes.push([url, JSON.parse(body)])
+      return new Response("{}", { status: 201 })
+    },
+  })
+  assert.deepEqual(writes, [[`https://api.github.invalid/repos/owner/repository/statuses/${sha}`,
+    { state: "success", context: "web-staging-smoke", target_url: "https://github.invalid/owner/repository/actions/runs/123" }]])
   assert.equal(web.jobs.staging.permissions.statuses, "write")
 })
 
