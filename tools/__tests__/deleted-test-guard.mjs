@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
-import { BudgetExceeded, budgetReason, SETTLE_MS, startBudget } from "../lib/deleted-test-guard/budget.mjs"
+import { BudgetExceeded, budgetReason, JOB_OVERHEAD_MS, SETTLE_MS, startBudget } from "../lib/deleted-test-guard/budget.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
 import { CHANGED, CHROMIUM, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
 import { headMutants } from "../lib/deleted-test-guard/head-mutants.mjs"
@@ -145,15 +145,18 @@ const pureCases = () => {
   same("judgeMutants passes a timeout on both runs and sends other results to review", [judge(base({ status: "Timeout" }), "Timeout").passed.length, judge(base(), "Timeout").review.length, judge(base(), undefined).review.map((entry) => entry.reason), judge(base(), "Ignored").review.length], [1, 0, ["no head mutant for the base mutant"], 1])
   same("judgeMutants holds a base kill that times out on head for a second run, then sends it to review as a timeout on head", [judge(base(), "Timeout").retry.length, judge(base(), "Timeout", undefined, true).retry.length, judge(base(), "Timeout", undefined, true).review.map((entry) => entry.reason), judge(base({ status: "Timeout" }), "Timeout", undefined, true).passed.length], [1, 0, ["timeout on head"], 1])
   const clock = { now: 0 }
-  const budget = startBudget(100, () => clock.now)
+  const budget = startBudget(100, { now: () => clock.now })
   clock.now = 99
   const before = budget.left()
   clock.now = 100
   same("the budget returns the time that remains and throws at the deadline", [before, (() => { try { budget.left(); return null } catch (error) { return error instanceof BudgetExceeded } })()], [1, true])
   clock.now = 0
-  const settling = startBudget(100, () => clock.now)
+  const settling = startBudget(100, { now: () => clock.now })
   clock.now = 100 - SETTLE_MS / 2
   same("the budget reads a run that ends within the settle margin of the deadline as over the budget", [settling.left(), (() => { try { settling.left(SETTLE_MS); return null } catch (error) { return error instanceof BudgetExceeded } })()], [SETTLE_MS / 2, true])
+  const job = (startedAt) => startBudget(600_000, { startedAt, now: () => 0, wallNow: () => 1_000_000 })
+  same("a budget with a job start in the past leaves the budget less the time gone and the job overhead", job(950_000).left(), 600_000 - 50_000 - JOB_OVERHEAD_MS)
+  T("a budget with a job start that left only the job overhead is over", (() => { try { job(1_000_000 - 600_000 + JOB_OVERHEAD_MS).left(); return false } catch (error) { return error instanceof BudgetExceeded } })())
   same("the budget reason names the minutes", [budgetReason(600_000), budgetReason(600)], ["over the 10 minute budget", "over the 0.01 minute budget"])
   same("judgeMutants lists a mutant on a changed line as changed, never as survived", (({ changed, survived }) => [changed.length, survived.length])(judge(base(), "Survived", null)), [1, 0])
   const reported = { file: "a.ts", location: { start: { line: 5, column: 4 }, end: { line: 5, column: 9 } }, mutatorName: "ArithmeticOperator", replacement: "a + b" }
@@ -178,7 +181,7 @@ const pureCases = () => {
 const repoCases = (repository) => {
   const cli = (...args) => spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), ...args], { cwd: repository, encoding: "utf8" })
   const badCommit = (...args) => { const run = cli(...args); return run.status === 2 && run.stderr.includes("--base and --head must name commits") }
-  T("--help exits 0 and invalid arguments exit 2", cli("--help").status === 0 && cli("-h").status === 0 && cli("-h").stdout.startsWith("usage: deleted-test-guard.mjs") && badCommit() && badCommit("--base", "") && badCommit("--plan", "--base=--stat") && badCommit("--base", "main", "--head", "") && badCommit("--plan", "--base", "main", "--head=--stat") && cli("--base", "main", "--nope").status === 2 && cli("--base", "no-such-ref").status === 2 && ["0", "-1", "abc", ""].every((value) => cli("--base", "main", "--budget-minutes", value).status === 2))
+  T("--help exits 0 and invalid arguments exit 2", cli("--help").status === 0 && cli("-h").status === 0 && cli("-h").stdout.startsWith("usage: deleted-test-guard.mjs") && badCommit() && badCommit("--base", "") && badCommit("--plan", "--base=--stat") && badCommit("--base", "main", "--head", "") && badCommit("--plan", "--base", "main", "--head=--stat") && cli("--base", "main", "--nope").status === 2 && cli("--base", "no-such-ref").status === 2 && ["0", "-1", "abc", ""].every((value) => cli("--base", "main", "--budget-minutes", value).status === 2) && ["", "abc", "-1", "1765649833"].every((value) => cli("--base", "main", `--started-at=${value}`).status === 2))
 
   branch(repository, "real-git-diff", {
     "apps/web/lib/sub.ts": null, "apps/web/lib/subtract.ts": BASE_FILES["apps/web/lib/sub.ts"], "apps/web/lib/space name.ts": "const flag = true\n++ new note\n",
@@ -268,6 +271,9 @@ const coverageCases = async (repository) => {
   same("a budget that ends in the middle of a run kills the test worker and lists the lost test file for review", [workerPid > 0, alive(workerPid), stalled.lost, stalled.survived, stalled.review], [true, false, [], [], [{ test: "apps/web/__tests__/stall.test.ts", reason: budgetReason(stallBudgetMs) }]])
   const tiny = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--budget-minutes", "0.01"], { encoding: "utf8", env: { ...process.env, GUARD_STALL_PID_FILE: pidFile } })
   same("--budget-minutes 0.01 stops the runs and lists every lost test file for review", [tiny.status, JSON.parse(tiny.stdout || "null")], [0, { lost: [], review: [{ test: "apps/web/__tests__/stall.test.ts", reason: "over the 0.01 minute budget" }], killed: [], survived: [] }])
+
+  const late = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--started-at", String(Date.now() - 600_000)], { encoding: "utf8", env: { ...process.env, GUARD_STALL_PID_FILE: pidFile }, timeout: 60_000 })
+  same("--started-at 10 minutes ago leaves no budget and lists every lost test file for review", [late.status, JSON.parse(late.stdout || "null")], [0, { lost: [], review: [{ test: "apps/web/__tests__/stall.test.ts", reason: budgetReason(600_000) }], killed: [], survived: [] }])
 
   const runCli = () => {
     const run = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
