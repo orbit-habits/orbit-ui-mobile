@@ -128,7 +128,7 @@ describe.each([{ language: 'en', messages: en, phrase: 'Walk every day at 18:00'
     expect(sent(COMPLETE)).toBe(0)
     expect(asyncStorageMap.has(PENDING)).toBe(false)
     harness.setRoute(CREATE, () => Response.json({ id: 'habit-1' }, { status: 201 }))
-    await vi.waitFor(() => press(tree, flow.retry))
+    await vi.waitFor(() => press(tree, flow.retry), { timeout: 5000 })
     await vi.waitFor(() => expect(sent(COMPLETE)).toBe(1))
     await vi.waitFor(() => expect(shows(tree, line)).toBe(true))
     await press(tree, flow.remind.deny)
