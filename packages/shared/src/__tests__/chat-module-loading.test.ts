@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createChatStoreState, type ChatStoreState } from '../stores/chat-store'
 import { ChatTurnReconciliation } from '../chat/stream-turn'
 import { CHAT_STREAM_IDLE_TIMEOUT_MS } from '../chat'
+import { CHAT_STREAM_END_GRACE_MS } from '../chat/stream-constants'
 import { makeConversationPage } from '../test-support/conversation-fixtures'
 import * as actualExecution from '../hooks/chat-stream-execution-core'
 import * as actualRestore from '../chat/conversation-restore'
@@ -107,6 +108,7 @@ describe('composer execution module loading', () => {
     module.resolve(actualExecution)
     await sending
     expect(opened).toEqual([start + CHAT_STREAM_IDLE_TIMEOUT_MS - 1])
+    await vi.advanceTimersByTimeAsync(CHAT_STREAM_END_GRACE_MS)
     expect(controllers[0]?.signal.aborted).toBe(true)
     context.queryClient.clear()
   })

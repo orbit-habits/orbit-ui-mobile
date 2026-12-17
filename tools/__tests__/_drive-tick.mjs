@@ -8366,6 +8366,37 @@ const nextTicketCases = async () => {
 
 
 /** The ladder end: the re-plan run, its answers, the park at the bound and the skip of a parked item. */
+/** A ladder that ended waits for the verdict of a live Pullfrog run before it parks or re-plans. */
+const verdictWaitCases = async () => {
+  const branch = "chore/ticket-7-30"
+  const ladder = (b, kind = "fix", part = null) => [launchComment(kind, b, -300 * MINUTE, part), launchComment(kind, b, -200 * MINUTE, part), launchComment(kind, b, -100 * MINUTE, part, { model: "claude-opus-5-5" })]
+  const replans = [launchComment("replan", "chore/ticket-7-replan", -90 * MINUTE, null, { model: "claude-opus-5-5" }), comment("replan", JSON.stringify({ plan: "fresh", branch: "chore/ticket-7-old", pr: null, part: null, count: 1, at: iso(-80 * MINUTE) }), -80 * MINUTE)]
+  const live = [pullfrogRun(9, -MINUTE, -MINUTE, "in_progress")]
+  const asked = [comment("ticket", "T"), comment("request", PLAIN, -2 * MINUTE)]
+  const planned = async (runs, { comments = [...ladder(branch), ...replans], pulls = [pull(30, { comments: asked, reviews: [blockingChanges()] })] } = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments })], runs, pulls: { ui: pulls } })
+    await scene.run()
+    const parks = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("parked", ""))).length
+    return { scene, done: [parks, only(scene.calls, "closePull").length, scene.launched.length, only(scene.calls, "merge").length] }
+  }
+  const waits = await planned(live)
+  same("drive: a ladder that ended while a Pullfrog run works waits: no park, no close, no launch and no write", [waits.done, only(waits.scene.calls, "comment").length, only(waits.scene.calls, "editLabels").length], [[0, 0, 0, 0], 0, 0])
+  T("drive: the wait of an ended ladder names the live run", waits.scene.messages.some((line) => line.includes("ui#30") && line.includes("a Pullfrog run is in progress")), waits.scene.messages.join("\n"))
+  const ended = [pullfrogRun(9, -20 * MINUTE, -10 * MINUTE)]
+  const approved = await planned(ended, { pulls: [pull(30, { comments: [comment("ticket", "T"), comment("request", `${PLAIN} whole diff`, -21 * MINUTE)], reviews: [review(CHANGES_REQUESTED, HEAD, -40 * MINUTE, { blocking: blockingChanges().blocking }), review("APPROVED", HEAD, -11 * MINUTE, { body: "> Whole diff: clean" })] })] })
+  same("drive: the run ends with an approval at the head, so the pull request merges with no park and no launch", approved.done, [0, 0, 0, 1])
+  same("drive: the run ends with a blocking verdict, so the ticket parks", (await planned(ended)).done, [1, 1, 0, 0])
+  const before = [pull(30, { comments: [comment("ticket", "T"), comment("request", PLAIN, -100 * MINUTE)], reviews: [review(CHANGES_REQUESTED, HEAD, -90 * MINUTE, { blocking: blockingChanges().blocking })] })]
+  same("drive: a run older than the Pullfrog time limit holds no park", (await planned([pullfrogRun(9, -61 * MINUTE, -61 * MINUTE, "in_progress")], { pulls: before })).done, [1, 1, 0, 0])
+  same("drive: a ladder that ended with a re-plan left starts no re-plan run while the review runs", (await planned(live, { comments: ladder(branch) })).done, [0, 0, 0, 0])
+  const twice = [pull(30, { comments: asked, reviews: [review("COMMENTED", HEAD, -30 * MINUTE, { body: "A note." }), review("COMMENTED", HEAD, -20 * MINUTE, { body: "A note." })] })]
+  same("drive: a park on the reviews of a head waits while a Pullfrog run works", [(await planned(live, { comments: [], pulls: twice })).done, (await planned([], { comments: [], pulls: twice })).done], [[0, 0, 0, 0], [1, 1, 0, 0]])
+  const parts = [partComment(1, 2, "Paths: a/"), partComment(2, 2, "Paths: b/"), ...ladder("chore/ticket-7-part-2", "build part", 2), ...replans, launchComment("replan", "chore/ticket-7-replan", -85 * MINUTE, null, { model: "claude-opus-5-5" }), comment("replan", JSON.stringify({ plan: "fresh", branch: "chore/ticket-7-older", pr: null, part: null, count: 2, at: iso(-70 * MINUTE) }), -70 * MINUTE)]
+  const sibling = [pull(31, { headRef: "chore/ticket-7-part-1", comments: asked, reviews: [blockingChanges()] })]
+  const admitted = await planned(live, { comments: parts, pulls: sibling })
+  same("drive: a park in admission waits while a Pullfrog run of another pull request of the ticket works", [admitted.done[0], admitted.done[1]], [0, 0])
+}
+
 const replanCases = async () => {
   const branch = "chore/ticket-7-30"
   const OPUS = "claude-opus-5-5"
@@ -9632,6 +9663,7 @@ export const driverUnit = async () => {
   await resumeCases()
   await capCases()
   await replanCases()
+  await verdictWaitCases()
   await classCases()
   await baseMergeCases()
   await reviewRunCases()

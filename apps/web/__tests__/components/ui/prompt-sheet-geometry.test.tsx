@@ -46,7 +46,7 @@ describe('measured prompt sheet in Chromium', () => {
   })
   afterAll(async () => { await closeChrome(launch) })
 
-  it.each([[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ width: width!, height: height!, locale }))))('holds one centre line, the close control at the end edge, each title on one line and no scroll at $width in $locale', async ({ width, height, locale }) => {
+  it.each([[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ width: width!, height: height!, locale }))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll at $width in $locale', async ({ width, height, locale }) => {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
@@ -67,9 +67,22 @@ describe('measured prompt sheet in Chromium', () => {
           })
         }
         const close = dialog.querySelector('.orbit-sheet-close')!.getBoundingClientRect()
+        const buttonLabels = [...dialog.querySelectorAll('footer button')].map((button) => {
+          const label = button.querySelector('[data-fit="label"]')!
+          const range = document.createRange()
+          range.selectNodeContents(label)
+          const frame = button.getBoundingClientRect()
+          const box = label.getBoundingClientRect()
+          return {
+            text: label.textContent,
+            lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size,
+            cut: label.scrollWidth > label.clientWidth || box.left < frame.left || box.right > frame.right,
+          }
+        })
         return {
           axis: centre(dialog),
           column: [...prompt.children, ...dialog.querySelectorAll('footer button')].map(centre),
+          buttonLabels,
           closeInset: dialog.getBoundingClientRect().right - close.right,
           hidden: body.scrollHeight - body.clientHeight,
           wrapped: titlesThatWrap(),
@@ -77,6 +90,8 @@ describe('measured prompt sheet in Chromium', () => {
       })
       for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
       expect(measured.column.length).toBeGreaterThanOrEqual(4)
+      expect(measured.buttonLabels).toHaveLength(2)
+      expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
       expect(measured.closeInset).toBe(24)
       expect(measured.hidden).toBe(0)
       expect(measured.wrapped).toEqual([])

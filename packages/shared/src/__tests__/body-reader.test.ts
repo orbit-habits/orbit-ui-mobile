@@ -55,6 +55,18 @@ describe('readBodyChunks cancel', () => {
     expect(cancelled).toBe(true)
   })
 
+  it('leaves a cloned body open for the other reader when the consumer stops early', async () => {
+    let source: ReadableStreamDefaultController<Uint8Array> | undefined
+    const response = new Response(new ReadableStream<Uint8Array>({
+      start(controller) { source = controller; controller.enqueue(new TextEncoder().encode('a')) },
+    }))
+    const other = response.clone().text()
+    for await (const _chunk of readBodyChunks(response.body)) break
+    source?.enqueue(new TextEncoder().encode('b'))
+    source?.close()
+    await expect(other).resolves.toBe('ab')
+  })
+
   it('swallows a cancel that rejects', async () => {
     const reader = { read: vi.fn().mockResolvedValueOnce({ done: false, value: new Uint8Array([1]) }), releaseLock: vi.fn(), cancel: vi.fn().mockRejectedValue(new DOMException('aborted', 'AbortError')) }
     for await (const _chunk of readBodyChunks({ getReader: () => reader })) break

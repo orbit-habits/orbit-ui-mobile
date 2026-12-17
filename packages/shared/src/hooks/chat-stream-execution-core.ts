@@ -12,6 +12,7 @@ interface StreamLifecycle {
   getDraftMessageId: () => string | null
   getFirstReveal: () => Promise<void>
   ownsAccount: () => boolean
+  onTerminal: () => void
 }
 
 export async function executeComposerStream<Image, Payload>(
@@ -21,14 +22,14 @@ export async function executeComposerStream<Image, Payload>(
   lifecycle: StreamLifecycle,
   open: ChatTurnOptions<Payload>['open'],
 ): Promise<ChatStreamResult> {
-  const { reply, ensureDraftMessage, getDraftMessageId, getFirstReveal, ownsAccount } = lifecycle
+  const { reply, ensureDraftMessage, getDraftMessageId, getFirstReveal, ownsAccount, onTerminal } = lifecycle
   const { turnReconciliation, queryClient, applyFinalResponse, activeStepsRef, getChat, t } = context
   const outcome = await sendChatStreamTurn({
     turn,
     isCancelled: reply.isCancelled,
     isStopped: reply.isStopped,
     open,
-    callbacks: createComposerStreamCallbacks(context, reply.isHidden, ensureDraftMessage, getDraftMessageId),
+    callbacks: createComposerStreamCallbacks(context, reply.isHidden, ensureDraftMessage, getDraftMessageId, onTerminal),
   })
   if (outcome.kind === 'cancelled') return outcome
   if (needsNewChatTurn(outcome)) attempted.turn = undefined
@@ -47,8 +48,10 @@ function createComposerStreamCallbacks(
   isHidden: () => boolean,
   ensureDraftMessage: () => string,
   getDraftMessageId: () => string | null,
+  onTerminal: () => void,
 ): ChatStreamCallbacks {
   return {
+    onTerminal,
     onDelta: (text: string) => {
       if (isHidden()) return
       appendToMessageContent(ensureDraftMessage(), text)

@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/query-core'
 import type { ChatStoreState } from '../stores/chat-store'
 import type { ChatClientContext,ChatResponse } from '../types/chat'
-import { CHAT_STREAM_IDLE_TIMEOUT_MS } from '../chat/stream-constants'
+import { CHAT_STREAM_END_GRACE_MS, CHAT_STREAM_IDLE_TIMEOUT_MS } from '../chat/stream-constants'
 import { ChatReplyLifecycle } from '../chat/prompt-queue'
 import type { ChatStreamRequest, ChatStreamResult, PreparedChatTurn, ChatTurnReconciliation, ChatTurnOptions } from '../chat'
 import { loadModule } from '../utils/load-module'
@@ -86,6 +86,7 @@ export async function runComposerStream<Image, Payload>(context: ComposerStreamC
     return draftMessageId
   }
   let finalReceived = false
+  const terminal = { received: false }
   try {
     const { executeComposerStream } = await loadModule(() => import('./chat-stream-execution-core'), context.onModuleLoadError)
     if (isHidden()) return { kind: 'cancelled' }
@@ -97,7 +98,7 @@ export async function runComposerStream<Image, Payload>(context: ComposerStreamC
     }, onAccepted)
     const outcome = await executeComposerStream(context, attempted, attempted.turn, {
       reply, ensureDraftMessage, getDraftMessageId: () => draftMessageId, getFirstReveal: () => firstReveal,
-      ownsAccount,
+      ownsAccount, onTerminal: () => { terminal.received = true },
     }, open)
     finalReceived = outcome.kind === 'final'
     return outcome
@@ -105,7 +106,8 @@ export async function runComposerStream<Image, Payload>(context: ComposerStreamC
     return resolveComposerStreamFailure(context, reply, error, draftMessageId)
   } finally {
     clearTimeout(idleTimer)
-    controller.abort()
+    if (terminal.received) setTimeout(() => controller.abort(), CHAT_STREAM_END_GRACE_MS)
+    else controller.abort()
     if (stopReply.current === stop) stopReply.current = null
     reply.finish(finalReceived)
   }
