@@ -603,18 +603,28 @@ describe('OnboardingFlow state model', () => {
     expect(skip.props).toMatchObject({ variant: 'ghost', size: 'sm' })
   })
 
-  it('waits for Astra before exposing schedule actions and persists its flexible cadence', async () => {
+  it('moves on while Astra reads and keeps the day the person chose', async () => {
     let resolveSuggestion!: (value: HabitSetupSuggestion) => void
     mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
     const tree = await mount(true)
-    await enterSentence(tree, 'Walk 3 times a week')
+    await enterSentence(tree, 'Read')
     await click(tree, 'onboarding.flow.continue')
-    expect(byType(tree.root, 'PillButton').some((node) => node.props.children === 'onboarding.flow.create')).toBe(false)
-    await TestRenderer.act(() => resolveSuggestion({ emoji: '🚶', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true, flexibleTarget: 3, dueTime: null, subHabits: [], checklistItems: [] }))
+    await TestRenderer.act(() => prop<(day: string) => void>(oneByType(tree.root, 'Schedule'), 'onToggleDay')('Monday'))
+    await TestRenderer.act(() => resolveSuggestion({ emoji: '📚', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }))
     await click(tree, 'onboarding.flow.create')
-    expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({
-      frequencyUnit: 'Week', frequencyQuantity: 3, intervalWeeks: 1, isFlexible: true,
-    }))
+    expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'], dueTime: '07:00', emoji: '📚' }))
+  })
+
+  it('drops an answer that arrives after the habit is saved', async () => {
+    let resolveSuggestion!: (value: HabitSetupSuggestion) => void
+    mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
+    const tree = await mount(true)
+    await enterSentence(tree, 'Read')
+    await click(tree, 'onboarding.flow.continue')
+    await click(tree, 'onboarding.flow.create')
+    await TestRenderer.act(() => resolveSuggestion({ emoji: '📚', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }))
+    await pressBack(tree)
+    expect(prop<string>(oneByType(tree.root, 'Schedule'), 'emoji')).toBe('◎')
   })
 
   it.each([

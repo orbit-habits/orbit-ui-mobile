@@ -156,7 +156,7 @@ function usePhraseView(props: GuidedOnboardingProps, cadenceOfPhrase: string | n
     free: <PhraseField label={t('onboarding.flow.guided.what.question')} value={props.sentence} placeholder={t('onboarding.flow.what.placeholder')} maxLength={100} hint={hint}
       marks={props.marks} marksLabel={t('onboarding.flow.what.marksLabel')} focusRequest={focusRequest}
       onChange={(value) => { setHint(undefined); props.onSentence(value) }} />,
-    primary: { label: t('onboarding.flow.continue'), onPress: submit, loading: props.suggestionPending },
+    primary: { label: t('onboarding.flow.continue'), onPress: submit },
     footer: props.isLive ? null : <>
       {/* eslint-disable-next-line local/max-button-words -- The granted onboarding drawing uses this account action label. */}
       <PillButton variant="ghost" size="sm" minimumHeight={48} onClick={props.onAccount}>{t('onboarding.flow.what.haveAccount')}</PillButton>
@@ -320,7 +320,7 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   const { t, i18n } = useTranslation()
   const tokens = useTokens()
   const locale = i18n.language === 'pt-BR' ? 'pt-BR' : 'en'
-  const { navigation, introRun, go, backAction } = useGuidedNavigation({ step: props.step, phraseReads: props.phraseReads, readIntroSeen: () => useOnboardingDraftStore.getState().introSeen, readNeedsCadence: () => onboardingNeedsCadence(props.schedule, props.proposed) })
+  const { navigation, introRun, go, backAction } = useGuidedNavigation({ step: props.step, phraseReads: props.phraseReads, proposed: props.proposed, readIntroSeen: () => useOnboardingDraftStore.getState().introSeen, readNeedsCadence: () => onboardingNeedsCadence(props.schedule, props.proposed) })
   const { view, direction, cadencePath, editing } = navigation
   const toSummary = () => go('summary', 1, { editing: false, walking: false })
   const answered = (step: OnboardingQuestionStep) => {
