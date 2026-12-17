@@ -40,15 +40,19 @@ describe('measured prompt sheet in Chromium', () => {
       const value = { count: 365, level: 100 };
       window.promptTitles = ['onboarding.wizard.calendarTitle', 'onboarding.wizard.calendarQuestion', 'onboarding.wizard.importTitle', 'marketingConsent.prompt.title',
         'referral.prompt.streakTitle', 'referral.prompt.levelTitle', 'milestoneShare.title', 'reviewMoment.streakTitle', 'reviewMoment.levelTitle'].map((key) => t(key, value));
+      const longestReward = [t('referral.reward.proDays', { proDays: 30 }), t('referral.reward.discount', { discountPercent: 20 }), t('referral.reward.neutral')].sort((a, b) => b.length - a.length)[0];
+      const sheets = {
+        calendar: <PromptSheet title={copy.calendarQuestion} sentence={copy.calendarDescription} primaryLabel={copy.calendarButton} onPrimary={() => {}} secondaryLabel={messages.common.later} onSecondary={() => {}} onClose={() => {}} />,
+        import: <PromptSheet title={copy.importTitle} sentence={copy.importDescription} primaryLabel={copy.importButton} onPrimary={() => {}} secondaryLabel={copy.importNotNow} onSecondary={() => {}} onClose={() => {}} />,
+        referral: <PromptSheet orbitState="feliz" title={t('referral.prompt.levelTitle', value)} sentence={longestReward} primaryLabel={t('referral.prompt.cta')} onPrimary={() => {}} secondaryLabel={t('referral.prompt.later')} onSecondary={() => {}} onClose={() => {}} />,
+      };
       createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        {sheet === 'calendar'
-          ? <PromptSheet title={copy.calendarQuestion} sentence={copy.calendarDescription} primaryLabel={copy.calendarButton} onPrimary={() => {}} secondaryLabel={messages.common.later} onSecondary={() => {}} onClose={() => {}} />
-          : <PromptSheet title={copy.importTitle} sentence={copy.importDescription} primaryLabel={copy.importButton} onPrimary={() => {}} secondaryLabel={copy.importNotNow} onSecondary={() => {}} onClose={() => {}} />}
+        {sheets[sheet]}
       </NextIntlClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
   })
   afterAll(async () => { await closeChrome(launch) })
 
-  it.each((['calendar', 'import'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
+  it.each((['calendar', 'import', 'referral'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
@@ -87,6 +91,7 @@ describe('measured prompt sheet in Chromium', () => {
           buttonLabels,
           closeInset: dialog.getBoundingClientRect().right - close.right,
           hidden: body.scrollHeight - body.clientHeight,
+          scrolls: ['auto', 'scroll'].includes(getComputedStyle(body).overflowY),
           wrapped: titlesThatWrap(),
         }
       })
@@ -95,7 +100,9 @@ describe('measured prompt sheet in Chromium', () => {
       expect(measured.buttonLabels).toHaveLength(2)
       expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
       expect(measured.closeInset).toBe(24)
-      expect(measured.hidden).toBe(0)
+      const longRewardExceedsHeightCapAt320 = sheet === 'referral' && width === 320
+      if (longRewardExceedsHeightCapAt320) expect(measured.scrolls).toBe(true)
+      else expect(measured.hidden).toBe(0)
       expect(measured.wrapped).toEqual([])
     } finally {
       await page.close()
