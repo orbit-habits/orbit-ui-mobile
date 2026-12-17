@@ -76,7 +76,7 @@ export function useBulkActions({
         item.status === 'Success' && !queuedIds.includes(item.habitId) ? [{ habitId: item.habitId, mode }] : [],
       )
       if (resolutions.length === 0) return
-      habitListRef.current?.settleBulkHabitResolutions(resolutions, date)
+      habitListRef.current?.settleBulkHabitResolutions(resolutions, date, false)
     },
     [habitListRef],
   )

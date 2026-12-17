@@ -133,7 +133,7 @@ export interface HabitListHandle {
   expandAll: () => void
   markRecentlyCompleted: (habitId: string) => void
   checkAndPromptParentLog: (childHabitId: string) => void
-  settleBulkHabitResolutions: (resolutions: readonly HabitResolution[], date: string) => void
+  settleBulkHabitResolutions: (resolutions: readonly HabitResolution[], date: string, settleParents?: boolean) => void
   refetch: () => void
   scrollToOffset: (offset: number, animated?: boolean) => void
 }

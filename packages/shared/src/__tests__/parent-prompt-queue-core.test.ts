@@ -327,3 +327,31 @@ it('keeps current schedule facts ahead of a stale drill child', async () => {
   await queue.render().handleDirectToggle(queue.child, 'log')
   expect(queue.render().parentPrompt).toBeNull()
 })
+
+describe('a bulk action changes only the marked habits', () => {
+  it.each((['skip', 'log'] as const).flatMap(mode => [false, true].flatMap(isBadHabit =>
+    [['child'], ['parent', 'child']].map(marked => ({ mode, isBadHabit, marked })))))(
+    'writes nothing on an unmarked parent after a bulk action: $mode, bad=$isBadHabit, marked=$marked', async ({ mode, isBadHabit, marked }) => {
+      const queue = parentPromptHarness()
+      const date = queue.inputs.selectedDateStr
+      const root = createMockHabit({ id: 'root', isBadHabit, scheduledDates: [date] })
+      const habits = [root, { ...queue.parent, parentId: root.id, isBadHabit }, { ...queue.child, isBadHabit }]
+      queue.inputs.habitsById = new Map(habits.map(habit => [habit.id, habit]))
+      queue.inputs.getChildren = id => habits.filter(habit => habit.parentId === id)
+      queue.render().settleBulkHabitResolutions(marked.map(habitId => ({ habitId, mode })), date, false)
+      await Promise.resolve()
+      for (const write of [queue.skipHabit, queue.logHabit, queue.bulkLog]) expect(write).not.toHaveBeenCalled()
+      expect(queue.render().parentPrompt).toBeNull()
+    })
+
+  it('opens the parent prompt when a row skip resolves the last child of a bulk skip', async () => {
+    const queue = parentPromptHarness()
+    const date = queue.inputs.selectedDateStr
+    const sibling = createMockHabit({ id: 'sibling', parentId: queue.parent.id, scheduledDates: [date] })
+    queue.inputs.habitsById.set(sibling.id, sibling)
+    queue.inputs.getChildren = id => id === queue.parent.id ? [queue.child, sibling] : []
+    queue.render().settleBulkHabitResolutions([{ habitId: queue.child.id, mode: 'skip' }], date, false)
+    await queue.render().skipFromRow(sibling)
+    expect(queue.render().parentPrompt).toMatchObject({ habit: { id: queue.parent.id }, mode: 'skip' })
+  })
+})

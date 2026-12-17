@@ -100,7 +100,7 @@ export interface HabitListHandle {
   allLoadedIds: Set<string>
   markRecentlyCompleted: (habitId: string) => void
   checkAndPromptParentLog: (childHabitId: string) => void
-  settleBulkHabitResolutions: (resolutions: readonly HabitResolution[], date: string) => void
+  settleBulkHabitResolutions: (resolutions: readonly HabitResolution[], date: string, settleParents?: boolean) => void
 }
 
 export function HabitList({

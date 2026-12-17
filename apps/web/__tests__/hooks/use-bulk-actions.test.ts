@@ -167,7 +167,7 @@ describe('useBulkActions reversibility boundary', () => {
     const { result, onPartialFailure, onSuccess, settleBulkHabitResolutions } = renderBulkActions(new Set(['permanent', 'retry-a', 'retry-b', 'done']))
     await act(async () => { await result.current.confirmBulkSkip() })
     expect(onPartialFailure).toHaveBeenCalledWith(['retry-a', 'retry-b'])
-    expect(settleBulkHabitResolutions).toHaveBeenCalledWith([{ habitId: 'done', mode: 'skip' }], VIEWED_DATE)
+    expect(settleBulkHabitResolutions).toHaveBeenCalledWith([{ habitId: 'done', mode: 'skip' }], VIEWED_DATE, false)
     expect(showQueued.mock.calls[0]?.[0]).toBe(`${reason}\n${message}`)
     const retry = showQueued.mock.calls[0]?.[2] as (() => void)
     await act(async () => { retry(); await Promise.resolve() })
@@ -280,7 +280,7 @@ describe('useBulkActions reversibility boundary', () => {
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith([
       { habitId: 'h-1', mode: 'skip' },
       { habitId: 'h-2', mode: 'skip' },
-    ], VIEWED_DATE)
+    ], VIEWED_DATE, false)
     expect(onSuccess).toHaveBeenCalledTimes(1)
   })
 
@@ -302,7 +302,7 @@ describe('useBulkActions reversibility boundary', () => {
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith([
       { habitId: 'h-1', mode: 'log' },
       { habitId: 'h-2', mode: 'log' },
-    ], VIEWED_DATE)
+    ], VIEWED_DATE, false)
     expect(onSuccess).toHaveBeenCalledTimes(1)
   })
 
@@ -358,7 +358,7 @@ describe('useBulkActions reversibility boundary', () => {
     expect(mutation.mutateAsync).toHaveBeenCalledWith([{ habitId: 'h-1', date: VIEWED_DATE }])
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith(
       [{ habitId: 'h-1', mode }],
-      VIEWED_DATE,
+      VIEWED_DATE, false,
     )
   })
 
@@ -403,7 +403,7 @@ describe('useBulkActions reversibility boundary', () => {
     })
 
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith(
-      [{ habitId: 'h-1', mode: _name }], VIEWED_DATE,
+      [{ habitId: 'h-1', mode: _name }], VIEWED_DATE, false,
     )
     expect(selection).toEqual(new Set(['h-2']))
     expect(onSuccess).not.toHaveBeenCalled()
