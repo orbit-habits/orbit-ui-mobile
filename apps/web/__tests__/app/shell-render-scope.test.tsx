@@ -1,60 +1,86 @@
-import { type ComponentProps, type ReactNode } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
+import { API } from '@orbit/shared/api'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { makeAccessToken } from '@/__tests__/helpers/auth-token'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import AppLayout from '@/app/(app)/layout'
-import type { useChatComposer } from '@/hooks/use-chat-composer'
+import { TodayPageClient } from '@/app/(app)/today-page-client'
 import { useAuthStore } from '@/stores/auth-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
-
-const counts = vi.hoisted(() => ({ shell: 0, tabBar: 0, page: 0 }))
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => 'en' }))
-vi.mock('next/navigation', () => ({ usePathname: () => '/', useParams: () => ({}), useSearchParams: () => new URLSearchParams(), useRouter: () => ({ prefetch: vi.fn(), refresh: vi.fn() }) }))
-vi.mock('next/dynamic', () => ({ default: () => ({ chat }: { chat?: ReturnType<typeof useChatComposer> }) => chat
-  ? <input aria-label="draft" data-reply={chat.messages.at(-1)?.content} value={chat.input} onChange={event => chat.setInput(event.target.value)} />
-  : null }))
-vi.mock('@/components/shell/shell-wide', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/components/shell/shell-wide')>()
-  return { ShellWide: (props: ComponentProps<typeof original.ShellWide>) => { counts.shell++; return <original.ShellWide {...props} /> } }
+interface Fiber { elementType: { name?: string } | null; child: Fiber | null; sibling: Fiber | null; memoizedProps: unknown }
+const renders = vi.hoisted(() => {
+  const counts: Record<string, number> = {}
+  const seen = new WeakSet<object>()
+  function read(fiber: Fiber) {
+    const name = fiber.elementType?.name ?? ''
+    const output = ['ShellWide', 'BottomTabBar', 'TodayPageClient'].includes(name) ? fiber.child?.memoizedProps as object : undefined
+    if (output && !seen.has(output)) { seen.add(output); counts[name] = (counts[name] ?? 0) + 1 }
+    if (fiber.child) read(fiber.child)
+    if (fiber.sibling) read(fiber.sibling)
+  }
+  // WHY: react-dom reads this hook when it loads and hands it each committed tree. https://github.com/aidenybai/bippy
+  Reflect.set(globalThis, '__REACT_DEVTOOLS_GLOBAL_HOOK__', { supportsFiber: true, inject: () => 1, onCommitFiberUnmount: () => {}, onCommitFiberRoot: (_id: number, root: { current: Fiber }) => read(root.current) })
+  return { counts, reset: () => { for (const name in counts) delete counts[name] } }
 })
-vi.mock('@/components/navigation/bottom-tab-bar', () => ({ BottomTabBar: () => { counts.tabBar++; return null } }))
-vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: undefined }) }))
-vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({}), useHabitDetail: () => ({}), useHabitCountLoaded: () => ({ count: 0, isLoaded: false }) }))
-vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: ReactNode }) => children }))
-vi.mock('@/lib/account-event-connection', () => ({ AccountEventConnection: () => null }))
-vi.mock('@/app/(app)/today-provider', () => ({ TodayProvider: ({ children }: { children: ReactNode }) => children, useToday: () => '2026-09-12' }))
-vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null, CommandPaletteBackground: ({ children }: { children: ReactNode }) => children }))
-vi.mock('@/components/motion/route-transition-shell', () => ({ RouteTransitionShell: ({ children }: { children: ReactNode }) => children }))
-vi.mock('@/components/navigation/notification-bell', () => ({ NotificationBell: () => null }))
-vi.mock('@/components/ui/theme-toggle', () => ({ ThemeToggle: () => null }))
-vi.mock('@/components/ui/trial-expired-modal', () => ({ TrialExpiredModal: () => null }))
-vi.mock('@/components/ui/expiry-warning', () => ({ ExpiryWarning: () => null }))
-vi.mock('@/hooks/use-gamification', () => ({ useGamificationProfile: () => ({ crossedStreakMilestones: [], newAchievements: [] }) }))
+const next = vi.hoisted(() => ({ pathname: '/', router: { push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {} }, params: {}, search: new URLSearchParams(), t: (key: string) => key }))
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => ({ value: makeAccessToken('account-a') }) }) }))
+vi.mock('next-intl/server', () => ({ getLocale: async () => 'en' }))
+vi.mock('next/navigation', () => ({ useRouter: () => next.router, useParams: () => next.params, useSearchParams: () => next.search, usePathname: () => next.pathname }))
+vi.mock('next-intl', () => ({ useTranslations: () => next.t, useLocale: () => 'en' }))
+let reply: ReadableStreamDefaultController<Uint8Array> | undefined
+const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+async function stream(text: string) {
+  await act(async () => { reply!.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'delta', text })}\n\n`)) })
+  await pause(20)
+}
 
-function Page() { counts.page++; return null }
-const page = <Page />
-const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } })
-const resetCounts = () => Object.assign(counts, { shell: 0, tabBar: 0, page: 0 })
-
-it('renders no shell, tab bar or Hoje for 5 typed characters and 5 streamed tokens', async () => {
-  useAuthStore.setState({ isAuthenticated: true })
-  useUIStore.setState({ astraConversationOpen: true })
-  render(<QueryClientProvider client={queryClient}><AppLayout>{page}</AppLayout></QueryClientProvider>)
-  await act(async () => {})
-  const field = screen.getByLabelText('draft')
-
-  resetCounts()
+async function typeInShell(pathname: string, conversationOpen: boolean, chatStatus = 200) {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input, 'http://localhost').pathname
+    if (path === API.profile.get) return Response.json(createMockProfile({ hasImportedCalendar: true, hasSeenImportPrompt: true }))
+    if (path !== API.chat.stream) return new Response(null, { status: 404 })
+    if (chatStatus !== 200) return new Response(null, { status: chatStatus })
+    return new Response(new ReadableStream<Uint8Array>({ start: (controller) => { reply = controller } }))
+  })
+  next.pathname = pathname
+  useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Ada', email: 'ada@example.com' })
+  useUIStore.setState({ astraConversationOpen: conversationOpen })
+  useChatStore.getState().resetAccountScopedChat()
+  renders.reset()
+  render(<AppLayout>{pathname === '/' ? <TodayPageClient initialToday="2026-09-12" initialHabits={null} /> : null}</AppLayout>)
+  await waitForLazyContent()
+  const field = await screen.findByRole('textbox')
+  await pause(300)
+  expect(Object.keys(renders.counts)).toEqual(expect.arrayContaining(pathname === '/' ? ['ShellWide', 'BottomTabBar', 'TodayPageClient'] : ['ShellWide', 'BottomTabBar']))
+  renders.reset()
   for (const value of ['O', 'Or', 'Orb', 'Orbi', 'Orbit']) await act(async () => { fireEvent.change(field, { target: { value } }) })
   expect(field).toHaveValue('Orbit')
-  expect.soft(counts).toEqual({ shell: 0, tabBar: 0, page: 0 })
+  expect(renders.counts).toEqual({})
+  return field
+}
 
-  await act(async () => {
-    useChatStore.getState().addMessage({ id: 'reply', role: 'ai', content: '', timestamp: new Date() })
-    useChatStore.getState().setStreamingMessageId('reply')
-  })
-  resetCounts()
-  for (const token of 'abcde') await act(async () => { useChatStore.getState().appendToMessageContent('reply', token) })
-  expect(field).toHaveAttribute('data-reply', 'abcde')
-  expect.soft(counts).toEqual({ shell: 0, tabBar: 0, page: 0 })
+it('renders no shell, tab bar or Hoje for 5 typed characters and 5 streamed tokens', async () => {
+  const field = await typeInShell('/', true)
+  await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }) })
+  await waitFor(() => expect(reply).toBeDefined())
+  await stream('Reply ')
+  await pause(300)
+  renders.reset()
+  for (const token of 'abcde') await stream(token)
+  await waitFor(() => expect(useChatStore.getState().messages.at(-1)?.content).toBe('Reply abcde'))
+  expect(renders.counts).toEqual({})
+})
+it('renders no shell, tab bar or Hoje when the send fails', async () => {
+  const field = await typeInShell('/', true, 500)
+  await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }) })
+  expect(await screen.findByText('chat.sendError')).toHaveAttribute('role', 'alert')
+  await pause(300)
+  expect(renders.counts).toEqual({})
+})
+
+it('renders no shell or tab bar for typing in the pinned composer with the conversation closed', async () => {
+  await typeInShell('/habits/habit-1', false)
+  expect(useUIStore.getState().astraConversationOpen).toBe(false)
 })
