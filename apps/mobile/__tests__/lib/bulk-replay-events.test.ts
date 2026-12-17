@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   writeResolvers: new Map<string, () => void>(),
 }))
 
+vi.unmock('@/lib/sentry')
 vi.mock('@sentry/react-native', () => ({ captureException: state.captureException }))
 vi.mock('expo-secure-store', () => ({
   getItemAsync: () => Promise.resolve(null),
