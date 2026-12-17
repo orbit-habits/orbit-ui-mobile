@@ -1,4 +1,4 @@
-/** The coverage check of the guard: the head must still cover each source line that the base version of a lost test covered. */
+/** The coverage check of the guard: the head must still cover each source line that a lost test case ran on the base commit. */
 
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
@@ -6,7 +6,8 @@ import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
 import { findProjectTests } from "../../../apps/web/vitest/project-tests.mjs"
 import { mapLine, parseDiff, toRanges } from "./diff.mjs"
-import { coveredLines, mutationScope, parseLcov } from "./lcov.mjs"
+import { coveredLines, hitsOfCases, mutationScope, parseLcov } from "./lcov.mjs"
+import { onlyCases } from "./lost-cases.mjs"
 import { findLostTests, gitDiff, isTestFile } from "./lost-tests.mjs"
 import { BudgetExceeded, budgetReason, DEFAULT_BUDGET_MINUTES, SETTLE_MS, startBudget } from "./budget.mjs"
 import { headMutants } from "./head-mutants.mjs"
@@ -15,6 +16,9 @@ import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
 
 export const CHANGED = "changed by the pull request"
 export const CHROMIUM = "layout assertions: the review confirms each one is dead with its code or ported"
+export const NO_CASE_LINE = "no source line runs inside a lost test case: the review reads what it asserts"
+/** A test name pattern that matches no name. Vitest then loads each module and skips every registered case. */
+const NO_TEST = "^\\b$"
 const isSource = (path) => !path.startsWith("..") && !isTestFile(path) && !path.includes("node_modules/") && !path.endsWith(".d.ts") && !path.includes("/__tests__/") && !path.includes("/test-support/")
 const git = (cwd, ...args) => execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
 const add = (map, key, line) => map.set(key, (map.get(key) ?? new Set()).add(line))
@@ -62,20 +66,10 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
   const work = workDirectory === undefined ? mkdtempSync(join(realpathSync(tmpdir()), "orbit-deleted-test-guard-")) : realpathSync(workDirectory)
   const baseCheckout = join(work, "base")
   let runs = 0
-  const coverage = async (checkout, workspace, project, tests) => {
-    const run = await within((timeoutMs) => runCoverage({ checkout, workspace, project, tests, coverageDirectory: join(work, `coverage-${runs++}`), timeoutMs }))
+  const coverage = async (checkout, workspace, project, tests, testNamePattern) => {
+    const run = await within((timeoutMs) => runCoverage({ checkout, workspace, project, tests, testNamePattern, coverageDirectory: join(work, `coverage-${runs++}`), timeoutMs }))
     const lines = new Map([...parseLcov(run.lcov, join(checkout, workspace))].map(([path, hits]) => [relative(checkout, path), hits]))
     return { ...run, lines, files: new Map([...lines].map(([path, hits]) => [path, new Set(coveredLines(hits))])) }
-  }
-  // The lines that the setup files of a project cover with no test prove nothing about one test.
-  const setups = new Map()
-  const setupOf = async (workspace, project) => {
-    if (!setups.has(`${workspace}|${project}`)) {
-      const empty = join(workspace, "__tests__", "stryker-guard-empty.test.ts")
-      writeFileSync(join(baseCheckout, empty), "it('loads the setup files', () => {})\n")
-      setups.set(`${workspace}|${project}`, (await coverage(baseCheckout, workspace, project, [empty])).files)
-    }
-    return setups.get(`${workspace}|${project}`)
   }
   try {
     prepareBase(repo, base, baseCheckout)
@@ -92,22 +86,30 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
       if (test.workspace === null) { skip("no workspace runs the test file"); continue }
       const project = await within((timeoutMs) => projectOf({ checkout: baseCheckout, workspace: test.workspace, file: test.file, timeoutMs }))
       if (project === null) { skip("no Vitest project runs the test file at the base commit"); continue }
+      const path = join(baseCheckout, test.file)
+      const text = readFileSync(path, "utf8")
+      // A rewrite cannot skip a case that an imported helper registers, so the runner skips the cases of the idle run.
+      const idle = await coverage(baseCheckout, test.workspace, project, [test.file], NO_TEST)
+      // The base checkout keeps this text, so the Stryker run skips the same cases.
+      writeFileSync(path, await onlyCases(text, test.lostLines.map(({ line }) => line), test.file))
       const run = await coverage(baseCheckout, test.workspace, project, [test.file])
-      if (run.lcov === "") { skip(`the base coverage run failed: ${run.output}`); continue }
-      const setup = await setupOf(test.workspace, project)
+      const failed = [run, idle].find((one) => one.lcov === "")
+      if (failed !== undefined) { skip(`the base coverage run failed: ${failed.output}`); continue }
       const group = groups.get(`${test.workspace}|${project}`) ?? new Map()
       groups.set(`${test.workspace}|${project}`, group)
       const scope = scopes.get(`${test.workspace}|${project}`) ?? new Map()
       scopes.set(`${test.workspace}|${project}`, scope)
+      const own = [...run.lines].filter(([file]) => isSource(file)).map(([file, hits]) => [file, hitsOfCases(hits, idle.lines.get(file))]).filter(([, hits]) => coveredLines(hits).length > 0)
+      // A chromium file is in the review already.
+      if (own.length === 0 && !chromium.has(test.file)) skip(NO_CASE_LINE)
       // A source file that the pull request deletes leaves the check.
-      for (const [path, lines] of run.files) {
-        if (!isSource(path) || changed.get(path)?.newPath === null) continue
-        const own = (line) => !setup.get(path)?.has(line)
-        for (const line of lines) if (own(line)) add(group, `${test.file}|${path}`, line)
-        const lineCount = readFileSync(join(baseCheckout, path), "utf8").split("\n").length
-        if (group.has(`${test.file}|${path}`)) for (const line of mutationScope(run.lines.get(path), lineCount).filter(own)) add(scope, `${test.file}|${path}`, line)
+      for (const [file, hits] of own.filter(([file]) => changed.get(file)?.newPath !== null)) {
+        for (const line of coveredLines(hits)) add(group, `${test.file}|${file}`, line)
+        const lineCount = readFileSync(join(baseCheckout, file), "utf8").split("\n").length
+        for (const line of mutationScope(hits, lineCount)) add(scope, `${test.file}|${file}`, line)
       }
-      log(`base coverage ${test.file} (${project}): ${run.files.size} file(s)`)
+      const ran = own.reduce((total, [, hits]) => total + coveredLines(hits).length, 0)
+      log(`base coverage ${test.file} (${project}): the lost cases run ${ran} line(s) of ${own.length} file(s)`)
     }
     for (const [key, group] of groups) {
       const [workspace, project] = key.split("|")

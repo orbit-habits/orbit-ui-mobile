@@ -4,9 +4,10 @@ import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
 import { BudgetExceeded, budgetReason, JOB_OVERHEAD_MS, SETTLE_MS, startBudget } from "../lib/deleted-test-guard/budget.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
-import { CHANGED, CHROMIUM, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
+import { CHANGED, CHROMIUM, NO_CASE_LINE, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
 import { headMutants } from "../lib/deleted-test-guard/head-mutants.mjs"
-import { coveredLines, mutationScope, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
+import { coveredLines, hitsOfCases, mutationScope, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
+import { onlyCases } from "../lib/deleted-test-guard/lost-cases.mjs"
 import { groupReview, guardMarker, renderComment, renderSummary, verdictOf } from "../lib/deleted-test-guard/report.mjs"
 import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
 import { globOf, isMutable, mutateEntries, readMutants, runStryker, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
@@ -34,6 +35,9 @@ const COUNT_TEST = "import { count } from '../lib/count'\n\nit('counts', () => {
 const dropSecond = (text) => text.slice(0, text.lastIndexOf("\nit("))
 /** The first test removed. The kept test after it stays unchanged for the Stryker differ, so only a forced run sees an edit outside it. A test that borders a removed test counts as changed, so the helper case keeps a spacer test between the two. */
 const dropFirst = (text) => text.replace(/\nit\('[^']*', \(\) => \{\n[^\n]*\n\}\)\n/, "")
+
+/** One case runs a narrow module, one a wide module and one no source line. */
+const NARROW_TEST = "import { narrow } from '../lib/narrow'\nimport { widen } from '../lib/wide'\n\nit('narrows', () => {\n  expect(narrow(1)).toBe(2)\n})\n\nit('widens', () => {\n  expect(widen(2)).toBe(20)\n})\n\nit('adds plainly', () => {\n  expect(1 + 1).toBe(2)\n})\n"
 
 /** A web workspace with two Vitest projects and a shared folder. */
 const GUARD_FILES = {
@@ -78,6 +82,12 @@ const GUARD_FILES = {
   "apps/web/__tests__/setup.ts": "import '../lib/boot'\n",
   "apps/web/__tests__/support/extra-setup.ts": "Object.assign(globalThis, { extra: true })\n",
   "apps/web/__tests__/support/global-setup.ts": "export default () => {}\n",
+  "apps/web/lib/narrow.ts": "export const STEP = 1\n\nexport function narrow(value: number) {\n  return value + STEP\n}\n",
+  "apps/web/lib/wide.ts": "export function widen(value: number) {\n  return value * 10\n}\n",
+  "apps/web/__tests__/narrow.test.ts": NARROW_TEST,
+  "apps/web/lib/helped.ts": "export function kept(value: number) {\n  return value - 1\n}\n\nexport function helped(value: number) {\n  return value * 3\n}\n",
+  "apps/web/__tests__/support/helped-cases.ts": "import { helped } from '../../lib/helped'\n\nexport const describeHelped = () => {\n  it('triples', () => {\n    expect(helped(2)).toBe(6)\n  })\n}\n",
+  "apps/web/__tests__/helped.test.ts": "import { kept } from '../lib/helped'\nimport { describeHelped } from './support/helped-cases'\n\ndescribeHelped()\n\nit('keeps one', () => {\n  expect(kept(2)).toBe(1)\n})\n",
   "apps/web/vitest.config.ts": `import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -178,6 +188,30 @@ const pureCases = () => {
   same("workspaceOf names web and mobile and returns null for shared", [workspaceOf("apps/web/__tests__/a.test.ts"), workspaceOf("apps/mobile/__tests__/a.test.ts"), workspaceOf("packages/shared/src/__tests__/a.test.ts")], ["apps/web", "apps/mobile", null])
 }
 
+const caseRewriteCases = async () => {
+  const text = [
+    "import { sum } from '../lib/sum'",
+    "describe('outer', () => {",
+    "  beforeEach(() => {",
+    "    reset()",
+    "  })",
+    "  it.each([1, 2])('adds %s', (n) => {",
+    "    expect(sum(n)).toBe(n)",
+    "  })",
+    "  describe('inner', () => {",
+    "    test('one', () => {})",
+    "    it.skipIf(false)('two', () => {})",
+    "  })",
+    "})",
+    "it('alone', () => {})",
+  ].join("\n")
+  const skipped = async (lines) => (await onlyCases(text, lines, "sum.test.ts")).split("\n").flatMap((line, index) => /\b(it|test)\.skip\b/.test(line) ? [index + 1] : [])
+  const none = (await onlyCases(text, [], "sum.test.ts")).split("\n")
+  same("onlyCases with no line skips every case, puts .skip after the first name and moves no line", [await skipped([]), none.length, none[5], none[10]], [[6, 10, 11, 14], 14, "  it.skip.each([1, 2])('adds %s', (n) => {", "    it.skip.skipIf(false)('two', () => {})"])
+  same("onlyCases keeps the case that holds a lost line, also an it.each case and a case in a nested describe", [await skipped([7]), await skipped([10]), await skipped([7, 14])], [[10, 11, 14], [6, 11, 14], [10, 11]])
+  same("onlyCases keeps every case of the smallest describe around a lost line in a hook, and of the file for a line outside every describe", [await skipped([4]), await skipped([12]), await skipped([1])], [[14], [6, 14], []])
+}
+
 const repoCases = (repository) => {
   const cli = (...args) => spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), ...args], { cwd: repository, encoding: "utf8" })
   const badCommit = (...args) => { const run = cli(...args); return run.status === 2 && run.stderr.includes("--base and --head must name commits") }
@@ -233,6 +267,23 @@ const coverageCases = async (repository) => {
   writeGeneratedConfig({ checkout: repository, workspace: "apps/web", project: "nope", include: [], coverageDirectory: join(root, "guard-coverage") })
   T("the generated config refuses a project that the workspace lacks", await projectsOf({ checkout: repository, workspace: "apps/web", config: "apps/web/.stryker-guard.vitest.config.ts", timeoutMs: 60_000 }).then(() => false, (error) => error.message.includes("has no project named nope")))
   same("a function that ran covers its signature line", coveredLines(parseLcov("SF:a.ts\nFN:1,f\nFNDA:2,f\nDA:2,1\nDA:3,0\nend_of_record\n", "/r").get("/r/a.ts")), [1, 2])
+  const called = parseLcov("SF:a.ts\nFN:1,f\nFNDA:1,f\nDA:1,1\nDA:2,1\nend_of_record\n", "/r").get("/r/a.ts")
+  same("a call adds a hit to a line that the module load also runs, so hitsOfCases keeps only that line", coveredLines(hitsOfCases(called, new Map([[1, 1], [2, 1]]))), [1])
+
+  branch(repository, "guard-narrow", { "apps/web/__tests__/narrow.test.ts": NARROW_TEST.replace("it('narrows', () => {\n  expect(narrow(1)).toBe(2)\n})\n\n", "") })
+  const narrowWork = join(root, "guard-narrow-work")
+  const narrow = await checkCoverage({ repo: repository, base: "main", workDirectory: narrowWork })
+  const scopeFile = join(narrowWork, "base-web-unit.stryker.json")
+  // The module load runs line 1 of narrow.ts, and only the kept case runs wide.ts.
+  same("the base run mutates only the lines that the lost case runs, not the other lines of the test file", [existsSync(scopeFile) && JSON.parse(readFileSync(scopeFile, "utf8")).mutate, [...new Set([...narrow.lost, ...narrow.survived].map((entry) => entry.file))]], [["apps/web/lib/narrow.ts:3-6"], ["apps/web/lib/narrow.ts"]])
+
+  branch(repository, "guard-plain", { "apps/web/__tests__/narrow.test.ts": NARROW_TEST.slice(0, NARROW_TEST.lastIndexOf("\nit(")) })
+  same("a lost case that runs no source line goes to review with its own reason", await check(), { lost: [], review: [{ test: "apps/web/__tests__/narrow.test.ts", reason: NO_CASE_LINE }], killed: [], survived: [] })
+
+  // The case that the helper registers is not in the text of the test file.
+  branch(repository, "guard-helper-case", { "apps/web/__tests__/helped.test.ts": "import { kept } from '../lib/helped'\n\nit('keeps one', () => {\n  expect(kept(2)).toBe(1)\n})\n" })
+  const helped = await check()
+  same("a deleted call of a helper that registers a case lists the lost lines and the survivors", [helped.lost, [...new Set(helped.survived.map((entry) => `${entry.file}:${entry.line}`))].sort(), helped.review], [[{ test: "apps/web/__tests__/helped.test.ts", file: "apps/web/lib/helped.ts", start: 5, end: 6 }], ["apps/web/lib/helped.ts:5", "apps/web/lib/helped.ts:6"], []])
 
   branch(repository, "guard-moved", { "apps/web/__tests__/sub.test.ts": null, "apps/web/__tests__/other.test.ts": `import { sub } from '../lib/sub'\n\n${GUARD_FILES["apps/web/__tests__/other.test.ts"]}${subTest}` })
   const moved = await check()
@@ -396,4 +447,4 @@ const headCases = async () => {
   same("headMutants skips a kill in a file that the pull request deletes", (await run(new Map([["a.ts", { newPath: null, hunks: [] }]]))).survived, [])
 }
 
-export const cases = async () => { pureCases(); await headCases(); repoCases(stageRepository()); await coverageCases(stageRepository("deleted-test-guard-fixture", GUARD_FILES)) }
+export const cases = async () => { pureCases(); await caseRewriteCases(); await headCases(); repoCases(stageRepository()); await coverageCases(stageRepository("deleted-test-guard-fixture", GUARD_FILES)) }
