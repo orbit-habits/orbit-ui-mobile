@@ -14,7 +14,7 @@ const CHANGES_UNDER_THE_SAME_ARGUMENTS = [
   'watch', 'getValues', 'mayOrbitRunLoop', 'isOrbitMotionEnabled', 'getTodayDate', 'dailySummaryQueryOptions',
   'getReturningInterval', 'formatNotificationRelativeTime', 'nowDate', 'repairStateOf',
   'createHabitVisibilityHelpers', 'gamificationStreakPresentation', 'getCachedCalendarDayMap', 'habitListReadControl', 'habitListRowState',
-  'getQueryData', 'isCachedHabitDeleted', 'findCachedHabitDetail', 'getAccountGeneration', 'getHeldAccountId', 'getRuntimeTheme',
+  'getQueryData', 'isCachedHabitDeleted', 'findCachedHabitDetail', 'getAccountGeneration', 'getHeldAccountId', 'getRuntimeTheme', 'getClientTimeZone',
 ]
 const CHANGING_MEMBERS = ['i18n.t', 'Dimensions.get', 'localStorage.getItem']
 // WHY: a default parameter reads the clock or the theme only when the caller omits it: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Default_parameters
