@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AstraImportPrompt } from '@/components/onboarding/astra-import-prompt'
 import { sheetTestControls } from '@/__tests__/support/sheet-double'
 import { useUIStore } from '@/stores/ui-store'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 const TestRenderer = require('react-test-renderer')
 const renderedTrees: any[] = []
@@ -54,7 +54,7 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 
 vi.mock('@/components/ui/pill-button', () => ({
   PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
-    React.createElement('PillButton', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName }, children),
+    React.createElement('PillButton', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName ?? (typeof children === 'string' ? children : undefined) }, children),
 }))
 
 async function renderPrompt() {
@@ -132,18 +132,18 @@ describe('AstraImportPrompt gating', () => {
     mocks.profile = baseProfile()
     const tree = await renderPrompt()
     const body = tree.root.findByType('SheetBody')
-    const caller = body.findByType('View')
+    const caller = body.findByProps({ testID: 'prompt-sheet' })
     const style = StyleSheet.flatten(caller.props.style) ?? {}
     expect(Object.entries(style).filter(([property]) => property.startsWith('padding'))).toEqual([])
-    expect(caller.findByType('Text').props.children).toBe('onboarding.wizard.importDescription')
+    expect(caller.findAll((node: any) => node.type === 'Text' && node.props.children === 'onboarding.wizard.importDescription')).toHaveLength(1)
   })
 
   it('pins Import and Not now in the sheet footer, never in the scrolling body', async () => {
     mocks.profile = baseProfile()
     const tree = await renderPrompt()
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['onboarding.wizard.importNotNow', 'onboarding.wizard.importButton'])
-    expectSmallSheetActions(tree.root)
+    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['onboarding.wizard.importButton', 'onboarding.wizard.importNotNow'])
+    expectStackedSheetActions(tree.root)
     expect(sheetActionsUseActionPair(tree.root)).toBe(true)
     expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
   })
