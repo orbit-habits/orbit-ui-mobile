@@ -142,7 +142,7 @@ The driver starts this run by itself while an open item carries `parked`. It wai
 List each open item that carries `parked`:
 
 - Tickets: `gh issue list --repo thomasluizon/orbit-tickets --label parked --state open --json number,title`.
-- Pull requests: `gh pr list --repo <repository> --label parked --state open --json number,title,body,headRefName`. Run it for `thomasluizon/orbit-ui-mobile`, `thomasluizon/orbit-api` and `thomasluizon/orbit-landing-page`.
+- Pull requests: `gh pr list --repo <repository> --label parked --state open --json number,title,body,headRefName`. Run it for `orbit-habits/orbit-ui-mobile`, `orbit-habits/orbit-api` and `orbit-habits/orbit-landing-page`.
 
 Do these steps for each item. A pull request belongs to the ticket that its `Tracks` line names.
 

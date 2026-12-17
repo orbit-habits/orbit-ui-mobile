@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import { REPO_ROOT, T, check, root } from "./_harness.mjs"
@@ -34,7 +34,26 @@ const entry = (fields) => ({ repo: "*", reason: "a test reason", ...fields })
 const issueLink = `https://github.com/${OWNER}/orbit-tickets/issues/12`
 const issuePattern = `https://github\\.com/${OWNER}/[a-z-]+/issues`
 
+// GitHub redirects these links after a transfer. It does not redirect the search behind `gh` with --label or --search.
+const REDIRECTED_LINK = new RegExp(`https://github\\.com/${OWNER}/[A-Za-z0-9._<>-]+/(?:issues|pull|actions|blob|commit)/`, "g")
+const OLD_CODE_REPOSITORY = new RegExp(`${OWNER}/(?:orbit-(?:ui-mobile|api|landing-page)|<repo>)`)
+
+/** Each line of CLAUDE.md and of the skill Markdown that names a code repository under the old owner outside a link. */
+const oldNamesInSkillText = () => {
+  const skills = readdirSync(join(REPO_ROOT, ".claude", "skills"), { recursive: true })
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => join(".claude", "skills", file))
+  return ["CLAUDE.md", ...skills].flatMap((file) =>
+    readFileSync(join(REPO_ROOT, file), "utf8")
+      .split("\n")
+      .flatMap((text, index) => (OLD_CODE_REPOSITORY.test(text.replace(REDIRECTED_LINK, "")) ? [`${file}:${index + 1}`] : [])),
+  )
+}
+
 export const cases = () => {
+  const oldNames = oldNamesInSkillText()
+  T("check-owner-names: no skill text names a code repository under the old owner", oldNames.length === 0, oldNames.join(", "))
+
   const none = stageKept("none", [])
   const sweep = (name, repositories, kept, expect) => check(TOOL, name, ["--kept", kept, ...repositories], expect)
 
