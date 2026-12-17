@@ -283,8 +283,8 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
   const canReschedule = !completionReadOnly && Boolean(habit.isOverdue)
   const actions = useMemo<HabitRowActions>(() => ({
     onReorder: canReorder ? (direction) => latest.current.onReorder?.(direction) : undefined,
-    onLog: () => { void latest.current.context.handleDirectToggle(latest.current.habit, 'log') },
-    onUnlog: () => { void latest.current.context.handleDirectToggle(latest.current.habit, 'unlog') },
+    onLog: () => latest.current.context.handleDirectToggle(latest.current.habit, 'log'),
+    onUnlog: () => latest.current.context.handleDirectToggle(latest.current.habit, 'unlog'),
     onSkip: canSkip ? () => { void latest.current.context.skipFromRow(latest.current.habit) } : undefined,
     onDuplicate: () => latest.current.context.confirmations.promptDuplicate(latest.current.habit),
     onEdit: () => {
@@ -324,6 +324,7 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
         canLog={canLog}
         completionReadOnly={completionReadOnly}
         completionStatusUnavailable={completionStatusUnavailable}
+        fillsCheckAtPress
         completionReason={completionReasonKey ? t(completionReasonKey) : undefined}
         child={depth > 0}
         depth={depth}

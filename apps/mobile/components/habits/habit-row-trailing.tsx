@@ -41,7 +41,7 @@ function showParentRing(hasChildren: boolean, childrenTotal: number, unavailable
 }
 
 function InteractiveParentRing({
-  habit, childrenDone, childrenTotal, isDoneForRange, dotState, actions,
+  habit, childrenDone, childrenTotal, isDoneForRange, dotState, onToggleStatus,
   completionReadOnly, completionReason, completionStatusUnavailable,
 }: Readonly<HabitRowTrailingProps>) {
   const { t } = useTranslation()
@@ -50,11 +50,7 @@ function InteractiveParentRing({
   const toggleLabel = isDoneForRange ? t('habits.actions.unlog') : t('habits.logHabit')
   const completionLabel = completionRingLabel(completionStatusUnavailable, statusName, toggleLabel, habit.title)
   return (
-    <Pressable focusInset={(48 - 28) / 2} focusOffset={2} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPress={() => {
-      if (completionReadOnly) return
-      const parentAction = isDoneForRange ? actions.onUnlog : actions.onLog
-      parentAction?.()
-    }} accessibilityRole="button" disabled={completionReadOnly}
+    <Pressable focusInset={(48 - 28) / 2} focusOffset={2} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPress={onToggleStatus} accessibilityRole="button" disabled={completionReadOnly}
       accessibilityState={{ disabled: completionReadOnly }}
       accessibilityHint={completionReadOnly ? completionReason : undefined}
       accessibilityLabel={`${completionLabel}, ${childrenDone}/${childrenTotal}`}

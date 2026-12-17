@@ -38,11 +38,9 @@ function parentRingLabel(status: string | undefined, action: string, title: stri
   return status ? `${status}, ${actionLabel}` : actionLabel
 }
 
-function triggerParentCompletion(event: React.MouseEvent, disabled: boolean, isDone: boolean, actions: HabitRowActions): void {
+function triggerParentCompletion(event: React.MouseEvent, disabled: boolean, onToggleStatus: () => void): void {
   event.stopPropagation()
-  if (disabled) return
-  const parentAction = isDone ? actions.onUnlog : actions.onLog
-  parentAction?.()
+  if (!disabled) onToggleStatus()
 }
 
 interface HabitRowTrailingProps {
@@ -62,7 +60,7 @@ interface HabitRowTrailingProps {
 }
 
 function InteractiveParentRing({
-  habit, childProgress, state, isDone, canLog, actions,
+  habit, childProgress, state, isDone, canLog, onToggleStatus,
   completionReadOnly, completionReason, completionStatusUnavailable,
 }: Readonly<HabitRowTrailingProps>) {
   const t = useTranslations()
@@ -73,7 +71,7 @@ function InteractiveParentRing({
   return (
     <button type="button" data-habit-row-control="check"
       aria-label={parentRingLabel(statusLabel, toggleLabel, habit.title, childProgress)}
-      onClick={(event) => triggerParentCompletion(event, disabled, isDone, actions)}
+      onClick={(event) => triggerParentCompletion(event, disabled, onToggleStatus)}
       disabled={disabled && !completionReason}
       aria-disabled={disabled && completionReason ? true : undefined}
       aria-describedby={completionReasonId(disabled, completionReason, reasonId)}
