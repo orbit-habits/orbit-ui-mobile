@@ -30,3 +30,16 @@ export function expectSmallSheetActions(): void {
     expect(buttons.at(-1)).not.toHaveAttribute('data-variant', 'ghost')
   }
 }
+
+/** The prompt sheet footer: a filled action over ghost actions, all `sm`, each the full width of the stack. */
+export function expectStackedSheetActions(): void {
+  const footer = document.querySelector<HTMLElement>('[data-slot="sheet-actions"]')!
+  const buttons = within(footer).getAllByRole('button')
+  for (const button of buttons) {
+    expect(button).toHaveAttribute('data-size', 'sm')
+    expect(button.style.width).toBe('100%')
+    expect(button.textContent).not.toBe('')
+  }
+  expect(buttons[0]).not.toHaveAttribute('data-variant', 'ghost')
+  for (const button of buttons.slice(1)) expect(button).toHaveAttribute('data-variant', 'ghost')
+}

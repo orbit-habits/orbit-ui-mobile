@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { useCallback, useEffect, useId, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -9,13 +8,8 @@ import { CHAT_DRAFT_STORAGE_KEY } from '@orbit/shared/hooks'
 import { useProfile } from '@/hooks/use-profile'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { Sheet } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { useSheetPresence } from '@/components/ui/sheet-presence'
-import { ActionRow } from '@/components/ui/action-row'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { useUIStore } from '@/stores/ui-store'
 import { useAccountId } from '@/lib/account-scope'
 
@@ -29,12 +23,6 @@ export function AstraImportPrompt({ suppressed }: Readonly<{ suppressed: boolean
   const { t } = useTranslation()
   const pathname = usePathname()
   const { profile, patchProfile } = useProfile()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
   const accountId = useAccountId()
   const [dismissal, setDismissal] = useState<{ accountId: string | null } | null>(null)
   const dismissed = dismissal !== null && dismissal.accountId === accountId
@@ -104,52 +92,26 @@ export function AstraImportPrompt({ suppressed }: Readonly<{ suppressed: boolean
 
   if (!mounted) return null
 
+  const dismissAfterClose = () =>
+    closeSheet(() => {
+      unregisterOpenOverlay(promptId)
+      void markSeen()
+    })
+
   return (
-    <Sheet
+    <PromptSheet
       key={sheetKey}
       ref={sheetRef}
-      open
       onClose={() => {
         unregisterOpenOverlay(promptId)
         void markSeen()
       }}
       title={t('onboarding.wizard.importTitle')}
-      actions={(
-        <ActionRow>
-          <PromptQuietAction
-            accessibleName={t('onboarding.wizard.importNotNow')}
-            onClick={() =>
-              closeSheet(() => {
-                unregisterOpenOverlay(promptId)
-                void markSeen()
-              })
-            }
-          >
-            {t('onboarding.wizard.importNotNow')}
-          </PromptQuietAction>
-          <PillButton size="sm" onClick={() => void handleImport()}>
-            {t('onboarding.wizard.importButton')}
-          </PillButton>
-        </ActionRow>
-      )}
-    >
-      <View>
-        <Text style={styles.description}>
-          {t('onboarding.wizard.importDescription')}
-        </Text>
-      </View>
-    </Sheet>
+      sentence={t('onboarding.wizard.importDescription')}
+      primaryLabel={t('onboarding.wizard.importButton')}
+      onPrimary={() => void handleImport()}
+      secondaryLabel={t('onboarding.wizard.importNotNow')}
+      onSecondary={dismissAfterClose}
+    />
   )
-}
-
-function createStyles(tokens: AppTokensV2) {
-  return StyleSheet.create({
-    description: {
-      fontFamily: 'Geist_400Regular',
-      fontSize: 14,
-      lineHeight: 21,
-      textAlign: 'center',
-      color: tokens.fg2,
-    },
-  })
 }

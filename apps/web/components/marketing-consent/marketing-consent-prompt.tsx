@@ -3,10 +3,8 @@
 import { useEffect, useId, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { MARKETING_CONSENT_MILESTONE_KEY, hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { ActionRow } from '@/components/ui/action-row'
+import { useSheetHost } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
@@ -102,27 +100,15 @@ export function MarketingConsentPrompt() {
   }
 
   return (
-    visible ? (<Sheet
+    visible ? (<PromptSheet
       ref={sheetRef}
-      open
       onClose={() => setVisible(false)}
       title={t('marketingConsent.prompt.title')}
-      actions={(
-        <ActionRow>
-          <PromptQuietAction onClick={() => answer(false)}>
-            {t('marketingConsent.prompt.decline')}
-          </PromptQuietAction>
-          <PillButton size="sm" onClick={() => answer(true)}>
-            {t('marketingConsent.prompt.accept')}
-          </PillButton>
-        </ActionRow>
-      )}
-    >
-        <div className="flex flex-col items-center text-center">
-          <p className="m-0 max-w-[42ch] text-base leading-[1.5] text-[var(--fg-2)]">
-            {t('marketingConsent.prompt.body')}
-          </p>
-        </div>
-    </Sheet>) : null
+      sentence={t('marketingConsent.prompt.body')}
+      primaryLabel={t('marketingConsent.prompt.accept')}
+      onPrimary={() => answer(true)}
+      secondaryLabel={t('marketingConsent.prompt.decline')}
+      onSecondary={() => answer(false)}
+    />) : null
   )
 }

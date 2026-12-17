@@ -1,0 +1,108 @@
+import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
+import { describe, expect, it, vi } from 'vitest'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { useSheetHost } from '@/components/ui/sheet'
+import { renderedText } from '../../support/react-test-renderer'
+import { press, renderNavigation } from './navigation-render'
+
+vi.unmock('@/components/ui/sheet')
+vi.mock('@lodev09/react-native-true-sheet', async () => import('@/__tests__/support/native-sheet-double'))
+
+const LOCALES = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
+
+const styleOf = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>)
+const asProps = (node: { props: unknown }) => node.props as Record<string, unknown>
+
+function prompt(locale: (typeof LOCALES)[number], overrides: Partial<React.ComponentProps<typeof PromptSheet>> = {}) {
+  const copy = locale.messages.marketingConsent.prompt
+  return <PromptSheet title={copy.title} sentence={copy.body} primaryLabel={copy.accept} onPrimary={vi.fn()}
+    secondaryLabel={copy.decline} onSecondary={vi.fn()} onClose={vi.fn()} {...overrides} />
+}
+
+describe('PromptSheet on Android', () => {
+  it.each(LOCALES)('says the title once, draws it over the sentence, in $locale', (locale) => {
+    const copy = locale.messages.marketingConsent.prompt
+    const tree = renderNavigation(prompt(locale))
+    const spoken = tree.hosts().filter((node) => asProps(node).accessible !== false && node.props.accessibilityElementsHidden !== true
+      && (node.props.accessibilityLabel === copy.title && asProps(node).accessible === true || node.props.children === copy.title))
+    expect(spoken).toHaveLength(1)
+    const title = tree.hosts().find((node) => node.props.children === copy.title)!
+    expect(asProps(title)).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })
+    expect(styleOf(title)).toMatchObject({ fontFamily: 'Geist_500Medium', fontSize: 28, textAlign: 'center' })
+    const sentence = tree.hosts().find((node) => node.props.children === copy.body)!
+    expect(styleOf(sentence)).toMatchObject({ fontFamily: 'Geist_400Regular', fontSize: 16, textAlign: 'center' })
+    tree.unmount()
+  })
+
+  it('draws one decorative Orbit at 96 in Parado by default and in Feliz on request', () => {
+    const tree = renderNavigation(prompt(LOCALES[0]))
+    const mascots = () => tree.hosts().filter((node) => asProps(node)['data-orbit-state'] !== undefined)
+    expect(mascots()).toHaveLength(1)
+    expect(asProps(mascots()[0]!)).toMatchObject({ width: 96, 'data-orbit-state': 'parado', accessible: false, importantForAccessibility: 'no-hide-descendants' })
+    tree.update(prompt(LOCALES[0], { orbitState: 'feliz' }))
+    expect(asProps(mascots()[0]!)['data-orbit-state']).toBe('feliz')
+    tree.unmount()
+  })
+
+  it('centres Orbit, the title and the sentence on one axis in a column of at most 420', () => {
+    const tree = renderNavigation(prompt(LOCALES[0]))
+    const content = tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!
+    expect(styleOf(content)).toMatchObject({ alignItems: 'center', alignSelf: 'center', maxWidth: 420, gap: 12 })
+    tree.unmount()
+  })
+
+  it('stacks the filled action over the ghost action and the quiet one, all small and full width', () => {
+    const tree = renderNavigation(prompt(LOCALES[0], { tertiaryLabel: 'Not now', onTertiary: vi.fn() }))
+    const actions = tree.hosts().filter((node) => /^button-/.test(String(node.props.testID)))
+    expect(actions.map((node) => node.props.testID)).toEqual(['button-primary-sm', 'button-ghost-sm', 'button-ghost-sm'])
+    expect(actions.map((node) => renderedText(node))).toEqual([en.marketingConsent.prompt.accept, en.marketingConsent.prompt.decline, 'Not now'])
+    expect(actions.map((node) => styleOf(node).width)).toEqual(['100%', '100%', '100%'])
+    const rows = tree.hosts().filter((node) => node.props.testID !== 'prompt-sheet' && { ...styleOf(node) }.maxWidth === 420)
+    expect(rows.map((node) => styleOf(node).width)).toEqual(['100%', '100%', '100%'])
+    tree.unmount()
+  })
+
+  it('runs each action once', () => {
+    const [onPrimary, onSecondary, onTertiary] = [vi.fn(), vi.fn(), vi.fn()]
+    const tree = renderNavigation(prompt(LOCALES[0], { onPrimary, onSecondary, tertiaryLabel: 'Not now', onTertiary }))
+    for (const node of tree.hosts().filter((host) => /^button-/.test(String(host.props.testID)))) press(node)
+    expect([onPrimary, onSecondary, onTertiary].map((handler) => handler.mock.calls.length)).toEqual([1, 1, 1])
+    tree.unmount()
+  })
+
+  it('disables the filled action while busy', () => {
+    const onPrimary = vi.fn()
+    const tree = renderNavigation(prompt(LOCALES[0], { primaryBusy: true, onPrimary }))
+    press(tree.hosts().find((node) => node.props.testID === 'button-primary-sm')!)
+    expect(onPrimary).not.toHaveBeenCalled()
+    tree.unmount()
+  })
+
+  it('keeps the children under the sentence, and the notice over the actions', () => {
+    const tree = renderNavigation(prompt(LOCALES[0], { notice: <Text testID="notice">Failed</Text>, children: <Text testID="extra">Extra</Text> }))
+    const hosts = tree.hosts()
+    const content = hosts.find((node) => node.props.testID === 'prompt-sheet')!
+    expect(content.findAll((node) => node.props.testID === 'extra')).not.toHaveLength(0)
+    expect(content.findAll((node) => /^button-|^notice$/.test(String(node.props.testID)))).toHaveLength(0)
+    const order = hosts.map((node) => String(node.props.testID)).filter((id) => /^button-|^notice$|^extra$/.test(id))
+    expect(order).toEqual(['extra', 'notice', 'button-primary-sm', 'button-ghost-sm'])
+    tree.unmount()
+  })
+
+  it('keeps the close path of the sheet host: the close control runs onClose, and closeSheet runs the exit action in its place', () => {
+    const outcomes: string[] = []
+    function Host({ exits }: Readonly<{ exits: boolean }>) {
+      const { sheetRef, closeSheet } = useSheetHost()
+      return <PromptSheet key={String(exits)} ref={sheetRef} title="Title" primaryLabel="Go" onPrimary={() => closeSheet(() => outcomes.push('exit'))} onClose={() => outcomes.push('close')} />
+    }
+    const tree = renderNavigation(<Host exits />)
+    press(tree.hosts().find((node) => node.props.testID === 'button-primary-sm')!)
+    expect(outcomes).toEqual(['exit'])
+    tree.update(<Host exits={false} />)
+    press(tree.hosts().find((node) => node.props.accessibilityLabel === 'common.close')!)
+    expect(outcomes).toEqual(['exit', 'close'])
+    tree.unmount()
+  })
+})

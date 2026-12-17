@@ -18,6 +18,7 @@ vi.mock('@/hooks/use-share-card', () => ({
 }))
 
 import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-share-prompt'
+import { expectStackedSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { holdAccount } from '@/__tests__/support/account-change'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -72,6 +73,8 @@ describe('the guided milestone share prompt on web', () => {
     expect(feliz()[0]).toHaveAttribute('width', '96')
     expect(dialog.querySelector('[data-result-dialog]')).toBeNull()
 
+    expectStackedSheetActions()
+    expect(sheetSlotButtons('sheet-actions')).toEqual([copy.share, copy.download, copy.later])
     const card = screen.getByTestId('milestone-share-card')
     expect(card).toHaveTextContent(copy.streakEyebrow)
     expect(card.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-face', 'small')
@@ -140,12 +143,13 @@ describe('the guided milestone share prompt on web', () => {
     expect(await screen.findByRole('dialog', { name: copy.title })).toBeInTheDocument()
   })
 
-  it('renders the current sheet with the flag off: no centred dialog and no Orbit in Feliz', async () => {
+  it('renders the prompt sheet with the flag off: a bottom sheet with one Orbit in Feliz', async () => {
     const { copy } = await openPrompt()
 
     const dialog = await screen.findByRole('dialog', { name: copy.title })
     expect(dialog).toHaveAttribute('data-centred', 'false')
-    expect(feliz()).toHaveLength(0)
+    expect(feliz()).toHaveLength(1)
+    expect(dialog.querySelector('[data-prompt-sheet]')).not.toBeNull()
     expect(screen.getByRole('button', { name: copy.later })).toBeInTheDocument()
   })
 })

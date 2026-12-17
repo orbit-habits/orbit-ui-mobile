@@ -1,15 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { MARKETING_CONSENT_MILESTONE_KEY, hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { ActionRow } from '@/components/ui/action-row'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
+import { useSheetHost } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { useProfile } from '@/hooks/use-profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useUIStore } from '@/stores/ui-store'
@@ -25,12 +20,6 @@ import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
  */
 export function MarketingConsentPrompt({ suppressed }: Readonly<{ suppressed: boolean }>) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
   const { profile, patchProfile, invalidate } = useProfile()
   const armedPrompt = useReferralPromptStore((s) => s.armedPrompt)
   const markEngagementPrompted = useReferralPromptStore(
@@ -115,46 +104,16 @@ export function MarketingConsentPrompt({ suppressed }: Readonly<{ suppressed: bo
   }
 
   return (
-    visible ? (<Sheet
+    visible ? (<PromptSheet
       ref={sheetRef}
-      open
       onClose={() => setVisible(false)}
       title={t('marketingConsent.prompt.title')}
-      actions={(
-        <ActionRow>
-          <PromptQuietAction
-            accessibleName={t('marketingConsent.prompt.decline')}
-            onClick={() => answer(false)}
-          >
-            {t('marketingConsent.prompt.decline')}
-          </PromptQuietAction>
-          <PillButton size="sm" onClick={() => answer(true)}>
-            {t('marketingConsent.prompt.accept')}
-          </PillButton>
-        </ActionRow>
-      )}
-    >
-      <View style={styles.content}>
-        <Text style={styles.body}>
-          {t('marketingConsent.prompt.body')}
-        </Text>
-      </View>
-    </Sheet>) : null
+      sentence={t('marketingConsent.prompt.body')}
+      primaryLabel={t('marketingConsent.prompt.accept')}
+      onPrimary={() => answer(true)}
+      secondaryLabel={t('marketingConsent.prompt.decline')}
+      onSecondary={() => answer(false)}
+    />) : null
   )
 }
 
-function createStyles(tokens: ReturnType<typeof createTokensV2>) {
-  return StyleSheet.create({
-    content: {
-      alignItems: 'center',
-    },
-    body: {
-      maxWidth: 420,
-      fontFamily: 'Geist_400Regular',
-      fontSize: 16,
-      lineHeight: 24,
-      textAlign: 'center',
-      color: tokens.fg2,
-    },
-  })
-}

@@ -1,4 +1,3 @@
-import { PillButton } from '@/components/ui/pill-button'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
@@ -8,10 +7,9 @@ import type { GamificationProfile } from '@orbit/shared/types/gamification'
 import type { ReferralDashboard } from '@orbit/shared/types/referral'
 import { canPromptEngagement, hasOpenPromptBlockingOverlay, parseMilestoneShareKey } from '@orbit/shared/stores'
 import { buildReferralUrl , SETTLE_DELAY_MS } from '@orbit/shared/utils'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { ActionRow } from '@/components/ui/action-row'
+import { useSheetHost } from '@/components/ui/sheet'
+import { PromptActions, PromptSheet } from '@/components/ui/prompt-sheet'
 
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
 import { useShareCard } from '@/hooks/use-share-card'
 import { createTokensV2 } from '@/lib/theme'
 import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
@@ -138,70 +136,44 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
   if (shown === null) return null
 
   const card = <MilestoneShareCard ref={shareRef} variant={shown} referralUrl={referralUrl} />
-  const actions = (
-    <>
-      {hasError ? (
-        <Text
-          accessibilityRole="alert"
-          style={[styles.errorText, { width: '100%' }]}
-        >
-          {t('milestoneShare.shareError')}
-        </Text>
-      ) : null}
-      <ActionRow>
-        <PromptQuietAction
-          accessibleName={t('milestoneShare.later')}
-          onClick={dismiss}
-        >
-          {t('milestoneShare.later')}
-        </PromptQuietAction>
-        <PillButton size="sm" loading={isSharing} disabled={isSharing} onClick={() =>
-            void share({
-              shareTitle: t('milestoneShare.shareTitle'),
-              shareText: t('milestoneShare.shareText'),
-              url: referralUrl,
-            })
-          }>{t('milestoneShare.share')}</PillButton>
-      </ActionRow>
-    </>
-  )
+  const shareMilestone = () =>
+    void share({
+      shareTitle: t('milestoneShare.shareTitle'),
+      shareText: t('milestoneShare.shareText'),
+      url: referralUrl,
+    })
+  const notice = hasError ? (
+    <Text
+      accessibilityRole="alert"
+      style={[styles.errorText, { width: '100%' }]}
+    >
+      {t('milestoneShare.shareError')}
+    </Text>
+  ) : null
+  const actionProps = { primaryLabel: t('milestoneShare.share'), onPrimary: shareMilestone, primaryBusy: isSharing, secondaryLabel: t('milestoneShare.later'), onSecondary: dismiss, notice }
 
-  if (guided) return celebrationInFlight ? null : <MilestoneShareDialog card={card} actions={actions} onDismiss={dismiss} />
+  if (guided) return celebrationInFlight ? null : <MilestoneShareDialog card={card} actions={<PromptActions {...actionProps} />} onDismiss={dismiss} />
 
   return (
-    <Sheet
+    <PromptSheet
       ref={sheetRef}
-      open
+      orbitState="feliz"
       onClose={() => setShown(null)}
       title={t('milestoneShare.title')}
-      actions={actions}
+      sentence={t('milestoneShare.body')}
+      {...actionProps}
     >
-      <View style={styles.content}>
-          <View style={styles.cardWrap}>
-            {card}
-          </View>
-
-          <Text style={styles.body}>{t('milestoneShare.body')}</Text>
+      <View style={styles.cardWrap}>
+        {card}
       </View>
-    </Sheet>
+    </PromptSheet>
   )
 }
 
 function createStyles(tokens: ReturnType<typeof createTokensV2>) {
   return StyleSheet.create({
-    content: {
-      gap: 16,
-      alignItems: 'center',
-    },
     cardWrap: {
       alignItems: 'center',
-    },
-    body: {
-      fontFamily: 'Geist_400Regular',
-      fontSize: 16,
-      lineHeight: 24,
-      textAlign: 'center',
-      color: tokens.fg2,
     },
     errorText: {
       textAlign: 'center',

@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Platform, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import {
   canPromptEngagement,
@@ -7,14 +7,10 @@ import {
   parseReviewMomentKey,
   type ReviewMomentKey,
 } from '@orbit/shared/stores'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { ActionRow } from '@/components/ui/action-row'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
+import { useSheetHost } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { useProfile } from '@/hooks/use-profile'
 import { useReviewReminder } from '@/hooks/use-review-reminder'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -23,17 +19,10 @@ import { getStoreName } from '@orbit/shared/utils/store-name'
 
 /**
  * The review moment: presents once the armed review prompt's celebration has fully settled, with copy
- * referencing the streak or level that triggered it. It holds no Orbit and no Orbit line, because the
- * Orbit line never sells.
+ * referencing the streak or level that triggered it. It is a prompt sheet with Orbit in Feliz and no Orbit line.
  */
 export function ReviewMomentSheet({ suppressed }: Readonly<{ suppressed: boolean }>) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
   const { profile } = useProfile()
   const { isEligible, dismiss, requestReview } = useReviewReminder(profile)
   const armedPrompt = useEngagementPromptStore((s) => s.armedPrompt)
@@ -135,54 +124,19 @@ export function ReviewMomentSheet({ suppressed }: Readonly<{ suppressed: boolean
   }
 
   return (
-    variant !== null ? (<Sheet
+    variant !== null ? (<PromptSheet
       ref={sheetRef}
-      open
       onClose={hideAndSnooze}
+      orbitState="feliz"
       title={title}
-      actions={(
-        <ActionRow>
-          <PromptQuietAction
-            accessibleName={t('reviewMoment.notNow')}
-            onClick={requestSnooze}
-          >
-            {t('reviewMoment.notNow')}
-          </PromptQuietAction>
-          <PillButton
-            size="sm"
-            loading={isRequesting}
-            disabled={isRequesting}
-            onClick={() => void rate()}
-          >
-            {t('reviewMoment.cta')}
-          </PillButton>
-        </ActionRow>
-      )}
-    >
-      <View style={styles.content}>
-          <Text style={styles.body}>
-            {variant.kind === 'streak'
-              ? t('reviewMoment.streakBody', { count: variant.value, store })
-              : t('reviewMoment.levelBody', { level: variant.value, store })}
-          </Text>
-      </View>
-    </Sheet>) : null
+      sentence={variant.kind === 'streak'
+        ? t('reviewMoment.streakBody', { count: variant.value, store })
+        : t('reviewMoment.levelBody', { level: variant.value, store })}
+      primaryLabel={t('reviewMoment.cta')}
+      onPrimary={() => void rate()}
+      primaryBusy={isRequesting}
+      secondaryLabel={t('reviewMoment.notNow')}
+      onSecondary={requestSnooze}
+    />) : null
   )
-}
-
-function createStyles(tokens: ReturnType<typeof createTokensV2>) {
-  return StyleSheet.create({
-    content: {
-      gap: 16,
-      alignItems: 'center',
-    },
-    body: {
-      maxWidth: 420,
-      fontFamily: 'Geist_400Regular',
-      fontSize: 16,
-      lineHeight: 24,
-      textAlign: 'center',
-      color: tokens.fg2,
-    },
-  })
 }

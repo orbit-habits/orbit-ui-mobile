@@ -11,6 +11,9 @@ import tailwind from '@tailwindcss/postcss'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
+import enMessages from '@orbit/shared/i18n/en.json'
+import ptBRMessages from '@orbit/shared/i18n/pt-BR.json'
+
 const translations = vi.hoisted(() => ({ locale: 'keys' }))
 
 vi.mock('next-intl', async (importOriginal) => {
@@ -58,7 +61,7 @@ import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-sha
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 function resetStores() {
   useEngagementPromptStore.setState({
@@ -196,13 +199,13 @@ describe('MilestoneSharePrompt', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('pins Download and Later in the sheet footer, never in the scrolling body', async () => {
+  it('pins Download over Later in the sheet footer, never in the scrolling body', async () => {
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()
 
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['milestoneShare.later', 'milestoneShare.download'])
-    expectSmallSheetActions()
+    expect(sheetSlotButtons('sheet-actions')).toEqual(['milestoneShare.download', 'milestoneShare.later'])
+    expectStackedSheetActions()
     expect(sheetActionsUseActionPair()).toBe(true)
     expect(sheetSlotButtons('sheet-body')).toEqual([])
   })
@@ -222,14 +225,16 @@ describe('MilestoneSharePrompt', () => {
     })
     afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-    it.each(['en', 'pt-BR'])('keeps all three %s actions visible and trailing at 320px', async (locale) => {
+    it.each(['en', 'pt-BR'])('stacks all three %s actions at the full width of the footer, centred, at 320px', async (locale) => {
       translations.locale = locale
       shareCard.canShareFiles = true
       render(<MilestoneSharePrompt />)
       await armMilestoneShare('share-streak-7')
       await settle()
       const footer = document.querySelector<HTMLElement>('[data-slot="sheet-actions"]')!
-      expectSmallSheetActions()
+      const copy = (locale === 'en' ? enMessages : ptBRMessages).milestoneShare
+      expect(sheetSlotButtons('sheet-actions')).toEqual([copy.share, copy.download, copy.later])
+      expectStackedSheetActions()
       vi.useRealTimers()
 
       const page = await browser.newPage()
@@ -251,7 +256,7 @@ describe('MilestoneSharePrompt', () => {
               [bounds.left + bounds.width / 2, bounds.bottom + 1.99],
             ].map(([x, y]) => button.contains(document.elementFromPoint(x!, y!)))
             const label = button.querySelector('span, svg')!.getBoundingClientRect()
-            return { left: bounds.left, right: bounds.right, width: bounds.width, height: bounds.height, hits, text: button.textContent, labelLeft: label.left, labelRight: label.right }
+            return { left: bounds.left, right: bounds.right, top: bounds.top, width: bounds.width, height: bounds.height, hits, text: button.textContent, labelLeft: label.left, labelRight: label.right }
           })
           return { left, right, buttons }
         })
@@ -259,19 +264,33 @@ describe('MilestoneSharePrompt', () => {
         for (const button of measured.buttons) {
           expect(button.left).toBeGreaterThanOrEqual(measured.left)
           expect(button.right).toBeLessThanOrEqual(measured.right)
-          expect(button.width).toBeLessThan(measured.right - measured.left)
+          expect(button.width).toBeCloseTo(measured.right - measured.left, 0)
+          expect(button.left - measured.left).toBeCloseTo(measured.right - button.right, 0)
           expect(button.height).toBe(44)
           expect(button.text).not.toBe('')
           expect(button.hits).toEqual([true, true, true, true])
           expect(button.labelLeft).toBeGreaterThan(button.left)
           expect(button.labelRight).toBeLessThan(button.right)
         }
-        expect(measured.buttons.at(-1)!.right).toBeCloseTo(measured.right, 1)
+        expect(measured.buttons.map((button) => button.top)).toEqual([...measured.buttons.map((button) => button.top)].sort((a, b) => a - b))
       } finally {
         await page.close()
         vi.useFakeTimers()
       }
     })
+  })
+
+  it('shows Orbit in Feliz above the card and offers Share first when files can be shared', async () => {
+    shareCard.canShareFiles = true
+    render(<MilestoneSharePrompt />)
+    await armMilestoneShare('share-streak-7')
+    await settle()
+
+    const prompt = document.querySelector('[data-prompt-sheet]')!
+    expect(prompt).toHaveAttribute('data-orbit-state', 'feliz')
+    expect(prompt.querySelector('svg[data-asset="orbit-mascot"][width="96"]')).toHaveAttribute('aria-hidden', 'true')
+    expect(sheetSlotButtons('sheet-actions')).toEqual(['milestoneShare.share', 'milestoneShare.download', 'milestoneShare.later'])
+    expectStackedSheetActions()
   })
 
   it('shows a failed share in the pinned footer, beside Share', async () => {

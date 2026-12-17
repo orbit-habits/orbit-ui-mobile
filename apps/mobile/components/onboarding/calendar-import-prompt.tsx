@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { usePathname, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
@@ -7,32 +6,18 @@ import { hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
 import { useProfile } from '@/hooks/use-profile'
 import { useFlag } from '@/hooks/use-flag'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { Sheet } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { useSheetPresence } from '@/components/ui/sheet-presence'
-import { ActionRow } from '@/components/ui/action-row'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { useUIStore } from '@/stores/ui-store'
 import { useAccountId } from '@/lib/account-scope'
 
-/**
- * v8 calendar-import prompt: bottom sheet (title supplied by the sheet header)
- * with body copy, a primary CTA, and a quiet "Not now" link.
- */
+/** The calendar-import prompt: the prompt sheet with a filled import action and a ghost Later action. */
 export function CalendarImportPrompt({ suppressed }: Readonly<{ suppressed: boolean }>) {
   const { t } = useTranslation()
   const router = useRouter()
   const pathname = usePathname()
   const { profile, invalidate } = useProfile()
   const guidedFlows = useFlag('orbit_guided_flows')
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
   const accountId = useAccountId()
   const [dismissal, setDismissal] = useState<{ accountId: string | null } | null>(null)
   const dismissed = dismissal !== null && dismissal.accountId === accountId
@@ -88,52 +73,26 @@ export function CalendarImportPrompt({ suppressed }: Readonly<{ suppressed: bool
 
   if (!mounted) return null
 
+  const dismissAfterClose = () =>
+    closeSheet(() => {
+      unregisterOpenOverlay(promptId)
+      void dismissPrompt()
+    })
+
   return (
-    <Sheet
+    <PromptSheet
       key={sheetKey}
       ref={sheetRef}
-      open
       onClose={() => {
         unregisterOpenOverlay(promptId)
         void dismissPrompt()
       }}
       title={t(guidedFlows ? 'onboarding.wizard.calendarQuestion' : 'onboarding.wizard.calendarTitle')}
-      actions={(
-        <ActionRow>
-          <PromptQuietAction
-            accessibleName={t('common.later')}
-            onClick={() =>
-              closeSheet(() => {
-                unregisterOpenOverlay(promptId)
-                void dismissPrompt()
-              })
-            }
-          >
-            {t('common.later')}
-          </PromptQuietAction>
-          <PillButton size="sm" onClick={handleImport}>
-            {t('onboarding.wizard.calendarButton')}
-          </PillButton>
-        </ActionRow>
-      )}
-    >
-      <View>
-        <Text style={styles.description}>
-          {t('onboarding.wizard.calendarDescription')}
-        </Text>
-      </View>
-    </Sheet>
+      sentence={t('onboarding.wizard.calendarDescription')}
+      primaryLabel={t('onboarding.wizard.calendarButton')}
+      onPrimary={handleImport}
+      secondaryLabel={t('common.later')}
+      onSecondary={dismissAfterClose}
+    />
   )
-}
-
-function createStyles(tokens: AppTokensV2) {
-  return StyleSheet.create({
-    description: {
-      fontFamily: 'Geist_400Regular',
-      fontSize: 14,
-      lineHeight: 21,
-      textAlign: 'center',
-      color: tokens.fg2,
-    },
-  })
 }
