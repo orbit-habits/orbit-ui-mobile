@@ -2011,7 +2011,7 @@ describe('mobile habit hooks', () => {
       undefined,
     )
 
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
+    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists(), refetchType: 'none' })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: habitKeys.logs('habit-1'),
     })

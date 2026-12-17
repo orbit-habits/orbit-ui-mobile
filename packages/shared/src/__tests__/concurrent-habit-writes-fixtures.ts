@@ -184,6 +184,19 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
       expect(readList()).toEqual(server.items())
       hooks.unmount()
     })
+    it('sends no list request for one log of a plain habit, and keeps the row with the server log id', async () => {
+      const { server, hooks, advance } = await startHabitWrites(platform, 'ab', { a: 150 })
+      const client = platform.getClient()
+      client.setQueryData<HabitScheduleItem[]>(LIST_KEY, (items) => items?.map((item) => ({ ...item, checklistItems: [{ text: 'Stretch', isChecked: true }] })))
+      await platform.act(async () => { void hooks.log('a') })
+      await advance(900)
+      expect(server.listReads).toBe(0)
+      expect(client.getQueryData<HabitScheduleItem[]>(LIST_KEY)?.[0]).toMatchObject({
+        isLoggedInRange: true, checklistItems: [{ text: 'Stretch', isChecked: false }], instances: [{ date: DAY, status: 'Completed', logId: 'log-a' }],
+      })
+      expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true)
+      hooks.unmount()
+    })
     more?.()
   })
 }

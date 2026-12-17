@@ -62,7 +62,7 @@ async function mountQueue(isBadHabit: boolean, view: 'today' | 'all' | 'general'
       selectedDateStr: date, selectedDate: new Date(`${date}T12:00:00Z`), profile: createMockProfile({ timeZone: 'UTC' }),
       habitsById: snapshot.habitsById, getChildren: (id: string) => (snapshot.childrenByParent.get(id) ?? []).map(childId => snapshot.habitsById.get(childId)!),
       visibility, view, habitsQuery, bulkLog, bulkSkip, ...completions, showError: vi.fn(), t: (key: string) => key,
-      skipMutation: { mutateAsync: skip }, logMutateAsync: log, refetch, accountTimeZone: 'UTC', settlementDateIsReadOnly: () => false,
+      skipMutation: { mutateAsync: skip }, logMutateAsync: log, accountTimeZone: 'UTC', settlementDateIsReadOnly: () => false,
     } as unknown as Parameters<typeof useParentPromptQueue>[0])
     return null
   }

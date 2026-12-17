@@ -42,13 +42,14 @@ async function mountDrillQueue(partialList = false, stale = true) {
   let updatedAt = 1
   let queue!: ReturnType<typeof useParentPromptQueue>
   let drill!: ReturnType<typeof useHabitListDrill>['drill']
-  const log = vi.fn().mockResolvedValue(undefined)
   const bulkLog = { mutateAsync: vi.fn().mockResolvedValue({ results: [] }) }
-  const refetch = vi.fn(() => {
+  const writeList = () => {
     updatedAt += 1
     tree!.update(<QueryClientProvider client={client!}><Probe /></QueryClientProvider>)
     return Promise.resolve()
-  })
+  }
+  const refetch = vi.fn(writeList)
+  const log = vi.fn<(input: { habitId: string }) => Promise<void>>(writeList)
   function Probe() {
     const recent = useHabitRecentCompletionState({ selectedDateStr: date })
     const completions = useHabitRecentCompletions({ selectedDateStr: date, setRecentlyCompletedDates: recent.setRecentlyCompletedDates })
@@ -60,7 +61,7 @@ async function mountDrillQueue(partialList = false, stale = true) {
       habitsById: snapshot.habitsById, additionalHabitsById: drill.settlementHabitsById, additionalHabitsUpdatedAtById: drill.settlementUpdatedAtById,
       getChildren: () => [], visibility: list.visibility, view: 'general', habitsQuery,
       ...completions, bulkLog, bulkSkip: { mutateAsync: vi.fn() }, showError: vi.fn(), t: (key: string) => key,
-      logMutateAsync: log, skipMutation: { mutateAsync: vi.fn() }, refetch, accountTimeZone: 'UTC', settlementDateIsReadOnly: () => false,
+      logMutateAsync: log, skipMutation: { mutateAsync: vi.fn() }, accountTimeZone: 'UTC', settlementDateIsReadOnly: () => false,
     } as unknown as Parameters<typeof useParentPromptQueue>[0])
     return null
   }
@@ -123,7 +124,6 @@ it.each(['direct', 'callback'] as const)('continues %s settlement offline withou
   const queue = await mountDrillQueue(true, false)
   onlineManager.setOnline(false)
   await queue.resolve(path)
-  expect(queue.refetch).toHaveBeenCalledTimes(path === 'direct' ? 1 : 0)
   expect(queue.fetchMock).toHaveBeenCalledOnce()
   expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
