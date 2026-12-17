@@ -17,7 +17,7 @@ function HabitCreatePage() {
     if (conversation) useUIStore.getState().setAstraConversationOpen(true)
     router.replace(resolveHabitCreateReturnPath(from))
   }
-  return <CreateHabitModal open presentation="screen" fromConversation={conversation}
+  return <CreateHabitModal open presentation="screen" deferFields fromConversation={conversation}
     initialTitle={params.get('title') ?? ''} initialDate={resolveHabitDetailRouteDate(params.get('date'))}
     onOpenChange={(open) => { if (!open) back() }} />
 }
