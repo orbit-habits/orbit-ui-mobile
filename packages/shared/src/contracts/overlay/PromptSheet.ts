@@ -1,6 +1,11 @@
 /** A window shorter than this draws the Orbit of the prompt sheet at 48, so that the sheet fits with no scroll. */
 export const PROMPT_SHEET_SHORT_WINDOW_HEIGHT = 600
 
+/** True when a window of this height draws the Orbit of the prompt sheet at 48. */
+export function isShortPromptWindow(windowHeight: number): boolean {
+  return windowHeight < PROMPT_SHEET_SHORT_WINDOW_HEIGHT
+}
+
 /** The prompt sheet: a sheet in which Orbit offers one thing. Orbit, a title, one sentence, a filled action over a ghost action, all on one centre line. */
 export interface PromptSheetProps {
   title: string
