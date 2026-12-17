@@ -495,6 +495,27 @@ describe('guided onboarding requests', () => {
     expect(emojiControl().querySelector('[data-emoji-well]')).not.toHaveAttribute('data-proposed')
   })
 
+  it('keeps the repeat the person chose while Astra reads when the answer arrives', async () => {
+    mocks.suggestionAvailable = true
+    let resolve!: (value: unknown) => void
+    mocks.suggest.mockReturnValue(new Promise((done) => { resolve = done }))
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount('en', en)
+    const { flow } = en.onboarding
+    await typePhrase(en, 'Walk')
+    press(flow.guided.mode.flexible)
+    press(flow.when.units.week)
+    press(flow.when.quantityLess)
+    press(flow.continue)
+    await act(async () => { resolve({ emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: '07:00', isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }) })
+    const summary = screen.getByRole('group', { name: flow.guided.summary.question })
+    const row = (title: string) => within(summary).getByRole('button', { name: new RegExp(`^${title}`) }).textContent
+    expect(row(flow.guided.summary.mode)).toBe(`${flow.guided.summary.mode}${flow.guided.mode.flexible}`)
+    expect(row(flow.guided.summary.quantity)).toBe(`${flow.guided.summary.quantity}2 times a week, any day`)
+    expect(row(flow.guided.summary.time)).toMatch(/7:00\sAM|07:00/)
+    expect(within(summary).getByRole('button', { name: en.habits.form.emojiOpenPicker })).toHaveTextContent('🚶')
+  })
+
   it('keeps the completion failure message on the reminder step', async () => {
     mocks.recordCompletion.mockRejectedValueOnce(new Error('offline'))
     useOnboardingDraftStore.setState({ introSeen: true })
