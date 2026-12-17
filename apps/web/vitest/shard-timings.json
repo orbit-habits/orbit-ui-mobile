@@ -408,7 +408,6 @@
       "__tests__/components/goals/goal-detail-orbit.test.tsx": 6577,
       "__tests__/components/goals/goals-list-orbit.test.tsx": 6260,
       "__tests__/components/goals/guided-goal-flow.test.tsx": 13588,
-      "__tests__/components/habits/apply-suggestion.test.ts": 12,
       "__tests__/components/habits/checklist-templates.test.tsx": 5776,
       "__tests__/components/habits/create-habit-modal.test.tsx": 9274,
       "__tests__/components/habits/create-habit-submit-boundary.test.tsx": 45677,

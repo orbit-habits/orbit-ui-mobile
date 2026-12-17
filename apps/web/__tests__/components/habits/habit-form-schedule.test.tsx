@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { HabitFormFields } from '@/components/habits/habit-form-fields'
 import { habitFormSchema } from '@orbit/shared/validation'
 import { buildCreateHabitRequest, buildUpdateHabitRequest, buildHabitFormPatchFromSuggestion } from '@orbit/shared/utils'
-import { applySuggestionSchedule } from '@/components/habits/create-habit-modal/apply-suggestion'
+import { applySuggestionSchedule } from '@orbit/shared/utils'
 import { useHabitForm, type HabitFormHelpers } from '@/hooks/use-habit-form'
 
 describe('visible cadence choices and corrections', () => {

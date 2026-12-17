@@ -20,10 +20,6 @@ import { HabitFormFields } from './habit-form-fields'
 import { EditorParentField } from './editor-parent-field'
 import { useEditorParent } from '@/hooks/use-editor-parent'
 import { HabitFormInteractionProvider } from './habit-form-fields/habit-form-interaction'
-import {
-  applySuggestionChecklist,
-  applySuggestionSchedule,
-} from './create-habit-modal/apply-suggestion'
 import { PillButton } from '@/components/ui/pill-button'
 import { ActionRow } from '@/components/ui/action-row'
 import { useAppToast } from '@/hooks/use-app-toast'
@@ -54,6 +50,8 @@ import {
   rebaseSelectedIds,
   describeEditDetailsError,
   resolveEditDetails,
+  applySuggestionChecklist,
+  applySuggestionSchedule,
 } from '@orbit/shared/utils'
 import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildUpdateHabitRequest } from '@/lib/habit-request-builders'
