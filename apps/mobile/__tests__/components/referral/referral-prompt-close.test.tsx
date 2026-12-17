@@ -42,6 +42,7 @@ describe('ReferralPrompt close control (mobile)', () => {
     const sheets = () => tree.hosts().filter((node) => node.props.testID === 'prompt-sheet')
     expect(sheets()).toHaveLength(1)
     expect(tree.hosts().filter((node) => node.props.children === 'referral.prompt.levelTitle:{"level":3}')).toHaveLength(1)
+    expect(tree.hosts().filter((node) => node.props.accessibilityLabel === 'referral.prompt.levelTitle:{"level":3}' && (node.props as { accessible?: boolean }).accessible === true)).toHaveLength(1)
 
     await act(async () => {
       press(tree.hosts().find((node) => node.props.accessibilityLabel === 'common.close')!)
