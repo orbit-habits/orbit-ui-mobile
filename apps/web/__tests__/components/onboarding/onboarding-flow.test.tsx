@@ -944,18 +944,29 @@ describe('OnboardingFlow state model', () => {
     await waitFor(() => expect(screen.queryByTestId('done')).toBeNull())
   })
 
-  it('waits for Astra before exposing schedule actions and persists its flexible cadence', async () => {
+  it('moves on while Astra reads and keeps the day the person chose', async () => {
     let resolveSuggestion!: (value: HabitSetupSuggestion) => void
     mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
     mount(true)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk 3 times a week' } })
+    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
     fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    expect(screen.queryByRole('button', { name: 'create' })).toBeNull()
-    resolveSuggestion({ emoji: '🚶', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true, flexibleTarget: 3, dueTime: null, subHabits: [], checklistItems: [] })
-    fireEvent.click(await screen.findByRole('button', { name: 'create' }))
-    await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({
-      frequencyUnit: 'Week', frequencyQuantity: 3, intervalWeeks: 1, isFlexible: true,
-    })))
+    fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
+    await act(async () => resolveSuggestion({ emoji: '📚', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }))
+    fireEvent.click(screen.getByRole('button', { name: 'create' }))
+    await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'], dueTime: '07:00', emoji: '📚' })))
+  })
+
+  it('drops an answer that arrives after the habit is saved', async () => {
+    let resolveSuggestion!: (value: HabitSetupSuggestion) => void
+    mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
+    mount(true)
+    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
+    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'create' }))
+    await screen.findByTestId('reminder-state')
+    await act(async () => resolveSuggestion({ emoji: '📚', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }))
+    fireEvent.click(screen.getByRole('button', { name: 'back' }))
+    expect(screen.getByTestId('schedule')).toHaveAttribute('data-emoji', '◎')
   })
 
   it.each([

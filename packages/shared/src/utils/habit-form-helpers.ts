@@ -11,6 +11,7 @@ import {
   validateSubHabits,
   validateTagSelection,
 } from '../validation/habit-form'
+import type { HabitChosenField } from './suggestion-ownership'
 
 export interface HabitFormTranslationAdapter {
   monday: string
@@ -352,6 +353,8 @@ export interface HabitPhraseFormOwnership {
   dueTime: boolean
   /** The words of a date the guided flow read in the phrase and holds. The saved title drops them. */
   date?: HabitPhraseSpan | null
+  /** What the person chose. No late answer of Orbit writes over it. */
+  chose?: Partial<Record<HabitChosenField, true>>
 }
 
 export function releaseHabitPhraseOwnership(
