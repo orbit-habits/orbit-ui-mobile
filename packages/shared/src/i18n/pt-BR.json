@@ -2990,10 +2990,10 @@
       "actionFailed": "Não foi possível concluir. Tente de novo."
     },
     "share": {
-      "title": "Vem pro Orbit comigo",
-      "proDays": "Vem pro Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar {proDays, plural, =0 {# dias} one {# dia} other {# dias}} de Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
-      "discount": "Vem pro Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar um cupom de {discountPercent}% de desconto no Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
-      "neutral": "Vem pro Orbit comigo."
+      "title": "Venha para o Orbit comigo",
+      "proDays": "Venha para o Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar {proDays, plural, =0 {# dias} one {# dia} other {# dias}} de Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
+      "discount": "Venha para o Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar um cupom de {discountPercent}% de desconto no Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
+      "neutral": "Venha para o Orbit comigo."
     },
     "prompt": {
       "streakTitle": "{count, plural, =0 {# dias seguidos} one {# dia seguido} other {# dias seguidos}}",
