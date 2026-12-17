@@ -74,7 +74,7 @@ vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }
 vi.mock('@/hooks/use-share-card', () => ({ useShareCard: () => ({ shareRef: { current: null }, canShareFiles: false }) }))
 vi.mock('@/hooks/use-push-notifications', () => ({ usePushNotifications: () => ({ isLoading: false, isSupported: true }) }))
 vi.mock('@/hooks/use-habit-suggestion', () => ({ useHabitSuggestion: () => ({ mutateAsync: vi.fn() }) }))
-vi.mock('@/components/onboarding/onboarding-actions-context', () => ({ useOnboardingIsLive: () => state.isLive, useOnboardingActions: () => ({ finishOnboarding: vi.fn(), createHabit: vi.fn(), updateHabit: vi.fn() }) }))
+vi.mock('@/components/onboarding/onboarding-actions-context', () => ({ useOnboardingIsLive: () => state.isLive, useOnboardingActions: () => ({ finishOnboarding: vi.fn(), createHabit: vi.fn(), updateHabit: vi.fn(), recordCompletion: vi.fn() }) }))
 vi.mock('@/app/use-login-flow', () => ({ useLoginFlow: () => ({ ...createLoginScreenFixture('email', 'en'), openTerms: vi.fn(), openPrivacyPolicy: vi.fn(), setEmail: vi.fn(), sendCode: vi.fn(), signInWithGoogle: vi.fn() }) }))
 vi.mock('@/hooks/use-onboarding-plan', () => ({ useOnboardingPlan: () => ({ plan: 'Trial', profile: createMockProfile({ isTrialActive: true, hasProAccess: true }), loading: false }) }))
 vi.mock('react-i18next', async (original) => ({ ...await original<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))

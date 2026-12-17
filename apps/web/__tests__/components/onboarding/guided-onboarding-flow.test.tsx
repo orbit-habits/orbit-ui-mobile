@@ -478,7 +478,7 @@ describe('guided onboarding requests', () => {
   })
 
   it('keeps the completion failure message on the reminder step', async () => {
-    mocks.recordCompletion.mockRejectedValueOnce(new Error('offline'))
+    mocks.recordCompletion.mockRejectedValue(new Error('offline'))
     useOnboardingDraftStore.setState({ introSeen: true })
     mount('en', en)
     await typePhrase(en, 'Walk every Monday at 18:00')

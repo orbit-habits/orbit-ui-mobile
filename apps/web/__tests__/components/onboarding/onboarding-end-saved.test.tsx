@@ -1,0 +1,94 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { API } from '@orbit/shared/api'
+import { profileKeys } from '@orbit/shared/query'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import en from '@orbit/shared/i18n/en.json'
+import { buildAccountScopedStorageKey, ONBOARDING_PRO_PENDING_KEY } from '@orbit/shared/utils'
+import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
+import { holdAccount } from '@/__tests__/support/account-change'
+import { OnboardingActionsProvider, useLiveOnboardingActions } from '@/components/onboarding/onboarding-actions-context'
+import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
+import { useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
+import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
+
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => name === 'auth_token' ? { value: ACCOUNT_A_ACCESS_TOKEN } : undefined, set: () => {}, delete: () => {} }) }))
+vi.mock('next/navigation', async (importOriginal) => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }))
+
+const flow = en.onboarding.flow
+const COMPLETE = `PUT ${API.profile.onboarding}`
+const CREATE = `POST ${API.habits.create}`
+const PENDING = buildAccountScopedStorageKey(ONBOARDING_PRO_PENDING_KEY, 'account-a')
+const created = () => Response.json({ id: 'habit-1' }, { status: 201 })
+const refused = () => Response.json({ error: 'refused' }, { status: 400 })
+const saved = () => new Response(null, { status: 204 })
+
+let requests: string[]
+let routes: Record<string, () => Response>
+const sent = (route: string) => requests.filter((request) => request === route).length
+const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+const firstQuestion = () => screen.queryByLabelText(flow.guided.what.question, { selector: 'textarea' })
+
+beforeEach(() => {
+  requests = []
+  routes = { [CREATE]: created, [COMPLETE]: saved }
+  localStorage.clear()
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
+    const route = `${(init?.method ?? 'GET').toUpperCase()} ${path}`
+    requests.push(route)
+    return Promise.resolve((routes[route] ?? (() => Response.json({ error: 'not stubbed' }, { status: 404 })))())
+  })
+  holdAccount('account-a')
+  useOnboardingDraftStore.setState({ introSeen: true, onboardingLocallyDone: false, habits: [] })
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+function Visit() {
+  const actions = useLiveOnboardingActions()
+  const pendingPro = useOnboardingProPending()
+  return <OnboardingActionsProvider actions={actions} isLive><OnboardingFlow guided finalStepOnly={pendingPro} /></OnboardingActionsProvider>
+}
+
+async function createFirstHabit(plan: 'free' | 'pro') {
+  const profile = createMockProfile({ hasCompletedOnboarding: false, plan, hasProAccess: plan === 'pro', isTrialActive: false, isLifetimePro: plan === 'pro', trialEndsAt: null, timeZone: 'UTC' })
+  routes[`GET ${API.profile.get}`] = () => Response.json(profile)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+  client.setQueryData(profileKeys.detail(), profile)
+  const view = render(<QueryClientProvider client={client}><NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><Visit /></NextIntlClientProvider></QueryClientProvider>)
+  fireEvent.change(firstQuestion()!, { target: { value: 'Walk every day at 18:00' } })
+  await press(flow.continue)
+  expect(sent(COMPLETE)).toBe(0)
+  await press(flow.create)
+  return view
+}
+
+describe('the saved end of the introduction', () => {
+  it.each(['free', 'pro'] as const)('reaches the server and the browser as soon as the first habit exists on the %s plan', async (plan) => {
+    await createFirstHabit(plan)
+    await waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    expect(localStorage.getItem(PENDING)).toBe('1')
+    await waitFor(() => expect(screen.getByText(flow.remind.unsupportedTitle)).toBeVisible())
+  })
+
+  it('saves nothing while the habit does not exist', async () => {
+    routes[CREATE] = refused
+    await createFirstHabit('free')
+    await waitFor(() => expect(sent(CREATE)).toBe(1))
+    expect(sent(COMPLETE)).toBe(0)
+    expect(localStorage.getItem(PENDING)).toBeNull()
+  })
+
+  it.each(['free', 'pro'] as const)('keeps the trial step for the next visit after a refused save on the %s plan', async (plan) => {
+    routes[COMPLETE] = refused
+    const view = await createFirstHabit(plan)
+    await waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    view.unmount()
+    render(<QueryClientProvider client={new QueryClient()}><NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><Visit /></NextIntlClientProvider></QueryClientProvider>)
+    expect(localStorage.getItem(PENDING)).toBe('1')
+    expect(firstQuestion()).toBeNull()
+  })
+})
