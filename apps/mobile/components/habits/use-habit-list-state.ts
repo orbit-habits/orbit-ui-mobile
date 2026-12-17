@@ -11,6 +11,7 @@ import { useAccountGeneration,useAccountScopedState } from '@/hooks/use-session-
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { motionDurations,PADDING,SPACING } from '@orbit/shared/theme'
 import { habitViewQueryOptions } from '@orbit/shared/utils/habit-list-pagination-core'
+import { replaceEqualDeep } from '@tanstack/react-query'
 import { useCallback,useEffect,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { useWindowDimensions,type FlatList,type LayoutChangeEvent,type NativeScrollEvent,type NativeSyntheticEvent } from 'react-native'
 import type { FlatList as GHFlatList } from 'react-native-gesture-handler'
@@ -70,9 +71,9 @@ export function useHabitListScroll({ isSelectMode, onScroll }: Pick<HabitListPro
   const clearance = useShellScrollerClearance()
   const { minimumHeight, onLayout: reserveViewport } = useListScrollReservation()
   const bulkBarStyle = { minHeight: minimumHeight, paddingBottom: clearance + (isSelectMode ? SPACING.s24 : SPACING.s0) }
-  const scrollContainerRef = useRef<GHFlatList<DragItem>>(null)
+  const scrollContainerRef = useRef<GHFlatList<HabitListRow>>(null)
   const drillListRef = useRef<FlatList<NormalizedHabit>>(null)
-  const allListRef = useRef<FlatList<DragItem>>(null)
+  const allListRef = useRef<FlatList<HabitListRow>>(null)
   const listScrollOffsets = useRef(new WeakMap<object, number>())
   const revealListFocus = useShellListFocus((delta) => {
     const target = scrollContainerRef.current ?? allListRef.current ?? drillListRef.current
@@ -380,6 +381,50 @@ export function useHabitListProgress({ visibility }: Pick<HabitListProgressInput
     [childrenProgressMap],
   )
   return { getChildrenProgress }
+}
+
+export interface HabitRowState {
+  isSelected: boolean
+  isCollapsed: boolean
+  childrenDone: number
+  childrenTotal: number
+}
+
+export interface HabitListRow extends DragItem, HabitRowState {
+  phase: 'present' | 'enter' | 'exit'
+  offset: number | null
+  panelEnd: boolean
+  isFirst: boolean
+  fromCache: boolean
+  heading?: string
+}
+
+/** Keeps each equal row object by its id, and the array when each row stays.
+ *  https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations#structural-sharing */
+function createHabitListRowKeeper() {
+  let kept: HabitListRow[] = []
+  return (next: HabitListRow[]): HabitListRow[] => {
+    const keptById = new Map(kept.map((row) => [row.id, row]))
+    const rows = next.map((row) => replaceEqualDeep<HabitListRow>(keptById.get(row.id), row))
+    if (rows.length !== kept.length || rows.some((row, index) => row !== kept[index])) kept = rows
+    return kept
+  }
+}
+
+export function useHabitRowState({ collapsedIds }: Pick<ReturnType<typeof useHabitListCollapseState>, 'collapsedIds'>, { selectedIds }: Pick<ReturnType<typeof useHabitListSelectionState>, 'selectedIds'>, { getChildrenProgress }: Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'>) {
+  return useCallback((habitId: string, hasChildren: boolean): HabitRowState => {
+    const progress = hasChildren ? getChildrenProgress(habitId) : { done: 0, total: 0 }
+    return { isSelected: selectedIds.has(habitId), isCollapsed: collapsedIds.has(habitId), childrenDone: progress.done, childrenTotal: progress.total }
+  }, [collapsedIds, selectedIds, getChildrenProgress])
+}
+
+export function useHabitListRows({ rows }: Pick<ReturnType<typeof useRetainedHabitList<DragItem>>, 'rows'>, readRowState: ReturnType<typeof useHabitRowState>, { groupHeadings }: Pick<ReturnType<typeof useHabitListItems>, 'groupHeadings'>, { launchFromCache }: Pick<ReturnType<typeof useHabitListQueries>, 'launchFromCache'>) {
+  const [keepRows] = useState(createHabitListRowKeeper)
+  return keepRows(rows.map(({ item, phase, offset }, index): HabitListRow => {
+    const next = rows[index + 1]?.item
+    return { ...item, ...readRowState(item.id, item.hasChildren), phase, offset, panelEnd: !next || next.depth === 0,
+      isFirst: index === 0, fromCache: index === 0 && launchFromCache, heading: groupHeadings.get(item.id) }
+  }))
 }
 
 type HabitMoveParentSelectionInputs = Pick<ReturnType<typeof useHabitListMoveState>, 'moveInventory' | 'bulkMovingIds' | 'movingHabitId' | 'selectedMoveParentId' | 'moveState' | 'isMovingParent'> & Pick<ReturnType<typeof useHabitListQueries>, 'maxHabitDepth' | 'moveParentMutation'> & Pick<ReturnType<typeof useHabitListAccount>, 't'>
