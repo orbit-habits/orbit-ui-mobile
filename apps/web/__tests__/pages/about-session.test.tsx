@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
   router: { prefetch: vi.fn(), replace: vi.fn(), push: vi.fn() },
   validateHabit: vi.fn(),
+  shellRender: vi.fn(),
+  paletteCreate: vi.fn<() => void>(),
   openCurrentProactiveItem: vi.fn(),
 }))
 function QueryAppLayout({ children }: { children: import('react').ReactNode }) {
@@ -61,11 +63,15 @@ vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: ReactN
 vi.mock('@/lib/account-event-connection', () => ({ AccountEventConnection: () => null }))
 vi.mock('@/app/(app)/today-provider', () => ({ TodayProvider: ({ children }: { children: ReactNode }) => children, useToday: () => '2026-09-12' }))
 vi.mock('@/components/shell/shell-wide', () => ({
-  ShellWide: ({ children, composer, astraButton, notice, onCreate }: { children: ReactNode; composer?: ReactNode; astraButton?: ReactNode; notice?: ReactNode; onCreate: () => void }) => (
-    <main aria-label="Destination shell"><nav aria-label="nav.mainNavigation" /><button onClick={onCreate}>Create habit</button>{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{astraButton}{children}<div data-shell-notice="">{notice}</div></main>
-  ),
+  ShellWide: ({ children, composer, astraButton, notice, onCreate }: { children: ReactNode; composer?: ReactNode; astraButton?: ReactNode; notice?: ReactNode; onCreate: () => void }) => {
+    mocks.shellRender()
+    return <main aria-label="Destination shell"><nav aria-label="nav.mainNavigation" /><button onClick={onCreate}>Create habit</button>{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{astraButton}{children}<div data-shell-notice="">{notice}</div></main>
+  },
 }))
-vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null, CommandPaletteBackground: ({ children }: { children: ReactNode }) => children }))
+vi.mock('@/components/command/command-palette', () => ({
+  CommandPalette: ({ onCreateHabit }: { onCreateHabit: () => void }) => { mocks.paletteCreate.mockImplementation(onCreateHabit); return null },
+  CommandPaletteBackground: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock('@/hooks/use-is-desktop', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-is-desktop')>(),
   useIsWideDesktop: () => mocks.wide,
@@ -280,6 +286,20 @@ it('pushes creation from the sidebar and retains its origin', () => {
   render(<QueryAppLayout><p>Calendar content</p></QueryAppLayout>)
   fireEvent.click(screen.getByRole('button', { name: 'Create habit' }))
   expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith('/habits/new?from=%2Fcalendar')
+})
+
+it.each(['sidebar button', 'command palette', 'store request'])('pushes creation inside the %s press and renders the shell zero times', async (entry) => {
+  mocks.pathname = '/'
+  render(<QueryAppLayout><p>Today content</p></QueryAppLayout>)
+  await act(async () => {})
+  mocks.shellRender.mockClear()
+  act(() => {
+    if (entry === 'sidebar button') fireEvent.click(screen.getByRole('button', { name: 'Create habit' }))
+    else if (entry === 'command palette') mocks.paletteCreate()
+    else useUIStore.getState().setShowCreateModal(true)
+    expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith('/habits/new?from=%2F')
+  })
+  expect(mocks.shellRender).not.toHaveBeenCalled()
 })
 
 it('preserves the current creation screen when the palette requests Create again', () => {
