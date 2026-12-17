@@ -16,6 +16,7 @@ import { useFlag } from '@/hooks/use-flag'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { GuidedHabitFlow, type GuidedHabitCompletion, type GuidedHabitFields } from './guided/guided-habit-flow'
 import { HabitResultDialog } from './guided/habit-result-dialog'
+import { QuestionFlowPlaceholder } from '@/components/ui/question-flow'
 
 import { HabitFormFields } from './habit-form-fields'
 import {
@@ -64,9 +65,11 @@ import {
   buildCreateHabitRequest,
 } from '@/lib/habit-request-builders'
 import { MAX_ACTIVE_HABITS, MAX_GOALS_PER_HABIT, habitFormSchema } from '@orbit/shared/validation'
-import { createSuggestionRequestCoordinator } from '@orbit/shared/hooks'
+import { createSuggestionRequestCoordinator, createUseMountedAfterFrame } from '@orbit/shared/hooks'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+
+const useMountedAfterFrame = createUseMountedAfterFrame({ useState, useEffect, requestFrame: (callback) => requestAnimationFrame(callback) })
 
 let subHabitCounter = 0
 function CreateBoundaryNotice({ boundary, onUpgrade }: Readonly<{ boundary: 'habit' | 'pro' | null; onUpgrade: () => void }>) {
@@ -132,6 +135,7 @@ interface CreateHabitModalProps {
   open: boolean
   onClose: () => void
   presentation?: 'sheet' | 'screen'
+  deferFields?: boolean
   leaveGuard?: ComponentType<{ leaving: boolean; requestLeave: () => void }>
   fromConversation?: boolean
   initialSuggestion?: HabitSuggestionDraft
@@ -159,6 +163,7 @@ export function CreateHabitModal({
   initialTitle = '',
   initialSuggestion,
   presentation = 'sheet',
+  deferFields = false,
   leaveGuard,
   fromConversation = false,
   parentHabit,
@@ -183,6 +188,7 @@ export function CreateHabitModal({
   const guided = useFlag('orbit_guided_flows')
   const [saved, setSaved] = useState<{ id: string; optimistic: HabitResultItem } | null>(null)
   const [flowRun, setFlowRun] = useState(0)
+  const fieldsMounted = useMountedAfterFrame(deferFields)
   const [saveError, setSaveError] = useState<string | null>(null)
   const activeView = useUIStore((s) => s.activeView)
 
@@ -689,6 +695,11 @@ export function CreateHabitModal({
     }
   }
 
+  function renderBody() {
+    if (fieldsMounted) return guided ? renderGuidedFlow() : renderFormFields()
+    return guided ? <QuestionFlowPlaceholder closeLabel={t('habits.flow.close')} onClose={dismissGuard.requestDismiss} /> : null
+  }
+
   function renderFormFields() {
     return (
       <View style={styles.scrollContent}>
@@ -782,7 +793,7 @@ export function CreateHabitModal({
         actions={guided ? undefined : renderCreateActions()}
 
       >
-        {guided ? renderGuidedFlow() : renderFormFields()}
+        {renderBody()}
       </HabitCreateFrame>) : null}
       {open ? null : result}
       {guided ? null : discardSheet}
