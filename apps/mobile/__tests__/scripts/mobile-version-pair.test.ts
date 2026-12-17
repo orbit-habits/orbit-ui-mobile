@@ -316,11 +316,10 @@ describe('iOS deployment record', () => {
     expect(fake.pauses).toEqual([2000])
   })
 
-  // Run 50086860053, attempt 1: GitHub applied the create and both status writes, and each response was lost.
   it.each([
     ['the creation response and then the status response', { loseResponseAt: [1, 4] }, [2000, 4000]],
     ['the status response of the last attempt', { failAt: [0, 1], loseResponseAt: [5] }, [2000, 4000, 6000]],
-  ])('records once when GitHub loses %s', (_name, failure, pauses) => {
+  ])('records once when GitHub applies a write and loses %s', (_name, failure, pauses) => {
     const fake = fakeGitHub(failure)
     expect(pair.recordIosDeployment(fake.input)).toBe(77)
     expect(fake.kinds().filter((kind) => kind === 'status')).toHaveLength(1)
