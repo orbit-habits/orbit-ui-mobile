@@ -194,7 +194,7 @@ describe('useSubscriptionPlans', () => {
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
 
     const upgrade = renderHook(
-      () => useSubscriptionPlans(),
+      () => ({ ...useSubscriptionPlans(), error: queryClient.getQueryState(subscriptionKeys.plans())?.error }),
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
@@ -207,7 +207,7 @@ describe('useSubscriptionPlans', () => {
     await waitFor(() => expect(modal.result.current.isError).toBe(true))
     await waitFor(() => expect(upgrade.result.current.isError).toBe(true))
     expect(mockReportApiError).toHaveBeenCalledTimes(1)
-    expect(mockReportApiError).toHaveBeenCalledWith(queryClient.getQueryState(subscriptionKeys.plans())?.error)
+    expect(mockReportApiError).toHaveBeenCalledWith(upgrade.result.current.error)
   })
 
   it('does not replay a settled modal failure while upgrade refetches', async () => {
