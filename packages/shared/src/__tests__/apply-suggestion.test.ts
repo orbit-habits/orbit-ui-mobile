@@ -6,6 +6,41 @@ import {
   type SuggestionForm,
   type SuggestionScheduleTarget,
 } from '../utils/apply-suggestion'
+import type { HabitFormSuggestionPatch } from '../utils/habit-form-helpers'
+import { MAX_CHECKLIST_ITEMS } from '../validation'
+
+function patchWith(overrides: Partial<HabitFormSuggestionPatch>): HabitFormSuggestionPatch {
+  return {
+    mode: 'recurring',
+    frequencyUnit: 'Week',
+    frequencyQuantity: 1,
+    days: ['Monday'],
+    dueTime: null,
+    emoji: null,
+    subHabitTitles: [],
+    checklistItems: [],
+    ...overrides,
+  }
+}
+
+function targetWith(
+  values: Record<string, unknown>,
+  mode: 'oneTime' | 'recurring' | 'flexible',
+) {
+  const target = {
+    form: {
+      getValues: (field: string) => values[field],
+      setValue: vi.fn((field: string, value: unknown) => { values[field] = value }),
+    },
+    isOneTime: mode === 'oneTime',
+    isRecurring: mode === 'recurring',
+    isFlexible: mode === 'flexible',
+    setFlexible: vi.fn(),
+    setRecurring: vi.fn(),
+    setOneTime: vi.fn(),
+  }
+  return { ...target, asTarget: target as unknown as SuggestionScheduleTarget }
+}
 
 describe('applySuggestionChecklist', () => {
   it('proposes only sub-habit titles that fit after existing user values', () => {
@@ -121,5 +156,60 @@ describe('applySuggestionChecklist', () => {
     const alreadyOneTime = { ...target, isOneTime: true, isRecurring: false, setOneTime: vi.fn() }
     expect(applySuggestionSchedule(patch, alreadyOneTime)).toBe(false)
     expect(alreadyOneTime.setOneTime).not.toHaveBeenCalled()
+  })
+})
+
+describe('applySuggestionSchedule', () => {
+  it('moves a one-time form to a recurring schedule with its weekdays', () => {
+    const values: Record<string, unknown> = {}
+    const target = targetWith(values, 'oneTime')
+
+    expect(applySuggestionSchedule(patchWith({}), target.asTarget)).toBe(true)
+    expect(target.setRecurring).toHaveBeenCalledOnce()
+    expect(values).toEqual({ frequencyUnit: 'Week', frequencyQuantity: 1, days: ['Monday'] })
+  })
+
+  it('moves a one-time form to a flexible schedule with no weekdays', () => {
+    const values: Record<string, unknown> = {}
+    const target = targetWith(values, 'oneTime')
+
+    expect(applySuggestionSchedule(patchWith({ mode: 'flexible', frequencyQuantity: 2 }), target.asTarget)).toBe(true)
+    expect(target.setFlexible).toHaveBeenCalledOnce()
+    expect(values).toEqual({ frequencyUnit: 'Week', frequencyQuantity: 2 })
+  })
+
+  it('reports no change when the recurring form already holds the proposal', () => {
+    const target = targetWith({ frequencyUnit: 'Week', frequencyQuantity: 1, days: ['Monday'] }, 'recurring')
+
+    expect(applySuggestionSchedule(patchWith({}), target.asTarget)).toBe(false)
+    expect(target.form.setValue).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a task', { itemType: 'task' }, patchWith({})],
+    ['a habit against a one-time proposal', { itemType: 'habit' }, patchWith({ mode: 'oneTime' })],
+    ['a general habit', { isGeneral: true }, patchWith({})],
+  ])('keeps the schedule of %s', (_name, values, patch) => {
+    const target = targetWith({ ...values }, 'recurring')
+
+    expect(applySuggestionSchedule(patch, target.asTarget)).toBe(false)
+    expect(target.form.setValue).not.toHaveBeenCalled()
+    expect(target.setOneTime).not.toHaveBeenCalled()
+  })
+})
+
+describe('applySuggestionChecklist limits', () => {
+  const item = { text: 'One', isChecked: false }
+
+  it.each([
+    ['the proposal holds no item', [], [], 0],
+    ['the checklist is full', Array.from({ length: MAX_CHECKLIST_ITEMS }, () => item), [item], 0],
+    ['the form holds no checklist', undefined, [item], 1],
+  ])('counts the added items when %s', (_name, existing, proposed, added) => {
+    const values: Record<string, unknown> = { checklistItems: existing }
+    const target = targetWith(values, 'oneTime')
+
+    expect(applySuggestionChecklist(patchWith({ checklistItems: proposed }), target.asTarget.form)).toBe(added)
+    expect(target.form.setValue).toHaveBeenCalledTimes(added)
   })
 })
