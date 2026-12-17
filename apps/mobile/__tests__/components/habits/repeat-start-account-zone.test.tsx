@@ -8,6 +8,7 @@ import type { createHabitFormController } from '@orbit/shared/utils'
 import { useReminderKindView } from '@/components/habits/guided/reminder-kind-step'
 import { HabitFormInteractionProvider } from '@/components/habits/habit-form-fields/habit-form-interaction'
 import { HabitTimingField } from '@/components/habits/habit-form-fields/habit-timing-field'
+import { RepeatReminderFields } from '@/components/habits/habit-form-fields/repeat-reminder-section'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
 import { i18n } from '@/lib/i18n'
@@ -26,7 +27,7 @@ vi.mock('react-i18next', () => ({
 
 type Tree = ReturnType<typeof renderNavigation>
 type InitialData = NonNullable<Parameters<typeof useHabitForm>[0]>['initialData']
-interface FieldProps { value: string; accessibilityState?: { disabled?: boolean } }
+interface FieldProps { value: string; accessibilityState?: { disabled?: boolean }; onChangeText: (value: string) => void }
 
 const repeating: InitialData = { title: 'Stretch', itemType: 'habit', isGeneral: true, reminderEnabled: true, repeatReminder: { intervalMinutes: 30, startAtUtc: '2026-11-13T12:00:00.000Z' } }
 const dueToday: InitialData = { title: 'Call', itemType: 'task', isGeneral: false, dueDate: '2026-12-31', reminderEnabled: true }
@@ -92,6 +93,15 @@ describe('the repeat start field on Android before the profile loads', () => {
     const tree = mount(<Surface initialData={repeating} />)
     await open(tree)
     expect(start(tree).value).toBe('12:00 pm')
+    tree.unmount()
+  })
+
+  it('writes a typed start on the account day in the account zone', async () => {
+    const value = repeating.repeatReminder!
+    const onChange = vi.fn()
+    const tree = mount(<RepeatReminderFields value={value} timeZone="Pacific/Auckland" onChange={onChange} />)
+    await act(async () => { start(tree).onChangeText('9:00 am'); await Promise.resolve() })
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...value, startAtUtc: '2026-11-13T20:00:00.000Z' })
     tree.unmount()
   })
 })

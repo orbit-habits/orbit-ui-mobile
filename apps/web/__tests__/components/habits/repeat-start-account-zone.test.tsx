@@ -8,6 +8,7 @@ import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import type { createHabitFormController } from '@orbit/shared/utils'
 import { useReminderKindView } from '@/components/habits/guided/reminder-kind-step'
 import { HabitTimingField } from '@/components/habits/habit-form-fields/habit-timing-field'
+import { RepeatReminderFields } from '@/components/habits/habit-form-fields/repeat-reminder-section'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { AccountClock } from '@/lib/account-clock'
 
@@ -74,6 +75,14 @@ describe('the repeat start field before the profile loads', () => {
     mount(<Surface initialData={repeating} />, null)
     await open()
     expect(start()).toHaveValue('12:00 pm')
+  })
+
+  it('writes a typed start on the account day in the account zone', () => {
+    const value = repeating.repeatReminder!
+    const onChange = vi.fn()
+    mount(<RepeatReminderFields value={value} timeZone="Pacific/Auckland" onChange={onChange} />, null)
+    fireEvent.change(start(), { target: { value: '9:00 am' } })
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...value, startAtUtc: '2026-11-13T20:00:00.000Z' })
   })
 })
 
