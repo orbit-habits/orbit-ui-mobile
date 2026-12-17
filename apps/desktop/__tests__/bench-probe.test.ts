@@ -5,14 +5,10 @@ import { QueryClient } from '@tanstack/query-core'
 import type {} from 'react'
 import { expect, it, vi } from 'vitest'
 import { benchmarkChatEvents } from '../../web/test-support/hermetic/mock-api/fixtures/chat-stream'
+import { CHAT_STREAM_END_GRACE_MS } from '../../../packages/shared/src/chat/stream-constants'
 import { ChatTurnReconciliation } from '../../../packages/shared/src/chat/stream-turn'
 import { runComposerStream, type ComposerStreamContext } from '../../../packages/shared/src/hooks/chat-send-stream-core'
 import { createChatStoreState, type ChatStoreState } from '../../../packages/shared/src/stores/chat-store'
-
-vi.mock('../../../packages/shared/src/chat/stream-constants', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../packages/shared/src/chat/stream-constants')>(),
-  CHAT_STREAM_END_GRACE_MS: 0,
-}))
 
 const probe = readFileSync(new URL('../../../tools/desktop-bench/probe.js', import.meta.url), 'utf8')
 const chatSource = probe.slice(probe.indexOf('  async function chat()'), probe.indexOf('  async function run()'))
@@ -132,7 +128,7 @@ it.each([
   const result = await measureChat(options)
   expect(result.outcome).toEqual({ kind: 'final' })
   expect(result.signals).toHaveLength(1)
-  expect(result.signals[0]?.aborted).toBe(true)
+  await vi.waitFor(() => expect(result.signals[0]?.aborted).toBe(true), { timeout: CHAT_STREAM_END_GRACE_MS + 1_000 })
   expect(result.reports).toEqual([])
   expect(result.failure).toBeUndefined()
   expect(result.responses).toEqual([{ status: 200, statusText: 'OK', contentType: 'text/event-stream' }])
