@@ -12,6 +12,7 @@ import type { HabitPhraseReadResponse } from '@orbit/shared/types/habit'
 import { formatAPIDate, normalizeHabitQueryData } from '@orbit/shared/utils'
 import { SmokeDomPage, type SmokeDomLocator, expectSmokeDom } from '@/__tests__/support/smoke-dom'
 import { holdAccount } from '@/__tests__/support/account-change'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import AppLayout from '@/app/(app)/layout'
 import { DestinationShell } from '@/components/shell/destination-shell'
 import { CreateHabitModal } from '@/components/habits/create-habit-modal'
@@ -429,6 +430,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mount(<AppLayout><Checkout /></AppLayout>, locale)
     await act(async () => { useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] }) })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await waitForLazyContent()
     vi.useRealTimers()
     expect(screen.getByRole('dialog')).toBeVisible()
     await expectCheckout(new SmokeDomPage() as unknown as Page)

@@ -710,7 +710,7 @@ jobs:
             return 1
           }
 
-          record_upload() {
+          find_upload() {
             local page=1 count
             deployment_id=''
             while :; do
@@ -727,16 +727,20 @@ jobs:
               if (( count < 100 )); then break; fi
               page=$((page + 1))
             done
+          }
+
+          read_statuses() { api_request "deployments/${deployment_id}/statuses?per_page=100"; }
+          holds_success() { jq -e 'any(.[]; .state == "success")' "$response_file" > /dev/null; }
+
+          # GitHub can apply a write and lose its response, so each write first reads for its effect.
+          record_upload() {
+            find_upload || return "$?"
             if [[ -z "$deployment_id" ]]; then
               if api_request deployments POST "$deployment_payload"; then :; else return "$?"; fi
               deployment_id=$(jq -er '.id | select(type == "number")' "$response_file") || return 1
             fi
-            local statuses="deployments/${deployment_id}/statuses" result
-            if api_request "$statuses" POST "$status_payload"; then return 0; else result=$?; fi
-            # GitHub can answer a write with an error after it saves it, so a saved success status passes.
-            api_request "${statuses}?per_page=100" &&
-              jq -e 'any(.[]; .state == "success")' "$response_file" > /dev/null && return 0
-            return "$result"
+            read_statuses || return "$?"
+            holds_success || api_request "deployments/${deployment_id}/statuses" POST "$status_payload"
           }
 
           deployment_payload=$(jq -n \
@@ -757,8 +761,12 @@ jobs:
 
           for attempt in 1 2 3; do
             if record_upload; then break; else result=$?; fi
-            if (( result == 2 || attempt == 3 )); then exit "$result"; fi
+            if (( result == 2 )); then exit "$result"; fi
             sleep "$((attempt * 2))"
+            # The last write can be the one whose response was lost.
+            if (( attempt == 3 )); then
+              find_upload && [[ -n "$deployment_id" ]] && read_statuses && holds_success || exit "$result"
+            fi
           done
 
           echo "Android deployment ${deployment_id}: ${DEPLOYMENT_ENVIRONMENT}, ${APP_VERSION} (${ANDROID_VERSION_CODE}), ${SOURCE_SHA}"

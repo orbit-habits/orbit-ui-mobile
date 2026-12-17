@@ -32,6 +32,7 @@ import WrappedPage from '@/app/(app)/wrapped/page'
 import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-share-prompt'
 import { ShareCardSheet } from '@/components/share/share-card-sheet'
 import { holdAccount } from '@/__tests__/support/account-change'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -210,7 +211,7 @@ describe('the guided Wrapped cover, the share sheet and the milestone dialog in 
     })
     await act(async () => { await vi.advanceTimersByTimeAsync(SETTLE_DELAY_MS) })
     vi.useRealTimers()
-    await act(async () => {})
+    await waitForLazyContent()
     const portal = document.querySelector('.orbit-sheet-portal')!
     const page = await openPage(width, portal.outerHTML)
     try {

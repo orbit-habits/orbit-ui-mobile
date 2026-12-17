@@ -242,7 +242,7 @@ describe('iOS deployment record', () => {
     const calls: { kind: 'read' | 'create' | 'status'; path: string; payload?: Record<string, unknown> }[] = []
     const pauses: number[] = []
     let stored = options.existing ?? []
-    const statuses: Record<string, unknown>[] = []
+    const statuses: { state: unknown }[] = []
     const settle = (effect: () => unknown) => {
       const position = calls.length - 1
       if (options.failAt?.includes(position)) throw new Error('gh: Bad Gateway (HTTP 502)')
@@ -251,12 +251,12 @@ describe('iOS deployment record', () => {
       return result
     }
     const github = {
-      read: (path: string) => { calls.push({ kind: 'read', path }); return settle(() => (path.includes('/statuses?') ? statuses : stored)) },
+      read: (path: string) => { calls.push({ kind: 'read', path }); return settle(() => (path.includes('/statuses') ? [...statuses] : stored)) },
       write: (path: string, payload: Record<string, unknown>) => {
         const kind = path.endsWith('/statuses') ? 'status' : 'create'
         calls.push({ kind, path, payload })
         return settle(() => {
-          if (kind === 'status') { statuses.push(payload); return { id: 1 } }
+          if (kind === 'status') { statuses.push({ state: payload.state }); return { id: 1 } }
           const created = options.created ?? { id: 77, payload: payload.payload }
           if (Array.isArray(stored)) stored = [...stored, created]
           return created
@@ -275,11 +275,12 @@ describe('iOS deployment record', () => {
     expect(fake.calls.map((call) => call.path)).toEqual([
       `repos/owner/repository/deployments?sha=${sha}&task=ios-release&environment=production&per_page=100`,
       'repos/owner/repository/deployments',
+      'repos/owner/repository/deployments/77/statuses?per_page=100',
       'repos/owner/repository/deployments/77/statuses',
     ])
     expect(fake.calls[1]!.payload).toMatchObject({ task: 'ios-release', environment: 'production', ref: sha, required_contexts: [] })
     expect(fake.calls[1]!.payload!.payload).toEqual({ app_version: '1.3.153', ios_build_number: '2', variant: 'production' })
-    expect(fake.calls[2]!.payload).toMatchObject({ state: 'success' })
+    expect(fake.calls[3]!.payload).toMatchObject({ state: 'success' })
     expect(fake.pauses).toEqual([])
   })
 
@@ -292,20 +293,22 @@ describe('iOS deployment record', () => {
   it('reuses the record of the same upload, so a rerun does not record twice', () => {
     const fake = fakeGitHub({ existing: [otherBuild, recorded] })
     expect(pair.recordIosDeployment(fake.input)).toBe(41)
-    expect(fake.kinds()).toEqual(['read', 'status'])
-    expect(fake.calls[1]!.path).toBe('repos/owner/repository/deployments/41/statuses')
+    expect(fake.kinds()).toEqual(['read', 'read', 'status'])
+    expect(fake.calls[2]!.path).toBe('repos/owner/repository/deployments/41/statuses')
   })
 
   it('creates a record when the commit holds only another build number', () => {
     const fake = fakeGitHub({ existing: [otherBuild] })
     expect(pair.recordIosDeployment(fake.input)).toBe(77)
-    expect(fake.kinds()).toEqual(['read', 'create', 'status'])
+    expect(fake.kinds()).toEqual(['read', 'create', 'read', 'status'])
   })
 
   it.each([
-    ['the lookup fails', { failAt: [0] }, ['read', 'read', 'create', 'status']],
-    ['the creation fails', { failAt: [1] }, ['read', 'create', 'read', 'read', 'create', 'status']],
-    ['the status fails', { failAt: [2] }, ['read', 'create', 'status', 'read', 'read', 'status']],
+    ['the lookup fails', { failAt: [0] }, ['read', 'read', 'create', 'read', 'status']],
+    ['the creation fails', { failAt: [1] }, ['read', 'create', 'read', 'create', 'read', 'status']],
+    ['the creation response is lost', { loseResponseAt: [1] }, ['read', 'create', 'read', 'read', 'status']],
+    ['the status fails', { failAt: [3] }, ['read', 'create', 'read', 'status', 'read', 'read', 'status']],
+    ['the status response is lost', { loseResponseAt: [3] }, ['read', 'create', 'read', 'status', 'read', 'read']],
   ])('repeats the record once when %s, and creates one deployment', (_name, failure, kinds) => {
     const fake = fakeGitHub(failure)
     expect(pair.recordIosDeployment(fake.input)).toBe(77)
@@ -314,20 +317,20 @@ describe('iOS deployment record', () => {
   })
 
   it.each([
-    ['creation', { loseResponseAt: [1] }, ['read', 'create', 'read', 'status']],
-    ['status', { loseResponseAt: [2] }, ['read', 'create', 'status', 'read']],
-  ])('confirms a saved %s by a read when its response is lost, without a second write', (_name, failure, kinds) => {
+    ['the creation response and then the status response', { loseResponseAt: [1, 4] }, [2000, 4000]],
+    ['the status response of the last attempt', { failAt: [0, 1], loseResponseAt: [5] }, [2000, 4000, 6000]],
+  ])('records once when GitHub applies a write and loses %s', (_name, failure, pauses) => {
     const fake = fakeGitHub(failure)
     expect(pair.recordIosDeployment(fake.input)).toBe(77)
-    expect(fake.kinds()).toEqual(kinds)
-    expect(fake.pauses).toEqual([])
+    expect(fake.kinds().filter((kind) => kind === 'status')).toHaveLength(1)
+    expect(fake.pauses).toEqual(pauses)
   })
 
-  it('stops after three failed attempts and raises the last error', () => {
+  it('stops after three failed attempts and one last read, and raises the last error', () => {
     const fake = fakeGitHub({ failAt: [0, 1, 2] })
     expect(() => pair.recordIosDeployment(fake.input)).toThrow('HTTP 502')
-    expect(fake.kinds()).toEqual(['read', 'read', 'read'])
-    expect(fake.pauses).toEqual([2000, 4000])
+    expect(fake.kinds()).toEqual(['read', 'read', 'read', 'read'])
+    expect(fake.pauses).toEqual([2000, 4000, 6000])
   })
 
   it('stops when GitHub returns no numeric id', () => {

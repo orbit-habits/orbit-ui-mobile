@@ -415,6 +415,16 @@ describe('CreateHabitModal', () => {
     expect(screen.queryByRole('dialog', { name: 'habits.form.newHabit' })).not.toBeInTheDocument()
   })
 
+  it.each(['a frame', 'no frame'])('shows the deferred screen before its form mounts, then mounts it with %s', async (frame) => {
+    if (frame === 'no frame') vi.stubGlobal('requestAnimationFrame', () => 0)
+    renderWithProviders(<CreateHabitModal open presentation="screen" deferFields onOpenChange={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'common.back' })).toBeInTheDocument()
+    expect(screen.queryByTestId('habit-form-fields')).toBeNull()
+    fireEvent.change(await screen.findByRole('textbox', { name: 'draft' }), { target: { value: 'Read' } })
+    expect(screen.getByRole('textbox', { name: 'draft' })).toHaveValue('Read')
+    vi.unstubAllGlobals()
+  })
+
   it('returns on clean screen Back without a discard sheet', async () => {
     const close = vi.fn()
     renderWithProviders(<CreateHabitModal open presentation="screen" onOpenChange={close} />)

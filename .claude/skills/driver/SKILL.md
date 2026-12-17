@@ -16,7 +16,7 @@ The driver `tools/drive.mjs` works every open ticket of the board and merges at 
 
 0. Keep the owner's skills current, so each merged skill change reaches the next session:
    1. When `$HOME/Developer/orbit-ui-mobile` is on `main` with no local change, run `git -C $HOME/Developer/orbit-ui-mobile pull --ff-only`.
-   2. A skill link in `$HOME/.claude/skills` that points into `$HOME/Developer/orbit-worktrees/` serves a skill before its pull request merges. Read the branch of the link's worktree with `git -C <link target> branch --show-current`. When `gh pr list --repo thomasluizon/orbit-ui-mobile --head <branch> --state merged --json number` returns an entry, delete the link with Node (`fs.unlinkSync`), so the repository copy serves it. Otherwise keep the link.
+   2. A skill link in `$HOME/.claude/skills` that points into `$HOME/Developer/orbit-worktrees/` serves a skill before its pull request merges. Read the branch of the link's worktree with `git -C <link target> branch --show-current`. When `gh pr list --repo orbit-habits/orbit-ui-mobile --head <branch> --state merged --json number` returns an entry, delete the link with Node (`fs.unlinkSync`), so the repository copy serves it. Otherwise keep the link.
 1. Run `launchctl enable gui/$(id -u)/com.thomas.orbit-drive`. A disabled service cannot load, so this turns login start back on.
 2. Run `launchctl print gui/$(id -u)/com.thomas.orbit-drive`.
 3. When it prints "Could not find service", start the driver:
