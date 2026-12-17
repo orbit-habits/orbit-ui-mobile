@@ -610,8 +610,10 @@ describe('OnboardingFlow state model', () => {
     await enterSentence(tree, 'Read')
     await click(tree, 'onboarding.flow.continue')
     await TestRenderer.act(() => prop<(day: string) => void>(oneByType(tree.root, 'Schedule'), 'onToggleDay')('Monday'))
+    await pressBack(tree)
+    await click(tree, 'onboarding.flow.continue')
     await TestRenderer.act(() => resolveSuggestion({ emoji: '📚', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }))
-    expect(oneByType(tree.root, 'Schedule').props).toMatchObject({ days: ['Monday'], dueTime: '07:00', emoji: '📚' })
+    expect(oneByType(tree.root, 'Schedule').props).toMatchObject({ days: ['Monday'], dueTime: '07:00', emoji: '📚', proposed: false })
   })
 
   it('moves on while Astra reads and keeps the time the person chose', async () => {

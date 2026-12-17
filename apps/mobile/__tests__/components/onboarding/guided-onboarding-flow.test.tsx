@@ -418,6 +418,18 @@ it('sends the suggestion the same body as the current flow', async () => {
   expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
 })
 
+it('moves a person who touched nothing from the repeat question to the summary when the answer arrives', async () => {
+  mocks.suggestionAvailable = true
+  let resolve!: (value: unknown) => void
+  mocks.suggest.mockReturnValue(new Promise((done) => { resolve = done }))
+  useOnboardingDraftStore.setState({ introSeen: true })
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  await TestRenderer.act(() => { resolve({ emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: ['Monday'], dueTime: '07:00', isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }) })
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+})
+
 it('keeps the emoji the person chose while Astra reads when the answer arrives', async () => {
   mocks.suggestionAvailable = true
   let resolve!: (value: unknown) => void
