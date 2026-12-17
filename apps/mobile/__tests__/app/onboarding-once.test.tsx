@@ -350,6 +350,15 @@ describe('onboarding through the root layout', () => {
     expect(findByTestId(mounted, 'account-onboarding')[0]?.props.children).toBe('trial')
   })
 
+  it('opens at the first question when the device mark cannot be read', async () => {
+    const markKey = buildAccountScopedStorageKey(ONBOARDING_PRO_PENDING_KEY, 'account-failed')
+    vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key: string) => key === markKey ? Promise.reject(new Error('read failed')) : Promise.resolve(null))
+    await signIn(false, 'account-failed')
+    mounted = await renderRoot()
+    await settle()
+    expect(findByTestId(mounted, 'account-onboarding')[0]?.props.children).toBe('first habit')
+  })
+
   it('never restarts an onboarded account on second sign-in or a fresh device', async () => {
     await signIn(true)
     mounted = await renderRoot()
