@@ -77,6 +77,17 @@ describe('runNative', () => {
     }
   })
 
+  it('stops a tool that passes the process limit and reports it', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orbit-native-run-'))
+    try {
+      const run = runNative(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], directory, 1000)
+      expect(run.error?.message).toContain('ETIMEDOUT')
+      expect(run.status).toBeNull()
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
   it('reports the exit status and the output of a failed tool', () => {
     const directory = mkdtempSync(join(tmpdir(), 'orbit-native-run-'))
     try {
