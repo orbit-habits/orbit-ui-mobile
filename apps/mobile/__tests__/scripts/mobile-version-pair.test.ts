@@ -256,7 +256,6 @@ describe('iOS deployment record', () => {
         const kind = path.endsWith('/statuses') ? 'status' : 'create'
         calls.push({ kind, path, payload })
         return settle(() => {
-          // The order and states GitHub returned for deployment 8637609260: newest first, `inactive` above `success`.
           if (kind === 'status') { statuses.unshift({ state: 'inactive' }, { state: 'success' }); return { id: 1 } }
           const created = options.created ?? { id: 77, payload: payload.payload }
           if (Array.isArray(stored)) stored = [...stored, created]
