@@ -4,25 +4,20 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { I18nextProvider } from 'react-i18next'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
-import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
+import { createMockConfigResponse, createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { HabitList } from '@/components/habit-list'
 import { HabitRow, type HabitRowProps } from '@/components/habits/habit-row'
 import { testI18n } from '@/__tests__/support/i18n'
 import { configCache } from '@/lib/config-cache'
+import { clearAllTokens, setToken } from '@/lib/secure-store'
+import { useAuthStore } from '@/stores/auth-store'
 
-const request = vi.hoisted(() => vi.fn())
 const renders = vi.hoisted(() => ({ rows: [] as string[], cells: [] as string[] }))
-vi.mock('@/components/habits/create-habit-modal', () => ({ CreateHabitModal: () => null }))
-vi.mock('@/components/habits/reschedule-sheet', () => ({ RescheduleSheet: () => null }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => '22222222-2222-4222-8222-222222222222' }))
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('expo-device', () => ({ isDevice: true }))
+vi.mock('expo', async (importOriginal) => ({ ...await importOriginal<typeof import('expo')>(), isRunningInExpoGo: () => true }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }), useIsFocused: () => true }))
 vi.mock('react-i18next', async (importOriginal) => importOriginal<typeof import('react-i18next')>())
-vi.mock('@/lib/api-client', () => ({ apiClient: request }))
-vi.mock('@/stores/auth-store', () => {
-  const state = { isAuthenticated: true, user: { userId: 'render-account' } }
-  return { useAuthStore: Object.assign((select: (value: typeof state) => unknown) => select(state), { getState: () => state, subscribe: () => () => {} }) }
-})
 vi.mock('react-native', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-native')>()
   const { createElement, Fragment } = await import('react')
@@ -66,6 +61,25 @@ function createDay(logged: ReadonlySet<string>) {
   ]
 }
 
+function stubApi(id: string, logged: Set<string>) {
+  const page = (items: ReturnType<typeof createDay>) => Response.json({ items, totalCount: items.length, totalPages: 1, page: 1, pageSize: 200 })
+  const routes: Record<string, () => Response> = {
+    [`GET ${API.profile.get}`]: () => Response.json(createMockProfile({ language: 'en', timeZone: 'UTC' })),
+    [`GET ${API.config.get}`]: () => Response.json(createMockConfigResponse()),
+    [`GET ${API.habits.count}`]: () => Response.json({ count: 20 }),
+    [`GET ${API.habits.list}`]: () => page(createDay(logged)),
+    [`POST ${API.habits.log(id)}`]: () => {
+      logged.add(id)
+      return Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 })
+    },
+  }
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+    const route = `${init?.method ?? 'GET'} ${new URL(input).pathname}`
+    const respond = routes[route]
+    return respond ? Promise.resolve(respond()) : Promise.reject(new Error(`Unexpected request: ${route}`))
+  })
+}
+
 let tree: TestRenderer.ReactTestRenderer
 let client: QueryClient
 
@@ -73,6 +87,8 @@ afterEach(async () => {
   await act(() => tree.unmount())
   client.clear()
   configCache.setAccount(null)
+  await clearAllTokens()
+  useAuthStore.setState({ user: null, sessionPhase: 'signed-out', isAuthenticated: false })
   vi.useRealTimers()
 })
 
@@ -98,18 +114,9 @@ it.each([
   await testI18n.changeLanguage('en')
   configCache.setAccount('render-account')
   const logged = new Set<string>()
-  request.mockImplementation((url: string) => {
-    const key = url.split('?')[0]!
-    if (key === API.profile.get) return Promise.resolve(createMockProfile({ language: 'en', timeZone: 'UTC' }))
-    if (key === API.config.get) return Promise.resolve(DEFAULT_CONFIG)
-    if (key === API.habits.count) return Promise.resolve({ count: 20 })
-    if (key === API.habits.log(id)) {
-      logged.add(id)
-      return Promise.resolve({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 })
-    }
-    const items = key === API.habits.list ? createDay(logged) : []
-    return Promise.resolve({ items, totalCount: items.length, totalPages: 1, page: 1, pageSize: 200 })
-  })
+  stubApi(id, logged)
+  await setToken('access-token')
+  useAuthStore.setState({ user: { userId: 'render-account', name: 'Ada', email: 'ada@example.com' }, sessionPhase: 'signed-in', isAuthenticated: true, isLoading: false, expiresAt: null })
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const filters = view === 'today' ? { dateFrom: TODAY, dateTo: TODAY, includeOverdue: true } : {}
   await act(() => {
