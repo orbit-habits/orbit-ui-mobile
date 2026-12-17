@@ -36,6 +36,8 @@ export const queryClient = new QueryClient({
     },
     mutations: {
       retry: false,
+      // WHY: The default mode pauses an offline mutation in memory, so queueOrExecute never writes it to SQLite. https://tanstack.com/query/v5/docs/framework/react/guides/network-mode
+      networkMode: 'always',
     },
   },
 })
