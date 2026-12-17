@@ -731,7 +731,12 @@ jobs:
               if api_request deployments POST "$deployment_payload"; then :; else return "$?"; fi
               deployment_id=$(jq -er '.id | select(type == "number")' "$response_file") || return 1
             fi
-            api_request "deployments/${deployment_id}/statuses" POST "$status_payload"
+            local result
+            if api_request "deployments/${deployment_id}/statuses" POST "$status_payload"; then return 0; else result=$?; fi
+            # GitHub can store a write and still answer with an error, so the newest status decides.
+            if api_request "deployments/${deployment_id}/statuses?per_page=1" &&
+              jq -e '.[0].state == "success"' "$response_file" > /dev/null; then return 0; fi
+            return "$result"
           }
 
           deployment_payload=$(jq -n \

@@ -1,5 +1,6 @@
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
+const { pauseFor, recordDeployment } = require("../../../.github/scripts/record-github.cjs");
 
 const PAIRING = "Android open and production pair with iOS production. Android internal pairs with iOS staging.";
 
@@ -45,7 +46,6 @@ const PLATFORM_NAMES = { android: "Android", ios: "iOS" };
 const ENVIRONMENTS = ["staging", "production"];
 const PLATFORMS = ["android", "ios"];
 const DEPLOYMENT_PAGE_SIZE = 100;
-const RECORD_ATTEMPTS = 3;
 const STAGES = ["build", "upload"];
 const WAIT_INTERVAL_MS = 30_000;
 const MAXIMUM_WAIT_MINUTES = 120;
@@ -228,48 +228,18 @@ function planVersions(newest) {
   return { android, ios, inStep, laggingPlatform, nextVersion };
 }
 
-/**
- * Record one iOS upload. Each attempt first looks for the record of this exact upload on the commit,
- * so a lost creation response or a rerun reuses that record. A failed attempt repeats after a pause.
- */
-function recordIosDeployment({ environment, appVersion, buildNumber, variant, sha, platformOnlyReason, repository, logUrl, github = GITHUB, pause = pauseFor }) {
+/** Record one iOS upload. A retry or a rerun reuses the record of the same upload. */
+function recordIosDeployment({ environment, appVersion, buildNumber, variant, sha, platformOnlyReason, repository, logUrl, github, pause }) {
   const reason = typeof platformOnlyReason === "string" ? platformOnlyReason.trim() : "";
   const upload = { app_version: appVersion, ios_build_number: buildNumber, variant };
-  const deployments = `repos/${repository}/deployments`;
-  const recordOnce = () => {
-    const recorded = github.read(`${deployments}?sha=${sha}&task=${TASKS.ios}&environment=${environment}&per_page=${DEPLOYMENT_PAGE_SIZE}`);
-    if (!Array.isArray(recorded)) throw new Error("GitHub returned an unexpected deployments response");
-    const deployment = recorded.find((candidate) => Object.entries(upload).every(([key, value]) => candidate?.payload?.[key] === value))
-      ?? github.write(deployments, {
-        ref: sha, task: TASKS.ios, environment,
-        description: `iOS ${appVersion} (${buildNumber}) to TestFlight ${variant}`,
-        auto_merge: false, required_contexts: [],
-        payload: { ...upload, ...(reason ? { platform_only_reason: reason } : {}) },
-      });
-    if (!Number.isInteger(deployment?.id)) throw new Error("GitHub returned a deployment without a numeric id");
-    github.write(`${deployments}/${deployment.id}/statuses`, { state: "success", log_url: logUrl, auto_inactive: false });
-    return deployment.id;
-  };
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return recordOnce();
-    } catch (error) {
-      if (attempt === RECORD_ATTEMPTS) throw error;
-      pause(attempt * 2000);
-    }
-  }
-}
-
-function writeGitHub(path, payload) {
-  return JSON.parse(execFileSync("gh", ["api", "--method", "POST", path, "--input", "-"], {
-    encoding: "utf8", input: JSON.stringify(payload), timeout: 30_000, maxBuffer: 4 * 1024 * 1024,
-  }));
-}
-
-const GITHUB = { read: readGitHub, write: writeGitHub };
-
-function pauseFor(milliseconds) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+  return recordDeployment({
+    repository, sha, task: TASKS.ios, environment, identity: upload, github, pause,
+    create: {
+      description: `iOS ${appVersion} (${buildNumber}) to TestFlight ${variant}`,
+      payload: { ...upload, ...(reason ? { platform_only_reason: reason } : {}) },
+    },
+    status: { state: "success", log_url: logUrl, auto_inactive: false },
+  });
 }
 
 const FLAGS = {

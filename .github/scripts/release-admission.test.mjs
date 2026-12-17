@@ -193,8 +193,7 @@ test("staging smoke success is published only after the selected build passes sm
   assert.ok(steps.indexOf(record) > steps.indexOf(smoke))
   assert.equal(smoke["continue-on-error"], undefined)
   assert.equal(record.if, undefined)
-  assert.match(record.run, /state=success/)
-  assert.match(record.run, /web-staging-smoke/)
+  assert.match(record.run, /commit-status success web-staging-smoke/)
   assert.equal(web.jobs.staging.permissions.statuses, "write")
 })
 
