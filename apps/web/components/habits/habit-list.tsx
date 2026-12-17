@@ -124,6 +124,7 @@ export function HabitList({
   onAllCollapsedChange,
   onSurfaceOpenChange,
 }: Readonly<HabitListProps>) {
+  'use memo'
   const state = useHabitListModel({ ref, view, requestedDate, showCompleted, onShowCompleted, isSelectMode, selectedHabitIds, onBulkMove, searchQuery, onClearSearch, filters, onToggleSelection, onEnterSelectMode, onCreate, createRefusal, onSeeUpcoming, onAllLoadedIdsChange, onAllCollapsedChange, onSurfaceOpenChange })
   const { habitsQuery, t, accountGeneration } = state.queries
   const { parentPrompt, confirmParentSettlement, selectParentAncestor } = state.parentPrompts

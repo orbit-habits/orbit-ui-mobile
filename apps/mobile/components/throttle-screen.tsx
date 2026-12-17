@@ -9,6 +9,7 @@ import { NativeDialog } from '@/components/ui/native-dialog'
 import { getErrorSurface } from '@orbit/shared/utils'
 
 export function ThrottleScreen() {
+  'use no memo' // WHY: React Compiler would cache the theme of the first render. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
   const { error, clear } = useThrottleStore()
   const upgradeRequired = useVersionGateStore((s) => s.upgradeRequired)

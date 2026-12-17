@@ -125,6 +125,7 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   initialHabits: TodayInitialHabits | null
   preloadedProfile?: Profile
 }>) {
+  'use memo'
   const view = useTodayPage(initialToday, initialHabits)
   const completedDay = view.activeView === 'today' && !view.data.filters.frequencyUnit && view.nav.dateStr === view.nav.today &&
     getAllDoneOnDate(view.data.habitsById, view.data.childrenByParent, view.nav.dateStr).allDone
