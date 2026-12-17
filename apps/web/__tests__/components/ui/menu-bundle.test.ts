@@ -6,6 +6,7 @@ it.each([
   { entryPoint: 'components/navigation/notification-delete-notice.tsx', eager: 'lib/pending-notification-deletes.ts', deferred: 'components/ui/toast.tsx' },
   { entryPoint: 'components/ui/dropdown-menu.tsx', eager: '@radix-ui/react-dropdown-menu/', deferred: 'components/ui/sheet.tsx' },
   { entryPoint: 'components/onboarding/retained-onboarding-overlay.tsx', eager: 'components/onboarding/onboarding-actions-context.tsx', deferred: 'components/onboarding/onboarding-flow.tsx' },
+  { entryPoint: 'components/milestone-share/milestone-share-prompt.tsx', eager: 'stores/referral-prompt-store.ts', deferred: 'components/milestone-share/milestone-share-card.tsx' },
 ])('keeps $entryPoint eager and defers its presentation', ({ entryPoint, eager, deferred }) => {
   const graph = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { build } from 'esbuild';

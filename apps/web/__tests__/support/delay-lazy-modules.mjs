@@ -23,7 +23,7 @@ export const LAZY_COMPONENT_MODULES = [
   'desktop-release-shell',
   'command/command-palette-dialog',
   'gamification/celebration-item',
-  'milestone-share/milestone-share-card',
+  'milestone-share/milestone-share-view',
 ]
 
 /**

@@ -61,6 +61,7 @@ import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-sha
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 function resetStores() {
@@ -78,6 +79,7 @@ async function armMilestoneShare(milestoneKey: string) {
     useEngagementPromptStore.getState().armMilestoneSharePrompt(milestoneKey)
     await Promise.resolve()
   })
+  await waitForLazyContent()
 }
 
 async function armReferral(milestoneKey: string) {
