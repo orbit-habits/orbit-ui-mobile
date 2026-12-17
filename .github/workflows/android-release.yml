@@ -710,7 +710,7 @@ jobs:
             return 1
           }
 
-          record_upload() {
+          find_upload() {
             local page=1 count
             deployment_id=''
             while :; do
@@ -727,11 +727,26 @@ jobs:
               if (( count < 100 )); then break; fi
               page=$((page + 1))
             done
+          }
+
+          # GitHub can answer a write with an error after it stored the write, so a read settles each failed write.
+          record_upload() {
+            find_upload || return "$?"
             if [[ -z "$deployment_id" ]]; then
-              if api_request deployments POST "$deployment_payload"; then :; else return "$?"; fi
-              deployment_id=$(jq -er '.id | select(type == "number")' "$response_file") || return 1
+              if api_request deployments POST "$deployment_payload"; then
+                deployment_id=$(jq -er '.id | select(type == "number")' "$response_file") || return 1
+              else
+                local result=$?
+                (( result == 1 )) && find_upload && [[ -n "$deployment_id" ]] || return "$result"
+              fi
             fi
+            status_target="$deployment_id"
             api_request "deployments/${deployment_id}/statuses" POST "$status_payload"
+          }
+
+          status_landed() {
+            [[ -n "$status_target" ]] && api_request "deployments/${status_target}/statuses?per_page=100" &&
+              jq -e 'type == "array" and any(.[]; .state == "success")' "$response_file" > /dev/null
           }
 
           deployment_payload=$(jq -n \
@@ -750,9 +765,13 @@ jobs:
             --arg log_url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             '{state: "success", log_url: $log_url, auto_inactive: false}')
 
+          status_target=''
           for attempt in 1 2 3; do
             if record_upload; then break; else result=$?; fi
-            if (( result == 2 || attempt == 3 )); then exit "$result"; fi
+            if (( result == 2 || attempt == 3 )); then
+              if status_landed; then deployment_id="$status_target"; break; fi
+              exit "$result"
+            fi
             sleep "$((attempt * 2))"
           done
 
