@@ -73,10 +73,10 @@ test('the guard job starts only when the plan found a lost test, and it has a ti
 
 test('the guard job installs from the cached lockfile, then runs the guard with the budget and the summary', () => {
   const uses = guard.steps.map((step) => step.uses ?? step.run?.split('\n')[0])
-  assert.deepEqual(uses.slice(0, 5), ['actions/checkout@v7', 'actions/setup-node@v7', './.github/actions/restore-npm-cache', 'npm ci || npm ci', 'status=0'])
-  assert.equal(guard.steps[0].with['fetch-depth'], 2)
+  assert.deepEqual(uses.slice(0, 6), ['echo "GUARD_STARTED_AT=$(date +%s000)" >> "$GITHUB_ENV"', 'actions/checkout@v7', 'actions/setup-node@v7', './.github/actions/restore-npm-cache', 'npm ci || npm ci', 'status=0'])
+  assert.equal(guard.steps[1].with['fetch-depth'], 2)
   const run = runStep(guard, 'Run the deleted test guard').run
-  assert.match(run, /node tools\/deleted-test-guard\.mjs --base HEAD\^1 --budget-minutes 10 /)
+  assert.match(run, /node tools\/deleted-test-guard\.mjs --base HEAD\^1 --budget-minutes 10 --started-at "\$GUARD_STARTED_AT" /)
   assert.match(run, /--summary-file "\$RUNNER_TEMP\/guard-summary\.md"/)
   assert.match(run, /--comment-file "\$RUNNER_TEMP\/guard-comment\.md"/)
   assert.match(run, /cat "\$RUNNER_TEMP\/guard-summary\.md" >> "\$GITHUB_STEP_SUMMARY"/)

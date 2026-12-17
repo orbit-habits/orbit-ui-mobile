@@ -11,7 +11,7 @@ import { renderComment, renderSummary } from "./lib/deleted-test-guard/report.mj
 
 const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const USAGE = `usage: deleted-test-guard.mjs --base <commit> [--head <commit>] [--repo <dir>] [--budget-minutes <n>] [--plan]
-                              [--summary-file <file>] [--comment-file <file> --comment-sha <sha>]
+                              [--started-at <epoch ms>] [--summary-file <file>] [--comment-file <file> --comment-sha <sha>]
 
   Finds the test files of apps/web, apps/mobile and packages/shared that lose lines between two commits. Without --plan,
   it prints { lost, review, killed, survived } as JSON: the covered base lines of the lost tests that no head test covers, the lines
@@ -22,6 +22,7 @@ const USAGE = `usage: deleted-test-guard.mjs --base <commit> [--head <commit>] [
   --head <commit>  the head commit, default HEAD. Without --plan it must be the checked out commit, with no local change.
   --repo <dir>     the checkout to check, default the repository of this tool
   --budget-minutes <n>  the time budget, default ${DEFAULT_BUDGET_MINUTES}, counted from the start. Over it, each run stops and each lost test file goes to review.
+  --started-at <epoch ms>  the start of the CI job. The budget then counts from it and keeps the end of the job for the summary, the comment and the post steps.
   --summary-file <file>  write the Markdown summary: the surviving mutants, the lost lines and the items for the AI review, each with its file and line
   --comment-file <file>  write the comment that asks the AI review. It starts with <!-- deleted-test-guard:<sha> -->. With no item for the review, it writes no file. Needs --comment-sha.
   --comment-sha <sha>    the 40 character head sha of the pull request, never the merge commit
@@ -33,7 +34,7 @@ exit codes: 0 success, 1 a covered line lost its coverage or a killed mutant sur
 let options
 try {
   ({ values: options } = parseArgs({
-    options: { base: { type: "string" }, head: { type: "string", default: "HEAD" }, repo: { type: "string" }, "budget-minutes": { type: "string", default: String(DEFAULT_BUDGET_MINUTES) }, "summary-file": { type: "string" }, "comment-file": { type: "string" }, "comment-sha": { type: "string" }, plan: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+    options: { base: { type: "string" }, head: { type: "string", default: "HEAD" }, repo: { type: "string" }, "budget-minutes": { type: "string", default: String(DEFAULT_BUDGET_MINUTES) }, "started-at": { type: "string" }, "summary-file": { type: "string" }, "comment-file": { type: "string" }, "comment-sha": { type: "string" }, plan: { type: "boolean" }, help: { type: "boolean", short: "h" } },
   }))
 } catch (error) {
   console.error(`deleted-test-guard: ${error.message}\n\n${USAGE}`)
@@ -56,6 +57,13 @@ if (!(budgetMinutes > 0) || !Number.isFinite(budgetMinutes)) {
   process.exit(2)
 }
 
+// 13 digits: a time in seconds would read as a job that started decades ago and send every lost test to the review.
+if (options["started-at"] !== undefined && !/^\d{13}$/.test(options["started-at"])) {
+  console.error(`deleted-test-guard: --started-at must be a time in epoch milliseconds\n\n${USAGE}`)
+  process.exit(2)
+}
+const startedAt = options["started-at"] === undefined ? undefined : Number(options["started-at"])
+
 const repo = options.repo === undefined ? TOOL_ROOT : resolve(options.repo)
 let lost
 try {
@@ -70,7 +78,7 @@ if (options.plan) {
   process.exit(0)
 }
 try {
-  const result = await checkCoverage({ repo, base: options.base, head: options.head, budgetMs: budgetMinutes * 60 * 1000, log: (line) => console.error(line) })
+  const result = await checkCoverage({ repo, base: options.base, head: options.head, budgetMs: budgetMinutes * 60 * 1000, startedAt, log: (line) => console.error(line) })
   console.log(JSON.stringify(result, null, 2))
   if (options["summary-file"]) writeFileSync(options["summary-file"], renderSummary(result))
   if (options["comment-file"] && result.review.length > 0) writeFileSync(options["comment-file"], renderComment(result, options["comment-sha"]))
