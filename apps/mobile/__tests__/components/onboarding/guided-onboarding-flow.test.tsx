@@ -456,6 +456,25 @@ it('keeps the repeat the person chose while Astra reads when the answer arrives'
   expect(textOf(emojiControl)).toBe('🚶')
 })
 
+it('drops the open answer when the sentence changes', async () => {
+  mocks.suggestionAvailable = true
+  let resolve!: (value: unknown) => void
+  mocks.suggest.mockReturnValue(new Promise((done) => { resolve = done }))
+  useOnboardingDraftStore.setState({ introSeen: true })
+  const tree = await mount()
+  const { flow } = en.onboarding
+  await typePhrase(tree, en, 'Walk every Monday at 18:00')
+  const whatRow = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith(`${flow.guided.summary.what},`))!
+  await TestRenderer.act(() => { (whatRow.props.onPress as () => void)() })
+  const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === flow.guided.what.question)!
+  await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)('Read a book') })
+  await press(tree, flow.back)
+  await TestRenderer.act(() => { resolve({ emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: '07:00', isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }) })
+  const emojiControl = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!
+  expect(textOf(emojiControl)).not.toBe('🚶')
+  expect(emojiControl.props.accessibilityHint).not.toBe(en.habits.form.proposedByAstra)
+})
+
 it('renders the current Android onboarding with the flag off', async () => {
   const tree = await mount(false)
   expect(texts(tree)).toContain(en.onboarding.flow.what.title)
