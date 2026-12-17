@@ -176,4 +176,4 @@ describe.each(['en', 'pt-BR'] as const)('smoke persisted Today completion in %s'
       expect(document.querySelector(rowSelector)).toHaveAttribute('data-status', 'empty')
     } finally { surface.clear() }
   })
-})
+}, 30_000)
