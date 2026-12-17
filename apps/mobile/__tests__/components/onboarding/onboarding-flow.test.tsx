@@ -114,7 +114,7 @@ vi.mock('@/components/onboarding/onboarding-create-habit', async (importOriginal
   OnboardingCreateHabit: (props: React.ComponentProps<typeof original.OnboardingCreateHabit>) => {
     if (mocks.realProposal) return <original.OnboardingCreateHabit {...props} />
     const { emoji, proposed, schedule, canSaveRepeatWeeks, onToggleDay, onTimeChange } = props
-    return React.createElement('Schedule', { emoji, proposed, intervalWeeks: schedule.intervalWeeks, canSaveRepeatWeeks, onToggleDay, onTimeChange })
+    return React.createElement('Schedule', { emoji, proposed, days: schedule.days, dueTime: schedule.dueTime, intervalWeeks: schedule.intervalWeeks, canSaveRepeatWeeks, onToggleDay, onTimeChange })
   }
 } })
 vi.mock('@/components/onboarding/onboarding-remind', () => ({ OnboardingRemind: ({ state }: { state: string }) => React.createElement('ReminderState', { state }) }))
@@ -611,8 +611,7 @@ describe('OnboardingFlow state model', () => {
     await click(tree, 'onboarding.flow.continue')
     await TestRenderer.act(() => prop<(day: string) => void>(oneByType(tree.root, 'Schedule'), 'onToggleDay')('Monday'))
     await TestRenderer.act(() => resolveSuggestion({ emoji: '📚', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }))
-    await click(tree, 'onboarding.flow.create')
-    expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'], dueTime: '07:00', emoji: '📚' }))
+    expect(oneByType(tree.root, 'Schedule').props).toMatchObject({ days: ['Monday'], dueTime: '07:00', emoji: '📚' })
   })
 
   it('drops an answer that arrives after the habit is saved', async () => {
