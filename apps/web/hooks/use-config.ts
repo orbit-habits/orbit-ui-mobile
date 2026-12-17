@@ -17,6 +17,7 @@ async function fetchConfig(signal: AbortSignal): Promise<unknown> {
 }
 
 export function useConfig() {
+  'use no memo' // WHY: React Compiler would drop the bare `query.data` read below, so a refetch would render every consumer. https://react.dev/reference/react-compiler/directives/use-no-memo
   const scope = useSyncExternalStore(configCache.subscribe, configCache.getSnapshot, configCache.getServerSnapshot)
   const query = useQuery({
     queryKey: configKeys.detail(scope.accountId, scope.generation),
