@@ -243,18 +243,25 @@ const dispatchRelease = async (ctx, state, step) => {
   await dispatchWith(ctx, state, step, args)
 }
 
+/** A 4xx answer proves that GitHub started no run. Any other failure can follow an applied dispatch, so the train looks for the run. */
+const refused = (error) => /\bHTTP 4\d\d\b/.test(error.message)
+
 /** Writes the step as dispatching before the dispatch, so a restart never dispatches it twice. */
 const dispatchWith = async (ctx, state, step, args) => {
   step.dispatchedAt = ctx.now()
   step.dispatchedRunId = null
+  step.dispatchError = null
   step.state = "dispatching"
   save(ctx, state)
   try {
     step.dispatchedRunId = await ctx.ports.dispatch(args) ?? null
-  } catch (error) { return stopTrain(ctx, state, step, `dispatch failed: ${error.message}`) }
+  } catch (error) {
+    if (refused(error)) return stopTrain(ctx, state, step, `dispatch failed: ${error.message}`)
+    step.dispatchError = error.message
+  }
   step.state = "dispatched"
   save(ctx, state)
-  stepLine(ctx, step, "dispatched")
+  stepLine(ctx, step, step.dispatchError === null ? "dispatched" : `the dispatch failed with no refusal, so the step looks for its run: ${step.dispatchError}`)
 }
 
 /** The shared version and the two Android codes, read when the first mobile step dispatches. Each mobile workflow builds the planned commit through `source_sha`, so `main` can move. */
@@ -310,18 +317,20 @@ const WORKFLOW_FILES = { release: "release.yml", android: "android-release.yml",
 /**
  * The run of a dispatched step, null while it is not listed yet, or an error text. The id that the dispatch printed names the run.
  * With no id (a restart in the middle of a dispatch), the one new dispatch run is the run of the step. Its head commit proves
- * nothing, because `main` can move between a dispatch and its run.
+ * nothing, because `main` can move between a dispatch and its run. A run that another step of the train holds is never new.
  */
-const resolveRun = async (ctx, step) => {
+const resolveRun = async (ctx, step, train) => {
+  const taken = new Set([step.previousRunId, ...train.steps.filter((other) => other !== step).map((other) => other.runId)])
   const runs = await ctx.ports.listRuns(SERVICES[step.service].repoKey, WORKFLOW_FILES[step.kind])
   const title = step.kind === "android" ? `Android Release ${step.version} (${step.code}) to ${TRACKS[step.environment]} on ` : null
   const id = step.dispatchedRunId ?? null
   const isNew = (run) => run.event === "workflow_dispatch" && run.headBranch === "main" &&
-    Date.parse(run.createdAt) >= step.dispatchedAt - CLOCK_SKEW_MS && run.databaseId !== step.previousRunId
+    Date.parse(run.createdAt) >= step.dispatchedAt - CLOCK_SKEW_MS && !taken.has(run.databaseId)
   const matches = runs.filter((run) => (id === null ? isNew(run) : run.databaseId === id) && (title === null || run.displayTitle?.startsWith(title)))
   if (matches.length === 1) return { run: matches[0] }
   if (matches.length > 1) return { error: `${matches.length} new runs match the dispatch, so no run is unique` }
-  return ctx.now() - step.dispatchedAt > RUN_FIND_MS ? { error: "no unique new run appeared for the dispatch" } : { run: null }
+  if (ctx.now() - step.dispatchedAt <= RUN_FIND_MS) return { run: null }
+  return { error: step.dispatchError ? `dispatch failed: ${step.dispatchError}` : "no unique new run appeared for the dispatch" }
 }
 
 /** The newest listed Tests run and Guards run at the planned commit of a step, null for a workflow with none. */
@@ -336,11 +345,18 @@ const startTests = async (ctx, state, step) => {
   const green = (await runsAtPlanned(step, ctx.ports.listMainRuns)).every(passed)
   const head = await ctx.ports.mainHead(SERVICES[step.service].repoKey).catch(() => null)
   let dispatched = !green && head === step.plannedSha
+  const startedAt = ctx.now()
+  let dispatchError = null
   if (dispatched) {
     const ids = []
-    try {
-      for (const workflow of GATE_WORKFLOWS) ids.push(await ctx.ports.dispatch(["workflow", "run", workflow, "--repo", slugOf(ctx, step.service), "--ref", "main"]))
-    } catch (error) { return stopTrain(ctx, state, step, `the Tests and Guards dispatch failed: ${error.message}`) }
+    for (const workflow of GATE_WORKFLOWS) {
+      try {
+        ids.push(await ctx.ports.dispatch(["workflow", "run", workflow, "--repo", slugOf(ctx, step.service), "--ref", "main"]))
+      } catch (error) {
+        if (refused(error)) return stopTrain(ctx, state, step, `the Tests and Guards dispatch failed: ${error.message}`)
+        dispatchError = error.message
+      }
+    }
     // `main` can move between the head read and a dispatch. A run of a later commit tests nothing here, so the step then reads the runs of `main` at the planned commit.
     const heads = await Promise.all(ids.filter(Boolean).map((id) => ctx.ports.runStatus(SERVICES[step.service].repoKey, id).then((run) => run.headSha, () => step.plannedSha)))
     dispatched = heads.every((sha) => sha === step.plannedSha)
@@ -348,7 +364,7 @@ const startTests = async (ctx, state, step) => {
   step.state = "testing"
   step.previousRunId = step.runId
   step.runId = null
-  step.tests = { dispatchedAt: ctx.now(), ran: {}, readRunningAt: {}, dispatched }
+  step.tests = { dispatchedAt: startedAt, ran: {}, readRunningAt: {}, dispatched, dispatchError }
   step.retried = true
   save(ctx, state)
   const next = dispatched ? "dispatched test.yml and guards.yml" : green ? "the planned SHA has green runs, so the release dispatches again" : "main moved, so the step waits for the runs at the planned SHA"
@@ -369,6 +385,7 @@ const checkTests = async (ctx, state, step) => {
     save(ctx, state)
     return stepLine(ctx, step, "Tests and Guards are green: the release dispatches again")
   }
+  if (step.tests.dispatchError && runs.includes(null) && ctx.now() - step.tests.dispatchedAt > RUN_FIND_MS) return stopTrain(ctx, state, step, `the Tests and Guards dispatch failed: ${step.tests.dispatchError}`)
   // A run goes back to queued between its job waves, so only the time between two polls that both read in_progress counts.
   step.tests.ran ??= {} // a train state written before the run time clock has no map
   step.tests.readRunningAt ??= {}
@@ -405,7 +422,7 @@ const checkStep = async (ctx, state, step) => {
   if (step.state === "testing") return checkTests(ctx, state, step)
   const repoKey = SERVICES[step.service].repoKey
   if (step.runId === null) {
-    const resolved = await resolveRun(ctx, step)
+    const resolved = await resolveRun(ctx, step, state.train)
     if (resolved.error) return stopTrain(ctx, state, step, resolved.error)
     if (resolved.run === null) return
     step.runId = resolved.run.databaseId
