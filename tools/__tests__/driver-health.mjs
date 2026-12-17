@@ -23,6 +23,7 @@ export const cases = async () => {
     ["error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com", "network"],
     ["gh api graphql failed: gh: HTTP 502: Bad Gateway", "server"],
     ["gh api graphql failed: gh: HTTP 504: Gateway Timeout", "server"],
+    ["gh pr create failed: GraphQL: Something went wrong while executing your query on 2026-12-17T15:59:00Z.", "server"],
     ["GitHub read ceiling reached", "timeout"],
     ["gh api graphql returned errors: [{\"message\":\"API rate limit exceeded for user ID 1\"}]", "rate-limit"],
     ["gh api graphql returned errors: {}", "other"],

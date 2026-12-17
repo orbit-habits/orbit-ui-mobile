@@ -1723,6 +1723,68 @@ const pushCases = async () => {
   same("drive: fix branches push first, then new branches by finish time, and a branch that the remote holds at the same head gets no push", [pushesOf(ordered), createsOf(ordered).length, queuedPushes(ordered)], [["push origin fix", "push origin new-early", "push origin new-late"], 0, []])
 }
 
+/** A GitHub failure after the push uses no launch and no re-plan, and a failure of the work keeps the ladder. */
+const pullOpenFailureCases = async () => {
+  const gitDir = join(root, "drive-pull-open-git-dir")
+  mkdirSync(gitDir, { recursive: true })
+  writeFileSync(join(gitDir, "orbit-pull.md"), "Build the thing\n\nTracks thomasluizon/orbit-tickets#7\n\nRemaining: none\n")
+  const stderrOf = (stderr) => ({ status: 1, stdout: "", stderr })
+  const serverError = stderrOf("GraphQL: Something went wrong while executing your query on 2026-12-17T15:59:00Z.")
+  const openScene = (answer, { failComment = false } = {}) => {
+    const pulls = { ui: [], api: [], landing: [] }
+    const state = { answer, pushed: false }
+    const scene = scenario({
+      tickets: [ticket(7)], pulls,
+      routes: [["--head chore/ticket-7", () => (pulls.ui.length > 0 ? "40\n" : "")]],
+      gitRoutes: [["ls-remote", () => (state.pushed ? `${NEXT_HEAD}\trefs/heads/chore/ticket-7\n` : "")], ["--absolute-git-dir", gitDir], heads(HEAD, NEXT_HEAD), ["log --format=%H", `${NEXT_HEAD}\n`]],
+      workerRuns: (file) => {
+        if (file === "git") { state.pushed = true; return null }
+        if (state.answer !== null) return state.answer
+        pulls.ui.push(pull(40, { headRef: "chore/ticket-7", headSha: NEXT_HEAD, reviews: [], comments: [] }))
+        return null
+      },
+    })
+    if (failComment) scene.env.github.comment = async (key) => { if (key === "ui") throw new Error("gh api failed: gh: HTTP 502: Bad Gateway") }
+    const creates = () => only(scene.calls, "workerRun").filter((call) => call[1] === "gh").length
+    const run = async (ticks) => { for (let tick = 0; tick < ticks; tick += 1) await scene.run() }
+    return { scene, state, creates, run }
+  }
+
+  const failures = [
+    ["a GraphQL server error", serverError],
+    ["a network error", stderrOf('Post "https://api.github.com/graphql": dial tcp: i/o timeout')],
+    ["a timeout with no output", { status: null, timedOut: true, stdout: "", stderr: "" }],
+    ["a rate limit", stderrOf("GraphQL: API rate limit already exceeded for user ID 1.")],
+  ]
+  for (const [label, answer] of failures) {
+    const { scene, state, creates, run } = openScene(answer)
+    await run(4)
+    const during = [scene.launched.length, creates(), queuedPushes(scene).length]
+    state.answer = null
+    await run(2)
+    same(`drive: ${label} from gh pr create uses no launch and no re-plan, and the next tick opens the pull request`, [during, scene.launched.length, creates(), queuedPushes(scene), only(scene.calls, "workerRun").filter((call) => call[1] === "git").length], [[1, 3, 1], 1, 4, [], 1])
+  }
+
+  const work = openScene(stderrOf("GraphQL: No commits between main and chore/ticket-7 (createPullRequest)"))
+  await work.run(2)
+  same("drive: a gh pr create error of the work itself counts the launch as today", work.scene.launched.length, 2)
+
+  const mixed = openScene(serverError)
+  await mixed.run(2)
+  mixed.state.answer = stderrOf("GraphQL: No commits between main and chore/ticket-7 (createPullRequest)")
+  await mixed.run(1)
+  same("drive: a work error after a server error gives the ladder back", mixed.scene.launched.length, 2)
+
+  const after = openScene(null, { failComment: true })
+  await after.run(3)
+  same("drive: a server error after the pull request opened starts no launch in the same tick or later", [after.scene.launched.length, after.creates()], [1, 1])
+
+  const capped = openScene(null)
+  capped.scene.env.branchOverCap = () => ["size-over-cap:401"]
+  await capped.run(2)
+  same("drive: the size cap keeps its ladder: no pull request, and the re-plan run", [capped.creates(), capped.scene.launched.length, capped.scene.launched.at(-1).order.includes("size-over-cap:401")], [0, 2, true])
+}
+
 const pullfrogRun = (databaseId, createdOffset, updatedOffset, status = "completed") => ({ databaseId, displayTitle: `Respond to mention on #7 [run${databaseId}]`, status, conclusion: status === "completed" ? "success" : "", createdAt: iso(createdOffset), updatedAt: iso(updatedOffset) })
 
 const reviewRunCases = async () => {
@@ -9596,6 +9658,7 @@ export const driverUnit = async () => {
   await workerCases()
   await pushCases()
   await ownerTokenCases()
+  await pullOpenFailureCases()
   await branchSizeCases()
   await resumeCases()
   await capCases()

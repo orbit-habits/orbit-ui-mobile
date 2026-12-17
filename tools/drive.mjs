@@ -4428,7 +4428,7 @@ const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNum
   writeFileSync(bodyFile, `${(labelLine ? rest.slice(first + 1) : rest).join("\n").trim()}\n`)
   const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", await pullBaseOf(env, worktree, branch), "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
   rmSync(bodyFile, { force: true })
-  if (created.status !== 0) throw new Error(`gh pr create failed: ${oneLine(created.stderr)}`)
+  if (created.status !== 0) throw new Error(`gh pr create failed: ${created.timedOut ? "timed out: " : ""}${oneLine(created.stderr)}`)
   return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
 }
 
@@ -4521,6 +4521,30 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
   return markPush(env, current, { requested: entry.head })
 }
 
+/** The classes of `errorClassOf` that name a failure of GitHub or of the way to it, and never of the work. */
+const GITHUB_FAILURES = new Set(["server", "network", "timeout", "rate-limit"])
+
+/**
+ * Opens the pull request of a pushed branch, or finds it, then runs the steps that need its number. A failure of GitHub marks the
+ * queue entry `awaitsPull`: `admissionVerdict` then launches nothing until the pull request is in the read. Any other failure clears it.
+ */
+const openAndRecord = async (env, mem, ticket, entry, context) => {
+  const { repoKey, branch, sessionId, shas } = entry
+  try {
+    const number = entry.prNumber ?? await openPullNumber(env, repoKey, branch) ?? await openPull(env, mem, ticket, entry)
+    if (number === null) return
+    // Before the request, so its plan sees the change as applied.
+    if (entry.applies && ticket) await recordApplied(env, ticket, { branch, prNumber: number, through: entry.applies })
+    await requestAtPush(env, mem, ticket, entry, number, context)
+    if (sessionId) await recordCommits(env, repoKey, number, sessionId, shas)
+  } catch (error) {
+    // Read again: `requestAtPush` may have marked the entry before it failed.
+    const queued = readPushes(env).find((other) => samePush(other, entry))
+    if (queued) markPush(env, queued, { awaitsPull: GITHUB_FAILURES.has(errorClassOf(error)) })
+    throw error
+  }
+}
+
 /**
  * Pushes one queued branch with the worker token, opens its pull request when it has none, asks for the review, and writes the
  * record comments of its commits. A branch that the remote holds already gets no push. A branch over the size cap, or with no
@@ -4528,7 +4552,7 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
  * queued for the next launch. A fix of a pull request that a review pass read skips the size and file caps, and the chromium deletion cap still refuses it. Returns "refused" for those, "forbidden" for HTTP 403, and throws for any other failure.
  */
 const pushOne = async (env, mem, ticket, entry, context) => {
-  const { repoKey, branch, worktree, head, sessionId, shas } = entry
+  const { repoKey, branch, worktree, head } = entry
   if (!(await remoteHolds(env, worktree, branch, head))) {
     // A fix of a pull request that a review pass read is never refused for its size or its file count. The chromium deletion cap still refuses it.
     const current = entry.prNumber === null ? null : context.states.find((state) => state.repositoryKey === repoKey)?.pulls.find((pull) => pull.number === entry.prNumber) ?? null
@@ -4547,12 +4571,7 @@ const pushOne = async (env, mem, ticket, entry, context) => {
       throw new Error(`git push failed: ${oneLine(pushed.stderr)}`)
     }
   }
-  const open = entry.prNumber ?? await openPullNumber(env, repoKey, branch)
-  const number = open ?? await openPull(env, mem, ticket, entry)
-  // Before the request, so its plan sees the change as applied.
-  if (number !== null && entry.applies && ticket) await recordApplied(env, ticket, { branch, prNumber: number, through: entry.applies })
-  if (number !== null) await requestAtPush(env, mem, ticket, entry, number, context)
-  if (number !== null && sessionId) await recordCommits(env, repoKey, number, sessionId, shas)
+  await openAndRecord(env, mem, ticket, entry, context)
   return "pushed"
 }
 
@@ -5796,6 +5815,9 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
   const tracking = state.pulls.filter((pull) => pull.tracks === ticket.number)
   const working = running.workers.filter(({ record }) => record.ticketNumber === ticket.number)
   const busy = tracking.length > 0 || working.length > 0
+  // A pushed branch whose pull request GitHub failed to open is finished work: no launch and no re-plan until the read holds the pull request.
+  const unopened = readPushes(env).find((entry) => entry.repoKey === ticket.repoKey && entry.ticketNumber === ticket.number && entry.awaitsPull && !tracking.some((pull) => pull.headRef === entry.branch))
+  if (unopened !== undefined) return stop(`the pull request of ${unopened.branch} waits for GitHub`)
   const grants = openLockGrants(env, states)
   // A broken or doubled part comment changes which parts the ticket has, so its check runs before the driver reads the parts.
   if (partProblem(ticket.comments.filter((comment) => comment.kind === null)) !== null) return refusedVerdict(await ticketRefusal(env, ticket, grants), busy)
