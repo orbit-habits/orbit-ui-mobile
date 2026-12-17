@@ -156,4 +156,5 @@ it.each(['bulkLogHabits', 'bulkSkipHabits'] as const)('writes nothing on an unma
   })
   expect(inputs.logMutateAsync).not.toHaveBeenCalled()
   expect(skip).not.toHaveBeenCalled()
+  expect(storage.get(`@orbit/bulk-replay-successes:${accountId}`)).toBe('[]')
 })
