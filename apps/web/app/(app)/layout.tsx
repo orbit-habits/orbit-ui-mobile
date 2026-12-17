@@ -13,6 +13,7 @@ import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-
 import { useTranslations } from 'next-intl'
 import { Providers } from '@/lib/providers'
 import { DestinationShell } from '@/components/shell/destination-shell'
+import { PushHabitCreate } from '@/components/shell/push-habit-create'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { AppToastHost } from '@/components/ui/app-toast-host'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
@@ -70,7 +71,7 @@ import {
 } from './onboarding-overlay-state'
 import { ApiFetchI18nProvider } from '@/lib/api-fetch-i18n-provider'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
-import { resolveShellChrome, HABIT_CREATE_OVERLAY_ID, buildHabitCreateHref, resolveHabitDetailRouteDate, isShareableAchievement, SHELL_ROOT_PATHS } from '@orbit/shared/utils'
+import { resolveShellChrome, isShareableAchievement, SHELL_ROOT_PATHS } from '@orbit/shared/utils'
 import { AccountEventConnection } from '@/lib/account-event-connection'
 import { isPublicPath } from '@/lib/public-paths'
 import { useHasSessionCookie } from '@/lib/session-cookie-provider'
@@ -119,27 +120,6 @@ function OpenAstraFromQuery({ pathname, onOpen }: Readonly<{
     router.replace(pathname)
   }, [onOpen, pathname, queryClient, router, searchParams])
 
-  return null
-}
-
-function PushHabitCreateFromQuery({ pathname, activeView, onNavigated }: Readonly<{
-  pathname: string
-  activeView: string
-  onNavigated: () => void
-}>) {
-  const searchParams = useSearchParams()
-  const router = useRouter()
-  useEffect(() => {
-    if (!useUIStore.getState().showCreateModal) return
-    const queryString = searchParams.size ? `?${searchParams}` : ''
-    const from = `${pathname}${queryString}`
-    const conversation = useUIStore.getState().astraConversationOpen
-    useUIStore.getState().registerOpenOverlay(HABIT_CREATE_OVERLAY_ID)
-    onNavigated()
-    useUIStore.getState().setAstraConversationOpen(false)
-    setRouteTransitionIntent('forward')
-    router.push(buildHabitCreateHref({ from, conversation, date: activeView === 'today' && pathname === '/' ? resolveHabitDetailRouteDate(searchParams.get('date')) : null }))
-  }, [activeView, onNavigated, pathname, router, searchParams])
   return null
 }
 
@@ -203,6 +183,13 @@ function SyncComposerDate({ onChange }: Readonly<{ onChange: (date: string | und
   return null
 }
 
+type PromptProgress = readonly [criteriaMet: boolean, offered: boolean]
+
+function useOverlayBlockingWaitingPrompt(...prompts: PromptProgress[]): boolean {
+  const waiting = prompts.some(([criteriaMet, offered]) => criteriaMet && !offered)
+  return useUIStore((state) => waiting && hasOpenPromptBlockingOverlay(state))
+}
+
 function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter()
   useResetOnAccountChange(() => router.refresh())
@@ -235,9 +222,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     for (const tabRoute of SHELL_ROOT_PATHS) router.prefetch(tabRoute)
   }), [router])
   useDestinationIntentPrefetch(router)
-  const activeView = useUIStore((s) => s.activeView)
   const todayFabHidden = useUIStore((s) => s.todayFabHidden)
-  const showCreateModal = useUIStore((s) => s.showCreateModal)
   const setShowCreateModal = useUIStore((s) => s.setShowCreateModal)
   const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
   const toastInConversation = astraConversationOpen
@@ -259,7 +244,6 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
   const [showCalendarPrompt, setShowCalendarPrompt] = useAccountScopedState(false)
   const { sheetRef: calendarSheetRef, closeSheet: closeCalendarSheet } = useSheetHost()
   const [calendarPromptOffered, setCalendarPromptOffered] = useAccountScopedState(false)
-  const anotherOverlayOpen = useUIStore(hasOpenPromptBlockingOverlay)
   const calendarPromptId = useId()
   const importPromptId = useId()
   const unregisterOpenOverlay = useUIStore((state) => state.unregisterOpenOverlay)
@@ -270,17 +254,6 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     setPreviousCriteriaMet(calendarPromptCriteriaMet)
     if (!calendarPromptCriteriaMet) setCalendarPromptOffered(false)
   }
-  useEffect(() => {
-    if (!calendarPromptCriteriaMet || calendarPromptOffered || anotherOverlayOpen) return
-    if (!useUIStore.getState().tryReservePromptOverlay(calendarPromptId)) return
-    setCalendarPromptOffered(true)
-    setShowCalendarPrompt(true)
-  }, [anotherOverlayOpen, calendarPromptCriteriaMet, calendarPromptId, calendarPromptOffered, setCalendarPromptOffered, setShowCalendarPrompt])
-  useEffect(() => {
-    if (!showCalendarPrompt) return
-    return () => unregisterOpenOverlay(calendarPromptId)
-  }, [calendarPromptId, showCalendarPrompt, unregisterOpenOverlay])
-
   const [showImportPrompt, setShowImportPrompt] = useAccountScopedState(false)
   const { sheetRef: importSheetRef, closeSheet: closeImportSheet } = useSheetHost()
   const [importPromptOffered, setImportPromptOffered] = useAccountScopedState(false)
@@ -295,6 +268,20 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     setPreviousImportCriteriaMet(importPromptCriteriaMet)
     if (!importPromptCriteriaMet) setImportPromptOffered(false)
   }
+  const anotherOverlayOpen = useOverlayBlockingWaitingPrompt(
+    [calendarPromptCriteriaMet, calendarPromptOffered],
+    [importPromptCriteriaMet, importPromptOffered],
+  )
+  useEffect(() => {
+    if (!calendarPromptCriteriaMet || calendarPromptOffered || anotherOverlayOpen) return
+    if (!useUIStore.getState().tryReservePromptOverlay(calendarPromptId)) return
+    setCalendarPromptOffered(true)
+    setShowCalendarPrompt(true)
+  }, [anotherOverlayOpen, calendarPromptCriteriaMet, calendarPromptId, calendarPromptOffered, setCalendarPromptOffered, setShowCalendarPrompt])
+  useEffect(() => {
+    if (!showCalendarPrompt) return
+    return () => unregisterOpenOverlay(calendarPromptId)
+  }, [calendarPromptId, showCalendarPrompt, unregisterOpenOverlay])
   useEffect(() => {
     if (!importPromptCriteriaMet || importPromptOffered || anotherOverlayOpen) return
     if (!useUIStore.getState().tryReservePromptOverlay(importPromptId)) return
@@ -312,14 +299,14 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
       setShowCreateRefusal(true)
       return
     }
-    setShowCreateRefusal(false)
+    if (showCreateRefusal) setShowCreateRefusal(false)
     if (profile !== undefined && !hasProAccess && habitCountLoaded && totalHabitCount >= 10) {
       setRouteTransitionIntent('forward')
       router.push(`/upgrade?from=${encodeURIComponent(pathname)}`)
       return
     }
     setShowCreateModal(true)
-  }, [pathname, isOnline, profile, hasProAccess, habitCountLoaded, totalHabitCount, router, setShowCreateModal, setShowCreateRefusal])
+  }, [pathname, isOnline, profile, hasProAccess, habitCountLoaded, totalHabitCount, router, setShowCreateModal, showCreateRefusal, setShowCreateRefusal])
 
   const handleDismissCalendarPrompt = useCallback(() => {
     setShowCalendarPrompt(false)
@@ -385,6 +372,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
       <Suspense fallback={null}>
         <SyncComposerDate onChange={setComposerDate} />
         <OpenAstraFromQuery pathname={pathname} onOpen={setAstraConversationOpen} />
+        <PushHabitCreate />
       </Suspense>
       <DestinationShell
         todayFabHidden={pathname === '/' && todayFabHidden}
@@ -463,15 +451,6 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         onDismissImportPrompt={() => closeImportSheet(handleDismissImportPrompt)}
       />
 
-      {showCreateModal && (
-        <Suspense fallback={null}>
-          <PushHabitCreateFromQuery
-            pathname={pathname}
-            activeView={activeView}
-            onNavigated={() => setShowCreateModal(false)}
-          />
-        </Suspense>
-      )}
       <ApiFetchI18nProvider />
     </CommandPaletteBackground>
   )
