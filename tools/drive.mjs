@@ -4510,7 +4510,7 @@ const GITHUB_FAILURES = new Set(["server", "network", "timeout", "rate-limit"])
 
 /**
  * Opens the pull request of a pushed branch, or finds it, then runs the steps that need its number. A failure of GitHub marks the
- * queue entry `awaitsPull`: `ticketVerdict` then launches nothing until the pull request is in the read. Any other failure clears it.
+ * queue entry `awaitsPull`: `admissionVerdict` then launches nothing until the pull request is in the read. Any other failure clears it.
  */
 const openAndRecord = async (env, mem, ticket, entry, context) => {
   const { repoKey, branch, sessionId, shas } = entry
