@@ -6,8 +6,8 @@ import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import type { RepeatReminderOptions } from '@orbit/shared/types/habit'
 import { startRepeatReminder } from '@orbit/shared/utils/repeat-reminders'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
+import { useAccountTimeZone } from '@/hooks/use-account-time-zone'
 import { useAppToast } from '@/hooks/use-app-toast'
-import { useProfile } from '@/hooks/use-profile'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
 import { Bell, Clock, Repeat } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
@@ -30,7 +30,7 @@ interface ReminderKindInput {
 export function useReminderKindView({ flow, formHelpers, fields }: Readonly<ReminderKindInput>): FlowStepView {
   const t = useTranslations()
   const { showError } = useAppToast()
-  const { profile } = useProfile()
+  const timeZone = useAccountTimeZone()
   const { form, isGeneral } = formHelpers
   const enabled = form.watch('reminderEnabled') ?? false
   const repeat = form.watch('repeatReminder') ?? null
@@ -46,7 +46,7 @@ export function useReminderKindView({ flow, formHelpers, fields }: Readonly<Remi
     flow.advance()
   }
   const editor = repeat
-    ? <RepeatReminderFields value={repeat} timeZone={profile?.timeZone} onChange={changeRepeat} />
+    ? <RepeatReminderFields value={repeat} timeZone={timeZone} onChange={changeRepeat} />
     : <HabitFixedReminderEditors formHelpers={formHelpers} reminderTimes={fields.reminderTimes} onReminderTimesChange={fields.onReminderTimesChange} showError={showError} />
   return {
     question: t('habits.flow.reminderKind.question'),

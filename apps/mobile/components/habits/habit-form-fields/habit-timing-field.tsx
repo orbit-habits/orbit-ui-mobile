@@ -78,7 +78,8 @@ export function HabitFixedReminderEditors({ formHelpers, reminderTimes, onRemind
   const dueDate = useWatch({ control: form.control, name: 'dueDate' })
   const itemType = useWatch({ control: form.control, name: 'itemType' })
   if (isGeneral) return null
-  const clockReminders = <ScheduledReminderSection tokens={tokens} reminderEnabled={reminderEnabled} scheduledReminders={scheduledReminders} offsetReminderCount={dueTime ? reminderTimes.length : 0} hideDayBefore={itemType === 'task' && dueDate === getAccountDay(new Date(), profile?.timeZone)} onSetScheduledReminders={(items) => form.setValue('scheduledReminders', items, { shouldDirty: true })} onValidationError={showError} />
+  const timeZone = profile?.timeZone
+  const clockReminders = <ScheduledReminderSection tokens={tokens} reminderEnabled={reminderEnabled} scheduledReminders={scheduledReminders} offsetReminderCount={dueTime ? reminderTimes.length : 0} hideDayBefore={itemType === 'task' && timeZone !== undefined && dueDate === getAccountDay(new Date(), timeZone)} onSetScheduledReminders={(items) => form.setValue('scheduledReminders', items, { shouldDirty: true })} onValidationError={showError} />
   if (!dueTime) return clockReminders
   return <ReminderSection tokens={tokens} reminderEnabled={reminderEnabled} reminderTimes={reminderTimes} onReminderTimesChange={onReminderTimesChange} reminderLabel={(minutes) => formatHabitReminderLabel(minutes, t)} scheduledReminderCount={scheduledReminders.length} onValidationError={showError}>{clockReminders}</ReminderSection>
 }
