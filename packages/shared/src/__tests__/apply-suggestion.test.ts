@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { HabitFormHelpers } from '@/hooks/use-habit-form'
-import { applySuggestionChecklist, applySuggestionSchedule, selectSuggestedSubHabitTitles } from '@/components/habits/create-habit-modal/apply-suggestion'
+import {
+  applySuggestionChecklist,
+  applySuggestionSchedule,
+  selectSuggestedSubHabitTitles,
+  type SuggestionForm,
+  type SuggestionScheduleTarget,
+} from '../utils/apply-suggestion'
 
-describe('applySuggestionChecklist mobile', () => {
+describe('applySuggestionChecklist', () => {
   it('proposes only sub-habit titles that fit after existing user values', () => {
     const existingValues = Array.from({ length: 19 }, (_, index) => `Existing ${index}`)
 
@@ -13,7 +18,7 @@ describe('applySuggestionChecklist mobile', () => {
   it('caps an Astra checklist proposal at the shared limit', () => {
     const existing = Array.from({ length: 49 }, (_, index) => ({ text: `Item ${index}`, isChecked: false }))
     const setValue = vi.fn()
-    const form = { getValues: () => existing, setValue } as unknown as HabitFormHelpers['form']
+    const form = { getValues: () => existing, setValue } as unknown as SuggestionForm
 
     expect(applySuggestionChecklist({ mode: 'oneTime', frequencyUnit: null, frequencyQuantity: null, days: [], dueTime: null, emoji: null, subHabitTitles: [], checklistItems: [{ text: 'One', isChecked: false }, { text: 'Two', isChecked: false }] }, form)).toBe(1)
     expect(setValue.mock.calls[0]?.[1]).toHaveLength(50)
@@ -39,7 +44,7 @@ describe('applySuggestionChecklist mobile', () => {
       setFlexible: vi.fn(),
       setRecurring: vi.fn(),
       setOneTime: vi.fn(),
-    } as unknown as HabitFormHelpers
+    } as unknown as SuggestionScheduleTarget
     const patch = {
       mode: 'flexible' as const,
       frequencyUnit: 'Week' as const,
@@ -73,7 +78,7 @@ describe('applySuggestionChecklist mobile', () => {
       setFlexible: vi.fn(),
       setRecurring: vi.fn(),
       setOneTime: vi.fn(),
-    } as unknown as HabitFormHelpers
+    } as unknown as SuggestionScheduleTarget
 
     expect(applySuggestionSchedule({
       mode: 'oneTime',
@@ -98,7 +103,7 @@ describe('applySuggestionChecklist mobile', () => {
       setFlexible: vi.fn(),
       setRecurring: vi.fn(),
       setOneTime,
-    } as unknown as HabitFormHelpers
+    } as unknown as SuggestionScheduleTarget
     const patch = {
       mode: 'oneTime' as const,
       frequencyUnit: null,

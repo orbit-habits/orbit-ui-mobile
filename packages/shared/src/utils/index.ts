@@ -913,6 +913,7 @@ export { HabitModeDrafts } from './habit-form-state'
 export { HabitDateEditor } from './habit-date-editor'
 export { getHabitRowTypeLabelKey, getHabitTypeLabelKey } from './habit-card-helpers'
 export { readTypedHabitPhrase } from './habit-phrase-parser'
+export { applySuggestionChecklist, applySuggestionSchedule, selectSuggestedSubHabitTitles } from './apply-suggestion'
 export { getHabitChecklistProgress } from './habit-checklist-progress'
 
 export { getHabitInlineDepthLimit, getHabitRowSelectionSpacerWidth, HABIT_ROW_META_TOKEN_GAP, habitRowMetaNeedsSupportingLine, visibleHabitRowMetaTokens } from './habit-row-layout'

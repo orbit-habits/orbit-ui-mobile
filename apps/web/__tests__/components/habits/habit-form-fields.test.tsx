@@ -10,7 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepeatReminderSection } from '@/components/habits/habit-form-fields/repeat-reminder-section'
 import { HabitFormFields } from '@/components/habits/habit-form-fields'
-import { applySuggestionSchedule } from '@/components/habits/create-habit-modal/apply-suggestion'
+import { applySuggestionSchedule } from '@orbit/shared/utils'
 import type { HabitFormProposal } from '@orbit/shared/utils'
 import { useHabitForm, type HabitFormHelpers } from '@/hooks/use-habit-form'
 

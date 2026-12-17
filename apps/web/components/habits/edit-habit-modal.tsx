@@ -20,10 +20,6 @@ import { ActionRow } from '@/components/ui/action-row'
 import { HabitFormFields } from './habit-form-fields'
 import { EditorParentField } from './editor-parent-field'
 import { useEditorParent } from '@/hooks/use-editor-parent'
-import {
-  applySuggestionChecklist,
-  applySuggestionSchedule,
-} from './create-habit-modal/apply-suggestion'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { useOffline } from '@/hooks/use-offline'
@@ -53,6 +49,8 @@ import {
   rebaseSelectedIds,
   describeEditDetailsError,
   resolveEditDetails,
+  applySuggestionChecklist,
+  applySuggestionSchedule,
 } from '@orbit/shared/utils'
 import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildUpdateHabitRequest } from '@/lib/habit-request-builders'

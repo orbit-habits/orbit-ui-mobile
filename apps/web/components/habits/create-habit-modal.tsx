@@ -21,11 +21,6 @@ import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { useSheetHost } from '@/components/ui/sheet'
 
 import { HabitFormFields } from './habit-form-fields'
-import {
-  applySuggestionChecklist,
-  applySuggestionSchedule,
-  selectSuggestedSubHabitTitles,
-} from './create-habit-modal/apply-suggestion'
 import { SubHabitEditor, type SubHabitEntry } from './create-habit-modal/sub-habit-editor'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
 import { useHabitForm } from '@/hooks/use-habit-form'
@@ -56,6 +51,9 @@ import {
   resolveAutoManagedReminderEnabled,
   resolveSupportedLocale,
   toggleSelectedId,
+  applySuggestionChecklist,
+  applySuggestionSchedule,
+  selectSuggestedSubHabitTitles,
 } from '@orbit/shared/utils'
 import type { HabitFormProposal, HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'

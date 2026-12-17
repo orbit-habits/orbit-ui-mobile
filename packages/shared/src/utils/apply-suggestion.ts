@@ -1,11 +1,36 @@
-import type { HabitFormHelpers } from '@/hooks/use-habit-form'
-import type { HabitFormSuggestionPatch } from '@orbit/shared/utils'
-import { MAX_CHECKLIST_ITEMS, MAX_SUB_HABITS } from '@orbit/shared/validation'
+import { MAX_CHECKLIST_ITEMS, MAX_SUB_HABITS } from '../validation'
+import type { HabitFormData } from '../validation/habit-form'
+import type { HabitFormSuggestionPatch } from './habit-form-helpers'
 
-type SuggestionScheduleTarget = Pick<
-  HabitFormHelpers,
-  'form' | 'isFlexible' | 'isRecurring' | 'isOneTime' | 'setFlexible' | 'setRecurring' | 'setOneTime'
->
+type SuggestionValueField = 'emoji' | 'frequencyUnit' | 'frequencyQuantity' | 'dueTime'
+type SuggestionField =
+  | SuggestionValueField
+  | 'itemType'
+  | 'isGeneral'
+  | 'days'
+  | 'dueEndTime'
+  | 'checklistItems'
+
+export interface SuggestionForm {
+  getValues(field: 'days'): HabitFormData['days']
+  getValues(field: 'checklistItems'): HabitFormData['checklistItems'] | undefined
+  getValues(field: SuggestionField): HabitFormData[SuggestionField]
+  setValue(
+    field: SuggestionField,
+    value: HabitFormData[SuggestionField],
+    options: { shouldDirty: boolean },
+  ): void
+}
+
+export interface SuggestionScheduleTarget {
+  form: SuggestionForm
+  isFlexible: boolean
+  isRecurring: boolean
+  isOneTime: boolean
+  setFlexible: () => void
+  setRecurring: () => void
+  setOneTime: () => void
+}
 
 function matchesSuggestionMode(
   patch: HabitFormSuggestionPatch,
@@ -33,7 +58,7 @@ function applySuggestionMode(
 
 function applySuggestionField(
   target: SuggestionScheduleTarget,
-  field: 'emoji' | 'frequencyUnit' | 'frequencyQuantity' | 'dueTime',
+  field: SuggestionValueField,
   value: string | number | null,
 ): boolean {
   if (!value || target.form.getValues(field) === value) return false
@@ -69,7 +94,7 @@ export function applySuggestionSchedule(
 
 export function applySuggestionChecklist(
   patch: HabitFormSuggestionPatch,
-  form: HabitFormHelpers['form'],
+  form: SuggestionForm,
 ): number {
   if (patch.checklistItems.length === 0) return 0
   const existingChecklist = form.getValues('checklistItems') ?? []

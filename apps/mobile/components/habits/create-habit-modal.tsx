@@ -19,11 +19,6 @@ import { HabitResultDialog } from './guided/habit-result-dialog'
 import { QuestionFlowPlaceholder } from '@/components/ui/question-flow'
 
 import { HabitFormFields } from './habit-form-fields'
-import {
-  applySuggestionChecklist,
-  applySuggestionSchedule,
-  selectSuggestedSubHabitTitles,
-} from './create-habit-modal/apply-suggestion'
 import { SubHabitEditor, type SubHabitEntry } from './create-habit-modal/sub-habit-editor'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useOverlayBack } from '@/hooks/use-overlay-back'
@@ -54,6 +49,9 @@ import {
   resolveSupportedLocale,
   toggleSelectedId,
   optimisticHabitResult,
+  applySuggestionChecklist,
+  applySuggestionSchedule,
+  selectSuggestedSubHabitTitles,
 } from '@orbit/shared/utils'
 import type { HabitFormProposal, HabitPhraseFormOwnership, HabitResultItem } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'

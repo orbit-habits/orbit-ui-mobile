@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createUseGuidedHabitFlow, type GuidedHabitFlowForm } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { isHabitAstraLimitReached, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership } from '@orbit/shared/utils'
+import { isHabitAstraLimitReached, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership, applySuggestionSchedule } from '@orbit/shared/utils'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useDateInterpretation } from '@/hooks/use-date-interpretation'
 import { useHabitPhraseRead } from '@/hooks/use-habit-phrase-read'
 import { useOffline } from '@/hooks/use-offline'
 import { useProfile } from '@/hooks/use-profile'
-import { applySuggestionSchedule } from '../create-habit-modal/apply-suggestion'
 
 export type { GuidedHabitProposals } from '@orbit/shared/hooks/guided-habit-flow-core'
 
