@@ -266,6 +266,7 @@ function renderHabitCard(context: HabitListRenderingContext,
         canLog={canLog}
         completionReadOnly={completionReadOnly}
         completionStatusUnavailable={completionStatusUnavailable}
+        fillsCheckAtPress
         completionReason={completionReasonKey ? t(completionReasonKey) : undefined}
         child={isChild}
         depth={depth}
@@ -278,8 +279,8 @@ function renderHabitCard(context: HabitListRenderingContext,
         childProgress={progress}
         actions={{
           onReorder: options?.onReorder,
-          onLog: () => { void handleDirectToggle(habit, 'log') },
-          onUnlog: () => { void handleDirectToggle(habit, 'unlog') },
+          onLog: () => handleDirectToggle(habit, 'log'),
+          onUnlog: () => handleDirectToggle(habit, 'unlog'),
           onSkip: !completionReadOnly && canLog && !habit.isGeneral ? () => { void skipFromRow(habit) } : undefined,
           onDuplicate: () => confirmations.promptDuplicate(habit),
           onEdit: () => {

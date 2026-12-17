@@ -38,6 +38,7 @@ export { createUsePendingOperationPlacement, type PendingOperationPlacementEdit 
 export { previewFieldInputs, changePreviewFieldInput, previewFieldInputLabel, type PreviewFieldInput } from './preview-field-core'
 
 export * from './parent-prompt-queue-core'
+export * from './check-press-core'
 export { canRetryComposerSend, createComposerFailureHandlers, retryComposerSend, runComposerStream, settleComposerResponse, type ComposerAttempt, type ComposerRetryDraft } from './chat-send-stream-core'
 export * from './chat-composer-state-core'
 export * from './calendar-screen-state-core'
