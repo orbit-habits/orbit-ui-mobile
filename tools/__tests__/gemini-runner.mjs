@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events"
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { GEMINI_HOOK_GROUP, GEMINI_GUARDED_TOOLS, GEMINI_READ_TOOLS, geminiAccountOf, geminiBlockLogFile, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiHooksFile, geminiHooksGroup, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiResultText, geminiSessionId, geminiUsageReading, isGeminiUsageLimit, mergeGeminiHooks, writeGeminiHome } from "../lib/gemini-runner.mjs"
+import { GEMINI_HOOK_GROUP, GEMINI_GUARDED_TOOLS, GEMINI_READ_TOOLS, geminiAccountOf, geminiBlockLogFile, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiHooksFile, geminiHooksGroup, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiResetIn, geminiResultText, geminiSessionId, geminiUsageReading, isGeminiUsageLimit, mergeGeminiHooks, writeGeminiHome } from "../lib/gemini-runner.mjs"
 import { WORKER_DENY, geminiInvocation, geminiLoginStatus, isWorkerProcess, launch, logOutcome, probe } from "../lib/worker.mjs"
 import { agyDecision, denyListReason, hookInputOf, plainPrefixes } from "../lib/worker-agy-hook.mjs"
 import { root, same, toolPath } from "./_harness.mjs"
@@ -14,6 +14,21 @@ const CONVERSATION = "6d711845-1f09-4a64-92e8-cdbe4f725112"
 const result = (fields) => `${JSON.stringify({ event: "result", result: { conversation_id: "c1", ...fields } })}\n`
 const LIMIT = "RESOURCE_EXHAUSTED: Quota exhausted for Gemini models"
 const flags = (verdict) => [verdict.usageLimitReached, verdict.authenticationFailed, verdict.error]
+// The lines of the real log of a five hour limit on 2026-12-15, with the error_id cut.
+const FIVE_HOUR = "5-hour third-party usage limit reached. Switch to Gemini models or wait for your limit to reset. Resets in 39m17s."
+const agyError = (fields) => `AGY_ERROR: ${JSON.stringify({ short_error: `RESOURCE_EXHAUSTED (code 429): ${FIVE_HOUR}`, status: "RESOURCE_EXHAUSTED", error_code: 429, code_kind: "http", retryable: true, ...fields })}\n`
+const FIVE_HOUR_LOG = `error: ${FIVE_HOUR}\n${agyError({})}${result({ status: "ERROR", response: "", error: FIVE_HOUR, finished_reason: "error" })}`
+
+const limitCases = () => {
+  same("lib/gemini-runner.mjs: the real log of the five hour limit is a usage limit with its result text", flags(geminiFinalResult(FIVE_HOUR_LOG)), [true, false, FIVE_HOUR])
+  const agyOnly = [agyError({}) + result({ status: "ERROR", error: "the run failed" }), agyError({ status: "UNKNOWN" }), agyError({ error_code: 0 }), agyError({})]
+  same("lib/gemini-runner.mjs: a failed run with an AGY_ERROR line of RESOURCE_EXHAUSTED or code 429 is a usage limit, with or without a result", agyOnly.map((text) => geminiFinalResult(text).usageLimitReached), [true, true, true, true])
+  same("lib/gemini-runner.mjs: the AGY_ERROR text is the error when the result names no limit", geminiFinalResult(agyOnly[0]).error, `RESOURCE_EXHAUSTED (code 429): ${FIVE_HOUR}`)
+  const noLimit = [agyError({}) + result({ status: "SUCCESS", response: "ok" }), agyError({ short_error: "MODEL_CAPACITY_EXHAUSTED (code 429)" }), agyError({ status: "UNAVAILABLE", error_code: 503 }) + result({ status: "ERROR", error: "the run failed" })]
+  same("lib/gemini-runner.mjs: an AGY_ERROR line in a successful run, a model capacity error and another error are no limit", noLimit.map((text) => geminiFinalResult(text).usageLimitReached), [false, false, false])
+  const texts = [FIVE_HOUR, "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 78h10m40s.", "Resets in 1h6m10s.", "Resets in 2h.", "Resets in 500ms.", "Quota exhausted", null]
+  same("lib/gemini-runner.mjs: Resets in <t> gives its time in ms, and a text with no such time gives null", texts.map(geminiResetIn), [2357000, 281440000, 3970000, 7200000, null, null, null])
+}
 
 const parseCases = () => {
   const done = geminiFinalResult(RUN)
@@ -153,6 +168,7 @@ const workerCases = async () => {
 
 export const cases = async () => {
   parseCases()
+  limitCases()
   readingCases()
   commandCases()
   hookFileCases()

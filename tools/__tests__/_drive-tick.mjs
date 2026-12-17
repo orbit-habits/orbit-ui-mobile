@@ -1127,6 +1127,14 @@ const slotCases = async () => {
   await Promise.all(twoAgy.mem.running.values())
   const twoAgyPace = twoAgy.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
   same("drive: two Gemini rows of one login keep separate quotas on a later tick while one waits on its usage limit", [/agy1 gemini \S+: .*free 2, stop no/.test(twoAgyPace), /agy2 gemini \S+: .*free 0, stop yes/.test(twoAgyPace), twoAgy.launched.length], [true, true, 3])
+  // The real text of the used up quota of an agy login on 2026-12-16: the result names the reset, and the AGY_ERROR line names the code.
+  const quota = "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 78h10m40s."
+  const quotaLog = `AGY_ERROR: ${JSON.stringify({ short_error: `RESOURCE_EXHAUSTED (code 429): ${quota}`, status: "RESOURCE_EXHAUSTED", error_code: 429 })}\n${JSON.stringify({ event: "result", result: { status: "ERROR", error: quota } })}\n`
+  const quotaAgy = agyWired(scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } }), agyRows())
+  leftBehind(quotaAgy, { runner: "gemini", row: "agy2", account: agyKey }, quotaLog)
+  await quotaAgy.run()
+  const quotaEnd = NOW + (78 * 60 + 10) * MINUTE + 40 * 1000
+  same("drive: a Gemini usage limit stops its row until the time that Resets in names, logs the stop and gives the launch back", [quotaAgy.mem.extra.agy2?.stoppedUntil, quotaAgy.messages.some((line) => line.includes("agy2-stopped") && line.includes(new Date(quotaEnd).toISOString())), quotaAgy.messages.some((line) => line.includes("launch-refund")), quotaAgy.launched.every((options) => options.invocation.model === "gemini-x")], [quotaEnd, true, true, true])
   const modelRow = scenario({ tickets: [ticket(7)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   modelRow.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true, model: "claude-x" })], errors: [] })
   await modelRow.run()

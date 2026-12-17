@@ -31,7 +31,7 @@ import { BODY_KEYWORD_FAILURE, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, ca
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
-import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
+import { geminiLogEvent, geminiResetIn, geminiResultText } from "./lib/gemini-runner.mjs"
 import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, FEATURE_KEY_FILE, FLAG_KEYS_FILE, FLAG_REPOSITORIES, flagKeysOf, flagLockedPaths, GATE_LABEL, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, TICKET_FILE, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
@@ -1877,10 +1877,12 @@ const readRowAccount = async (env, mem, name) => {
   }
 }
 
-/** The end of a usage-limit stop: the `resetsAt` of the account when it lies ahead, else one hour from now. */
-const limitEnd = (env, mem, name) => {
-  // An Antigravity login also has a five hour window, which its weekly reading does not name, so its stop lasts one hour and the probe then reads it again.
-  if (runnerOfAccount(mem, name) === "gemini") return env.now() + HOUR_MS
+/**
+ * The end of a usage-limit stop: the `resetsAt` of the account when it lies ahead, else one hour from now. A gemini row reads the
+ * `Resets in <t>` of its limit `message` instead, because its weekly reading does not name its five hour window.
+ */
+const limitEnd = (env, mem, name, message = null) => {
+  if (runnerOfAccount(mem, name) === "gemini") return env.now() + (geminiResetIn(message) ?? HOUR_MS)
   const resetsMs = (stateOf(mem, name).reading?.resetsAt ?? 0) * 1000
   return resetsMs > env.now() ? resetsMs : env.now() + HOUR_MS
 }
@@ -3081,7 +3083,7 @@ const stopForRun = async (env, mem, row, result, name) => {
   if (row === null) return
   const limited = result.result?.usageLimitReached === true
   if (!limited && result.result?.authenticationFailed !== true) return
-  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
+  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row, result.result.error) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
 }
 
 const ALERT_FINDING = /^alert https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/security\/(dependabot|code-scanning|secret-scanning)\/(\d+)$/
@@ -4685,7 +4687,7 @@ const stopAndRefund = async (env, mem, ticket, exit, result) => {
   if (result.result.refusedStart) holdRefused(env, mem, name, result.result.refusedStart, branch)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
   else if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
-  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed", { signIn: !result.result.usageLimitReached })
+  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name, result.result.error) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed", { signIn: !result.result.usageLimitReached })
   await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.refusedStart ? "a later tick" : "the other account"}`)
 }
 
