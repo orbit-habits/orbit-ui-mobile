@@ -2615,50 +2615,6 @@ describe('HabitList', () => {
     })
   })
 
-  it('does not block another habit while the refetch of a log runs', async () => {
-    const firstHabit = createMockHabit({ id: 'h-1', title: 'Exercise' })
-    const secondHabit = createMockHabit({ id: 'h-2', title: 'Read' })
-    mockHabitsData.habitsById.set(firstHabit.id, firstHabit)
-    mockHabitsData.habitsById.set(secondHabit.id, secondHabit)
-    mockHabitsData.topLevelHabits = [firstHabit, secondHabit]
-
-    let resolveFirstMutation: (() => void) | undefined
-    const firstMutation = new Promise<void>((resolve) => {
-      resolveFirstMutation = resolve
-    })
-    let resolveFirstRefetch: (() => void) | undefined
-    const firstRefetch = new Promise<void>((resolve) => {
-      resolveFirstRefetch = resolve
-    })
-    logHabitMutateAsync.mockImplementation(({ habitId }: { habitId: string }) =>
-      habitId === firstHabit.id ? firstMutation : Promise.resolve(),
-    )
-    habitListRefetch
-      .mockReturnValueOnce(firstRefetch)
-      .mockResolvedValue(undefined)
-
-    renderWithProviders(<HabitList filters={defaultFilters} selectedDate={new Date()} />)
-    fireEvent.click(screen.getByTestId('log-h-1'))
-
-    await act(async () => {
-      resolveFirstMutation?.()
-      await firstMutation
-    })
-    expect(habitListRefetch).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('log-h-2'))
-    })
-    expect(logHabitMutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ habitId: 'h-2' }),
-    )
-
-    await act(async () => {
-      resolveFirstRefetch?.()
-      await firstRefetch
-    })
-  })
-
   it('passes an immediate completion trigger to the card while logging is pending', async () => {
     const habit = createMockHabit({ id: 'h-1', title: 'Exercise', isCompleted: false })
     mockHabitsData.habitsById.set('h-1', habit)

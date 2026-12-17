@@ -1,10 +1,10 @@
 import { QueryClient,QueryObserver } from '@tanstack/query-core'
 import { afterEach,describe,expect,it,vi } from 'vitest'
-import { applyHabitLogSuccess,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,setOptimisticCalendarHabitLog,setOptimisticHabitLogs } from '../hooks/habit-logging-core'
+import { applyHabitLogSuccess,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,setOptimisticCalendarHabitLog,setOptimisticHabitLogs,settleHabitLogLists } from '../hooks/habit-logging-core'
 import { gamificationKeys,habitKeys,profileKeys } from '../query/keys'
-import { logHabitResponseSchema,type CalendarMonthResponse } from '../types/habit'
+import { logHabitResponseSchema,type CalendarMonthResponse,type HabitScheduleItem } from '../types/habit'
 import type { HabitLog } from '../types/calendar'
-import { createMockGamificationProfile,createMockHabitScheduleItem,createMockProfile } from './factories'
+import { createMockGamificationProfile,createMockHabitScheduleChild,createMockHabitScheduleItem,createMockProfile } from './factories'
 
 afterEach(() => vi.useRealTimers())
 
@@ -41,6 +41,40 @@ describe('shared habit log settlement', () => {
     expect(client.getQueryData<CalendarMonthResponse>(key)?.logs.habit).toEqual([later])
     client.clear()
   })
+})
+
+describe('the habit lists after a settled log', () => {
+  const badParent = createMockHabitScheduleItem({ id: 'parent', isBadHabit: true, children: [createMockHabitScheduleChild({ id: 'habit', isBadHabit: true })] })
+  it.each([
+    ['a plain habit', createMockHabitScheduleItem({ id: 'habit' }), false, 0],
+    ['a flexible habit', createMockHabitScheduleItem({ id: 'habit', isFlexible: true }), false, 1],
+    ['a child of a bad habit', badParent, false, 1],
+    ['a repeating parent', createMockHabitScheduleItem({ id: 'habit', hasSubHabits: true }), false, 1],
+    ['an overdue habit', createMockHabitScheduleItem({ id: 'habit', isOverdue: true }), false, 1],
+    ['a habit that no list holds', createMockHabitScheduleItem({ id: 'other' }), false, 1],
+    ['a log that cancelled a list read', createMockHabitScheduleItem({ id: 'habit' }), true, 1],
+  ] as const)('reads the list again for %s only when the row can differ', async (_name, item, cancelledListRead, expected) => {
+    const client = new QueryClient()
+    let reads = 0
+    const unsubscribe = new QueryObserver(client, { queryKey: habitKeys.list({}), initialData: [item], staleTime: Infinity,
+      queryFn: () => { reads += 1; return [item] } }).subscribe(() => {})
+    settleHabitLogLists(client, 'habit', cancelledListRead)
+    await client.getQueryCache().find({ queryKey: habitKeys.list({}) })?.promise
+    expect(reads).toBe(expected)
+    expect(client.getQueryState(habitKeys.list({}))?.isInvalidated).toBe(expected === 0)
+    unsubscribe()
+    client.clear()
+  })
+})
+
+it('returns the due date of a recurring habit to the day of an unlog', () => {
+  const client = new QueryClient()
+  client.setQueryData(habitKeys.list({}), [createMockHabitScheduleItem({ id: 'habit', dueDate: '2026-09-17' })])
+  const effects = { setStreakCelebration: vi.fn(), showStreakMoment: vi.fn(), armMilestoneSharePrompt: vi.fn() }
+  const response = logHabitResponseSchema.parse({ logId: 'log', isFirstCompletionToday: false, currentStreak: 0 })
+  applyHabitLogSuccess(client, response, { habitId: 'habit', date: '2026-09-16', intent: 'unlog' }, { occurrenceDate: '2026-09-16' }, effects)
+  expect(client.getQueryData<HabitScheduleItem[]>(habitKeys.list({}))?.[0]?.dueDate).toBe('2026-09-16')
+  client.clear()
 })
 
 describe('shared optimistic habit logs', () => {

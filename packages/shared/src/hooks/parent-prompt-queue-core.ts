@@ -31,7 +31,6 @@ export interface ParentPromptInputs {
   clearRecentlyCompleted: (habitId: string, date?: string) => void
   showError: (message: string) => void
   t: (key: string, values?: Record<string, string | number | Date>) => string
-  refetch: () => Promise<unknown>
 }
 
 interface ParentPromptContext extends ParentPromptInputs {
@@ -423,7 +422,7 @@ async function writeToggleIntents(context: ParentPromptContext, habit: Normalize
 }
 
 async function handleDirectToggle(context: ParentPromptContext, habit: NormalizedHabit, intent: 'log' | 'unlog') {
-  const { profile, selectedDateStr, selectedDate, toggleIntentsRef, confirmedResolutionsRef, markRecentlyCompleted, clearRecentlyCompleted, showToggle, refetch } = context
+  const { profile, selectedDateStr, selectedDate, toggleIntentsRef, confirmedResolutionsRef, markRecentlyCompleted, clearRecentlyCompleted, showToggle } = context
 
   if (!profile) return
   const currentDate = new Date()
@@ -448,9 +447,8 @@ async function handleDirectToggle(context: ParentPromptContext, habit: Normalize
   const record = confirmedResolutionsRef.current
   const writes = writeToggleIntents(context, habit, key, intent, record)
   record.pending.set(habitId, writes)
-  const written = await writes
+  await writes
   record.pending.delete(habitId)
-  if (written) await refetch().catch(() => undefined)
 }
 
 function dismissParentPrompts({ promptedParentIdsRef, setParentPromptQueue }: ParentPromptContext) {

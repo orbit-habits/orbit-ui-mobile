@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/query-core'
-import type { HabitScheduleItem,CalendarMonthResponse,LogHabitResponse } from '../types/habit'
+import type { HabitScheduleChild,HabitScheduleItem,CalendarMonthResponse,LogHabitResponse } from '../types/habit'
 import type { Profile } from '../types/profile'
 import type { Goal } from '../types/goal'
 import type { GamificationProfile } from '../types/gamification'
@@ -8,7 +8,7 @@ import type { UIStoreState } from '../stores/ui-store'
 import { getMilestoneShareStreakKey } from '../stores/engagement-prompt-store'
 import { isStreakCelebrationMilestone } from '../stores/celebration-queue'
 import { applyLinkedGoalUpdates,buildSuccessfulLogPatch,findHabitInList,getAccountDay,optimisticPatchHabit,optimisticSetCalendarHabitLog,optimisticSetDatedCompletion,optimisticSetHabitLogs,rollbackOptimisticCalendarHabitLog,rollbackOptimisticHabitLogs } from '../utils'
-import { checkTodayAllDoneOrDefer,updateHabitListsForDate,habitKeys,profileKeys,gamificationKeys,goalKeys } from '../query'
+import { checkTodayAllDoneOrDefer,refetchHabitLists,updateHabitListsForDate,habitKeys,profileKeys,gamificationKeys,goalKeys } from '../query'
 import type { HabitListKey, HabitListSnapshots } from '../query'
 
 export interface HabitLogVariables { habitId: string; date?: string; intent: 'log' | 'unlog' }
@@ -26,6 +26,7 @@ export function applyHabitLogSuccess(queryClient: QueryClient, response: LogHabi
       variables.habitId,
     )
     const countsTowardStreak = loggedHabit !== null && !loggedHabit.isBadHabit
+    if (context) settleLoggedRow(queryClient, response.logId, variables, context.occurrenceDate)
 
     showStreakMoment(
       response.currentStreak,
@@ -77,6 +78,44 @@ export function applyHabitLogSuccess(queryClient: QueryClient, response: LogHabi
       void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
     }
 
+}
+
+// WHY: Both intents write, so a screen that reads again on a new list time does that after the server answer. https://tanstack.com/query/v5/docs/reference/QueryClient#queryclientsetquerydata
+function settleLoggedRow(queryClient: QueryClient, logId: string, { habitId, intent }: HabitLogVariables, date: string): void {
+  updateHabitListsForDate(queryClient, date, (items) => {
+    const habit = findHabitInList(items, habitId)
+    if (!habit) return items
+    const repeats = Boolean(habit.frequencyUnit)
+    if (intent === 'unlog') return repeats && !habit.isFlexible ? optimisticPatchHabit(items, habitId, { dueDate: date }) : items
+    return optimisticPatchHabit(items, habitId, {
+      instances: habit.instances.map((instance) => instance.logId === optimisticHabitLogId(habitId, date) ? { ...instance, logId } : instance),
+      ...(repeats ? { checklistItems: habit.checklistItems.map((item) => ({ ...item, isChecked: false })) } : {}),
+    })
+  })
+}
+
+function isChildOfBadHabit(habits: readonly (HabitScheduleItem | HabitScheduleChild)[], habitId: string): boolean {
+  return habits.some((habit) => (habit.isBadHabit && habit.children.some((child) => child.id === habitId))
+    || isChildOfBadHabit(habit.children, habitId))
+}
+
+function needsServerRow(habits: HabitScheduleItem[], habitId: string): boolean {
+  const habit = findHabitInList(habits, habitId)
+  if (!habit) return true
+  const showsNextDue = Boolean(habit.frequencyUnit) && (habit.hasSubHabits || habit.children.length > 0)
+  return habit.isFlexible || showsNextDue || Boolean('isOverdue' in habit && habit.isOverdue) || isChildOfBadHabit(habits, habitId)
+}
+
+/**
+ * Marks the habit lists stale after a settled log, because the optimistic write already set the row. The lists refetch at once
+ * only when that row cannot show the server row, or when the log cancelled a list read that was in flight. The server counts
+ * the completions of a flexible habit, moves the due date that a repeating parent shows, clears an overdue state, and removes
+ * the slip of a bad parent.
+ */
+export function settleHabitLogLists(queryClient: QueryClient, habitId: string, cancelledListRead: boolean): void {
+  const habits = queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() }).flatMap(([, items]) => items ?? [])
+  if (cancelledListRead || needsServerRow(habits, habitId)) void refetchHabitLists(queryClient)
+  else void queryClient.invalidateQueries({ queryKey: habitKeys.lists(), refetchType: 'none' })
 }
 
 /** Returns the day to recheck after the list refetch, when the complete Today list is not settled yet. */
