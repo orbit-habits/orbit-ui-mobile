@@ -170,11 +170,7 @@ function useGuidedRunCompletion(conditions: readonly boolean[], usedAiRead: bool
 function useSavedEnd(isLive: boolean, recordCompletion: () => Promise<void>) {
   const recorded = useRef(false)
   const recording = useRef<Promise<void> | null>(null)
-  function record(): Promise<void> {
-    if (recorded.current) return Promise.resolve()
-    recording.current ??= recordCompletion().then(() => { recorded.current = true }).finally(() => { recording.current = null })
-    return recording.current
-  }
+  const record = (): Promise<void> => recorded.current ? Promise.resolve() : (recording.current ??= recordCompletion().then(() => { recorded.current = true }).finally(() => { recording.current = null }))
   async function save() {
     const accountId = getAccountId()
     if (!isLive || accountId === null) return

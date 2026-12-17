@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   patchProfile: vi.fn(),
   setItem: vi.fn(() => Promise.resolve(undefined)),
   setQueryData: vi.fn(),
+  pendingProLoaded: true,
 }))
 
 vi.mock('expo-router', () => ({
@@ -47,6 +48,7 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { setItem: mocks.setItem },
 }))
+vi.mock('@/hooks/use-onboarding-pro-pending', () => ({ useOnboardingProPending: () => (mocks.pendingProLoaded ? false : undefined) }))
 
 vi.mock('@/stores/onboarding-draft-store', () => {
   const store = (selector: (state: typeof mocks.draftState) => unknown) =>
@@ -313,5 +315,12 @@ describe('OnboardingActionsProvider', () => {
         TestRenderer.create(<Orphan />)
       })
     }).toThrow('useOnboardingActions must be used within an OnboardingActionsProvider')
+  })
+
+  it('holds the live flow until the account flag is read', () => {
+    mocks.pendingProLoaded = false
+    const Flow = vi.fn(() => null)
+    TestRenderer.act(() => { TestRenderer.create(<OnboardingActionsProvider actions={stubActions} isLive><Flow /></OnboardingActionsProvider>) })
+    expect(Flow).not.toHaveBeenCalled()
   })
 })

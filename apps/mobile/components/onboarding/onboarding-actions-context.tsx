@@ -18,6 +18,7 @@ import { useLogHabit } from '@/hooks/use-habit-logging'
 import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { useCreateGoal } from '@/hooks/use-goals'
 import { useProfile } from '@/hooks/use-profile'
+import { useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -35,7 +36,6 @@ export interface OnboardingActions {
   createGoal: (input: CreateGoalRequest) => Promise<void>
   setWeekStartDay: (day: OnboardingWeekStartDay) => Promise<void>
   deferPushRegistration: () => void
-  /** Saves the end of the introduction and keeps the person on the step in view. */
   recordCompletion: () => Promise<void>
   /** Leaves the introduction. `recorded` says that the end is already saved, so the exit waits for no request. */
   finishOnboarding: (recorded?: boolean) => Promise<void>
@@ -63,7 +63,8 @@ export function OnboardingActionsProvider({
     () => ({ actions, isLive }),
     [actions, isLive],
   )
-  return (
+  const pendingPro = useOnboardingProPending()
+  return isLive && pendingPro === undefined ? null : (
     <OnboardingActionsContext.Provider value={value}>
       {children}
     </OnboardingActionsContext.Provider>
@@ -129,14 +130,7 @@ export function useBufferOnboardingActions(): OnboardingActions {
 }
 
 async function recordCompletion(): Promise<void> {
-  await performQueuedApiMutation({
-    type: 'completeOnboarding',
-    scope: 'profile',
-    endpoint: API.profile.onboarding,
-    method: 'PUT',
-    payload: undefined,
-    dedupeKey: 'profile-onboarding-complete',
-  })
+  await performQueuedApiMutation({ type: 'completeOnboarding', scope: 'profile', endpoint: API.profile.onboarding, method: 'PUT', payload: undefined, dedupeKey: 'profile-onboarding-complete' })
 }
 
 /** Post-auth factory: the retained overlay path, writing straight through to the live server state. */
