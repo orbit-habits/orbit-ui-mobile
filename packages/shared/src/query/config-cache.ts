@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from '@tanstack/query-core'
 import { z } from 'zod'
 import { lastKnownFlagsOf, type LastKnownFlags } from '../utils/config'
 import { appConfigSchema, DEFAULT_CONFIG, type AppConfig } from '../types/config'
@@ -99,10 +100,11 @@ export function createConfigCache(reportError: (error: unknown) => void, storage
       const canCommit = () => isCurrent(scope) && sequence === requestSequence && !signal?.aborted
       await restore(scope)
       if (!canCommit()) return DEFAULT_CONFIG
-      const config = appConfigSchema.parse(await request())
+      const parsed = appConfigSchema.parse(await request())
       if (!canCommit()) return DEFAULT_CONFIG
-      const flags = lastKnownFlagsOf(config)
-      publish({ ...snapshot, config, flags })
+      const config = replaceEqualDeep(snapshot.config, parsed)
+      const flags = replaceEqualDeep(snapshot.flags, lastKnownFlagsOf(config))
+      if (config !== snapshot.config || flags !== snapshot.flags) publish({ ...snapshot, config, flags })
       try {
         flagStorage?.write(JSON.stringify(flags))
       } catch (error) {

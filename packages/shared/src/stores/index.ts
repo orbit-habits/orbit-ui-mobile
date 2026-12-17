@@ -1,6 +1,7 @@
 export {
   createChatStoreState,
   prepareChatRequest,
+  selectComposerChat,
   type ChatStoreState,
 } from './chat-store'
 export {

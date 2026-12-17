@@ -2,16 +2,28 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMockProfile } from '@orbit/shared/__tests__/factories'
-import { habitKeys, profileKeys } from '@orbit/shared/query'
+import { createMockConfigResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { configKeys, habitKeys, profileKeys, referralKeys, subscriptionKeys } from '@orbit/shared/query'
+import type { SubscriptionStatus } from '@orbit/shared/types/profile'
+import { useBilling } from '@/hooks/use-billing'
+import { useConfig } from '@/hooks/use-config'
 import { useHabitDetail, useHabitMetrics, useHabits } from '@/hooks/use-habit-queries'
 import { useProfile } from '@/hooks/use-profile'
+import { useReferral } from '@/hooks/use-referral'
+import { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
+import { useSubscriptionStatus } from '@/hooks/use-subscription-status'
+import { setAccountId } from '@/lib/account-scope'
 import { holdAccount, resetAuthStore } from '@/__tests__/support/account-change'
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 
 const metrics = { currentStreak: 1, longestStreak: 1, weeklyCompletionRate: 50, monthlyCompletionRate: 50, totalCompletions: 1, lastCompletedDate: null }
 const emptyPage = { items: [], page: 1, pageSize: 100, totalCount: 0, totalPages: 0 }
+const billing = { status: 'active', currentPeriodEnd: '2026-12-31T00:00:00Z', cancelAtPeriodEnd: false, interval: 'month', amountPerPeriod: 999, currency: 'usd', paymentMethod: null, recentInvoices: [] }
+const status: SubscriptionStatus = { plan: 'pro', hasProAccess: true, isTrialActive: false, trialEndsAt: null, planExpiresAt: null, aiMessagesUsed: 0, aiMessagesLimit: 50, isLifetimePro: false, subscriptionInterval: 'monthly', source: 'stripe' }
+const price = { unitAmount: 999, currency: 'usd' }
+const plans = { monthly: price, yearly: price, savingsPercent: 0, couponPercentOff: null, currency: 'usd' }
+const referral = { code: 'ABC123', link: 'https://app.useorbit.org/r/ABC123', stats: { referralCode: 'ABC123', referralLink: 'https://app.useorbit.org/r/ABC123', successfulReferrals: 3, pendingReferrals: 1, maxReferrals: 10, rewardType: 'discount', discountPercent: 10 } }
 const fetchStub = vi.fn<typeof fetch>()
 
 describe('web query hook render scope', () => {
@@ -24,9 +36,11 @@ describe('web query hook render scope', () => {
     fetchStub.mockReset()
     vi.stubGlobal('fetch', fetchStub)
     holdAccount('account-a')
+    setAccountId('account-a')
   })
 
   afterEach(async () => {
+    setAccountId(null)
     await resetAuthStore()
   })
 
@@ -34,11 +48,18 @@ describe('web query hook render scope', () => {
     { name: 'useProfile', body: createMockProfile({ themePreference: 'dark' }), queryKey: profileKeys.all, useRead: () => useProfile().profile },
     { name: 'useHabits', body: emptyPage, queryKey: habitKeys.lists(), useRead: () => useHabits({}).data },
     { name: 'useHabitMetrics', body: metrics, queryKey: habitKeys.metrics('h-1'), useRead: () => useHabitMetrics('h-1').data },
+    { name: 'useConfig', body: createMockConfigResponse(), queryKey: configKeys.all, useRead: () => useConfig().resolvedConfig },
+    { name: 'useBilling', body: billing, queryKey: subscriptionKeys.billing(), useRead: () => useBilling(true).billing },
+    { name: 'useSubscriptionStatus', body: status, queryKey: subscriptionKeys.status(), useRead: () => useSubscriptionStatus().status },
+    { name: 'useSubscriptionPlans', body: plans, queryKey: subscriptionKeys.plans(), useRead: () => useSubscriptionPlans().plans },
+    { name: 'useReferral', body: referral, queryKey: referralKeys.all, useRead: () => useReferral().stats },
   ])('does not render a $name consumer for a background refetch with equal data', async ({ body, queryKey, useRead }) => {
     fetchStub.mockImplementation(() => Promise.resolve(Response.json(body)))
     let renders = 0
     const { result } = renderHook(() => { renders += 1; return useRead() }, { wrapper })
-    await waitFor(() => expect(result.current).toBeDefined())
+    await waitFor(() => expect(result.current).toBeTruthy())
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
     const settledRenders = renders
     const reads = fetchStub.mock.calls.length
 

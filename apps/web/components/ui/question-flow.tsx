@@ -30,7 +30,9 @@ function HeaderButton({ label, onPress, compact, children }: Readonly<{ label: s
   return <PillButton variant="ghost" iconOnly label={label} minimumHeight={compact ? COMPACT_HEADER_CONTROL : TOUCH_TARGET_MIN} onClick={onPress}>{children}</PillButton>
 }
 
-function FlowHeader({ props, compact }: Readonly<{ props: QuestionFlowProps; compact: boolean }>) {
+type FlowHeaderProps = Pick<QuestionFlowProps, 'position' | 'total' | 'progressLabel' | 'backLabel' | 'closeLabel' | 'onBack' | 'onClose'>
+
+function FlowHeader({ props, compact }: Readonly<{ props: FlowHeaderProps; compact: boolean }>) {
   const { position, total, progressLabel, backLabel, closeLabel, onBack, onClose } = props
   return (
     <header className="flex min-h-14 w-full justify-center px-4">
@@ -45,6 +47,12 @@ function FlowHeader({ props, compact }: Readonly<{ props: QuestionFlowProps; com
       </div>
     </header>
   )
+}
+
+/** The header of a flow before its first question mounts, so the first frame of a screen already has its close control. */
+export function QuestionFlowPlaceholder({ closeLabel, onClose }: Readonly<{ closeLabel: string; onClose: () => void }>) {
+  const wide = useViewportMatch('(min-width: 1024px)')
+  return <FlowHeader compact={wide} props={{ position: 0, total: 0, progressLabel: '', backLabel: '', closeLabel, onClose }} />
 }
 
 function FlowPrimaryAction({ primary, secondary }: Readonly<{ primary: NonNullable<QuestionFlowProps['primary']>; secondary: QuestionFlowProps['secondary'] }>) {

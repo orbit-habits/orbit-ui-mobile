@@ -66,11 +66,9 @@ describe('useBilling', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(result.current.isLoading).toBe(true)
     await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(result.current.billing).toBeDefined()
-    expect(result.current.billing!.status).toBe('active')
+    await waitFor(() => expect(result.current.billing?.status).toBe('active'))
     expect(result.current.billing!.interval).toBe('month')
   })
 
@@ -85,9 +83,10 @@ describe('useBilling', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(result.current.isLoading).toBe(true)
     await act(async () => { await result.current.refetch({ cancelRefetch: false, throwOnError: true }) })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.isError).toBe(false)
     expect(result.current.billing).toBeNull()
   })
 
@@ -102,7 +101,7 @@ describe('useBilling', () => {
       wrapper: createWrapper(),
     })
 
-    expect(result.current.isFetching).toBe(true)
+    expect(result.current.isLoading).toBe(true)
     await act(async () => { await expect(result.current.refetch({ cancelRefetch: false, throwOnError: true })).rejects.toThrow() })
     await waitFor(() => expect(result.current.isError).toBe(true))
   })

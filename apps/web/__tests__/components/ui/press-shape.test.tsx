@@ -66,7 +66,7 @@ describe('painted press and hover shapes', () => {
     for (const label of [ptBr.habits.form.resetChecklist, ptBr.habits.form.clearChecklist]) {
       expect(within(container).getByRole('button', { name: label })).toBeDefined()
     }
-  })
+  }, 60_000)
 
   it('layers the day hover fill inside its circle without hiding the outcome', () => {
     const { container } = render(

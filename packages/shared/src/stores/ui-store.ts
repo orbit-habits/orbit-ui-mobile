@@ -143,6 +143,8 @@ export interface UIStoreState {
 
   showCreateModal: boolean;
   setShowCreateModal: (show: boolean) => void;
+  /** While an opener is registered, a create request calls it inside the press and `showCreateModal` stays false, so no subscriber renders. A request made before that stays raised until the opener registers. Returns the unregister. */
+  registerHabitCreateOpener: (open: () => void) => () => void;
   openOverlayIds: string[];
   registerOpenOverlay: (id: string) => void;
   unregisterOpenOverlay: (id: string) => void;
@@ -192,6 +194,7 @@ export function createUIStoreState(
 ): UIStoreState {
   let createdHabitTimer: ReturnType<typeof setTimeout> | undefined;
   let celebrationSequence = 0;
+  let habitCreateOpener: (() => void) | undefined;
 
   function nextCelebrationSequence(): number {
     const sequence = celebrationSequence;
@@ -435,7 +438,20 @@ export function createUIStoreState(
     },
 
     showCreateModal: false,
-    setShowCreateModal: (show) => set({ showCreateModal: show }),
+    setShowCreateModal: (show) => {
+      if (show && habitCreateOpener) habitCreateOpener();
+      else set({ showCreateModal: show });
+    },
+    registerHabitCreateOpener: (open) => {
+      habitCreateOpener = open;
+      if (get().showCreateModal) {
+        set({ showCreateModal: false });
+        open();
+      }
+      return () => {
+        if (habitCreateOpener === open) habitCreateOpener = undefined;
+      };
+    },
     openOverlayIds: [],
     registerOpenOverlay: (id) => set((state) => ({
       openOverlayIds: state.openOverlayIds.includes(id)

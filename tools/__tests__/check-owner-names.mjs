@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-import { REPO_ROOT, T, check, root } from "./_harness.mjs"
+import { REPO_ROOT, T, check, root, same } from "./_harness.mjs"
 
 const TOOL = "check-owner-names.mjs"
 const OWNER = "thomasluizon"
@@ -34,7 +34,36 @@ const entry = (fields) => ({ repo: "*", reason: "a test reason", ...fields })
 const issueLink = `https://github.com/${OWNER}/orbit-tickets/issues/12`
 const issuePattern = `https://github\\.com/${OWNER}/[a-z-]+/issues`
 
+// GitHub redirects these links after a transfer. It does not redirect the search behind `gh` with --label or --search.
+const REDIRECTED_LINK = new RegExp(`https://github\\.com/${OWNER}/[A-Za-z0-9._<>-]+/(?:issues|pull|actions|blob|commit)/`, "g")
+const OLD_CODE_REPOSITORY = new RegExp(`${OWNER}/(?:orbit-(?:ui-mobile|api|landing-page)|<repo>)`)
+
+/** Each line of `texts` ({ [file]: text }) that names a code repository under the old owner outside a link, as file:line. */
+const oldNamesIn = (texts) =>
+  Object.entries(texts).flatMap(([file, content]) =>
+    content
+      .split("\n")
+      .flatMap((text, index) => (OLD_CODE_REPOSITORY.test(text.replace(REDIRECTED_LINK, "")) ? [`${file}:${index + 1}`] : [])),
+  )
+
+/** The old names of CLAUDE.md and of the skill Markdown of the repository. */
+const oldNamesInSkillText = () => {
+  const skills = readdirSync(join(REPO_ROOT, ".claude", "skills"), { recursive: true })
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => join(".claude", "skills", file))
+  return oldNamesIn(Object.fromEntries(["CLAUDE.md", ...skills].map((file) => [file, readFileSync(join(REPO_ROOT, file), "utf8")])))
+}
+
 export const cases = () => {
+  const command = `gh pr list --repo ${OWNER}/orbit-api --label parked`
+  const link = `See https://github.com/${OWNER}/orbit-ui-mobile/pull/3334.`
+  same("check-owner-names: a list command with the old owner is flagged", oldNamesIn({ "a.md": command }), ["a.md:1"])
+  same("check-owner-names: a redirected link with the old owner is not flagged", oldNamesIn({ "a.md": link }), [])
+  same("check-owner-names: a command beside a link on one line is flagged", oldNamesIn({ "a.md": `${link} and gh pr list --repo ${OWNER}/<repo>` }), ["a.md:1"])
+
+  const oldNames = oldNamesInSkillText()
+  T("check-owner-names: no skill text names a code repository under the old owner", oldNames.length === 0, oldNames.join(", "))
+
   const none = stageKept("none", [])
   const sweep = (name, repositories, kept, expect) => check(TOOL, name, ["--kept", kept, ...repositories], expect)
 

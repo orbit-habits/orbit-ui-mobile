@@ -28,7 +28,7 @@ export default function HabitCreateRoute() {
     else router.replace(resolveHabitCreateReturnPath(firstParam(params.from)))
   }
   const recoveryMessage = drop ? getRecoveryMessage(drop.mutation, drop.itemName ?? getDroppedItemName(drop.mutation) ?? t('common.syncEntity.habits'), t) : undefined
-  return <CreateHabitModal open presentation="screen" leaveGuard={NativeHabitCreateGuard} fromConversation={conversation}
+  return <CreateHabitModal open presentation="screen" deferFields leaveGuard={NativeHabitCreateGuard} fromConversation={conversation}
     initialTitle={firstParam(params.title)} initialDate={resolveHabitDetailRouteDate(params.date)} recoveryMessage={recoveryMessage}
     onClose={back} onCreated={drop ? () => useOfflineSyncStore.getState().dismissDrop(drop.id) : undefined} />
 }

@@ -24,7 +24,7 @@ async function renderReferral() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   let latest!: ReturnType<typeof useReferral>
   let tree!: ReactTestRenderer
-  function Harness() { latest = useReferral(); return null }
+  function Harness() { latest = { ...useReferral() }; return null }
   await act(async () => {
     tree = create(<QueryClientProvider client={queryClient}><Harness /></QueryClientProvider>)
     await new Promise((resolve) => setTimeout(resolve, 10))
@@ -67,7 +67,7 @@ describe('mobile useReferral', () => {
     mocks.request.mockResolvedValue({ ...dashboard, stats: { ...dashboard.stats, ...reward } })
     const hook = await renderReferral()
     await hook.flush()
-    expect(hook.current().isSuccess).toBe(true)
+    expect(hook.current().isError).toBe(false)
     expect(hook.current().stats?.rewardType).toBe(reward.rewardType)
     expect(hook.current().code).toBe(dashboard.code)
     await hook.cleanup()

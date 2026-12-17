@@ -18,6 +18,7 @@ import { useLogHabit } from '@/hooks/use-habit-logging'
 import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { useCreateGoal } from '@/hooks/use-goals'
 import { useProfile } from '@/hooks/use-profile'
+import { useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -46,7 +47,10 @@ interface OnboardingActionsContextValue {
 
 const OnboardingActionsContext = createContext<OnboardingActionsContextValue | null>(null)
 
-/** Provides the active onboarding action set (pre-auth buffering or post-auth live) to the steps below. */
+/**
+ * Provides the active onboarding action set (pre-auth buffering or post-auth live) to the steps below.
+ * The live flow keeps its first step, so it mounts only after the device mark of the trial step is read.
+ */
 export function OnboardingActionsProvider({
   actions,
   isLive,
@@ -60,7 +64,8 @@ export function OnboardingActionsProvider({
     () => ({ actions, isLive }),
     [actions, isLive],
   )
-  return (
+  const pendingPro = useOnboardingProPending()
+  return isLive && pendingPro === undefined ? null : (
     <OnboardingActionsContext.Provider value={value}>
       {children}
     </OnboardingActionsContext.Provider>

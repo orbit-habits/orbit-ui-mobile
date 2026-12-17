@@ -8,6 +8,8 @@ import { createAstraAllowanceTranslator, formatAPIDateInTimeZone } from '@orbit/
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocale,useTranslations } from 'next-intl'
 import { resolveComposerChipSurface } from '@orbit/shared/chat'
+import { selectComposerChat } from '@orbit/shared/stores'
+import { useShallow } from 'zustand/react/shallow'
 
 import { useSpeechToText } from '@/hooks/use-speech-to-text'
 import { useChatStore } from '@/stores/chat-store'
@@ -59,7 +61,7 @@ export function useChatComposer(options: UseChatComposerOptions = {}) {
 
   const chatContainerRef = useRef<HTMLDivElement>(null)
   const composerInputId = useId()
-  const { messages, isTyping, queuedPrompts, queuePaused, queueReady, replyActive, streamingMessageId, addMessage, updateMessage, appendToMessageContent, setIsTyping, setStreamingMessageId, draft: input, draftRevision, setDraft: setInput, draftHydrated, hydrateDraft } = useChatStore()
+  const { messages, isTyping, queuedPrompts, queuePaused, queueReady, replyActive, streamingMessageId, addMessage, updateMessage, appendToMessageContent, setIsTyping, setStreamingMessageId, draft: input, draftRevision, setDraft: setInput, draftHydrated, hydrateDraft } = useChatStore(useShallow(selectComposerChat))
   const [sendError, setSendError] = useState<string | null>(null)
   const [activeSteps, setActiveSteps] = useState<{ domain: string; access: string }[]>([])
   const [lastFailedSend, setLastFailedSend] = useState<AttemptedSend | null>(null)
