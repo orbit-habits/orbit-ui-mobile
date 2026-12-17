@@ -4,7 +4,7 @@ import type { AstraAllowance } from '@orbit/shared/utils'
 
 import { IconButton } from '@/components/ui/icon-button'
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -67,7 +67,6 @@ import { OnboardingRemind } from './onboarding-remind'
 import { OnboardingWelcome } from './onboarding-welcome'
 import { useOnboardingActions, useOnboardingIsLive } from './onboarding-actions-context'
 import { GuidedOnboardingFlow, type GuidedOnboardingProps } from './guided-onboarding-flow'
-import { GuidedOnboardingResult } from './guided-onboarding-result'
 import { useOffline } from '@/hooks/use-offline'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 
@@ -203,11 +202,7 @@ function StepsPhase({ guided, legacy, resolvingDeferredPush, habitCreated, onSte
   return <GuidedOnboardingFlow {...props} onBack={resolvingDeferredPush ? undefined : onStepBack} onSkip={habitCreated ? undefined : onLeave} />
 }
 
-function GuidedResultSlot({ open, ...props }: Readonly<ComponentProps<typeof GuidedOnboardingResult> & { open: readonly boolean[] }>) {
-  return open.every(Boolean) ? <GuidedOnboardingResult {...props} /> : null
-}
-
-/** `guided` is the flag `orbit_guided_flows`: the intro and the one-question flow replace the steps, and the result dialog opens over the done shell. */
+/** `guided` is the flag `orbit_guided_flows`: the intro and the one-question flow replace the steps. */
 export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }: Readonly<{ finalStepOnly?: boolean; onExit?: () => void; guided?: boolean }>) {
   const t = useTranslations('onboarding.flow')
   const translate = useTranslations()
@@ -251,7 +246,6 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
   const [destinationAfterPro, setDestinationAfterPro] = useState<string | undefined>()
   const proStepRef = useRef<OnboardingProExit>(null)
   const { isOnline } = useOffline()
-  const [resultDismissed, setResultDismissed] = useState(false)
   const modalId = `modal:${useId()}`
   const registerOpenOverlay = useUIStore((state) => state.registerOpenOverlay)
   const unregisterOpenOverlay = useUIStore((state) => state.unregisterOpenOverlay)
@@ -519,7 +513,5 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
       notices={<><UpdateAvailableBanner modalId={modalId} inset={false} /><AppToastHost placement="modal" modalId={modalId} />{suggestion.verification}</>}
       leaveFailed={leaveFailed} resolvingDeferredPush={resolvingDeferredPush} habitCreated={createdId !== null} onStepBack={goBack} onLeave={() => void skip()} />
   )
-  const result = <GuidedResultSlot open={[guided, step === ONBOARDING_DONE_STEP, overlayOpen, Boolean(createdTitle), !skipped, !resultDismissed]} habitId={createdId} signedOut={!isLive} timeZone={profile?.timeZone}
-    onPrimary={() => completeAndLeave(isLive ? '/' : undefined)} onClose={() => setResultDismissed(true)} />
-  return <OrbitOverlayLayer active={overlayOpen}><Dialog.Root open={overlayOpen} modal disablePointerDismissal onOpenChange={(open) => { if (!open) closeOverlay() }}><Dialog.Portal><Dialog.Viewport className="z-modal fixed inset-0"><Dialog.Popup aria-labelledby="onboarding-title" className="fixed inset-0 overflow-hidden bg-[var(--bg)]">{overlay}{result}</Dialog.Popup></Dialog.Viewport></Dialog.Portal></Dialog.Root></OrbitOverlayLayer>
+  return <OrbitOverlayLayer active={overlayOpen}><Dialog.Root open={overlayOpen} modal disablePointerDismissal onOpenChange={(open) => { if (!open) closeOverlay() }}><Dialog.Portal><Dialog.Viewport className="z-modal fixed inset-0"><Dialog.Popup aria-labelledby="onboarding-title" className="fixed inset-0 overflow-hidden bg-[var(--bg)]">{overlay}</Dialog.Popup></Dialog.Viewport></Dialog.Portal></Dialog.Root></OrbitOverlayLayer>
 }

@@ -100,7 +100,6 @@ export function TodayPageClient({
   seedAccountId = null,
 }: Readonly<TodayPageClientProps>) {
   const t = useTranslations()
-  const todayResetVersion = useUIStore((state) => state.todayResetVersion)
   const seed = useHeldAccountSeed({ initialHabits, initialProfile }, seedAccountId)
   const preloadedProfile = seed?.initialProfile ?? undefined
   const accountHeldInitialHabits = seed?.initialHabits ?? null
@@ -118,7 +117,7 @@ export function TodayPageClient({
       ? <><h1 className="sr-only" tabIndex={-1}>{t('nav.today')}</h1><ErrorState fullSurface message={t('common.error')} action={<IconButton label={t('common.retry')} onClick={() => void refetch()}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>} /></>
       : <TodayLoading />
   }
-  return <TodayPageContent key={todayResetVersion} initialToday={initialToday} initialHabits={accountHeldInitialHabits} preloadedProfile={preloadedProfile} />
+  return <TodayPageContent initialToday={initialToday} initialHabits={accountHeldInitialHabits} preloadedProfile={preloadedProfile} />
 }
 
 function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Readonly<{

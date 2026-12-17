@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { buildTodayHeaderMenuItems, selectTodayHeaderMenuItem, type TodayDateControlProps as SharedTodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import { useUIStore } from '@/stores/ui-store'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { MoreVertical, ChevronLeft, ChevronRight, Search } from '@/components/ui/icons'
 import * as Menu from '@/components/ui/dropdown-menu'
@@ -27,6 +28,7 @@ function TodayHeaderActions(props: Readonly<TodayDateControlProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const [menuOpen, setMenuOpen] = useState(false)
+  useResetOnTodayReset(() => setMenuOpen(false))
   function changeMenuOpen(nextOpen: boolean) {
     if (nextOpen) setFrequencyMenu(false)
     setMenuOpen(nextOpen)

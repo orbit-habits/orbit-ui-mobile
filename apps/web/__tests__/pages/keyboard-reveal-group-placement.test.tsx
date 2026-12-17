@@ -29,14 +29,14 @@ function withIntl(children: React.ReactNode) {
 const surfaces = {
   'sign-in e-mail step': {
     render: () => withIntl(<EmailStep email="ana@example.com" emailFocusRequest={0} onEmailChange={vi.fn()} isSubmitting={false} isGoogleLoading={false}
-      isOnline canSubmitTurnstile turnstileWidget={check} errorKey={null} errorMessage={null} onSendCode={vi.fn()} onSignInWithGoogle={vi.fn()} t={t} />),
+      isOnline awaitsCheck={false} turnstileWidget={check} errorKey={null} errorMessage={null} onSendCode={vi.fn()} onSignInWithGoogle={vi.fn()} t={t} />),
     field: () => screen.getByRole('textbox', { name: en.auth.email }),
     action: () => screen.getByRole('button', { name: en.auth.sendCode }),
     group: 'login-field-action',
   },
   'sign-in code step': {
     render: () => withIntl(<CodeStep email="ana@example.com" codeDigits={['1', '2', '3', '4', '5', '6']} isSubmitting={false} isResending={false} canResend={false}
-      resendCountdown={30} lockCountdown={0} codeFailure={null} errorSignal={null} successMessage={null} isOnline canSubmitTurnstile turnstileWidget={check}
+      resendCountdown={30} lockCountdown={0} codeFailure={null} errorSignal={null} successMessage={null} isOnline canSubmitTurnstile awaitsCheck={false} turnstileWidget={check}
       onVerifyCode={vi.fn()} onCodeChange={vi.fn()} onBackToEmail={vi.fn()} onResendCode={vi.fn()} t={t} />),
     field: () => screen.getByRole('textbox', { name: en.auth.verificationCode }),
     action: () => screen.getByRole('button', { name: en.auth.verify }),

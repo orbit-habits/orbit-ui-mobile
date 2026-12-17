@@ -1494,7 +1494,7 @@ All eight, by name: default · hover · focus · active · disabled · loading �
 
 ### The result dialog
 
-A flow that creates or changes a record closes with the result dialog. It never closes on an empty screen, and never with a toast alone.
+A flow that creates or changes a record closes with the result dialog. It never closes on an empty screen, and never with a toast alone. The introduction is the exception: its first habit ends on the last screen of the introduction, which shows the habit, and no dialog opens over it.
 
 The dialog is centred at every width. The panel is `--bg-elev`, radius 20, `PADDING.cardInset`, sh-3, over `--scrim`. It holds Orbit at 128 in the happy state, a title, one sentence, and at most two actions.
 

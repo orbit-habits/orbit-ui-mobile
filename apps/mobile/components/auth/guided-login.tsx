@@ -38,7 +38,7 @@ interface GuidedLoginProps {
   styles: LoginStyles
 }
 
-function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turnstileWidget, tokens, styles }: GuidedLoginProps): FlowStepView & { footer: ReactNode } {
+function emailStep({ flow, callback, onDismissCallback, turnstileWidget, tokens, styles }: GuidedLoginProps): FlowStepView & { footer: ReactNode } {
   const { t } = flow
   const pendingProvider = getPendingAuthProvider(callback)
   const isGoogleLoading = flow.isGoogleLoading || pendingProvider === 'google'
@@ -62,7 +62,7 @@ function emailStep({ flow, callback, onDismissCallback, canSubmitTurnstile, turn
         {errors.send ? <Text accessibilityRole="alert" style={styles.error}>{errors.send}</Text> : null}
         <View testID="login-continue" style={local.stretch}>
           {/* eslint-disable-next-line local/max-button-words -- the onboarding Continue keeps the consequence of the flow-ending primary action, as DESIGN.md allows. */}
-          <PillButton signInAction loading={flow.isSubmitting} focusableWhenLoading hint={loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)} onClick={submit}>
+          <PillButton signInAction loading={flow.isSubmitting || flow.awaitsCheck} focusableWhenLoading hint={flow.isOnline ? undefined : t('auth.errors.offline')} onClick={submit}>
             {flow.fromOnboarding ? t('auth.onboarding.continue') : t('auth.sendCode')}
           </PillButton>
         </View>
@@ -110,7 +110,7 @@ function codeStep({ flow, canSubmitTurnstile, turnstileWidget, tokens, styles }:
     ),
     primary: waiting || expired ? undefined : {
       label: t('auth.verify'), onPress: () => void flow.verifyCode(),
-      loading: flow.isSubmitting && !flow.isResending, hint: loginRefusalHint(t, flow.isOnline, canSubmitTurnstile),
+      loading: (flow.isSubmitting && !flow.isResending) || flow.awaitsCheck, hint: loginRefusalHint(t, flow.isOnline, canSubmitTurnstile),
     },
     footer: null,
   }
@@ -189,7 +189,7 @@ export function GuidedLoginContent({ callback }: Readonly<{ callback?: LoginCall
       continueAccount={() => { if (callbackAccount) callback.onContinue(); else void flow.continueAccount() }} errorMessage={flow.errorMessage} />
   }
   const turnstileWidget = flow.turnstileSiteKey && flow.isOnline
-    ? <TurnstileWidget key={flow.turnstileResetKey} siteKey={flow.turnstileSiteKey} resetKey={flow.turnstileResetKey} onToken={flow.onTurnstileToken} stackGap={12} />
+    ? <TurnstileWidget key={flow.turnstileResetKey} siteKey={flow.turnstileSiteKey} resetKey={flow.turnstileResetKey} onToken={flow.onTurnstileToken} onStateChange={flow.onTurnstileState} stackGap={12} />
     : null
   return <GuidedLogin flow={flow} callback={callback} callbackDismissed={callbackDismissed} onDismissCallback={() => setCallbackDismissed(true)}
     canSubmitTurnstile={!flow.turnstileSiteKey || Boolean(flow.turnstileToken)} turnstileWidget={turnstileWidget} tokens={tokens} styles={styles} />

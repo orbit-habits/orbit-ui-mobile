@@ -17,9 +17,9 @@ function SignInGapFixture() {
     const turnstileWidget = <TurnstileWidget siteKey="layout-site-key" resetKey={0} quiet={quiet} stackGap={24} onToken={noop} />
     return <section key={`${step}-${quiet}`} data-auth-step={step} data-quiet={String(quiet)} style={{ maxWidth: 420 }}>
       {step === 'email'
-        ? <EmailStep {...fixture} t={t} emailFocusRequest={0} onEmailChange={noop} canSubmitTurnstile
+        ? <EmailStep {...fixture} t={t} emailFocusRequest={0} onEmailChange={noop} awaitsCheck={false}
           turnstileWidget={turnstileWidget} onSendCode={noop} onSignInWithGoogle={noop} />
-        : <CodeStep {...fixture} t={t} errorSignal={null} canSubmitTurnstile turnstileWidget={turnstileWidget}
+        : <CodeStep {...fixture} t={t} errorSignal={null} canSubmitTurnstile awaitsCheck={false} turnstileWidget={turnstileWidget}
           isResending={false} onVerifyCode={noop} onCodeChange={noop} onBackToEmail={noop} onResendCode={noop} />}
     </section>
   }))}</>

@@ -492,6 +492,8 @@ describe('Hoje date control', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create manually' }))
     expect(screen.getByText(en.offline.create.reason)).toBeVisible()
     expect(view.setShowCreateModal).not.toHaveBeenCalled()
+    act(() => { useUIStore.getState().resetToday() })
+    expect(screen.queryByText(en.offline.create.reason)).toBeNull()
   })
 
   it('omits the all-done upcoming action at the instance horizon', () => {

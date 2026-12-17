@@ -183,15 +183,22 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     expect(button(t('auth.verify'))!.props.accessibilityHint).toBe(t('auth.errors.offline'))
   })
 
-  it('keeps the step and names the human check as the reason while it is not passed, with the check in its place', () => {
+  it('keeps the step with the human check in its place, and Continue loads only while a press waits for the check', () => {
     const turnstile = { turnstileSiteKey: 'site-key', turnstileToken: null, turnstileResetKey: 0, onTurnstileToken: vi.fn() }
     const t = show('email', locale, { overrides: turnstile })
     expect(heading().map(textOf)).toEqual([t('auth.email')])
-    expect(button(t('auth.sendCode'))!.props.accessibilityHint).toBe(t('auth.turnstileLabel'))
+    const busy = (name = t('auth.sendCode')) => (button(name)!.props.accessibilityState as { busy?: boolean } | undefined)?.busy ?? false
+    expect({ busy: busy(), hint: button(t('auth.sendCode'))!.props.accessibilityHint }).toEqual({ busy: false, hint: undefined })
     expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
     close()
-    show('code', locale, { overrides: turnstile })
-    expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
+    show('email', locale, { overrides: { ...turnstile, awaitsCheck: true } })
+    expect(busy()).toBe(true)
+    for (const guided of [true, false]) {
+      close()
+      show('code', locale, { guided, overrides: { ...turnstile, awaitsCheck: true } })
+      expect(tree!.root.findAll((node) => node.type === 'TurnstileWidget')).toHaveLength(1)
+      expect(busy(t('auth.verify')), `guided ${guided}`).toBe(true)
+    }
   })
 
   it('asks the code question, and the Orbit line states where the code went', () => {
