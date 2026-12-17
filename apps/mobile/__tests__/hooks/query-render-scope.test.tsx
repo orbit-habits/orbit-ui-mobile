@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMockConfigResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { configKeys, habitKeys, profileKeys, referralKeys, subscriptionKeys } from '@orbit/shared/query'
+import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import { useBilling } from '@/hooks/use-billing'
 import { useConfig } from '@/hooks/use-config'
 import { useHabitDetail, useHabitMetrics, useHabits } from '@/hooks/use-habit-queries'
@@ -23,7 +24,7 @@ vi.mock('react-i18next', () => {
 const metrics = { currentStreak: 1, longestStreak: 1, weeklyCompletionRate: 50, monthlyCompletionRate: 50, totalCompletions: 1, lastCompletedDate: null }
 const emptyPage = { items: [], page: 1, pageSize: 100, totalCount: 0, totalPages: 0 }
 const billing = { status: 'active', currentPeriodEnd: '2026-12-31T00:00:00Z', cancelAtPeriodEnd: false, interval: 'month', amountPerPeriod: 999, currency: 'usd', paymentMethod: null, recentInvoices: [] }
-const status = { plan: 'pro', hasProAccess: true, isTrialActive: false, trialEndsAt: null, planExpiresAt: null, aiMessagesUsed: 0, aiMessagesLimit: 50 }
+const status: SubscriptionStatus = { plan: 'pro', hasProAccess: true, isTrialActive: false, trialEndsAt: null, planExpiresAt: null, aiMessagesUsed: 0, aiMessagesLimit: 50, isLifetimePro: false, subscriptionInterval: 'monthly', source: 'stripe' }
 const price = { unitAmount: 999, currency: 'usd' }
 const plans = { monthly: price, yearly: price, savingsPercent: 0, couponPercentOff: null, currency: 'usd' }
 const referral = { code: 'ABC123', link: 'https://app.useorbit.org/r/ABC123', stats: { referralCode: 'ABC123', referralLink: 'https://app.useorbit.org/r/ABC123', successfulReferrals: 3, pendingReferrals: 1, maxReferrals: 10, rewardType: 'discount', discountPercent: 10 } }
