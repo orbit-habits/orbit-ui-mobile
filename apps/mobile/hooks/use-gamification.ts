@@ -165,6 +165,8 @@ export function useReportEvent() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    // WHY: No screen shows this report and Wrapped reports once, so a fast failure would lose the achievement. It waits for the network. https://tanstack.com/query/v5/docs/framework/react/guides/network-mode
+    networkMode: 'online',
     mutationFn: (eventKey: AchievementEventKey) =>
       apiClient<ReportEventResponse>(
         API.gamification.reportEvent,
