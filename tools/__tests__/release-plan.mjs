@@ -308,7 +308,12 @@ const ANDROID_API_STUB = `
         return
       fi
       if [[ "$MODE" == transport && "$count" == 1 ]]; then return 56; fi
+      if [[ "$endpoint" == *'/statuses?'* ]]; then
+        if [[ "$MODE" == status-lost ]]; then printf '[{"state":"success"}]' > "$output"; else printf '[]' > "$output"; fi
+        printf 200; return
+      fi
       if [[ "$endpoint" == *'/statuses' ]]; then
+        if [[ "$MODE" == status-lost ]]; then printf '%s' "$payload" > "$STATUS_PAYLOAD"; printf '' > "$output"; printf 502; return; fi
         if [[ "$MODE" == status-retry && "$count" == 3 ]]; then
           printf '' > "$output"; printf 502; return
         fi
@@ -344,7 +349,7 @@ function androidRecordCases() {
   const response = stage("android-record/deployment.json", JSON.stringify(androidFixture))
   const summary = stage("android-record/summary", "")
 
-  for (const mode of ["normal", "lost-response", "list-retry", "create-retry", "status-retry", "rate-limit", "transport", "permanent-400", "permanent-401", "permanent-403", "permanent-404", "permanent-408", "permanent-422", "exhausted"]) {
+  for (const mode of ["normal", "lost-response", "list-retry", "create-retry", "status-retry", "status-lost", "rate-limit", "transport", "permanent-400", "permanent-401", "permanent-403", "permanent-404", "permanent-408", "permanent-422", "exhausted"]) {
     stage("android-record/calls", "")
     const payload = stage("android-record/payload", "")
     const statusPayload = stage("android-record/status-payload", "")
@@ -365,13 +370,16 @@ function androidRecordCases() {
     } else if (mode === "exhausted") {
       T("transient API failure stops after three attempts", observed.length === 3)
     } else {
-      T(`Android record ${mode} reads the commit before retrying`, observed.filter((call) => call.startsWith("GET ")).length >= (mode === "normal" ? 1 : 2) &&
-        observed.filter((call) => call.startsWith("GET ")).every((call) => call.includes(`sha=${androidFixture.sha}`) && call.includes("task=android-release")))
-      T(`Android record ${mode} creates only when lookup has no upload`, observed.filter((call) => call.startsWith("POST ") && !call.includes("/statuses")).length === (["normal", "lost-response", "status-retry"].includes(mode) ? 1 : mode === "create-retry" ? 2 : 0))
+      const lookups = observed.filter((call) => call.startsWith("GET ") && !call.includes("/statuses"))
+      T(`Android record ${mode} reads the commit before retrying`, lookups.length >= (["normal", "status-lost"].includes(mode) ? 1 : 2) &&
+        lookups.every((call) => call.includes(`sha=${androidFixture.sha}`) && call.includes("task=android-release")))
+      if (mode === "status-lost") T("Android record passes on the saved status and writes it once",
+        observed.length === 4 && observed[2].startsWith("POST ") && observed[3].startsWith("GET ") && observed[3].includes("/statuses?"), observed.join("\n"))
+      T(`Android record ${mode} creates only when lookup has no upload`, observed.filter((call) => call.startsWith("POST ") && !call.includes("/statuses")).length === (["normal", "lost-response", "status-retry", "status-lost"].includes(mode) ? 1 : mode === "create-retry" ? 2 : 0))
       const status = JSON.parse(readFileSync(statusPayload, "utf8"))
       T(`Android record ${mode} preserves success status and run URL`, status.state === "success" &&
         status.log_url === "https://github.com/example/repository/actions/runs/123" && status.auto_inactive === false)
-      if (["normal", "lost-response", "create-retry", "status-retry"].includes(mode)) {
+      if (["normal", "lost-response", "create-retry", "status-retry", "status-lost"].includes(mode)) {
         const created = JSON.parse(readFileSync(payload, "utf8"))
         T(`Android record ${mode} preserves upload fields`, created.ref === androidFixture.sha &&
           created.task === "android-release" && created.environment === androidFixture.environment &&

@@ -731,7 +731,12 @@ jobs:
               if api_request deployments POST "$deployment_payload"; then :; else return "$?"; fi
               deployment_id=$(jq -er '.id | select(type == "number")' "$response_file") || return 1
             fi
-            api_request "deployments/${deployment_id}/statuses" POST "$status_payload"
+            local statuses="deployments/${deployment_id}/statuses" result
+            if api_request "$statuses" POST "$status_payload"; then return 0; else result=$?; fi
+            # GitHub can answer a write with an error after it saves it, so a saved success status passes.
+            api_request "${statuses}?per_page=100" &&
+              jq -e 'any(.[]; .state == "success")' "$response_file" > /dev/null && return 0
+            return "$result"
           }
 
           deployment_payload=$(jq -n \

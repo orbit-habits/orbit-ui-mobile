@@ -30,6 +30,7 @@ Commands:
         --variant <staging|production> --sha <commit> [--platform-only-reason <text>]
       Record one iOS upload as a GitHub Deployment so the Android check can read it.
       Reuses the record of the same upload and makes 3 attempts, so a rerun never records twice.
+      A write that fails passes when a read shows that GitHub saved it.
 
 Each environment keeps its own records.
 ${PAIRING}
@@ -229,6 +230,20 @@ function planVersions(newest) {
 }
 
 /**
+ * GitHub can answer a write with an error after it saves it. So a failed write returns what `find` reads,
+ * and raises only when the read shows nothing.
+ */
+function confirmedWrite(write, find) {
+  try {
+    return write();
+  } catch (error) {
+    const saved = find();
+    if (saved) return saved;
+    throw error;
+  }
+}
+
+/**
  * Record one iOS upload. Each attempt first looks for the record of this exact upload on the commit,
  * so a lost creation response or a rerun reuses that record. A failed attempt repeats after a pause.
  */
@@ -236,18 +251,24 @@ function recordIosDeployment({ environment, appVersion, buildNumber, variant, sh
   const reason = typeof platformOnlyReason === "string" ? platformOnlyReason.trim() : "";
   const upload = { app_version: appVersion, ios_build_number: buildNumber, variant };
   const deployments = `repos/${repository}/deployments`;
-  const recordOnce = () => {
+  const findDeployment = () => {
     const recorded = github.read(`${deployments}?sha=${sha}&task=${TASKS.ios}&environment=${environment}&per_page=${DEPLOYMENT_PAGE_SIZE}`);
     if (!Array.isArray(recorded)) throw new Error("GitHub returned an unexpected deployments response");
-    const deployment = recorded.find((candidate) => Object.entries(upload).every(([key, value]) => candidate?.payload?.[key] === value))
-      ?? github.write(deployments, {
-        ref: sha, task: TASKS.ios, environment,
-        description: `iOS ${appVersion} (${buildNumber}) to TestFlight ${variant}`,
-        auto_merge: false, required_contexts: [],
-        payload: { ...upload, ...(reason ? { platform_only_reason: reason } : {}) },
-      });
+    return recorded.find((candidate) => Object.entries(upload).every(([key, value]) => candidate?.payload?.[key] === value));
+  };
+  const recordOnce = () => {
+    const deployment = findDeployment() ?? confirmedWrite(() => github.write(deployments, {
+      ref: sha, task: TASKS.ios, environment,
+      description: `iOS ${appVersion} (${buildNumber}) to TestFlight ${variant}`,
+      auto_merge: false, required_contexts: [],
+      payload: { ...upload, ...(reason ? { platform_only_reason: reason } : {}) },
+    }), findDeployment);
     if (!Number.isInteger(deployment?.id)) throw new Error("GitHub returned a deployment without a numeric id");
-    github.write(`${deployments}/${deployment.id}/statuses`, { state: "success", log_url: logUrl, auto_inactive: false });
+    const statuses = `${deployments}/${deployment.id}/statuses`;
+    confirmedWrite(
+      () => github.write(statuses, { state: "success", log_url: logUrl, auto_inactive: false }),
+      () => github.read(`${statuses}?per_page=${DEPLOYMENT_PAGE_SIZE}`).find((status) => status.state === "success"),
+    );
     return deployment.id;
   };
   for (let attempt = 1; ; attempt++) {
