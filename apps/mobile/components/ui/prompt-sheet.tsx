@@ -1,6 +1,6 @@
 import type { Ref } from 'react'
-import { StyleSheet, View } from 'react-native'
-import type { PromptSheetProps } from '@orbit/shared/contracts/overlay'
+import { StyleSheet, View, useWindowDimensions } from 'react-native'
+import { PROMPT_SHEET_SHORT_WINDOW_HEIGHT, type PromptSheetProps } from '@orbit/shared/contracts/overlay'
 import { ActionRow } from '@/components/ui/action-row'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
@@ -23,12 +23,13 @@ export function PromptActions({ primaryLabel, onPrimary, primaryBusy, secondaryL
   )
 }
 
-/** A sheet in which Orbit offers one thing: Orbit at 96, a title, one sentence, a filled action and a ghost action under it, all centred on one axis. The header row holds only the close control. */
+/** A sheet in which Orbit offers one thing: Orbit at 96 (48 in a short window), a title, one sentence, a filled action and a ghost action under it, all centred on one axis. The header row holds only the close control. */
 export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, onAttemptDismiss, children, ref, ...actions }: Readonly<PromptSheetProps & { ref?: Ref<SheetHandle> }>) {
+  const shortWindow = useWindowDimensions().height < PROMPT_SHEET_SHORT_WINDOW_HEIGHT
   return (
     <Sheet ref={ref} open accessibleTitle={title} onClose={onClose} onAttemptDismiss={onAttemptDismiss} actions={<PromptActions {...actions} />}>
-      <View testID="prompt-sheet" style={styles.content}>
-        <OrbitMascot size={96} state={orbitState} />
+      <View testID="prompt-sheet" style={[styles.content, shortWindow && styles.shortContent]}>
+        <OrbitMascot size={shortWindow ? 48 : 96} state={orbitState} />
         <View style={styles.copy}>
           <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" role="h1" fit="prose" align="center">{title}</Text>
           {sentence ? <Text role="body" tone="fg2" fit="prose" align="center">{sentence}</Text> : null}
@@ -41,6 +42,7 @@ export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, o
 
 const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: PANEL_MAX_WIDTH, alignSelf: 'center', alignItems: 'center', gap: 12 },
+  shortContent: { marginBottom: -16 },
   copy: { alignItems: 'center', gap: 12 },
   stackItem: { width: '100%', maxWidth: PANEL_MAX_WIDTH },
 })
