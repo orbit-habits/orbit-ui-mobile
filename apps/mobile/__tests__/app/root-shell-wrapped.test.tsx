@@ -56,6 +56,7 @@ const createState = vi.hoisted(() => ({
   setLastDestination: vi.fn(),
   conversationOpen: false,
   portalVisible: false,
+  shellRenders: 0,
 }))
 
 vi.mock('expo-router', () => {
@@ -129,7 +130,7 @@ vi.mock('@/components/navigation/root-stack-screens', async (importOriginal) => 
     <FirstPaint />{routeState.mountToday ? <TodayScreen /> : <original.RootStackScreens />}
   </> }
 })
-vi.mock('@/components/habit-list', () => ({ HabitList: () => <Text testID="today-list">Today list</Text> }))
+vi.mock('@/components/habit-list', () => ({ HabitList: ({ onCreatePress }: Readonly<{ onCreatePress: () => void }>) => <Text testID="today-list" onPress={onCreatePress}>Today list</Text> }))
 vi.mock('@/components/today/today-astra', () => ({ TodayAstra: () => null }))
 vi.mock('@/components/today/today-date-control', () => ({ TodayDateControl: () => null }))
 vi.mock('@/components/today/today-modals', () => ({ TodayModals: () => null }))
@@ -252,6 +253,7 @@ vi.mock('@/components/upgrade-required-screen', () => ({
 
 vi.mock('@/hooks/use-chat-composer', () => ({
   useChatComposer: () => {
+    createState.shellRenders += 1
     const [value, onChangeValue] = React.useState('Keep this draft')
     return { composerProps: {
       words: en.shell.composer,
@@ -403,7 +405,7 @@ describe('Wrapped root shell', () => {
     routeState.segments = ['(tabs)']
     routeState.mountToday = true
     createState.profile = undefined
-    createState.showCreate.mockImplementation((open: boolean) => useUIStore.setState({ showCreateModal: open }))
+    createState.showCreate.mockImplementation((open: boolean) => useUIStore.getState().setShowCreateModal(open))
     const tree = await renderRoot()
     const [createFab] = findByTestId(tree, 'fab')
     await TestRenderer.act(() => (createFab?.props.onPress as () => void)())
@@ -416,11 +418,30 @@ describe('Wrapped root shell', () => {
     createState.showCreate.mockReset()
   })
 
+  it.each(['fab', 'today-list'])('pushes create inside the %s press and renders the shell zero times', async (entry) => {
+    routeState.pathname = '/'
+    routeState.segments = ['(tabs)']
+    routeState.mountToday = true
+    createState.profile = { hasProAccess: true }
+    routeState.hasData = true
+    routeState.habits = normalizeHabitQueryData([createMockHabitScheduleItem()]).habitsById
+    createState.showCreate.mockImplementation((open: boolean) => useUIStore.getState().setShowCreateModal(open))
+    const tree = await renderRoot()
+    const [control] = findByTestId(tree, entry)
+    const renders = createState.shellRenders
+    await TestRenderer.act(() => {
+      (control?.props.onPress as () => void)()
+      expect(createState.push).toHaveBeenCalledExactlyOnceWith(buildHabitCreateHref({ from: '/', date: '2026-09-14' }))
+    })
+    expect(createState.shellRenders).toBe(renders)
+    createState.showCreate.mockReset()
+  })
+
   it('opens the create screen on the pinned route date, not the account day', async () => {
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
     routeState.searchParams = { date: '2026-01-05' }
-    createState.showCreate.mockImplementation((open: boolean) => useUIStore.setState({ showCreateModal: open }))
+    createState.showCreate.mockImplementation((open: boolean) => useUIStore.getState().setShowCreateModal(open))
     const tree = await renderRoot()
     const [createFab] = findByTestId(tree, 'fab')
     await TestRenderer.act(() => (createFab?.props.onPress as () => void)())
@@ -433,7 +454,7 @@ describe('Wrapped root shell', () => {
     routeState.segments = ['(tabs)']
     routeState.searchParams = { date: '2026-01-05' }
     useUIStore.setState({ activeView: 'all' })
-    createState.showCreate.mockImplementation((open: boolean) => useUIStore.setState({ showCreateModal: open }))
+    createState.showCreate.mockImplementation((open: boolean) => useUIStore.getState().setShowCreateModal(open))
     const tree = await renderRoot()
     const [createFab] = findByTestId(tree, 'fab')
     await TestRenderer.act(() => (createFab?.props.onPress as () => void)())

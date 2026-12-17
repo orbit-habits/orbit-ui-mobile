@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { configKeys } from '@orbit/shared/query'
+import { configKeys, pickQueryFields } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import { configCache } from '@/lib/config-cache'
@@ -17,6 +17,7 @@ async function fetchConfig(signal: AbortSignal): Promise<unknown> {
 }
 
 export function useConfig() {
+  'use no memo' // WHY: React Compiler would drop the bare `query.data` read below, so a refetch would render every consumer. https://react.dev/reference/react-compiler/directives/use-no-memo
   const scope = useSyncExternalStore(configCache.subscribe, configCache.getSnapshot, configCache.getServerSnapshot)
   const query = useQuery({
     queryKey: configKeys.detail(scope.accountId, scope.generation),
@@ -30,10 +31,12 @@ export function useConfig() {
     refetchOnWindowFocus: 'always',
   })
 
-  return {
-    ...query,
+  // WHY: TanStack Query notifies on each result change while a consumer tracks no field, and `config` comes from the config cache: https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations
+  void query.data
+
+  return pickQueryFields(query, ['isFetchedAfterMount', 'isFetching', 'refetch'], {
     config: scope.config ?? DEFAULT_CONFIG,
     resolvedConfig: scope.config,
     lastKnownFlags: scope.flags,
-  }
+  })
 }

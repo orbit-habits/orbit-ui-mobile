@@ -21,22 +21,22 @@ export const referralCopyCases = [
   },
   {
     locale: 'pt-BR', stats: { rewardType: 'pro_days', proDaysPerReferral: 1, discountPercent: 23 },
-    invitation: "Vem pro Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar 1 dia de Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
+    invitation: "Venha para o Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar 1 dia de Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
     explanation: "Convide alguém a criar uma conta pelo seu link. Se a pessoa registrar hábitos em três dias diferentes na primeira semana, você pode ganhar 1 dia de Pro.",
   },
   {
     locale: 'pt-BR', stats: { rewardType: 'pro_days', proDaysPerReferral: 7, discountPercent: 23 },
-    invitation: "Vem pro Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar 7 dias de Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
+    invitation: "Venha para o Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar 7 dias de Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
     explanation: "Convide alguém a criar uma conta pelo seu link. Se a pessoa registrar hábitos em três dias diferentes na primeira semana, você pode ganhar 7 dias de Pro.",
   },
   {
     locale: 'pt-BR', stats: { rewardType: 'pro_days', proDaysPerReferral: 11, discountPercent: 23 },
-    invitation: "Vem pro Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar 11 dias de Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
+    invitation: "Venha para o Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar 11 dias de Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
     explanation: "Convide alguém a criar uma conta pelo seu link. Se a pessoa registrar hábitos em três dias diferentes na primeira semana, você pode ganhar 11 dias de Pro.",
   },
   {
     locale: 'pt-BR', stats: { rewardType: 'discount', proDaysPerReferral: 11, discountPercent: 23 },
-    invitation: "Vem pro Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar um cupom de 23% de desconto no Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
+    invitation: "Venha para o Orbit comigo. Crie uma conta por este link e registre hábitos em três dias diferentes na primeira semana. Eu posso ganhar um cupom de 23% de desconto no Pro. Você também pode ganhar dias de Pro ou um cupom de desconto no Pro.",
     explanation: "Convide alguém a criar uma conta pelo seu link. Se a pessoa registrar hábitos em três dias diferentes na primeira semana, você pode ganhar um cupom de 23% de desconto no Pro.",
   },
 ] as const

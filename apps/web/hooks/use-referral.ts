@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { referralKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
+import { pickQueryFields, referralKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { referralDashboardPresentationSchema } from '@orbit/shared/types/referral'
 import { buildReferralUrl } from '@orbit/shared/utils'
@@ -22,10 +22,9 @@ export function useReferral() {
   // react-doctor-disable-next-line exhaustive-deps -- code aliases query.data.code and is already in deps; react-doctor does not resolve the alias; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
   const referralUrl = useMemo(() => buildReferralUrl(code, getPublicOrigin()), [code])
 
-  return {
-    ...query,
+  return pickQueryFields(query, ['error', 'isError', 'isLoading'], {
     code,
     stats,
     referralUrl,
-  }
+  })
 }

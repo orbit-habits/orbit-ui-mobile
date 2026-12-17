@@ -1,4 +1,4 @@
-import React, { useSyncExternalStore, type ReactNode } from 'react'
+import React, { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Text } from 'react-native'
 import type { NavigationState } from 'expo-router/react-navigation'
@@ -8,6 +8,7 @@ import { stackFixture as StackRouter } from '@/test-support/navigation-fixture'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { profileKeys } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
+import { buildAccountScopedStorageKey, ONBOARDING_PRO_PENDING_KEY } from '@orbit/shared/utils'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { useAuthStore } from '@/stores/auth-store'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
@@ -176,7 +177,10 @@ vi.mock('@/components/navigation/notification-delete-notice', () => ({
 vi.mock('@/components/navigation/destination-tab-bar', () => ({
   DestinationTabBar: () => null,
 }))
-vi.mock('@/components/onboarding/onboarding-flow', () => ({ OnboardingFlow: ({ finalStepOnly }: { finalStepOnly: boolean }) => React.createElement(Text, { testID: 'account-onboarding' }, finalStepOnly ? 'trial' : 'first habit') }))
+vi.mock('@/components/onboarding/onboarding-flow', () => ({ OnboardingFlow: ({ finalStepOnly }: { finalStepOnly: boolean }) => {
+  const [firstFinalStepOnly] = useState(finalStepOnly)
+  return React.createElement(Text, { testID: 'account-onboarding' }, firstFinalStepOnly ? 'trial' : 'first habit')
+} }))
 vi.mock('@/components/offline-notice', () => ({ useOfflineNoticeContent: () => null }))
 vi.mock('@/components/gamification/celebration-panel', () => ({
   CelebrationPanel: () => null,
@@ -334,6 +338,25 @@ describe('onboarding through the root layout', () => {
     await settle()
     expect(findByTestId(mounted, 'account-onboarding')[0]?.props.children).toBe('first habit')
     expect(api.apply).not.toHaveBeenCalled()
+  })
+
+  it('reopens at the trial step when the device mark is still unread and the cached profile is unfinished', async () => {
+    const markKey = buildAccountScopedStorageKey(ONBOARDING_PRO_PENDING_KEY, 'account-reopened')
+    vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key: string) => Promise.resolve(key === markKey ? '1' : null))
+    await signIn(false, 'account-reopened')
+    queryClient.setQueryData(profileKeys.detail(), api.profile)
+    mounted = await renderRoot()
+    await settle()
+    expect(findByTestId(mounted, 'account-onboarding')[0]?.props.children).toBe('trial')
+  })
+
+  it('opens at the first question when the device mark cannot be read', async () => {
+    const markKey = buildAccountScopedStorageKey(ONBOARDING_PRO_PENDING_KEY, 'account-failed')
+    vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key: string) => key === markKey ? Promise.reject(new Error('read failed')) : Promise.resolve(null))
+    await signIn(false, 'account-failed')
+    mounted = await renderRoot()
+    await settle()
+    expect(findByTestId(mounted, 'account-onboarding')[0]?.props.children).toBe('first habit')
   })
 
   it('never restarts an onboarded account on second sign-in or a fresh device', async () => {

@@ -3,10 +3,10 @@
 import { ContentFade,ListMotionItem,ListPresence,MotionDisclosure } from '@/components/motion/list-motion'
 import { BulkMotionScope } from './habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
-import { Fragment,Suspense,useEffect,type ComponentProps,type Ref } from 'react'
+import { Fragment,Suspense,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type Ref } from 'react'
 import dynamic from 'next/dynamic'
 import { buildHabitDateBuckets,formatHabitDateBucketLabel,buildHabitRowDateModel,computeHabitCardStatus,computeHabitRowNextDueHint,getAllDoneOnDate,isHabitDoneForRange,type HabitResolution } from '@orbit/shared/utils'
-import { HabitRow,type HabitRowMetaToken } from './habit-row'
+import { HabitRow,type HabitRowActions,type HabitRowMetaToken } from './habit-row'
 import { TodayDaySlide } from '@/components/today/today-day-slide'
 import { HabitListEmptyState,HabitListFrequencyEmptyState,HabitListAllDone,HabitListNothingOpen,HabitListSkeleton } from './habit-list/empty-state'
 import { HabitDrill } from './habit-list/habit-drill'
@@ -231,85 +231,117 @@ function buildMetaTokens(context: HabitListRenderingContext, habit: NormalizedHa
   return tokens
 }
 
+interface HabitCardOptions {
+  isDrillCard?: boolean
+  isDraggingList?: boolean
+  childPanelId?: string
+  reorderInstructionsId?: string
+  onReorder?: (direction: -1 | 1) => void
+}
+
+interface HabitCardProps {
+  context: HabitListRenderingContext
+  habit: NormalizedHabit
+  depth: number
+  hasChildren: boolean
+  hasSubHabits: boolean
+  options?: HabitCardOptions
+}
+
 function renderHabitCard(context: HabitListRenderingContext,
   habit: NormalizedHabit,
   depth: number,
   hasChildren: boolean,
   hasSubHabits: boolean,
-  options?: {
-    isDrillCard?: boolean
-    isDraggingList?: boolean
-    childPanelId?: string
-    reorderInstructionsId?: string
-    onReorder?: (direction: -1 | 1) => void
-  },
+  options?: HabitCardOptions,
 ) {
-  const { getChildrenProgress, recentlyCompletedIds, selectedDateStr, todayStr, t, isSelectMode, selectedHabitIds, collapsedIds, handleDirectToggle, skipFromRow, confirmations, setHabitToEdit, drill, setEditModalOnSaved, setShowEditModal, openMoveParentPicker, setHabitToReschedule, setShowRescheduleSheet, openDetail, startAddSubHabit, toggleExpand, onToggleSelection, onEnterSelectMode, refusedSubHabitParentId, isOnline } = context
+  return <HabitCard key={habit.id} context={context} habit={habit} depth={depth} hasChildren={hasChildren} hasSubHabits={hasSubHabits} options={options} />
+}
+
+function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }: Readonly<HabitCardProps>) {
+  const { getChildrenProgress, recentlyCompletedIds, selectedDateStr, todayStr, t, isSelectMode, selectedHabitIds, collapsedIds, refusedSubHabitParentId, isOnline, drill } = context
   const { maxInlineDepth } = context.drag
+  const latest = useRef({ context, habit, onReorder: options?.onReorder })
+  useLayoutEffect(() => { latest.current = { context, habit, onReorder: options?.onReorder } })
 
   const progress = hasChildren ? getChildrenProgress(habit.id) : undefined
-  const isChild = depth > 0
-  const recentlyCompleted = recentlyCompletedIds.has(habit.id)
-  const state = deriveRowState(context, habit, recentlyCompleted)
-  const meta = buildMetaTokens(context, habit, hasChildren, progress)
+  const done = progress?.done
+  const total = progress?.total
+  const childProgress = useMemo(() => done === undefined || total === undefined ? undefined : { done, total }, [done, total])
+  const state = deriveRowState(context, habit, recentlyCompletedIds.has(habit.id))
+  const tokens = buildMetaTokens(context, habit, hasChildren, childProgress)
   const { canLog, dateStatusKey, completionReadOnly, completionReasonKey, completionStatusUnavailable } = buildHabitRowDateModel(habit, selectedDateStr, todayStr)
-  if (dateStatusKey) meta.push({ kind: 'date-status', label: t(dateStatusKey) })
+  if (dateStatusKey) tokens.push({ kind: 'date-status', label: t(dateStatusKey) })
+  // WHY: String() and Boolean() give the dependencies a known primitive type, or preserve-manual-memoization fails. https://react.dev/reference/eslint-plugin-react-hooks/lints/preserve-manual-memoization
+  const metaContent = String(JSON.stringify(tokens))
+  const meta = useMemo(() => JSON.parse(metaContent) as HabitRowMetaToken[], [metaContent])
+
+  const isDrillCard = Boolean(options?.isDrillCard)
+  const drillsIn = isDrillCard || depth >= maxInlineDepth
+  const canReorder = Boolean(options?.onReorder)
+  const canSkip = Boolean(!completionReadOnly && canLog && !habit.isGeneral)
+  const canReschedule = !completionReadOnly && Boolean(habit.isOverdue)
+  const actions = useMemo<HabitRowActions>(() => ({
+    onReorder: canReorder ? (direction) => latest.current.onReorder?.(direction) : undefined,
+    onLog: () => { void latest.current.context.handleDirectToggle(latest.current.habit, 'log') },
+    onUnlog: () => { void latest.current.context.handleDirectToggle(latest.current.habit, 'unlog') },
+    onSkip: canSkip ? () => { void latest.current.context.skipFromRow(latest.current.habit) } : undefined,
+    onDuplicate: () => latest.current.context.confirmations.promptDuplicate(latest.current.habit),
+    onEdit: () => {
+      const { context, habit } = latest.current
+      context.setHabitToEdit(habit)
+      const onSaved = isDrillCard ? () => context.drill.refreshCurrent() : null
+      context.setEditModalOnSaved(() => onSaved)
+      context.setShowEditModal(true)
+    },
+    onMoveParent: () => latest.current.context.openMoveParentPicker(latest.current.habit.id),
+    onReschedule: canReschedule
+      ? () => {
+        latest.current.context.setHabitToReschedule(latest.current.habit)
+        latest.current.context.setShowRescheduleSheet(true)
+      }
+      : undefined,
+    onDelete: () => latest.current.context.confirmations.promptDelete(latest.current.habit.id),
+    onDetail: () => latest.current.context.openDetail(latest.current.habit),
+    onDrillInto: () => void latest.current.context.drill.drillInto(latest.current.habit.id),
+    onAddSubHabit: () => latest.current.context.startAddSubHabit(latest.current.habit),
+    onToggleExpand: () => drillsIn
+      ? void latest.current.context.drill.drillInto(latest.current.habit.id)
+      : latest.current.context.toggleExpand(latest.current.habit.id),
+    onToggleSelection: () => latest.current.context.onToggleSelection?.(latest.current.habit.id),
+    onEnterSelectMode: () => latest.current.context.onEnterSelectMode?.(latest.current.habit.id),
+  }), [canReorder, canSkip, canReschedule, isDrillCard, drillsIn])
+
   return (
-    <Fragment key={habit.id}>
+    <>
       <HabitRow
         habit={habit}
         reorderInstructionsId={options?.reorderInstructionsId}
         structuralColumn
-        drillInsteadOfExpand={Boolean(options?.isDrillCard) || depth >= maxInlineDepth}
+        drillInsteadOfExpand={drillsIn}
         state={state}
         meta={meta}
         canLog={canLog}
         completionReadOnly={completionReadOnly}
         completionStatusUnavailable={completionStatusUnavailable}
         completionReason={completionReasonKey ? t(completionReasonKey) : undefined}
-        child={isChild}
+        child={depth > 0}
         depth={depth}
         selectMode={isSelectMode}
         selected={selectedHabitIds?.has(habit.id) ?? false}
         hasChildren={hasChildren}
         hasSubHabits={hasSubHabits}
-        expanded={!options?.isDrillCard && depth < maxInlineDepth && !collapsedIds.has(habit.id)}
+        expanded={!isDrillCard && depth < maxInlineDepth && !collapsedIds.has(habit.id)}
         childPanelId={options?.childPanelId}
-        childProgress={progress}
-        actions={{
-          onReorder: options?.onReorder,
-          onLog: () => { void handleDirectToggle(habit, 'log') },
-          onUnlog: () => { void handleDirectToggle(habit, 'unlog') },
-          onSkip: !completionReadOnly && canLog && !habit.isGeneral ? () => { void skipFromRow(habit) } : undefined,
-          onDuplicate: () => confirmations.promptDuplicate(habit),
-          onEdit: () => {
-            setHabitToEdit(habit)
-            const onSaved = options?.isDrillCard ? () => drill.refreshCurrent() : null
-            setEditModalOnSaved(() => onSaved)
-            setShowEditModal(true)
-          },
-          onMoveParent: () => openMoveParentPicker(habit.id),
-          onReschedule: !completionReadOnly && habit.isOverdue
-            ? () => {
-              setHabitToReschedule(habit)
-              setShowRescheduleSheet(true)
-            }
-            : undefined,
-          onDelete: () => confirmations.promptDelete(habit.id),
-          onDetail: () => openDetail(habit),
-          onDrillInto: () => void drill.drillInto(habit.id),
-          onAddSubHabit: () => startAddSubHabit(habit),
-          onToggleExpand: () => options?.isDrillCard || depth >= maxInlineDepth ? void drill.drillInto(habit.id) : toggleExpand(habit.id),
-          onToggleSelection: () => onToggleSelection?.(habit.id),
-          onEnterSelectMode: () => onEnterSelectMode?.(habit.id),
-        }}
+        childProgress={childProgress}
+        actions={actions}
       />
       <div aria-live="polite" aria-atomic="true" className="contents">
         {refusedSubHabitParentId === habit.id && drill.currentParentId !== habit.id && !isOnline
           ? <div className="px-4 pb-3"><OfflineRefusal icon="create" embedded title={t('offline.create.title')} reason={t('offline.create.reason')} /></div>
           : null}
       </div>
-    </Fragment>
+    </>
   )
 }
 

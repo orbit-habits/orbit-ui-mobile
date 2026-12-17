@@ -286,6 +286,7 @@ it('keeps daily deadlines live while QR generation is pending', async () => {
   render(<MilestoneSharePrompt />)
   await act(async () => { useEngagementPromptStore.getState().armMilestoneSharePrompt('share-streak-7') })
   await advance(500)
+  await waitForLazyContent()
   useUIStore.getState().enqueueCelebration('daily-streak', { streak: 5 })
   const daily = render(<CelebrationPanel />)
   await waitForLazyContent()

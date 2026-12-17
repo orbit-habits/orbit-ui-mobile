@@ -11,7 +11,7 @@ import { configCache } from '@/lib/config-cache'
 import { createMockConfigResponse } from '@orbit/shared/__tests__/factories'
 import { appConfigSchema, DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import { createApiClientError } from '@orbit/shared/utils'
-import { shouldRetryQuery } from '@orbit/shared/query'
+import { configKeys, shouldRetryQuery } from '@orbit/shared/query'
 import { queryClient as productionQueryClient } from '@/lib/query-client'
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), report: vi.fn() }))
@@ -38,6 +38,10 @@ function mount() {
   return { result, unmount: () => { void act(() => { renderer.unmount() }) } }
 }
 const waitFor = vi.waitFor
+function configState() {
+  const { accountId, generation } = configCache.getSnapshot()
+  return queryClient.getQueryState(configKeys.detail(accountId, generation))
+}
 function respond(enabled: boolean) {
   mocks.fetch.mockResolvedValue(createMockConfigResponse({ offline_mode: { enabled, planRequirement: null } }))
 }
@@ -67,7 +71,7 @@ describe('mobile config and flags', () => {
     queryClient.setDefaultOptions({ queries: { retry: shouldRetryQuery, retryDelay: 150 } })
     respond(true)
     const { result } = mount()
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('success'))
     mocks.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     let refresh!: Promise<unknown>
     void act(() => { refresh = result.current.refetch() })
@@ -76,7 +80,7 @@ describe('mobile config and flags', () => {
     expect(mocks.report).not.toHaveBeenCalled()
     await act(async () => { await refresh })
     await waitFor(() => expect(result.current.isFetching).toBe(false))
-    expect(result.current.isError).toBe(false)
+    expect(configState()?.status).toBe('success')
     expect(mocks.fetch).toHaveBeenCalledTimes(3)
     expect(mocks.report).not.toHaveBeenCalled()
   })
@@ -89,7 +93,7 @@ describe('mobile config and flags', () => {
     queryClient.setDefaultOptions({ queries: { retry: shouldRetryQuery, retryDelay: 50 } })
     mocks.fetch.mockRejectedValue(failure)
     const { result } = mount()
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
     expect(mocks.fetch).toHaveBeenCalledTimes(4)
     expect(mocks.report).toHaveBeenCalledTimes(reports ? 1 : 0)
     if (reports) expect(mocks.report).toHaveBeenCalledWith(failure)
@@ -101,9 +105,9 @@ describe('mobile config and flags', () => {
     mocks.fetch.mockRejectedValue(createApiClientError(401, null, 'Unauthorized'))
     const { result } = mount()
 
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
 
-    expect(result.current.error).toMatchObject({ status: 401 })
+    expect(configState()?.error).toMatchObject({ status: 401 })
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.report).not.toHaveBeenCalled()
   })
@@ -111,7 +115,7 @@ describe('mobile config and flags', () => {
   it.each([true, false])('returns the resolved flag %s and keeps absent flags off', async (enabled) => {
     respond(enabled)
     const { result } = mount()
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('success'))
     expect(result.current.enabled).toBe(enabled)
     expect(result.current.missing).toBe(false)
   })
@@ -127,7 +131,7 @@ describe('mobile config and flags', () => {
   it('rejects malformed config instead of returning an unparsed response', async () => {
     mocks.fetch.mockResolvedValue({ limits: 'invalid' })
     const { result } = mount()
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
     expect(result.current.config).toEqual(DEFAULT_CONFIG)
     expect(result.current.enabled).toBe(false)
     expect(mocks.report).toHaveBeenCalled()
@@ -137,7 +141,7 @@ describe('mobile config and flags', () => {
     if (failure === 'network') mocks.fetch.mockRejectedValue(new Error('offline'))
     else mocks.fetch.mockRejectedValue(new Error('500'))
     const { result } = mount()
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
     expect(result.current.enabled).toBe(false)
     expect(result.current.defaultFlag).toBe(false)
     expect(mocks.report).toHaveBeenCalled()
@@ -146,11 +150,11 @@ describe('mobile config and flags', () => {
   it.each(['network', 'parse'])('keeps the last good value during and after a %s failure', async (failure) => {
     respond(true)
     const { result } = mount()
-    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(result.current.isSuccess).toBe(true) })
+    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(configState()?.status).toBe('success') })
     if (failure === 'network') mocks.fetch.mockRejectedValue(new Error('offline'))
     else mocks.fetch.mockResolvedValue({ limits: 'invalid' })
     await act(async () => { await result.current.refetch() })
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
     expect(result.current.enabled).toBe(true)
     expect(mocks.report).toHaveBeenCalled()
   })
@@ -158,7 +162,7 @@ describe('mobile config and flags', () => {
   it('does not republish or persist a canceled refresh after a newer response disables a flag', async () => {
     respond(true)
     const { result } = mount()
-    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(result.current.isSuccess).toBe(true) })
+    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(configState()?.status).toBe('success') })
     let finishOlder!: (response: unknown) => void
     let finishNewer!: (response: unknown) => void
     mocks.fetch.mockReturnValueOnce(new Promise<unknown>((resolve) => { finishOlder = resolve }))
@@ -182,7 +186,7 @@ describe('mobile config and flags', () => {
   it('refreshes on app foreground even while config is fresh', async () => {
     respond(true)
     const { result } = mount()
-    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(result.current.isSuccess).toBe(true) })
+    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(configState()?.status).toBe('success') })
     respond(false)
     await import('@/lib/query-client')
     const listener = vi.mocked(AppState.addEventListener).mock.calls.at(-1)![1]
@@ -204,26 +208,26 @@ describe('mobile config and flags', () => {
   it('clears flags on account switch, refreshes immediately and never revives the old account', async () => {
     respond(true)
     const { result } = mount()
-    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(result.current.isSuccess).toBe(true) })
+    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(configState()?.status).toBe('success') })
     mocks.fetch.mockRejectedValue(new Error('offline'))
     void act(() => { setAccountId('account-b') })
     expect(result.current.enabled).toBe(false)
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
     void act(() => { setAccountId('account-a') })
     expect(result.current.enabled).toBe(false)
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
   })
 
   it('clears on sign-out and refreshes immediately after sign-in', async () => {
     respond(true)
     const { result } = mount()
-    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(result.current.isSuccess).toBe(true) })
+    await waitFor(() => { expect(result.current.enabled).toBe(true); expect(configState()?.status).toBe('success') })
     void act(() => { setAccountId(null) })
     expect(result.current.enabled).toBe(false)
     expect(configCache.getSnapshot().config).toBeUndefined()
     respond(false)
     void act(() => { setAccountId('account-b') })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('success'))
     expect(result.current.enabled).toBe(false)
   })
 
@@ -235,7 +239,7 @@ describe('mobile config and flags', () => {
     mocks.fetch.mockRejectedValue(new Error('offline'))
     void act(() => { setAccountId('account-b') })
     await act(() => { finish(createMockConfigResponse({ offline_mode: { enabled: true, planRequirement: null } })) })
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
     expect(result.current.enabled).toBe(false)
   })
 
@@ -243,7 +247,7 @@ describe('mobile config and flags', () => {
     const { features: _features, ...response } = createMockConfigResponse(undefined, { MaxHabitDepth: '8' })
     mocks.fetch.mockResolvedValue({ ...response, minVersion: '2.3.4' })
     const { result } = mount()
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('success'))
     expect(result.current.config.limits.maxHabitDepth).toBe(8)
     expect(result.current.config.settings).toEqual(response.settings)
     expect(result.current.config.minVersion).toBe('2.3.4')
@@ -269,14 +273,14 @@ describe('mobile config and flags', () => {
     const { result } = mount()
 
     await waitFor(() => expect(result.current.enabled).toBe(true))
-    await waitFor(() => expect(retry ? result.current.isPaused : result.current.isError).toBe(true))
+    await waitFor(() => expect(retry ? configState()?.fetchStatus : configState()?.status).toBe(retry ? 'paused' : 'error'))
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
     expect(result.current.enabled).toBe(true)
 
     respond(false)
     void act(() => { onlineManager.setOnline(true) })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('success'))
     expect(result.current.enabled).toBe(false)
     expect(mocks.fetch).toHaveBeenCalledTimes(2)
   })
@@ -286,7 +290,7 @@ describe('mobile config and flags', () => {
     await SecureStore.setItemAsync('account_config', JSON.stringify({ accountId: 'account-a', config }))
     mocks.fetch.mockRejectedValue(new Error('offline'))
     const { result } = mount()
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
     expect(result.current.enabled).toBe(true)
   })
 
@@ -295,7 +299,7 @@ describe('mobile config and flags', () => {
     await SecureStore.setItemAsync('account_config', JSON.stringify({ accountId: 'account-b', config }))
     mocks.fetch.mockRejectedValue(new Error('offline'))
     const { result } = mount()
-    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('error'))
     expect(result.current.enabled).toBe(false)
     await expect(SecureStore.getItemAsync('account_config')).resolves.toBeNull()
   })
@@ -303,7 +307,7 @@ describe('mobile config and flags', () => {
   it('stores parsed config and deletes it on sign-out', async () => {
     respond(true)
     const { result } = mount()
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(configState()?.status).toBe('success'))
     const persisted = await SecureStore.getItemAsync('account_config')
     expect(JSON.parse(persisted!)).toEqual({ accountId: 'account-a', config: result.current.resolvedConfig })
     void act(() => { setAccountId(null) })

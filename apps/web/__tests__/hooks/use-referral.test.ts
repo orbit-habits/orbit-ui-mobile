@@ -63,7 +63,7 @@ describe('useReferral', () => {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.stats).not.toBeNull())
     expect(result.current.code).toBe('ABC123')
     expect(result.current.stats!.successfulReferrals).toBe(3)
   })
@@ -79,7 +79,7 @@ describe('useReferral', () => {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.stats).not.toBeNull())
     expect(result.current.referralUrl).toBe('https://app.useorbit.org/r/XYZ789')
   })
 
@@ -91,7 +91,7 @@ describe('useReferral', () => {
     })
 
     const { result } = renderHook(() => useReferral(), { wrapper: createWrapper() })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.stats).not.toBeNull())
     expect(result.current.referralUrl).toBe('https://app-staging.useorbit.org/r/XYZ789')
     vi.unstubAllEnvs()
   })
@@ -120,7 +120,7 @@ describe('useReferral', () => {
     const dashboard = makeDashboard()
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ ...dashboard, stats: { ...dashboard.stats, ...reward } }) })
     const { result, rerender } = renderHook(() => useReferral(), { wrapper: createWrapper() })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.stats).not.toBeNull())
     expect(result.current.code).toBe(dashboard.code)
     expect(result.current.stats?.rewardType).toBe(reward.rewardType)
     rerender()

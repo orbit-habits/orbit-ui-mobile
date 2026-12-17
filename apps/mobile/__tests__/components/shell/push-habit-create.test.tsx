@@ -19,27 +19,41 @@ async function mount(element: React.ReactElement) {
   return tree
 }
 
+const requestCreate = () => useUIStore.getState().setShowCreateModal(true)
+
 describe('Create navigation owned by the root layout', () => {
-  it.each([false, true])('pushes once with the selected date and conversation origin %s', async (conversation) => {
+  it.each([false, true])('pushes once inside the request, with the selected date and conversation origin %s, and never raises the flag', async (conversation) => {
     const tree = await mount(<PushHabitCreate pathname="/" date="2026-09-05" />)
     expect(navigation.push).not.toHaveBeenCalled()
-    await TestRenderer.act(() => { useUIStore.setState({ showCreateModal: true, astraConversationOpen: conversation }) })
+    useUIStore.setState({ astraConversationOpen: conversation })
+    const raised = vi.fn()
+    const unsubscribe = useUIStore.subscribe((state) => { if (state.showCreateModal) raised() })
+    requestCreate()
     expect(navigation.push).toHaveBeenCalledExactlyOnceWith(buildHabitCreateHref({ from: '/', date: '2026-09-05', conversation }))
-    expect(useUIStore.getState().showCreateModal).toBe(false)
+    expect(raised).not.toHaveBeenCalled()
+    unsubscribe()
     expect(useUIStore.getState().astraConversationOpen).toBe(false)
     expect(useUIStore.getState().openOverlayIds).toContain(HABIT_CREATE_OVERLAY_ID)
     await TestRenderer.act(() => tree.update(<></>))
   })
 
-  it('pushes on a flag that was already raised when it mounts', async () => {
-    useUIStore.setState({ showCreateModal: true })
+  it('pushes on a request made before it mounts', async () => {
+    requestCreate()
     const tree = await mount(<PushHabitCreate pathname="/" date="2026-09-05" />)
     expect(navigation.push).toHaveBeenCalledExactlyOnceWith(buildHabitCreateHref({ from: '/', date: '2026-09-05' }))
     await TestRenderer.act(() => tree.update(<></>))
   })
 
+  it('keeps a request raised after it unmounts, with no push', async () => {
+    const tree = await mount(<PushHabitCreate pathname="/" date={null} />)
+    await TestRenderer.act(() => tree.update(<></>))
+    requestCreate()
+    expect(navigation.push).not.toHaveBeenCalled()
+    expect(useUIStore.getState().showCreateModal).toBe(true)
+  })
+
   it('leaves an unseeded entry without a date', async () => {
-    useUIStore.setState({ showCreateModal: true })
+    requestCreate()
     const tree = await mount(<PushHabitCreate pathname="/" date={null} />)
     expect(navigation.push).toHaveBeenCalledExactlyOnceWith('/habits/new?from=%2F')
     await TestRenderer.act(() => tree.update(<></>))

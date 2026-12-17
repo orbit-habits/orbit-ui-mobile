@@ -36,11 +36,11 @@ const prepareBase = (repo, base, directory) => {
  * `review` the lines that the pull request changed, the lost tests that the check cannot run and every lost test file of the web `chromium` project (its layout assertions need the review), `killed` the base mutants that the
  * lost tests killed, `survived` the base kills that the head does not kill. A given `workDirectory` keeps the incremental reports of the base runs after the check.
  *
- * The budget counts from the start. Each run gets the time that remains and the guard checks the budget before each run. A run over the budget ends
+ * The budget counts from `startedAt` (the start of the job in epoch milliseconds), or with none from the start of the check. Each run gets the time that remains and the guard checks the budget before each run. A run over the budget ends
  * (the kill reaches its process group), and each lost test file goes to `review` with the reason `over the 10 minute budget`. The results that the guard found before that stay.
  */
-export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = () => {}, budgetMs = DEFAULT_BUDGET_MINUTES * 60 * 1000, workDirectory }) => {
-  const budget = startBudget(budgetMs)
+export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = () => {}, budgetMs = DEFAULT_BUDGET_MINUTES * 60 * 1000, workDirectory, startedAt }) => {
+  const budget = startBudget(budgetMs, { startedAt })
   /** Runs `run(timeoutMs)` with the time that remains. A run that the budget ended throws `BudgetExceeded`, whatever its own error. */
   const within = async (run) => {
     let value

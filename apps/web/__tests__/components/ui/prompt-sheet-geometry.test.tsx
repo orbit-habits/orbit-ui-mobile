@@ -33,7 +33,7 @@ describe('measured prompt sheet in Chromium', () => {
       import en from '@orbit/shared/i18n/en.json';
       import pt from '@orbit/shared/i18n/pt-BR.json';
       import { PromptSheet } from './components/ui/prompt-sheet';
-      const { locale } = JSON.parse(document.getElementById('configuration').textContent);
+      const { locale, sheet } = JSON.parse(document.getElementById('configuration').textContent);
       const messages = locale === 'en' ? en : pt;
       const copy = messages.onboarding.wizard;
       const t = createTranslator({ locale, messages });
@@ -41,16 +41,18 @@ describe('measured prompt sheet in Chromium', () => {
       window.promptTitles = ['onboarding.wizard.calendarTitle', 'onboarding.wizard.calendarQuestion', 'onboarding.wizard.importTitle', 'marketingConsent.prompt.title',
         'referral.prompt.streakTitle', 'referral.prompt.levelTitle', 'milestoneShare.title', 'reviewMoment.streakTitle', 'reviewMoment.levelTitle'].map((key) => t(key, value));
       createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        <PromptSheet title={copy.calendarQuestion} sentence={copy.calendarDescription} primaryLabel={copy.calendarButton} onPrimary={() => {}} secondaryLabel={messages.common.later} onSecondary={() => {}} onClose={() => {}} />
+        {sheet === 'calendar'
+          ? <PromptSheet title={copy.calendarQuestion} sentence={copy.calendarDescription} primaryLabel={copy.calendarButton} onPrimary={() => {}} secondaryLabel={messages.common.later} onSecondary={() => {}} onClose={() => {}} />
+          : <PromptSheet title={copy.importTitle} sentence={copy.importDescription} primaryLabel={copy.importButton} onPrimary={() => {}} secondaryLabel={copy.importNotNow} onSecondary={() => {}} onClose={() => {}} />}
       </NextIntlClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
   })
   afterAll(async () => { await closeChrome(launch) })
 
-  it.each([[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ width: width!, height: height!, locale }))))('holds one centre line, the close control at the end edge, each title on one line and no scroll at $width in $locale', async ({ width, height, locale }) => {
+  it.each((['calendar', 'import'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
-      await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><body><div id="root"></div><script id="configuration" type="application/json">${JSON.stringify({ locale })}</script></body></html>`)
+      await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><body><div id="root"></div><script id="configuration" type="application/json">${JSON.stringify({ locale, sheet })}</script></body></html>`)
       await loadAppFonts(page)
       await page.addScriptTag({ content: script })
       await page.locator('[data-prompt-sheet]').waitFor()
@@ -67,9 +69,22 @@ describe('measured prompt sheet in Chromium', () => {
           })
         }
         const close = dialog.querySelector('.orbit-sheet-close')!.getBoundingClientRect()
+        const buttonLabels = [...dialog.querySelectorAll('footer button')].map((button) => {
+          const label = button.querySelector('[data-fit="label"]')!
+          const range = document.createRange()
+          range.selectNodeContents(label)
+          const frame = button.getBoundingClientRect()
+          const box = label.getBoundingClientRect()
+          return {
+            text: label.textContent,
+            lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size,
+            cut: label.scrollWidth > label.clientWidth || box.left < frame.left || box.right > frame.right,
+          }
+        })
         return {
           axis: centre(dialog),
           column: [...prompt.children, ...dialog.querySelectorAll('footer button')].map(centre),
+          buttonLabels,
           closeInset: dialog.getBoundingClientRect().right - close.right,
           hidden: body.scrollHeight - body.clientHeight,
           wrapped: titlesThatWrap(),
@@ -77,6 +92,8 @@ describe('measured prompt sheet in Chromium', () => {
       })
       for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
       expect(measured.column.length).toBeGreaterThanOrEqual(4)
+      expect(measured.buttonLabels).toHaveLength(2)
+      expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
       expect(measured.closeInset).toBe(24)
       expect(measured.hidden).toBe(0)
       expect(measured.wrapped).toEqual([])

@@ -52,7 +52,7 @@ Follow only the dispatched run.
 
 ## After the upload
 
-- The job `record-upload` records an `ios-release` GitHub Deployment, which the Android check reads. It makes 3 attempts.
+- The job `record-upload` records an `ios-release` GitHub Deployment, which the Android check reads. It makes 3 attempts, and it reads GitHub back before a write whose response was lost counts as failed.
 - The job `testflight-access` runs `tools/testflight-access.mjs`. It waits until App Store Connect lists the exact version and build as `VALID`, then makes sure the internal beta group has the team testers.
 - If either job fails, use "Re-run failed jobs". A rerun does not upload the build again and does not use a new build number.
 - A rerun uses the tool of the original commit. A later fix to the tool takes effect on the next release.

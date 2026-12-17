@@ -35,6 +35,8 @@ if (args[0] !== 'api' || !path) refuse()
 if (args.includes('POST')) {
   appendFileSync(join(__dirname, 'writes.jsonl'), JSON.stringify({ path, payload: JSON.parse(readFileSync(0, 'utf8')) }) + '\\n')
   process.stdout.write(JSON.stringify({ id: 77 }))
+} else if (path.split('?')[0].endsWith('/statuses')) {
+  process.stdout.write('[]')
 } else if (path.split('?')[0].endsWith('/actions/workflows/android-release.yml/runs')) {
   const query = new URLSearchParams(path.split('?')[1])
   const runs = JSON.parse(readFileSync(join(__dirname, 'runs.json'), 'utf8')).filter((run) => !query.has('head_sha') || run.head_sha === query.get('head_sha'))
