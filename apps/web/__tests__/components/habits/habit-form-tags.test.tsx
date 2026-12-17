@@ -121,7 +121,7 @@ describe('habit tag suggestions', () => {
   })
 
   function collapseAndReopenDetails() {
-    const details = screen.getByRole('button', { name: 'habits.form.moreDetails', hidden: true })
+    const details = screen.getByRole('button', { name: 'habits.form.fewerDetails', hidden: true })
     const region = document.getElementById(details.getAttribute('aria-controls')!)!
     fireEvent.click(details)
     const transitionEnd = new Event('transitionend', { bubbles: true })

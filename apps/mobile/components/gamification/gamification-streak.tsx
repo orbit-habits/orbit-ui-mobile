@@ -9,6 +9,7 @@ import { createTokensV2 } from '@/lib/theme'
 import { StreakFigure } from './streak-figure'
 
 export function GamificationStreak({ streak, read, showHeading }: Readonly<{ streak: NonNullable<GamificationCard['state']['streak']>; read: GamificationCard['read']; showHeading: boolean }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t, i18n } = useTranslation()
   const { width } = useWindowDimensions()
   const { currentScheme, currentTheme } = useAppTheme()

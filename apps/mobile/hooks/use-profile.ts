@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
-import { profileKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
+import { pickQueryFields, profileKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import {
   getCurrentPlan,
@@ -51,12 +51,11 @@ export function useProfile(options?: { enabled?: boolean }) {
     [queryClient],
   )
 
-  return {
-    ...query,
+  return pickQueryFields(query, ['error', 'isError', 'isLoading', 'refetch'], {
     profile,
     invalidate,
     patchProfile,
-  }
+  })
 }
 
 /** Computed: does the user currently have Pro-level access? */
@@ -85,6 +84,7 @@ export function useTrialExpired(): boolean {
 
 /** Computed: trial is ending within 2 days. */
 export function useTrialUrgent(): boolean {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { profile } = useProfile()
   return useMemo(() => getTrialUrgent(profile), [profile])
 }

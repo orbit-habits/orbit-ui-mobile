@@ -40,24 +40,55 @@ export function fallbackChildOverdue(
     child.dueDate < todayStr
 }
 
+interface BuiltHabit {
+  source: HabitScheduleItem | HabitScheduleChild
+  overdueDay: string | null
+  habit: NormalizedHabit
+}
+
+interface HabitBuild {
+  todayStr: string
+  previous: ReadonlyMap<string, BuiltHabit>
+  next: Map<string, BuiltHabit>
+}
+
+function keepHabit(
+  { previous, next }: HabitBuild,
+  { source, overdueDay, habit }: BuiltHabit,
+): NormalizedHabit {
+  const built = previous.get(source.id)
+  const before: Record<string, unknown> | undefined = built?.source
+  const after: Record<string, unknown> = source
+  const unchanged = built && before &&
+    built.overdueDay === overdueDay &&
+    built.habit.parentId === habit.parentId &&
+    built.habit.createdAtUtc === habit.createdAtUtc &&
+    Object.keys(after).length === Object.keys(before).length &&
+    Object.keys(after).every((key) => key === 'children' || before[key] === after[key])
+  const kept = unchanged ? built.habit : habit
+  next.set(source.id, { source, overdueDay, habit: kept })
+  return kept
+}
+
 function normalizeChildren(
   children: HabitScheduleChild[],
   parentId: string,
   rootItem: HabitScheduleItem,
   map: Map<string, NormalizedHabit>,
+  build: HabitBuild,
 ): void {
-  const todayStr = formatAPIDate(new Date())
 
   for (const child of children) {
     const { children: grandchildren, ...childData } = child
-    map.set(child.id, {
+    const overdueDay = (child.isOverdue ?? null) === null ? build.todayStr : null
+    const habit: NormalizedHabit = {
       ...childData,
       createdAtUtc: child.createdAtUtc ?? rootItem.createdAtUtc,
       createdAtUtcIsInherited: child.createdAtUtc === undefined,
       parentId,
       position: child.position ?? null,
       scheduledDates: child.scheduledDates ?? [],
-      isOverdue: child.isOverdue ?? fallbackChildOverdue(child, todayStr),
+      isOverdue: child.isOverdue ?? fallbackChildOverdue(child, build.todayStr),
       reminderEnabled: child.reminderEnabled ?? false,
       reminderTimes: child.reminderTimes ?? [],
       scheduledReminders: child.scheduledReminders ?? [],
@@ -69,22 +100,26 @@ function normalizeChildren(
       isLoggedInRange: child.isLoggedInRange ?? false,
       instances: child.instances,
       searchMatches: child.searchMatches ?? null,
-    })
+    }
+    map.set(child.id, keepHabit(build, { source: child, overdueDay, habit }))
 
     if (grandchildren.length > 0) {
-      normalizeChildren(grandchildren, child.id, rootItem, map)
+      normalizeChildren(grandchildren, child.id, rootItem, map, build)
     }
   }
 }
 
+const emptyHabitBuild = (): HabitBuild => ({ todayStr: formatAPIDate(new Date()), previous: new Map(), next: new Map() })
+
 export function normalizeHabits(
   items: HabitScheduleItem[],
+  build: HabitBuild = emptyHabitBuild(),
 ): Map<string, NormalizedHabit> {
   const map = new Map<string, NormalizedHabit>()
 
   for (const item of items) {
     const { children, ...parentData } = item
-    map.set(item.id, {
+    const habit: NormalizedHabit = {
       ...parentData,
       parentId: null,
       position: item.position ?? null,
@@ -94,10 +129,11 @@ export function normalizeHabits(
       isLoggedInRange: item.isLoggedInRange ?? false,
       instances: item.instances,
       searchMatches: item.searchMatches ?? null,
-    })
+    }
+    map.set(item.id, keepHabit(build, { source: item, overdueDay: null, habit }))
 
     if (children.length > 0) {
-      normalizeChildren(children, item.id, item, map)
+      normalizeChildren(children, item.id, item, map, build)
     }
   }
 
@@ -127,8 +163,9 @@ export function normalizeHabitQueryData(
   items: HabitScheduleItem[],
   pagination?: Pick<PaginatedResponse<HabitScheduleItem>, 'totalCount' | 'totalPages' | 'page'>,
   order: 'position' | 'response' = 'position',
+  build?: HabitBuild,
 ): NormalizedHabitQueryData {
-  const habitsById = normalizeHabits(items)
+  const habitsById = normalizeHabits(items, build)
   const childrenByParent = buildChildrenIndex(habitsById)
   const topLevelHabits = Array.from(habitsById.values())
     .filter((habit) => habit.parentId === null)
@@ -186,13 +223,47 @@ export function habitDetailToNormalized(detail: HabitDetail): NormalizedHabit {
   }
 }
 
+function keepArray<T>(previous: T[] | undefined, next: T[]): T[] {
+  return previous?.length === next.length && next.every((value, index) => value === previous[index])
+    ? previous
+    : next
+}
+
+function keepMap<V>(previous: Map<string, V>, next: Map<string, V>): Map<string, V> {
+  const keys = Array.from(previous.keys())
+  return previous.size === next.size && Array.from(next).every(([key, value], index) => keys[index] === key && previous.get(key) === value)
+    ? previous
+    : next
+}
+
+function keepQueryData(previous: NormalizedHabitQueryData, next: NormalizedHabitQueryData): NormalizedHabitQueryData {
+  const habitsById = keepMap(previous.habitsById, next.habitsById)
+  if (habitsById === previous.habitsById) return previous
+  const childrenByParent = new Map(Array.from(next.childrenByParent, ([parentId, ids]) =>
+    [parentId, keepArray(previous.childrenByParent.get(parentId), ids)]))
+  return {
+    ...next,
+    habitsById,
+    childrenByParent: keepMap(previous.childrenByParent, childrenByParent),
+    topLevelHabits: keepArray(previous.topLevelHabits, next.topLevelHabits),
+  }
+}
+
 export function createHabitQueryNormalizer(): (items: HabitScheduleItem[]) => NormalizedHabitQueryData {
-  const normalizedSources = new WeakMap<HabitScheduleItem[], NormalizedHabitQueryData>()
+  type Normalization = { todayStr: string; habits: HabitBuild['next']; data: NormalizedHabitQueryData }
+  const normalizedSources = new WeakMap<HabitScheduleItem[], Normalization>()
+  let latest: Normalization | undefined
   return (items) => {
+    const todayStr = formatAPIDate(new Date())
     const cached = normalizedSources.get(items)
-    if (cached) return cached
-    const normalized = normalizeHabitQueryData(items)
-    normalizedSources.set(items, normalized)
-    return normalized
+    if (cached?.todayStr === todayStr) {
+      latest = cached
+      return cached.data
+    }
+    const build: HabitBuild = { todayStr, previous: latest?.habits ?? new Map(), next: new Map() }
+    const normalized = normalizeHabitQueryData(items, undefined, 'position', build)
+    latest = { todayStr, habits: build.next, data: latest ? keepQueryData(latest.data, normalized) : normalized }
+    normalizedSources.set(items, latest)
+    return latest.data
   }
 }

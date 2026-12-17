@@ -13,6 +13,7 @@ import {
   ApiClientError,
   buildCalendarDayMap,
   formatAPIDate,
+  parseAPIDate,
   splitCalendarMonthRange,
 } from '@orbit/shared/utils'
 import { calendarMonthResponseSchema, type CalendarMonthResponse } from '@orbit/shared/types/habit'
@@ -32,6 +33,7 @@ async function fetchCalendarMonth(
 }
 
 function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = true) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const query = useQuery({
     queryKey: habitKeys.calendar(rangeStart, rangeEnd),
     queryFn: () => fetchCalendarMonth(rangeStart, rangeEnd),
@@ -39,10 +41,11 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
     enabled,
   })
 
+  const today = formatAPIDate(new Date())
   const dayMap = useMemo<Map<string, CalendarDayEntry[]>>(() => {
     if (!query.data) return new Map()
-    return buildCalendarDayMap(query.data, { from: rangeStart, to: rangeEnd })
-  }, [query.data, rangeStart, rangeEnd])
+    return buildCalendarDayMap(query.data, { from: rangeStart, to: rangeEnd }, parseAPIDate(today))
+  }, [query.data, rangeStart, rangeEnd, today])
 
   return {
     dayMap,
@@ -54,6 +57,7 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
 }
 
 export function useCalendarData(currentMonth: Date) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const monthStart = formatAPIDate(startOfMonth(currentMonth))
   const monthEnd = formatAPIDate(endOfMonth(currentMonth))
   const queryClient = useQueryClient()
@@ -80,6 +84,7 @@ export function useCalendarRange(rangeStart: Date, rangeEnd: Date, enabled = tru
  *  range into ≤62-day chunks, fetches each as its own cached query, and merges
  *  the per-day results so no single request breaches the API limit. */
 export function useCalendarRangeChunked(rangeStart: Date, rangeEnd: Date, enabled = true) {
+  'use no memo' // WHY: React Compiler would cache the query select, so it would not run again on a new day. https://react.dev/reference/react-compiler/directives/use-no-memo
   const startStr = formatAPIDate(rangeStart)
   const endStr = formatAPIDate(rangeEnd)
   const chunks = useMemo(

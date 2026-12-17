@@ -21,6 +21,7 @@ interface HabitResultDialogProps {
  * the dialog still opens with a plain sentence, because the save worked and a person must never see silence.
  */
 export function HabitResultDialog({ habitId, change, onClose, onOpenDestination, onCreateAnother }: Readonly<HabitResultDialogProps>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const locale = useLocale()
   const { profile } = useProfile()

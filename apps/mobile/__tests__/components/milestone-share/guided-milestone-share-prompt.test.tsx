@@ -7,6 +7,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
+import { pressableStyle } from '@/__tests__/support/press-feedback'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
@@ -92,6 +93,10 @@ describe('the guided milestone share prompt on Android', () => {
     expect(StyleSheet.flatten(title.props.style as StyleProp<TextStyle>)).toMatchObject({ fontSize: 22, lineHeight: 26.4 })
     expect(feliz(root)).toHaveLength(1)
     expect(feliz(root)[0]!.props).toMatchObject({ width: 96, 'data-orbit-face': 'rig' })
+
+    const actions = byTestId(root, 'milestone-share-dialog-actions')[0]!.findAll((node) => typeof node.type === 'string' && /^button-/.test(String(node.props.testID)))
+    expect(actions.map((node) => node.props.testID)).toEqual(['button-primary-sm', 'button-ghost-sm'])
+    expect(actions.map((node) => pressableStyle(node, false).width)).toEqual(['100%', '100%'])
 
     const card = byTestId(root, 'milestone-share-card')[0]!
     const cardMarks = card.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')
@@ -196,12 +201,12 @@ describe('the guided milestone share prompt on Android', () => {
     expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(0)
   })
 
-  it('renders the current sheet with the flag off: no centred dialog and no Orbit in Feliz', async () => {
+  it('renders the prompt sheet with the flag off: no centred dialog and one Orbit in Feliz', async () => {
     const root = await openPrompt()
 
-    expect(hosts(root).find((node) => String(node.type) === 'Sheet')?.props.title).toBe(ptBR.milestoneShare.title)
+    expect(hosts(root).find((node) => String(node.type) === 'Sheet')?.props.accessibleTitle).toBe(ptBR.milestoneShare.title)
     expect(byTestId(root, 'milestone-share-dialog')).toHaveLength(0)
-    expect(feliz(root)).toHaveLength(0)
+    expect(feliz(root)).toHaveLength(1)
     expect(control(root, ptBR.milestoneShare.later)).toBeTruthy()
   })
 })

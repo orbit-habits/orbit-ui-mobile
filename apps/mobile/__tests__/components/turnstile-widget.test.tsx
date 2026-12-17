@@ -108,8 +108,7 @@ it('passes WebView tokens to the login flow and reloads after consumption', asyn
   })
   expect(renderer!.root.findByType('WebView')).not.toBe(first)
   expect(StyleSheet.flatten(renderer!.toJSON().props.style).position).not.toBe('absolute')
-  expect(renderer!.root.findAllByType('Text').some((node: { props: { children: unknown } }) =>
-    node.props.children === 'auth.turnstileLoading')).toBe(true)
+  expect(renderer!.root.findAllByType('Text')).toHaveLength(0)
 
   const second = renderer!.root.findByType('WebView')
   await TestRenderer.act(async () => {
@@ -252,7 +251,7 @@ it('keeps one native root in every state, so a pass never moves the check into a
   expect(rootStates).toEqual(Array(7).fill(false))
 })
 
-it('shows the loading sentence only while no challenge waits for the person, and shows the challenge only while it waits', async () => {
+it('shows no sentence while the check runs, and shows the challenge only while it waits for the person', async () => {
   let renderer!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(async () => {
     renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
@@ -260,27 +259,25 @@ it('shows the loading sentence only while no challenge waits for the person, and
   })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
   const webView = renderer.root.findByType('WebView')
-  const loadingSentence = () => renderer.root.findAllByType('Text').some((node: { props: { children: unknown } }) =>
-    node.props.children === 'auth.turnstileLoading')
   const challengeHostHeight = () => StyleSheet.flatten(renderer.root.findByProps({ testID: 'turnstile-challenge' }).props.style).height
   const send = (message: object) => TestRenderer.act(async () => {
     webView.props.onMessage({ nativeEvent: { data: JSON.stringify(message) } })
     await Promise.resolve()
   })
 
-  expect(loadingSentence()).toBe(true)
+  expect(shownSentences(renderer)).toEqual([])
   expect(challengeHostHeight()).toBe(0)
 
   await send({ state: 'interactive' })
-  expect(loadingSentence()).toBe(false)
+  expect(shownSentences(renderer)).toEqual([])
   expect(challengeHostHeight()).toBe(65)
 
   await send({ state: 'loading' })
-  expect(loadingSentence()).toBe(true)
+  expect(shownSentences(renderer)).toEqual([])
   expect(challengeHostHeight()).toBe(0)
 
   await send({ state: 'solved' })
-  expect(loadingSentence()).toBe(false)
+  expect(shownSentences(renderer)).toEqual([])
   expect(challengeHostHeight()).toBe(0)
 })
 
@@ -314,7 +311,7 @@ it('closes the slot and takes away the column gap when nothing shows, and opens 
   expect(slot(), 'idle').toEqual(closed)
   await TestRenderer.act(() => Promise.resolve())
   timings.settle()
-  expect(slot(), 'loading shows the wait skeleton').toEqual(open)
+  expect(slot(), 'loading').toEqual(closed)
   const sendState = async (state: string) => {
     await TestRenderer.act(async () => {
       renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } })
@@ -326,10 +323,9 @@ it('closes the slot and takes away the column gap when nothing shows, and opens 
   await sendState('interactive')
   expect({ slot: slot(), challenge: challengeHeight() }, 'interactive').toEqual({ slot: open, challenge: TURNSTILE_CHALLENGE_HEIGHT })
   await sendState('loading')
-  expect(slot(), 'loading after the tap').toEqual(open)
+  expect(slot(), 'loading after the tap').toEqual(closed)
   await sendState('solved')
   expect({ slot: slot(), challenge: challengeHeight() }, 'solved with no space and no gap').toEqual({ slot: closed, challenge: 0 })
-  expect(renderer.root.findAllByProps({ testID: 'turnstile-wait' })).toHaveLength(0)
   await sendState('expired')
   expect(slot(), 'expired shows the message with Retry').toEqual(open)
   await sendState('failed')
@@ -343,6 +339,8 @@ it('animates the slot between 0 and the measured open height with the shared bas
   TestRenderer.act(() => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />) })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
   await TestRenderer.act(() => Promise.resolve())
+  expect(timings.runs, 'the run of the check moves nothing').toHaveLength(0)
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'interactive' }) } }); await Promise.resolve() })
   expect(timings.runs.map(({ config }) => ({ toValue: config.toValue, duration: config.duration, useNativeDriver: config.useNativeDriver }))).toEqual([
     { toValue: TURNSTILE_CHALLENGE_HEIGHT, duration: motionDurations.base, useNativeDriver: false },
     { toValue: 0, duration: motionDurations.base, useNativeDriver: false },
@@ -366,7 +364,7 @@ it('sets the open and closed slot values at once when reduced motion is on', asy
   TestRenderer.act(() => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />) })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
   expect(StyleSheet.flatten(renderer.toJSON().props.style)).toMatchObject({ height: 0, marginTop: -24, overflow: 'hidden' })
-  await TestRenderer.act(() => Promise.resolve())
+  await TestRenderer.act(async () => { await Promise.resolve(); renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'interactive' }) } }) })
   expect(StyleSheet.flatten(renderer.toJSON().props.style)).toMatchObject({ minHeight: TURNSTILE_CHALLENGE_HEIGHT, marginTop: 0 })
   await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'solved' }) } }); await Promise.resolve() })
   expect(StyleSheet.flatten(renderer.toJSON().props.style)).toMatchObject({ height: 0, marginTop: -24, overflow: 'hidden' })
@@ -398,11 +396,12 @@ it('keeps the font-scale-2 failed state unclipped after the slot animation ends'
   expect(after.slot.height).toBeGreaterThanOrEqual(after.message.height)
 })
 
-it('resizes a settled open slot at once with no clip or animation on failed and Retry, and closes from the settled height', async () => {
+it('resizes a settled open slot at once with no clip or animation from the challenge to failed, and closes from the settled height on Retry', async () => {
   const timings = watchSlotTimings()
   let renderer!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(async () => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />); await Promise.resolve() })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'interactive' }) } }); await Promise.resolve() })
   timings.settle()
   const slot = () => {
     const { minHeight, height, marginTop, overflow } = StyleSheet.flatten(renderer.toJSON().props.style)
@@ -415,14 +414,7 @@ it('resizes a settled open slot at once with no clip or animation on failed and 
   expect(timings.runs).toHaveLength(0)
 
   await TestRenderer.act(async () => { renderer.root.findByProps({ label: 'auth.turnstileRetry' }).props.onClick(); await Promise.resolve() })
-  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: TURNSTILE_CHALLENGE_HEIGHT } } }))
-  expect(slot(), 'Retry back to 65 has no fixed height or clip').toEqual(settledOpen)
-  expect(timings.runs).toHaveLength(0)
-
-  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'expired' }) } }); await Promise.resolve() })
-  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 120 } } }))
-  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'solved' }) } }); await Promise.resolve() })
-  expect((slot().height as unknown as { value: number }).value, 'next close starts from the settled height').toBe(120)
+  expect((slot().height as unknown as { value: number }).value, 'Retry closes from the settled height').toBe(120)
   expect(timings.runs.map(({ config }) => config.toValue)).toEqual([0, -24])
 })
 
@@ -499,14 +491,15 @@ it('offers Retry when the bridge stops its own retries with failed, and Retry lo
     await Promise.resolve()
   })
   expect(renderer.root.findByType('WebView')).not.toBe(failedBridge)
-  expect(renderer.root.findAllByType('Text').some((node: { props: { children: unknown } }) =>
-    node.props.children === 'auth.turnstileLoading')).toBe(true)
+  expect(shownSentences(renderer)).toEqual([])
 })
 
-it('draws the wait as a skeleton in the box of the check, with its sentence kept, and never as text alone', async () => {
+it('takes no space and says nothing while the check runs, and tells the form each state', async () => {
+  const timings = watchSlotTimings()
   let renderer!: ReturnType<typeof TestRenderer.create>
+  const onStateChange = vi.fn()
   await TestRenderer.act(async () => {
-    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
+    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} onStateChange={onStateChange} stackGap={24} />)
     await Promise.resolve()
   })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
@@ -515,18 +508,29 @@ it('draws the wait as a skeleton in the box of the check, with its sentence kept
     webView.props.onMessage({ nativeEvent: { data: JSON.stringify(message) } })
     await Promise.resolve()
   })
-  const wait = renderer.root.findByProps({ testID: 'turnstile-wait' })
-  expect(StyleSheet.flatten(wait.props.style).height).toBe(65)
-  expect(wait.findAllByProps({ testID: 'skeleton-face' }).length).toBeGreaterThan(0)
-  expect(wait.findAllByType('Text').some((node: { props: { children: unknown } }) => node.props.children === 'auth.turnstileLoading')).toBe(true)
+  const { height, marginTop } = StyleSheet.flatten(renderer.toJSON().props.style)
+  expect({ height, marginTop, sentences: shownSentences(renderer) }).toEqual({ height: 0, marginTop: -24, sentences: [] })
+  expect(renderer.root.findAllByProps({ testID: 'skeleton-face' })).toHaveLength(0)
   expect(renderer.root.findAllByType('ActivityIndicator')).toHaveLength(0)
 
-  await send({ state: 'interactive' })
-  expect(renderer.root.findAllByProps({ testID: 'turnstile-wait' })).toHaveLength(0)
-  expect(StyleSheet.flatten(renderer.root.findByProps({ testID: 'turnstile-challenge' }).props.style).height).toBe(65)
-
   await send({ state: 'solved', token: 'fresh-token' })
-  expect(renderer.root.findAllByProps({ testID: 'skeleton-face' })).toHaveLength(0)
+  await send({ state: 'failed', token: null })
+  timings.settle()
+  expect(onStateChange.mock.calls.map(([state]) => state)).toEqual(['idle', 'loading', 'solved', 'failed'])
+})
+
+it('tells the form each state of the check', async () => {
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  const onStateChange = vi.fn()
+  await TestRenderer.act(async () => {
+    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} onStateChange={onStateChange} />)
+    await Promise.resolve()
+  })
+  onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  for (const state of ['solved', 'failed']) {
+    await TestRenderer.act(() => renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } }))
+  }
+  expect(onStateChange.mock.calls.map(([state]) => state)).toEqual(['idle', 'loading', 'solved', 'failed'])
 })
 
 function shownSentences(renderer: ReturnType<typeof TestRenderer.create>) {
@@ -582,7 +586,7 @@ it('keeps the loading state while a waking bridge host answers 503, loads the br
     loaded.push(bridge!)
     TestRenderer.act(() => bridge!.props.onHttpError(httpError(bridge!.props.source.uri, 503, 'Service Unavailable')))
     expect(onToken).toHaveBeenLastCalledWith(null)
-    expect(shownSentences(renderer), `after the 503 of load ${load}`).toEqual(['auth.turnstileLoading'])
+    expect(shownSentences(renderer), `after the 503 of load ${load}`).toEqual([])
     expect(renderer.root.findAllByProps({ label: 'auth.turnstileRetry' })).toHaveLength(0)
     TestRenderer.act(() => { vi.advanceTimersByTime(delay - 1) })
     expect(bridges(renderer), `the next load waits for ${delay} ms`).toEqual([bridge])
@@ -603,7 +607,7 @@ it('shows the failure only at the shared load deadline and removes the WebView, 
   const renderer = await renderWithFakeClock(onToken)
   let last!: BridgeNode
   for (let elapsed = 0; elapsed < TURNSTILE_LOAD_DEADLINE_MS; elapsed += TURNSTILE_RETRY_INTERVAL_MS) {
-    expect(shownSentences(renderer), `at ${elapsed} ms`).toEqual(['auth.turnstileLoading'])
+    expect(shownSentences(renderer), `at ${elapsed} ms`).toEqual([])
     last = bridges(renderer)[0]!
     TestRenderer.act(() => last.props.onError({ nativeEvent: { url: last.props.source.uri, code: -2, description: 'net::ERR_NAME_NOT_RESOLVED', title: '', loading: false, canGoBack: false, canGoForward: false, lockIdentifier: 0 } }))
     TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_RETRY_INTERVAL_MS) })
@@ -619,7 +623,7 @@ it('shows the failure only at the shared load deadline and removes the WebView, 
   const fresh = bridges(renderer)[0]!
   expect(fresh).not.toBe(last)
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(shownSentences(renderer), 'a bridge that never answers after Retry keeps the loading state until the new deadline').toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer), 'a bridge that never answers after Retry keeps the loading state until the new deadline').toEqual([])
   expect(bridges(renderer)).toEqual([fresh])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(shownSentences(renderer), 'Retry starts a new load deadline').toEqual(['auth.turnstileFailed'])
@@ -632,7 +636,7 @@ it('loads one bridge under one load deadline when the form mounts the widget wit
   await TestRenderer.act(async () => { await Promise.resolve() })
   expect(bridgeMounts.count, 'the mount loads one bridge').toBe(1)
   expect(bridges(renderer)).toHaveLength(1)
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
   expect(bridgeMounts.count).toBe(1)
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
@@ -654,9 +658,9 @@ it('loads a fresh bridge under a new load deadline when the form asks for a new 
   const fresh = bridges(renderer)
   expect(fresh, 'the new challenge loads one bridge').toHaveLength(1)
   expect(fresh[0], 'the new challenge does not keep the stalled bridge').not.toBe(stalled)
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(shownSentences(renderer), 'the new challenge starts a new load deadline').toEqual(['auth.turnstileFailed'])
 })
@@ -675,7 +679,7 @@ it('keeps a bridge that runs its challenge again: each loading message starts th
   post(bridge!, { state: 'loading' })
   post(bridge!, { token: null })
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - firstRunMs) })
-  expect(shownSentences(renderer), 'at 60 s after the mount the second run still has time').toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer), 'at 60 s after the mount the second run still has time').toEqual([])
   expect(bridges(renderer), 'the bridge that runs the challenge again stays').toEqual([bridge])
   expect(renderer.root.findAllByProps({ label: 'auth.turnstileRetry' })).toHaveLength(0)
 
@@ -697,7 +701,7 @@ it('shows the failure 60 s after the last loading message of a bridge that then 
   const [awake] = bridges(renderer)
   post(awake!, { state: 'loading' })
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(shownSentences(renderer), 'the woken bridge has the full deadline from its loading message').toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer), 'the woken bridge has the full deadline from its loading message').toEqual([])
   expect(bridges(renderer)).toEqual([awake])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(shownSentences(renderer), 'a bridge that gives no sign for 60 s fails').toEqual(['auth.turnstileFailed'])
@@ -713,7 +717,7 @@ it('gives the check 60 s after the tap of the person, then shows the failure whe
   expect(shownSentences(renderer), 'a challenge that waits for the person has no deadline').toEqual([])
   post(bridge!, { state: 'loading' })
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
   expect(bridges(renderer)).toHaveLength(0)
@@ -746,7 +750,7 @@ it.each([
   TestRenderer.act(() => fail(asleep!))
   expect({ calls: vi.mocked(captureMessage).mock.calls, sentences: shownSentences(renderer) }).toEqual({
     calls: [],
-    sentences: ['auth.turnstileLoading'],
+    sentences: [],
   })
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_RETRY_INTERVAL_MS) })
   const [awake] = bridges(renderer)
@@ -868,9 +872,9 @@ it('keeps a bridge that posts while a new load waits, and a later load error sta
   expect(shownSentences(renderer)).toEqual([])
 
   TestRenderer.act(() => bridge!.props.onError({ nativeEvent: { url: bridge!.props.source.uri, code: -6, description: 'net::ERR_CONNECTION_REFUSED' } }))
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
 })
@@ -945,7 +949,7 @@ it.each([
   const bridgeHost = new URL(bridge!.props.source.uri).hostname
   for (const stage of stages) post(bridge!, { stage })
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
   expect(bridges(renderer)).toHaveLength(0)
@@ -962,7 +966,7 @@ it('starts the app deadline again at each bridge stage, so the run has its own 6
   TestRenderer.act(() => { vi.advanceTimersByTime(50_000) })
   post(bridge!, { stage: 'script_loaded' })
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(shownSentences(renderer), 'the run keeps its 60 s from the script load').toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer), 'the run keeps its 60 s from the script load').toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(vi.mocked(captureMessage).mock.calls).toEqual([deadlineEvent('run_deadline', 'challenges.cloudflare.com', 50_000 + TURNSTILE_LOAD_DEADLINE_MS)])
 })
@@ -1119,14 +1123,14 @@ it('stops the load deadline while the app is in the background and gives the bri
   TestRenderer.act(() => { vi.advanceTimersByTime(20_000) })
   app.move('background')
   TestRenderer.act(() => { vi.advanceTimersByTime(3 * TURNSTILE_LOAD_DEADLINE_MS) })
-  expect(shownSentences(renderer), 'the deadline does not run in the background').toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer), 'the deadline does not run in the background').toEqual([])
   expect(vi.mocked(captureMessage)).not.toHaveBeenCalled()
   expect(onToken).not.toHaveBeenCalled()
   expect(bridges(renderer)).toHaveLength(1)
 
   app.move('active')
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1) })
-  expect(shownSentences(renderer), 'the return starts the deadline again').toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer), 'the return starts the deadline again').toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(shownSentences(renderer), 'a deadline that passes in front still fails').toEqual(['auth.turnstileFailed'])
   expect(vi.mocked(captureMessage)).toHaveBeenCalledTimes(1)
@@ -1140,7 +1144,7 @@ it('stops the load deadline when the app is inactive, as iOS reports a covered a
   const renderer = await renderWithFakeClock()
   app.move('inactive')
   TestRenderer.act(() => { vi.advanceTimersByTime(2 * TURNSTILE_LOAD_DEADLINE_MS) })
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
 })
 
 it('starts no deadline for a widget that mounts in the background, and starts it when the app returns', async () => {
@@ -1148,7 +1152,7 @@ it('starts no deadline for a widget that mounts in the background, and starts it
   const app = watchAppState('background')
   const renderer = await renderWithFakeClock()
   TestRenderer.act(() => { vi.advanceTimersByTime(2 * TURNSTILE_LOAD_DEADLINE_MS) })
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   app.move('active')
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS) })
   expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
@@ -1217,7 +1221,7 @@ it('counts a freeze of the JS thread as two seconds of the load deadline, so a d
   vi.setSystemTime(Date.now() + 941_000)
   TestRenderer.act(() => { vi.advanceTimersByTime(1000) })
   TestRenderer.act(() => { vi.advanceTimersByTime(37_000) })
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   expect(vi.mocked(captureMessage)).not.toHaveBeenCalled()
   TestRenderer.act(() => { vi.advanceTimersByTime(1000) })
   expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
@@ -1286,9 +1290,9 @@ it('leaves one breadcrumb when the bridge posts timeout, with no event, no state
     category: 'auth.turnstile', level: 'info', message: 'Human check challenge timeout', data: { host: 'challenges.cloudflare.com' },
   }])
   expect(vi.mocked(captureMessage)).not.toHaveBeenCalled()
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 20_000 - 1) })
-  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(shownSentences(renderer)).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(1) })
   expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
   expect(vi.mocked(captureMessage).mock.calls).toEqual([deadlineEvent('run_deadline', 'challenges.cloudflare.com', TURNSTILE_LOAD_DEADLINE_MS)])

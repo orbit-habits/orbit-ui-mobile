@@ -27,11 +27,11 @@ import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, holderStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, capAfterReview, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, capAfterReview, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, tracksOf, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
-import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
+import { geminiLogEvent, geminiResetIn, geminiResultText } from "./lib/gemini-runner.mjs"
 import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, FEATURE_KEY_FILE, FLAG_KEYS_FILE, FLAG_REPOSITORIES, flagKeysOf, flagLockedPaths, GATE_LABEL, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, TICKET_FILE, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
@@ -1877,10 +1877,12 @@ const readRowAccount = async (env, mem, name) => {
   }
 }
 
-/** The end of a usage-limit stop: the `resetsAt` of the account when it lies ahead, else one hour from now. */
-const limitEnd = (env, mem, name) => {
-  // An Antigravity login also has a five hour window, which its weekly reading does not name, so its stop lasts one hour and the probe then reads it again.
-  if (runnerOfAccount(mem, name) === "gemini") return env.now() + HOUR_MS
+/**
+ * The end of a usage-limit stop: the `resetsAt` of the account when it lies ahead, else one hour from now. A gemini row reads the
+ * `Resets in <t>` of its limit `message` instead, because its weekly reading does not name its five hour window.
+ */
+const limitEnd = (env, mem, name, message = null) => {
+  if (runnerOfAccount(mem, name) === "gemini") return env.now() + (geminiResetIn(message) ?? HOUR_MS)
   const resetsMs = (stateOf(mem, name).reading?.resetsAt ?? 0) * 1000
   return resetsMs > env.now() ? resetsMs : env.now() + HOUR_MS
 }
@@ -3081,7 +3083,7 @@ const stopForRun = async (env, mem, row, result, name) => {
   if (row === null) return
   const limited = result.result?.usageLimitReached === true
   if (!limited && result.result?.authenticationFailed !== true) return
-  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
+  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row, result.result.error) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
 }
 
 const ALERT_FINDING = /^alert https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/security\/(dependabot|code-scanning|secret-scanning)\/(\d+)$/
@@ -4685,7 +4687,7 @@ const stopAndRefund = async (env, mem, ticket, exit, result) => {
   if (result.result.refusedStart) holdRefused(env, mem, name, result.result.refusedStart, branch)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
   else if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
-  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed", { signIn: !result.result.usageLimitReached })
+  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name, result.result.error) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed", { signIn: !result.result.usageLimitReached })
   await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.refusedStart ? "a later tick" : "the other account"}`)
 }
 
@@ -5513,6 +5515,8 @@ const remainingEnded = (ticket, history, open) => {
 }
 const waitCloseRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
 const waitClosed = (ticket, last) => waitCloseRecord(ticket, last) !== undefined
+/** True when the first `Tracks` mention of a pull request is this ticket, so its merge bar checked this ticket. A joined pull request names it on a later line. */
+const tracksFirst = (env, ticket, pull) => tracksOf(pull.body, env.config.tickets.repository, env.config.tickets.formerRepositories) === ticket.number
 
 const waitRepoKey = (env, token) => {
   const lower = token.replace(/^[`"']+|[`"']+$/g, "").toLowerCase()
@@ -5918,12 +5922,19 @@ const holdClose = async (env, ticket, last) => {
   return false
 }
 
+/** The text of a `Remaining: none` merge that can prove the measure of a ticket: the whole body, or for a joined pull request only the `Measured:` lines that name the ticket as `#<N>`. */
+const measureEvidence = (env, ticket, pull) => {
+  if (tracksFirst(env, ticket, pull)) return [pull.body]
+  const named = new RegExp(`#${ticket.number}(?!\\d)`)
+  return pull.body.split("\n").filter((line) => named.test(line))
+}
+
 /** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. Returns false when the Measure bar holds the close. */
 const closeFinished = async (env, mem, ticket, merged) => {
   const last = merged.at(-1)
   const waitRecord = waitCloseRecord(ticket, last)
   const sessionRecord = ownerWorkRecord(ticket, last)
-  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).map((pull) => pull.body), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
+  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).flatMap((pull) => measureEvidence(env, ticket, pull)), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
   if (!holdsMeasureBar(ticket, evidence)) return holdClose(env, ticket, last)
   const recorded = waitRecord !== undefined
   const unfinished = !recorded && !ticketIsFinished(ticket, merged)
@@ -5964,12 +5975,14 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
       if (!finishedIn(merged)) continue
       // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
       if (finishedChangeOf(ticket, merged) !== null) { logChange(env, mem, { scope: `close-held ticket#${ticket.number}`, signature: "change", item: `ticket#${ticket.number}`, action: "close-held", reason: "a newer ticket change is not in a merged pull request" }); continue }
-      // A Remaining line with every item met ends the ticket as a `Remaining: none` merge would, so the permanent fix rule holds here too.
-      if (!ticketIsFinished(ticket, merged) && !waitClosed(ticket, merged.at(-1))) {
+      // A `Remaining: none` merge that names this ticket first met the permanent fix rule at its merge bar. A met Remaining line and a joined merge meet it here.
+      const finished = ticketIsFinished(ticket, merged)
+      const barred = finished && merged.some((pull) => REMAINING_NONE.test(pull.body) && tracksFirst(env, ticket, pull))
+      if (!barred && !waitClosed(ticket, merged.at(-1))) {
         const ending = { number: merged.at(-1).number, body: "Remaining: none" }
         const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
         const failures = fixFailures(ending, fix)
-        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, "close on a met Remaining line") }); continue }
+        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, finished ? "close on a joined pull request" : "close on a met Remaining line") }); continue }
       }
       if (await closeFinished(env, mem, ticket, merged)) closed.add(ticket.number)
     } catch (error) {

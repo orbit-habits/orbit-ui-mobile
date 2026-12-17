@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HabitCreateFrame } from '@/components/habits/habit-create-frame'
 import { buildHabitCreateHref } from '@orbit/shared/utils'
 import { setUIAccountScope, useUIStore } from '@/stores/ui-store'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { useVersionGateStore } from '@/stores/version-gate-store'
 import { useToday } from '@/app/(app)/today-provider'
 
@@ -220,15 +220,15 @@ describe('Today create during first load', () => {
   })
 
   it.each([
-    ['calendar', { hasImportedCalendar: false }, ['common.later', 'onboarding.wizard.calendarButton']],
-    ['Astra', { hasImportedCalendar: true, hasSeenImportPrompt: false }, ['onboarding.wizard.importNotNow', 'onboarding.wizard.importButton']],
+    ['calendar', { hasImportedCalendar: false }, ['onboarding.wizard.calendarButton', 'common.later']],
+    ['Astra', { hasImportedCalendar: true, hasSeenImportPrompt: false }, ['onboarding.wizard.importButton', 'onboarding.wizard.importNotNow']],
   ] as const)('pins the %s import actions in the sheet footer, never in the scrolling body', async (_prompt, flags, footer) => {
     state.profile = { hasProAccess: true, hasCompletedOnboarding: true, ...flags }
     render(<QueryAppLayout><div>Today</div></QueryAppLayout>)
     await act(async () => {})
 
     expect(sheetSlotButtons('sheet-actions')).toEqual(footer)
-    expectSmallSheetActions()
+    expectStackedSheetActions()
     expect(sheetActionsUseActionPair()).toBe(true)
     expect(sheetSlotButtons('sheet-body')).toEqual([])
   })

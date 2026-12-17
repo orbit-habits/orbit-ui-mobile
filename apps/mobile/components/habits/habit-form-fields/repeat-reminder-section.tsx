@@ -33,6 +33,7 @@ interface RepeatReminderFieldsProps {
 
 /** The editor of a repeat reminder: the interval, the start, and the active hours. */
 export function RepeatReminderFields({ value, timeZone, onChange }: Readonly<RepeatReminderFieldsProps>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
   const { disabled, guard } = useHabitFormInteraction()
   const { currentScheme, currentTheme } = useAppTheme()

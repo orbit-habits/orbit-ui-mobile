@@ -191,10 +191,10 @@ describe('Checklist input ownership', () => {
   it('retains the pending item when details are collapsed and expanded', async () => {
     const onClose = await renderEditor()
     await act(() => allByType(Input).find(node => node.props.name === 'checklistItem')!.props.onChange('Shoes'))
-    const details = () => allByType(ListRow).find(node => node.props.title === 'habits.form.moreDetails')!
-    await act(() => details().props.onClick!())
+    const details = (title: string) => allByType(ListRow).find(node => node.props.title === title)!
+    await act(() => details('habits.form.fewerDetails').props.onClick!())
     expect(allByType(Input).some(node => node.props.name === 'checklistItem')).toBe(false)
-    await act(() => details().props.onClick!())
+    await act(() => details('habits.form.moreDetails').props.onClick!())
     expect(allByType(Input).find(node => node.props.name === 'checklistItem')!.props.value).toBe('Shoes')
     await attempt('hardware back')
     expect(onClose).not.toHaveBeenCalled()

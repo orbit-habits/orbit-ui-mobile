@@ -4,7 +4,6 @@ import { authTranslator, createLoginScreenFixture } from './auth-screen-fixtures
 it('keeps Turnstile states readable in both auth locales', () => {
   for (const locale of ['en', 'pt-BR'] as const) {
     const translate = authTranslator(locale)
-    expect(translate('auth.turnstileLoading').length).toBeGreaterThan(0)
     expect(translate('auth.turnstileFailed').length).toBeGreaterThan(0)
     expect(translate('auth.turnstileExpired').length).toBeGreaterThan(0)
     expect(translate('auth.turnstileRetry').length).toBeGreaterThan(0)

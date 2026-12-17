@@ -475,7 +475,6 @@
     "emailPlaceholder": "name@example.com",
     "sendCode": "Continue",
     "turnstileLabel": "Security check",
-    "turnstileLoading": "Checking your connection…",
     "turnstileFailed": "Security check didn't load.",
     "turnstileExpired": "Security check expired.",
     "turnstileRetry": "Try again",
@@ -953,6 +952,7 @@
       "repeatMore": "Repeat more often",
       "proposedByAstra": "Proposed by Orbit",
       "moreDetails": "More details",
+      "fewerDetails": "Fewer details",
       "exactTime": "At what time?",
       "reminders": "Reminders",
       "endDatePlaceholder": "31/12/2026",
@@ -1193,6 +1193,7 @@
       "askAstraSeedDefault": "How am I doing with my habit \"{title}\"? Give me your read and one tip to improve.",
       "orbit": {
         "lastSevenDays": "{done, plural, one {You did this on # of the last 7 days.} other {You did this on # of the last 7 days.}}",
+        "lastSevenDaysFree": "{done, plural, one {You avoided this on # of the last 7 days.} other {You avoided this on # of the last 7 days.}}",
         "loadError": "I could not load this habit.",
         "slippingLine": "This habit has slowed down. A new date might fit it better."
       },
@@ -1219,6 +1220,7 @@
       "linkedGoals": "Goals",
       "askAstra": "Review habit",
       "moreDetails": "More details",
+      "fewerDetails": "Fewer details",
       "schedule": "Frequency",
       "noValue": "Not set",
       "delete": "Delete habit",
@@ -2995,7 +2997,7 @@
     },
     "prompt": {
       "streakTitle": "{count, plural, one {#-day streak} other {#-day streak}}",
-      "levelTitle": "You reached level {level}",
+      "levelTitle": "Level {level} reached",
       "cta": "Invite friends",
       "later": "Maybe later"
     },
@@ -3457,7 +3459,6 @@
         "continue": "Continue"
       },
       "done": {
-        "readFailed": "I saved the habit, but I could not show its details. Try again.",
         "tellAstra": "Next time, tell Orbit what you want to do from Today.",
         "title": "Done. It is in your day.",
         "body": "When you do it, mark its ring on Today to log it.",
@@ -3548,11 +3549,11 @@
       }
     },
     "wizard": {
-      "calendarTitle": "Import from Google Calendar",
-      "calendarQuestion": "Import from Google Calendar?",
+      "calendarTitle": "Import calendar",
+      "calendarQuestion": "Import calendar?",
       "calendarDescription": "Already have events in Google Calendar? Import them as habits in Orbit with one tap.",
       "calendarButton": "Import calendar",
-      "importTitle": "Import from another app?",
+      "importTitle": "Import habits?",
       "importDescription": "Coming from another habit tracker? Orbit can recreate your habits. Attach a file or paste your list.",
       "importButton": "Import habits",
       "importNotNow": "Not now"

@@ -442,7 +442,6 @@ export {
 export type { OnboardingCompleteCopy, OnboardingCompleteState, OnboardingProposal, OnboardingRemindCopy, OnboardingRemindState, OnboardingSchedule, OnboardingScheduleMode } from './onboarding'
 export {
   describeOnboardingCadence,
-  describeOnboardingResult,
   formatOnboardingCadence,
   isOnboardingIntroScreen,
   ONBOARDING_INTRO_SCREENS,
@@ -454,7 +453,6 @@ export {
   onboardingViewAfterStep,
   onboardingModeDetailSteps,
   onboardingScheduleFromSaved,
-  describeSavedOnboardingResult,
   type OnboardingSavedHabit,
   onboardingStepAfterAnswer,
   onboardingSummaryValue,
@@ -463,7 +461,7 @@ export {
   onboardingNeedsCadence,
   phraseLineKey,
 } from './onboarding-guided'
-export type { OnboardingBackTarget, OnboardingCadenceText, OnboardingFlowView, OnboardingGuidedNavigation, OnboardingIntroScreen, OnboardingQuestionStep, OnboardingResultSentence } from './onboarding-guided'
+export type { OnboardingBackTarget, OnboardingCadenceText, OnboardingFlowView, OnboardingGuidedNavigation, OnboardingIntroScreen, OnboardingQuestionStep } from './onboarding-guided'
 export {
   isMissingBillingError,
   isMissingBillingStatus,
@@ -937,7 +935,7 @@ export { SETTLE_DELAY_MS } from './engagement-prompt-timing'
 export { AuthRefreshNetworkError, isNetworkUnavailableError } from './network-error'
 export { buildBulkCompletionChunks, chunkBulkItems, createHabitsInChunks, getBulkCompletionReplay, normalizeBulkCompletionInput, isBulkGatewayFailure } from './bulk-completion'
 export type { BulkCompletionInput, BulkRetryChunk } from './bulk-completion'
-export { subscribeOrbitLoop, getOrbitLoopVersion, setOrbitMotionEnabled, isOrbitMotionEnabled, pauseOrbitLoopForOverlay, claimOrbitLiveSlot, mayOrbitRunLoop, runOrbitLoopClock, runOrbitReadClock, turnOrbitPage, getOrbitPageTurns } from './orbit-mascot-loop'
+export { subscribeOrbitLoop, setOrbitMotionEnabled, isOrbitMotionEnabled, pauseOrbitLoopForOverlay, claimOrbitLiveSlot, mayOrbitRunLoop, runOrbitLoopClock, runOrbitReadClock, turnOrbitPage, getOrbitPageTurns } from './orbit-mascot-loop'
 export type { OrbitFrameScheduler, OrbitOverlay } from './orbit-mascot-loop'
 export {
   remainingHabitFlowSteps, proposedWhenChoice,

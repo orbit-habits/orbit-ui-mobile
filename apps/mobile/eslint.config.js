@@ -35,6 +35,7 @@ const noRawFontFeatureTag = require("../../eslint-rules/no-raw-font-feature-tag.
 const noRawGradient = require("../../eslint-rules/no-raw-gradient.cjs")
 const noScrollListenerMotion = require("../../eslint-rules/no-scroll-listener-motion.cjs")
 const noStateInAnimationFrame = require("../../eslint-rules/no-state-in-animation-frame.cjs")
+const noStateOnPress = require("../../eslint-rules/no-state-on-press.cjs")
 const noSideStripeBorder = require("../../eslint-rules/no-side-stripe-border.cjs")
 const spacingScale = require("../../eslint-rules/spacing-scale.cjs")
 const noUnjustifiedDisable = require("../../eslint-rules/no-unjustified-disable.cjs")
@@ -158,6 +159,7 @@ module.exports = defineConfig([
           "no-raw-gradient": noRawGradient,
           "no-scroll-listener-motion": noScrollListenerMotion,
           "no-state-in-animation-frame": noStateInAnimationFrame,
+          "no-state-on-press": noStateOnPress,
           "no-side-stripe-border": noSideStripeBorder,
           "spacing-scale": spacingScale,
           "no-unjustified-disable": noUnjustifiedDisable,
@@ -234,6 +236,7 @@ module.exports = defineConfig([
       "local/no-raw-font-feature-tag": "error",
       "local/no-scroll-listener-motion": "error",
       "local/no-state-in-animation-frame": "error",
+      "local/no-state-on-press": "error",
       "local/no-side-stripe-border": "error",
       "local/no-unjustified-disable": "error",
 
@@ -308,6 +311,10 @@ module.exports = defineConfig([
   {
     files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
     rules: { "local/no-cache-or-translator-spy": "error" },
+  },
+  {
+    files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}", "test-mocks/**/*.{ts,tsx}"],
+    rules: { "local/no-state-on-press": "off" },
   },
   {
     files: ["__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],

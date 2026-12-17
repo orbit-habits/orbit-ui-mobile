@@ -8,13 +8,10 @@ import { useReducedMotion } from 'motion/react'
 import { addBreadcrumb, captureMessage } from '@sentry/nextjs'
 import {
   createTurnstileLoadFailureReporter, startActiveDeadline, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS,
-  type TurnstileBridgeStage,
+  type TurnstileBridgeStage, type TurnstileWidgetState,
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { useCurrentTheme } from '@/stores/theme-store'
-import { SkeletonFace } from '@/components/ui/skeleton'
-
-type WidgetState = 'idle' | 'loading' | 'interactive' | 'solved' | 'failed' | 'expired'
 
 type ChallengeFailure = Readonly<{ kind: 'script' | 'script_deadline' | 'challenge' | 'unsupported' | 'run_deadline'; code?: string }>
 
@@ -22,7 +19,7 @@ type ChallengeProps = Readonly<{
   siteKey: string
   resetKey: number
   onToken: (token: string | null) => void
-  onStateChange?: (state: WidgetState) => void
+  onStateChange?: (state: TurnstileWidgetState) => void
   onFailure?: (failure: ChallengeFailure) => void
   onScriptStage?: (stage: TurnstileBridgeStage) => void
   onTimeout?: () => void
@@ -212,7 +209,7 @@ function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFa
   const retryTimerRef = useRef<number | undefined>(undefined)
   const callbacksRef = useRef({ onToken, onStateChange, onTimeout })
   const handledResetKey = useRef(resetKey)
-  const [state, setState] = useState<WidgetState>('idle')
+  const [state, setState] = useState<TurnstileWidgetState>('idle')
   const [runSigns, setRunSigns] = useState(0)
   const { holdFailure, clearHeldFailures, recordFinalFailure, startReport } = useLoadFailureReport(resetKey, onFailure)
   const { loaded, loadAgain } = useTurnstileScript({
@@ -239,7 +236,7 @@ function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFa
     if (!container || !loaded) return
     let active = true
 
-    function update(next: WidgetState, token: string | null = null) {
+    function update(next: TurnstileWidgetState, token: string | null = null) {
       if (!active) return
       window.clearTimeout(retryTimerRef.current)
       if (next === 'loading') setRunSigns((value) => value + 1)
@@ -381,15 +378,14 @@ export function TurnstileWidget({
     language: (language ?? appLocale).toLowerCase(),
   })
   // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://developer.mozilla.org/en-US/docs/Web/CSS/gap
-  const closed = state === 'idle' || state === 'solved'
+  const stopped = state === 'failed' || state === 'expired'
+  const closed = !stopped && state !== 'interactive'
   const { slotStyle, clipStyle, bodyStyle, onTransitionEnd } = useSlotMotion(closed, stackGap)
 
   // WHY: Cloudflare documents no success state for interaction-only, so the form hides the passed widget itself https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
   const passedStyle = { display: state === 'solved' ? 'none' : undefined }
   if (quiet) return <div ref={containerRef} style={{ position: challengeVisible ? undefined : 'absolute', ...passedStyle }} />
 
-  const stopped = state === 'failed' || state === 'expired'
-  const waiting = state === 'loading'
   const challengeHidden = state !== 'interactive'
   return (
     <div data-testid="turnstile-slot" className="grid text-sm text-[var(--fg-2)]" onTransitionEnd={onTransitionEnd} style={slotStyle}>
@@ -399,11 +395,6 @@ export function TurnstileWidget({
         <div ref={containerRef} className="w-full" style={passedStyle} />
       </div>
       <div data-testid="turnstile-message" className="flex items-center justify-center gap-2 text-center">
-        <div data-turnstile-wait={waiting ? '' : undefined} className={waiting ? 'relative isolate grid w-full place-items-center overflow-hidden rounded-[var(--r-well)] px-4' : 'sr-only'}
-          style={waiting ? { height: TURNSTILE_CHALLENGE_HEIGHT } : undefined}>
-          {waiting ? <SkeletonFace /> : null}
-          <p role="status">{waiting ? t('auth.turnstileLoading') : ''}</p>
-        </div>
         <p role="alert" className={`text-[var(--status-bad-text)] ${stopped ? '' : 'sr-only'}`}>
           {stopped ? t(state === 'failed' ? 'auth.turnstileFailed' : 'auth.turnstileExpired') : ''}
         </p>

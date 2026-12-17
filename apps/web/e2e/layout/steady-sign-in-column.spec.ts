@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
-import en from '@orbit/shared/i18n/en.json'
-import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './layout-test'
 import { bundleSignInFixture } from './sign-in-fixture-bundle'
 
@@ -14,7 +12,7 @@ interface LayoutChallenge {
   options: { callback: (token: string) => void; 'before-interactive-callback': () => void; 'after-interactive-callback': () => void }
 }
 
-// WHY: Cloudflare sizes the flexible widget at 65px height, and the slot takes that height only while the wait skeleton or the challenge shows https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
+// WHY: Cloudflare sizes the flexible widget at 65px height, and the slot takes that height only while the challenge shows https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 const CHALLENGE_HEIGHT = 65
 const FAKE_TURNSTILE = `
   window.turnstile = {
@@ -72,11 +70,11 @@ async function nextFrames(page: Page) {
 }
 
 for (const viewport of [{ width: 375, height: 667 }, { width: 1440, height: 900 }]) {
-  for (const [locale, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
+  for (const locale of ['en', 'pt-BR'] as const) {
     for (const step of ['email', 'code'] as const) {
       test.describe(`${locale} ${step} sign-in column at ${viewport.width} by ${viewport.height}`, () => {
         test.use({ viewport })
-        test('keeps the column centred while the check appears and changes state, and closes the slot when it passes', async ({ page }) => {
+        test('keeps the column centred while the check changes state, and gives the check space only for the challenge', async ({ page }) => {
           // WHY: a setContent page has an opaque origin, where document.cookie throws. https://html.spec.whatwg.org/multipage/dom.html#dom-document-cookie
           const fixtureUrl = 'http://orbit-layout.test/steady-sign-in-column-fixture'
           await page.route(fixtureUrl, route => route.fulfill({
@@ -97,8 +95,7 @@ for (const viewport of [{ width: 375, height: 667 }, { width: 1440, height: 900 
 
           for (const [check, height] of [['loading', 0], ['challenge', CHALLENGE_HEIGHT], ['loading', 0], ['none', 0]] as const) {
             await showCheck(page, check, height)
-            if (check === 'loading') await expect(page.getByText(messages.auth.turnstileLoading, { exact: true })).toBeVisible()
-            await expect.poll(async () => (await readSignIn(page)).checkSpace, `${locale} ${step} ${check} check slot height`).toBe(check === 'none' ? 0 : CHALLENGE_HEIGHT)
+            await expect.poll(async () => (await readSignIn(page)).checkSpace, `${locale} ${step} ${check} check slot height`).toBe(check === 'challenge' ? CHALLENGE_HEIGHT : 0)
             await nextFrames(page)
             const shown = await readSignIn(page)
             expect(shown.gapAbove, `${locale} ${step} column starts inside the page with the ${check} check`).toBeGreaterThanOrEqual(0)

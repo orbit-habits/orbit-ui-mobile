@@ -12,10 +12,8 @@ import {
   hasOpenPromptBlockingOverlay,
   parseReferralMilestoneKey,
 } from '@orbit/shared/stores'
-import { PillButton } from '@/components/ui/pill-button'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
-import { ActionRow } from '@/components/ui/action-row'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { useSheetHost } from '@/components/ui/sheet'
+import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
@@ -117,26 +115,17 @@ export function ReferralPrompt() {
   return (
     <>
       {visibleKey !== null ? (
-        <Sheet
+        <PromptSheet
           ref={sheetRef}
-          open
           onClose={() => setVisibleKey(null)}
+          orbitState="feliz"
           title={title}
-          actions={(
-            <ActionRow>
-              <PromptQuietAction onClick={() => closeSheet()}>
-                {t('referral.prompt.later')}
-              </PromptQuietAction>
-              <PillButton size="sm" onClick={openDrawer}>{t('referral.prompt.cta')}</PillButton>
-            </ActionRow>
-          )}
-        >
-          <div className="flex flex-col items-center text-center">
-            <p className="m-0 max-w-[42ch] text-base leading-[1.5] text-[var(--fg-2)]">
-              {body}
-            </p>
-          </div>
-        </Sheet>
+          sentence={body}
+          primaryLabel={t('referral.prompt.cta')}
+          onPrimary={openDrawer}
+          secondaryLabel={t('referral.prompt.later')}
+          onSecondary={() => closeSheet()}
+        />
       ) : null}
       {showDrawer ? <ReferralDrawer open onOpenChange={setShowDrawer} /> : null}
     </>

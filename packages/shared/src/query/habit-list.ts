@@ -1,5 +1,5 @@
-import { CancelledError, type QueryClient, type FetchQueryOptions } from '@tanstack/query-core'
-import type { HabitsFilter, HabitScheduleItem, PaginatedResponse } from '../types/habit'
+import { CancelledError, replaceEqualDeep, type QueryClient, type FetchQueryOptions } from '@tanstack/query-core'
+import type { HabitsFilter, HabitScheduleChild, HabitScheduleItem, PaginatedResponse } from '../types/habit'
 import { formatAPIDate, parseAPIDate } from '../utils/dates'
 import { habitListQueryFilters, shouldFetchAllHabitPages } from '../utils/habit-list-pagination-core'
 import { loadHabitListSchedule } from '../utils/habit-list-schedule'
@@ -20,6 +20,26 @@ interface HabitListAdapters {
   getAccountGeneration: () => number
 }
 
+/**
+ * TanStack Query shares array entries by index, so a removed or moved habit gives each later habit a new object.
+ * This shares each level by id. An observer also passes its selected data here, which the normalizer shares itself.
+ * https://tanstack.com/query/v5/docs/framework/react/reference/useQuery
+ */
+function shareById<T extends HabitScheduleItem | HabitScheduleChild>(previous: T[], next: T[]): T[] {
+  const previousById = new Map(previous.map((node) => [node.id, node]))
+  const shared = next.map((node) => {
+    const before = previousById.get(node.id)
+    if (!before) return node
+    const { children: beforeChildren, ...beforeFields } = before
+    const { children: nextChildren, ...nextFields } = node
+    const fields = replaceEqualDeep<object>(beforeFields, nextFields)
+    const children = shareById(beforeChildren, nextChildren)
+    return fields === beforeFields && children === beforeChildren ? before : { ...fields, children } as T
+  })
+  const unchanged = shared.length === previous.length && shared.every((node, index) => node === previous[index])
+  return unchanged ? previous : shared
+}
+
 export function habitListQueryOptions(
   filters: HabitsFilter,
   { completeDay = false, scheduleDate }: HabitListOptions,
@@ -30,6 +50,9 @@ export function habitListQueryOptions(
   return {
     queryKey,
     staleTime: QUERY_STALE_TIMES.habits,
+    structuralSharing: (previous, next) => Array.isArray(previous) && Array.isArray(next)
+      ? shareById(previous as HabitScheduleItem[], next as HabitScheduleItem[])
+      : next,
     queryFn: async ({ signal }): Promise<HabitScheduleItem[]> => {
       const generation = adapters.getAccountGeneration()
       const query = queryClient.getQueryCache().find({ queryKey, exact: true })!

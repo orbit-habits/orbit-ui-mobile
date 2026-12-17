@@ -127,6 +127,7 @@ export function useHabitListQueries({ filters, view }: Pick<HabitListQueriesInpu
   const { showError } = useAppToast()
   const logMutation = useLogHabit()
   const logMutateAsync = logMutation.mutateAsync
+  const showToggle = logMutation.showToggle
   const skipMutation = useSkipHabit()
   const deleteMutation = useDeleteHabit()
   const duplicateMutation = useDuplicateHabit()
@@ -134,7 +135,7 @@ export function useHabitListQueries({ filters, view }: Pick<HabitListQueriesInpu
   const moveParentMutation = useMoveHabitParent()
   const toggleSelectMode = useUIStore((s) => s.toggleSelectMode)
   const toggleSelectionCascade = useUIStore((s) => s.toggleSelectionCascade)
-  return { habitsById, habitsQuery, childrenByParent, topLevelHabits, getChildren, skipMutation, logMutateAsync, bulkLog, bulkSkip, showError, refetch, maxHabitDepth, moveParentMutation, duplicateMutation, deleteMutation, reorderHabitsMutation, toggleSelectMode, toggleSelectionCascade, launchFromCache, isFetching, isLoading, isError }
+  return { habitsById, habitsQuery, childrenByParent, topLevelHabits, getChildren, skipMutation, logMutateAsync, showToggle, bulkLog, bulkSkip, showError, refetch, maxHabitDepth, moveParentMutation, duplicateMutation, deleteMutation, reorderHabitsMutation, toggleSelectMode, toggleSelectionCascade, launchFromCache, isFetching, isLoading, isError }
 }
 
 export function useHabitListCollapseState() {

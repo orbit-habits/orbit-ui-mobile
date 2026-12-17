@@ -120,6 +120,7 @@
     "@types/node": "24.13.3",
     "@types/react": "~19.3.0",
     "@vitest/coverage-v8": "^4.1.12",
+    "babel-plugin-react-compiler": "1.0.0",
     "babel-preset-expo": "~58.0.0",
     "eslint-config-expo": "~58.0.4",
     "eslint-plugin-react-hooks": "^7.1.1",

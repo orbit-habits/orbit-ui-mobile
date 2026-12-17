@@ -249,6 +249,19 @@ describe('habit detail stat card (mobile)', () => {
     }
   })
 
+  it.each(['en', 'pt-BR'])('shows the days and the record of a habit to avoid that has no slip yet in %s', (language) => {
+    mocks.language = language
+    mocks.detail = { ...makeHabitDetail(), isBadHabit: true, children: [] }
+    mocks.metrics = habitMetricsSchema.parse({ currentStreak: 113, longestStreak: 113, weeklyCompletionRate: 100, monthlyCompletionRate: 100, totalCompletions: 0, lastCompletedDate: null })
+    const [card] = renderScreen()
+    expect(rowTexts(card!).map((texts) => texts.slice(0, 2))).toEqual([
+      [translate('habits.detail.daysFree'), '113'],
+      [translate('habits.detail.longestStreak'), '113'],
+      [translate('habits.detail.monthlyRate'), '100%'],
+    ])
+    expect(tree.root.findAll((node) => node.type === ListRow && node.props.title === translate('habits.detail.fewerDetails') && node.props.expanded === true)).toHaveLength(1)
+  })
+
   it.each(['missing', 'empty', 'error'])('keeps one no data line for %s metrics', (state) => {
     if (state === 'missing') mocks.metrics = undefined
     if (state === 'empty') mocks.metrics = { ...mocks.metrics!, totalCompletions: 0 }

@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react'
 import { scroll } from 'motion/react'
+import { useUIStore } from '@/stores/ui-store'
 
 export function useHabitListScrollAnchor(parentId: string | null = null) {
   return useCallback((list: HTMLElement | null) => {
@@ -31,7 +32,13 @@ export function useHabitListScrollAnchor(parentId: string | null = null) {
     const stopObservingScroll = scroll(onScroll, { container: scroller, target: list })
     const observer = new ResizeObserver(reserve)
     observer.observe(scroller)
+    const stopObservingHojeTap = useUIStore.subscribe((state, previous) => {
+      if (state.todayResetVersion === previous.todayResetVersion) return
+      offset = 0
+      reserve()
+    })
     return () => {
+      stopObservingHojeTap()
       stopObservingScroll()
       observer.disconnect()
       if (initialMinimumHeight) content.style.setProperty('--shell-scroll-min-height', initialMinimumHeight)

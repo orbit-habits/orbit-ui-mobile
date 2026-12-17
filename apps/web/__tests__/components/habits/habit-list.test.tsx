@@ -325,12 +325,16 @@ vi.mock('@/hooks/use-habit-visibility', async () => {
   }
 })
 
-vi.mock('@/hooks/use-drill-navigation', () => ({
-  useDrillNavigation: (_byId: unknown, _updated: unknown, options: HabitVisibilityOptions) => {
-    capturedDrillOptions = options
-    return mockDrillState
-  },
-}))
+const drillOwner = vi.hoisted(() => ({ actual: false }))
+vi.mock('@/hooks/use-drill-navigation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-drill-navigation')>()
+  return {
+    useDrillNavigation: (...args: Parameters<typeof actual.useDrillNavigation>) => {
+      capturedDrillOptions = args[2]
+      return drillOwner.actual ? actual.useDrillNavigation(...args) : mockDrillState
+    },
+  }
+})
 
 vi.mock('@/hooks/use-config', () => ({
   useConfig: () => ({
@@ -346,11 +350,13 @@ vi.mock('@/hooks/use-time-format', () => ({
   }),
 }))
 
+const hoje = vi.hoisted(() => ({ tap: () => {} }))
 vi.mock('@/stores/ui-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/stores/ui-store')>()
+  hoje.tap = () => actual.useUIStore.getState().resetToday()
   return {
     setUIAccountScope: vi.fn(),
-    useUIStore: Object.assign(() => null, { getState: () => ({ ...actual.useUIStore.getState(), setFilters: setFrequencyFilters }) }),
+    useUIStore: Object.assign(() => null, { getState: () => ({ ...actual.useUIStore.getState(), setFilters: setFrequencyFilters }), subscribe: actual.useUIStore.subscribe }),
   }
 })
 
@@ -398,6 +404,7 @@ vi.mock('@/components/habits/habit-row', async (importOriginal) => {
       onDetail?: () => void
       onAddSubHabit?: () => void
       onMoveParent?: () => void
+      onDrillInto?: () => void
       onReschedule?: () => void
       onToggleSelection?: () => void
     }
@@ -439,6 +446,10 @@ vi.mock('@/components/habits/habit-row', async (importOriginal) => {
         duplicate
       </button>
       <button data-testid={`move-${habit.id}`} onClick={actions?.onMoveParent}>Move</button>
+      <button data-testid={`reschedule-${habit.id}`} onClick={actions?.onReschedule}>Reschedule</button>
+      <button data-testid={`drill-${habit.id}`} onClick={actions?.onDrillInto}>
+        drill
+      </button>
       <button data-testid={`detail-${habit.id}`} onClick={actions?.onDetail}>
         detail
       </button>
@@ -624,6 +635,7 @@ describe('HabitList', () => {
     skipFlow.scheduleItems = null
     useAppToastStore.setState({ currentToast: null, queue: [] })
     rowImplementation.actual = false
+    drillOwner.actual = false
     accountDate.timeZone = undefined
     capturedDrillOptions = undefined
     vi.clearAllMocks()
@@ -1954,6 +1966,8 @@ describe('HabitList', () => {
       fireEvent.click(screen.getByTestId('add-sub-offline-parent'))
       expect(screen.getByText('offline.create.reason')).toBeVisible()
       expect(screen.queryByRole('dialog', { name: 'Create habit' })).toBeNull()
+      act(() => { hoje.tap() })
+      expect(screen.queryByText('offline.create.reason')).toBeNull()
     } finally {
       Reflect.deleteProperty(navigator, 'onLine')
     }
@@ -2598,7 +2612,7 @@ describe('HabitList', () => {
     })
   })
 
-  it('guards only the settling habit until its refetch completes', async () => {
+  it('does not block another habit while the refetch of a log runs', async () => {
     const firstHabit = createMockHabit({ id: 'h-1', title: 'Exercise' })
     const secondHabit = createMockHabit({ id: 'h-2', title: 'Read' })
     mockHabitsData.habitsById.set(firstHabit.id, firstHabit)
@@ -2628,9 +2642,6 @@ describe('HabitList', () => {
       await firstMutation
     })
     expect(habitListRefetch).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByTestId('unlog-h-1'))
-    expect(logHabitMutateAsync).toHaveBeenCalledTimes(1)
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('log-h-2'))
@@ -5346,5 +5357,44 @@ describe('HabitList across an account change', () => {
     await replaceAccountWith('user-2')
 
     expect(rendered.container.querySelector('[data-content-fade]')).not.toBe(fade)
+  })
+
+  function seedParentAndChild() {
+    const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY] })
+    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY], isOverdue: true })
+    for (const habit of [parent, child]) mockHabitsData.habitsById.set(habit.id, habit)
+    mockHabitsData.childrenByParent.set(parent.id, [child.id])
+    mockHabitsData.topLevelHabits = [parent]
+  }
+
+  it('expands collapsed rows and leaves the drill on a Hoje tap, with no remount', async () => {
+    drillOwner.actual = true
+    seedParentAndChild()
+    const ref = React.createRef<HabitListHandle>()
+    const onAllCollapsedChange = vi.fn()
+    const { container } = renderWithProviders(<HabitList ref={ref} filters={defaultFilters} onAllCollapsedChange={onAllCollapsedChange} />)
+    const content = container.querySelector('[data-content-fade]')
+    act(() => { ref.current!.collapseAll(); ref.current!.markRecentlyCompleted('parent') })
+    expect(onAllCollapsedChange).toHaveBeenLastCalledWith(true)
+    expect(screen.getByTestId('recent-parent')).toHaveTextContent('yes')
+    act(() => { hoje.tap() })
+    expect(screen.getByTestId('recent-parent')).toHaveTextContent('no')
+    expect(onAllCollapsedChange).toHaveBeenLastCalledWith(false)
+    expect(container.querySelector('[data-content-fade]')).toBe(content)
+    await act(async () => { fireEvent.click(screen.getByTestId('drill-parent')) })
+    expect(screen.queryByTestId('habit-card-parent')).toBeNull()
+    await act(async () => { hoje.tap() })
+    expect(await screen.findByTestId('habit-card-parent')).toBeInTheDocument()
+  })
+
+  it.each(['delete', 'duplicate', 'edit', 'add-sub', 'move', 'reschedule', 'log'])('closes the %s surface on a Hoje tap', async (action) => {
+    seedParentAndChild()
+    const onSurfaceOpenChange = vi.fn()
+    renderWithProviders(<HabitList filters={defaultFilters} onSurfaceOpenChange={onSurfaceOpenChange} />)
+    fireEvent.click(screen.getByTestId(`${action}-child`))
+    await act(async () => { await vi.dynamicImportSettled() })
+    expect(onSurfaceOpenChange).toHaveBeenLastCalledWith(true)
+    act(() => { hoje.tap() })
+    expect(onSurfaceOpenChange).toHaveBeenLastCalledWith(false)
   })
 })

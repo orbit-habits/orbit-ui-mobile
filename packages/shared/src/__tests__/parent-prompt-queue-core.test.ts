@@ -30,14 +30,19 @@ function parentPromptHarness() {
     getChildren: id => habits.filter(habit => habit.parentId === id), view: 'today', updatedAt: 1,
     visibility: { isRelevantToday: () => true, isDueOnSelectedDate: () => true }, logHabit, skipHabit,
     bulkLog, bulkSkip: bulkLog, markRecentlyCompleted: vi.fn(), clearRecentlyCompleted: vi.fn(),
-    showError: vi.fn(), t: key => key, refetch: vi.fn(async () => {}), toggleKey: (id, date) => `${id}:${date}` }
+    showError: vi.fn(), t: key => key, refetch: vi.fn(async () => {}), showToggle: vi.fn<ParentPromptInputs['showToggle']>() }
   const render = () => {
     const queue = state.render(() => useQueue(inputs))
     for (const effect of effects.splice(0)) effect()
     return queue
   }
   render()
-  return { render, inputs, parent, child, logHabit, skipHabit, bulkLog, resetAccount: () => reset() }
+  const holdLog = () => {
+    let settle!: () => void
+    logHabit.mockReturnValueOnce(new Promise(resolve => { settle = () => resolve(undefined) }))
+    return () => settle()
+  }
+  return { render, inputs, parent, child, logHabit, skipHabit, bulkLog, holdLog, resetAccount: () => reset() }
 }
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-12T12:00:00Z')) })
@@ -57,6 +62,16 @@ function promptFixture(date = '2026-09-12'): ParentPromptChain {
   })
   return { ...ancestors[0]!, childId: child.id, date, ancestors, selectedCount: 1 }
 }
+
+it('closes each open parent question on a dismissal and offers it again on the next log', async () => {
+  const queue = parentPromptHarness()
+  await queue.render().handleDirectToggle(queue.child, 'log')
+  expect(queue.render().parentPrompt?.habit.id).toBe(queue.parent.id)
+  queue.render().dismissParentPrompts()
+  expect(queue.render().parentPrompt).toBeNull()
+  queue.render().checkAndPromptParentLog(queue.child.id)
+  expect(queue.render().parentPrompt?.habit.id).toBe(queue.parent.id)
+})
 
 describe('parent prompt transitions', () => {
   it('enqueues in order and starts a new queue for another date', () => {
@@ -202,6 +217,48 @@ describe('parent prompt controller', () => {
     await first
     expect(queue.render().parentPrompt).toBeNull()
     expect(queue.inputs.clearRecentlyCompleted).toHaveBeenCalledWith(queue.child.id, queue.inputs.selectedDateStr)
+  })
+
+  it('runs the opposite tap after the write in flight and releases its parent', async () => {
+    const queue = parentPromptHarness()
+    const finish = queue.holdLog()
+    const first = queue.render().handleDirectToggle(queue.child, 'log')
+    await queue.render().handleDirectToggle(queue.child, 'unlog')
+    expect(queue.logHabit).toHaveBeenCalledOnce()
+    expect(queue.inputs.clearRecentlyCompleted).toHaveBeenCalledWith(queue.child.id, queue.inputs.selectedDateStr)
+    finish()
+    await first
+    expect(queue.logHabit.mock.calls.map(([input]) => input.intent)).toEqual(['log', 'unlog'])
+    expect(queue.render().parentPrompt).toBeNull()
+    expect(queue.inputs.refetch).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the parent prompt when a tap during an unlog logs again', async () => {
+    const queue = parentPromptHarness()
+    const finish = queue.holdLog()
+    const first = queue.render().handleDirectToggle(queue.child, 'unlog')
+    await queue.render().handleDirectToggle(queue.child, 'log')
+    finish()
+    await first
+    expect(queue.logHabit.mock.calls.map(([input]) => input.intent)).toEqual(['unlog', 'log'])
+    expect(queue.render().parentPrompt?.habit.id).toBe(queue.parent.id)
+  })
+
+  it.each(['account', 'date'] as const)('does not carry a tap in flight across another %s', async change => {
+    const queue = parentPromptHarness()
+    const finish = queue.holdLog()
+    const first = queue.render().handleDirectToggle(queue.child, 'log')
+    if (change === 'account') {
+      await queue.render().handleDirectToggle(queue.child, 'unlog')
+      queue.resetAccount()
+      queue.render()
+    } else {
+      queue.inputs.selectedDateStr = '2026-09-11'
+      await queue.render().handleDirectToggle(queue.child, 'log')
+    }
+    finish()
+    await first
+    expect(queue.logHabit.mock.calls.map(([input]) => input.date)).toEqual(change === 'account' ? ['2026-09-12'] : ['2026-09-12', '2026-09-11'])
   })
 
   it.each([false, true])('waits for the child and rejects an obsolete account: %s', async replaceAccount => {

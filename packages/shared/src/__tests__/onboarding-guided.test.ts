@@ -6,8 +6,6 @@ import { createOnboardingDraftState, migrateOnboardingDraft, type OnboardingDraf
 import {
   buildOnboardingScheduleFromPhrase,
   describeOnboardingCadence,
-  describeOnboardingResult,
-  describeSavedOnboardingResult,
   onboardingScheduleFromSaved,
   onboardingGuidedPosition,
   onboardingModeDetailSteps,
@@ -98,15 +96,6 @@ describe('guided onboarding copy keys', () => {
     expect(describeOnboardingCadence(schedules.weeks!, false)).toEqual({ key: 'onboarding.flow.when.cadence.intervalDays', count: 2 })
     expect(describeOnboardingCadence(schedules.flexible!, false)).toEqual({ key: 'onboarding.flow.when.cadence.flexible.week', count: 3 })
   })
-
-  it('builds the result sentence from the saved schedule', () => {
-    const fixed = describeOnboardingResult({ ...schedules.fixed!, dueTime: '18:00' }, '2026-11-13')
-    expect(fixed.sentence.key).toBe('result.habit.repeatTimed')
-    expect(fixed.cadence?.key).toBe('onboarding.flow.when.cadence.fixed')
-    expect(describeOnboardingResult(schedules.flexible!, '2026-11-13').sentence.key).toBe('result.habit.repeat')
-    expect(describeOnboardingResult(schedules.general!, '2026-11-13')).toEqual({ sentence: expect.objectContaining({ key: 'result.task.undated' }), cadence: null })
-    expect(describeOnboardingResult({ ...schedules.once!, dueTime: '07:30' }, '2026-11-13').sentence.key).toBe('result.task.datedTimed')
-  })
 })
 
 describe('the intro seen mark', () => {
@@ -127,7 +116,7 @@ describe('the intro seen mark', () => {
   })
 })
 
-describe('the result sentence of the saved onboarding habit', () => {
+describe('the schedule of the saved onboarding habit', () => {
   it('reads the schedule of a saved habit of the account', () => {
     expect(onboardingScheduleFromSaved({ frequencyUnit: 'Day', frequencyQuantity: 1, intervalWeeks: 2, days: ['Monday', 'Thursday'], isGeneral: false, isFlexible: false, dueTime: '18:30:00', dueDate: '2026-11-16' }))
       .toEqual({ frequencyUnit: 'Day', frequencyQuantity: 1, intervalWeeks: 2, days: ['Monday', 'Thursday'], isGeneral: false, isFlexible: false, dueTime: '18:30:00' })
@@ -136,17 +125,6 @@ describe('the result sentence of the saved onboarding habit', () => {
   it('reads a habit that waits for the account, which holds only the fields the create request sent', () => {
     expect(onboardingScheduleFromSaved({ isGeneral: true })).toEqual({ ...base, isGeneral: true })
     expect(onboardingScheduleFromSaved({ frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })).toEqual({ ...base, frequencyUnit: 'Week', frequencyQuantity: 3, isGeneral: false, isFlexible: true })
-  })
-
-  it('starts on the due date of the record, and today when the record has none', () => {
-    const saved = { frequencyUnit: 'Day' as const, frequencyQuantity: 1, days: ['Monday'], dueTime: '18:30' }
-    expect(describeSavedOnboardingResult({ ...saved, dueDate: '2026-11-16' }, '2026-11-13')).toMatchObject({ start: '2026-11-16', sentence: { key: 'result.habit.repeatTimed' }, cadence: { key: 'onboarding.flow.when.cadence.fixed' } })
-    expect(describeSavedOnboardingResult(saved, '2026-11-13').start).toBe('2026-11-13')
-    expect(describeSavedOnboardingResult({ ...saved, dueDate: '' }, '2026-11-13').start).toBe('2026-11-13')
-  })
-
-  it('names a saved habit with no day as one with no date', () => {
-    expect(describeSavedOnboardingResult({ isGeneral: true }, '2026-11-13').sentence.key).toBe('result.task.undated')
   })
 })
 

@@ -87,6 +87,8 @@ describe('setup checklist', () => {
     fireEvent.click(screen.getByRole('button', { name: en.today.setupChecklist.dismiss }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(en.today.setupChecklist.dismissError))
     expect(useUIStore.getState().setupChecklistDismissed).toBe(false)
+    act(() => { useUIStore.getState().resetToday() })
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
     fireEvent.click(screen.getByRole('button', { name: en.today.setupChecklist.dismiss }))
     await waitFor(() => expect(screen.queryByRole('region')).not.toBeInTheDocument())
     await useUIStore.persist.rehydrate()

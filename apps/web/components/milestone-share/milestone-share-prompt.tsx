@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef } from 'react'
+import { useTranslations } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
 import { gamificationKeys } from '@orbit/shared/query'
 import type { GamificationProfile } from '@orbit/shared/types/gamification'
@@ -8,9 +9,11 @@ import { canPromptEngagement, hasOpenPromptBlockingOverlay, parseMilestoneShareK
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
+import { useFlag } from '@/hooks/use-flag'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import type { MilestoneShareVariant } from '@/components/milestone-share/milestone-share-card'
+import type { MilestoneShareActions, MilestoneShareActionState } from '@/components/milestone-share/milestone-share-view'
 
 interface ShownMilestone {
   variant: MilestoneShareVariant
@@ -40,6 +43,8 @@ function resolveVariant(
  * The view loads only for an armed milestone. The prompt reserves the overlay after the load, so a failed load uses up no milestone.
  */
 export function MilestoneSharePrompt() {
+  const t = useTranslations()
+  const guided = useFlag('orbit_guided_flows')
   const queryClient = useQueryClient()
   const armedPrompt = useEngagementPromptStore((s) => s.armedPrompt)
   const markEngagementPrompted = useEngagementPromptStore((s) => s.markEngagementPrompted)
@@ -116,6 +121,27 @@ export function MilestoneSharePrompt() {
     setShown,
   ])
 
+  function renderActions({ canShareFiles, isSharing, hasError, share, download, dismiss }: MilestoneShareActionState): MilestoneShareActions {
+    const notice = hasError ? (
+      <p
+        role="alert"
+        className="m-0 w-full"
+        style={{
+          textAlign: 'center',
+          fontSize: 14, color: 'var(--status-bad-text)',
+        }}
+      >
+        {t('milestoneShare.shareError')}
+      </p>
+    ) : null
+    const later = t('milestoneShare.later')
+    const downloadLabel = t('milestoneShare.download')
+    const buttons = canShareFiles
+      ? { primaryLabel: t('milestoneShare.share'), onPrimary: share, secondaryLabel: downloadLabel, onSecondary: download, secondaryBusy: isSharing, tertiaryLabel: later, onTertiary: dismiss }
+      : { primaryLabel: downloadLabel, onPrimary: download, secondaryLabel: later, onSecondary: dismiss }
+    return { ...buttons, primaryBusy: isSharing, notice }
+  }
+
   if (shown === null) return null
-  return <shown.presentation.MilestoneShareView variant={shown.variant} celebrationInFlight={celebrationInFlight} onClosed={() => setShown(null)} />
+  return <shown.presentation.MilestoneShareView variant={shown.variant} guided={guided} celebrationInFlight={celebrationInFlight} renderActions={renderActions} onClosed={() => setShown(null)} />
 }

@@ -1,24 +1,21 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
-import { SkeletonFace } from '@/components/ui/skeleton'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Animated, AppState, Text, View, type LayoutChangeEvent } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import {
   createTurnstileLoadFailureReporter, startActiveDeadline, TURNSTILE_BRIDGE_RETRY_STATUSES, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST,
-  TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS, turnstileBridgeRetryDelayMs, type TurnstileBridgeStage, type TurnstileLoadFailure,
+  TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS, turnstileBridgeRetryDelayMs, type TurnstileBridgeStage, type TurnstileLoadFailure, type TurnstileWidgetState,
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { WebViewErrorEvent, WebViewHttpErrorEvent } from 'react-native-webview/lib/WebViewTypes'
-import { motionDurations, motionEasings, SPACING } from '@orbit/shared/theme'
+import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
-import { createTokensV2, radius } from '@/lib/theme'
+import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
 import { shouldLoadTurnstileFrame, TURNSTILE_ORIGIN_ALLOWLIST, urlHost } from '@/lib/turnstile-frames'
-
-type WidgetState = 'idle' | 'loading' | 'interactive' | 'solved' | 'failed' | 'expired'
 
 // WHY: a rate limit passes by itself, and the bridge loads again at the retry interval https://developer.mozilla.org/docs/Web/HTTP/Status/429
 const TEMPORARY_HTTP_STATUSES = new Set([429, ...TURNSTILE_BRIDGE_RETRY_STATUSES])
@@ -86,7 +83,7 @@ function useLoadFailureReport(resetKey: number) {
 }
 
 function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: string | null) => void) {
-  const [state, setState] = useState<WidgetState>('idle')
+  const [state, setState] = useState<TurnstileWidgetState>('idle')
   const [attempt, setAttempt] = useState(0)
   const [load, setLoad] = useState(0)
   const onTokenRef = useRef(onToken)
@@ -172,7 +169,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     holdOnce(bridgeFailures.current, failure)
   }
 
-  function settleBridgeFailures(next: WidgetState) {
+  function settleBridgeFailures(next: TurnstileWidgetState) {
     if (next === 'failed') reportBridgeFailures()
     if (next === 'solved') bridgeFailures.current = []
   }
@@ -310,11 +307,13 @@ export function TurnstileWidget({
   siteKey,
   resetKey,
   onToken,
+  onStateChange,
   stackGap = 0,
 }: Readonly<{
   siteKey: string
   resetKey: number
   onToken: (token: string | null) => void
+  onStateChange?: (state: TurnstileWidgetState) => void
   stackGap?: number
 }>) {
   const { t, i18n } = useTranslation()
@@ -322,10 +321,12 @@ export function TurnstileWidget({
   const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
   const bridgeUrl = `${APP_LINK_ORIGIN}/turnstile-bridge?siteKey=${encodeURIComponent(siteKey)}&theme=${currentTheme}&language=${encodeURIComponent(i18n.language)}`
   const { state, attempt, onError, onHttpError, onMessage, retry } = useBridgeLoad(resetKey, urlHost(APP_LINK_ORIGIN), onToken)
+  const reportState = useEffectEvent((next: TurnstileWidgetState) => onStateChange?.(next))
+  useEffect(() => { reportState(state) }, [state])
   const challengeHidden = state !== 'interactive'
   const stopped = state === 'failed' || state === 'expired'
   // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://reactnative.dev/docs/layout-props
-  const closed = state === 'idle' || state === 'solved'
+  const closed = !stopped && challengeHidden
   const { slotStyle, onContentLayout } = useSlotMotion(closed, stackGap)
 
   return (
@@ -354,12 +355,7 @@ export function TurnstileWidget({
           />}
       </View>
       <View testID="turnstile-message" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <View accessibilityLiveRegion="polite" style={{ flexShrink: 1, flexGrow: state === 'loading' ? 1 : 0 }}>
-          {state === 'loading' && <View testID="turnstile-wait" style={{ height: TURNSTILE_CHALLENGE_HEIGHT, alignItems: 'center', justifyContent: 'center',
-            paddingHorizontal: SPACING.s16, borderRadius: radius.md, overflow: 'hidden' }}>
-            <SkeletonFace tokens={tokens} />
-            <Text style={{ color: tokens.fg2, textAlign: 'center' }}>{t('auth.turnstileLoading')}</Text>
-          </View>}
+        <View accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
           {stopped &&
             <Text style={{ color: tokens.statusBadText, textAlign: 'center' }} accessibilityRole="alert">
               {t(state === 'failed' ? 'auth.turnstileFailed' : 'auth.turnstileExpired')}

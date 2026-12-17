@@ -475,7 +475,6 @@
     "emailPlaceholder": "nome@exemplo.com",
     "sendCode": "Continuar",
     "turnstileLabel": "Verificação de segurança",
-    "turnstileLoading": "Verificando sua conexão…",
     "turnstileFailed": "A verificação de segurança não carregou.",
     "turnstileExpired": "A verificação de segurança expirou.",
     "turnstileRetry": "Tentar novamente",
@@ -953,6 +952,7 @@
       "repeatMore": "Repetir com mais frequência",
       "proposedByAstra": "Proposto pelo Orbit",
       "moreDetails": "Mais detalhes",
+      "fewerDetails": "Menos detalhes",
       "exactTime": "A que horas?",
       "reminders": "Lembretes",
       "endDatePlaceholder": "31/12/2026",
@@ -1193,6 +1193,7 @@
       "askAstraSeedDefault": "Como estou indo no hábito \"{title}\"? Me dá sua análise e uma dica para melhorar.",
       "orbit": {
         "lastSevenDays": "{done, plural, =0 {Você fez isso em # dos últimos 7 dias.} one {Você fez isso em # dos últimos 7 dias.} other {Você fez isso em # dos últimos 7 dias.}}",
+        "lastSevenDaysFree": "{done, plural, =0 {Você evitou isso em # dos últimos 7 dias.} one {Você evitou isso em # dos últimos 7 dias.} other {Você evitou isso em # dos últimos 7 dias.}}",
         "loadError": "Não consegui carregar este hábito.",
         "slippingLine": "Esse hábito está num ritmo mais devagar. Uma nova data pode caber melhor."
       },
@@ -1219,6 +1220,7 @@
       "linkedGoals": "Metas",
       "askAstra": "Analisar hábito",
       "moreDetails": "Mais detalhes",
+      "fewerDetails": "Menos detalhes",
       "schedule": "Frequência",
       "noValue": "Não definido",
       "delete": "Apagar hábito",
@@ -2994,8 +2996,8 @@
       "neutral": "Vem pro Orbit comigo."
     },
     "prompt": {
-      "streakTitle": "{count, plural, =0 {Sequência de # dias} one {Sequência de # dia} other {Sequência de # dias}}",
-      "levelTitle": "Você chegou ao nível {level}",
+      "streakTitle": "{count, plural, =0 {# dias seguidos} one {# dia seguido} other {# dias seguidos}}",
+      "levelTitle": "Nível {level} alcançado",
       "cta": "Convidar amigos",
       "later": "Agora não"
     },
@@ -3457,7 +3459,6 @@
         "continue": "Continuar"
       },
       "done": {
-        "readFailed": "Salvei o hábito, mas não consegui mostrar os detalhes. Tente de novo.",
         "tellAstra": "Da próxima vez, conte ao Orbit no Hoje o que você quer fazer.",
         "title": "Pronto. Ele já está no Hoje.",
         "body": "Quando fizer, marque o anel dele no Hoje para registrar.",
@@ -3548,11 +3549,11 @@
       }
     },
     "wizard": {
-      "calendarTitle": "Importar do Google Agenda",
-      "calendarQuestion": "Importar do Google Agenda?",
+      "calendarTitle": "Importar agenda",
+      "calendarQuestion": "Importar agenda?",
       "calendarDescription": "Já tem eventos no Google Agenda? Importe como hábitos no Orbit de uma vez só.",
-      "calendarButton": "Importar calendário",
-      "importTitle": "Importar de outro app?",
+      "calendarButton": "Importar agenda",
+      "importTitle": "Importar hábitos?",
       "importDescription": "Usava outro app de hábitos? O Orbit pode recriar seus hábitos. Anexe um arquivo ou cole sua lista.",
       "importButton": "Importar hábitos",
       "importNotNow": "Agora não"

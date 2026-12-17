@@ -182,18 +182,18 @@ describe('mobile sign-in on a small screen', () => {
   })
 
   const steadyCases = [IPHONE_SE, SE_SIZE_ANDROID, SMALL_ANDROID, IPAD].flatMap((device) => (['email', 'code'] as const).map((step) => ({ step, device, name: device.name })))
-  it.each(steadyCases)('closes the check slot and its column gap once the check passes in the $step column of the $name, and keeps one height while the check shows', async ({ step, device }) => {
+  it.each(steadyCases)('gives the check no height and no column gap while it runs and after it passes in the $step column of the $name, and gives the challenge its slot', async ({ step, device }) => {
     const tree = await render(step, device)
     const waiting = placement(tree, device)
-    const openHeight = waiting.column.height
-    expect(waiting.check.height, 'the wait skeleton fills the slot').toBe(TURNSTILE_CHALLENGE_HEIGHT)
-    for (const check of ['interactive', 'loading'] as const) {
-      const shown = showCheck(tree, check)
-      expect({ height: shown.column.height, slot: shown.check.height }, `${check}: the column keeps one height`).toEqual({ height: openHeight, slot: TURNSTILE_CHALLENGE_HEIGHT })
+    const restingHeight = waiting.column.height
+    expect(waiting.check.height, 'the check that runs takes no height').toBe(0)
+    const challenge = showCheck(tree, 'interactive')
+    expect(challenge.check.height, 'the challenge fills its slot').toBe(TURNSTILE_CHALLENGE_HEIGHT)
+    expect(challenge.column.height, 'the column gains the slot and one gap').toBeCloseTo(restingHeight + TURNSTILE_CHALLENGE_HEIGHT + COLUMN_GAP, 1)
+    for (const check of ['loading', 'solved'] as const) {
+      const closed = showCheck(tree, check)
+      expect({ height: closed.column.height, slot: closed.check.height }, `${check}: the column rests`).toEqual({ height: restingHeight, slot: 0 })
     }
-    const solved = showCheck(tree, 'solved')
-    expect(solved.check.height, 'the passed check takes no height').toBe(0)
-    expect(solved.column.height, 'the column loses the slot and the gap of the column').toBeCloseTo(openHeight - TURNSTILE_CHALLENGE_HEIGHT - COLUMN_GAP, 1)
     for (const check of ['expired', 'failed'] as const) {
       const stopped = showCheck(tree, check)
       expect(stopped.check.height, `${check}: the slot holds the message row`).toBeGreaterThanOrEqual(stopped.message.height - LAYOUT_UNIT)

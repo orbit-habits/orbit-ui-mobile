@@ -22,6 +22,11 @@ import { useChatPendingBubbles } from './use-chat-pending-bubbles'
 import { usePendingOperationExecution } from './use-pending-operation-execution'
 import { useChatSendFailure,useChatResponseSettlement,useChatRequestPayload,useChatStream,useChatSendQueue,useChatSendMessage,useChatSendRetry,useChatBreakdownRefresh } from './use-chat-send-stream'
 
+function useDeviceToday(timeZone: string | null | undefined): string {
+  'use no memo' // WHY: React Compiler would cache this clock read, so the day would not advance. https://react.dev/reference/react-compiler/directives/use-no-memo
+  return formatAPIDateInTimeZone(new Date(), timeZone)
+}
+
 /**
  * Mobile chat-composer hook. Wraps the framework-agnostic
  * `@orbit/shared/hooks` core with React Native state and direct `apiClient`
@@ -36,7 +41,8 @@ export function useChatComposer({ isOnline, offlineTitle, pathname = "/", select
 
   const contextualSuggestion = useChatStore((state) => state.contextualSuggestion)
   const calendarHasError = useUIStore((state) => state.calendarHasError)
-  const today = currentDate ?? formatAPIDateInTimeZone(new Date(), profile?.timeZone)
+  const deviceToday = useDeviceToday(profile?.timeZone)
+  const today = currentDate ?? deviceToday
   const date = selectedDate ?? today
   const surface = resolveComposerChipSurface(pathname)
   const habitsQuery = useHabits(surface === "progress"

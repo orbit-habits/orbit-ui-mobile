@@ -6,6 +6,7 @@ import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 import type { ActiveView } from '@orbit/shared/stores'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import type { HabitListHandle } from '@/components/habits/habit-list'
 import { useOverlayEscape } from '@/hooks/use-overlay-escape'
 import { useTodayNavigation, type TodayNavigation } from './use-today-navigation'
@@ -98,6 +99,11 @@ export function useTodayPage(
     habitsCount: data.habitsCount,
     allLoadedIds,
     habitListRef,
+  })
+  useResetOnTodayReset(() => {
+    closeSearch()
+    setShowCompleted(false)
+    selection.setShowBulkDeleteConfirm(false)
   })
   return {
     activeView,

@@ -1,4 +1,5 @@
 'use client'
+'use no memo' // WHY: React Compiler would cache form reads on the stable form object, so the fields would keep old values. https://react.dev/reference/eslint-plugin-react-hooks/lints/incompatible-library
 
 import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
 
@@ -355,7 +356,7 @@ export function HabitFormFields({
       <div className="flex flex-col" style={{ gap: 12 }}>
         <ListRow
           icon={detailsOpen ? 'chevron-down' : 'chevron-right'}
-          title={t('habits.form.moreDetails')}
+          title={t(detailsOpen ? 'habits.form.fewerDetails' : 'habits.form.moreDetails')}
           expanded={detailsOpen}
           controls={detailsPresented ? detailsId : undefined}
           placement="column"

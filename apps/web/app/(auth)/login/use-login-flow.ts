@@ -1,7 +1,7 @@
 import { API } from '@orbit/shared/api'
 import { unmappedBackendFormError } from '@orbit/shared/hooks'
 import { extractBackendFieldErrors, extractBackendErrorDetails, extractBackendErrorCode, getBackendFieldError } from '@orbit/shared/utils'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useReducedMotion } from 'motion/react'
 import { useTranslations, useLocale } from 'next-intl'
@@ -11,6 +11,7 @@ import { LoginAttemptScope, readLoginEmailLink, isSafeAuthReturnUrl, type LoginA
 import { resolveMotionPreset } from '@orbit/shared/theme'
 import { useOffline } from '@/hooks/use-offline'
 import { useTurnstileToken } from '@/hooks/use-turnstile-token'
+import type { TurnstileWidgetState } from '@orbit/shared/hooks/turnstile-token-core'
 import { useAuthStore } from '@/stores/auth-store'
 import { getSessionEpoch } from '@/lib/session-epoch'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
@@ -35,6 +36,7 @@ export function useLoginFlow(isAuthCallback = false) {
     onToken: onTurnstileToken,
     takeToken: takeTurnstileToken,
     resetToken: resetTurnstileToken,
+    waiting: turnstileWaiting, holdSend, dropSend, awaitCheck, checkState,
   } = useTurnstileToken(turnstileSiteKey, isOnline)
   const prefersReducedMotion = useReducedMotion()
   const [step, setStep] = useState<'email' | 'code'>('email')
@@ -64,8 +66,10 @@ export function useLoginFlow(isAuthCallback = false) {
   const attempts = useRef(new Map<string, LoginAttempts>())
   const entry = useLoginCodeEntry((code) => {
     if (!isOnline) return
-    if (turnstileSiteKey && !turnstileToken) pendingAutoCode.current = { code, attempt: attemptScope.capture(email, getSessionEpoch()) }
-    else void verifyCode(code)
+    if (turnstileSiteKey && !turnstileToken) {
+      pendingAutoCode.current = { code, attempt: attemptScope.capture(email, getSessionEpoch()) }
+      awaitCheck()
+    } else void verifyCode(code)
   })
   const authStepMotion = resolveMotionPreset('route-replace', Boolean(prefersReducedMotion))
   const referralParam = searchParams.get('ref')
@@ -74,9 +78,11 @@ export function useLoginFlow(isAuthCallback = false) {
   const pendingHabitCount = useOnboardingDraftStore((state) => state.habits.length)
 
   useEffect(() => { void useOnboardingDraftStore.persist.rehydrate() }, [])
+  const reportCheckState = useEffectEvent((state: TurnstileWidgetState) => checkState(state, pendingAutoCode.current !== null || linkAttempt.current?.submitted === false))
   useEffect(() => {
     if (!isOnline) pendingAutoCode.current = null
-  }, [isOnline])
+    else if (turnstileSiteKey) reportCheckState('loading')
+  }, [isOnline, turnstileSiteKey])
   useEffect(() => {
     if (isValidReferralCode(referralParam)) {
       document.cookie = `referral_code=${encodeURIComponent(referralParam)};max-age=${7 * 24 * 60 * 60};path=/;samesite=strict;secure`
@@ -115,10 +121,10 @@ export function useLoginFlow(isAuthCallback = false) {
   useEffect(() => {
     if (!incomingLink) { linkAttempt.current = null; return }
     attemptScope.invalidate()
-    if (turnstileSiteKey) resetTurnstileToken()
+    if (turnstileSiteKey) { resetTurnstileToken(); awaitCheck() }
     pendingAutoCode.current = null
     linkAttempt.current = { attempt: attemptScope.capture(incomingLink.email, getSessionEpoch()), submitted: false }
-  }, [attemptScope, incomingLink, resetTurnstileToken, turnstileSiteKey])
+  }, [attemptScope, awaitCheck, incomingLink, resetTurnstileToken, turnstileSiteKey])
 
   useEffect(() => {
     if (isAuthCallback) return
@@ -194,7 +200,7 @@ export function useLoginFlow(isAuthCallback = false) {
       return
     }
     const protection = takeTurnstileToken()
-    if (!protection) return
+    if (!protection) { holdSend(() => void sendCode()); setErrorKey(null); return }
     const attempt = attemptScope.capture(email, getSessionEpoch())
     const isCurrent = () => attemptScope.owns(attempt, getSessionEpoch())
     busy.current = true
@@ -309,7 +315,7 @@ export function useLoginFlow(isAuthCallback = false) {
       setIncomingLink(null)
     }
     setErrorKey(null)
-    if (pendingAutoCode.current?.code !== value) pendingAutoCode.current = null
+    if (pendingAutoCode.current?.code !== value) { pendingAutoCode.current = null; dropSend() }
     entry.onCodeChange(value)
   }
 
@@ -349,11 +355,13 @@ export function useLoginFlow(isAuthCallback = false) {
     setErrorKey(null)
     setCodeFailure(null)
     pendingAutoCode.current = null
+    dropSend()
     entry.resetCodeDigits()
   }
 
   function signInWithApple() {
     if (!available() || !process.env.NEXT_PUBLIC_APPLE_CLIENT_ID) return
+    dropSend()
     busy.current = true
     setIsAppleLoading(true)
     setErrorKey(null)
@@ -369,6 +377,7 @@ export function useLoginFlow(isAuthCallback = false) {
 
   function signInWithGoogle() {
     if (!available()) return
+    dropSend()
     busy.current = true
     setIsGoogleLoading(true)
     setErrorKey(null)
@@ -399,6 +408,7 @@ export function useLoginFlow(isAuthCallback = false) {
       if (turnstileSiteKey && (step === 'code' || busy.current)) resetTurnstileToken()
       setIncomingLink(null)
       pendingAutoCode.current = null
+      dropSend()
       setAccountBack(null)
     }
     setEmail(value)
@@ -414,7 +424,8 @@ export function useLoginFlow(isAuthCallback = false) {
     onCodeBlur: () => { if (entry.codeDigits.join('').length > 0 && !isValidVerificationCode(entry.codeDigits.join(''))) setErrorKey('auth.errors.codeFormat') },
     validationGeneralError: unmappedBackendFormError(validationError, [step === 'email' ? 'Email' : 'Code']),
     errorMessage: errorKey ? t(errorKey) : null, successMessage, referralCode, fromOnboarding,
-    turnstileSiteKey, turnstileToken, turnstileResetKey, onTurnstileToken: handleTurnstileToken,
+    turnstileSiteKey, turnstileToken, turnstileResetKey, onTurnstileToken: handleTurnstileToken, awaitsCheck: turnstileWaiting && isOnline,
+    onTurnstileState: (state: TurnstileWidgetState) => checkState(state, pendingAutoCode.current !== null || linkAttempt.current?.submitted === false),
     pendingHabitCount, isOnline, authStepMotion, ...entry, onCodeChange, codeFailure, lockCountdown, accountBack,
     sendCode, refuseEmptyEmail, verifyCode, resendCode, backToEmail, signInWithGoogle, signInWithApple, continueAccount }
 }

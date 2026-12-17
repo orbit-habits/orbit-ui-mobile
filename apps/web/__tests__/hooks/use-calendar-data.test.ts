@@ -517,3 +517,22 @@ it('decodes source-serialized clock reminders in the calendar query', async () =
   expect(mockFetch).toHaveBeenCalledTimes(1)
   unmount()
 })
+
+it('marks an open day as missed after midnight with the same calendar data', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 8, 4, 23, 59) })
+  const day = '2026-09-04'
+  const habit = makeHabitScheduleItem({ children: [], hasSubHabits: false, dueDate: day, scheduledDates: [day], instances: [] })
+  mockFetch.mockReset()
+  mockFetch.mockResolvedValue(Response.json({ habits: [habit], logs: {} }))
+  const { result, rerender, unmount } = renderHook(() => useCalendarData(new Date(2026, 8, 1)), { wrapper: createWrapper() })
+  try {
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.dayMap.get(day)?.[0]?.status).toBe('upcoming')
+    vi.setSystemTime(new Date(2026, 8, 5, 0, 1))
+    rerender()
+    expect(result.current.dayMap.get(day)?.[0]?.status).toBe('missed')
+  } finally {
+    unmount()
+    vi.useRealTimers()
+  }
+})

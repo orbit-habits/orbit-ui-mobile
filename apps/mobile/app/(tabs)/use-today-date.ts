@@ -41,6 +41,7 @@ export interface TodayDate {
 
 /** The current day as a `YYYY-MM-DD` string, optionally in the account timezone. */
 export function useCurrentDate(timeZone?: string | null): string {
+  'use no memo' // WHY: React Compiler would cache this clock read, so the day would not advance. https://react.dev/reference/react-compiler/directives/use-no-memo
   const [, setDateTick] = useState(0)
 
   useEffect(() => {

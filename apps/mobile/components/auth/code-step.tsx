@@ -31,6 +31,7 @@ interface CodeStepProps {
   successMessage: string | null
   isOnline: boolean
   canSubmitTurnstile: boolean
+  awaitsCheck: boolean
   turnstileWidget: ReactNode
   onVerifyCode: () => void
   onResendCode: () => void
@@ -84,7 +85,7 @@ export function useBackToEmail(onBackToEmail: () => void) {
 
 export function CodeStep({ email, codeDigits, onCodeChange, isSubmitting, isResending, canResend, resendCountdown,
   lockCountdown, codeFailure, fieldError: backendFieldError, onCodeBlur, codeFocusRequest, errorSignal, successMessage, isOnline, onVerifyCode, onResendCode,
-  onBackToEmail, canSubmitTurnstile, turnstileWidget, tokens, styles, t }: Readonly<CodeStepProps>) {
+  onBackToEmail, canSubmitTurnstile, awaitsCheck, turnstileWidget, tokens, styles, t }: Readonly<CodeStepProps>) {
   useBackToEmail(onBackToEmail)
   const locked = codeFailure === 'locked'
   const waiting = locked && lockCountdown > 0
@@ -106,7 +107,7 @@ export function CodeStep({ email, codeDigits, onCodeChange, isSubmitting, isRese
       {turnstileWidget}
       {!isOnline && <LoginOfflineNotice t={t} styles={styles} tokens={tokens} />}
       {!waiting && !expired && <PillButton onClick={onVerifyCode} disabled={isSubmitting || !isOnline || codeDigits.join('').length !== 6 || !canSubmitTurnstile}
-        loading={isSubmitting && !isResending}>{t('auth.verify')}</PillButton>}
+        loading={(isSubmitting && !isResending) || awaitsCheck}>{t('auth.verify')}</PillButton>}
       {!waiting && <View style={styles.titleBlock}>
         <LoginResend ready={canResend || expired} countdown={resendCountdown} disabled={!isOnline || isSubmitting || !canSubmitTurnstile}
           loading={isResending} onResend={onResendCode} styles={styles} t={t} />

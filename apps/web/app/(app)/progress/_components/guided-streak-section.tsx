@@ -97,6 +97,7 @@ function useRepairFlow(state: StreakRepairState, repair: StreakScreen['repair'])
 
 /** Sequência under `orbit_guided_flows`: Orbit states the streak, and a gap shows its return path on the screen. The path follows the summary, so it moves nothing that the loading frame draws. */
 export function GuidedStreakSection(inputs: StreakScreenInputs) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const headingId = useId()
   const t = useTranslations()
   const streak = useStreakScreen(inputs)

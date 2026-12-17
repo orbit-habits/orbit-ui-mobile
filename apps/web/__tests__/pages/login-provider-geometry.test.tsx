@@ -134,7 +134,7 @@ describe('Login provider geometry in Chromium', () => {
     vi.stubEnv('NEXT_PUBLIC_APPLE_CLIENT_ID', 'test-client')
     const geometry = await readSignIn({ browser, stylesheet }, await renderSignIn(step, check), { width, height })
     const { overflow, topGap, bottomGap } = geometry
-    expect(geometry.check, 'the loading sentence shows only in the loading state').toBe(check === 'loading' ? ptBR.auth.turnstileLoading : '')
+    expect(geometry.check, 'no sentence shows while the check runs').toBe('')
     expect(topGap, `the drawn space stays above the Orbit mark: ${JSON.stringify(geometry)}`).toBeGreaterThanOrEqual(DRAWN_SPACE - 0.5)
     expect(bottomGap, `the drawn space stays below the last line at the end of the scroll: ${JSON.stringify(geometry)}`).toBeGreaterThanOrEqual(DRAWN_SPACE - 0.5)
     if (width >= 375) expect(overflow, 'the content fits, so the page does not scroll').toBe(0)
@@ -156,7 +156,7 @@ describe('Login provider geometry in Chromium', () => {
 
   const steadyScreens = [{ width: 320, height: 640 }, { width: 375, height: 667 }, { width: 412, height: 915 }, { width: 1280, height: 915 }]
     .flatMap(screen => (['email', 'code'] as const).map(step => ({ ...screen, step })))
-  it.each(steadyScreens)('closes the check slot and its column gap once the check passes in the $step content at $width x $height, and keeps one height while the check shows', async ({ width, height, step }) => {
+  it.each(steadyScreens)('gives the check no height and no column gap while it runs and after it passes in the $step content at $width x $height', async ({ width, height, step }) => {
     vi.stubEnv('NEXT_PUBLIC_APPLE_CLIENT_ID', 'test-client')
     const heights = {} as Record<CheckState, number>
     for (const check of ['loading', 'challenge', 'none', 'expired', 'failed'] as const) {
@@ -164,8 +164,8 @@ describe('Login provider geometry in Chromium', () => {
       heights[check] = contentBottom - contentTop
       cleanup()
     }
-    expect(heights.challenge, `the challenge fills the slot of the wait skeleton: ${JSON.stringify(heights)}`).toBeCloseTo(heights.loading, 1)
-    expect(heights.none, `the passed check takes no height and no column gap: ${JSON.stringify(heights)}`).toBeCloseTo(heights.loading - FLEXIBLE_CHALLENGE_HEIGHT - COLUMN_GAP, 1)
+    expect(heights.loading, `the check that runs takes no height: ${JSON.stringify(heights)}`).toBeCloseTo(heights.none, 1)
+    expect(heights.none, `the passed check takes no height and no column gap: ${JSON.stringify(heights)}`).toBeCloseTo(heights.challenge - FLEXIBLE_CHALLENGE_HEIGHT - COLUMN_GAP, 1)
     expect(heights.expired, `the expired message takes height: ${JSON.stringify(heights)}`).toBeGreaterThan(heights.none)
     expect(heights.failed, `the failed message takes height: ${JSON.stringify(heights)}`).toBeGreaterThan(heights.none)
   })

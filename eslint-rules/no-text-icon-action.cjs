@@ -45,12 +45,12 @@ const drawnTextSurfaces = [
   },
   {
     surface: 'milestone sharing consequence',
-    owners: ['/apps/web/components/milestone-share/milestone-share-view.tsx', '/apps/mobile/components/milestone-share/milestone-share-prompt.tsx'],
+    owners: ['/apps/web/components/milestone-share/milestone-share-prompt.tsx', '/apps/mobile/components/milestone-share/milestone-share-prompt.tsx'],
     labels: /^(?:share|compartilhar)$/iu,
   },
   {
     surface: 'milestone download consequence',
-    owners: ['/apps/web/components/milestone-share/milestone-share-view.tsx'],
+    owners: ['/apps/web/components/milestone-share/milestone-share-prompt.tsx'],
     labels: /^(?:download|baixar)$/iu,
   },
   {

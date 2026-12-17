@@ -48,12 +48,18 @@ export interface HabitWritePlatform {
   getCelebration: () => unknown
 }
 
-/** A server that applies a write after its delay, and answers a list 80 ms after the request with the writes it has then. */
-export async function startHabitWrites(platform: HabitWritePlatform, ids: string, delays: Record<string, number>, failing = '') {
+function applyWrite({ completed, gone }: Record<'completed' | 'gone', Set<string>>, id: string, pathname: string, method: string | undefined): void {
+  if (pathname.endsWith('/log') && completed.has(id)) completed.delete(id)
+  else if (pathname.endsWith('/log') || pathname === API.habits.bulkLog) completed.add(id)
+  else if (pathname.endsWith('/restore')) gone.delete(id)
+  else if (pathname.endsWith('/skip') || pathname === API.habits.bulkSkip || method === 'DELETE') gone.add(id)
+}
+
+/** A server that applies a write after its delay, and lists the writes it has applied. A single log is a toggle, as in orbit-api. */
+export function stubHabitServer(client: QueryClient, ids: string, delays: Record<string, number>, failing = '') {
   const completed = new Set<string>()
   const gone = new Set<string>()
-  const rejected: unknown[] = []
-  const server = { listReads: 0, items: () => [...ids].filter((id) => !gone.has(id)).map((id) => createMockHabitScheduleItem({
+  const server = { listReads: 0, logWrites: 0, failing, items: () =>[...ids].filter((id) => !gone.has(id)).map((id) => createMockHabitScheduleItem({
     id, dueDate: DAY, scheduledDates: [DAY], isCompleted: completed.has(id), isLoggedInRange: completed.has(id),
     instances: [{ date: DAY, status: completed.has(id) ? 'Completed' : 'Pending', logId: completed.has(id) ? `log-${id}` : null }],
   })) }
@@ -71,22 +77,27 @@ export async function startHabitWrites(platform: HabitWritePlatform, ids: string
     const pathId = pathname.split('/')[3]
     const id = writtenHabit(pathId, body, delays)
     if (!id) return Response.json({})
+    if (pathname.endsWith('/log')) server.logWrites += 1
     await wait(delays[id]!)
-    if (id === failing) return Response.json({ error: 'failed' }, { status: 400 })
+    if (id === server.failing) return Response.json({ error: 'failed' }, { status: 400 })
     const isLog = pathname.endsWith('/log') || pathname === API.habits.bulkLog
-    if (isLog) completed.add(id)
-    else if (pathname.endsWith('/restore')) gone.delete(id)
-    else if (pathname.endsWith('/skip') || pathname === API.habits.bulkSkip || init?.method === 'DELETE') gone.add(id)
+    applyWrite({ completed, gone }, id, pathname, init?.method)
     if (pathname === API.habits.bulk && init?.method === 'DELETE') return Response.json({ results: [{ index: 0, status: 'Success', habitId: id, error: null }] })
     if (isBulk) return Response.json({ results: [{ index: 0, status: 'Success', habitId: id, logId: isLog ? `log-${id}` : null, error: null }] })
     if (isLog) return Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 })
     if (pathname.endsWith('/skip') || pathname.endsWith('/restore') || init?.method === 'DELETE') return new Response(null, { status: 204 })
     return Response.json({ id, results: [{ index: 0, status: 'Success', habitId: uuidOf(id), title: id, error: null, field: null }] })
   })
-  const client = platform.getClient()
   client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
   client.setQueryData(LIST_KEY, server.items())
   client.setQueryData(habitKeys.listTotalCount(DAY_FILTERS), ids.length)
+  return { server, readList: () => client.getQueryData<HabitScheduleItem[]>(LIST_KEY) }
+}
+
+export async function startHabitWrites(platform: HabitWritePlatform, ids: string, delays: Record<string, number>, failing = '') {
+  const rejected: unknown[] = []
+  const client = platform.getClient()
+  const { server } = stubHabitServer(client, ids, delays, failing)
   const readVisible = () => {
     const habitsById = normalizeHabits(client.getQueryData<HabitScheduleItem[]>(LIST_KEY) ?? [])
     const { hasVisibleContent } = createHabitVisibilityHelpers({ habitsById, childrenByParent: buildChildrenIndex(habitsById),

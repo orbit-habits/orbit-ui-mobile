@@ -27,6 +27,7 @@ import { getAccountId } from '@/lib/account-scope'
 import { useAuthStore } from '@/stores/auth-store'
 
 const STORE_CONNECTION_TIMEOUT_MS = 10_000
+const STORE_RECOVERY_TIMEOUT_MS = 15_000
 
 export interface StoreOffer {
   interval: SubscriptionInterval
@@ -176,6 +177,13 @@ async function verifyOwnedPurchases(purchases: Purchase[], isCurrent: () => bool
   return { restored, failed }
 }
 
+function settleWithin(work: Promise<unknown>, limit: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, limit)
+    void work.finally(() => { clearTimeout(timer); resolve() })
+  })
+}
+
 function isPurchaseAccountCurrent(account: { id: string | null; generation: number }) {
   return account.id === getAccountId() && account.generation === getAccountGeneration()
 }
@@ -194,7 +202,7 @@ export function useStoreBillingConnection(options?: { preferReferralOffer?: bool
   const onPurchased = options?.onPurchased
   const queryClient = useQueryClient()
   const purchaseAccount = useRef({ id: getAccountId(), generation: getAccountGeneration() })
-  const userId = useAuthStore((state) => state.user?.userId)
+  const userId = useAuthStore((state) => state.isAuthenticated ? state.user?.userId : undefined)
   const [errorKey, setErrorKey] = useState<string | null>(null)
   const [pendingVerifications, setPendingVerifications] = useState(0)
   const [isRestoring, setIsRestoring] = useState(false)
@@ -386,7 +394,7 @@ export function useStoreBillingConnection(options?: { preferReferralOffer?: bool
     recoveryAccount.current = userId
     restoreBusy.current = true
     const account = { id: getAccountId(), generation: getAccountGeneration() }
-    void Promise.resolve().then(() => {
+    const recovery = Promise.resolve().then(() => {
       if (!isPurchaseAccountCurrent(account)) return []
       setIsRestoring(true)
       return getPendingTransactionsIOS()
@@ -397,9 +405,11 @@ export function useStoreBillingConnection(options?: { preferReferralOffer?: bool
       if (restored) await invalidateEntitlement(account)
       if (failed) setErrorKey('upgrade.appStore.error.serviceUnavailable')
     }).catch(() => { if (isPurchaseAccountCurrent(account)) setErrorKey('upgrade.appStore.error.serviceUnavailable') })
-      .finally(() => {
-        if (isPurchaseAccountCurrent(account)) { restoreBusy.current = false; setIsRestoring(false) }
-      })
+    void settleWithin(recovery, STORE_RECOVERY_TIMEOUT_MS).then(() => {
+      if (recoveryAccount.current !== userId) return
+      restoreBusy.current = false
+      setIsRestoring(false)
+    })
   }, [connected, invalidateEntitlement, isApple, userId])
 
   const clearError = useCallback(() => setErrorKey(null), [])

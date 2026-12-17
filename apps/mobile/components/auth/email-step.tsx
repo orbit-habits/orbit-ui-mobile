@@ -19,7 +19,7 @@ interface EmailStepProps {
   isGoogleLoading: boolean
   isAppleLoading?: boolean
   isOnline: boolean
-  canSubmitTurnstile: boolean
+  awaitsCheck: boolean
   turnstileWidget: ReactNode
   fieldError?: string
   errorKey: string | null
@@ -65,7 +65,7 @@ export function LoginLegalConsent({ styles, onOpenTerms, onOpenPrivacy }: Readon
 }
 
 export function EmailStep({ email, emailFocusRequest, onEmailChange, isSubmitting, isGoogleLoading, isAppleLoading = false, isOnline, errorKey,
-  errorMessage, fieldError: backendFieldError, canSubmitTurnstile, turnstileWidget, onSendCode, onSignInWithGoogle, onSignInWithApple, onOpenTerms, onOpenPrivacy, tokens, styles, t,
+  errorMessage, fieldError: backendFieldError, awaitsCheck, turnstileWidget, onSendCode, onSignInWithGoogle, onSignInWithApple, onOpenTerms, onOpenPrivacy, tokens, styles, t,
   sendCodeLabel }: Readonly<EmailStepProps>) {
   const isBusy = isSubmitting || isGoogleLoading || isAppleLoading
   const { field: fieldError, provider: googleError, send: sendError } = deriveLoginEmailErrors({ isOnline, fieldError: backendFieldError, errorKey, errorMessage })
@@ -78,7 +78,7 @@ export function EmailStep({ email, emailFocusRequest, onEmailChange, isSubmittin
       <View style={styles.actionGroup}>
         {!isOnline && <LoginOfflineNotice t={t} styles={styles} tokens={tokens} />}
         {sendError && <Text accessibilityRole="alert" style={styles.error}>{sendError}</Text>}
-        <PillButton onClick={onSendCode} disabled={isBusy || !email.trim() || !isOnline || !canSubmitTurnstile} loading={isSubmitting}>
+        <PillButton onClick={onSendCode} disabled={isBusy || !email.trim() || !isOnline} loading={isSubmitting || awaitsCheck}>
           {sendCodeLabel ?? t('auth.sendCode')}
         </PillButton>
       </View>

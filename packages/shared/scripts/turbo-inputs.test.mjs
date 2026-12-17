@@ -242,7 +242,8 @@ const resolutionSuffixes = ['', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.
  * An entry replaces the folder the guard computed for that test, so keep it in step with the test.
  */
 const folderWalks = {
-  'apps/web/__tests__/components/ui/list-row-icon-map.test.tsx': { folders: ['apps/mobile/app/', 'apps/mobile/components/'],
+  'apps/web/__tests__/guards/compiled-volatile-reads.test.ts': { folders: ['apps/mobile/'], files: /\.tsx?$/ },
+  'apps/web/__tests__/components/ui/list-row-icon-map.test.tsx':{ folders: ['apps/mobile/app/', 'apps/mobile/components/'],
     files: /\.tsx$/ },
   'apps/web/__tests__/components/ui/skeleton-source-sweep.test.ts': { folders: ['apps/mobile/app/', 'apps/mobile/components/'],
     files: /\.tsx$/ },
