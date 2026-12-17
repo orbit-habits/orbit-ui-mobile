@@ -191,8 +191,9 @@ function useGuidedRunCompletion(conditions: readonly boolean[], usedAiRead: bool
 
 function useSavedEnd(isLive: boolean, recordCompletion: () => Promise<void>) {
   const sending = useRef<Promise<void> | null>(null)
+  const recorded = useRef(false)
   function record(): Promise<void> {
-    sending.current ??= recordCompletion().catch((error: unknown) => { sending.current = null; throw error })
+    sending.current ??= recordCompletion().then(() => { recorded.current = true }, (error: unknown) => { sending.current = null; throw error })
     return sending.current
   }
   function save(accountId: string | null) {
@@ -200,7 +201,7 @@ function useSavedEnd(isLive: boolean, recordCompletion: () => Promise<void>) {
     setOnboardingProPending(accountId, true)
     void record().catch(captureException)
   }
-  return { record, save }
+  return { record, save, recorded: () => recorded.current }
 }
 
 interface StepsPhaseProps extends Omit<GuidedOnboardingProps, 'onBack' | 'onSkip'> {
@@ -500,7 +501,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
     const accountId = getHeldAccountId()
     const generation = getAccountGeneration()
     try {
-      await actions.finishOnboarding()
+      await actions.finishOnboarding(end.recorded() || profile?.hasCompletedOnboarding === true)
     } catch (error) {
       if (reportsAccountChanged(error) && step !== ONBOARDING_PRO_STEP) return
       throw error

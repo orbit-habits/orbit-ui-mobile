@@ -1,11 +1,13 @@
 import React from 'react'
 import { Platform } from 'react-native'
+import * as Notifications from 'expo-notifications'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { profileKeys } from '@orbit/shared/query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import type { Profile } from '@orbit/shared/types/profile'
 import en from '@orbit/shared/i18n/en.json'
 import { buildAccountScopedStorageKey, ONBOARDING_PRO_PENDING_KEY } from '@orbit/shared/utils'
 import { asyncStorageMap, installHabitHookHarness } from '@/__tests__/support/habit-hook-harness'
@@ -14,6 +16,8 @@ import { OnboardingActionsProvider, useLiveOnboardingActions } from '@/component
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { OverlayHost } from '@/components/ui/overlay-host'
 import { StoreBillingProvider } from '@/hooks/store-billing-provider'
+import { useFirstUseNotifications } from '@/hooks/use-first-use-notifications'
+import { useProfile } from '@/hooks/use-profile'
 import { __setNotificationsModuleForTests, PushNotificationsProvider } from '@/hooks/use-push-notifications'
 import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
 import { setOnboardingProPending, useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
@@ -23,10 +27,12 @@ vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: testI18n.getFixedT('en'), i18n: { language: 'en' } }),
 }))
+const opened = vi.hoisted(() => [] as string[])
 vi.mock('expo-router', () => {
-  const router = { navigate: () => {}, replace: () => {} }
-  return { useRouter: () => router, router }
+  const router = { navigate: () => {}, replace: (to: string) => { opened.push(to) } }
+  return { useRouter: () => router, router, useFocusEffect: (effect: () => void | (() => void)) => React.useEffect(effect, [effect]) }
 })
+vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: ({ onFinish }: { onFinish: () => Promise<void> }) => React.createElement('Text', { accessibilityRole: 'button', onPress: () => void onFinish() }, 'Leave the trial step') }))
 vi.mock('expo-device', () => ({ isDevice: true }))
 vi.mock('expo', async (importOriginal) => ({ ...(await importOriginal<typeof import('expo')>()), isRunningInExpoGo: () => false }))
 
@@ -44,6 +50,7 @@ const sent = (route: string) => harness.requests.filter((request) => `${request.
 function Visit() {
   const actions = useLiveOnboardingActions()
   const pendingPro = useOnboardingProPending()
+  useFirstUseNotifications(useProfile().profile)
   return <OnboardingActionsProvider actions={actions} isLive><OnboardingFlow guided finalStepOnly={pendingPro === true} /></OnboardingActionsProvider>
 }
 
@@ -74,6 +81,8 @@ async function createFirstHabit() {
 
 describe('the saved end of the introduction', () => {
   beforeEach(async () => {
+    opened.length = 0
+    vi.mocked(Notifications.requestPermissionsAsync).mockClear()
     await setOnboardingProPending('user-1', false)
     const profile = createMockProfile({ hasCompletedOnboarding: false, hasProAccess: true, isTrialActive: false, isLifetimePro: true, trialEndsAt: null, timeZone: 'UTC' })
     harness.queryClient.setQueryData(profileKeys.detail(), profile)
@@ -127,5 +136,62 @@ describe('the saved end of the introduction', () => {
     expect(asyncStorageMap.get(PENDING)).toBe('1')
     expect(hosts(next).some((node) => String(node.type) === 'TextInput')).toBe(false)
     await act(() => next.unmount())
+  })
+
+  const permissionRequests = () => vi.mocked(Notifications.requestPermissionsAsync).mock.calls.length
+  const cachedCompletion = () => harness.queryClient.getQueryData<Profile>(profileKeys.detail())?.hasCompletedOnboarding
+  const serverHoldsTheEnd = () => {
+    const profile = { ...harness.queryClient.getQueryData<Profile>(profileKeys.detail())!, hasCompletedOnboarding: true }
+    harness.setRoute(`GET ${API.profile.get}`, () => Response.json(profile))
+    return profile
+  }
+
+  async function expectExitWith(completionRequests: number) {
+    await vi.waitFor(() => expect(opened).toEqual(['/(tabs)']))
+    await vi.waitFor(() => expect(asyncStorageMap.get(PENDING)).toBeUndefined())
+    expect(sent(COMPLETE)).toBe(completionRequests)
+    expect(cachedCompletion()).toBe(true)
+  }
+
+  async function reachLastScreen() {
+    harness.setRoute(`PUT ${API.habits.update('habit-1')}`, () => new Response(null, { status: 204 }))
+    harness.setRoute(`GET ${API.notifications.subscriptions}`, () => Response.json({ items: [], max: 5 }))
+    const tree = await createFirstHabit()
+    await vi.waitFor(() => expect(shows(tree, flow.guided.remind.line)).toBe(true))
+    await press(tree, flow.remind.deny)
+    await vi.waitFor(() => expect(shows(tree, flow.done.title)).toBe(true))
+    return tree
+  }
+
+  it('leaves with no second request, and the phone asks for notifications only after the exit', async () => {
+    const tree = await reachLastScreen()
+    await vi.waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    serverHoldsTheEnd()
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 50) }))
+    expect(permissionRequests()).toBe(0)
+    await press(tree, flow.done.seeDay)
+    await expectExitWith(1)
+    await vi.waitFor(() => expect(permissionRequests()).toBe(1))
+    await act(() => tree.unmount())
+  })
+
+  it('saves again on the exit after a refused save', async () => {
+    harness.setRoute(COMPLETE, refused)
+    const tree = await reachLastScreen()
+    await vi.waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    harness.setRoute(COMPLETE, () => new Response(null, { status: 204 }))
+    await press(tree, flow.done.seeDay)
+    await expectExitWith(2)
+    await act(() => tree.unmount())
+  })
+
+  it('leaves with no second request when the account already holds the end', async () => {
+    harness.queryClient.setQueryData(profileKeys.detail(), serverHoldsTheEnd())
+    await setOnboardingProPending('user-1', true)
+    let tree!: ReactTestRenderer
+    await act(async () => { tree = create(app()); await Promise.resolve() })
+    await vi.waitFor(() => press(tree, 'Leave the trial step'))
+    await expectExitWith(0)
+    await act(() => tree.unmount())
   })
 })

@@ -5,17 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { profileKeys } from '@orbit/shared/query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import type { Profile } from '@orbit/shared/types/profile'
 import en from '@orbit/shared/i18n/en.json'
 import { buildAccountScopedStorageKey, ONBOARDING_PRO_PENDING_KEY } from '@orbit/shared/utils'
 import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
 import { holdAccount } from '@/__tests__/support/account-change'
 import { OnboardingActionsProvider, useLiveOnboardingActions } from '@/components/onboarding/onboarding-actions-context'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
-import { useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
+import { setOnboardingProPending, useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
+const opened = vi.hoisted(() => [] as string[])
+vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: ({ onFinish }: { onFinish: () => Promise<void> }) => <button type="button" onClick={() => void onFinish()}>Leave the trial step</button> }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => name === 'auth_token' ? { value: ACCOUNT_A_ACCESS_TOKEN } : undefined, set: () => {}, delete: () => {} }) }))
-vi.mock('next/navigation', async (importOriginal) => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }))
+vi.mock('next/navigation', async (importOriginal) => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ push: (to: string) => { opened.push(to) }, replace: () => {} }), useSearchParams: () => new URLSearchParams() }))
 
 const flow = en.onboarding.flow
 const COMPLETE = `PUT ${API.profile.onboarding}`
@@ -27,11 +30,13 @@ const saved = () => new Response(null, { status: 204 })
 
 let requests: string[]
 let routes: Record<string, () => Response>
+let client: QueryClient
 const sent = (route: string) => requests.filter((request) => request === route).length
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
 const firstQuestion = () => screen.queryByLabelText(flow.guided.what.question, { selector: 'textarea' })
 
 beforeEach(() => {
+  opened.length = 0
   requests = []
   routes = { [CREATE]: created, [COMPLETE]: saved }
   localStorage.clear()
@@ -53,12 +58,16 @@ function Visit() {
   return <OnboardingActionsProvider actions={actions} isLive><OnboardingFlow guided finalStepOnly={pendingPro} /></OnboardingActionsProvider>
 }
 
-async function createFirstHabit(plan: 'free' | 'pro') {
-  const profile = createMockProfile({ hasCompletedOnboarding: false, plan, hasProAccess: plan === 'pro', isTrialActive: false, isLifetimePro: plan === 'pro', trialEndsAt: null, timeZone: 'UTC' })
+function mountVisit(plan: 'free' | 'pro', completed = false) {
+  const profile = createMockProfile({ hasCompletedOnboarding: completed, plan, hasProAccess: plan === 'pro', isTrialActive: false, isLifetimePro: plan === 'pro', trialEndsAt: null, timeZone: 'UTC' })
   routes[`GET ${API.profile.get}`] = () => Response.json(profile)
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
   client.setQueryData(profileKeys.detail(), profile)
-  const view = render(<QueryClientProvider client={client}><NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><Visit /></NextIntlClientProvider></QueryClientProvider>)
+  return render(<QueryClientProvider client={client}><NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><Visit /></NextIntlClientProvider></QueryClientProvider>)
+}
+
+async function createFirstHabit(plan: 'free' | 'pro') {
+  const view = mountVisit(plan)
   fireEvent.change(firstQuestion()!, { target: { value: 'Walk every day at 18:00' } })
   await press(flow.continue)
   expect(sent(COMPLETE)).toBe(0)
@@ -90,5 +99,28 @@ describe('the saved end of the introduction', () => {
     render(<QueryClientProvider client={new QueryClient()}><NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><Visit /></NextIntlClientProvider></QueryClientProvider>)
     expect(localStorage.getItem(PENDING)).toBe('1')
     expect(firstQuestion()).toBeNull()
+  })
+
+  async function expectExitWith(completionRequests: number) {
+    await waitFor(() => expect(opened).toEqual(['/']))
+    expect(sent(COMPLETE)).toBe(completionRequests)
+    expect(client.getQueryData<Profile>(profileKeys.detail())?.hasCompletedOnboarding).toBe(true)
+    expect(localStorage.getItem(PENDING)).toBeNull()
+  }
+
+  it('leaves with no second request after this visit saved the end', async () => {
+    routes[`PUT ${API.habits.update('habit-1')}`] = saved
+    await createFirstHabit('pro')
+    await waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    await waitFor(() => press(flow.remind.continue))
+    await waitFor(() => press(flow.done.seeDay))
+    await expectExitWith(1)
+  })
+
+  it('leaves with no second request when the account already holds the end', async () => {
+    setOnboardingProPending('account-a', true)
+    mountVisit('free', true)
+    await waitFor(() => press('Leave the trial step'))
+    await expectExitWith(0)
   })
 })
