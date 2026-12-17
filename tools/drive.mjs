@@ -2284,6 +2284,23 @@ const limitedUntil = (runs, limits) => {
 /** What the pull request waits on at its head, from the Pullfrog reviews and runs: a plain, incremental or whole-diff request, a fix, or nothing. */
 const answeredReviewsOf = (launches) => launches.flatMap((entry) => entry.reviewAt ?? [])
 
+/** Pullfrog edits the body of a review after it submits the review, so a review is final only when its run is complete and the settle time passed. */
+const unsettledReview = (runs, now, review) => {
+  const run = review === null ? null : runOfReview(runs, review)
+  if (run === null) return null
+  if (run.status !== "completed") return { wait: "a Pullfrog run is in progress" }
+  return now - Date.parse(run.updatedAt) < CHECK_SETTLE_MS ? { wait: "the Pullfrog review is not yet final" } : null
+}
+
+/**
+ * The newest verdict of Pullfrog when it asks for changes and no launch carried it, or null. Its findings stay open on every later
+ * head until a launch reads them or an approval closes them. A COMMENTED review is no verdict.
+ */
+const openReviewOf = (pull, launches) => {
+  const newest = passesOf(pull).filter((entry) => entry.state !== "COMMENTED").sort((left, right) => left.submittedAt.localeCompare(right.submittedAt)).at(-1)
+  return newest?.state === CHANGES_REQUESTED && newest.blocking.length > 0 && !answeredReviewsOf(launches).includes(newest.submittedAt) ? newest : null
+}
+
 const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map() }) => {
   const fixLaunches = launches.length
   const passes = passesOf(pull)
@@ -2308,13 +2325,6 @@ const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map()
   // The first pass of a pull request reads the whole diff: a pull request that owes a whole-diff pass for its size or a manifest asks for it at once.
   // Every later head gets the incremental pass. The whole-diff pass comes once, at an approved head, whatever the fix launches.
   const first = passes.length > 0 ? INCREMENTAL_REQUEST : needsWholeDiff(pull) ? WHOLE_DIFF_REQUEST : PLAIN_REQUEST
-  // Pullfrog edits the body of a review after it submits the review, so a review is final only when its run is complete and the settle time passed.
-  const settling = (review) => {
-    const run = review === null ? null : runOfReview(runs, review)
-    if (run === null) return null
-    if (run.status !== "completed") return { wait: "a Pullfrog run is in progress" }
-    return now - Date.parse(run.updatedAt) < CHECK_SETTLE_MS ? { wait: "the Pullfrog review is not yet final" } : null
-  }
   // A head that Pullfrog already reviewed gets no second plain request: the pull request parks.
   const demand = (text, why) => {
     if (sinceReview.length > 0) return waiting()
@@ -2325,7 +2335,7 @@ const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map()
   // but a pass that did land is read when its run is complete, because a new finding in it opens a new round.
   const round = fixedBlockingFindings(pull, answeredReviewsOf(launches))
   if (round !== null) {
-    const unsettled = settling(latest)
+    const unsettled = unsettledReview(runs, now, latest)
     if (unsettled) return unsettled
     const pushedAt = launches.map((entry) => entry.at ?? "").sort().at(-1)
     // A guard comment at the head lists lost tests that the gate review never reads: the whole-diff pass of Pullfrog holds the merge until it approves.
@@ -2347,13 +2357,13 @@ const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map()
     const context = { wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [] }
     if (!needsWholeDiff(pull, { fixLaunches }) || wholeDiffApproved(pull, context)) return carried === null ? { approved: true } : { approved: true, skip: "same diff" }
     // A whole-diff pass that lacks its "Whole diff:" line gets one re-request, then the park.
-    const unsettled = settling(latest)
+    const unsettled = unsettledReview(runs, now, latest)
     if (unsettled) return unsettled
     if (answeredWholeDiffRequests(pull, runs) >= 2) return { park: "Pullfrog answered two whole-diff requests at this head with no whole-diff review" }
     return demand(WHOLE_DIFF_REQUEST, "an approval-head pass is owed")
   }
   // A fix order reads the review, so it waits until Pullfrog stops editing the body: a late edit adds findings that the inline comments lack.
-  const unsettled = settling(latest)
+  const unsettled = unsettledReview(runs, now, latest)
   if (unsettled) return unsettled
   if (latest.state === CHANGES_REQUESTED && latest.blocking.length > 0) return { fix: latest }
   const unusable = atHead.filter((review) => review.state === "COMMENTED" || (review.state === CHANGES_REQUESTED && review.blocking.length === 0))
@@ -2792,6 +2802,12 @@ export const planPull = async (env, mem, tickContext, pull) => {
     }
   }
   if (need.fix) return reviewFix()
+  // A ci-fix order also carries the open review findings, so one launch reads both.
+  const ciFix = (failure) => {
+    const review = openReviewOf(pull, launches)
+    const unsettled = unsettledReview(runs, now, review)
+    return unsettled ? [...actions, { type: "none", reason: unsettled.wait }] : orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure, ...(review === null ? {} : { review }) })
+  }
   // The first request of a head goes out at once, whatever its checks show. Only the red test check of a Bug ticket holds it, because that check decides whether the head owes a new test.
   const opening = need.first === true && !redApplies({ labels: ticket?.labels ?? [], files: pull.files })
   const withOpening = (plan) => (!opening || plan.some((action) => action.type === "park" || (action.type === "order" && action.kind === "replan")) ? plan : [...actions, request(need.request), ...plan.slice(actions.length)])
@@ -2803,11 +2819,11 @@ export const planPull = async (env, mem, tickContext, pull) => {
   if (checks?.rerun) return withOpening([...actions, ...checks.rerun.map(({ runId, suspects }) => ({ type: "rerun", runId, suspects }))])
   if (checks?.checks) {
     const baseMerge = await baseMergeOf(env, env.config.repos[repoKey], pull)
-    return withOpening(orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) } }))
+    return withOpening(ciFix({ checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) }))
   }
   // The red test check comes before the review request, so a head that owes a new test spends no review.
   const red = redStep(env, mem, pull, ticket)
-  if (red?.fact) return orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: [{ name: RED_CHECK_NAME, failedSteps: [], logLines: [red.fact] }] } })
+  if (red?.fact) return ciFix({ checks: [{ name: RED_CHECK_NAME, failedSteps: [], logLines: [red.fact] }] })
   // The part parks the pull request only: the ticket and the branch stay.
   if (red?.park) return [...actions, { type: "park", repoKey, pull, reason: red.park }]
   if (red?.wait) return [...actions, ...(red.start ? [red.start] : []), { type: "none", reason: red.wait }]
@@ -4270,8 +4286,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // Each launch names the Name cell of its row, so the owner finds the row of a worker in its record and its log line.
   const rowName = row?.table ?? accountName
   const rowMark = { row: rowName }
-  // A fix order names the Pullfrog review that it carries. A gate or lock finding has no review time.
-  const reviewMark = kind === "fix" && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
+  // A fix or ci-fix order names the Pullfrog review that it carries. A gate or lock finding has no review time.
+  const reviewMark = (kind === "fix" || kind === "ci-fix") && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
   // `read` is the time up to which the order holds the ticket, so a note written while the tick ran is still a change.
   const readMark = { ...(ticket.readAt ? { read: ticket.readAt } : {}), ...(classStep ? { classStep: true } : {}) }
   const sizeMark = kind === "replan" && Array.isArray(order.overCap) ? { overCap: { branch: stuck.branch, reasons: order.overCap } } : {}
