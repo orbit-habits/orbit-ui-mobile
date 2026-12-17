@@ -1,4 +1,5 @@
 import React from 'react'
+import * as Notifications from 'expo-notifications'
 import { Shell412 } from '@/components/shell/shell-412'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import { RootScrollProvider } from '@/components/shell/root-scroll-context'
@@ -11,17 +12,26 @@ import {
   formatAPIDate,
   getAccountDay,
   getTodayBoundary,
+  buildAccountScopedStorageKey,
+  ONBOARDING_PRO_PENDING_KEY,
 } from '@orbit/shared/utils'
 import type { Profile } from '@orbit/shared/types/profile'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import * as Menu from '@/components/ui/dropdown-menu'
 import type { MenuProps } from '@orbit/shared/contracts/overlay'
-import TodayScreen from '@/app/(tabs)/index'
+import RootTodayScreen from '@/app/(tabs)/index'
+import { setOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
+import { __setNotificationsModuleForTests, PushNotificationsProvider } from '@/hooks/use-push-notifications'
+import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 import { setAccountId } from '@/lib/account-scope'
 
 const TestRenderer: typeof import('react-test-renderer') = require('react-test-renderer')
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+function TodayScreen() {
+  return <PushNotificationsProvider><RootTodayScreen /></PushNotificationsProvider>
+}
 
 const mountedTrees: { unmount: () => void }[] = []
 function createTestTree(node: React.ReactElement) {
@@ -59,7 +69,6 @@ const mocks = vi.hoisted(() => ({
   clearSelection: vi.fn(),
   composerEnabled: [] as boolean[],
   astraOwnership: [] as boolean[],
-  firstUsePermission: vi.fn(async (_isCurrent?: () => boolean) => {}),
   focusCallbacks: [] as (() => void | (() => void))[],
   onboardingComplete: true,
   profileReady: true,
@@ -94,7 +103,9 @@ function useBulkDeleteQuestion() {
   listBoundary.openBulkDelete = () => setShowBulkDeleteConfirm(true)
   return { showBulkDeleteConfirm, setShowBulkDeleteConfirm }
 }
-vi.mock('@/hooks/use-push-notifications', () => ({ usePushNotifications: () => ({ requestFirstUsePermission: mocks.firstUsePermission }) }))
+vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
+vi.mock('expo-device', () => ({ isDevice: true }))
+vi.mock('expo', async (importOriginal) => ({ ...(await importOriginal<typeof import('expo')>()), isRunningInExpoGo: () => false }))
 vi.mock('@/components/ui/sheet', async () => ({
   ...await import('@/__tests__/support/sheet-double'),
   dismissAllSheets: vi.fn(async () => {}),
@@ -158,6 +169,7 @@ vi.mock('react-i18next', async () => {
   }
 
   return {
+    initReactI18next: { type: '3rdParty', init: () => {} },
     useTranslation: () => ({ t: translate, i18n: { language: 'en' } }),
   }
 })
@@ -539,21 +551,46 @@ describe('Hoje date boundaries', () => {
     await TestRenderer.act(() => { tree.update(<></>) })
   })
 
-  it.each(['loading', 'onboarding', 'today'])('starts first-use permission only on loaded Today: %s', async (state) => {
-    mocks.profileReady = state !== 'loading'
-    mocks.onboardingComplete = state !== 'onboarding'
-    await TestRenderer.act(() => { createTestTree(<TodayScreen />) })
-    let cleanup: void | (() => void)
-    await TestRenderer.act(() => { cleanup = mocks.focusCallbacks.at(state === 'loading' ? -1 : -2)!() })
-    if (state === 'today') {
-      expect(mocks.firstUsePermission).toHaveBeenCalledOnce()
-      const isCurrent = mocks.firstUsePermission.mock.calls[0]![0]!
-      expect(isCurrent()).toBe(true)
-      cleanup!()
-      expect(isCurrent()).toBe(false)
-    } else {
-      expect(mocks.firstUsePermission).not.toHaveBeenCalled()
+  describe('first-use notification permission', () => {
+    const signedOut = useAuthStore.getState()
+    beforeEach(() => {
+      __setNotificationsModuleForTests(Notifications)
+      useAuthStore.setState({ isAuthenticated: true })
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ items: [], max: 5 }))))
+    })
+    afterEach(() => {
+      __setNotificationsModuleForTests(null)
+      useAuthStore.setState(signedOut, true)
+      vi.unstubAllGlobals()
+    })
+
+    async function focusToday({ leaveAtOnce = false } = {}) {
+      await TestRenderer.act(async () => {
+        const cleanups = mocks.focusCallbacks.map((focus) => focus())
+        if (leaveAtOnce) for (const cleanup of cleanups) cleanup?.()
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      })
     }
+
+    it.each(['loading', 'onboarding', 'left', 'today'])('starts only on loaded and focused Today: %s', async (state) => {
+      mocks.profileReady = state !== 'loading'
+      mocks.onboardingComplete = state !== 'onboarding'
+      await TestRenderer.act(() => { createTestTree(<TodayScreen />) })
+      await focusToday({ leaveAtOnce: state === 'left' })
+      expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(state === 'today' ? 1 : 0)
+    })
+
+    it('waits until the introduction closes on this device', async () => {
+      const accountId = 'introduction-open'
+      setAccountId(accountId)
+      asyncStorageState.values.set(buildAccountScopedStorageKey(ONBOARDING_PRO_PENDING_KEY, accountId), '1')
+      await TestRenderer.act(async () => { createTestTree(<TodayScreen />); await Promise.resolve() })
+      await focusToday()
+      expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled()
+      await TestRenderer.act(() => setOnboardingProPending(accountId, false))
+      await focusToday()
+      expect(Notifications.requestPermissionsAsync).toHaveBeenCalledOnce()
+    })
   })
 
   it.each(['trial', 'free', 'pro'])('keeps the plan line off Hoje for a %s account', async (plan) => {
