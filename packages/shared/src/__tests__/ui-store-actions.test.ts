@@ -62,6 +62,24 @@ describe('ui store toggles and setters', () => {
     })
   })
 
+  it('hands a create request to the registered opener without raising the flag, until it unregisters', () => {
+    const store = createStoreHarness()
+    let opened = 0
+    store.getState().setShowCreateModal(true)
+    const unregister = store.getState().registerHabitCreateOpener(() => { opened += 1 })
+    expect(opened).toBe(1)
+    expect(store.getState().showCreateModal).toBe(false)
+
+    store.getState().setShowCreateModal(true)
+    expect(opened).toBe(2)
+    expect(store.getState().showCreateModal).toBe(false)
+
+    unregister()
+    store.getState().setShowCreateModal(true)
+    expect(opened).toBe(2)
+    expect(store.getState().showCreateModal).toBe(true)
+  })
+
   it('enqueues then clears the all-done celebration', () => {
     const store = createStoreHarness()
 

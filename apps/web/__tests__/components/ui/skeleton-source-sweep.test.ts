@@ -62,18 +62,27 @@ function drawsAny(node: ts.Node, names: Set<string>, syntax: ts.SourceFile) {
   return found
 }
 
+function tagsOf(node: ts.Node, syntax: ts.SourceFile) {
+  const tags = new Set<string>()
+  walk(node, (child) => {
+    const opening = openingOf(child)
+    if (opening) tags.add(opening.tagName.getText(syntax))
+  })
+  return tags
+}
+
 function sharedSkeletonNames(syntax: ts.SourceFile) {
   const names = skeletonNames(syntax)
-  const components = new Map<string, ts.Node>()
+  const components = new Map<string, Set<string>>()
   walk(syntax, (node) => {
-    if (ts.isFunctionDeclaration(node) && node.name && node.body) components.set(node.name.text, node.body)
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) components.set(node.name.text, node.initializer)
+    if (ts.isFunctionDeclaration(node) && node.name && node.body) components.set(node.name.text, tagsOf(node.body, syntax))
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) components.set(node.name.text, tagsOf(node.initializer, syntax))
   })
   let grew = true
   while (grew) {
     grew = false
-    for (const [name, body] of components) {
-      if (!names.has(name) && drawsAny(body, names, syntax)) { names.add(name); grew = true }
+    for (const [name, tags] of components) {
+      if (!names.has(name) && [...tags].some((tag) => names.has(tag))) { names.add(name); grew = true }
     }
   }
   return names

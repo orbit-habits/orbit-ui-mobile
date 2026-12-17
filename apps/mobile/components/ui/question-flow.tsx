@@ -27,7 +27,9 @@ const { useFlowAnnouncement, useLineAfterArrival, useGuidedFlowTracking } = crea
 
 export { useFlowAnnouncement, useLineAfterArrival }
 
-function FlowHeader({ props, wide }: Readonly<{ props: QuestionFlowProps; wide: boolean }>) {
+type FlowHeaderProps = Pick<QuestionFlowProps, 'position' | 'total' | 'progressLabel' | 'backLabel' | 'closeLabel' | 'onBack' | 'onClose'>
+
+function FlowHeader({ props, wide }: Readonly<{ props: FlowHeaderProps; wide: boolean }>) {
   const { position, total, progressLabel, backLabel, closeLabel, onBack, onClose } = props
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
@@ -46,6 +48,12 @@ function FlowHeader({ props, wide }: Readonly<{ props: QuestionFlowProps; wide: 
       </View>
     </View>
   )
+}
+
+/** The header of a flow before its first question mounts, so the first frame of a screen already has its close control. */
+export function QuestionFlowPlaceholder({ closeLabel, onClose }: Readonly<{ closeLabel: string; onClose: () => void }>) {
+  const { width } = useWindowDimensions()
+  return <FlowHeader wide={width >= WIDE_WIDTH} props={{ position: 0, total: 0, progressLabel: '', backLabel: '', closeLabel, onClose }} />
 }
 
 function useKeyboardOpen() {

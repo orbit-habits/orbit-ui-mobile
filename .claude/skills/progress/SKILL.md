@@ -23,7 +23,7 @@ After the report, post one comment on that issue. The comment holds the report t
 
 Write four parts only.
 
-1. **Merged.** For each of `orbit-ui-mobile`, `orbit-api` and `orbit-landing-page`, run `gh pr list --repo thomasluizon/<repo> --state merged --search "merged:>=<time>" --json title,body,mergedAt`. Group the pull requests by the ticket that each one `Tracks`.
+1. **Merged.** For each of `orbit-ui-mobile`, `orbit-api` and `orbit-landing-page`, run `gh pr list --repo orbit-habits/<repo> --state merged --search "merged:>=<time>" --limit 1000 --json title,body,mergedAt`. Group the pull requests by the ticket that each one `Tracks`.
 2. **Built but not merged.** List the open pull requests of the same three repositories.
 3. **Being built now.** Name, in product terms, what each running worker builds. When no worker runs, name the next ticket in line.
 4. **Speed.** For the last 24 hours, give the median and the p90 lead time of the merges. Give the count of open pull requests older than 2 hours.
@@ -34,7 +34,7 @@ Speed numbers:
 2. Take the `lead` value of each such line of the last 24 hours. Compute both numbers with a Node script in the system temporary directory.
 3. The median is the middle value of the sorted values, or the mean of the two middle values. The p90 is the value at position `ceil(0.9 * count)`, counted from 1.
 4. When the 24 hours hold no such line, write that no merge has a lead time.
-5. For each of the three repositories, run `gh pr list --repo thomasluizon/<repo> --state open --limit 100 --json createdAt`. Count each pull request that is more than 2 hours old.
+5. For each of the three repositories, run `gh pr list --repo orbit-habits/<repo> --state open --limit 100 --json createdAt`. Count each pull request that is more than 2 hours old.
 
 Running workers:
 

@@ -4,15 +4,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
 import { readConversationEntry } from '@/lib/conversation-entry-query'
 
-import { CHAT_TEXT_FILE_WEB_ACCEPT } from '@orbit/shared/chat'
-
 import { useEffect, useCallback, useId, useState, useSyncExternalStore, useLayoutEffect, Suspense } from 'react'
-import dynamic from 'next/dynamic'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
 import { useTranslations } from 'next-intl'
 import { Providers } from '@/lib/providers'
 import { DestinationShell } from '@/components/shell/destination-shell'
+import { PushHabitCreate } from '@/components/shell/push-habit-create'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { AppToastHost } from '@/components/ui/app-toast-host'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
@@ -56,9 +54,8 @@ import {
   useOnboardingDraftStore,
 } from '@/stores/onboarding-draft-store'
 import { CHAT_DRAFT_STORAGE_KEY } from '@orbit/shared/hooks'
-import { Composer } from '@/components/shell/composer'
+import { ChatComposerProvider, ChatFileInputs, ShellChatComposer, ShellChatConversation } from '@/components/chat/chat-composer-provider'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
-import { useChatComposer } from '@/hooks/use-chat-composer'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
 import { CommandPaletteBackground } from '@/components/command/command-palette'
 import { TodayProvider, useToday } from './today-provider'
@@ -70,16 +67,11 @@ import {
 } from './onboarding-overlay-state'
 import { ApiFetchI18nProvider } from '@/lib/api-fetch-i18n-provider'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
-import { resolveShellChrome, HABIT_CREATE_OVERLAY_ID, buildHabitCreateHref, resolveHabitDetailRouteDate, isShareableAchievement, SHELL_ROOT_PATHS } from '@orbit/shared/utils'
+import { resolveShellChrome, isShareableAchievement, SHELL_ROOT_PATHS } from '@orbit/shared/utils'
 import { AccountEventConnection } from '@/lib/account-event-connection'
 import { isPublicPath } from '@/lib/public-paths'
 import { useHasSessionCookie } from '@/lib/session-cookie-provider'
 import { useFlag } from '@/hooks/use-flag'
-
-const AstraConversation = dynamic(
-  () => import('@/components/chat/conversation').then((module) => module.AstraConversation),
-  { ssr: false },
-)
 
 export default function AppLayout({
   children,
@@ -119,27 +111,6 @@ function OpenAstraFromQuery({ pathname, onOpen }: Readonly<{
     router.replace(pathname)
   }, [onOpen, pathname, queryClient, router, searchParams])
 
-  return null
-}
-
-function PushHabitCreateFromQuery({ pathname, activeView, onNavigated }: Readonly<{
-  pathname: string
-  activeView: string
-  onNavigated: () => void
-}>) {
-  const searchParams = useSearchParams()
-  const router = useRouter()
-  useEffect(() => {
-    if (!useUIStore.getState().showCreateModal) return
-    const queryString = searchParams.size ? `?${searchParams}` : ''
-    const from = `${pathname}${queryString}`
-    const conversation = useUIStore.getState().astraConversationOpen
-    useUIStore.getState().registerOpenOverlay(HABIT_CREATE_OVERLAY_ID)
-    onNavigated()
-    useUIStore.getState().setAstraConversationOpen(false)
-    setRouteTransitionIntent('forward')
-    router.push(buildHabitCreateHref({ from, conversation, date: activeView === 'today' && pathname === '/' ? resolveHabitDetailRouteDate(searchParams.get('date')) : null }))
-  }, [activeView, onNavigated, pathname, router, searchParams])
   return null
 }
 
@@ -203,6 +174,13 @@ function SyncComposerDate({ onChange }: Readonly<{ onChange: (date: string | und
   return null
 }
 
+type PromptProgress = readonly [criteriaMet: boolean, offered: boolean]
+
+function useOverlayBlockingWaitingPrompt(...prompts: PromptProgress[]): boolean {
+  const waiting = prompts.some(([criteriaMet, offered]) => criteriaMet && !offered)
+  return useUIStore((state) => waiting && hasOpenPromptBlockingOverlay(state))
+}
+
 function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>) {
   'use memo'
   const router = useRouter()
@@ -236,31 +214,14 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     for (const tabRoute of SHELL_ROOT_PATHS) router.prefetch(tabRoute)
   }), [router])
   useDestinationIntentPrefetch(router)
-  const activeView = useUIStore((s) => s.activeView)
   const todayFabHidden = useUIStore((s) => s.todayFabHidden)
-  const showCreateModal = useUIStore((s) => s.showCreateModal)
   const setShowCreateModal = useUIStore((s) => s.setShowCreateModal)
   const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
   const toastInConversation = astraConversationOpen
   const setAstraConversationOpen = useUIStore((s) => s.setAstraConversationOpen)
-  const {
-    fileInputRef,
-    textFileInputRef,
-    handleFileSelect,
-    handleTextFileSelect,
-    ...chat
-  } = useChatComposer({
-    pathname,
-    today,
-    selectedDate: pathname === '/' ? composerDate : undefined,
-    totalHabitCount: habitCountLoaded ? totalHabitCount : null,
-    includeGeneral,
-  })
-
   const [showCalendarPrompt, setShowCalendarPrompt] = useAccountScopedState(false)
   const { sheetRef: calendarSheetRef, closeSheet: closeCalendarSheet } = useSheetHost()
   const [calendarPromptOffered, setCalendarPromptOffered] = useAccountScopedState(false)
-  const anotherOverlayOpen = useUIStore(hasOpenPromptBlockingOverlay)
   const calendarPromptId = useId()
   const importPromptId = useId()
   const unregisterOpenOverlay = useUIStore((state) => state.unregisterOpenOverlay)
@@ -271,17 +232,6 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     setPreviousCriteriaMet(calendarPromptCriteriaMet)
     if (!calendarPromptCriteriaMet) setCalendarPromptOffered(false)
   }
-  useEffect(() => {
-    if (!calendarPromptCriteriaMet || calendarPromptOffered || anotherOverlayOpen) return
-    if (!useUIStore.getState().tryReservePromptOverlay(calendarPromptId)) return
-    setCalendarPromptOffered(true)
-    setShowCalendarPrompt(true)
-  }, [anotherOverlayOpen, calendarPromptCriteriaMet, calendarPromptId, calendarPromptOffered, setCalendarPromptOffered, setShowCalendarPrompt])
-  useEffect(() => {
-    if (!showCalendarPrompt) return
-    return () => unregisterOpenOverlay(calendarPromptId)
-  }, [calendarPromptId, showCalendarPrompt, unregisterOpenOverlay])
-
   const [showImportPrompt, setShowImportPrompt] = useAccountScopedState(false)
   const { sheetRef: importSheetRef, closeSheet: closeImportSheet } = useSheetHost()
   const [importPromptOffered, setImportPromptOffered] = useAccountScopedState(false)
@@ -296,6 +246,20 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     setPreviousImportCriteriaMet(importPromptCriteriaMet)
     if (!importPromptCriteriaMet) setImportPromptOffered(false)
   }
+  const anotherOverlayOpen = useOverlayBlockingWaitingPrompt(
+    [calendarPromptCriteriaMet, calendarPromptOffered],
+    [importPromptCriteriaMet, importPromptOffered],
+  )
+  useEffect(() => {
+    if (!calendarPromptCriteriaMet || calendarPromptOffered || anotherOverlayOpen) return
+    if (!useUIStore.getState().tryReservePromptOverlay(calendarPromptId)) return
+    setCalendarPromptOffered(true)
+    setShowCalendarPrompt(true)
+  }, [anotherOverlayOpen, calendarPromptCriteriaMet, calendarPromptId, calendarPromptOffered, setCalendarPromptOffered, setShowCalendarPrompt])
+  useEffect(() => {
+    if (!showCalendarPrompt) return
+    return () => unregisterOpenOverlay(calendarPromptId)
+  }, [calendarPromptId, showCalendarPrompt, unregisterOpenOverlay])
   useEffect(() => {
     if (!importPromptCriteriaMet || importPromptOffered || anotherOverlayOpen) return
     if (!useUIStore.getState().tryReservePromptOverlay(importPromptId)) return
@@ -313,14 +277,14 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
       setShowCreateRefusal(true)
       return
     }
-    setShowCreateRefusal(false)
+    if (showCreateRefusal) setShowCreateRefusal(false)
     if (profile !== undefined && !hasProAccess && habitCountLoaded && totalHabitCount >= 10) {
       setRouteTransitionIntent('forward')
       router.push(`/upgrade?from=${encodeURIComponent(pathname)}`)
       return
     }
     setShowCreateModal(true)
-  }, [pathname, isOnline, profile, hasProAccess, habitCountLoaded, totalHabitCount, router, setShowCreateModal, setShowCreateRefusal])
+  }, [pathname, isOnline, profile, hasProAccess, habitCountLoaded, totalHabitCount, router, setShowCreateModal, showCreateRefusal, setShowCreateRefusal])
 
   const handleDismissCalendarPrompt = useCallback(() => {
     setShowCalendarPrompt(false)
@@ -381,11 +345,19 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
   )
 
   return (
+    <ChatComposerProvider
+      pathname={pathname}
+      today={today}
+      selectedDate={pathname === '/' ? composerDate : undefined}
+      totalHabitCount={habitCountLoaded ? totalHabitCount : null}
+      includeGeneral={includeGeneral}
+    >
     <CommandPaletteBackground className="relative isolate min-h-dvh overflow-x-clip bg-[var(--bg)] text-[var(--fg-1)]">
       <AccountAutomaticEffects profile={profile} />
       <Suspense fallback={null}>
         <SyncComposerDate onChange={setComposerDate} />
         <OpenAstraFromQuery pathname={pathname} onOpen={setAstraConversationOpen} />
+        <PushHabitCreate />
       </Suspense>
       <DestinationShell
         todayFabHidden={pathname === '/' && todayFabHidden}
@@ -393,19 +365,9 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         createRefusal={!isOnline && showCreateRefusal ? (
           <OfflineRefusal icon="create" title={t('offline.create.title')} reason={t('offline.create.reason')} />
         ) : undefined}
-        composer={showComposer ?
-          <Composer
-            {...chat.composerProps}
-            suggestions={chat.composerProps.suggestions}
-            inputId={chat.composerInputId}
-            onOpenConversation={() => setAstraConversationOpen(true)}
-            conversationLabel={t('todayAstra.openConversation')}
-            onSend={chat.composerProps.onSend}
-          /> : undefined
-        }
+        composer={showComposer ? <ShellChatComposer /> : undefined}
         conversation={(
-          <AstraConversation
-            chat={chat}
+          <ShellChatConversation
             notice={toastInConversation ? (
               <>
                 <UpdateAvailableBanner />
@@ -430,20 +392,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         </RouteTransitionShell>
       </DestinationShell>
 
-      <input
-        ref={textFileInputRef}
-        type="file"
-        accept={CHAT_TEXT_FILE_WEB_ACCEPT}
-        className="hidden"
-        onChange={(event) => void handleTextFileSelect(event)}
-      />
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="hidden"
-        onChange={(event) => void handleFileSelect(event)}
-      />
+      <ChatFileInputs />
 
       <GlobalOverlays
         profile={profile}
@@ -464,17 +413,9 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         onDismissImportPrompt={() => closeImportSheet(handleDismissImportPrompt)}
       />
 
-      {showCreateModal && (
-        <Suspense fallback={null}>
-          <PushHabitCreateFromQuery
-            pathname={pathname}
-            activeView={activeView}
-            onNavigated={() => setShowCreateModal(false)}
-          />
-        </Suspense>
-      )}
       <ApiFetchI18nProvider />
     </CommandPaletteBackground>
+    </ChatComposerProvider>
   )
 }
 

@@ -42,6 +42,10 @@ jobs:
     timeout-minutes: 15
     permissions: { contents: read, pull-requests: write }
     steps:
+      # The guard budget counts from this time, so the setup of the job is inside it. GitHub gives no context with the start of
+      # a job. `%s000` is the epoch time in milliseconds, to the second.
+      - name: Record the start of the job
+        run: echo "GUARD_STARTED_AT=$(date +%s000)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
@@ -61,7 +65,7 @@ jobs:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: |
           status=0
-          node tools/deleted-test-guard.mjs --base HEAD^1 --budget-minutes 10 --summary-file "$RUNNER_TEMP/guard-summary.md" \
+          node tools/deleted-test-guard.mjs --base HEAD^1 --budget-minutes 10 --started-at "$GUARD_STARTED_AT" --summary-file "$RUNNER_TEMP/guard-summary.md" \
             --comment-file "$RUNNER_TEMP/guard-comment.md" --comment-sha "$HEAD_SHA" || status=$?
           cat "$RUNNER_TEMP/guard-summary.md" >> "$GITHUB_STEP_SUMMARY" || true
           if [ -s "$RUNNER_TEMP/guard-comment.md" ]; then

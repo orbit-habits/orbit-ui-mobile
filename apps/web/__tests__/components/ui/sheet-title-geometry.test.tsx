@@ -4,6 +4,8 @@ import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -32,6 +34,7 @@ describe('measured sheet titles in Chromium', () => {
       import { NextIntlClientProvider } from 'next-intl';
       import en from '@orbit/shared/i18n/en.json';
       import pt from '@orbit/shared/i18n/pt-BR.json';
+      import { PromptSheet } from './components/ui/prompt-sheet';
       import { Sheet } from './components/ui/sheet';
       const configuration = JSON.parse(document.getElementById('configuration').textContent);
       function App() {
@@ -41,8 +44,12 @@ describe('measured sheet titles in Chromium', () => {
           document.addEventListener('replace-sheet-title', replace);
           return () => document.removeEventListener('replace-sheet-title', replace);
         }, []);
-        return <NextIntlClientProvider locale={configuration.locale} messages={configuration.locale === 'en' ? en : pt} timeZone="UTC">
-          <Sheet title={title} accessibleTitle={title ? undefined : 'Prompt'} titleMode="typed" onClose={() => {}}><input aria-label="Draft" defaultValue="Keep this" /></Sheet>
+        const messages = configuration.locale === 'en' ? en : pt;
+        const copy = messages.marketingConsent.prompt;
+        return <NextIntlClientProvider locale={configuration.locale} messages={messages} timeZone="UTC">
+          {configuration.prompt
+            ? <PromptSheet title={copy.title} sentence={copy.body} primaryLabel={copy.accept} onPrimary={() => {}} onClose={() => {}} />
+            : <Sheet title={title} accessibleTitle={title ? undefined : 'Prompt'} titleMode="typed" onClose={() => {}}><input aria-label="Draft" defaultValue="Keep this" /></Sheet>}
         </NextIntlClientProvider>;
       }
       createRoot(document.getElementById('root')).render(<App />);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
@@ -151,6 +158,23 @@ describe('measured sheet titles in Chromium', () => {
         const header = close.closest('header')!
         return header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight) - close.getBoundingClientRect().right
       })).toBe(0)
+    } finally { await page.close() }
+  })
+
+  it.each([320, 375, 1280].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))('draws no visible header title in a prompt sheet at $width in $locale', async ({ width, locale }) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' })
+    try {
+      await page.setContent(`<style>${stylesheet}</style><div id="root"></div><script id="configuration" type="application/json">${JSON.stringify({ locale, prompt: true })}</script>`)
+      await loadAppFonts(page)
+      await page.addScriptTag({ content: script })
+      const dialog = page.getByRole('dialog', { name: (locale === 'en' ? en : ptBR).marketingConsent.prompt.title, exact: true })
+      await dialog.waitFor()
+      const name = await dialog.evaluate((element) => {
+        const bounds = document.getElementById(element.getAttribute('aria-labelledby')!)!.getBoundingClientRect()
+        return { width: bounds.width, height: bounds.height }
+      })
+      expect(name.width).toBeLessThanOrEqual(1)
+      expect(name.height).toBeLessThanOrEqual(1)
     } finally { await page.close() }
   })
 })

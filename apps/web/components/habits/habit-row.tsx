@@ -2,7 +2,7 @@
 
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
-import { useId, type CSSProperties, type KeyboardEvent, type ReactNode, type RefCallback } from 'react'
+import { memo, useId, type CSSProperties, type KeyboardEvent, type ReactNode, type RefCallback } from 'react'
 import { getHabitRowSelectionSpacerWidth, getHabitRowTypeLabelKey, isHabitDoneForRange, isLoggedParentHabitRow, stripInlineMarkdown, visibleHabitRowMetaTokens } from '@orbit/shared/utils'
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import { useTimeFormat } from '@/hooks/use-time-format'
@@ -147,9 +147,9 @@ function HabitRowStructuralColumn({
   )
 }
 
-export function HabitRow(props: Readonly<HabitRowProps>) {
+export const HabitRow = memo(function HabitRow(props: Readonly<HabitRowProps>) {
   return props.habit.nextReminderAtUtc ? <RepeatHabitRow {...props} /> : <HabitRowView {...props} />
-}
+})
 
 function RepeatHabitRow(props: Readonly<HabitRowProps>) {
   'use memo'

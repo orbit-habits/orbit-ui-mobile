@@ -8,6 +8,7 @@ import {
   useOnboardingActions,
   useOnboardingIsLive,
 } from '@/components/onboarding/onboarding-actions-context'
+import { setAccountId } from '@/lib/account-scope'
 import type { Profile } from '@orbit/shared/types/profile'
 
 const TestRenderer = require('react-test-renderer')
@@ -45,7 +46,7 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { setItem: mocks.setItem },
+  default: { setItem: mocks.setItem, getItem: () => new Promise(() => undefined) },
 }))
 
 vi.mock('@/stores/onboarding-draft-store', () => {
@@ -299,6 +300,20 @@ describe('OnboardingActionsProvider', () => {
 
     expect(captured.actions).toBe(stubActions)
     expect(captured.live).toBe(true)
+  })
+
+  it('holds the live flow until the device mark is read', () => {
+    setAccountId('account-unread')
+    const Flow = vi.fn(() => null)
+    TestRenderer.act(() => {
+      TestRenderer.create(
+        <OnboardingActionsProvider actions={stubActions} isLive>
+          <Flow />
+        </OnboardingActionsProvider>,
+      )
+    })
+    expect(Flow).not.toHaveBeenCalled()
+    setAccountId(null)
   })
 
   it('throws when the action hooks are used outside the provider', () => {

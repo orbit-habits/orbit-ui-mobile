@@ -119,7 +119,7 @@ describe('useSubscriptionPlans', () => {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.plans).not.toBeNull())
     expect(result.current.plans).toBeDefined()
     expect(result.current.plans!.monthly.unitAmount).toBe(999)
     expect(result.current.plans!.yearly.unitAmount).toBe(7999)
@@ -194,7 +194,7 @@ describe('useSubscriptionPlans', () => {
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
 
     const upgrade = renderHook(
-      () => useSubscriptionPlans(),
+      () => ({ ...useSubscriptionPlans(), error: queryClient.getQueryState(subscriptionKeys.plans())?.error }),
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
@@ -230,15 +230,14 @@ describe('useSubscriptionPlans', () => {
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
-    await waitFor(() => expect(modal.result.current.isRefetchError).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryState(subscriptionKeys.plans())?.status).toBe('error'))
 
     const upgrade = renderHook(
       () => useSubscriptionPlans(),
       { wrapper: createWrapperWithClient(queryClient) },
     )
 
-    await waitFor(() => expect(upgrade.result.current.isSuccess).toBe(true))
-    expect(upgrade.result.current.plans).toEqual(upgradePlans)
+    await waitFor(() => expect(upgrade.result.current.plans).toEqual(upgradePlans))
     expect(mockReportApiError).not.toHaveBeenCalled()
   })
 
@@ -267,7 +266,7 @@ describe('useSubscriptionPlans', () => {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.plans).not.toBeNull())
     expect(result.current.discountedAmount(1000)).toBe(1000)
   })
 
@@ -282,7 +281,7 @@ describe('useSubscriptionPlans', () => {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.plans).not.toBeNull())
     expect(result.current.discountedAmount(1000)).toBe(800)
   })
 

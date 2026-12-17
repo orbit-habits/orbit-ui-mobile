@@ -47,7 +47,7 @@ describe('useSubscriptionStatus', () => {
       ok: true,
       json: () => Promise.resolve(status),
     })
-    const { result } = renderHook(() => useSubscriptionStatus(), {
+    const { result } = renderHook(() => ({ ...useSubscriptionStatus() }), {
       wrapper: createWrapper(),
     })
 
@@ -58,7 +58,7 @@ describe('useSubscriptionStatus', () => {
 
   it('keeps status empty when the live request fails', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 503 })
-    const { result } = renderHook(() => useSubscriptionStatus(), {
+    const { result } = renderHook(() => ({ ...useSubscriptionStatus() }), {
       wrapper: createWrapper(),
     })
 

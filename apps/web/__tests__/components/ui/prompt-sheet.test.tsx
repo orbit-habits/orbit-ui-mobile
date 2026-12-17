@@ -60,10 +60,9 @@ describe('PromptSheet', () => {
     expect(document.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'feliz')
   })
 
-  it('draws no visible title in the header row and keeps the close control', async () => {
+  it('keeps the close control in the header row', async () => {
     const copy = renderPrompt(LOCALES[0])
-    const dialog = await screen.findByRole('dialog', { name: copy.title })
-    expect(dialog.querySelector('.orbit-sheet-title')).toBeNull()
+    await screen.findByRole('dialog', { name: copy.title })
     expect(screen.getByRole('button', { name: en.common.close })).toBeInTheDocument()
   })
 

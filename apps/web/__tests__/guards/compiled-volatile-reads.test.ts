@@ -8,7 +8,7 @@ import { PHASE_PRODUCTION_BUILD } from 'next/constants'
 type Node = { type: string; name?: string; callee?: Node; property?: Node; object?: Node; arguments?: Node[]; test?: Node; consequent?: Node; left?: Node; right?: Node; key?: Node; value?: Node }
 
 const require = createRequire(import.meta.url)
-const babel = require('@babel/core') as { transformSync: (code: string, options: object) => { ast: Node } }
+const babel = require('@babel/core') as { transformSync: (code: string, options: object) => { ast: Node; code: string } }
 const compiler = require.resolve('babel-plugin-react-compiler')
 const root = path.resolve(__dirname, '../../../..')
 
@@ -67,11 +67,13 @@ function cachedCalls(node: Node, cached = false, runsInRender = false, callbacks
   ]
 }
 
-const compiledCachedCalls = (source: string, filename: string, compilationMode = 'infer') => cachedCalls(babel.transformSync(source, {
-  filename, ast: true, code: false, babelrc: false, configFile: false,
+const compile = (source: string, filename: string, compilationMode = 'infer') => babel.transformSync(source, {
+  filename, ast: true, babelrc: false, configFile: false,
   parserOpts: { plugins: ['typescript', 'jsx'] },
   plugins: [[compiler, { compilationMode, target: '19', panicThreshold: 'none', environment: { enableFunctionOutlining: false } }]],
-}).ast)
+})
+
+const compiledCachedCalls = (source: string, filename: string, compilationMode?: string) => cachedCalls(compile(source, filename, compilationMode).ast)
 
 const sources = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
   if (SKIPPED.has(entry.name) || entry.name.startsWith('.')) return []
@@ -106,6 +108,12 @@ describe('React Compiler and reads that change under the same arguments', () => 
 
     expect(compiledCachedCalls(prompt, 'prompt.tsx')).toEqual(['getQueryData', 'createTokensV2', 'i18n.t'])
     expect(compiledCachedCalls('export function Panel({ scheme, mode }) { return <p title={createTokensV2(scheme, mode).bg} /> }', 'panel.tsx')).toEqual([])
+  })
+
+  it.each(['web', 'mobile'])('keeps the bare read that makes the %s useConfig track a field', (app) => {
+    const file = path.join(root, 'apps', app, 'hooks/use-config.ts')
+
+    expect(compile(readFileSync(file, 'utf8'), file).code).toContain('void query.data')
   })
 
   it('finds no cached read in the code of web, mobile and shared', async () => {

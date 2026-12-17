@@ -19,7 +19,7 @@ const ERROR_CLASSES = [
   ["rate-limit", /rate.?limit|abuse detection/i],
   ["auth", /\b401\b|bad credentials|authentication|gh auth login|not logged in/i],
   ["network", /ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|dial tcp|network is unreachable|error connecting to|check your internet connection/i],
-  ["server", /\bHTTP 5\d\d\b|\b50[0-4]\b|bad gateway|service unavailable|gateway time-?out/i],
+  ["server", /\bHTTP 5\d\d\b|\b50[0-4]\b|bad gateway|service unavailable|gateway time-?out|something went wrong while executing your query/i],
   ["timeout", /timed out|timeout|deadline exceeded|read ceiling/i],
 ]
 
