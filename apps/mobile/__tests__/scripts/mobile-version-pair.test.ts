@@ -242,6 +242,7 @@ describe('iOS deployment record', () => {
     const calls: { kind: 'read' | 'create' | 'status'; path: string; payload?: Record<string, unknown> }[] = []
     const pauses: number[] = []
     let stored = options.existing ?? []
+    const statuses: { state: string }[] = []
     const settle = (effect: () => unknown) => {
       const position = calls.length - 1
       if (options.failAt?.includes(position)) throw new Error('gh: Bad Gateway (HTTP 502)')
@@ -250,12 +251,13 @@ describe('iOS deployment record', () => {
       return result
     }
     const github = {
-      read: (path: string) => { calls.push({ kind: 'read', path }); return settle(() => stored) },
+      read: (path: string) => { calls.push({ kind: 'read', path }); return settle(() => path.includes('/statuses?') ? statuses : stored) },
       write: (path: string, payload: Record<string, unknown>) => {
         const kind = path.endsWith('/statuses') ? 'status' : 'create'
         calls.push({ kind, path, payload })
         return settle(() => {
-          if (kind === 'status') return { id: 1 }
+          // The order and states GitHub returned for deployment 8637609260: newest first, `inactive` above `success`.
+          if (kind === 'status') { statuses.unshift({ state: 'inactive' }, { state: 'success' }); return { id: 1 } }
           const created = options.created ?? { id: 77, payload: payload.payload }
           if (Array.isArray(stored)) stored = [...stored, created]
           return created
@@ -303,14 +305,30 @@ describe('iOS deployment record', () => {
 
   it.each([
     ['the lookup fails', { failAt: [0] }, ['read', 'read', 'create', 'status']],
-    ['the creation fails', { failAt: [1] }, ['read', 'create', 'read', 'create', 'status']],
-    ['the creation response is lost', { loseResponseAt: [1] }, ['read', 'create', 'read', 'status']],
-    ['the status fails', { failAt: [2] }, ['read', 'create', 'status', 'read', 'status']],
+    ['the creation fails', { failAt: [1] }, ['read', 'create', 'read', 'read', 'create', 'status']],
+    ['the status fails', { failAt: [2] }, ['read', 'create', 'status', 'read', 'read', 'status']],
   ])('repeats the record once when %s, and creates one deployment', (_name, failure, kinds) => {
     const fake = fakeGitHub(failure)
     expect(pair.recordIosDeployment(fake.input)).toBe(77)
     expect(fake.kinds()).toEqual(kinds)
     expect(fake.pauses).toEqual([2000])
+  })
+
+  it.each([
+    ['the creation', { loseResponseAt: [1] }, ['read', 'create', 'read', 'status']],
+    ['the status', { loseResponseAt: [2] }, ['read', 'create', 'status', 'read']],
+  ])('reads %s back when GitHub saves it and answers with an error, and writes it once', (_name, failure, kinds) => {
+    const fake = fakeGitHub(failure)
+    expect(pair.recordIosDeployment(fake.input)).toBe(77)
+    expect(fake.kinds()).toEqual(kinds)
+    expect(fake.pauses).toEqual([])
+  })
+
+  it('counts a status that GitHub saved on the last attempt', () => {
+    const fake = fakeGitHub({ failAt: [0, 1], loseResponseAt: [4] })
+    expect(pair.recordIosDeployment(fake.input)).toBe(77)
+    expect(fake.kinds()).toEqual(['read', 'read', 'read', 'create', 'status', 'read'])
+    expect(fake.calls.at(-1)!.path).toBe('repos/owner/repository/deployments/77/statuses?per_page=100')
   })
 
   it('stops after three failed attempts and raises the last error', () => {
