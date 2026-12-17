@@ -3527,7 +3527,7 @@ describe('HabitList', () => {
     await TestRenderer.act(async () => { pressConfirm(tree, 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
     expect(mode === 'log' ? bulkLogMutateAsync : bulkSkipMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }])
     expect(mode === 'log' ? bulkSkipMutateAsync : bulkLogMutateAsync).not.toHaveBeenCalled()
-    expect(capturedDrillOptions?.recentlyCompletedIds.has('parent')).toBe(mode === 'log')
+    await TestRenderer.act(async () => { await vi.waitFor(() => expect(capturedDrillOptions?.recentlyCompletedIds.has('parent')).toBe(mode === 'log')) })
     expect(capturedDrillOptions?.recentlyCompletedIds.has('root')).toBe(false)
     expect(confirmationSheets(tree, mode === 'skip' ? 'habits.autoSkipParentTitle' : 'habits.autoLogParentTitle')).toHaveLength(0)
   })
