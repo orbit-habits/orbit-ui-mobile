@@ -477,6 +477,24 @@ describe('guided onboarding requests', () => {
     expect(emojiControl().querySelector('[data-emoji-well]')).not.toHaveAttribute('data-proposed')
   })
 
+  it('keeps the emoji the person chose while Astra reads when the answer arrives', async () => {
+    mocks.suggestionAvailable = true
+    let resolve!: (value: unknown) => void
+    mocks.suggest.mockReturnValue(new Promise((done) => { resolve = done }))
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount('en', en)
+    await typePhrase(en, 'Walk every Monday at 18:00')
+    const emojiControl = () => within(screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })).getByRole('button', { name: en.habits.form.emojiOpenPicker })
+    fireEvent.click(emojiControl())
+    const picker = await screen.findByRole('dialog', { name: en.habits.form.emojiPickerTitle })
+    const chosen = within(picker).getAllByRole('option').find((option) => option.textContent !== '🚶')!.textContent!
+    await act(async () => { fireEvent.click(within(picker).getAllByRole('option').find((option) => option.textContent === chosen)!) })
+    await waitFor(() => expect(emojiControl()).toHaveTextContent(chosen))
+    await act(async () => { resolve({ emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: '07:00', isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }) })
+    expect(emojiControl()).toHaveTextContent(chosen)
+    expect(emojiControl().querySelector('[data-emoji-well]')).not.toHaveAttribute('data-proposed')
+  })
+
   it('keeps the completion failure message on the reminder step', async () => {
     mocks.recordCompletion.mockRejectedValueOnce(new Error('offline'))
     useOnboardingDraftStore.setState({ introSeen: true })

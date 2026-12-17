@@ -614,6 +614,17 @@ describe('OnboardingFlow state model', () => {
     expect(oneByType(tree.root, 'Schedule').props).toMatchObject({ days: ['Monday'], dueTime: '07:00', emoji: '📚' })
   })
 
+  it('moves on while Astra reads and keeps the time the person chose', async () => {
+    let resolveSuggestion!: (value: HabitSetupSuggestion) => void
+    mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
+    const tree = await mount(true)
+    await enterSentence(tree, 'Read')
+    await click(tree, 'onboarding.flow.continue')
+    await TestRenderer.act(() => prop<(time: string) => void>(oneByType(tree.root, 'Schedule'), 'onTimeChange')('09:00'))
+    await TestRenderer.act(() => resolveSuggestion({ emoji: '📚', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }))
+    expect(oneByType(tree.root, 'Schedule').props).toMatchObject({ dueTime: '09:00', emoji: '📚' })
+  })
+
   it('drops an answer that arrives after the habit is saved', async () => {
     let resolveSuggestion!: (value: HabitSetupSuggestion) => void
     mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
