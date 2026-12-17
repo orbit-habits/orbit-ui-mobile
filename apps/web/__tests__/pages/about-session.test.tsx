@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { use, useState, type ReactNode } from 'react'
+import { Profiler, use, useState, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi, afterEach } from 'vitest'
@@ -29,7 +29,6 @@ const mocks = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
   router: { prefetch: vi.fn(), replace: vi.fn(), push: vi.fn() },
   validateHabit: vi.fn(),
-  shellRender: vi.fn(),
   paletteCreate: vi.fn<() => void>(),
   openCurrentProactiveItem: vi.fn(),
 }))
@@ -63,10 +62,9 @@ vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: ReactN
 vi.mock('@/lib/account-event-connection', () => ({ AccountEventConnection: () => null }))
 vi.mock('@/app/(app)/today-provider', () => ({ TodayProvider: ({ children }: { children: ReactNode }) => children, useToday: () => '2026-09-12' }))
 vi.mock('@/components/shell/shell-wide', () => ({
-  ShellWide: ({ children, composer, astraButton, notice, onCreate }: { children: ReactNode; composer?: ReactNode; astraButton?: ReactNode; notice?: ReactNode; onCreate: () => void }) => {
-    mocks.shellRender()
-    return <main aria-label="Destination shell"><nav aria-label="nav.mainNavigation" /><button onClick={onCreate}>Create habit</button>{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{astraButton}{children}<div data-shell-notice="">{notice}</div></main>
-  },
+  ShellWide: ({ children, composer, astraButton, notice, onCreate }: { children: ReactNode; composer?: ReactNode; astraButton?: ReactNode; notice?: ReactNode; onCreate: () => void }) => (
+    <main aria-label="Destination shell"><nav aria-label="nav.mainNavigation" /><button onClick={onCreate}>Create habit</button>{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{astraButton}{children}<div data-shell-notice="">{notice}</div></main>
+  ),
 }))
 vi.mock('@/components/command/command-palette', () => ({
   CommandPalette: ({ onCreateHabit }: { onCreateHabit: () => void }) => { mocks.paletteCreate.mockImplementation(onCreateHabit); return null },
@@ -288,18 +286,22 @@ it('pushes creation from the sidebar and retains its origin', () => {
   expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith('/habits/new?from=%2Fcalendar')
 })
 
-it.each(['sidebar button', 'command palette', 'store request'])('pushes creation inside the %s press and renders the shell zero times', async (entry) => {
+it.each(['sidebar button', 'command palette', 'store request'])('pushes creation inside the %s press with no render of the app layout', async (entry) => {
   mocks.pathname = '/'
-  render(<QueryAppLayout><p>Today content</p></QueryAppLayout>)
+  const overlayThatAlreadyHidesAstraButton = 'open-overlay'
+  useUIStore.getState().registerOpenOverlay(overlayThatAlreadyHidesAstraButton)
+  const commits: string[] = []
+  render(<Profiler id="app-layout" onRender={(_id, phase) => commits.push(phase)}><QueryAppLayout><p>Today content</p></QueryAppLayout></Profiler>)
   await act(async () => {})
-  mocks.shellRender.mockClear()
+  expect(commits).toContain('mount')
+  commits.length = 0
   act(() => {
     if (entry === 'sidebar button') fireEvent.click(screen.getByRole('button', { name: 'Create habit' }))
     else if (entry === 'command palette') mocks.paletteCreate()
     else useUIStore.getState().setShowCreateModal(true)
     expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith('/habits/new?from=%2F')
   })
-  expect(mocks.shellRender).not.toHaveBeenCalled()
+  expect(commits).toEqual([])
 })
 
 it('preserves the current creation screen when the palette requests Create again', () => {
