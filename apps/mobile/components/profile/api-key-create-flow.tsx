@@ -180,6 +180,7 @@ function describeOptions(flow: FlowState, props: ApiKeyCreateFlowProps, t: TFunc
 }
 
 function StepField({ flow, props, onContinue }: Readonly<{ flow: FlowState; props: ApiKeyCreateFlowProps; onContinue: () => void }>) {
+  'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
   const tokens = useThemeTokens()
   if (flow.step === 'reveal' && props.createdKey) return <ApiKeyReveal createdKey={props.createdKey} />
