@@ -4,10 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
 import { readConversationEntry } from '@/lib/conversation-entry-query'
 
-import { CHAT_TEXT_FILE_WEB_ACCEPT } from '@orbit/shared/chat'
-
 import { useEffect, useCallback, useId, useState, useSyncExternalStore, useLayoutEffect, Suspense } from 'react'
-import dynamic from 'next/dynamic'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
 import { useTranslations } from 'next-intl'
@@ -56,9 +53,8 @@ import {
   useOnboardingDraftStore,
 } from '@/stores/onboarding-draft-store'
 import { CHAT_DRAFT_STORAGE_KEY } from '@orbit/shared/hooks'
-import { Composer } from '@/components/shell/composer'
+import { ChatComposerProvider, ChatFileInputs, ShellChatComposer, ShellChatConversation } from '@/components/chat/chat-composer-provider'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
-import { useChatComposer } from '@/hooks/use-chat-composer'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
 import { CommandPaletteBackground } from '@/components/command/command-palette'
 import { TodayProvider, useToday } from './today-provider'
@@ -75,11 +71,6 @@ import { AccountEventConnection } from '@/lib/account-event-connection'
 import { isPublicPath } from '@/lib/public-paths'
 import { useHasSessionCookie } from '@/lib/session-cookie-provider'
 import { useFlag } from '@/hooks/use-flag'
-
-const AstraConversation = dynamic(
-  () => import('@/components/chat/conversation').then((module) => module.AstraConversation),
-  { ssr: false },
-)
 
 export default function AppLayout({
   children,
@@ -242,20 +233,6 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
   const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
   const toastInConversation = astraConversationOpen
   const setAstraConversationOpen = useUIStore((s) => s.setAstraConversationOpen)
-  const {
-    fileInputRef,
-    textFileInputRef,
-    handleFileSelect,
-    handleTextFileSelect,
-    ...chat
-  } = useChatComposer({
-    pathname,
-    today,
-    selectedDate: pathname === '/' ? composerDate : undefined,
-    totalHabitCount: habitCountLoaded ? totalHabitCount : null,
-    includeGeneral,
-  })
-
   const [showCalendarPrompt, setShowCalendarPrompt] = useAccountScopedState(false)
   const { sheetRef: calendarSheetRef, closeSheet: closeCalendarSheet } = useSheetHost()
   const [calendarPromptOffered, setCalendarPromptOffered] = useAccountScopedState(false)
@@ -380,6 +357,13 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
   )
 
   return (
+    <ChatComposerProvider
+      pathname={pathname}
+      today={today}
+      selectedDate={pathname === '/' ? composerDate : undefined}
+      totalHabitCount={habitCountLoaded ? totalHabitCount : null}
+      includeGeneral={includeGeneral}
+    >
     <CommandPaletteBackground className="relative isolate min-h-dvh overflow-x-clip bg-[var(--bg)] text-[var(--fg-1)]">
       <AccountAutomaticEffects profile={profile} />
       <Suspense fallback={null}>
@@ -392,19 +376,9 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         createRefusal={!isOnline && showCreateRefusal ? (
           <OfflineRefusal icon="create" title={t('offline.create.title')} reason={t('offline.create.reason')} />
         ) : undefined}
-        composer={showComposer ?
-          <Composer
-            {...chat.composerProps}
-            suggestions={chat.composerProps.suggestions}
-            inputId={chat.composerInputId}
-            onOpenConversation={() => setAstraConversationOpen(true)}
-            conversationLabel={t('todayAstra.openConversation')}
-            onSend={chat.composerProps.onSend}
-          /> : undefined
-        }
+        composer={showComposer ? <ShellChatComposer /> : undefined}
         conversation={(
-          <AstraConversation
-            chat={chat}
+          <ShellChatConversation
             notice={toastInConversation ? (
               <>
                 <UpdateAvailableBanner />
@@ -429,20 +403,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         </RouteTransitionShell>
       </DestinationShell>
 
-      <input
-        ref={textFileInputRef}
-        type="file"
-        accept={CHAT_TEXT_FILE_WEB_ACCEPT}
-        className="hidden"
-        onChange={(event) => void handleTextFileSelect(event)}
-      />
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="hidden"
-        onChange={(event) => void handleFileSelect(event)}
-      />
+      <ChatFileInputs />
 
       <GlobalOverlays
         profile={profile}
@@ -474,6 +435,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
       )}
       <ApiFetchI18nProvider />
     </CommandPaletteBackground>
+    </ChatComposerProvider>
   )
 }
 
