@@ -39,6 +39,7 @@ export { previewFieldInputs, changePreviewFieldInput, previewFieldInputLabel, ty
 
 export * from './parent-prompt-queue-core'
 export * from './check-press-core'
+export * from './mounted-after-frame-core'
 export { canRetryComposerSend, createComposerFailureHandlers, retryComposerSend, runComposerStream, settleComposerResponse, type ComposerAttempt, type ComposerRetryDraft } from './chat-send-stream-core'
 export * from './chat-composer-state-core'
 export * from './calendar-screen-state-core'

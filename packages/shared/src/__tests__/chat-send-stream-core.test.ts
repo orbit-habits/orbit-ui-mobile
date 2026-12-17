@@ -11,6 +11,7 @@ import {
 canRetryComposerSend,createComposerFailureHandlers,retryComposerSend,runComposerStream,settleComposerResponse,
 type ComposerAttempt,
 } from '../hooks/chat-send-stream-core'
+import { CHAT_STREAM_END_GRACE_MS } from '../chat/stream-constants'
 import { createChatThreadScroll } from '../hooks/chat-thread-scroll-core'
 import { createMockProfile } from './factories'
 import { makeAstraPlan } from '../test-support/astra-plan-fixtures'
@@ -262,6 +263,38 @@ describe('shared composer recovery', () => {
   })
 })
 
+describe('shared composer request after the stream', () => {
+  const frame = (event: unknown) => `data: ${JSON.stringify(event)}\n\n`
+
+  async function signalAfterSend(chunks: string[]) {
+    vi.useFakeTimers()
+    const { context } = composerHarness()
+    let signal: AbortSignal | undefined
+    await runComposerStream({ ...context, createTransport: (_request, { resetController }) => async () => {
+      signal = resetController().signal
+      return { kind: 'stream' as const, chunks: (async function* () { yield* chunks })() }
+    } }, { ...attemptedSend(), messageCost: 0 })
+    context.queryClient.clear()
+    return signal!
+  }
+
+  it.each([
+    ['final', { type: 'final', response: chatResponseSchema.parse({ aiMessage: 'Saved', actions: [] }) }],
+    ['error', { type: 'error', status: 500, error: 'Boom' }],
+  ])('aborts only after the end grace when %s ended the stream', async (_name, event) => {
+    const signal = await signalAfterSend([frame(event)])
+    await vi.advanceTimersByTimeAsync(CHAT_STREAM_END_GRACE_MS - 1)
+    expect(signal.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('aborts at once when the stream ended with no terminal event', async () => {
+    const signal = await signalAfterSend([])
+    expect(signal.aborted).toBe(true)
+  })
+})
+
 describe('canRetryComposerSend', () => {
   const attempted = { content: 'Quais habitos tenho hoje' }
   const image = [{ id: 'chat-image', kind: 'image' as const, name: 'walk.png' }]
@@ -288,6 +321,7 @@ describe('shared composer stream over a real fetch', () => {
   let server: Server
   let route: Route
   let hits = 0
+  let readSecondBranch: ((response: Response) => void) | undefined
   const unhandled: unknown[] = []
   const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
 
@@ -299,7 +333,7 @@ describe('shared composer stream over a real fetch', () => {
     server.closeAllConnections()
     await new Promise(resolve => server.close(resolve))
   })
-  beforeEach(() => { hits = 0; unhandled.length = 0; process.on('unhandledRejection', onUnhandled) })
+  beforeEach(() => { readSecondBranch = undefined; hits = 0; unhandled.length = 0; process.on('unhandledRejection', onUnhandled) })
   afterEach(() => { process.off('unhandledRejection', onUnhandled) })
 
   const sse = (response: ServerResponse, ...frames: string[]) => {
@@ -317,6 +351,7 @@ describe('shared composer stream over a real fetch', () => {
       const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, { method: 'POST', headers: { 'Idempotency-Key': turn.key }, signal: controller.signal })
       if (!response.ok) return { kind: 'httpError' as const, status: response.status, error: 'Unavailable', code: null }
       void ownsAccount
+      readSecondBranch?.(response)
       return { kind: 'stream' as const, chunks: textChunks(response.body, armIdleTimer) }
     }
   const settle = async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise(resolve => setTimeout(resolve, 20)) }
@@ -342,6 +377,28 @@ describe('shared composer stream over a real fetch', () => {
     route = handler
     const { result } = await send()
     expect(result).toMatchObject(expected)
+    expect(unhandled).toEqual([])
+  })
+
+  it.each([
+    ['final', finalFrame],
+    ['error', frame({ type: 'error', status: 500, error: 'Boom' })],
+  ])('lets a second reader of the body reach the end that follows %s', async (_name, terminal) => {
+    route = (_request, response) => { sse(response, terminal); setTimeout(() => response.end(), 50) }
+    let secondRead: Promise<string> | undefined
+    readSecondBranch = response => { secondRead = response.clone().text(); void secondRead.then(() => {}) }
+    await send()
+    await expect(secondRead).resolves.toBe(terminal)
+    expect(unhandled).toEqual([])
+  })
+
+  it('leaves a cloned body that stays open after final to the end grace', async () => {
+    route = (_request, response) => sse(response, finalFrame)
+    let settled = false
+    readSecondBranch = response => { void response.clone().text().catch(() => {}).finally(() => { settled = true }) }
+    const { result } = await send()
+    expect(result).toEqual({ kind: 'final' })
+    expect(settled).toBe(false)
     expect(unhandled).toEqual([])
   })
 

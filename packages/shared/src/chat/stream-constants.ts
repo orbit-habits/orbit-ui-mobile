@@ -4,3 +4,10 @@
  * request never goes quiet this long.
  */
 export const CHAT_STREAM_IDLE_TIMEOUT_MS = 60_000
+
+/**
+ * How long the body of a stream that sent its terminal event has to end before the client aborts the
+ * request. An abort sooner than the end rejects each other reader of the body, such as a clone. The
+ * bound is the chunk timeout the Sentry SDK gives its own clone.
+ */
+export const CHAT_STREAM_END_GRACE_MS = 5_000

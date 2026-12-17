@@ -137,6 +137,16 @@ describe('the create surface behind orbit_guided_flows', () => {
     expect(heading()).toHaveTextContent(ptBR.habits.flow.what.question)
   })
 
+  it('draws the close control before the deferred flow, then takes a title', async () => {
+    const closed = vi.fn()
+    render(<QueryClientProvider client={new QueryClient()}><CreateHabitModal open presentation="screen" deferFields onOpenChange={closed} /></QueryClientProvider>)
+    expect(screen.getByRole('button', { name: messages().habits.flow.close })).toBeInTheDocument()
+    expect(document.querySelector('[data-question-flow]')).toBeNull()
+    const field = await screen.findByLabelText(messages().habits.flow.what.label)
+    fireEvent.change(field, { target: { value: 'ler' } })
+    expect(field).toHaveValue('ler')
+  })
+
   it('renders the flow in the route host on the create route, where the shell and the sidebar stay', async () => {
     render(<QueryClientProvider client={new QueryClient()}><CreateHabitModal open presentation="screen" onOpenChange={vi.fn()} /></QueryClientProvider>)
     await waitFor(() => expect(document.querySelector('[data-flow-screen][data-presentation="route"] [data-question-flow]')).not.toBeNull())

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { resolveMotionPreset } from '@orbit/shared/theme'
 
 interface PresentedItem<T> {
@@ -59,10 +59,10 @@ export function useRetainedHabitList<T extends RetainedItem>(items: T[], scope: 
     return () => clearTimeout(timeout)
   }, [snapshot])
   const [measurements, setMeasurements] = useState(new Map<string, number>())
-  const measure = (id: string, height: number) => setMeasurements((previous) => {
+  const measure = useCallback((id: string, height: number) => setMeasurements((previous) => {
     if (previous.get(id) === height) return previous
     return new Map(previous).set(id, height)
-  })
+  }), [])
   let offset = 0
   const rows = entries.map((entry) => {
     const height = measurements.get(entry.item.id)
@@ -71,6 +71,8 @@ export function useRetainedHabitList<T extends RetainedItem>(items: T[], scope: 
     return row
   })
   const presentedItems = useMemo(() => entries.map((entry) => entry.item), [entries])
-  const itemIds = useMemo(() => entries.map((entry) => entry.item.id), [entries])
+  // WHY: a new array on each data change renders each row again: https://react.dev/reference/react/memo#minimizing-props-changes
+  const itemKey = entries.map((entry) => entry.item.id).join(' ')
+  const itemIds = useMemo(() => itemKey ? itemKey.split(' ') : [], [itemKey])
   return { rows, items: presentedItems, itemIds, measure }
 }

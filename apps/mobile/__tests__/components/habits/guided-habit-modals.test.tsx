@@ -129,6 +129,20 @@ describe('the Android create surface behind orbit_guided_flows', () => {
     tree.unmount()
   })
 
+  it('draws the close control before the deferred flow, then takes a title', async () => {
+    const tree = renderNavigation(<QueryClientProvider client={new QueryClient()}><CreateHabitModal open presentation="screen" deferFields onClose={vi.fn()} /></QueryClientProvider>)
+    const field = () => tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === ptBR.habits.flow.what.label)
+    expect(control(tree, ptBR.habits.flow.close)).toBeDefined()
+    expect(hasTestId(tree, 'question-flow')).toBe(false)
+    await vi.waitFor(async () => {
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+      expect(field()).toBeDefined()
+    })
+    await act(async () => { (field()!.props as unknown as { onChangeText: (value: string) => void }).onChangeText('ler'); await Promise.resolve() })
+    expect((field()!.props as { value?: string }).value).toBe('ler')
+    tree.unmount()
+  })
+
   it('queues a create made offline once and opens the result dialog from the optimistic record', async () => {
     state.create.mockResolvedValue({ id: 'offline-42' })
     const tree = mountCreate()

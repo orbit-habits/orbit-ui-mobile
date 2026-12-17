@@ -4,7 +4,7 @@ import { ContentFade } from '@/components/motion/content-fade'
 import { BulkMotionScope } from '@/components/habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
 import { SPACING } from '@orbit/shared/theme'
-import { forwardRef,useCallback,useLayoutEffect,useMemo,useRef,type ReactElement,type RefObject } from 'react'
+import { forwardRef,memo,useCallback,useLayoutEffect,useMemo,useRef,type ReactElement,type RefObject } from 'react'
 import { View,Text,RefreshControl } from 'react-native'
 import DraggableFlatList,{ type RenderItemParams } from 'react-native-draggable-flatlist'
 import { canLogHabitOnDate,formatAPIDate,getAllDoneOnDate,type HabitResolution } from '@orbit/shared/utils'
@@ -21,7 +21,7 @@ import { MoveParentDialog } from './habit-list/move-parent-dialog'
 import type { DragItem } from './habit-list/tree-helpers'
 import type { createStyles } from './habit-list/styles'
 import { SearchEmpty } from '@/components/search/search-results'
-import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHabitListMoveActions,useHabitListQueries,useHabitListScroll,useHabitListModalState,useHabitListDrill,useHabitListSubHabitActions,useHabitListProgress,useHabitListAccount,useHabitListPresentation,useHabitListItems,useHabitListCollapseState,useHabitListSelectionState,useHabitRecentCompletionState,useHabitListMoveState,useHabitListVisibility,useHabitMoveParentSelection,useHabitListHandle } from './habits/use-habit-list-state'
+import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHabitListMoveActions,useHabitListQueries,useHabitListScroll,useHabitListModalState,useHabitListDrill,useHabitListSubHabitActions,useHabitListProgress,useHabitListAccount,useHabitListPresentation,useHabitListItems,useHabitListCollapseState,useHabitListSelectionState,useHabitRecentCompletionState,useHabitListMoveState,useHabitListVisibility,useHabitMoveParentSelection,useHabitListHandle,useHabitRowState,useHabitListRows,type HabitListRow,type HabitRowState } from './habits/use-habit-list-state'
 import { useParentPromptQueue } from './habits/use-parent-prompt-queue'
 import { useHabitListConfirmations } from './habits/use-habit-list-confirmations'
 import { useHabitListDrag } from './habits/use-habit-list-drag'
@@ -140,7 +140,33 @@ export interface HabitListHandle {
 
 const KEYBOARD_SHOULD_PERSIST_TAPS = 'handled'
 
-const NO_ITEMS: DragItem[] = []
+const NO_ITEMS: HabitListRow[] = []
+
+interface HabitListCellContext {
+  view: NonNullable<HabitListProps['view']>
+  itemIds: readonly string[]
+  measure: (id: string, height: number) => void
+  isDndEnabled: boolean
+  styles: ReturnType<typeof createStyles>
+  renderRowCard: ReturnType<typeof useHabitRowRendering>['renderRowCard']
+  prepareDrag: ReturnType<typeof useHabitListDrag>['prepareDrag']
+}
+
+/** Memo, because a list calls `renderItem` again: https://reactnative.dev/docs/optimizing-flatlist-configuration#use-memo */
+const HabitListCell = memo(function HabitListCell({ row, drag, context }: Readonly<{ row: HabitListRow; drag?: () => void; context: HabitListCellContext }>) {
+  const { view, styles, isDndEnabled, renderRowCard, prepareDrag } = context
+  return (
+    <HabitListMotionRow id={row.id} phase={row.phase} offset={row.offset} itemIds={context.itemIds} measure={context.measure} positionMotion={view === 'all'}>
+      {row.heading ? <Text accessibilityRole="header" style={[styles.dateGroupHeading, row.isFirst && { paddingTop: SPACING.s0 }]}>{row.heading}</Text> : null}
+      <TodayLaunchContent enabled={view === 'today' && row.isFirst} fromCache={row.fromCache} empty={false}>
+        {renderRowCard(row.habit, row.depth, row.hasChildren, row.hasSubHabits, row, {
+          onLongPressCard: isDndEnabled && drag ? () => prepareDrag(row, drag) : undefined,
+          panelEnd: row.panelEnd,
+        })}
+      </TodayLaunchContent>
+    </HabitListMotionRow>
+  )
+})
 
 function renderAllDoneListHeader(
   showAllDone: boolean,
@@ -203,9 +229,9 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
     const { launchFromCache } = state.queries
     const { drill } = state
     const { listExtraData } = state.selection
-    const { presentation, cellMotion, scope } = state.motion
+    const { cellMotion, scope } = state.motion
     const { measureList } = state.items
-    const { renderItem } = state.rowItems
+    const { rows, renderItem } = state.rowItems
     const { keyExtractor } = state.empty
     const { refreshControl } = state.refresh
     const { activeListHeader } = state.completion
@@ -224,7 +250,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
           accessibilityLabel={t('habits.sectionLabel')}
           onLayout={event => { keyboard.onLayout?.(event); measureList(event) }}
           onFocus={revealListFocus}
-          data={status === 'ready' ? presentation.items : NO_ITEMS}
+          data={status === 'ready' ? rows : NO_ITEMS}
           accessibilityState={{ busy: status === 'loading' || state.refresh.pending }}
           keyboardShouldPersistTaps={KEYBOARD_SHOULD_PERSIST_TAPS}
           renderItem={renderItem}
@@ -286,25 +312,22 @@ function useHabitRowActions({ handleDirectToggle, skipHabit }: Pick<HabitRowActi
   return { rowActionHandlersRef }
 }
 
-type HabitRowRenderingInputs = Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'> & Pick<ReturnType<typeof useHabitListAccount>, 'selectedDateStr' | 'todayStr' | 'rowDate'> & Pick<ReturnType<typeof useHabitListItems>, 'maxInlineDepth'> & Pick<ReturnType<typeof useHabitListCollapseState>, 'collapsedIds'> & Pick<HabitListProps, 'isSelectMode'> & Pick<ReturnType<typeof useHabitListSelectionState>, 'selectedIds'> & Pick<ReturnType<typeof useHabitRowActions>, 'rowActionHandlersRef'>
+type HabitRowRenderingInputs = Pick<ReturnType<typeof useHabitListAccount>, 'selectedDateStr' | 'todayStr' | 'rowDate'> & Pick<ReturnType<typeof useHabitListItems>, 'maxInlineDepth'> & Pick<HabitListProps, 'isSelectMode'> & Pick<ReturnType<typeof useHabitRowActions>, 'rowActionHandlersRef'>
 
-function useHabitRowRendering({ getChildrenProgress }: Pick<HabitRowRenderingInputs, 'getChildrenProgress'>, { selectedDateStr, todayStr, rowDate }: Pick<HabitRowRenderingInputs, 'selectedDateStr' | 'todayStr' | 'rowDate'>, { maxInlineDepth }: Pick<HabitRowRenderingInputs, 'maxInlineDepth'>, { collapsedIds }: Pick<HabitRowRenderingInputs, 'collapsedIds'>, { isSelectMode }: Pick<HabitRowRenderingInputs, 'isSelectMode'>, { selectedIds }: Pick<HabitRowRenderingInputs, 'selectedIds'>, { rowActionHandlersRef }: Pick<HabitRowRenderingInputs, 'rowActionHandlersRef'>) {
-  const renderHabitCard = useCallback(
+function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>, { selectedDateStr, todayStr, rowDate }: Pick<HabitRowRenderingInputs, 'selectedDateStr' | 'todayStr' | 'rowDate'>, { maxInlineDepth }: Pick<HabitRowRenderingInputs, 'maxInlineDepth'>, { isSelectMode }: Pick<HabitRowRenderingInputs, 'isSelectMode'>, { rowActionHandlersRef }: Pick<HabitRowRenderingInputs, 'rowActionHandlersRef'>) {
+  const renderRowCard = useCallback(
     (
       habit: NormalizedHabit,
       depth: number,
       hasChildren: boolean,
       hasSubHabits: boolean,
+      state: HabitRowState,
       options?: {
         isDrillCard?: boolean
         onLongPressCard?: () => void
         panelEnd?: boolean
       },
     ) => {
-      const progress = hasChildren
-        ? getChildrenProgress(habit.id)
-        : { done: 0, total: 0 }
-
       const row = (
         <ActionRow
           key={habit.id}
@@ -317,11 +340,11 @@ function useHabitRowRendering({ getChildrenProgress }: Pick<HabitRowRenderingInp
           drillInsteadOfExpand={Boolean(options?.isDrillCard) || depth >= maxInlineDepth}
           panelEnd={options?.panelEnd}
           hasChildren={hasChildren}
-          isExpanded={!options?.isDrillCard && depth < maxInlineDepth && !collapsedIds.has(habit.id)}
-          childrenDone={progress.done}
-          childrenTotal={progress.total}
+          isExpanded={!options?.isDrillCard && depth < maxInlineDepth && !state.isCollapsed}
+          childrenDone={state.childrenDone}
+          childrenTotal={state.childrenTotal}
           isSelectMode={isSelectMode}
-          isSelected={selectedIds.has(habit.id)}
+          isSelected={state.isSelected}
           hasSubHabits={hasSubHabits}
           isDrillCard={Boolean(options?.isDrillCard)}
           onLongPressCard={options?.onLongPressCard}
@@ -331,42 +354,35 @@ function useHabitRowRendering({ getChildrenProgress }: Pick<HabitRowRenderingInp
 
       return row
     },
-    [getChildrenProgress, selectedDateStr, todayStr, rowDate, maxInlineDepth, collapsedIds, isSelectMode, selectedIds, rowActionHandlersRef],
+    [selectedDateStr, todayStr, rowDate, maxInlineDepth, isSelectMode, rowActionHandlersRef],
   )
-  return { renderHabitCard }
+  const renderHabitCard = useCallback(
+    (habit: NormalizedHabit, depth: number, hasChildren: boolean, hasSubHabits: boolean, options?: { isDrillCard?: boolean }) =>
+      renderRowCard(habit, depth, hasChildren, hasSubHabits, readRowState(habit.id, hasChildren), options),
+    [renderRowCard, readRowState],
+  )
+  return { renderRowCard, renderHabitCard }
 }
 
-type HabitListItemRenderingInputs = Pick<ReturnType<typeof useHabitListPresentation>, 'presentation'> & Pick<ReturnType<typeof useHabitListItems>, 'isDndEnabled'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListQueries>, 'launchFromCache'> & Pick<ReturnType<typeof useHabitRowRendering>, 'renderHabitCard'> & { drag: ReturnType<typeof useHabitListDrag> }
+type HabitListItemRenderingInputs = Pick<ReturnType<typeof useHabitListPresentation>, 'presentation'> & Pick<ReturnType<typeof useHabitListItems>, 'isDndEnabled'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListAccount>, 'styles'> & Pick<ReturnType<typeof useHabitRowRendering>, 'renderRowCard'> & { drag: ReturnType<typeof useHabitListDrag> }
 
-function useHabitListItemRendering({ presentation }: Pick<HabitListItemRenderingInputs, 'presentation'>, { view }: Pick<HabitListItemRenderingInputs, 'view'>, { launchFromCache }: Pick<HabitListItemRenderingInputs, 'launchFromCache'>, { renderHabitCard }: Pick<HabitListItemRenderingInputs, 'renderHabitCard'>, { isDndEnabled }: Pick<HabitListItemRenderingInputs, 'isDndEnabled'>, dragState: HabitListItemRenderingInputs['drag']) {
-  const renderItem = useCallback(
-    ({ item, drag, getIndex }: RenderItemParams<DragItem>) => {
-      const index = getIndex() ?? 0
-      const nextItem = presentation.items[index + 1]
-      const motionRow = presentation.rows[index]!
-      return <HabitListMotionRow id={item.id} phase={motionRow.phase} offset={motionRow.offset} itemIds={presentation.itemIds} measure={presentation.measure} positionMotion={false}><TodayLaunchContent enabled={view === 'today' && index === 0} fromCache={launchFromCache} empty={false}>{renderHabitCard(
-        item.habit,
-        item.depth,
-        item.hasChildren,
-        item.hasSubHabits,
-        {
-          onLongPressCard: isDndEnabled
-            ? () => dragState.prepareDrag(item, drag)
-            : undefined,
-          panelEnd: !nextItem || nextItem.depth === 0,
-        },
-      )}</TodayLaunchContent></HabitListMotionRow>
-    },
-    [
-      presentation,
-      isDndEnabled,
-      dragState,
-      renderHabitCard,
-      view,
-      launchFromCache,
-    ],
+function useHabitListItemRendering({ presentation }: Pick<HabitListItemRenderingInputs, 'presentation'>, { view }: Pick<HabitListItemRenderingInputs, 'view'>, { styles }: Pick<HabitListItemRenderingInputs, 'styles'>, { renderRowCard }: Pick<HabitListItemRenderingInputs, 'renderRowCard'>, { isDndEnabled }: Pick<HabitListItemRenderingInputs, 'isDndEnabled'>, dragState: HabitListItemRenderingInputs['drag']) {
+  const prepareDragRef = useRef(dragState.prepareDrag)
+  useLayoutEffect(() => {
+    prepareDragRef.current = dragState.prepareDrag
+  })
+  const prepareDrag = useCallback((item: DragItem, drag: () => void) => prepareDragRef.current(item, drag), [])
+  const { itemIds, measure } = presentation
+  const context = useMemo<HabitListCellContext>(
+    () => ({ view, itemIds, measure, isDndEnabled, styles, renderRowCard, prepareDrag }),
+    [view, itemIds, measure, isDndEnabled, styles, renderRowCard, prepareDrag],
   )
-  return { renderItem }
+  const renderItem = useCallback(
+    ({ item, drag }: RenderItemParams<HabitListRow>) => <HabitListCell row={item} drag={drag} context={context} />,
+    [context],
+  )
+  const renderAllItem = useCallback(({ item }: { item: HabitListRow }) => <HabitListCell row={item} context={context} />, [context])
+  return { renderItem, renderAllItem }
 }
 
 type HabitListEmptyRenderingInputs = Pick<ReturnType<typeof useHabitListAccount>, 'styles' | 't'> & Pick<HabitListProps, 'searchQuery' | 'onClearSearch' | 'onCreatePress' | 'listHeader'> & { view: NonNullable<HabitListProps['view']> }
@@ -492,15 +508,17 @@ function useHabitListModel(parameters: HabitListModelInputs) {
     parentPromptQueue.dismissParentPrompts()
   })
   const habitRowActions = useHabitRowActions(parentPromptQueue, habitListModalState, habitListCollapse, confirmations, parameters, habitListDrill, habitListMoveActions, habitListSubHabitActions, habitListQueries, habitListRoots)
-  const habitRowRendering = useHabitRowRendering(habitListProgress, habitListAccount, habitListItems, habitListCollapseState, parameters, habitListSelectionState, habitRowActions)
-  const habitListItemRendering = useHabitListItemRendering(habitListPresentation, parameters, habitListQueries, habitRowRendering, habitListItems, drag)
+  const readRowState = useHabitRowState(habitListCollapseState, habitListSelectionState, habitListProgress)
+  const habitRowRendering = useHabitRowRendering(readRowState, habitListAccount, habitListItems, parameters, habitRowActions)
+  const rows = useHabitListRows(habitListPresentation.presentation, readRowState, habitListItems, habitListQueries)
+  const habitListItemRendering = useHabitListItemRendering(habitListPresentation, parameters, habitListAccount, habitRowRendering, habitListItems, drag)
   return { drag, confirmations, parameters, account: habitListAccount, scroll: habitListScroll,
     queries: habitListQueries, drill: habitListDrill.drill, modals: habitListModalState,
     move: habitListMoveState, moveSelection: habitMoveParentSelection, moveActions: habitListMoveActions,
     movingHabit: habitListVisibility.movingHabit, selection: habitListSelectionState, items: habitListItems,
     motion: habitListPresentation, empty: habitListEmptyRendering, refresh: habitListRefresh,
     completion: habitListCompletion, rendering: habitListRendering, parentPrompts: parentPromptQueue,
-    rows: habitRowRendering, rowItems: habitListItemRendering, subHabits: habitListSubHabitActions }
+    rows: habitRowRendering, rowItems: { rows, ...habitListItemRendering }, subHabits: habitListSubHabitActions }
 }
 
 type HabitListScreenState = ReturnType<typeof useHabitListModel>
@@ -632,11 +650,10 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
   const { t, styles } = state.account
   const { allListRef, handleListScroll, revealListFocus, bulkBarStyle } = state.scroll
   const { listExtraData } = state.selection
-  const { presentation } = state.motion
-  const { measureList, groupHeadings, flatItems } = state.items
+  const { measureList } = state.items
+  const { rows, renderAllItem } = state.rowItems
   const { listHeaderComponent, keyExtractor } = state.empty
   const { refreshControl } = state.refresh
-  const { renderHabitCard } = state.rows
   const { renderCurrentViewEmptyState } = state.rendering
   const { commonOverlays } = state
   const status = getHabitListStatus(state)
@@ -647,13 +664,10 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
       onFocus={revealListFocus}
       testID="habit-list-all"
       onLayout={measureList}
-      data={status === 'ready' ? presentation.items : NO_ITEMS}
+      data={status === 'ready' ? rows : NO_ITEMS}
       accessibilityState={{ busy: status === 'loading' || state.refresh.pending }}
       keyExtractor={keyExtractor}
-      renderItem={({ item, index }) => <HabitListMotionRow id={item.id} phase={presentation.rows[index]!.phase} offset={presentation.rows[index]!.offset} itemIds={presentation.itemIds} measure={presentation.measure}>
-        {groupHeadings.has(item.id) ? <Text accessibilityRole="header" style={[styles.dateGroupHeading, index === 0 && { paddingTop: SPACING.s0 }]}>{groupHeadings.get(item.id)}</Text> : null}
-        {renderHabitCard(item.habit, item.depth, item.hasChildren, item.hasSubHabits, { panelEnd: !flatItems[index + 1] || flatItems[index + 1]!.depth === 0 })}
-      </HabitListMotionRow>}
+      renderItem={renderAllItem}
       extraData={listExtraData}
       keyboardShouldPersistTaps={KEYBOARD_SHOULD_PERSIST_TAPS}
       contentContainerStyle={[styles.listContent, bulkBarStyle]}
