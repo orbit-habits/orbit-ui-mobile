@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { resolveCppCompiler, runNative } from './support/cpp-compiler.ts'
+import { noVitestTimeout, resolveCppCompiler, runNative } from './support/cpp-compiler.ts'
 
 it('replaces an expired WNS channel in the retained process and returns its new endpoint on subsequent requests', () => {
   const directory = mkdtempSync(join(tmpdir(), 'orbit-channel-'))
@@ -18,4 +18,4 @@ it('replaces an expired WNS channel in the retained process and returns its new 
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
-}, 120_000)
+}, noVitestTimeout)

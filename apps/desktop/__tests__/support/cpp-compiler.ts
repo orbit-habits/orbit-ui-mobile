@@ -55,6 +55,14 @@ export function resolveCppCompiler(
   return newest.command
 }
 
+const nativeProcessLimitMilliseconds = 600_000
+
+/**
+ * A native test passes this to `it`. `spawnSync` blocks the worker, so a Vitest timeout stops nothing and only fails a run
+ * that already ended. `runNative` limits each process instead.
+ */
+export const noVitestTimeout = 0
+
 export interface NativeRun {
   error: Error | undefined
   status: number | null
@@ -65,12 +73,15 @@ export interface NativeRun {
  * Runs a native tool with its output in a file under `directory`. A helper that the MSVC linker starts inherits the output
  * pipe and can keep it open for minutes after the compile ends. `spawnSync` waits for a pipe to close, so a pipe stalls the
  * test, and a file leaves nothing to wait for.
+ *
+ * A process that passes `limit` is stopped, and `error` names it. A compile of a few lines took minutes on a slow Windows
+ * runner, so the default limit is there to stop a hang only.
  */
-export function runNative(command: string, args: string[], directory: string): NativeRun {
+export function runNative(command: string, args: string[], directory: string, limit: number = nativeProcessLimitMilliseconds): NativeRun {
   const path = join(directory, `${randomUUID()}.log`)
   const descriptor = openSync(path, 'w')
   try {
-    const result = spawnSync(command, args, { stdio: ['ignore', descriptor, descriptor] })
+    const result = spawnSync(command, args, { stdio: ['ignore', descriptor, descriptor], timeout: limit })
     return { error: result.error, status: result.status, output: readFileSync(path, 'utf8') }
   } finally {
     closeSync(descriptor)
