@@ -40,15 +40,19 @@ describe('measured prompt sheet in Chromium', () => {
       const value = { count: 365, level: 100 };
       window.promptTitles = ['onboarding.wizard.calendarTitle', 'onboarding.wizard.calendarQuestion', 'onboarding.wizard.importTitle', 'marketingConsent.prompt.title',
         'referral.prompt.streakTitle', 'referral.prompt.levelTitle', 'milestoneShare.title', 'reviewMoment.streakTitle', 'reviewMoment.levelTitle'].map((key) => t(key, value));
+      const consent = messages.marketingConsent.prompt;
+      const sheets = {
+        calendar: { title: copy.calendarQuestion, sentence: copy.calendarDescription, primaryLabel: copy.calendarButton, secondaryLabel: messages.common.later },
+        import: { title: copy.importTitle, sentence: copy.importDescription, primaryLabel: copy.importButton, secondaryLabel: copy.importNotNow },
+        consent: { title: consent.title, sentence: consent.body, primaryLabel: consent.accept, secondaryLabel: consent.decline },
+      };
       createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        {sheet === 'calendar'
-          ? <PromptSheet title={copy.calendarQuestion} sentence={copy.calendarDescription} primaryLabel={copy.calendarButton} onPrimary={() => {}} secondaryLabel={messages.common.later} onSecondary={() => {}} onClose={() => {}} />
-          : <PromptSheet title={copy.importTitle} sentence={copy.importDescription} primaryLabel={copy.importButton} onPrimary={() => {}} secondaryLabel={copy.importNotNow} onSecondary={() => {}} onClose={() => {}} />}
+        <PromptSheet {...sheets[sheet]} onPrimary={() => {}} onSecondary={() => {}} onClose={() => {}} />
       </NextIntlClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
   })
   afterAll(async () => { await closeChrome(launch) })
 
-  it.each((['calendar', 'import'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
+  it.each((['calendar', 'import', 'consent'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
