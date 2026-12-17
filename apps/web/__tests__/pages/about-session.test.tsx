@@ -288,8 +288,7 @@ it('pushes creation from the sidebar and retains its origin', () => {
 
 it.each(['sidebar button', 'command palette', 'store request'])('pushes creation inside the %s press with no render of the app layout', async (entry) => {
   mocks.pathname = '/'
-  const overlayThatAlreadyHidesAstraButton = 'open-overlay'
-  useUIStore.getState().registerOpenOverlay(overlayThatAlreadyHidesAstraButton)
+  useUIStore.getState().toggleSelectMode()
   const commits: string[] = []
   render(<Profiler id="app-layout" onRender={(_id, phase) => commits.push(phase)}><QueryAppLayout><p>Today content</p></QueryAppLayout></Profiler>)
   await act(async () => {})
