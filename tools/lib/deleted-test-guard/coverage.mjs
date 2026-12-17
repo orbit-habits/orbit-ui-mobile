@@ -17,6 +17,8 @@ import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
 export const CHANGED = "changed by the pull request"
 export const CHROMIUM = "layout assertions: the review confirms each one is dead with its code or ported"
 export const NO_CASE_LINE = "no source line runs inside a lost test case: the review reads what it asserts"
+/** A test name pattern that matches no name. Vitest then loads each module and skips every registered case. */
+const NO_TEST = "^\\b$"
 const isSource = (path) => !path.startsWith("..") && !isTestFile(path) && !path.includes("node_modules/") && !path.endsWith(".d.ts") && !path.includes("/__tests__/") && !path.includes("/test-support/")
 const git = (cwd, ...args) => execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
 const add = (map, key, line) => map.set(key, (map.get(key) ?? new Set()).add(line))
@@ -64,8 +66,8 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
   const work = workDirectory === undefined ? mkdtempSync(join(realpathSync(tmpdir()), "orbit-deleted-test-guard-")) : realpathSync(workDirectory)
   const baseCheckout = join(work, "base")
   let runs = 0
-  const coverage = async (checkout, workspace, project, tests) => {
-    const run = await within((timeoutMs) => runCoverage({ checkout, workspace, project, tests, coverageDirectory: join(work, `coverage-${runs++}`), timeoutMs }))
+  const coverage = async (checkout, workspace, project, tests, testNamePattern) => {
+    const run = await within((timeoutMs) => runCoverage({ checkout, workspace, project, tests, testNamePattern, coverageDirectory: join(work, `coverage-${runs++}`), timeoutMs }))
     const lines = new Map([...parseLcov(run.lcov, join(checkout, workspace))].map(([path, hits]) => [relative(checkout, path), hits]))
     return { ...run, lines, files: new Map([...lines].map(([path, hits]) => [path, new Set(coveredLines(hits))])) }
   }
@@ -86,13 +88,11 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
       if (project === null) { skip("no Vitest project runs the test file at the base commit"); continue }
       const path = join(baseCheckout, test.file)
       const text = readFileSync(path, "utf8")
-      const runCases = async (lines) => {
-        writeFileSync(path, await onlyCases(text, lines, test.file))
-        return coverage(baseCheckout, test.workspace, project, [test.file])
-      }
-      const idle = await runCases([])
-      // The base checkout keeps this text, so the Stryker run starts only the lost cases too.
-      const run = await runCases(test.lostLines.map(({ line }) => line))
+      // A rewrite cannot skip a case that an imported helper registers, so the runner skips the cases of the idle run.
+      const idle = await coverage(baseCheckout, test.workspace, project, [test.file], NO_TEST)
+      // The base checkout keeps this text, so the Stryker run skips the same cases.
+      writeFileSync(path, await onlyCases(text, test.lostLines.map(({ line }) => line), test.file))
+      const run = await coverage(baseCheckout, test.workspace, project, [test.file])
       const failed = [run, idle].find((one) => one.lcov === "")
       if (failed !== undefined) { skip(`the base coverage run failed: ${failed.output}`); continue }
       const group = groups.get(`${test.workspace}|${project}`) ?? new Map()

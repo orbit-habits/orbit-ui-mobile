@@ -85,6 +85,9 @@ const GUARD_FILES = {
   "apps/web/lib/narrow.ts": "export const STEP = 1\n\nexport function narrow(value: number) {\n  return value + STEP\n}\n",
   "apps/web/lib/wide.ts": "export function widen(value: number) {\n  return value * 10\n}\n",
   "apps/web/__tests__/narrow.test.ts": NARROW_TEST,
+  "apps/web/lib/helped.ts": "export function kept(value: number) {\n  return value - 1\n}\n\nexport function helped(value: number) {\n  return value * 3\n}\n",
+  "apps/web/__tests__/support/helped-cases.ts": "import { helped } from '../../lib/helped'\n\nexport const describeHelped = () => {\n  it('triples', () => {\n    expect(helped(2)).toBe(6)\n  })\n}\n",
+  "apps/web/__tests__/helped.test.ts": "import { kept } from '../lib/helped'\nimport { describeHelped } from './support/helped-cases'\n\ndescribeHelped()\n\nit('keeps one', () => {\n  expect(kept(2)).toBe(1)\n})\n",
   "apps/web/vitest.config.ts": `import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -276,6 +279,11 @@ const coverageCases = async (repository) => {
 
   branch(repository, "guard-plain", { "apps/web/__tests__/narrow.test.ts": NARROW_TEST.slice(0, NARROW_TEST.lastIndexOf("\nit(")) })
   same("a lost case that runs no source line goes to review with its own reason", await check(), { lost: [], review: [{ test: "apps/web/__tests__/narrow.test.ts", reason: NO_CASE_LINE }], killed: [], survived: [] })
+
+  // The case that the helper registers is not in the text of the test file.
+  branch(repository, "guard-helper-case", { "apps/web/__tests__/helped.test.ts": "import { kept } from '../lib/helped'\n\nit('keeps one', () => {\n  expect(kept(2)).toBe(1)\n})\n" })
+  const helped = await check()
+  same("a deleted call of a helper that registers a case lists the lost lines and the survivors", [helped.lost, [...new Set(helped.survived.map((entry) => `${entry.file}:${entry.line}`))].sort(), helped.review], [[{ test: "apps/web/__tests__/helped.test.ts", file: "apps/web/lib/helped.ts", start: 5, end: 6 }], ["apps/web/lib/helped.ts:5", "apps/web/lib/helped.ts:6"], []])
 
   branch(repository, "guard-moved", { "apps/web/__tests__/sub.test.ts": null, "apps/web/__tests__/other.test.ts": `import { sub } from '../lib/sub'\n\n${GUARD_FILES["apps/web/__tests__/other.test.ts"]}${subTest}` })
   const moved = await check()

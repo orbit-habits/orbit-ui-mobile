@@ -5,8 +5,8 @@ const SUITES = new Set(["describe", "suite"])
 
 /**
  * The text of the test file `file` in which each case with no line of `lines` is skipped. A lost line outside every case (a mock, a hook,
- * a helper) keeps each case of the smallest `describe` around it, or of the file. With no line, it skips every case: a run of that text
- * only loads the modules. `.skip` follows the first name of the call (`it.skip.each(...)`), so no line moves.
+ * a helper) keeps each case of the smallest `describe` around it, or of the file. It skips only the cases that the text writes: a case
+ * that an imported helper registers stays. `.skip` follows the first name of the call (`it.skip.each(...)`), so no line moves.
  */
 export const onlyCases = async (text, lines, file) => {
   // The plan runs with no install and imports this module through coverage.mjs, so the parser loads here.

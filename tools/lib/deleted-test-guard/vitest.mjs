@@ -71,11 +71,12 @@ export const relatedTests = async ({ checkout, workspace, project, files, timeou
 }
 
 /** One coverage run of test files in one project. Returns the text of `lcov.info`, the exit status and the end of the output. */
-export const runCoverage = async ({ checkout, workspace, project, tests, coverageDirectory, timeoutMs }) => {
+export const runCoverage = async ({ checkout, workspace, project, tests, testNamePattern, coverageDirectory, timeoutMs }) => {
   const config = writeGeneratedConfig({ checkout, workspace, project, include: tests.map((file) => relative(workspace, file)), coverageDirectory })
   mkdirSync(coverageDirectory, { recursive: true })
   const bin = join(checkout, "node_modules", "vitest", "vitest.mjs")
-  const result = await runBounded(process.execPath, [bin, "run", "--config", config, "--coverage.enabled", "--reporter=dot"], {
+  const only = testNamePattern === undefined ? [] : ["--testNamePattern", testNamePattern]
+  const result = await runBounded(process.execPath, [bin, "run", "--config", config, "--coverage.enabled", "--reporter=dot", ...only], {
     cwd: join(checkout, workspace), env: process.env, timeoutMs,
   })
   let lcov = ""
