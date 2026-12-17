@@ -139,18 +139,21 @@ it('subscribes to bulk replay once across rerenders with unchanged inputs and cl
 })
 
 
-it('settles the parent after a replay resolves a drill-only child', async () => {
+it.each(['bulkLogHabits', 'bulkSkipHabits'] as const)('writes nothing on an unmarked parent after a replayed %s', async type => {
   vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-12T12:00:00Z'))
   const { inputs } = queueInputs()
   const parent = createMockHabit({ id: 'parent', scheduledDates: [inputs.selectedDateStr] })
   const child = createMockHabit({ id: 'child', parentId: parent.id, scheduledDates: [inputs.selectedDateStr] })
   inputs.habitsById.set(parent.id, parent)
   inputs.additionalHabitsById = new Map([[child.id, child]])
+  const skip = vi.fn(() => Promise.resolve({ skipId: 'skip', outcome: undefined }))
+  inputs.skipMutation = { ...inputs.skipMutation, mutateAsync: skip }
   function Probe() { useParentPromptQueue(inputs); return null }
   await act(() => { tree = create(<Probe />) })
   await act(async () => {
-    await notifyBulkReplaySuccess({ mutationId: 'replayed-child', type: 'bulkLogHabits', items: [{ habitId: child.id, date: inputs.selectedDateStr }] })
+    await notifyBulkReplaySuccess({ mutationId: 'replayed-child', type, items: [{ habitId: child.id, date: inputs.selectedDateStr }] })
     await Promise.resolve()
   })
-  expect(inputs.logMutateAsync).toHaveBeenCalledWith({ habitId: parent.id, date: inputs.selectedDateStr, intent: 'log' })
+  expect(inputs.logMutateAsync).not.toHaveBeenCalled()
+  expect(skip).not.toHaveBeenCalled()
 })
