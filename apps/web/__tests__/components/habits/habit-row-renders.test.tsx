@@ -1,101 +1,103 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMockHabitScheduleChild, createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
-import type { HabitScheduleItem } from '@orbit/shared/types/habit'
+import { act, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMockHabitScheduleChild, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
+import { API } from '@orbit/shared/api'
 import { formatAPIDate } from '@orbit/shared/utils'
-import { HabitList } from '@/components/habits/habit-list'
+import { apiCalls, clickRowCheck, renderHabitList, server, settle, startHabitListApi, stopHabitListApi } from '@/__tests__/support/habit-list-api'
+import { HabitRow } from '@/components/habits/habit-row'
 
-const server = vi.hoisted(() => ({ items: [] as HabitScheduleItem[], listReads: 0 }))
-const rowRenders = vi.hoisted(() => [] as string[])
-const stable = vi.hoisted(() => {
-  const t = (key: string, values?: Record<string, unknown>) => values ? `${key}${JSON.stringify(values)}` : key
-  return { t, router: { push: () => {}, refresh: () => {}, replace: () => {} }, search: new URLSearchParams() }
+interface Fiber {
+  elementType: unknown
+  memoizedProps: { habit: { id: string } }
+  child: Fiber | null
+  sibling: Fiber | null
+}
+
+// WHY: react-dom reads this hook when it loads and hands it each committed tree. A HabitRow that rendered has a child with new props. https://github.com/aidenybai/bippy
+const commits = vi.hoisted(() => {
+  const listener = { read: (() => {}) as (fiber: Fiber) => void }
+  Reflect.set(globalThis, '__REACT_DEVTOOLS_GLOBAL_HOOK__', {
+    supportsFiber: true,
+    inject: () => 1,
+    onCommitFiberRoot: (_renderer: number, root: { current: Fiber }) => listener.read(root.current),
+    onCommitFiberUnmount: () => {},
+  })
+  return listener
 })
 
-vi.mock('next-intl', () => ({ useTranslations: () => stable.t, useLocale: () => 'en' }))
-vi.mock('next/navigation', () => ({ useRouter: () => stable.router, useSearchParams: () => stable.search, usePathname: () => '/' }))
-const profile = createMockProfile({ timeZone: undefined })
-vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile }) }))
-vi.mock('@/app/(app)/today-provider', () => ({ useToday: () => formatAPIDate(new Date()) }))
+const rowRenders: string[] = []
+const seenOutputs = new WeakSet<object>()
 
-vi.mock('@/lib/api-fetch', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api-fetch')>()),
-  fetchJson: async (url: string) => {
-    if (url.includes('count')) return { count: server.items.length }
-    if (!url.startsWith('/api/habits?')) return {}
-    server.listReads += 1
-    return structuredClone({ items: server.items, totalCount: server.items.length, totalPages: 1, page: 1, pageSize: 200 })
-  },
-}))
-
-vi.mock('@/lib/actions/habits', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/actions/habits')>()),
-  logHabit: async (habitId: string) => {
-    const done = { isCompleted: true, isLoggedInRange: true }
-    server.items = server.items.map((item) => item.id === habitId ? { ...item, ...done }
-      : { ...item, children: item.children.map((child) => child.id === habitId ? { ...child, ...done } : child) })
-    return { ok: true, data: { logId: 'log-1', isFirstCompletionToday: false, currentStreak: 0 } }
-  },
-}))
-
-vi.mock('@/components/habits/habit-row-content', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/habits/habit-row-content')>()
-  return {
-    ...actual,
-    buildHabitRowMetaTokens: (...args: Parameters<typeof actual.buildHabitRowMetaTokens>) => {
-      rowRenders.push(args[0].id)
-      return actual.buildHabitRowMetaTokens(...args)
-    },
+commits.read = function read(fiber) {
+  const output = fiber.elementType === HabitRow ? fiber.child?.memoizedProps : undefined
+  if (output && !seenOutputs.has(output)) {
+    seenOutputs.add(output)
+    rowRenders.push(fiber.memoizedProps.habit.id)
   }
-})
-
-const today = formatAPIDate(new Date())
-const schedule = { dueDate: today, scheduledDates: [today] }
+  if (fiber.child) read(fiber.child)
+  if (fiber.sibling) read(fiber.sibling)
+}
 
 beforeEach(() => {
-  rowRenders.length = 0
-  server.listReads = 0
-  server.items = Array.from({ length: 18 }, (_, index) => createMockHabitScheduleItem({
+  startHabitListApi()
+  const today = formatAPIDate(new Date())
+  const schedule = { dueDate: today, scheduledDates: [today] }
+  server.habits = Array.from({ length: 18 }, (_, index) => createMockHabitScheduleItem({
     id: `habit-${index}`, title: `Habit ${index}`, position: index, ...schedule,
   }))
-  server.items.push(createMockHabitScheduleItem({
+  server.habits.push(createMockHabitScheduleItem({
     id: 'parent', title: 'Parent', position: 18, hasSubHabits: true, ...schedule,
     children: [createMockHabitScheduleChild({ id: 'child', title: 'Child', ...schedule })],
   }))
 })
 
+afterEach(stopHabitListApi)
+
 async function renderToday() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const { container } = render(
-    <QueryClientProvider client={client}>
-      <HabitList filters={{ dateFrom: today, dateTo: today, includeOverdue: true }} showCompleted />
-    </QueryClientProvider>,
-  )
-  await waitFor(() => expect(container.querySelectorAll('[data-testid="habit-row"]')).toHaveLength(20))
-  await settle()
-  return container
+  const view = await renderHabitList({ showCompleted: true })
+  await waitFor(() => expect(view.container.querySelectorAll('[data-testid="habit-row"]')).toHaveLength(20))
+  await waitForRowMotion()
+  await settle(view.client)
+  rowRenders.length = 0
+  return view
 }
 
-async function settle() {
+async function waitForRowMotion() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 600)))
 }
+
+const statusOf = (container: HTMLElement, id: string) =>
+  container.querySelector(`[data-habit-id="${id}"] [data-habit-check]`)!.getAttribute('data-status')
 
 describe('the habit rows that one log renders on Hoje with 20 habits', () => {
   it.each([
     { logged: 'habit-3', changed: ['habit-3'] },
     { logged: 'child', changed: ['child', 'parent'] },
   ])('renders only $changed for a log of $logged', async ({ logged, changed }) => {
-    const container = await renderToday()
-    const reads = server.listReads
-    rowRenders.length = 0
+    const { container, client } = await renderToday()
+    const reads = apiCalls('GET', API.habits.list).length
 
-    fireEvent.click(container.querySelector(`[data-habit-id="${logged}"] [data-habit-row-control="check"]`)!)
-    await waitFor(() => expect(server.listReads).toBeGreaterThan(reads))
-    await settle()
+    await clickRowCheck(logged)
+    await waitFor(() => expect(apiCalls('GET', API.habits.list).length).toBeGreaterThan(reads))
+    await waitForRowMotion()
+    await settle(client)
 
-    expect(container.querySelector(`[data-habit-id="${logged}"] [data-habit-check]`)).toHaveAttribute('data-status', 'done')
+    expect(statusOf(container, logged)).toBe('done')
     expect(new Set(rowRenders)).toEqual(new Set(changed))
     expect(rowRenders.length).toBeLessThanOrEqual(3)
+  })
+
+  it('renders only the tapped row when the server rejects its log', async () => {
+    server.handleWrite = () => Response.json({ error: 'Rejected' }, { status: 400 })
+    const { container, client } = await renderToday()
+    const before = statusOf(container, 'habit-3')
+
+    await clickRowCheck('habit-3')
+    await waitFor(() => expect(apiCalls('POST', API.habits.log('habit-3'))).toHaveLength(1))
+    await waitForRowMotion()
+    await settle(client)
+
+    expect(statusOf(container, 'habit-3')).toBe(before)
+    expect(new Set(rowRenders)).toEqual(new Set(['habit-3']))
   })
 })
