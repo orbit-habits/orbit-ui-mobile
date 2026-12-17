@@ -14,10 +14,12 @@ const CHANGES_UNDER_THE_SAME_ARGUMENTS = [
   'watch', 'getValues', 'mayOrbitRunLoop', 'isOrbitMotionEnabled', 'getTodayDate', 'dailySummaryQueryOptions',
   'getReturningInterval', 'formatNotificationRelativeTime', 'nowDate', 'repairStateOf',
   'createHabitVisibilityHelpers', 'gamificationStreakPresentation', 'getCachedCalendarDayMap', 'habitListReadControl', 'habitListRowState',
+  'getQueryData', 'isCachedHabitDeleted', 'findCachedHabitDetail', 'getAccountGeneration', 'getHeldAccountId', 'getRuntimeTheme',
 ]
-// WHY: a default parameter reads the clock only when the caller omits it: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Default_parameters
-const ARGUMENTS_WITH_THE_DAY = new Map([
-  ['apiKeyExpiryFirstDay', 2], ['buildCalendarDayMap', 3], ['buildSearchEntries', 4], ['deriveStreakFreezeState', 3], ['getTrialDaysLeft', 2],
+const CHANGING_MEMBERS = ['i18n.t', 'Dimensions.get', 'localStorage.getItem']
+// WHY: a default parameter reads the clock or the theme only when the caller omits it: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Default_parameters
+const ARGUMENTS_THAT_FIX_THE_ANSWER = new Map([
+  ['apiKeyExpiryFirstDay', 2], ['buildCalendarDayMap', 3], ['buildSearchEntries', 4], ['createTokensV2', 2], ['deriveStreakFreezeState', 3], ['getTrialDaysLeft', 2],
   ['getTrialUrgent', 2], ['isGoalDeadlinePast', 2], ['normalizeHabitQueryData', 4], ['validateApiKeyExpiry', 2],
 ])
 const RUNS_ITS_CALLBACK_IN_RENDER = new Set(['every', 'filter', 'find', 'findIndex', 'flatMap', 'from', 'map', 'reduce', 'some', 'sort', 'toSorted'])
@@ -35,7 +37,12 @@ const readsClock = (node: Node) =>
   (node.type === 'CallExpression' && node.callee?.object?.name === 'Date' && node.callee.property?.name === 'now')
 
 const changesUnderTheSameArguments = (node: Node, name: string) =>
-  CHANGES_UNDER_THE_SAME_ARGUMENTS.includes(name) || (node.arguments?.length ?? 0) < (ARGUMENTS_WITH_THE_DAY.get(name) ?? 0)
+  CHANGES_UNDER_THE_SAME_ARGUMENTS.includes(name) || (node.arguments?.length ?? 0) < (ARGUMENTS_THAT_FIX_THE_ANSWER.get(name) ?? 0)
+
+const changingMember = (node: Node) => {
+  const member = `${node.callee?.object?.name}.${node.callee?.property?.name}`
+  return node.type === 'CallExpression' && CHANGING_MEMBERS.includes(member) ? member : null
+}
 
 // WHY: TanStack Query runs a `select` in render, and a cached one does not run again: https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations
 function runInRender(node: Node): Node[] {
@@ -48,7 +55,7 @@ function cachedCalls(node: Node, cached = false, runsInRender = false, callbacks
   if (node.type.includes('Function') && !runsInRender) cached = false
   if (node.type === 'IfStatement' && node.test && readsMemoCache(node.test)) cached = true
   const name = node.type === 'CallExpression' ? node.callee?.property?.name ?? node.callee?.name ?? '' : ''
-  const read = readsClock(node) ? 'clock' : changesUnderTheSameArguments(node, name) ? name : null
+  const read = readsClock(node) ? 'clock' : changingMember(node) ?? (changesUnderTheSameArguments(node, name) ? name : null)
   const callbacksInRender = runInRender(node)
   const hoisted = cached ? callbacksInRender.flatMap((argument) => callbacks.get(argument.name ?? '') ?? []) : []
   return [
@@ -92,9 +99,17 @@ describe('React Compiler and reads that change under the same arguments', () => 
     expect(compiledCachedCalls('export function Due({ due, today }) { return <p title={isGoalDeadlinePast(due, today)} /> }', 'due.tsx')).toEqual([])
   })
 
+  it('finds a cached read of the query cache, the theme and a global, and accepts arguments that fix the answer', () => {
+    const prompt = 'export function Prompt({ client, label }) { const cached = client.getQueryData([label]); const tokens = createTokensV2(); return <p title={i18n.t("title")} data-bg={tokens.bg}>{cached}</p> }'
+
+    expect(compiledCachedCalls(prompt, 'prompt.tsx')).toEqual(['getQueryData', 'createTokensV2', 'i18n.t'])
+    expect(compiledCachedCalls('export function Panel({ scheme, mode }) { return <p title={createTokensV2(scheme, mode).bg} /> }', 'panel.tsx')).toEqual([])
+  })
+
   it('finds no cached read in the code of web, mobile and shared', () => {
-    const names = [...CHANGES_UNDER_THE_SAME_ARGUMENTS, ...ARGUMENTS_WITH_THE_DAY.keys()]
-    const reads = new RegExp(`new Date\\(\\)|Date\\.now\\(|\\b(${names.join('|')})\\(`)
+    const names = [...CHANGES_UNDER_THE_SAME_ARGUMENTS, ...ARGUMENTS_THAT_FIX_THE_ANSWER.keys()]
+    const members = CHANGING_MEMBERS.map((member) => member.replace('.', '\\.'))
+    const reads = new RegExp(`new Date\\(\\)|Date\\.now\\(|\\b(${[...names, ...members].join('|')})\\b`)
     const offenders = ['apps/web', 'apps/mobile', 'packages/shared/src'].flatMap((directory) => sources(path.join(root, directory)))
       .flatMap((file) => {
         const source = readFileSync(file, 'utf8')
@@ -102,5 +117,5 @@ describe('React Compiler and reads that change under the same arguments', () => 
       })
 
     expect(offenders).toEqual([])
-  }, 60_000)
+  }, 240_000)
 })

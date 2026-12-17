@@ -30,6 +30,7 @@ const PAUSED_FEATURES = [
 ] as const
 
 export function TrialExpiredModal() {
+  'use no memo' // WHY: React Compiler would cache the seen flag, so a dismissal in another tab would not show. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const guided = useFlag('orbit_guided_flows')
   const { sheetRef, closeSheet } = useSheetHost()

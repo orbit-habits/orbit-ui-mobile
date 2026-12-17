@@ -25,6 +25,7 @@ const ReferralDrawer = dynamic(() =>
 
 /** One-shot milestone nudge that hands off to the referral drawer. */
 export function ReferralPrompt() {
+  'use no memo' // WHY: React Compiler would cache a query cache read, so it would not see new data. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const { sheetRef, closeSheet } = useSheetHost()
   const queryClient = useQueryClient()

@@ -53,6 +53,7 @@ function resolveVariant(
  * Under `orbit_guided_flows` it is a centred dialog. That dialog leaves the screen while a celebration shows and returns after it, so a view holds one live Orbit.
  */
 export function MilestoneSharePrompt() {
+  'use no memo' // WHY: React Compiler would cache a query cache read, so it would not see new data. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const guided = useFlag('orbit_guided_flows')
   const { sheetRef, closeSheet } = useSheetHost()
