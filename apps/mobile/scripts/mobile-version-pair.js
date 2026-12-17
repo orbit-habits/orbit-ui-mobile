@@ -228,26 +228,45 @@ function planVersions(newest) {
   return { android, ios, inStep, laggingPlatform, nextVersion };
 }
 
+/** GitHub can answer a write with an error after it stored the write, so a read settles each failed write. */
+function writeOrFind(write, find) {
+  try {
+    return write();
+  } catch (error) {
+    const stored = find();
+    if (!stored) throw error;
+    return stored;
+  }
+}
+
 /**
  * Record one iOS upload. Each attempt first looks for the record of this exact upload on the commit,
- * so a lost creation response or a rerun reuses that record. A failed attempt repeats after a pause.
+ * so a rerun reuses that record. A failed attempt repeats after a pause.
  */
 function recordIosDeployment({ environment, appVersion, buildNumber, variant, sha, platformOnlyReason, repository, logUrl, github = GITHUB, pause = pauseFor }) {
   const reason = typeof platformOnlyReason === "string" ? platformOnlyReason.trim() : "";
   const upload = { app_version: appVersion, ios_build_number: buildNumber, variant };
   const deployments = `repos/${repository}/deployments`;
+  const readList = (path) => {
+    const list = github.read(path);
+    if (!Array.isArray(list)) throw new Error("GitHub returned an unexpected deployments response");
+    return list;
+  };
+  const findUpload = () => readList(`${deployments}?sha=${sha}&task=${TASKS.ios}&environment=${environment}&per_page=${DEPLOYMENT_PAGE_SIZE}`)
+    .find((candidate) => Object.entries(upload).every(([key, value]) => candidate?.payload?.[key] === value));
   const recordOnce = () => {
-    const recorded = github.read(`${deployments}?sha=${sha}&task=${TASKS.ios}&environment=${environment}&per_page=${DEPLOYMENT_PAGE_SIZE}`);
-    if (!Array.isArray(recorded)) throw new Error("GitHub returned an unexpected deployments response");
-    const deployment = recorded.find((candidate) => Object.entries(upload).every(([key, value]) => candidate?.payload?.[key] === value))
-      ?? github.write(deployments, {
-        ref: sha, task: TASKS.ios, environment,
-        description: `iOS ${appVersion} (${buildNumber}) to TestFlight ${variant}`,
-        auto_merge: false, required_contexts: [],
-        payload: { ...upload, ...(reason ? { platform_only_reason: reason } : {}) },
-      });
+    const deployment = findUpload() ?? writeOrFind(() => github.write(deployments, {
+      ref: sha, task: TASKS.ios, environment,
+      description: `iOS ${appVersion} (${buildNumber}) to TestFlight ${variant}`,
+      auto_merge: false, required_contexts: [],
+      payload: { ...upload, ...(reason ? { platform_only_reason: reason } : {}) },
+    }), findUpload);
     if (!Number.isInteger(deployment?.id)) throw new Error("GitHub returned a deployment without a numeric id");
-    github.write(`${deployments}/${deployment.id}/statuses`, { state: "success", log_url: logUrl, auto_inactive: false });
+    const statuses = `${deployments}/${deployment.id}/statuses`;
+    writeOrFind(
+      () => github.write(statuses, { state: "success", log_url: logUrl, auto_inactive: false }),
+      () => readList(`${statuses}?per_page=${DEPLOYMENT_PAGE_SIZE}`).find((status) => status?.state === "success"),
+    );
     return deployment.id;
   };
   for (let attempt = 1; ; attempt++) {
