@@ -710,7 +710,7 @@ jobs:
             return 1
           }
 
-          record_upload() {
+          find_upload() {
             local page=1 count
             deployment_id=''
             while :; do
@@ -727,11 +727,23 @@ jobs:
               if (( count < 100 )); then break; fi
               page=$((page + 1))
             done
+          }
+
+          # GitHub can save a write and still answer with an error, so a failed write is read back before it counts.
+          record_upload() {
+            local result statuses
+            find_upload || return "$?"
             if [[ -z "$deployment_id" ]]; then
-              if api_request deployments POST "$deployment_payload"; then :; else return "$?"; fi
-              deployment_id=$(jq -er '.id | select(type == "number")' "$response_file") || return 1
+              if api_request deployments POST "$deployment_payload"; then
+                deployment_id=$(jq -er '.id | select(type == "number")' "$response_file") || return 1
+              else
+                result=$?
+                find_upload && [[ -n "$deployment_id" ]] || return "$result"
+              fi
             fi
-            api_request "deployments/${deployment_id}/statuses" POST "$status_payload"
+            statuses="deployments/${deployment_id}/statuses"
+            if api_request "$statuses" POST "$status_payload"; then return 0; else result=$?; fi
+            api_request "${statuses}?per_page=100" && jq -e 'any(.[]; .state == "success")' "$response_file" > /dev/null || return "$result"
           }
 
           deployment_payload=$(jq -n \
