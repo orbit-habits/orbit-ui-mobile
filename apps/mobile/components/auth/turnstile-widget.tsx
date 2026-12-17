@@ -1,6 +1,5 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
-import { SkeletonFace } from '@/components/ui/skeleton'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Animated, AppState, Text, View, type LayoutChangeEvent } from 'react-native'
 import { useTranslation } from 'react-i18next'
@@ -11,9 +10,9 @@ import {
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { WebViewErrorEvent, WebViewHttpErrorEvent } from 'react-native-webview/lib/WebViewTypes'
-import { motionDurations, motionEasings, SPACING } from '@orbit/shared/theme'
+import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
-import { createTokensV2, radius } from '@/lib/theme'
+import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
 import { shouldLoadTurnstileFrame, TURNSTILE_ORIGIN_ALLOWLIST, urlHost } from '@/lib/turnstile-frames'
@@ -327,7 +326,7 @@ export function TurnstileWidget({
   const challengeHidden = state !== 'interactive'
   const stopped = state === 'failed' || state === 'expired'
   // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://reactnative.dev/docs/layout-props
-  const closed = state === 'idle' || state === 'solved'
+  const closed = !stopped && challengeHidden
   const { slotStyle, onContentLayout } = useSlotMotion(closed, stackGap)
 
   return (
@@ -356,12 +355,7 @@ export function TurnstileWidget({
           />}
       </View>
       <View testID="turnstile-message" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <View accessibilityLiveRegion="polite" style={{ flexShrink: 1, flexGrow: state === 'loading' ? 1 : 0 }}>
-          {state === 'loading' && <View testID="turnstile-wait" style={{ height: TURNSTILE_CHALLENGE_HEIGHT, alignItems: 'center', justifyContent: 'center',
-            paddingHorizontal: SPACING.s16, borderRadius: radius.md, overflow: 'hidden' }}>
-            <SkeletonFace tokens={tokens} />
-            <Text style={{ color: tokens.fg2, textAlign: 'center' }}>{t('auth.turnstileLoading')}</Text>
-          </View>}
+        <View accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
           {stopped &&
             <Text style={{ color: tokens.statusBadText, textAlign: 'center' }} accessibilityRole="alert">
               {t(state === 'failed' ? 'auth.turnstileFailed' : 'auth.turnstileExpired')}

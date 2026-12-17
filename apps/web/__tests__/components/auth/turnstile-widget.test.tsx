@@ -58,8 +58,8 @@ it('clears failed and expired tokens and offers retry', async () => {
   expect(onToken).toHaveBeenLastCalledWith('fresh-token')
 
   rerender(<TurnstileWidget siteKey="site-key" resetKey={1} onToken={onToken} />)
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading'))
-  expect(reset).toHaveBeenCalledWith('widget-1')
+  await waitFor(() => expect(reset).toHaveBeenCalledWith('widget-1'))
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement()
 
   act(() => callbacks['expired-callback']())
   expect(onToken).toHaveBeenLastCalledWith(null)
@@ -164,15 +164,13 @@ it('closes the slot and takes away the column gap when nothing shows, and opens 
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
   expect(screen.getByTestId('turnstile-challenge')).toContainElement(renderWidget.mock.calls[0]![0] as HTMLElement)
   const callbacks = renderWidget.mock.calls[0]![1] as ChallengeCallbacks
-  expect(read(), 'loading shows the wait skeleton').toEqual(open)
-  expect(document.querySelector('[data-turnstile-wait]')!.className).not.toContain('sr-only')
+  expect(read(), 'loading').toEqual(closed)
   act(() => callbacks['before-interactive-callback']())
   expect(read(), 'interactive shows the challenge').toEqual({ ...open, challenge: `${TURNSTILE_CHALLENGE_HEIGHT}px` })
   act(() => callbacks['after-interactive-callback']())
-  expect(read(), 'loading after the tap').toEqual(open)
+  expect(read(), 'loading after the tap').toEqual(closed)
   act(() => callbacks.callback('fresh-token'))
   expect(read(), 'solved with no space and no gap').toEqual(closed)
-  expect(document.querySelector('[data-turnstile-wait]'), 'no skeleton in the flow after the pass').toBeNull()
   act(() => callbacks['expired-callback']())
   expect(read(), 'expired shows the message with Retry').toEqual(open)
   expect(screen.getByRole('button', { name: 'auth.turnstileRetry' })).toBeInTheDocument()
@@ -191,6 +189,7 @@ it('animates the slot between 0fr and 1fr with the shared base timing and settle
   expect(state()).toEqual({ rows: '0fr', margin: '-24px', minHeight: '', overflow: 'hidden' })
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
   expect(slot.style.transition).toBe(`grid-template-rows ${timing}, margin-block-start ${timing}`)
+  act(() => (renderWidget.mock.calls[0]![1] as ChallengeCallbacks)['before-interactive-callback']())
   expect(state()).toEqual({ rows: '1fr', margin: '0px', minHeight: `${TURNSTILE_CHALLENGE_HEIGHT}px`, overflow: 'hidden' })
   fireEvent.transitionEnd(slot)
   expect(state()).toEqual({ rows: '1fr', margin: '0px', minHeight: `${TURNSTILE_CHALLENGE_HEIGHT}px`, overflow: '' })
@@ -210,6 +209,7 @@ it('sets the open and closed slot values at once when reduced motion is on', asy
   const state = () => ({ transition: slot.style.transition, rows: slot.style.gridTemplateRows, margin: slot.style.marginBlockStart, minHeight: body.style.minHeight, overflow: body.parentElement!.style.overflow })
   expect(state()).toEqual({ transition: 'none', rows: '0fr', margin: '-24px', minHeight: '', overflow: 'hidden' })
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
+  act(() => (renderWidget.mock.calls[0]![1] as ChallengeCallbacks)['before-interactive-callback']())
   expect(state()).toEqual({ transition: 'none', rows: '1fr', margin: '0px', minHeight: `${TURNSTILE_CHALLENGE_HEIGHT}px`, overflow: '' })
   act(() => (renderWidget.mock.calls[0]![1] as ChallengeCallbacks).callback('fresh-token'))
   expect(state()).toEqual({ transition: 'none', rows: '0fr', margin: '-24px', minHeight: '', overflow: 'hidden' })
@@ -320,20 +320,20 @@ it('hides the quiet challenge after it passes and shows it again when it needs a
   expect(getComputedStyle(challenge).display).not.toBe('none')
 })
 
-it('shows the loading sentence only while no challenge waits for the person', async () => {
+it('says nothing while the check runs, before and after the challenge', async () => {
   const renderWidget = vi.fn((..._args: unknown[]) => 'interactive-widget')
   ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
   render(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
-  expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading')
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   const callbacks = renderWidget.mock.calls[0]![1] as {
     'before-interactive-callback': () => void
     'after-interactive-callback': () => void
   }
   act(() => callbacks['before-interactive-callback']())
-  expect(screen.getByRole('status')).toHaveTextContent('')
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   act(() => callbacks['after-interactive-callback']())
-  expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading')
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement()
 })
 
 it('keeps checking while the widget runs a failed challenge again and reports the failure after two more runs fail', async () => {
@@ -352,7 +352,7 @@ it('keeps checking while the widget runs a failed challenge again and reports th
   act(() => { expect(callbacks['error-callback']('600010')).toBe(true) })
   expect(onStateChange).toHaveBeenLastCalledWith('loading')
   expect(onToken).toHaveBeenLastCalledWith(null)
-  expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading')
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   expect(screen.queryByRole('button', { name: 'auth.turnstileRetry' })).toBeNull()
 
   act(() => callbacks['before-interactive-callback']())
@@ -513,27 +513,14 @@ it('stops a waiting automatic run and gives two runs again when the form asks fo
   expect(onStateChange).toHaveBeenLastCalledWith('failed')
 })
 
-it('draws the wait as a skeleton in the box of the check, with its sentence kept, and never as text alone', async () => {
+it('takes no space and says nothing while the check runs', async () => {
   const renderWidget = vi.fn((..._args: unknown[]) => 'waiting-widget')
   ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
-  const { container } = render(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
+  const { container } = render(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('auth.turnstileLoading'))
-  const wait = container.querySelector<HTMLElement>('[data-turnstile-wait]')!
-  expect(wait.style.height).toBe(`${TURNSTILE_CHALLENGE_HEIGHT}px`)
-  expect(wait.querySelector('[data-slot="skeleton-face"] [data-variant="fill"]')).not.toBeNull()
-  expect(wait).toContainElement(screen.getByRole('status'))
-  expect(container.querySelector('.animate-spin')).toBeNull()
-
-  const callbacks = renderWidget.mock.calls[0]![1] as ChallengeCallbacks
-  act(() => callbacks['before-interactive-callback']())
-  expect(container.querySelector('[data-turnstile-wait]'), 'the challenge takes the box, so the wait leaves it').toBeNull()
-  expect(screen.getByRole('status')).toHaveTextContent('')
-  act(() => callbacks['after-interactive-callback']())
-  expect(container.querySelector('[data-turnstile-wait] [data-slot="skeleton-face"]'), 'the run after the tap waits in the same skeleton').not.toBeNull()
-
-  act(() => callbacks.callback('fresh-token'))
-  expect(container.querySelector('[data-slot="skeleton-face"]')).toBeNull()
+  const { gridTemplateRows, marginBlockStart } = screen.getByTestId('turnstile-slot').style
+  expect({ gridTemplateRows, marginBlockStart, text: container.textContent }).toEqual({ gridTemplateRows: '0fr', marginBlockStart: '-24px', text: '' })
+  expect(container.querySelector('[data-slot="skeleton-face"], .animate-spin, [role="status"]')).toBeNull()
 })
 
 function reportedFailures() {
@@ -671,14 +658,14 @@ async function renderWithFakeClock(quietBridge = false) {
 }
 
 function shownSentences() {
-  return { status: screen.getByRole('status').textContent, alert: screen.getByRole('alert').textContent }
+  return { status: screen.queryByRole('status')?.textContent ?? '', alert: screen.getByRole('alert').textContent }
 }
 
 function advance(milliseconds: number) {
   act(() => { vi.advanceTimersByTime(milliseconds) })
 }
 
-const loadingSentence = { status: 'auth.turnstileLoading', alert: '' }
+const loadingSentence = { status: '', alert: '' }
 const failedSentence = { status: '', alert: 'auth.turnstileFailed' }
 const deadlineEvent = () => ({ message: 'turnstile_load_failed', operation: 'turnstile_load', kind: 'run_deadline', host: 'challenges.cloudflare.com',
   status_code: null, code: null, fingerprint: ['turnstile_load_failed', 'run_deadline', ''] })
