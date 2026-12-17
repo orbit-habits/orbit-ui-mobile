@@ -223,7 +223,7 @@ it('keeps config defaults without fetching before authentication', async () => {
   function ConfigProbe() { config = useConfig(); return null }
   const generation = getSessionGeneration()
   await mount(<ConfigProbe />)
-  await vi.waitFor(() => expect(config?.fetchStatus).toBe('idle'))
+  await vi.waitFor(() => expect(config?.isFetching).toBe(false))
 
   expect(config?.config).toEqual(DEFAULT_CONFIG)
   expect(requestCount(API.config.get)).toBe(0)

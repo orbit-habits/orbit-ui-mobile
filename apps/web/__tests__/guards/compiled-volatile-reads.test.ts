@@ -6,7 +6,7 @@ import path from 'node:path'
 type Node = { type: string; name?: string; callee?: Node; property?: Node; object?: Node; arguments?: Node[]; test?: Node; consequent?: Node; left?: Node; right?: Node; key?: Node; value?: Node }
 
 const require = createRequire(import.meta.url)
-const babel = require('@babel/core') as { transformSync: (code: string, options: object) => { ast: Node } }
+const babel = require('@babel/core') as { transformSync: (code: string, options: object) => { ast: Node; code: string } }
 const compiler = require.resolve('babel-plugin-react-compiler')
 const root = path.resolve(__dirname, '../../../..')
 
@@ -58,11 +58,13 @@ function cachedCalls(node: Node, cached = false, runsInRender = false, callbacks
   ]
 }
 
-const compiledCachedCalls = (source: string, filename: string) => cachedCalls(babel.transformSync(source, {
-  filename, ast: true, code: false, babelrc: false, configFile: false,
+const compile = (source: string, filename: string) => babel.transformSync(source, {
+  filename, ast: true, babelrc: false, configFile: false,
   parserOpts: { plugins: ['typescript', 'jsx'] },
   plugins: [[compiler, { target: '19', panicThreshold: 'none', environment: { enableFunctionOutlining: false } }]],
-}).ast)
+})
+
+const compiledCachedCalls = (source: string, filename: string) => cachedCalls(compile(source, filename).ast)
 
 const sources = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
   if (SKIPPED.has(entry.name) || entry.name.startsWith('.')) return []
@@ -90,6 +92,12 @@ describe('React Compiler and reads that change under the same arguments', () => 
 
     expect(compiledCachedCalls(rows, 'rows.ts')).toEqual(['isGoalDeadlinePast', 'buildCalendarDayMap'])
     expect(compiledCachedCalls('export function Due({ due, today }) { return <p title={isGoalDeadlinePast(due, today)} /> }', 'due.tsx')).toEqual([])
+  })
+
+  it.each(['web', 'mobile'])('keeps the bare read that makes the %s useConfig track a field', (app) => {
+    const file = path.join(root, 'apps', app, 'hooks/use-config.ts')
+
+    expect(compile(readFileSync(file, 'utf8'), file).code).toContain('void query.data')
   })
 
   it('finds no cached read in the code of web, mobile and shared', () => {
