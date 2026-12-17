@@ -8,12 +8,11 @@ import type { HabitDetail } from '@orbit/shared/types/habit'
 import { normalizeHabitQueryData } from '@orbit/shared/utils'
 import { useParentPromptQueue } from '@/components/habits/use-parent-prompt-queue'
 import { useHabitListVisibility, useHabitRecentCompletionState, useHabitRecentCompletions } from '@/components/habits/use-habit-list-state'
-import { fetchJson } from '@/lib/api-fetch'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
-vi.mock('@/lib/api-fetch', async importOriginal => ({
-  ...await importOriginal<typeof import('@/lib/api-fetch')>(), fetchJson: vi.fn(),
-}))
+
+const requestPath = (input: RequestInfo | URL) =>
+  new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
 
 const date = '2026-09-12'
 let tree: ReactTestRenderer | undefined
@@ -31,7 +30,10 @@ async function mountDrillQueue(partialList = false, stale = true) {
   let releaseDetail!: (detail: HabitDetail) => void
   let rejectDetail!: (error: Error) => void
   const detailResponse = new Promise<HabitDetail>((resolve, reject) => { releaseDetail = resolve; rejectDetail = reject })
-  vi.mocked(fetchJson).mockReset().mockResolvedValueOnce(initial).mockImplementation(() => detailResponse)
+  const fetchMock = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(initial))
+    .mockImplementation(() => detailResponse.then(detail => Response.json(detail)))
+  vi.stubGlobal('fetch', fetchMock)
   const snapshot = normalizeHabitQueryData(partialList ? [createMockHabitScheduleItem({
     id: initial.id, frequencyUnit: null, isGeneral: true, isBadHabit: true, hasSubHabits: true,
     children: [createMockHabitScheduleChild({ id: 'second', frequencyUnit: null, isGeneral: true, isBadHabit: true })],
@@ -66,7 +68,7 @@ async function mountDrillQueue(partialList = false, stale = true) {
   await act(() => drill.drillInto('parent'))
   if (stale) await act(refetch)
   return {
-    current: () => queue, drill: () => drill, log, refetch,
+    current: () => queue, drill: () => drill, fetchMock, log, refetch,
     failDetail: async () => {
       await act(async () => { rejectDetail(new TypeError('Network request failed')); await detailResponse.catch(() => {}) })
     },
@@ -84,11 +86,11 @@ async function mountDrillQueue(partialList = false, stale = true) {
       })
     },
     replaceDetail: async (parentCompleted: boolean) => {
-      vi.mocked(fetchJson).mockResolvedValue({ ...initial, isCompleted: parentCompleted, children: initial.children.map(child => ({ ...child, isCompleted: true })) })
+      fetchMock.mockImplementation(() => Promise.resolve(Response.json({ ...initial, isCompleted: parentCompleted, children: initial.children.map(child => ({ ...child, isCompleted: true })) })))
       await act(refetch)
     },
     openOtherParent: async () => {
-      vi.mocked(fetchJson).mockImplementation(async path => path === API.habits.get('other') ? { ...initial, id: 'other', children: [] } : detailResponse)
+      fetchMock.mockImplementation(async input => Response.json(requestPath(input) === API.habits.get('other') ? { ...initial, id: 'other', children: [] } : await detailResponse))
       await act(() => { void drill.drillInto('other') })
     },
   }
@@ -97,7 +99,7 @@ async function mountDrillQueue(partialList = false, stale = true) {
 it.each(['direct', 'callback', 'bulk'] as const)('waits for drill-only settlement inventory after a %s slip', async path => {
   const queue = await mountDrillQueue()
   await queue.resolve(path)
-  expect(vi.mocked(fetchJson)).toHaveBeenCalledTimes(path === 'direct' ? 3 : 2)
+  expect(queue.fetchMock).toHaveBeenCalledTimes(path === 'direct' ? 3 : 2)
   expect(queue.drill().settlementHabitsById.get('parent')?.isCompleted).toBe(false)
   expect(queue.current().parentPrompt).toBeNull()
   expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(path === 'direct' ? ['second'] : [])
@@ -122,7 +124,7 @@ it.each(['direct', 'callback', 'bulk'] as const)('continues %s settlement offlin
   onlineManager.setOnline(false)
   await queue.resolve(path)
   expect(queue.refetch).toHaveBeenCalledTimes(path === 'direct' ? 1 : 0)
-  expect(fetchJson).toHaveBeenCalledOnce()
+  expect(queue.fetchMock).toHaveBeenCalledOnce()
   expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
