@@ -12,7 +12,6 @@ import {
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { useCurrentTheme } from '@/stores/theme-store'
-import { SkeletonFace } from '@/components/ui/skeleton'
 
 type ChallengeFailure = Readonly<{ kind: 'script' | 'script_deadline' | 'challenge' | 'unsupported' | 'run_deadline'; code?: string }>
 
@@ -379,15 +378,14 @@ export function TurnstileWidget({
     language: (language ?? appLocale).toLowerCase(),
   })
   // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://developer.mozilla.org/en-US/docs/Web/CSS/gap
-  const closed = state === 'idle' || state === 'solved'
+  const stopped = state === 'failed' || state === 'expired'
+  const closed = !stopped && state !== 'interactive'
   const { slotStyle, clipStyle, bodyStyle, onTransitionEnd } = useSlotMotion(closed, stackGap)
 
   // WHY: Cloudflare documents no success state for interaction-only, so the form hides the passed widget itself https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
   const passedStyle = { display: state === 'solved' ? 'none' : undefined }
   if (quiet) return <div ref={containerRef} style={{ position: challengeVisible ? undefined : 'absolute', ...passedStyle }} />
 
-  const stopped = state === 'failed' || state === 'expired'
-  const waiting = state === 'loading'
   const challengeHidden = state !== 'interactive'
   return (
     <div data-testid="turnstile-slot" className="grid text-sm text-[var(--fg-2)]" onTransitionEnd={onTransitionEnd} style={slotStyle}>
@@ -397,11 +395,6 @@ export function TurnstileWidget({
         <div ref={containerRef} className="w-full" style={passedStyle} />
       </div>
       <div data-testid="turnstile-message" className="flex items-center justify-center gap-2 text-center">
-        <div data-turnstile-wait={waiting ? '' : undefined} className={waiting ? 'relative isolate grid w-full place-items-center overflow-hidden rounded-[var(--r-well)] px-4' : 'sr-only'}
-          style={waiting ? { height: TURNSTILE_CHALLENGE_HEIGHT } : undefined}>
-          {waiting ? <SkeletonFace /> : null}
-          <p role="status">{waiting ? t('auth.turnstileLoading') : ''}</p>
-        </div>
         <p role="alert" className={`text-[var(--status-bad-text)] ${stopped ? '' : 'sr-only'}`}>
           {stopped ? t(state === 'failed' ? 'auth.turnstileFailed' : 'auth.turnstileExpired') : ''}
         </p>

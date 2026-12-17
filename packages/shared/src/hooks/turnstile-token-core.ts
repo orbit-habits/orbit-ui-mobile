@@ -40,7 +40,7 @@ export function turnstileBridgeRetryDelayMs(retry: number): number {
   return Math.min(TURNSTILE_RETRY_INTERVAL_MS * 2 ** retry, TURNSTILE_BRIDGE_BACKOFF_CAP_MS)
 }
 
-/** The sign-in forms keep a slot of this height for the human check in every state, so the column does not move when the state changes. */
+/** The height of an open challenge. The sign-in forms show nothing while the check runs and after it passes. */
 // WHY: Cloudflare sizes the flexible widget at 100% width and 65px height https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 export const TURNSTILE_CHALLENGE_HEIGHT = 65
 export const TURNSTILE_CHALLENGE_HOST = 'challenges.cloudflare.com'

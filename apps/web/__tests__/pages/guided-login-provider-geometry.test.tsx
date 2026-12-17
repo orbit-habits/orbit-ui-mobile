@@ -106,17 +106,18 @@ describe('the guided sign-in providers in Chromium', () => {
 
   const steadyScreens = [{ width: 320, height: 640 }, { width: 375, height: 667 }, { width: 1280, height: 915 }]
     .flatMap(screen => (['email', 'code'] as const).map(step => ({ ...screen, step })))
-  it.each(steadyScreens)('keeps the $step content at one place and one height while the check shows, and closes the check slot with its gap once the check passes at $width x $height', async ({ width, height, step }) => {
+  it.each(steadyScreens)('keeps the $step content still while the check runs and passes, and at one place and one height while it shows at $width x $height', async ({ width, height, step }) => {
     vi.stubEnv('NEXT_PUBLIC_APPLE_CLIENT_ID', 'test-client')
     const seen = {} as Record<CheckState, { contentTop: number; contentBottom: number }>
     for (const check of ['loading', 'challenge', 'none', 'expired', 'failed'] as const) {
       seen[check] = await readBlock({ browser, stylesheet }, await renderSignIn(step, check, width), { width, height })
       cleanup()
     }
-    for (const check of ['challenge', 'expired', 'failed'] as const) {
-      expect(seen[check], `${check}: the content moved or changed its height: ${JSON.stringify(seen)}`).toEqual(seen.loading)
+    for (const check of ['expired', 'failed'] as const) {
+      expect(seen[check], `${check}: the content moved or changed its height: ${JSON.stringify(seen)}`).toEqual(seen.challenge)
     }
+    expect(seen.none, `the pass moved the content: ${JSON.stringify(seen)}`).toEqual(seen.loading)
     const blockHeight = (check: CheckState) => seen[check].contentBottom - seen[check].contentTop
-    expect(blockHeight('none'), `the passed check takes no height and no column gap: ${JSON.stringify(seen)}`).toBeCloseTo(blockHeight('loading') - FLEXIBLE_CHALLENGE_HEIGHT - COLUMN_GAP, 1)
+    expect(blockHeight('none'), `the passed check takes no height and no column gap: ${JSON.stringify(seen)}`).toBeCloseTo(blockHeight('challenge') - FLEXIBLE_CHALLENGE_HEIGHT - COLUMN_GAP, 1)
   })
 })
