@@ -78,6 +78,33 @@ const SIGN_IN_TEXT = /not logged in|log in\b|sign in\b|\b401\b|unauthenticated/i
 /** True for the text of a reached quota. A model capacity error (503) is a short outage that the CLI retries, so it is no limit. */
 export const isGeminiUsageLimit = (message) => typeof message === "string" && LIMIT_TEXT.test(message) && !CAPACITY_TEXT.test(message)
 
+// The duration of `Resets in <t>` has the form of a Go duration (`1h55m7s`). "ms" is no minute.
+const RESET_TEXT = /\bResets in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+(?:\.\d+)?)s)?/i
+
+/** The time in ms that `Resets in <t>` of a limit text names, or null when the text names none. */
+export const geminiResetIn = (message) => {
+  const match = typeof message === "string" ? RESET_TEXT.exec(message) : null
+  if (match === null || match.slice(1).every((part) => part === undefined)) return null
+  const [hours, minutes, seconds] = match.slice(1).map((part) => Number(part ?? 0))
+  return Math.ceil(((hours * 60 + minutes) * 60 + seconds) * 1000)
+}
+
+const AGY_ERROR_LINE = /^AGY_ERROR: (\{.*\})\s*$/
+
+/** The text of the last `AGY_ERROR` line of a used up quota (status RESOURCE_EXHAUSTED or code 429, no model capacity error), or null. */
+const agyLimitError = (logText) => {
+  let found = null
+  for (const line of logText.split("\n")) {
+    const json = AGY_ERROR_LINE.exec(line)?.[1]
+    if (json === undefined || CAPACITY_TEXT.test(json)) continue
+    try {
+      const error = JSON.parse(json)
+      if (error?.status === "RESOURCE_EXHAUSTED" || error?.error_code === 429) found = String(error.short_error ?? `${error.status} (code ${error.error_code})`)
+    } catch { /* a cut line */ }
+  }
+  return found
+}
+
 const parseLines = function* (logText) {
   for (const line of logText.split("\n")) {
     if (!line.startsWith("{")) continue
@@ -107,11 +134,16 @@ export const geminiResultText = (logText) => {
   return typeof result?.response === "string" && result.status === "SUCCESS" ? result.response : ""
 }
 
-/** The same shape as the Claude verdict. A log with no `result` has no failure (the exit code says how it ended), and `SUCCESS` is the only status that is no failure. */
+/**
+ * The same shape as the Claude verdict. A log with no `result` has no failure (the exit code says how it ended), and `SUCCESS` is the only status that is no failure.
+ * A run that did not succeed and logged an `AGY_ERROR` line of a used up quota is a usage limit, and that line is its error.
+ */
 export const geminiFinalResult = (logText) => {
   const result = resultOf(logText)
-  const failure = result === null || result.status === "SUCCESS" ? null : String(result.error ?? result.status ?? "the run failed")
-  const limit = isGeminiUsageLimit(failure)
+  const reported = result === null || result.status === "SUCCESS" ? null : String(result.error ?? result.status ?? "the run failed")
+  const agyLimit = result?.status === "SUCCESS" ? null : agyLimitError(logText)
+  const limit = isGeminiUsageLimit(reported) || agyLimit !== null
+  const failure = limit && !isGeminiUsageLimit(reported) ? agyLimit : reported
   const clean = result !== null && failure === null
   return {
     usageLimitReached: limit,
