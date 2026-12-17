@@ -2,6 +2,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import loadConfig from 'next/dist/server/config'
+import { PHASE_PRODUCTION_BUILD } from 'next/constants'
 
 type Node = { type: string; name?: string; callee?: Node; property?: Node; object?: Node; arguments?: Node[]; test?: Node; consequent?: Node; left?: Node; right?: Node; key?: Node; value?: Node }
 
@@ -65,10 +67,10 @@ function cachedCalls(node: Node, cached = false, runsInRender = false, callbacks
   ]
 }
 
-const compiledCachedCalls = (source: string, filename: string) => cachedCalls(babel.transformSync(source, {
+const compiledCachedCalls = (source: string, filename: string, compilationMode = 'infer') => cachedCalls(babel.transformSync(source, {
   filename, ast: true, code: false, babelrc: false, configFile: false,
   parserOpts: { plugins: ['typescript', 'jsx'] },
-  plugins: [[compiler, { target: '19', panicThreshold: 'none', environment: { enableFunctionOutlining: false } }]],
+  plugins: [[compiler, { compilationMode, target: '19', panicThreshold: 'none', environment: { enableFunctionOutlining: false } }]],
 }).ast)
 
 const sources = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -106,14 +108,16 @@ describe('React Compiler and reads that change under the same arguments', () => 
     expect(compiledCachedCalls('export function Panel({ scheme, mode }) { return <p title={createTokensV2(scheme, mode).bg} /> }', 'panel.tsx')).toEqual([])
   })
 
-  it('finds no cached read in the code of web, mobile and shared', () => {
+  it('finds no cached read in the code of web, mobile and shared', async () => {
+    const { reactCompiler } = await loadConfig(PHASE_PRODUCTION_BUILD, path.join(root, 'apps/web'))
+    const webMode = typeof reactCompiler === 'object' ? reactCompiler.compilationMode : undefined
     const names = [...CHANGES_UNDER_THE_SAME_ARGUMENTS, ...ARGUMENTS_THAT_FIX_THE_ANSWER.keys()]
     const members = CHANGING_MEMBERS.map((member) => member.replace('.', '\\.'))
     const reads = new RegExp(`new Date\\(\\)|Date\\.now\\(|\\b(${[...names, ...members].join('|')})\\b`)
     const offenders = ['apps/web', 'apps/mobile', 'packages/shared/src'].flatMap((directory) => sources(path.join(root, directory)))
       .flatMap((file) => {
         const source = readFileSync(file, 'utf8')
-        return reads.test(source) && !isServerEntry(file, source) ? compiledCachedCalls(source, file).map((name) => `${path.relative(root, file)}: ${name}`) : []
+        return reads.test(source) && !isServerEntry(file, source) ? compiledCachedCalls(source, file, file.startsWith(path.join(root, 'apps/web')) ? webMode : undefined).map((name) => `${path.relative(root, file)}: ${name}`) : []
       })
 
     expect(offenders).toEqual([])

@@ -32,7 +32,7 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 - PERF-1 Continuous motion runs outside React: CSS, the Web Animations API or ref writes on web, Reanimated shared values on mobile. A running animation causes 0 React renders per frame. Check: `local/no-state-in-animation-frame`.
 - PERF-2 Press feedback never waits on a React render: a Reanimated shared value on mobile, an `:active` state that enters at 0 ms on web. Check: `local/no-state-on-press` and the computed style test.
 - PERF-3 A click commits its route and its state on the next frame. Motion follows and never waits on the network. Each destination has a `loading.tsx` next to its page and is prefetched. The loading view sits under `data-route-loading`, so route focus waits for the page heading. Check: `apps/web/__tests__/app/destination-loading.test.tsx`.
-- PERF-4 React Compiler stays on in web and mobile. Check: the two react-compiler config tests.
+- PERF-4 React Compiler stays on in web and mobile. Web compiles only a function whose body starts with `'use memo'`, so a new component on the Today path carries it. Check: the two react-compiler config tests.
 
 ## Tests
 

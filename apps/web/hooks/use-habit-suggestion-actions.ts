@@ -11,7 +11,6 @@ import { useChatStore } from '@/stores/chat-store'
 import type { HabitSuggestionActions } from '@orbit/shared/chat'
 
 export function useHabitSuggestionActions(messageId: string, language: string): HabitSuggestionActions {
-  'use no memo' // WHY: React Compiler would cache the account that this renders for. https://react.dev/reference/react-compiler/directives/use-no-memo
   const queryClient = useQueryClient()
   const generation = getAccountGeneration()
   const accountId = getHeldAccountId()

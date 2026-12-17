@@ -204,6 +204,7 @@ function SyncComposerDate({ onChange }: Readonly<{ onChange: (date: string | und
 }
 
 function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>) {
+  'use memo'
   const router = useRouter()
   useResetOnAccountChange(() => router.refresh())
   const pathname = usePathname()

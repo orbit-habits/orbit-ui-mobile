@@ -152,6 +152,7 @@ export function HabitRow(props: Readonly<HabitRowProps>) {
 }
 
 function RepeatHabitRow(props: Readonly<HabitRowProps>) {
+  'use memo'
   const t = useTranslations()
   const { displayReminderClock: displayClock } = useTimeFormat()
   const next = props.habit.nextReminderAtUtc
@@ -180,6 +181,7 @@ function HabitRowView({
   reorderInstructionsId,
   actions = EMPTY_ACTIONS,
 }: Readonly<HabitRowProps>) {
+  'use memo'
   const t = useTranslations()
   const meta = buildHabitRowMetaTokens(habit, supplementalMeta, t)
   const { supportingMeta: depthSupportingMeta, measureRef, largeText } = useHabitRowSupportingMeta(depth)
