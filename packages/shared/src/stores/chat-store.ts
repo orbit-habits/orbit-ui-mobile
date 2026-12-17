@@ -66,6 +66,11 @@ export function prepareChatRequest(
   else chat.setDraft(request.prompt)
 }
 
+// WHY: the composer controller reads only these fields. Read them with `useShallow`, so another field renders nothing. https://zustand.docs.pmnd.rs/reference/hooks/use-shallow
+export function selectComposerChat({ messages, isTyping, queuedPrompts, queuePaused, queueReady, replyActive, streamingMessageId, addMessage, updateMessage, appendToMessageContent, setIsTyping, setStreamingMessageId, draft, draftRevision, setDraft, draftHydrated, hydrateDraft }: ChatStoreState) {
+  return { messages, isTyping, queuedPrompts, queuePaused, queueReady, replyActive, streamingMessageId, addMessage, updateMessage, appendToMessageContent, setIsTyping, setStreamingMessageId, draft, draftRevision, setDraft, draftHydrated, hydrateDraft }
+}
+
 export function createChatStoreState(set: ChatStoreSet): ChatStoreState {
   return {
     conversationId: null,

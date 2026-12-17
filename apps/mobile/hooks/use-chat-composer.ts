@@ -7,6 +7,8 @@ import { FlatList,Linking } from "react-native"
 import { useTranslation } from "react-i18next"
 import { useQueryClient } from "@tanstack/react-query"
 import { resolveComposerChipSurface } from "@orbit/shared/chat"
+import { selectComposerChat } from "@orbit/shared/stores"
+import { useShallow } from "zustand/react/shallow"
 import type { ChatMessage } from "@orbit/shared/types"
 import { useProfile } from "@/hooks/use-profile"
 import { useHabitDetail,useHabits } from "@/hooks/use-habit-queries"
@@ -69,7 +71,7 @@ export function useChatComposer({ isOnline, offlineTitle, pathname = "/", select
   useEffect(() => {
     prefersReducedMotionRef.current = prefersReducedMotion
   }, [prefersReducedMotion])
-  const { messages, isTyping, queuedPrompts, queuePaused, queueReady, replyActive, streamingMessageId, addMessage, updateMessage, appendToMessageContent, setIsTyping, setStreamingMessageId, draft: input, draftRevision, setDraft: setInput, draftHydrated, hydrateDraft } = useChatStore()
+  const { messages, isTyping, queuedPrompts, queuePaused, queueReady, replyActive, streamingMessageId, addMessage, updateMessage, appendToMessageContent, setIsTyping, setStreamingMessageId, draft: input, draftRevision, setDraft: setInput, draftHydrated, hydrateDraft } = useChatStore(useShallow(selectComposerChat))
   const [sendError, setSendError] = useState<string | null>(null)
   const [activeSteps, setActiveSteps] = useState<{ domain: string; access: string }[]>([])
   const [lastFailedSend, setLastFailedSend] = useState<AttemptedSend | null>(null)

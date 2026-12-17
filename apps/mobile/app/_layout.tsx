@@ -78,9 +78,7 @@ import { CelebrationPanel } from '@/components/gamification/celebration-panel'
 import { AppToast } from '@/components/ui/app-toast'
 import { AppErrorScreen } from '@/components/ui/app-error-boundary'
 import { FocusProvenanceView } from '@/components/ui/focus-provenance-view'
-import { AstraConversation } from '@/components/chat/conversation'
-import { Composer } from '@/components/shell/composer'
-import { useChatComposer } from '@/hooks/use-chat-composer'
+import { ChatComposerProvider, ShellChatComposer, ShellChatConversation } from '@/components/chat/chat-composer-provider'
 import { useCurrentDate } from '@/app/(tabs)/use-today-date'
 import { getAccountId, useAccountId } from '@/lib/account-scope'
 import { readShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
@@ -160,19 +158,8 @@ function RootLayoutNav() {
   const todayFabHidden = useUIStore((state) => state.todayFabHidden)
   const setLastDestination = useUIStore((s) => s.setLastDestination)
   const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
-  const setAstraConversationOpen = useUIStore((s) => s.setAstraConversationOpen)
   const offline = useOffline()
   const offlineNotice = useOfflineNoticeContent()
-  const chat = useChatComposer({
-    isOnline: offline.isOnline,
-    offlineTitle: t('chat.offline.title'),
-    pathname,
-    today,
-    selectedDate: getComposerSelectedDate(date),
-    totalHabitCount: habitCountLoaded ? totalHabitCount : null,
-    includeGeneral,
-  })
-
   const topSegment = segments[0] as string | undefined
   const isNotFound = topSegment === '+not-found'
   const shellChrome = resolveShellChrome(pathname, lastDestination)
@@ -205,7 +192,7 @@ function RootLayoutNav() {
   )
   const notificationDeleteNotice = notificationDeleteNoticeOwner === null ? null : <NotificationDeleteNotice />
   const conversation = {
-    conversation: <AstraConversation chat={chat} />,
+    conversation: <ShellChatConversation />,
     conversationOpen: astraConversationOpen,
     conversationLabel: t('chat.title'),
   }
@@ -264,7 +251,15 @@ function RootLayoutNav() {
   }, [androidBackFallbackRoute, router])
 
   return (
-    <>
+    <ChatComposerProvider
+      isOnline={offline.isOnline}
+      offlineTitle={t('chat.offline.title')}
+      pathname={pathname}
+      today={today}
+      selectedDate={getComposerSelectedDate(date)}
+      totalHabitCount={habitCountLoaded ? totalHabitCount : null}
+      includeGeneral={includeGeneral}
+    >
       <StatusBar
         animated={!captureBuildEnabled}
         hidden={captureBuildEnabled}
@@ -276,15 +271,7 @@ function RootLayoutNav() {
           <Shell412
             safeAreaTop={isNotFound || pathname === '/search' || SHELL_ROOT_PATHS.includes(pathname)}
             {...conversation}
-            composer={!isNotFound && shellChrome.composer ? (
-              <Composer
-                {...chat.composerProps}
-                suggestions={chat.composerProps.suggestions}
-                onOpenConversation={() => setAstraConversationOpen(true)}
-                conversationLabel={t('todayAstra.openConversation')}
-                onSend={chat.composerProps.onSend}
-              />
-            ) : undefined}
+            composer={!isNotFound && shellChrome.composer ? <ShellChatComposer /> : undefined}
             notice={<>
               <CelebrationPanel />
               {notificationDeleteNotice}
@@ -325,7 +312,7 @@ function RootLayoutNav() {
       {isAuthenticated ? <AccountAutomaticEffects profile={profile} /> : null}
       <GlobalOverlays profile={profile} signedIn={isAuthenticated} />
       {!isAuthenticated ? <AppToast /> : null}
-    </>
+    </ChatComposerProvider>
   )
 }
 
