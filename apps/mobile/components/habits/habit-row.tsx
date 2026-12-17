@@ -36,14 +36,15 @@ import {
 } from './habit-row-model'
 import { styles } from './habit-row-styles'
 import { useHabitRowActivation } from './use-habit-row-activation'
+import { useCheckPress } from './use-check-press'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 
 /**
  * Action callbacks consumed by HabitRow.
  */
 export interface HabitRowActions {
-  onLog?: () => void
-  onUnlog?: () => void
+  onLog?: () => unknown
+  onUnlog?: () => unknown
   onSkip?: () => void
   onReschedule?: () => void
   onDelete?: () => void
@@ -121,6 +122,8 @@ export interface HabitRowProps {
   completionReadOnly?: boolean
   completionReason?: string
   completionStatusUnavailable?: boolean
+  /** Set it when a press on the check always writes, with no confirmation first. */
+  fillsCheckAtPress?: boolean
   childrenDone?: number
   childrenTotal?: number
   actions?: HabitRowActions
@@ -283,6 +286,7 @@ export const HabitRow = memo(function HabitRow({
   completionReadOnly: completionReadOnlyOverride,
   completionReason: completionReasonOverride,
   completionStatusUnavailable: completionStatusUnavailableOverride = false,
+  fillsCheckAtPress = false,
   childrenDone = 0,
   childrenTotal = 0,
   actions = EMPTY_HABIT_ROW_ACTIONS,
@@ -351,9 +355,9 @@ export const HabitRow = memo(function HabitRow({
   const handlePress = resolveBodyPressAction(isSelectMode, actions)
   const activation = useHabitRowActivation(handlePress, isSelectMode ? undefined : actions.onLongPressCard)
   const bodyPressFeedback = useBodyPressFeedback(tokens, isSelected)
-  const toggleStatusAction = isDoneForRange ? actions.onUnlog : actions.onLog
+  const check = useCheckPress(habit, isDoneForRange)
   const handleToggleStatus = () => {
-    if (!completionReadOnly) toggleStatusAction?.()
+    if (!completionReadOnly) check.toggle(actions, fillsCheckAtPress)
   }
 
   const bodyLayout = habitRowBodyLayout(depth, supportingMeta)
@@ -440,9 +444,9 @@ export const HabitRow = memo(function HabitRow({
             hasChildren={hasChildren}
             childrenDone={childrenDone}
             childrenTotal={childrenTotal}
-            isDoneForRange={isDoneForRange}
+            isDoneForRange={check.done}
             canLog={canLog}
-            dotState={dotState}
+            dotState={resolveHabitRowDotState(check.done, habit.isBadHabit, isOverdue)}
             hasMenuActions={hasMenuActions}
             actions={actions}
             tokens={tokens}
