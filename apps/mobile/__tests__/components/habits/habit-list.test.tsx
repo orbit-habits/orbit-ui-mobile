@@ -5336,7 +5336,7 @@ describe('HabitList', () => {
     expect(skipMutateAsync).not.toHaveBeenCalled()
   })
 
-  it('mutates the parent once after a confirmed bulk log succeeds', async () => {
+  it('completes only the marked sub-habits after a confirmed bulk log succeeds', async () => {
     const parent = createMockHabit({
       id: 'parent',
       hasSubHabits: true,
@@ -5361,12 +5361,8 @@ describe('HabitList', () => {
       await Promise.resolve()
     })
 
-    expect(logMutateAsync).toHaveBeenCalledTimes(1)
-    expect(logMutateAsync).toHaveBeenCalledWith({
-      habitId: parent.id,
-      date: TODAY,
-      intent: 'log',
-    })
+    expect(capturedDrillOptions?.recentlyCompletedIds.has(childA.id)).toBe(true)
+    expect(capturedDrillOptions?.recentlyCompletedIds.has(parent.id)).toBe(false)
     expect(skipMutateAsync).not.toHaveBeenCalled()
   })
 

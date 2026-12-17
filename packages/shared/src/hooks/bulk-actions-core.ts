@@ -10,7 +10,7 @@ export interface BulkActionsOptions {
   completionReadOnly: boolean
   accountTimeZone?: string | null
   habitsById: Map<string, NormalizedHabit>
-  habitListRef: { current: { settleBulkHabitResolutions: (resolutions: readonly HabitResolution[], date: string) => void } | null }
+  habitListRef: { current: { settleBulkHabitResolutions: (resolutions: readonly HabitResolution[], date: string, settleParents?: boolean) => void } | null }
   onSuccess: () => void
   onPartialFailure: (failedIds: string[]) => void
 }
