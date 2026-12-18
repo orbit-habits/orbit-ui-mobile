@@ -9,6 +9,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import type { CalendarMonthResponse, HabitScheduleItem, LogHabitResponse } from '@orbit/shared/types/habit'
 import { buildCalendarDayMap, formatAPIDate, hasHabitScheduleOnDate } from '@orbit/shared/utils'
 import { createGate, installHabitHookHarness, makeHabit, makeLogResponse, setOnline } from '@/__tests__/support/habit-hook-harness'
+import { useCalendarData } from '@/hooks/use-calendar-data'
 import { useLogHabit, useSkipHabit } from '@/hooks/use-habits'
 import { applyPostHogGate, posthog } from '@/lib/posthog'
 import { getAll } from '@/lib/offline-queue'
@@ -76,7 +77,7 @@ describe('mobile habit hooks XP, celebration gating, dated calendar row and recu
 
     await act(async () => { await hook.current.mutateAsync({ habitId: 'habit-1', intent: 'log', date: '2025-01-15' }) })
 
-    for (const key of [habitKeys.logs('habit-1'), habitKeys.metrics('habit-1'), summaryKey, gamificationKeys.profile(), profileKeys.detail()]) {
+    for (const key of [habitKeys.list({}), habitKeys.logs('habit-1'), habitKeys.metrics('habit-1'), summaryKey, gamificationKeys.profile(), profileKeys.detail()]) {
       expect(isInvalidated(key), JSON.stringify(key)).toBe(true)
     }
     expect(isInvalidated(goalKeys.lists())).toBe(false)
@@ -194,11 +195,15 @@ describe('mobile habit hooks XP, celebration gating, dated calendar row and recu
   it('keeps the dated calendar row patched when the write settles into the offline queue', async () => {
     const date = '2025-01-15'
     seedHabitList([makeHabit({ id: 'habit-1' })], 1)
-    const calendarKey = seedCalendar(date)
+    const calendarKey = habitKeys.calendar('2025-01-01', '2025-01-31')
+    harness.queryClient.setQueryData(calendarKey, {
+      habits: [makeHabit({ dueDate: date, scheduledDates: [date] })],
+      logs: { 'habit-1': [] },
+    } satisfies CalendarMonthResponse)
+    const hook = await harness.renderHook(() => ({ calendar: useCalendarData(new Date(2025, 0, 15)), log: useLogHabit() }))
     setOnline(false)
-    const hook = await harness.renderHook(() => useLogHabit())
 
-    await act(async () => { await hook.current.mutateAsync({ habitId: 'habit-1', date, intent: 'log' }) })
+    await act(async () => { await hook.current.log.mutateAsync({ habitId: 'habit-1', date, intent: 'log' }) })
 
     expect(getAll()).toEqual([expect.objectContaining({ type: 'logHabit' })])
     expect(getCalendarStatus(calendarKey, date)).toBe('completed')
