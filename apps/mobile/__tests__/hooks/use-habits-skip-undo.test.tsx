@@ -132,12 +132,12 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
     const undoPath = API.habits.undoSkip('habit-1', '11111111-1111-4111-8111-111111111111')
     seedHabitList([makeHabit({ id: 'habit-1' })])
     harness.setRoute(`POST ${API.habits.skip('habit-1')}`, () => new Response(null, { status: 204 }))
-    harness.setRoute(`POST ${undoPath}`, () => Response.json({ error: 'Restore failed' }, { status: 500 }))
+    harness.setRoute(`POST ${undoPath}`, () => Response.json({ error: 'Restore failed' }, { status: 400 }))
     const hook = await harness.renderHook(() => useSkipHabit())
     await act(async () => { await hook.current.mutateAsync({ habitId: 'habit-1' }) })
 
     await act(() => { useAppToastStore.getState().triggerAction() })
-    await vi.waitFor(() => expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ message: 'toast.errors.server', actionLabel: 'undo.action' }))
+    await vi.waitFor(() => expect(useAppToastStore.getState().currentToast?.toast).toMatchObject({ message: 'undo.restoreFailed', actionLabel: 'undo.action' }))
     expect(undoRequests()).toHaveLength(1)
 
     harness.setRoute(`POST ${undoPath}`, () => new Response(null, { status: 204 }))
