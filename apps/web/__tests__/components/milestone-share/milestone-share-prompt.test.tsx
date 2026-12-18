@@ -202,7 +202,7 @@ describe('MilestoneSharePrompt', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('pins Download over Later in the sheet footer, never in the scrolling body', async () => {
+  it('pins Download over Later in the sheet footer, never in the sheet body', async () => {
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()

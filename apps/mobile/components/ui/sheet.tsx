@@ -20,6 +20,7 @@ import { getModalError } from '@orbit/shared/stores'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { AppToast } from '@/components/ui/app-toast'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
+import { SheetContentBudgetContext } from '@/components/ui/sheet-content-budget'
 
 const MAX_HEIGHT_RATIO = 0.85
 const SCROLL_EDGE_PEEK = 24
@@ -212,6 +213,7 @@ export function Sheet({
   const reservedFooterHeight = footer ? footerHeight : 0
   const maxBodyHeight = Math.max(0, height * MAX_HEIGHT_RATIO - SCROLL_EDGE_PEEK - headerHeight - bottomInset)
   const maxScrollHeight = Math.max(0, maxBodyHeight - reservedFooterHeight)
+  const contentBudget = Math.max(0, maxScrollHeight - PADDING.sheetTop - PADDING.sheetBottom)
   const { recordPresentedTop, screenShift, virtualizedBodyRef } = useSheetScreenShift(bodyRef, headerHeight)
   const body = virtualizedBody ? (
     <View ref={virtualizedBodyRef} testID="sheet-virtualized-body" style={[bodyStyle, virtualizedBodyStyle(maxBodyHeight, Boolean(footer))]}>
@@ -278,7 +280,9 @@ export function Sheet({
         AccessibilityInfo.sendAccessibilityEvent(target, 'focus')
       }}
     >
-      {Platform.OS === 'android' ? <KeyboardAwareScreenShiftProvider value={screenShift}>{body}</KeyboardAwareScreenShiftProvider> : body}
+      <SheetContentBudgetContext value={contentBudget}>
+        {Platform.OS === 'android' ? <KeyboardAwareScreenShiftProvider value={screenShift}>{body}</KeyboardAwareScreenShiftProvider> : body}
+      </SheetContentBudgetContext>
     </TrueSheet>
     </OrbitOverlayLayer>
   )

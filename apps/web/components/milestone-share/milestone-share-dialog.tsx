@@ -6,6 +6,15 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { Sheet, type SheetHandle } from '@/components/ui/sheet'
 import { MILESTONE_SHARE_CARD_WIDTH } from './milestone-share-card'
 
+function heightLeftInSheet(frame: HTMLElement): number {
+  const panel = frame.closest<HTMLElement>('[role="dialog"]')
+  const body = frame.closest<HTMLElement>('[data-slot="sheet-body"]')
+  const cap = panel ? Number.parseFloat(getComputedStyle(panel).maxHeight) : Number.NaN
+  if (!panel || !body || Number.isNaN(cap)) return Infinity
+  return Math.floor(cap - (panel.clientHeight - body.clientHeight) - (body.scrollHeight - frame.offsetHeight))
+}
+
+/** Scales the card to fit the column width and the height that the sheet leaves, so the sheet never scrolls. Only the preview shrinks: the card keeps its 360 width for the capture. */
 export function MilestoneCardPreview({ children }: Readonly<{ children: ReactNode }>) {
   const frameRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -15,16 +24,18 @@ export function MilestoneCardPreview({ children }: Readonly<{ children: ReactNod
     const card = cardRef.current
     if (!frame || !card || typeof ResizeObserver === 'undefined') return undefined
     const observer = new ResizeObserver(() => {
-      if (frame.clientWidth === 0) return
-      const scale = Math.min(1, frame.clientWidth / MILESTONE_SHARE_CARD_WIDTH)
-      setFit({ scale, height: card.offsetHeight * scale })
+      if (frame.clientWidth === 0 || card.offsetHeight === 0) return
+      const scale = Math.max(0, Math.min(1, frame.clientWidth / MILESTONE_SHARE_CARD_WIDTH, heightLeftInSheet(frame) / card.offsetHeight))
+      const height = card.offsetHeight * scale
+      setFit((current) => (current.scale === scale && current.height === height ? current : { scale, height }))
     })
     observer.observe(frame)
     observer.observe(card)
+    for (const ancestor of [frame.closest('[role="dialog"]'), frame.closest('[data-slot="sheet-body"]')]) if (ancestor) observer.observe(ancestor)
     return () => observer.disconnect()
   }, [])
   return (
-    <div ref={frameRef} data-milestone-card-preview="" data-preview-scale={fit.scale} className="flex w-full justify-center overflow-hidden" style={{ height: fit.height }}>
+    <div ref={frameRef} data-milestone-card-preview="" data-preview-scale={fit.scale} className="flex w-full items-start justify-center overflow-hidden" style={{ height: fit.height }}>
       <div ref={cardRef} style={{ width: MILESTONE_SHARE_CARD_WIDTH, flex: '0 0 auto', transform: `scale(${fit.scale})`, transformOrigin: 'top center' }}>{children}</div>
     </div>
   )
