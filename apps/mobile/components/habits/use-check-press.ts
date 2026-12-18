@@ -1,4 +1,7 @@
 import { useState } from 'react'
-import { createUseCheckPress } from '@orbit/shared/hooks'
+import { createUseCheckPress, createUseSkipPress } from '@orbit/shared/hooks'
 
-export const useCheckPress = createUseCheckPress({ useState, requestFrame: (callback) => requestAnimationFrame(callback) })
+const adapters = { useState, requestFrame: (callback: () => void) => requestAnimationFrame(callback) }
+
+export const useCheckPress = createUseCheckPress(adapters)
+export const useSkipPress = createUseSkipPress(adapters)

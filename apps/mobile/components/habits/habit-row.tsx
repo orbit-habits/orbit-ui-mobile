@@ -1,4 +1,4 @@
-import { SPACING } from '@orbit/shared/theme'
+import { SPACING, resolveMotionPreset } from '@orbit/shared/theme'
 import { InsetFocusPressable as Pressable, type InsetFocusPressableProps } from '@/components/ui/inset-focus-pressable'
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle, type LayoutChangeEvent } from 'react-native'
@@ -21,6 +21,7 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { HabitRowBase } from '@orbit/shared/contracts/lists'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import { useTimeFormat } from '@/hooks/use-time-format'
+import { toCssTransition, usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import * as Menu from '@/components/ui/dropdown-menu'
@@ -36,7 +37,7 @@ import {
 } from './habit-row-model'
 import { styles } from './habit-row-styles'
 import { useHabitRowActivation } from './use-habit-row-activation'
-import { useCheckPress } from './use-check-press'
+import { useCheckPress, useSkipPress } from './use-check-press'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 
 /**
@@ -45,7 +46,7 @@ import { MotionPressable } from '@/components/ui/motion-pressable'
 export interface HabitRowActions {
   onLog?: () => unknown
   onUnlog?: () => unknown
-  onSkip?: () => void
+  onSkip?: () => unknown
   onReschedule?: () => void
   onDelete?: () => void
   onDuplicate?: () => void
@@ -93,7 +94,7 @@ function SelectionSpacer({ width }: Readonly<{ width: number }>) {
 }
 
 function runMenuAction(actions: HabitRowActions, id: string): void {
-  const handlers: Record<string, (() => void) | undefined> = {
+  const handlers: Record<string, (() => unknown) | undefined> = {
     add: actions.onAddSubHabit,
     move: actions.onMoveParent,
     skip: actions.onSkip,
@@ -124,6 +125,8 @@ export interface HabitRowProps {
   completionStatusUnavailable?: boolean
   /** Set it when a press on the check always writes, with no confirmation first. */
   fillsCheckAtPress?: boolean
+  /** Set it when Skip in the menu always writes, so the row starts to leave at the press. */
+  leavesAtSkip?: boolean
   childrenDone?: number
   childrenTotal?: number
   actions?: HabitRowActions
@@ -287,6 +290,7 @@ export const HabitRow = memo(function HabitRow({
   completionReason: completionReasonOverride,
   completionStatusUnavailable: completionStatusUnavailableOverride = false,
   fillsCheckAtPress = false,
+  leavesAtSkip = false,
   childrenDone = 0,
   childrenTotal = 0,
   actions = EMPTY_HABIT_ROW_ACTIONS,
@@ -358,6 +362,17 @@ export const HabitRow = memo(function HabitRow({
   const check = useCheckPress(habit, isDoneForRange)
   const handleToggleStatus = () => {
     if (!completionReadOnly) check.toggle(actions, fillsCheckAtPress)
+  }
+
+  const skipPress = useSkipPress(habit)
+  const exitStyle = useRowExitStyle(skipPress.leaving)
+  const handleMenuPress = (id: string) => {
+    if (id === 'skip' && leavesAtSkip) skipPress.show()
+  }
+  const handleMenuSelect = (id: string) => {
+    const { onSkip } = actions
+    if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
+    else runMenuAction(actions, id)
   }
 
   const bodyLayout = habitRowBodyLayout(depth, supportingMeta)
@@ -461,23 +476,32 @@ export const HabitRow = memo(function HabitRow({
 
   return (
     <Menu.Root open={menuVisible} onOpenChange={setMenuVisible}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd)}>
-      <HabitRowLayout habitTitle={habit.title} depth={depth} descriptionPresent={Boolean(description)} isChild={isChild} supportingMeta={supportingMeta}
+      <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout habitTitle={habit.title} depth={depth} descriptionPresent={Boolean(description)} isChild={isChild} supportingMeta={supportingMeta}
         rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
         metaFeedback={bodyPressFeedback.metaFeedback} largeText={largeText} onTokenWidth={onTokenWidth} tokens={tokens}>
         {rowContents}
-      </HabitRowLayout>
+      </HabitRowLayout></Animated.View>
 
       {hasMenuActions && !isSelectMode ? (
         <Menu.Content
           title={habit.title || t('habits.actions.menuTitle')}
           titleMode={rowMenuTitleMode(habit.title)}
           items={menuItems}
-          onSelect={(id) => runMenuAction(actions, id)}
+          onItemPress={handleMenuPress}
+          onSelect={handleMenuSelect}
         />
       ) : null}
     </View></Menu.Root>
   )
 })
+
+/** Starts the `list-exit` fade on a row that leaves. A row that stays shows again at once. */
+function useRowExitStyle(leaving: boolean) {
+  const reduced = usePrefersReducedMotion()
+  if (!leaving) return undefined
+  const exit = resolveMotionPreset('list-exit', reduced)
+  return { opacity: 0, transform: [{ translateY: exit.shift }], transition: toCssTransition(['opacity', 'transform'], exit.exitDuration, exit.exitEasing) }
+}
 
 function rowMenuTitleMode(title: string | null | undefined) {
   return title ? 'typed' : 'label'

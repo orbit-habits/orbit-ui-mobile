@@ -17,7 +17,7 @@ import { HabitRowLeading } from './habit-row-leading'
 import { HabitRowTrailing } from './habit-row-trailing'
 import { useHabitRowSupportingMeta, useHabitRowMetadataFit } from './use-habit-row-large-text'
 import { useHabitRowActivation } from './use-habit-row-activation'
-import { useCheckPress } from './use-check-press'
+import { useCheckPress, useSkipPress } from './use-check-press'
 
 export type { HabitRowMetaToken }
 
@@ -29,7 +29,7 @@ const EMPTY_ACTIONS: HabitRowActions = {}
 export interface HabitRowActions {
   onLog?: () => unknown
   onUnlog?: () => unknown
-  onSkip?: () => void
+  onSkip?: () => unknown
   onReschedule?: () => void
   onDelete?: () => void
   onDuplicate?: () => void
@@ -53,6 +53,7 @@ interface HabitRowProps {
   completionReason?: string
   completionStatusUnavailable?: boolean
   fillsCheckAtPress?: boolean
+  leavesAtSkip?: boolean
   child?: boolean
   depth?: HabitRowBase['depth']
   drillInsteadOfExpand?: boolean
@@ -95,7 +96,7 @@ function buildMenuItems(
 }
 
 function runMenuAction(actions: HabitRowActions, id: string): void {
-  const handlers: Record<string, (() => void) | undefined> = {
+  const handlers: Record<string, (() => unknown) | undefined> = {
     add: actions.onAddSubHabit,
     move: actions.onMoveParent,
     skip: actions.onSkip,
@@ -175,6 +176,7 @@ function HabitRowView({
   completionReason,
   completionStatusUnavailable = false,
   fillsCheckAtPress = false,
+  leavesAtSkip = false,
   child = false,
   depth = Number(child),
   drillInsteadOfExpand = false,
@@ -226,6 +228,16 @@ function HabitRowView({
   function handleToggleStatus() {
     if (completionReadOnly || (!canLog && !isDone)) return
     check.toggle(actions, fillsCheckAtPress)
+  }
+
+  const skipPress = useSkipPress(habit)
+  function handleMenuPress(id: string) {
+    if (id === 'skip' && leavesAtSkip) skipPress.show()
+  }
+  function handleMenuSelect(id: string) {
+    const { onSkip } = actions
+    if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
+    else runMenuAction(actions, id)
   }
 
   function getTitleTone() {
@@ -286,7 +298,8 @@ function HabitRowView({
           isDone={check.done}
           canLog={canLog}
           menuItems={menuItems}
-          onMenuSelect={(id) => runMenuAction(actions, id)}
+          onMenuPress={handleMenuPress}
+          onMenuSelect={handleMenuSelect}
           actions={actions}
           onToggleStatus={handleToggleStatus}
           completionReadOnly={completionReadOnly}
@@ -310,7 +323,7 @@ function HabitRowView({
 
   return (
     <HabitRowLayout measureRef={rowRef} habitId={habit.id} habitTitle={habit.title} depth={depth} state={graphicState} selected={selected}
-      isChild={isChild} supportingMeta={supportingMeta}>
+      isChild={isChild} supportingMeta={supportingMeta} leaving={skipPress.leaving}>
       {rowContents}
     </HabitRowLayout>
   )
@@ -382,7 +395,7 @@ function HabitRowSupportingFooter({ visibleMeta, largeText, descriptionPresent }
   )
 }
 
-function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, selected, isChild, supportingMeta, children }: Readonly<{
+function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, selected, isChild, supportingMeta, leaving, children }: Readonly<{
   measureRef: RefCallback<HTMLDivElement>
   habitId: string
   habitTitle: string
@@ -391,12 +404,13 @@ function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, selecte
   selected: boolean
   isChild: boolean
   supportingMeta: boolean
+  leaving: boolean
   children: ReactNode
 }>) {
   const minHeight = isChild ? 52 : 68
   const contentLayoutClass = supportingMeta ? 'grid-cols-[minmax(0,1fr)_auto] gap-x-[4px]' : 'items-center gap-0'
   return (
-    <div ref={measureRef}>
+    <div ref={measureRef} data-leaving={leaving || undefined} className={leaving ? 'pointer-events-none opacity-0 transition-[opacity,translate] duration-[var(--dur-fast)] ease-[var(--motion-ease-exit)] motion-safe:translate-y-[10px]' : undefined}>
       <div data-testid="habit-row" data-habit-id={habitId} data-habit-title={habitTitle} data-depth={depth} data-status={state} tabIndex={-1}
         role="group" aria-label={habitTitle}
         className={`habit-row relative rounded-[20px] ${selected ? 'bg-[var(--selection-bg)]' : 'bg-[var(--bg-card)]'} ${supportingMeta ? 'grid' : 'flex'} ${contentLayoutClass}`}

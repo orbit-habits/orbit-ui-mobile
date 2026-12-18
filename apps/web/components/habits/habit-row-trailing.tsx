@@ -51,6 +51,7 @@ interface HabitRowTrailingProps {
   isDone: boolean
   canLog: boolean
   menuItems: MenuItem[]
+  onMenuPress?: (id: string) => void
   onMenuSelect: (id: string) => void
   actions: HabitRowActions
   onToggleStatus: () => void
@@ -100,7 +101,7 @@ function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
 /** Trailing habit check and overflow actions. */
 // react-doctor-disable-next-line no-many-boolean-props -- these are derived per-row display flags computed once by HabitRow and passed straight through; they are not independent configuration axes and splitting the cluster adds indirection without benefit https://github.com/thomasluizon/orbit-ui-mobile/issues/243
 export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
-  const { habit, menuItems, onMenuSelect } = props
+  const { habit, menuItems, onMenuPress, onMenuSelect } = props
   const t = useTranslations()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchorRef = useRef<HTMLButtonElement>(null)
@@ -132,6 +133,7 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
               title={habit.title || t('habits.actions.menuTitle')}
               titleMode={habit.title ? 'typed' : 'label'}
               items={menuItems}
+              onItemPress={onMenuPress}
               onSelect={onMenuSelect}
             />
           </>
