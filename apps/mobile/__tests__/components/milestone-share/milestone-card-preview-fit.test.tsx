@@ -29,7 +29,6 @@ describe('MilestoneCardPreview fit (mobile)', () => {
   })
 
   it('scales to the height that the sheet leaves, below the width scale', async () => {
-    // Budget 300, content 400 with a 200 frame: the rest is 200, so 100 is left for a 300 tall card.
     expect(await fit({ budget: 300, content: 400, width: 360, frame: 200, card: 300 })).toBeCloseTo(100 / 300)
   })
 
