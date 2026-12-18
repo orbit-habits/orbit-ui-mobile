@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
+import { habitKeys, profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { getFriendlyErrorKey } from '@orbit/shared/utils'
 import { useDateInterpretation } from '@/hooks/use-date-interpretation'
 import { clearAllTokens, setToken } from '@/lib/secure-store'
@@ -18,10 +18,10 @@ function Harness() { mutation = useDateInterpretation(); return null }
 
 async function mount() {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-  client.setQueryData(profileKeys.detail(), {}); client.setQueryData(subscriptionKeys.status(), {})
+  client.setQueryData(profileKeys.detail(), {}); client.setQueryData(subscriptionKeys.status(), {}); client.setQueryData(habitKeys.lists(), [])
   let tree!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(() => { tree = TestRenderer.create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>) })
-  return { getMutation: () => mutation, allowanceInvalidated: () => [profileKeys.detail(), subscriptionKeys.status()].map((k) => client.getQueryState(k)?.isInvalidated), tree, client }
+  return { getMutation: () => mutation, allowanceInvalidated: () => [profileKeys.detail(), subscriptionKeys.status(), habitKeys.lists()].map((k) => client.getQueryState(k)?.isInvalidated), tree, client }
 }
 
 function observeExecution(client: QueryClient) {
@@ -58,7 +58,7 @@ describe('direct metered date transport', () => {
         })
         expect(outcome).toBeInstanceOf(TypeError)
         expect(getFriendlyErrorKey(outcome, 'habits.form.aiSuggestError', 'habit')).toBe('habits.form.aiSuggestError')
-        expect(harness.allowanceInvalidated()).toEqual([true, true])
+        expect(harness.allowanceInvalidated()).toEqual([true, true, false])
         expect(await harness.getMutation().mutateAsync(input)).toEqual(reply)
         expect(requests).toEqual([{ method: 'POST', path: API.habits.interpretDate, body: input }])
       })
@@ -93,7 +93,7 @@ describe('direct metered date transport', () => {
       else expect(await attempt).toEqual(reply)
     })
     expect(requests).toEqual([{ method: 'POST', path: API.habits.interpretDate, body: input }])
-    expect(harness.allowanceInvalidated()).toEqual([true, true])
+    expect(harness.allowanceInvalidated()).toEqual([true, true, false])
     await TestRenderer.act(() => harness.tree.unmount())
   })
   it('does not charge a replacement account when it changes before mutation execution', async () => {
@@ -104,7 +104,7 @@ describe('direct metered date transport', () => {
       await expect(pending).rejects.toThrow('Account changed')
     })
     expect(requests).toEqual([])
-    expect(harness.allowanceInvalidated()).toEqual([false, false])
+    expect(harness.allowanceInvalidated()).toEqual([false, false, false])
     await TestRenderer.act(() => harness.tree.unmount())
   })
   it('sends nothing when the account changes while the token is read', async () => {
@@ -117,7 +117,7 @@ describe('direct metered date transport', () => {
     await vi.waitFor(() => expect(release).toBeDefined()); spy.mockRestore()
     advanceAccountGeneration()
     await TestRenderer.act(async () => { release!(); expect(await pending).toMatchObject({ message: 'Account changed' }) })
-    expect(requests).toEqual([]); expect(harness.allowanceInvalidated()).toEqual([false, false])
+    expect(requests).toEqual([]); expect(harness.allowanceInvalidated()).toEqual([false, false, false])
     await TestRenderer.act(() => harness.tree.unmount())
   })
   it('invalidates neither allowance cache after an account switch', async () => {
@@ -129,7 +129,7 @@ describe('direct metered date transport', () => {
     await vi.waitFor(() => expect(requests).toHaveLength(1))
     advanceAccountGeneration()
     await TestRenderer.act(async () => { finish(Response.json(reply)); await pending })
-    expect(harness.allowanceInvalidated()).toEqual([false, false])
+    expect(harness.allowanceInvalidated()).toEqual([false, false, false])
     await TestRenderer.act(() => harness.tree.unmount())
   })
 })

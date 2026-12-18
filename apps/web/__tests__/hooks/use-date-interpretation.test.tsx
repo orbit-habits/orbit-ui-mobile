@@ -4,7 +4,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 import { renderHook, waitFor } from '@testing-library/react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
+import { habitKeys, profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { getFriendlyErrorKey } from '@orbit/shared/utils'
 import React from 'react'
 import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
@@ -16,10 +16,10 @@ let answer: () => Response | Promise<Response>
 
 function createClient() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  client.setQueryData(profileKeys.detail(), {}); client.setQueryData(subscriptionKeys.status(), {})
+  client.setQueryData(profileKeys.detail(), {}); client.setQueryData(subscriptionKeys.status(), {}); client.setQueryData(habitKeys.lists(), [])
   return client
 }
-const allowanceInvalidated = (client: QueryClient) => [profileKeys.detail(), subscriptionKeys.status()].map((key) => client.getQueryState(key)?.isInvalidated)
+const allowanceInvalidated = (client: QueryClient) => [profileKeys.detail(), subscriptionKeys.status(), habitKeys.lists()].map((key) => client.getQueryState(key)?.isInvalidated)
 
 function createWrapper(queryClient: QueryClient) {
   return function Wrapper({ children }: { children: React.ReactNode }) {
@@ -63,7 +63,7 @@ it.each([true, false])('settles offline without replay and requires a fresh cons
     })
     expect(outcome).toBeInstanceOf(TypeError)
     expect(getFriendlyErrorKey(outcome, 'habits.form.aiSuggestError', 'habit')).toBe('habits.form.aiSuggestError')
-    expect(allowanceInvalidated(client)).toEqual([true, true])
+    expect(allowanceInvalidated(client)).toEqual([true, true, false])
     expect(await result.current.mutateAsync(input)).toEqual(reply)
     expect(requests).toEqual([{ method: 'POST', path: API.habits.interpretDate, body: input }])
   } finally {
@@ -94,7 +94,7 @@ it.each([false, true])('refreshes allowance after terminal success or failure: %
   if (failure) await expect(attempt).rejects.toThrow('provider failed')
   else expect(await attempt).toEqual(reply)
   expect(requests).toEqual([{ method: 'POST', path: API.habits.interpretDate, body: { phrase: 'after vacation', language: 'en' } }])
-  expect(allowanceInvalidated(client)).toEqual([true, true])
+  expect(allowanceInvalidated(client)).toEqual([true, true, false])
 })
 
 it('does not apply an old account allowance refresh to a replacement account', async () => {
@@ -107,7 +107,7 @@ it('does not apply an old account allowance refresh to a replacement account', a
   useAuthStore.getState().setAuth({ userId: 'account-b', name: 'Blair', email: 'blair@example.com' })
   finish(Response.json(reply))
   await pending
-  expect(allowanceInvalidated(client)).toEqual([false, false])
+  expect(allowanceInvalidated(client)).toEqual([false, false, false])
   await expect(result.current.mutateAsync({ phrase: 'after vacation', language: 'en' })).rejects.toMatchObject({ status: 409 })
   expect(requests).toHaveLength(1)
 })

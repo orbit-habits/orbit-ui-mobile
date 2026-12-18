@@ -105,6 +105,7 @@ describe('mobile useTimezoneAutoSync', () => {
 
     expect(formatAPIDate(new Date())).toBe('2026-09-11')
     expect(queryClient.getQueryState(gamificationKeys.profile())?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(habitKeys.lists())?.isInvalidated).toBe(false)
   })
 
   it('queues a timezone update when the account has none', async () => {
