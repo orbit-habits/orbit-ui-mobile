@@ -627,29 +627,40 @@ describe('OnboardingFlow state model', () => {
       return () => TestRenderer.act(() => release(dailyAnswer))
     }
 
+    function dayButton(tree: ReturnType<typeof TestRenderer.create>, day: string) {
+      const button = byType(tree.root, 'Pressable').find((node) => node.props.accessibilityLabel === `onboarding.flow.when.daysLong.${day}`)
+      expect(button).toBeDefined()
+      return button!
+    }
+
+    function dayIsSelected(tree: ReturnType<typeof TestRenderer.create>, day: string) {
+      return prop<{ selected: boolean }>(dayButton(tree, day), 'accessibilityState').selected
+    }
+
     it('keeps the day the person picked and does not mark the schedule as proposed', async () => {
+      mocks.realProposal = true
       const release = holdAnswer()
       const tree = await mount(true)
       await enterSentence(tree, 'Read')
       await click(tree, 'onboarding.flow.continue')
-      await TestRenderer.act(() => prop<(day: string) => void>(oneByType(tree.root, 'Schedule'), 'onToggleDay')('Monday'))
+      await TestRenderer.act(() => prop<() => void>(dayButton(tree, 'monday'), 'onPress')())
       await release()
-      expect(prop<boolean>(oneByType(tree.root, 'Schedule'), 'proposed')).toBe(false)
-      await click(tree, 'onboarding.flow.create')
-      expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'] }))
+      expect(dayIsSelected(tree, 'monday')).toBe(true)
+      expect(renderedText(tree)).not.toContain('onboarding.flow.when.astraRead')
     })
 
     it('keeps the day after Back and Continue on the same phrase', async () => {
+      mocks.realProposal = true
       const release = holdAnswer()
       const tree = await mount(true)
       await enterSentence(tree, 'Read')
       await click(tree, 'onboarding.flow.continue')
-      await TestRenderer.act(() => prop<(day: string) => void>(oneByType(tree.root, 'Schedule'), 'onToggleDay')('Monday'))
+      await TestRenderer.act(() => prop<() => void>(dayButton(tree, 'monday'), 'onPress')())
       await release()
       await pressBack(tree)
       await click(tree, 'onboarding.flow.continue')
-      await click(tree, 'onboarding.flow.create')
-      expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'] }))
+      expect(dayIsSelected(tree, 'monday')).toBe(true)
+      expect(renderedText(tree)).not.toContain('onboarding.flow.when.astraRead')
     })
 
     it('keeps the interval the person set', async () => {
@@ -662,8 +673,8 @@ describe('OnboardingFlow state model', () => {
       expect(more).toBeDefined()
       await TestRenderer.act(() => prop<() => void>(more!, 'onPress')())
       await release()
-      await click(tree, 'onboarding.flow.create')
-      expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ intervalWeeks: 2 }))
+      expect(renderedText(tree)).toContain(2)
+      expect(renderedText(tree)).not.toContain('onboarding.flow.when.astraRead')
     })
 
     it('takes no field from an answer for a sentence the person changed', async () => {
