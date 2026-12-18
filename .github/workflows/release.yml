@@ -10,7 +10,8 @@
 # Repository secret: SENTRY_AUTH_TOKEN uploads the web source maps with debug IDs during the image build.
 # The Render service needs a GHCR registry credential and runtime API_BASE.
 name: Release web
-run-name: Release web ${{ inputs.environment }} from ${{ inputs.branch }}
+# The title ends with the commit that the run builds when the dispatch names one. The driver reads that commit from the title, because the head of the run is the dispatch ref.
+run-name: Release web ${{ inputs.environment }} from ${{ inputs.branch }}${{ inputs.sha && format(' at {0}', inputs.sha) || '' }}
 
 on:
   workflow_dispatch:

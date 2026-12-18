@@ -5655,11 +5655,20 @@ const workflowFileOf = async (env, repoKey, rawSpec) => {
   return hit ? basename(hit.path) : spec
 }
 
+/**
+ * The commit that a release run builds. A dispatch run has the commit of `main` at the dispatch as its `headSha`, and builds the `sha` or
+ * `source_sha` input, which can be older. The run title ends with ` at <40 character commit>` when the dispatch names a commit. A run with
+ * no commit in its title builds its `headSha`.
+ */
+const TITLE_COMMIT = / at ([a-f0-9]{40})$/
+const builtCommitOf = (run) => TITLE_COMMIT.exec(run.displayTitle ?? "")?.[1] ?? run.headSha
+
 const runContainsMerge = async (env, ticket, last, repoKey, run) => {
   const mergeSha = last.mergeCommit.oid
-  if (repoKey !== ticket.repoKey || run.headSha === mergeSha) return true
+  const built = builtCommitOf(run)
+  if (repoKey !== ticket.repoKey || built === mergeSha) return true
   try {
-    return await readOnce(env, `compare ${repoKey} ${mergeSha} ${run.headSha}`, () => isAncestor(repoKey, mergeSha, run.headSha, { run: env.gh, slugOf: env.slugOf }))
+    return await readOnce(env, `compare ${repoKey} ${mergeSha} ${built}`, () => isAncestor(repoKey, mergeSha, built, { run: env.gh, slugOf: env.slugOf }))
   } catch (error) {
     // Without this branch, a 404 for the commit of one run reaches the missing workflow test of the caller and parks the ticket.
     if (/\bHTTP 404\b/.test(error.message)) return false
@@ -5704,7 +5713,7 @@ const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => 
   try {
     for (const entry of parsed) {
       const workflowFile = await workflowFileOf(env, entry.repoKey, entry.workflow)
-      const raw = await readOnce(env, `wait-runs ${entry.repoKey} ${workflowFile}`, () => env.gh(["run", "list", "--repo", env.slugOf(entry.repoKey), "--workflow", workflowFile, "--limit", String(WAIT_LIST_LIMIT), "--json", "databaseId,attempt,status,conclusion,headSha,createdAt"]))
+      const raw = await readOnce(env, `wait-runs ${entry.repoKey} ${workflowFile}`, () => env.gh(["run", "list", "--repo", env.slugOf(entry.repoKey), "--workflow", workflowFile, "--limit", String(WAIT_LIST_LIMIT), "--json", "databaseId,attempt,status,conclusion,headSha,displayTitle,createdAt"]))
       const candidates = JSON.parse(raw)
         .filter((run) => run.status === "completed" && !(Date.parse(run.createdAt) < mergedAt))
         .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.databaseId - left.databaseId)
@@ -5714,7 +5723,7 @@ const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => 
         if (found.length < WAIT_RUN_LIMIT && (pending?.seen.has(waitRunKey(run.databaseId, run.attempt)) || await runContainsMerge(env, ticket, last, entry.repoKey, run))) found.push(run)
       }
       if (found.length === 0) return { reason: `waiting for ${env.slugOf(entry.repoKey)} ${workflowFile} after #${last.number}` }
-      matched.push(...found.map((run) => ({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: run.databaseId, attempt: run.attempt, conclusion: run.conclusion, headSha: run.headSha, read: entry.read })))
+      matched.push(...found.map((run) => ({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: run.databaseId, attempt: run.attempt, conclusion: run.conclusion, headSha: builtCommitOf(run), read: entry.read })))
     }
     if (pending !== null && matched.every((entry) => isPendingRead(entry.runId, entry.attempt))) {
       return { reason: `the wait is pending after run ${pending.newest}, and no unread run that contains the merge completed` }
