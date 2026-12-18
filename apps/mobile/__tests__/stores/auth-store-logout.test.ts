@@ -199,12 +199,14 @@ describe('mobile auth store logout paths', () => {
     await enablePushUnsubscribe()
     await signIn()
     offlineQueue.enqueue(queuedMutation('queued-before-logout'))
+    await upsertOfflineEntity({ entityType: 'habit', tempId: 'temp-1', serverId: null, status: 'pending', tombstone: false, updatedAt: 1, lastError: null })
     routeFetch({ [API.notifications.unsubscribe]: () => Promise.reject(new TypeError('network down')) })
 
     await expect(useAuthStore.getState().logout()).resolves.toBe(true)
 
     expect(fetchMock.mock.calls.some(([input]) => pathOf(input).endsWith(API.notifications.unsubscribe))).toBe(true)
     expect(await getToken()).toBeNull()
+    expect(asyncStorageEntries.has('@orbit/offline-state')).toBe(false)
     expect(useAuthStore.getState()).toMatchObject(signedOutState)
     await signIn()
     expect(offlineQueue.getAll()).toEqual([])
