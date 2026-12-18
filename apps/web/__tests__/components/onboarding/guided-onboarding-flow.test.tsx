@@ -477,16 +477,67 @@ describe('guided onboarding requests', () => {
     expect(emojiControl().querySelector('[data-emoji-well]')).not.toHaveAttribute('data-proposed')
   })
 
-  it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+  const heldAnswer = () => {
     mocks.suggestionAvailable = true
     let release!: (value: unknown) => void
     mocks.suggest.mockReturnValue(new Promise((resolve) => { release = resolve }))
     useOnboardingDraftStore.setState({ introSeen: true })
+    return (value: unknown) => act(async () => { release(value) })
+  }
+  const walkAnswer = { emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: null, isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }
+
+  it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+    const release = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Read')
-    fireEvent.change(screen.getByLabelText(en.onboarding.flow.guided.what.question, { selector: 'textarea' }), { target: { value: 'Walk' } })
-    await act(async () => { release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }) })
+    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
+    press(en.onboarding.flow.back)
     expect(heading()).toBe(en.onboarding.flow.guided.what.question)
+    fireEvent.change(screen.getByLabelText(en.onboarding.flow.guided.what.question, { selector: 'textarea' }), { target: { value: 'Walk' } })
+    await release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] })
+    expect(heading()).toBe(en.onboarding.flow.guided.what.question)
+  })
+
+  it('moves on to the repeat question while Orbit reads and opens the summary when the answer arrives for an untouched person', async () => {
+    const release = heldAnswer()
+    mount('en', en)
+    await typePhrase(en, 'Walk')
+    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
+    expect(screen.getByRole('button', { name: en.onboarding.flow.guided.mode.flexible })).toBeEnabled()
+    await release(walkAnswer)
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+  })
+
+  it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Orbit', async () => {
+    const release = heldAnswer()
+    mount('en', en)
+    await typePhrase(en, 'Walk')
+    press(en.onboarding.flow.guided.mode.flexible)
+    press(en.onboarding.flow.when.units.week)
+    press(en.onboarding.flow.when.quantityLess)
+    press(en.onboarding.flow.continue)
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    await release(walkAnswer)
+    const summary = screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    expect(summary).toHaveTextContent(en.onboarding.flow.guided.mode.flexible)
+    expect(within(summary).getByRole('button', { name: new RegExp(`^${en.onboarding.flow.guided.summary.unit}`) })).toHaveTextContent(en.onboarding.flow.when.units.week)
+    expect(within(summary).getByRole('button', { name: en.habits.form.emojiOpenPicker })).toHaveTextContent('🚶')
+    expect(summary).toHaveTextContent('2 times a week')
+    await act(async () => { press(en.onboarding.flow.create) })
+    expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ frequencyUnit: 'Week', frequencyQuantity: 2, isFlexible: true }))
+  })
+
+  it('counts the run as read by Orbit when the person keeps the emoji of Orbit after choosing a repeat while it read', async () => {
+    const release = heldAnswer()
+    mount('en', en)
+    await typePhrase(en, 'Walk')
+    press(en.onboarding.flow.guided.mode.oneTime)
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    await release(walkAnswer)
+    await act(async () => { press(en.onboarding.flow.create) })
+    await act(async () => { press(en.onboarding.flow.remind.continue) })
+    expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, true)
   })
 
   it('keeps the completion failure message on the reminder step', async () => {

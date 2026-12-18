@@ -418,17 +418,66 @@ it('sends the suggestion the same body as the current flow', async () => {
   expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
 })
 
-it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+function holdAnswer() {
   mocks.suggestionAvailable = true
   let release!: (value: unknown) => void
   mocks.suggest.mockReturnValue(new Promise((resolve) => { release = resolve }))
   useOnboardingDraftStore.setState({ introSeen: true })
+  return (value: unknown) => TestRenderer.act(async () => { release(value); await Promise.resolve() })
+}
+const walkAnswer = { emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: null, isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }
+
+it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+  const release = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Read')
+  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  await press(tree, en.onboarding.flow.back)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.what.question)
   const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === en.onboarding.flow.guided.what.question)!
   await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)('Walk') })
-  await TestRenderer.act(async () => { release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }); await Promise.resolve() })
+  await release({ ...walkAnswer, emoji: '📖' })
   expect(heading(tree)).toBe(en.onboarding.flow.guided.what.question)
+})
+
+it('moves on to the repeat question while Orbit reads and opens the summary when the answer arrives for an untouched person', async () => {
+  const release = holdAnswer()
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  expect(hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.onboarding.flow.guided.mode.flexible)).toBeDefined()
+  await release(walkAnswer)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+})
+
+it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Orbit', async () => {
+  const release = holdAnswer()
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  await press(tree, en.onboarding.flow.guided.mode.flexible)
+  await press(tree, en.onboarding.flow.when.units.week)
+  await press(tree, en.onboarding.flow.when.quantityLess)
+  await press(tree, en.onboarding.flow.continue)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  await release(walkAnswer)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  expect(texts(tree).some((text) => text.startsWith('2 times a week'))).toBe(true)
+  expect(texts(tree)).toContain(en.onboarding.flow.guided.mode.flexible)
+  expect(textOf(hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!)).toBe('🚶')
+  await press(tree, en.onboarding.flow.create)
+  expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ frequencyUnit: 'Week', frequencyQuantity: 2, isFlexible: true }))
+})
+
+it('counts the run as read by Orbit when the person keeps the emoji of Orbit after choosing a repeat while it read', async () => {
+  const release = holdAnswer()
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  await press(tree, en.onboarding.flow.guided.mode.oneTime)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  await release(walkAnswer)
+  await press(tree, en.onboarding.flow.create)
+  await press(tree, en.onboarding.flow.remind.continue)
+  expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, true)
 })
 
 it('renders the current Android onboarding with the flag off', async () => {
