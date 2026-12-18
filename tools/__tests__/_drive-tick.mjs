@@ -9639,6 +9639,10 @@ const runnerSwitchCases = async () => {
   // A row with an Until before the reset spends its quota by Until, so the same reading gives it more slots.
   const paced = (extra) => paceState({ reading: { utilization: 0.6, resetsAt: resetsAtSeconds, at: NOW }, now: NOW, cap: 1, workers: 6, ...extra }).slots
   same("drive: a row with an Until before the reset gets the slots to spend its quota by Until, and a row with no Until paces to the reset", [paced({}), paced({ until: NOW + WEEK / 4 }), paced({ until: NOW + WEEK })], [1, 6, 1])
+  // A window of 3 days 1 hour has a final stub day of 1 hour. The line on day 3 is the share of the window gone at the end of day 3, so the stub gets only its own share.
+  const stubBegin = NOW - 2.5 * 24 * HOUR
+  const stub = paceState({ reading: { utilization: 0.8, resetsAt: Math.floor((stubBegin + WEEK) / 1000), at: NOW }, now: NOW, cap: 1, workers: 3, until: stubBegin + 73 * HOUR })
+  same("drive: the line of a window of 3 days 1 hour on day 3 is 72/73 of the cap, so the stub day keeps only its own share", [stub.line.toFixed(3), stub.slots], ["0.986", 3])
 }
 
 export const driverUnit = async () => {

@@ -485,7 +485,7 @@ export const priorityBlocked = (tickets, launchNumber = null) => {
  * `line` is the share of the week at the end of the current day times `cap`: the use that the row must reach by the end of today, such
  * as 1/7 of the cap on the first day. A row under its line runs all its `workers`, so it reaches the line of the day before the day
  * ends, and a row at or over its line runs 1. A row with an `until` before the reset of the week spends its quota by `until`: its days
- * start at the start of the window (the week start, or `from` when later) and end at `until`. State is `unknown`, `reset`, `below`,
+ * start at the start of the window (the week start, or `from` when later) and end at `until`. The line at the end of day N is N days over the length of the window, capped at 1, so a last day shorter than 24 hours gets only its own share. State is `unknown`, `reset`, `below`,
  * `stopped` (`cap` or more) or `allowed` (the allow file names the week). No reading, an ended week, or a stale reading with no worker
  * running allows 1 slot, and none when `workers` is 0.
  */
@@ -494,9 +494,8 @@ export const paceState = ({ reading, now, allowance = null, workersRun = false, 
   if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: Math.min(1, workers), stopped: false }
   const begin = Math.max(end - WEEK_MS, from ?? -Infinity)
   const target = Math.min(end, until ?? Infinity)
-  const days = Math.max(1, Math.ceil((target - begin) / DAY_MS - SLOT_EPSILON))
-  const day = Math.min(days, Math.max(1, Math.floor((now - begin) / DAY_MS) + 1))
-  const line = target <= begin ? cap : (day / days) * cap
+  const day = Math.max(1, Math.floor((now - begin) / DAY_MS) + 1)
+  const line = target <= begin ? cap : Math.min(1, (day * DAY_MS) / (target - begin)) * cap
   const headroom = line - reading.utilization > SLOT_EPSILON ? workers : Math.min(1, workers)
   const stale = !workersRun && now - reading.at > HOUR_MS
   const over = reading.utilization >= cap - SLOT_EPSILON
