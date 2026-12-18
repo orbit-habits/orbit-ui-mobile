@@ -6,6 +6,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 
 import { usePreferenceControls } from '@/app/use-preference-controls'
 import { setAccountId } from '@/lib/account-scope'
+import { getAccountGeneration } from '@/lib/session-epoch'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -109,7 +110,14 @@ interface CapturedMutation {
 }
 
 function asMutation(mutation: unknown): CapturedMutation {
-  return mutation as CapturedMutation
+  const scoped = mutation as CapturedMutation
+  const held = (input: unknown) => ({ input, accountGeneration: getAccountGeneration() })
+  return {
+    mutationFn: (input) => scoped.mutationFn(held(input)),
+    onMutate: (input) => scoped.onMutate?.(held(input)),
+    onError: (error, input, context) => scoped.onError?.(error, held(input), context),
+    onSettled: (data, error, input, context) => scoped.onSettled?.(data, error, held(input), context),
+  }
 }
 
 describe('usePreferenceControls', () => {

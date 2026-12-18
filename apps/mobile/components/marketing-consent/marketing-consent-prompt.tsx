@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMutation } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { MARKETING_CONSENT_MILESTONE_KEY, hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
 import { useSheetHost } from '@/components/ui/sheet'
 import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useUIStore } from '@/stores/ui-store'
@@ -46,7 +46,7 @@ export function MarketingConsentPrompt({ suppressed }: Readonly<{ suppressed: bo
   }, [visible, promptId, unregisterOpenOverlay])
   useEffect(() => () => unregisterOpenOverlay(promptId), [promptId, unregisterOpenOverlay])
 
-  const mutation = useMutation({
+  const mutation = useAccountScopedMutation({
     mutationFn: (enabled: boolean) =>
       performQueuedApiMutation({
         type: 'setMarketingConsent',
