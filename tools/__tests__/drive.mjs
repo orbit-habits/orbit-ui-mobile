@@ -1666,6 +1666,31 @@ const ticketIsFinishedCases = () => {
     ticketIsFinished(namedMerge, [merged(preSplit, "chore/ticket-7", "Remaining: part 2"), ...partTwoDone]),
     ticketIsFinished(namedMerge, partTwoDone),
   ], [true, false])
+  const replaced = (line, total = 2) => ({ number: 7, comments: [part(1, total), part(2, total, line)] })
+  const partOneDone = [merged(1, "chore/ticket-7-part-1", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]
+  same("drive.mjs: ticketIsFinished counts a part that reads Replaced by a part of the set as done", [
+    ticketIsFinished(replaced("Replaced by Part 1. This part ships no pull request."), partOneDone),
+    ticketIsFinished({ number: 7, comments: [part(1, 4), part(2, 4, "Replaced by Part 3 and Part 4."), part(3, 4), part(4, 4)] }, [
+      merged(1, "chore/ticket-7-part-1", "Remaining: part 3; part 4"),
+      merged(3, "chore/ticket-7-part-3", "Remaining: part 4"),
+      merged(4, "chore/ticket-7-part-4", "Remaining: none"),
+    ]),
+    ticketIsFinished({ number: 7, comments: [part(1, 4), part(2, 4, "Replaced by Part 3, Part 4"), part(3, 4), part(4, 4)] }, [...partOneDone]),
+  ], [true, true, false])
+  same("drive.mjs: a replaced part with a merged rest is not done while its replacing part is open", [
+    ticketIsFinished({ number: 7, comments: [part(1, 3, "Replaced by Part 3."), part(2, 3), part(3, 3)] }, [merged(1, "chore/ticket-7-part-1", "Remaining: none\nPart remaining: rest"), merged(2, "chore/ticket-7-part-2", "Remaining: none")]),
+  ], [false])
+  same("drive.mjs: a part that names a missing part or itself in Replaced by stays open", [
+    ticketIsFinished(replaced("Replaced by Part 9."), partOneDone),
+    ticketIsFinished(replaced("Replaced by Part 1, Part 9"), partOneDone),
+    ticketIsFinished(replaced("Replaced by Part 2."), partOneDone),
+  ], [false, false, false])
+  same("drive.mjs: a part that names a replaced part, alone or in a loop, stays open", [
+    ticketIsFinished({ number: 7, comments: [part(1, 3), part(2, 3, "Replaced by Part 3."), part(3, 3, "Replaced by Part 2.")] }, partOneDone),
+    ticketIsFinished({ number: 7, comments: [part(1, 4), part(2, 4, "Replaced by Part 3."), part(3, 4, "Replaced by Part 4."), part(4, 4, "Replaced by Part 2.")] }, partOneDone),
+    ticketIsFinished({ number: 7, comments: [part(1, 3), part(2, 3, "Replaced by Part 3."), part(3, 3, "Replaced by Part 1.")] }, partOneDone),
+  ], [false, false, false])
+  same("lib/order.mjs: the replan order names the Replaced by Part line", /Replaced by Part <n>/.test(renderOrder({ kind: "replan", ticket: TICKET, comments: PART_COMMENTS, place: PLACE, replan: { stuckBranch: "chore/ticket-7", stuckPull: null, overCap: null, cause: null, openParts: [2], mergedParts: [1], currentTotal: 3, highestTotal: 3 } })), true)
   same("drive.mjs: ticketIsFinished on a ticket with no parts is true with one merged Remaining: none and false without it", [
     ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]),
     ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: next step`)]),
@@ -1921,6 +1946,20 @@ const partNeedsCases = async () => {
   const missingNeed = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 9"), part(2, 2)] })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-2", "Remaining: Part 1")])] })
   const missingLines = (await missingNeed.run()).lines
   T("drive.mjs: a missing Needed part with no open part does not claim to wait for an open part", !missingLines.some((line) => line.includes("the next part waits for an open part")) && !missingNeed.messages.some((line) => line.includes("the next part waits for an open part")))
+
+  const replacedSet = [part(1, 3, "Replaced by Part 3."), part(2, 3, "Needs: Part 1"), part(3, 3)]
+  const replacedOpen = scenario({ tickets: [ticket(7, { comments: replacedSet })] })
+  await replacedOpen.run()
+  const replacedDone = scenario({ tickets: [ticket(7, { comments: replacedSet })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 2\nPart remaining: none")])] })
+  await replacedDone.run()
+  same("drive.mjs: a part that needs a replaced part waits until the replacing part merges, and the replaced part never starts", [started(replacedOpen), started(replacedDone)], [["chore/ticket-7-part-3"], ["chore/ticket-7-part-2"]])
+  const replacedAfterMerge = scenario({ tickets: [ticket(7, { comments: replacedSet })], routes: [mergedRoute([merged(41, "chore/ticket-7-part-1", "Remaining: Part 3\nPart remaining: rest")])] })
+  await replacedAfterMerge.run()
+  same("drive.mjs: a replaced part with an earlier merged rest stays open while its replacing part is open, so the part that needs it waits", started(replacedAfterMerge), ["chore/ticket-7-part-3"])
+  const replacedReplan = scenario({ tickets: [ticket(7, { comments: replacedSet })], localBranches: ["chore/ticket-7-part-3"] })
+  writeFileSync(join(replacedReplan.env.stateDir, "pushes.json"), json([{ repoKey: "ui", branch: "chore/ticket-7-part-3", ticketNumber: 7, partNumber: 3, prNumber: null, overCap: ["size-over-cap:500"], head: HEAD, finishedAt: "2026-11-19T10:30:00.000Z", worktree: null, sessionId: null, shas: [HEAD], gate: null }]))
+  await replacedReplan.run()
+  same("drive.mjs: the replan order lists no replaced part under Merged parts while its replacing part is open", replacedReplan.launched.map((entry) => [entry.worktree, /Merged parts: ([^.]*)\./.exec(entry.order)?.[1]]), [["/r/orbit-worktrees/ui/chore-ticket-7-replan", "none"]])
 
   const chainedMissing = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 2"), part(2, 2, "Needs: Part 9")] })] })
   const chainedLines = (await chainedMissing.run()).lines
