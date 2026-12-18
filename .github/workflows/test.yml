@@ -259,13 +259,13 @@ jobs:
   # reports every failure. The job reports a conclusion even when no scope applies: the tools harness and the workflow
   # behavior tests are skipped when every changed path is an unread document that .github/scripts/tool-tests-skip-paths.json
   # lists. The full-tree graphic floor scan runs on every pull request. Setup, lint, type check, workspace tests and tool
-  # tests took about 7 minutes in the four jobs that this job replaces, so the limit is the 15 minute cap.
+  # tests of this job take up to 16 minutes on a slow runner. The limit holds that time with half as much again, and it still stops a hang.
   checks:
     name: Checks
     if: ${{ !cancelled() }}
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 24
     env:
       ARTIFACT_NAME: workspace-unit-coverage-attempt-${{ github.run_attempt }}
     # A workspace run that did not pass reports its own outcome. A passed run reports success only after the coverage upload succeeded.
@@ -369,7 +369,7 @@ jobs:
       - name: Run workspaces with coverage thresholds
         id: workspace-unit
         if: ${{ !cancelled() }}
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: ./node_modules/.bin/turbo run test --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules --concurrency=1 -- --coverage
 
       # Preserve repository paths under one folder with the artifact's own name: Unit Tests extracts every
@@ -619,7 +619,7 @@ jobs:
       (needs.web-select.result == 'skipped' || needs.web-select.result == 'success' && needs.web-select.outputs.count != '0') }}
     runs-on: ubuntu-latest
     # The step limit holds the slowest shard with room to grow. The job limit adds the setup and report time.
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       ARTIFACT_NAME: web-unit-shard-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
     strategy:
@@ -639,7 +639,7 @@ jobs:
       - uses: ./.github/actions/install-playwright-chromium
         if: matrix.project != 'jsdom'
       - name: Run web shard with coverage
-        timeout-minutes: 16
+        timeout-minutes: 23
         working-directory: apps/web
         run: >-
           ../../node_modules/.bin/vitest run
