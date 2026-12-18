@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react-native'
-import type { ErrorEvent } from '@sentry/react-native'
+import type { ErrorEvent, Event as SentryEvent } from '@sentry/react-native'
 import { isExpectedApiClientError } from '@orbit/shared/utils/expected-api-error'
-import { sampleTodayLaunch } from '@orbit/shared/utils/today-launch'
+import { sampleClientSpan, watchTapResponse } from '@orbit/shared/utils/tap-response'
 import { startTodayLaunch } from './today-launch'
 import { scrubAuthNavigation } from '@orbit/shared/utils/auth-navigation-privacy'
 import { titleSentryEventByContent } from '@orbit/shared/utils/sentry-event-title'
@@ -14,7 +14,7 @@ const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN
  * breadcrumbs (which can echo tokens or chat content). The SecureStore auth/refresh tokens are
  * never attached in the first place; this is defense-in-depth for anything that slips into context.
  */
-export function scrubEvent(event: ErrorEvent): ErrorEvent {
+export function scrubEvent<T extends SentryEvent>(event: T): T {
   if (event.user) {
     delete event.user.email
     delete event.user.username
@@ -22,7 +22,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   }
 
   if (event.breadcrumbs) {
-    const scrubbed: NonNullable<ErrorEvent['breadcrumbs']> = []
+    const scrubbed: NonNullable<SentryEvent['breadcrumbs']> = []
     for (const breadcrumb of event.breadcrumbs) {
       if (breadcrumb.category === 'console') continue
       if (breadcrumb.category === 'http' && breadcrumb.data) {
@@ -57,10 +57,12 @@ export function initSentry(): void {
     enabled: Boolean(dsn),
     environment: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT || 'production',
     sendDefaultPii: false,
-    tracesSampler: sampleTodayLaunch,
+    tracesSampler: sampleClientSpan,
     beforeSend: beforeSendEvent,
+    beforeSendTransaction: scrubEvent,
   })
   startTodayLaunch()
+  watchTapResponse(globalThis.PerformanceObserver, Sentry.startInactiveSpan, ['touchstart', 'touchend', 'click'])
 }
 
 /**

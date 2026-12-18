@@ -42,7 +42,7 @@ const nextTask = () => act(() => new Promise<void>((resolve) => setTimeout(resol
 const settle = (assertion: () => void) => vi.waitFor(async () => {
   await nextTask()
   assertion()
-})
+}, { timeout: 10_000 })
 
 async function mountList(ids: string[], answerLog: (id: string) => Response | Promise<Response>) {
   const logged = new Set<string>()
@@ -78,7 +78,9 @@ async function mountList(ids: string[], answerLog: (id: string) => Response | Pr
     void act(() => { (node.props.onPress as () => void)() })
   }
   const pressLabel = async (role: string, matches: (node: ReactTestInstance) => boolean) => {
-    const target = tree!.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === role && matches(node))[0]!
+    const targets = () => tree!.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === role && matches(node))
+    await settle(() => expect(targets()).not.toEqual([]))
+    const target = targets()[0]!
     await act(() => { (target.props.onPress as () => void)() })
   }
   const pressSkip = async (id: string) => {

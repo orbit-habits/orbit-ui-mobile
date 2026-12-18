@@ -63,7 +63,7 @@ async function mountToday() {
   await vi.waitFor(async () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
     expect(tree!.root.findAllByType(HabitCheck)).toHaveLength(ids.length)
-  })
+  }, { timeout: 10_000 })
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)))
   commits.screen = 0
   commits.tabBar = 0

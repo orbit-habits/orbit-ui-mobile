@@ -12,6 +12,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 describe('initSentry deployment environment', () => {
@@ -21,7 +22,7 @@ describe('initSentry deployment environment', () => {
       vi.stubEnv('EXPO_PUBLIC_SENTRY_ENVIRONMENT', environment)
       vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN', 'https://public@example.com/1')
 
-      const { initSentry, beforeSendEvent } = await import('@/lib/sentry')
+      const { initSentry, beforeSendEvent, scrubEvent } = await import('@/lib/sentry')
       initSentry()
 
       expect(Sentry.init).toHaveBeenCalledExactlyOnceWith({
@@ -30,6 +31,7 @@ describe('initSentry deployment environment', () => {
         environment: environment || 'production',
         sendDefaultPii: false,
         tracesSampler: expect.any(Function),
+        beforeSendTransaction: scrubEvent,
         beforeSend: beforeSendEvent,
       })
     },
@@ -45,6 +47,28 @@ describe('initSentry deployment environment', () => {
     expect(Sentry.init).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       dsn,
       enabled: false,
+    }))
+  })
+})
+
+describe('the tap response reading', () => {
+  it('sends a slow tap of the app to Sentry', async () => {
+    let receive: ((list: { getEntries: () => object[] }) => void) | undefined
+    vi.stubGlobal('PerformanceObserver', class {
+      static supportedEntryTypes = ['event']
+      constructor(callback: (list: { getEntries: () => object[] }) => void) {
+        receive = callback
+      }
+      observe() {}
+    })
+    const { initSentry } = await import('@/lib/sentry')
+    initSentry()
+
+    receive?.({ getEntries: () => [{ name: 'touchend', duration: 320 }] })
+
+    expect(Sentry.startInactiveSpan).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'ui.tap.response',
+      attributes: { 'tap.event': 'touchend', 'tap.slow': true },
     }))
   })
 })

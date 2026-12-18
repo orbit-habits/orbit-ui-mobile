@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Sentry from '@sentry/nextjs'
-import { beforeSendEvent } from '@/lib/sentry-scrub'
+import { beforeSendEvent, scrubEvent } from '@/lib/sentry-scrub'
 import { SENTRY_TUNNEL_ROUTE } from '@/lib/public-paths'
 
 vi.mock('@sentry/nextjs', () => ({
@@ -33,6 +33,7 @@ afterEach(async () => {
     }
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
   }
 })
 
@@ -56,7 +57,7 @@ describe.each([
         release: 'a'.repeat(40),
         environment: environment || 'production',
         ...(runtime === 'browser'
-          ? { tracesSampler: expect.any(Function), tunnel: SENTRY_TUNNEL_ROUTE }
+          ? { tracesSampler: expect.any(Function), beforeSendTransaction: scrubEvent, tunnel: SENTRY_TUNNEL_ROUTE }
           : { tracesSampleRate: 0 }),
         sendDefaultPii: false,
         beforeSend: beforeSendEvent,
@@ -102,6 +103,37 @@ it('leaves application errors on the error path without reloading', async () => 
   expect(reload).not.toHaveBeenCalled()
 })
 
+
+it('sends a slow tap of the page to Sentry', async () => {
+  const taps = stubEventTiming()
+  initialization = import('../instrumentation-client')
+  await initialization
+
+  taps.deliver({ name: 'click', duration: 320 })
+
+  expect(Sentry.startInactiveSpan).toHaveBeenCalledWith(expect.objectContaining({
+    name: 'ui.tap.response',
+    attributes: { 'tap.event': 'click', 'tap.slow': true },
+  }))
+})
+
+it('keeps the query of a sign-in link out of a traced page', () => {
+  const event = scrubEvent({ type: 'transaction', request: { url: 'https://app.example.test/auth-callback#access_token=secret' } })
+
+  expect(event.request.url).toBe('https://app.example.test/auth-callback')
+})
+
+function stubEventTiming() {
+  let receive: ((list: { getEntries: () => object[] }) => void) | undefined
+  vi.stubGlobal('PerformanceObserver', class {
+    static supportedEntryTypes = ['event']
+    constructor(callback: (list: { getEntries: () => object[] }) => void) {
+      receive = callback
+    }
+    observe() {}
+  })
+  return { deliver: (entry: { name: string; duration: number }) => receive?.({ getEntries: () => [entry] }) }
+}
 
 function dispatchRecoveryError(error: Error) {
   const listeners = recoveryListener.mock.calls.filter(([type]) => type === 'error')
