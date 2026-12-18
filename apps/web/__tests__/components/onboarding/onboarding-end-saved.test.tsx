@@ -32,6 +32,10 @@ let routes: Record<string, () => Response>
 let client: QueryClient
 const sent = (route: string) => requests.filter((request) => request === route).length
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+const pressOnceShown = async (name: string, role: 'button' | 'link' = 'button') => {
+  const target = await screen.findByRole(role, { name })
+  await act(async () => { fireEvent.click(target) })
+}
 const firstQuestion = () => screen.queryByLabelText(flow.guided.what.question, { selector: 'textarea' })
 
 beforeEach(() => {
@@ -111,8 +115,8 @@ describe('the saved end of the introduction', () => {
     routes[`PUT ${API.habits.update('habit-1')}`] = saved
     await createFirstHabit('pro')
     await waitFor(() => expect(sent(COMPLETE)).toBe(1))
-    await waitFor(() => press(flow.remind.continue))
-    await waitFor(() => press(flow.done.seeDay))
+    await pressOnceShown(flow.remind.continue)
+    await pressOnceShown(flow.done.seeDay)
     await expectExitWith(1)
   })
 
@@ -127,9 +131,9 @@ describe('the saved end of the introduction', () => {
     await createFirstHabit('free')
     await waitFor(() => expect(sent(COMPLETE)).toBe(1))
     routes[COMPLETE] = saved
-    await waitFor(() => press(flow.remind.continue))
-    await waitFor(() => press(flow.continue))
-    await waitFor(() => fireEvent.click(screen.getByRole('link', { name: en.upgrade.convert.stayFree })))
+    await pressOnceShown(flow.remind.continue)
+    await pressOnceShown(flow.continue)
+    await pressOnceShown(en.upgrade.convert.stayFree, 'link')
     await expectExitWith(2)
   })
 })
