@@ -114,7 +114,7 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
     for (const [key, group] of groups) {
       const [workspace, project] = key.split("|")
       const label = `base-${basename(workspace)}-${project}`
-      const mutants = await within((timeoutMs) => baseMutants({ checkout: baseCheckout, workspace, project, scope: scopes.get(key), workDirectory: work, name: label, incrementalFile: join(work, `${label}-incremental.json`), timeoutMs }))
+      const mutants = await within((timeoutMs) => baseMutants({ checkout: baseCheckout, workspace, project, scope: scopes.get(key), workDirectory: work, name: label, incrementalFile: join(work, `${label}-incremental.json`), timeoutMs, log }))
       result.killed.push(...mutants.killed)
       result.review.push(...mutants.review)
       log(`base mutants ${key}: ${mutants.killed.length} killed`)

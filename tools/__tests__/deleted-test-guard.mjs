@@ -10,7 +10,7 @@ import { coveredLines, hitsOfCases, mutationScope, parseLcov } from "../lib/dele
 import { onlyCases } from "../lib/deleted-test-guard/lost-cases.mjs"
 import { groupReview, guardMarker, renderComment, renderSummary, verdictOf } from "../lib/deleted-test-guard/report.mjs"
 import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
-import { globOf, isMutable, mutateEntries, readMutants, runStryker, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
+import { MAX_MUTATED_LINES, NO_SHARED_MUTANT, baseMutants, globOf, isMutable, mutateEntries, readMutants, runStryker, sampleLines, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
 import { projectsOf, writeGeneratedConfig } from "../lib/deleted-test-guard/vitest.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 
@@ -171,7 +171,13 @@ const pureCases = () => {
   same("judgeMutants lists a mutant on a changed line as changed, never as survived", (({ changed, survived }) => [changed.length, survived.length])(judge(base(), "Survived", null)), [1, 0])
   const reported = { file: "a.ts", location: { start: { line: 5, column: 4 }, end: { line: 5, column: 9 } }, mutatorName: "ArithmeticOperator", replacement: "a + b" }
   same("reportKey matches the key of a base mutant at its head line", reportKey(reported), mutantKey(base({ start: 5, end: 5 })))
-  const config = (project) => strykerConfig({ checkout: "/c", workspace: "apps/web", project, vitestConfig: "/c/apps/web/g.ts", mutate: new Map(), incrementalFile: "/w/i.json", reportFile: "/w/r.json" })
+  const config = (project, force) => strykerConfig({ checkout: "/c", workspace: "apps/web", project, vitestConfig: "/c/apps/web/g.ts", mutate: new Map(), incrementalFile: "/w/i.json", reportFile: "/w/r.json", force })
+  same("a base run counts every kill and ignores static mutants, a forced head run stops at one kill", [config("jsdom"), config("jsdom", true)].map(({ force, disableBail, ignoreStatic }) => [force, disableBail, ignoreStatic]), [[false, true, true], [true, false, false]])
+  const scopeOf = (length) => new Map([["b.ts", new Set(Array.from({ length }, (_, index) => length - index))]])
+  const full = scopeOf(MAX_MUTATED_LINES)
+  T("sampleLines keeps a scope at the cap", sampleLines(full) === full)
+  same("sampleLines takes lines at an even distance over every file above the cap", [...sampleLines(new Map([["a.ts", new Set([5, 1, 2, 4, 3])], ["b.ts", new Set([1, 2, 3, 4, 5])]]), 4)].map(([file, set]) => [file, [...set]]), [["a.ts", [1, 3]], ["b.ts", [1, 3]]])
+  same("sampleLines takes exactly the cap one line above it", sampleLines(scopeOf(MAX_MUTATED_LINES + 1)).get("b.ts").size, MAX_MUTATED_LINES)
   T("a chromium run has concurrency 1 and a jsdom run keeps the default", config("chromium").concurrency === 1 && !("concurrency" in config("jsdom")))
   same("every run is in place with the forks pool, the generated config and the workspace folder", [config("jsdom").inPlace, config("chromium").inPlace, config("jsdom").vitest, config("jsdom").incremental, config("jsdom").incrementalFile], [true, true, { configFile: "/c/apps/web/g.ts", dir: "/c/apps/web", pool: "forks" }, true, "/w/i.json"])
   const sample = { lost: [{ test: "t.test.ts", file: "a.ts", start: 3, end: 5 }], survived: [{ file: "b.ts", line: 7, mutator: "ArithmeticOperator", replacement: "a + b", tests: ["t.test.ts"] }], review: [{ test: "t.test.ts", reason: CHANGED, file: "a.ts", start: 1, end: 1 }, { test: "t.test.ts", reason: CHANGED, file: "a.ts", start: 9, end: 10 }, { test: "c.test.ts", reason: CHROMIUM }], killed: [] }
@@ -398,6 +404,22 @@ const coverageCases = async (repository) => {
   same("the check leaves no worktree", git(repository, "worktree", "list").trim().split("\n").length, 1)
 }
 
+const baseCases = async () => {
+  const shared = "packages/shared/src/big.ts"
+  const run = async (length) => {
+    let mutated = 0
+    const stryker = async ({ mutate }) => {
+      mutated = mutate.get(shared).reduce((total, { start, end }) => total + end - start + 1, 0)
+      return { report: { files: {} }, status: 0, output: "" }
+    }
+    const scope = new Map([[`apps/web/__tests__/big.test.ts|${shared}`, new Set(Array.from({ length }, (_, index) => index + 1))]])
+    const { review } = await baseMutants({ checkout: "/none", workspace: "apps/web", project: "unit", scope, workDirectory: root, name: "cap", incrementalFile: join(root, "cap-incremental.json"), timeoutMs: 1, run: stryker })
+    return [mutated, review.map((entry) => entry.reason)]
+  }
+  same("a base run at the cap mutates every line and reviews a shared range with no mutant", await run(MAX_MUTATED_LINES), [MAX_MUTATED_LINES, [NO_SHARED_MUTANT]])
+  same("a base run above the cap mutates the cap and reviews no shared range", await run(MAX_MUTATED_LINES + 1), [MAX_MUTATED_LINES, []])
+}
+
 const headCases = async () => {
   const killed = [{ file: "a.ts", start: 2, end: 2, startColumn: 4, endColumn: 9, mutator: "ArithmeticOperator", replacement: "a + b", status: "Killed", tests: ["a.test.ts"] }]
   const run = (changed) => headMutants({ checkout: "/none", workspace: "apps/web", project: "unit", killed, changed, lostTests: ["a.test.ts"], headTests: [], baseIncrementalFile: "/none", workDirectory: "/none", name: "x", remaining: () => 1 })
@@ -447,4 +469,4 @@ const headCases = async () => {
   same("headMutants skips a kill in a file that the pull request deletes", (await run(new Map([["a.ts", { newPath: null, hunks: [] }]]))).survived, [])
 }
 
-export const cases = async () => { pureCases(); await caseRewriteCases(); await headCases(); repoCases(stageRepository()); await coverageCases(stageRepository("deleted-test-guard-fixture", GUARD_FILES)) }
+export const cases = async () => { pureCases(); await caseRewriteCases(); await baseCases(); await headCases(); repoCases(stageRepository()); await coverageCases(stageRepository("deleted-test-guard-fixture", GUARD_FILES)) }
