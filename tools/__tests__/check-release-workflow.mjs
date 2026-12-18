@@ -153,7 +153,7 @@ function replayHealth(script, smokeOrigin, answers) {
 
 function checkWebHealthHold() {
   const { jobs } = load(workflow)
-  const deployers = Object.keys(jobs).filter((id) => jobs[id].steps?.some((step) => step.run?.includes("render_deploy")))
+  const deployers = Object.keys(jobs).filter((id) => jobs[id].steps?.some((step) => step.run?.includes("deploy_web_image")))
   T("production and staging are the jobs that deploy", JSON.stringify(deployers) === JSON.stringify(["production", "staging"]), deployers.join(", "))
   // Each SMOKE_BASE_URL, followed back to the job, step and output that set it.
   const smokeSources = Object.entries(jobs).flatMap(([id, job]) => [job, ...(job.steps ?? [])].flatMap((owner) => {
@@ -168,7 +168,7 @@ function checkWebHealthHold() {
   for (const id of deployers) {
     const source = smokeSources.find((entry) => entry.jobId === id)
     const steps = jobs[id].steps
-    const deploy = steps.findIndex((step) => step.run?.includes("render_deploy"))
+    const deploy = steps.findIndex((step) => step.run?.includes("deploy_web_image"))
     const health = steps.findIndex((step) => step.id === source?.stepId)
     T(`${id}: a step after the deploy sets the smoke URL`, health > deploy, JSON.stringify(source))
     if (health <= deploy) continue
