@@ -146,6 +146,7 @@ describe('measured prompt sheet in Chromium', () => {
           inHeader: dialog.querySelector('header')!.contains(orbit),
           axis: centre(dialog),
           column: [orbit, heading, sentence, ...buttons].map(centre),
+          takesPress: (() => { const frame = box(orbit); const hit = document.elementFromPoint(frame.left + frame.width / 2, frame.top + frame.height / 2); return Boolean(hit && orbit.parentElement!.contains(hit)) })(),
           overlapsClose: overlaps(box(orbit), box(close)),
           overlapsTitle: overlaps(box(orbit), box(heading)),
           orbitBottom: box(orbit).bottom,
@@ -166,6 +167,7 @@ describe('measured prompt sheet in Chromium', () => {
       expect(measured.inHeader).toBe(short)
       for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
       expect(measured.column).toHaveLength(6)
+      if (short) expect(measured.takesPress).toBe(false)
       expect(measured.overlapsClose).toBe(false)
       expect(measured.overlapsTitle).toBe(false)
       expect(measured.orbitBottom).toBeLessThanOrEqual(measured.titleTop)

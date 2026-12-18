@@ -50,7 +50,7 @@ export function PromptSheet({ title, sentence, sentenceError, orbitState = 'para
 const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: PANEL_MAX_WIDTH, alignSelf: 'center', alignItems: 'center', gap: 12 },
   shortContent: { marginBottom: -16 },
-  headerContent: { gap: 8, marginBottom: -24 },
+  headerContent: { gap: 8, marginTop: -PADDING.sheetTop, marginBottom: -24 },
   copy: { alignItems: 'center', gap: 12 },
   headerCopy: { gap: 8 },
   headerOrbit: { position: 'absolute', top: PADDING.sheetHeaderTop, height: 48, alignItems: 'center', justifyContent: 'center' },

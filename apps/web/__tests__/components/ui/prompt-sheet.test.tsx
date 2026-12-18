@@ -110,7 +110,6 @@ describe('PromptSheet', () => {
     expect(header).toContainElement(mascots()[0] as HTMLElement)
     expect(body.querySelector('svg')).toBeNull()
     expect(mascots()[0]!.parentElement).toHaveAttribute('aria-hidden', 'true')
-    expect(mascots()[0]!.parentElement).toHaveClass('pointer-events-none')
     expect(screen.getByRole('button', { name: en.common.close })).toBeInTheDocument()
     resizeWindow(700)
     expect(mascots()[0]).toHaveAttribute('width', '48')
