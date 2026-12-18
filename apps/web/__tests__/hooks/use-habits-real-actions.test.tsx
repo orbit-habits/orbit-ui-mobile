@@ -6,16 +6,17 @@ import { API } from '@orbit/shared/api'
 import { habitKeys, profileKeys } from '@orbit/shared/query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
-import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
+import { ACCOUNT_A_ACCESS_TOKEN, makeAccessToken } from '@/__tests__/helpers/auth-token'
 import {
   useBulkMoveHabitParent, useBulkSkipHabits, useDeleteHabit, useRestoreHabit, useSkipHabit, useUpdateChecklist, useUpdateHabit,
 } from '@/hooks/use-habits'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useAuthStore } from '@/stores/auth-store'
 
+const session = vi.hoisted(() => ({ token: '' }))
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(),
-  cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: ACCOUNT_A_ACCESS_TOKEN } : undefined) }),
+  cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: session.token } : undefined) }),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('next-intl', async (original) => {
@@ -40,6 +41,7 @@ const requests = () => fetchMock.mock.calls.map(([input, init]) => ({ url: urlOf
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockReset()
+  session.token = ACCOUNT_A_ACCESS_TOKEN
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Alex', email: 'alex@example.com' })
   useAppToastStore.setState({ currentToast: null, queue: [] })
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -88,5 +90,14 @@ describe('useBulkMoveHabitParent', () => {
     expect(moves).toHaveLength(1)
     expect(JSON.parse(moves[0]?.body ?? '{}')).toMatchObject(request)
     for (const view of views) expect(client.getQueryState(view)?.isInvalidated).toBe(true)
+  })
+
+  it('sends no move when the cookie holds another account', async () => {
+    session.token = makeAccessToken('account-b')
+    const { result } = renderHook(() => useBulkMoveHabitParent(), { wrapper })
+    await act(async () => {
+      await expect(result.current.mutateAsync({ habitIds: [HABIT_ONE], parentId: PARENT })).rejects.toMatchObject({ status: 409 })
+    })
+    expect(requests().filter((sent) => sent.url.endsWith(API.habits.bulkParent))).toHaveLength(0)
   })
 })
