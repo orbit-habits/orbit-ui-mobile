@@ -79,6 +79,15 @@ describe('shared move parent state', () => {
     expect(flow.moveBulk).not.toHaveBeenCalled()
   })
 
+  it('keeps the same state object when it closes a dialog that is already closed', () => {
+    const flow = setup()
+    const closed = flow.getState()
+
+    flow.actions().close()
+
+    expect(flow.getState()).toBe(closed)
+  })
+
   it('does not duplicate a pending confirmation or apply it after close and reopen', async () => {
     const flow = setup()
     let finish: (result: BulkMoveHabitParentResult) => void = () => {}

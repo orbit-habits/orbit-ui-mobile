@@ -18,6 +18,10 @@ export function createMoveParentState(): MoveParentState {
   return { open: false, bulkIds: null, habitId: null, selectedParentId: null, pending: false, targetChosen: false, operation: {}, error: null }
 }
 
+function isIdleMoveParentState(state: MoveParentState) {
+  return !state.open && !state.pending && !state.targetChosen && state.bulkIds === null && state.habitId === null && state.error === null
+}
+
 interface MoveParentActionsOptions {
   state: MoveParentState
   applyState: (updater: (previous: MoveParentState) => MoveParentState) => void
@@ -53,7 +57,7 @@ export function createMoveParentActions(options: MoveParentActionsOptions): Move
       if (!habit) return
       applyState(() => ({ ...createMoveParentState(), open: true, habitId, selectedParentId: habit.parentId }))
     },
-    close: () => { applyState((previous) => previous.operation === options.state.operation ? createMoveParentState() : previous) },
+    close: () => { applyState((previous) => previous.operation === options.state.operation && !isIdleMoveParentState(previous) ? createMoveParentState() : previous) },
     select: (selectedParentId: string | null) => { applyState((previous) => previous.operation === options.state.operation ? { ...previous, selectedParentId, targetChosen: true } : previous) },
     confirm: async (isCurrent) => {
       if (confirming) return false

@@ -323,7 +323,11 @@ export const launchesOf = (ticket, since = 0, shape = (record) => record) => {
   return launches
 }
 
-/** Parts of a ticket, oldest comment first, one entry for each part number. */
+/**
+ * Parts of a ticket, oldest comment first, one entry for each part number.
+ * `replacedBy` lists the parts that a build part names on its line `Replaced by Part <n>[, Part <m>]`. It counts only when each part that the
+ * line reaches, also through the `Replaced by` lines of the named parts, is a part of the set. A missing part, the part itself and a loop leave it empty.
+ */
 const partsOf = (ticket) => {
   const byNumber = new Map()
   // Admission refuses a ticket with two live comments of one part, so each part number has one comment here.
@@ -332,7 +336,10 @@ const partsOf = (ticket) => {
     const part = partOf(entry)
     if (part) byNumber.set(part.number, { ...part, comment: entry, paths: pathsOf(entry.body), needs: needsOf(entry.body), find: /^Kind: find\s*$/m.test(entry.body) })
   }
-  return [...byNumber.values()].sort((left, right) => left.number - right.number)
+  const named = new Map([...byNumber.values()].map((part) => [part.number, part.find ? [] : replacedByOf(part.comment.body)]))
+  const reaches = (number, path) => !path.includes(number) && byNumber.has(number) && named.get(number).every((next) => reaches(next, [...path, number]))
+  const valid = (part) => named.get(part.number).every((number) => reaches(number, [part.number]))
+  return [...byNumber.values()].map((part) => ({ ...part, replacedBy: valid(part) ? named.get(part.number) : [] })).sort((left, right) => left.number - right.number)
 }
 
 /** The first `Needs:` cycle among `parts`, as part numbers ending with the repeated start, or null. */
@@ -4132,13 +4139,22 @@ const withReplanNotes = (ticket, extra) => {
  * A find part is done when its findings comment exists. A build part is done when its comment names a merged pull request on
  * a line `Merged in #<number>`, or when a merged pull request ran on its part branch and the newest such one leaves no rest.
  * A re-plan writes the `Merged in` line for work that merged before the split, on a branch with no part number.
+ * A build part that a re-plan replaced is done when each part that it names on its `Replaced by` line is done. It never builds.
  */
 const partIsDone = (ticket, entry, history) => (entry.find
   ? ticket.comments.some((comment) => comment.kind === "findings" && firstLine(bodyAfterMarker(comment)) === `Findings, part ${entry.number}`)
+  : entry.replacedBy.length > 0
+  ? partsOf(ticket).filter((part) => entry.replacedBy.includes(part.number)).every((part) => partIsDone(ticket, part, history))
   : namesMerge(entry, history) || (history.some((pull) => partBranch(ticket.number, entry.number).test(pull.headRefName)) && partRest(ticket, entry, history) === null))
 
 /** The pull request numbers on the lines `Merged in #<number>` of a part comment. */
 const mergedInLines = (body) => [...body.matchAll(/^Merged in #(\d+)\b/gm)].map((match) => Number(match[1]))
+
+/** The part numbers on the line `Replaced by Part <n>[, Part <m>]` of a part comment, or an empty list. */
+const replacedByOf = (body) => {
+  const match = /^Replaced by Part (\d+)((?:,? (?:and )?Part \d+)*)/m.exec(body)
+  return match === null ? [] : [match[1], ...[...match[2].matchAll(/\d+/g)].map((number) => number[0])].map(Number)
+}
 
 const namesMerge = (entry, history) => history.some((pull) => mergedInLines(entry.comment.body).includes(pull.number))
 
@@ -5959,7 +5975,8 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
   // An open change reaches its own part first, so no other part starts beside it.
   if ([...working.map(({ record }) => record.branch), ...tracking.map((pull) => pull.headRef)].some((branch) => changeOf(ticket, branch) !== null)) return stop("a newer ticket change waits for an open part")
   const partDone = (entry) => partIsDone(ticket, entry, history)
-  const undone = parts.filter((entry) => !partDone(entry))
+  // A replaced part never builds. It waits for the parts that it names, so no part waits for it as an earlier part.
+  const undone = parts.filter((entry) => !partDone(entry)).map((entry) => (entry.replacedBy.length > 0 ? { ...entry, needs: [...entry.needs, ...entry.replacedBy] } : entry))
   const cycle = needsCycle(undone)
   if (cycle !== null) {
     if (working.length > 0) return stop("a worker runs on its branch")
@@ -5967,7 +5984,7 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
     return { reason, park: reason }
   }
   const inFlight = (entry) => tracking.some((pull) => partBranch(ticket.number, entry.number).test(pull.headRef)) || working.some(({ record }) => record.partNumber === entry.number)
-  const pending = undone.filter((entry) => !inFlight(entry))
+  const pending = undone.filter((entry) => !inFlight(entry) && entry.replacedBy.length === 0)
   const openParts = parts.filter(inFlight)
   const foreign = tracking.some((pull) => !parts.some((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)))
   const waits = partWaits(undone)

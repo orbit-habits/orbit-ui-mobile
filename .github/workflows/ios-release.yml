@@ -67,10 +67,6 @@ jobs:
       APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
       EXPO_NO_TELEMETRY: '1'
       EXPO_NO_METRO_WORKSPACE_ROOT: '1'
-      USE_CCACHE: '1'
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ios-device-ccache
-      CCACHE_MAXSIZE: 2G
-      CCACHE_COMPILERCHECK: content
     steps:
       - name: Validate the source commit
         if: ${{ inputs.source_sha != '' }}
@@ -127,22 +123,6 @@ jobs:
       - name: Install dependencies
         # WHY: npm does not retry a TLS cipher error, so each install from the registry gets a second attempt.
         run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
-      - name: Install the compiler cache
-        run: brew install ccache
-      # Device objects differ from the simulator objects of ios-build.yml, so the archive keeps its own entry, saved from main.
-      - name: Restore compiler outputs
-        id: compiler-cache
-        uses: actions/cache/restore@v6
-        env:
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: xcode-27-${{ runner.arch }}-xcode-27.1-ios-device-ccache-v1-${{ hashFiles('package-lock.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/plugins/**', 'apps/mobile/modules/**') }}
-          restore-keys: |
-            xcode-27-${{ runner.arch }}-xcode-27.1-ios-device-ccache-v1-
-      # The stamp follows the restore, so every restored object is older than it.
-      - name: Record the start of the compiler cache use
-        run: echo "COMPILER_CACHE_USED_SINCE=$(date +%s)" >> "$GITHUB_ENV"
       - name: Select analytics for the variant
         env:
           STAGING_POSTHOG_KEY: ${{ vars.STAGING_EXPO_PUBLIC_POSTHOG_KEY }}
@@ -192,13 +172,9 @@ jobs:
           cd ios
           pod install || { sleep 60; pod install --repo-update; } || { sleep 180; pod install --repo-update; }
       - name: Archive the embedded app
-        id: archive
         working-directory: apps/mobile
         run: |
           set -euo pipefail
-          # React Native's compiler wrappers read CCACHE_BINARY from the process environment.
-          CCACHE_BINARY="$(command -v ccache)"
-          export CCACHE_BINARY
           scheme=Orbit
           if [ "$ORBIT_APP_VARIANT" = staging ]; then scheme=OrbitStaging; fi
           xcodebuild -workspace "ios/$scheme.xcworkspace" -scheme "$scheme" -configuration Release \
@@ -206,38 +182,6 @@ jobs:
             DEVELOPMENT_TEAM="$ORBIT_APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY='Apple Distribution' \
             archive
-      # ccache sets the time of each object that a compile reads or writes, and removes none under its size limit. The
-      # archive used every object it needs, so the saved entry holds only those and does not grow when the key changes.
-      # The step names the saved directory, and the save is the next step. It removes each path that is not in the
-      # layout of ccache 4.9.1 and 4.14.2: the 16 object directories, their one-character subdirectories, the stats
-      # and CACHEDIR.TAG files, and the object files. The save runs only when this step passes, so no saved entry
-      # holds a log, a lock, a configuration file or a file that another step writes.
-      # A failed clean must not fail the release. With continue-on-error, a failed step has the outcome failure and the
-      # conclusion success, and the save reads the outcome, so it still skips. Source: steps context in
-      # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context
-      - name: Keep only the objects that this archive used
-        id: evict
-        if: steps.archive.outcome == 'success' && github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          ccache --dir ${{ env.CCACHE_DIR }} --evict-older-than "$(($(date +%s) - COMPILER_CACHE_USED_SINCE))s"
-          cd ${{ env.CCACHE_DIR }}
-          directory='^[0-9a-f](/[0-9a-f]){0,3}$'
-          file='^[0-9a-f]/(CACHEDIR\.TAG|stats|[0-9a-f]/stats|[0-9a-f](/[0-9a-f]){0,2}/([0-9a-v]{29,31}([MR]|[0-9]W)|[0-9a-f]{36,38}(_[0-9a-f]{2})?))$'
-          find . -mindepth 1 -depth -print0 | while IFS= read -r -d '' entry; do
-            layout=$file
-            if [[ -d $entry ]]; then layout=$directory; fi
-            if [[ -L $entry || ! ( -d $entry || -f $entry ) || ! ${entry#./} =~ $layout ]]; then rm -rf "$entry"; fi
-          done
-      - name: Save compiler outputs
-        if: steps.evict.outcome == 'success'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
-      - name: Report compiler cache statistics
-        run: ccache --show-stats
       - name: Upload dSYMs to Sentry
         run: |
           test -d "$RUNNER_TEMP/Orbit.xcarchive/dSYMs"
