@@ -190,7 +190,7 @@ describe('offline mutation acknowledgement and idempotency key', () => {
       const endpoint = type === 'bulkLogHabits' ? API.habits.bulkLog : API.habits.bulkSkip
       const queuedAck = await runQueuedMutation({
         mutation: {
-          type, scope: 'habits', suppressParentSettlement: true, endpoint, method: 'POST',
+          type, scope: 'habits', endpoint, method: 'POST',
           payload: { items: [{ habitId: 'accepted', date: '2026-09-25' }, { habitId: 'rejected', date: '2026-09-25' }] },
         },
         execute: neverExecuted,
@@ -210,7 +210,7 @@ describe('offline mutation acknowledgement and idempotency key', () => {
 
       expect(harness.requests).toMatchObject([{ path: endpoint, method: 'POST', idempotencyKey: mutation.id }])
       expect(reported).toEqual([{
-        suppressParentSettlement: true, mutationId: mutation.id, type, items: [{ habitId: 'accepted', date: '2026-09-25' }],
+        mutationId: mutation.id, type, items: [{ habitId: 'accepted', date: '2026-09-25' }],
       }])
       expect(harness.queued()).toHaveLength(0)
     },
@@ -229,8 +229,8 @@ describe('offline mutation acknowledgement and idempotency key', () => {
     let queue!: ReturnType<typeof useParentPromptQueue>
     let tree: ReactTestRenderer | undefined
     function Owner() {
-      const bulkLog = useBulkLogHabits({ suppressParentSettlement: true })
-      const bulkSkip = useBulkSkipHabits({ suppressParentSettlement: true })
+      const bulkLog = useBulkLogHabits()
+      const bulkSkip = useBulkSkipHabits()
       queue = useParentPromptQueue({
         selectedDateStr: date, selectedDate: new Date(`${date}T12:00:00Z`),
         profile: createMockProfile({ timeZone: 'UTC' }), accountTimeZone: 'UTC',
