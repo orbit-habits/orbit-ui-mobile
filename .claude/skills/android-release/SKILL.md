@@ -41,7 +41,7 @@ Each GitHub environment keeps its own records. The Android track selects the env
 
 ## Workflow inputs
 
-Read the inputs from `.github/workflows/android-release.yml`, never from memory. The inputs are `app_version`, `android_version_code`, `track`, `clear_cache`, `validate_expo_dependencies`, `platform_only_reason` and `source_sha`.
+Read the inputs from `.github/workflows/android-release.yml`, never from memory.
 
 - Track `internal` builds a commit of the selected branch as Orbit Staging against the staging API. It records in the `staging` environment.
 - Tracks `open` and `production` build a commit of `main` as Orbit against the production API. They record in the `production` environment.
@@ -133,6 +133,7 @@ gh workflow run android-release.yml \
   -f track=<track> \
   -f clear_cache=<bool> \
   -f validate_expo_dependencies=<bool> \
+  -f message=<text> \
   -f platform_only_reason=<reason or empty> \
   -f source_sha=<build commit for main, empty for another ref>
 ```

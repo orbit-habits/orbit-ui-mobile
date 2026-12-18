@@ -3,10 +3,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
+import { load } from "js-yaml"
+
 import { HOLD_FILE } from "../lib/eval-hold.mjs"
 import { appStoreBuildNumber, CADENCE_MS, dispatchArguments, healthUrl, manualStepsOf, nextAction, readTrainState, realPorts, releaseTick, requestTrain, RETRY_MS, needsTerraformFirst, trainSummary, TRAIN_FILE } from "../lib/release-train.mjs"
 import { scenario } from "./_drive-tick.mjs"
-import { T, root, same } from "./_harness.mjs"
+import { T, root, same, toolPath } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("./release-train-fixture.json", import.meta.url), "utf8"))
 const START = Date.parse("2026-11-25T12:00:00Z")
@@ -160,6 +162,10 @@ const fullTrainCases = async () => {
       "verify thomasluizon/orbit-ui-mobile android",
       "dispatch ios-release.yml variant=production app_version=1.5.0 build_number=9",
     ])
+  // GitHub refuses a dispatch with an input that the workflow does not declare (HTTP 422), so each -f name must be a declared input.
+  const declared = Object.keys(load(readFileSync(toolPath("../.github/workflows/android-release.yml"), "utf8")).on.workflow_dispatch.inputs)
+  const sent = w.events.filter((event) => event.startsWith("dispatch") && event.includes(" android-release.yml ")).flatMap((event) => [...event.matchAll(/ -f (\w+)=/g)].map((match) => match[1]))
+  T("release-train: every input that the train sends to android-release.yml is declared there", sent.length > 0 && sent.every((name) => declared.includes(name)), `sent ${[...new Set(sent)]}, declared ${declared}`)
   const { train } = w.state()
   same("release-train: the train completes and every step is verified", [train.status, train.steps.map((step) => step.state)], ["complete", Array(10).fill("verified")])
   same("release-train: staging and production of the mobile release share the version and the commit", [train.mobile.appVersion, train.mobile.sha, train.steps.filter((step) => step.kind !== "release").map((step) => step.plannedSha)], ["1.5.0", NEW.android, Array(4).fill(NEW.android)])
