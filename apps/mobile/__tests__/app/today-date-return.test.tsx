@@ -6,8 +6,6 @@ import { useCurrentDate } from '@/app/(tabs)/use-today-date'
 const TestRenderer = require('react-test-renderer')
 
 vi.mock('expo-router', () => ({ useRouter: () => ({}), useLocalSearchParams: () => ({}) }))
-vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: undefined }) }))
-
 const originalTimeZone = process.env.TZ
 const listeners = new Set<(status: AppStateStatus) => void>()
 const returnToApp = () => TestRenderer.act(() => { listeners.forEach((listener) => listener('active')) })
