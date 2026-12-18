@@ -49,6 +49,7 @@ function boundaryKey(boundary: ReturnType<typeof getTodayBoundary>): string | nu
 }
 
 export function TodayHeaderRegion({ view, children }: Readonly<{ view: TodayView; children?: React.ReactNode }>) {
+  'use memo'
   const t = useTranslations()
   const searchId = useId()
   const key = view.activeView === 'today' ? boundaryKey(getTodayBoundary(view.nav.dateStr, view.nav.today)) : null
@@ -91,6 +92,7 @@ export function TodayHeaderRegion({ view, children }: Readonly<{ view: TodayView
 }
 
 export function TodayHabitsPanel({ view }: Readonly<{ view: TodayView }>) {
+  'use memo'
   const { isOnline } = useOffline()
   const [showCreateRefusal, setShowCreateRefusal] = useAccountScopedState(false)
   useEffect(() => { if (isOnline) setShowCreateRefusal(false) }, [isOnline, setShowCreateRefusal])
@@ -141,6 +143,7 @@ export function TodayHabitsPanel({ view }: Readonly<{ view: TodayView }>) {
 }
 
 export function TodayOverlays({ view }: Readonly<{ view: TodayView }>) {
+  'use memo'
   const t = useTranslations()
   const pathname = usePathname()
   const count = view.selectedHabitIds.size

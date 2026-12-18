@@ -10,6 +10,7 @@ import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
 import { errorSurfaceStyles as styles } from './error-surface-styles'
 
 export function AppErrorScreen({ error, retry, standalone = false }: Readonly<{ error: unknown; retry: () => void | Promise<void>; standalone?: boolean }>) {
+  'use no memo' // WHY: React Compiler would cache the theme and the copy of the first render. https://react.dev/reference/react-compiler/directives/use-no-memo
   const sideInsets = useShellSideInsets()
   const { width } = useWindowDimensions()
   const mascotSize = useStateMascotSize()

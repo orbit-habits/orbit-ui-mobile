@@ -182,6 +182,7 @@ function useOverlayBlockingWaitingPrompt(...prompts: PromptProgress[]): boolean 
 }
 
 function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>) {
+  'use memo'
   const router = useRouter()
   useResetOnAccountChange(() => router.refresh())
   const pathname = usePathname()

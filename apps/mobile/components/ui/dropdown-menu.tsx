@@ -68,6 +68,7 @@ export function Content({ items = [], onSelect, title, shortTitle, titleMode, pr
 }
 
 function AnchoredContent({ items, title, align, onSelect }: Readonly<{ items: readonly MenuItem[]; title?: string; align: 'start' | 'end'; onSelect: (id: string) => void }>) {
+  'use no memo' // WHY: React Compiler would cache the screen size, so a rotation would keep the old one. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { width, height } = useWindowDimensions()
