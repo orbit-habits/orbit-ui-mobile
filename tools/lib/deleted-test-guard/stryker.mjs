@@ -76,11 +76,14 @@ export const runStryker = async ({ checkout, workspace, project, tests, mutate, 
   return { report, status: result.timedOut ? "timeout" : result.status, output: `${result.stdout}${result.stderr}`.slice(-3000) }
 }
 
-const byPlace = (left, right) => (left.file === right.file ? 0 : left.file < right.file ? -1 : 1)
+const byText = (left, right) => (left === right ? 0 : left < right ? -1 : 1)
+const byPlace = (left, right) => byText(left.file, right.file)
   || left.location.start.line - right.location.start.line || left.location.start.column - right.location.start.column
+  || left.location.end.line - right.location.end.line || left.location.end.column - right.location.end.column
+  || byText(left.mutatorName, right.mutatorName) || byText(left.replacement ?? "", right.replacement ?? "")
 
 /**
- * The mutants of a Stryker report, sorted by file, line and column, and the test file of each test id. Stryker lists the mutants as they end,
+ * The mutants of a Stryker report, sorted by the fields of `mutantKey` (file, start, end, mutator, replacement), and the test file of each test id. Stryker lists the mutants as they end,
  * so the order of a report changes between two runs. The mutation testing report schema requires `files`, `mutants` and `tests`,
  * so a report without one of them throws and the guard exits 2. `testFiles` and `killedBy` are optional in the schema.
  */
