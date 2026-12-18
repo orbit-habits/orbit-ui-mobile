@@ -131,6 +131,7 @@ export function DestinationShell({
   createRefusal,
   todayFabHidden,
 }: Readonly<DestinationShellProps>) {
+  'use memo'
   const registeredComposer = useShellComposerHost()
   const headerHostRef = useRef<HTMLDivElement>(null)
   const registerHeaderHost = useCallback((element: HTMLDivElement | null) => { headerHostRef.current = element }, [])
@@ -207,6 +208,7 @@ function DestinationShellContent({
   registeredComposer,
   todayFabHidden = false,
 }: Readonly<DestinationShellProps & { registerHeaderHost: RefCallback<HTMLDivElement>; registeredComposer?: ReactNode }>) {
+  'use memo'
   const t = useTranslations()
   const router = useRouter()
   const scroller = useShellScroller()

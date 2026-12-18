@@ -274,6 +274,7 @@ const stubActions: OnboardingActions = {
   createGoal: vi.fn(() => Promise.resolve()),
   setWeekStartDay: vi.fn(() => Promise.resolve()),
   deferPushRegistration: vi.fn(),
+  recordCompletion: vi.fn(() => Promise.resolve()),
   finishOnboarding: vi.fn(() => Promise.resolve()),
 }
 

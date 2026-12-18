@@ -89,6 +89,7 @@ vi.mock('@/components/onboarding/onboarding-actions-context', () => ({
     createHabit: mocks.createHabit,
     updateHabit: mocks.updateHabit,
     deferPushRegistration: vi.fn(),
+    recordCompletion: () => Promise.resolve(),
     finishOnboarding: mocks.finishOnboarding,
   }),
   useOnboardingIsLive: () => mocks.isLive,

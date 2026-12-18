@@ -218,7 +218,7 @@ describe('OnboardingFlow state model', () => {
     useVersionGateStore.setState(useVersionGateStore.getInitialState())
     setApiFetchTranslate((key) => key)
     mocks.finishOnboarding.mockReset()
-    mocks.recordCompletion.mockReset()
+    mocks.recordCompletion.mockReset().mockResolvedValue(undefined)
     mocks.suggest.mockReset()
     vi.useRealTimers()
     Object.assign(mocks.profile, createMockProfile({ hasProAccess: true, isTrialActive: false, plan: 'pro' }))

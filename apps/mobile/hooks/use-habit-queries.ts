@@ -100,6 +100,7 @@ export function useHabits(filters: HabitsFilter, options: HabitListOptions = {})
 
 /** The detail read of one habit. The retry drops a stale deleted marker of that habit first: an edit opens for a habit the list shows, the marker disables the read, and a silent cancel would leave a forced read in flight forever. */
 export function useHabitDetail(id: string | null) {
+  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: habitKeys.detail(id ?? ''),
@@ -119,6 +120,7 @@ export function useHabitDetail(id: string | null) {
 }
 
 export function useHabitMetrics(id: string | null) {
+  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: habitKeys.metrics(id ?? ''),
@@ -137,6 +139,7 @@ export function useHabitMetrics(id: string | null) {
 }
 
 export function useHabitLogs(id: string | null) {
+  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
   const queryClient = useQueryClient()
   return useQuery({
     queryKey: habitKeys.logs(id ?? ''),
@@ -150,6 +153,7 @@ export function useHabitLogs(id: string | null) {
 }
 
 export function useHabitFullDetail(id: string | null) {
+  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
   const queryClient = useQueryClient()
   return useQuery({
     queryKey: habitKeys.fullDetail(id ?? ''),
