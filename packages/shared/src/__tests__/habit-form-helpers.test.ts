@@ -82,7 +82,7 @@ describe('habit form helpers', () => {
       expect(ownership.cadence).toBe(true)
     } else {
       expect(values).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 1, intervalWeeks: 1, days: [], isFlexible: false })
-      expect(ownership).toEqual({ cadence: false, dueTime: true })
+      expect(ownership).toEqual({ cadence: false, dueTime: true, chose: { cadence: true } })
       expect(buildCreateHabitRequest(values, [], [], [], [])).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 1, startDate: '2026-10-20', endDate: '2026-12-01' })
       expect(buildHabitUnderstandingSentence([], [], false, 'Week', 1, '', 'en', (key) => key)).toBe('habits.form.understoodEveryWeek')
     }
@@ -682,7 +682,7 @@ describe('habit form helpers', () => {
 
     ownership = { cadence: true, dueTime: true }
     controller.setIntervalWeeks(2)
-    expect(ownership).toEqual({ cadence: false, dueTime: true })
+    expect(ownership).toEqual({ cadence: false, dueTime: true, chose: { cadence: true } })
     expect(fields.get('intervalWeeks')?.value).toBe(2)
 
     proposal = proposed
@@ -915,7 +915,7 @@ describe('habit form helpers', () => {
     expect(setRecurring).toHaveBeenCalledTimes(flexible ? 0 : 1)
     expect(setFlexible).toHaveBeenCalledTimes(flexible ? 1 : 0)
     expect(setField).not.toHaveBeenCalled()
-    expect(ownership).toEqual({ cadence: false, dueTime: true })
+    expect(ownership).toEqual({ cadence: false, dueTime: true, chose: { cadence: true } })
     expect(proposal.setup).toBe(false)
     expect(invalidate).toHaveBeenCalledOnce()
     controller.setSchedule('Month', 2, flexible)
@@ -989,6 +989,59 @@ describe('habit form helpers', () => {
     expect(onReminderEnabledChange).toHaveBeenCalledWith(true)
     expect(onSlipAlertEnabledChange).toHaveBeenCalledWith(false)
     expect(setField).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, string, (controller: ReturnType<typeof createHabitFormController>) => void]>([
+    ['setScheduleMode', 'cadence', (controller) => controller.setScheduleMode(true)],
+    ['setRecurrence', 'cadence', (controller) => controller.setRecurrence({ unit: 'Week', quantity: 1, flexible: false, days: [], monthDays: [], intervalWeeks: 1 })],
+    ['setSchedule', 'cadence', (controller) => controller.setSchedule('Week', 2, true)],
+    ['setQuantity', 'cadence', (controller) => controller.setQuantity(2)],
+    ['toggleDay', 'cadence', (controller) => controller.toggleDay('Monday')],
+    ['toggleMonthDay', 'cadence', (controller) => controller.toggleMonthDay(2, 1, [1])],
+    ['setIntervalWeeks', 'cadence', (controller) => controller.setIntervalWeeks(2)],
+    ['setDueTime', 'dueTime', (controller) => controller.setDueTime('09:00')],
+    ['clearDueTime', 'dueTime', (controller) => controller.clearDueTime()],
+    ['setEmoji', 'emoji', (controller) => controller.setEmoji('🏃')],
+  ])('records the choice after %s and keeps it through a proposal', async (_name, field, choose) => {
+    let ownership: Parameters<typeof releaseHabitPhraseOwnership>[0] = { cadence: false, dueTime: false }
+    const controller = createHabitFormController({
+      action: async () => ({ ...EMPTY_HABIT_FORM_PROPOSAL, setup: true }),
+      atLimit: false, lockedGeneral: null,
+      target: {
+        getOwnership: () => ownership, setOwnership: (next) => { ownership = next }, updateProposal: vi.fn(),
+        setOneTime: vi.fn(), setRecurring: vi.fn(), setFlexible: vi.fn(), setGeneral: vi.fn(), setField: vi.fn(), toggleDay: vi.fn(),
+      },
+    })
+
+    choose(controller)
+    expect(ownership).toEqual({ cadence: false, dueTime: false, chose: { [field]: true } })
+    await controller.askAstra()
+    expect(ownership).toEqual({ cadence: false, dueTime: false, chose: { [field]: true } })
+  })
+
+  it('releases only the emoji choice when the person asks for an emoji again', () => {
+    let ownership: Parameters<typeof releaseHabitPhraseOwnership>[0] = { cadence: false, dueTime: false }
+    const controller = createHabitFormController({
+      action: undefined, atLimit: false, lockedGeneral: null,
+      target: {
+        getOwnership: () => ownership, setOwnership: (next) => { ownership = next }, updateProposal: vi.fn(),
+        setOneTime: vi.fn(), setRecurring: vi.fn(), setFlexible: vi.fn(), setGeneral: vi.fn(), setField: vi.fn(), toggleDay: vi.fn(),
+      },
+    })
+
+    controller.setQuantity(2)
+    controller.setEmoji('🏃')
+    controller.releaseEmojiChoice()
+    expect(ownership.chose).toEqual({ cadence: true })
+  })
+
+  it('keeps each choice when a phrase read lands on a General form', () => {
+    const chose = { emoji: true, dueTime: true } as const
+    const next = applyHabitPhraseRead(true, readHabitPhrase('Read', 'en'), true, { cadence: false, dueTime: false, chose }, {
+      setOneTime: vi.fn(), setRecurring: vi.fn(), setFlexible: vi.fn(), setGeneral: vi.fn(), setField: vi.fn(),
+    })
+
+    expect(next).toEqual({ cadence: true, dueTime: true, chose })
   })
 
   it('turns a one-time form into a valid recurring schedule before setting repeat', () => {

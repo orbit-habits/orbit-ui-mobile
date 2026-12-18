@@ -1,6 +1,6 @@
 import { MAX_CHECKLIST_ITEMS, MAX_SUB_HABITS } from '../validation'
 import type { HabitFormData } from '../validation/habit-form'
-import type { HabitFormSuggestionPatch } from './habit-form-helpers'
+import type { HabitFormSuggestionPatch, HabitPhraseFormOwnership } from './habit-form-helpers'
 
 type SuggestionValueField = 'emoji' | 'frequencyUnit' | 'frequencyQuantity' | 'dueTime'
 type SuggestionField =
@@ -66,29 +66,40 @@ function applySuggestionField(
   return true
 }
 
-export function applySuggestionSchedule(
-  patch: HabitFormSuggestionPatch,
-  target: SuggestionScheduleTarget,
-): boolean {
-  let changed = applySuggestionField(target, 'emoji', patch.emoji)
+function applySuggestionCadence(patch: HabitFormSuggestionPatch, target: SuggestionScheduleTarget): boolean {
   const itemType = target.form.getValues('itemType')
   const preservesType = itemType !== 'task' && !(itemType === 'habit' && patch.mode === 'oneTime') && !target.form.getValues('isGeneral')
-  if (preservesType) changed = applySuggestionMode(patch, target) || changed
+  if (!preservesType) return false
+  let changed = applySuggestionMode(patch, target)
 
-  if (preservesType && (patch.mode === 'flexible' || patch.mode === 'recurring')) {
+  if (patch.mode === 'flexible' || patch.mode === 'recurring') {
     changed = applySuggestionField(target, 'frequencyUnit', patch.frequencyUnit) || changed
     changed = applySuggestionField(target, 'frequencyQuantity', patch.frequencyQuantity) || changed
   }
 
-  if (preservesType && patch.mode === 'recurring' && !hasSameDays(target.form.getValues('days'), patch.days)) {
+  if (patch.mode === 'recurring' && !hasSameDays(target.form.getValues('days'), patch.days)) {
     target.form.setValue('days', patch.days, { shouldDirty: true })
     changed = true
   }
+  return changed
+}
 
-  const replacedDueTime = applySuggestionField(target, 'dueTime', patch.dueTime)
-  if (replacedDueTime) target.form.setValue('dueEndTime', '', { shouldDirty: true })
-  changed = replacedDueTime || changed
+function applySuggestionDueTime(patch: HabitFormSuggestionPatch, target: SuggestionScheduleTarget): boolean {
+  const replaced = applySuggestionField(target, 'dueTime', patch.dueTime)
+  if (replaced) target.form.setValue('dueEndTime', '', { shouldDirty: true })
+  return replaced
+}
 
+/** Writes the proposal into the form. A field the person chose keeps the value the form holds. */
+export function applySuggestionSchedule(
+  patch: HabitFormSuggestionPatch,
+  target: SuggestionScheduleTarget,
+  ownership?: HabitPhraseFormOwnership,
+): boolean {
+  const chose = ownership?.chose
+  let changed = !chose?.emoji && applySuggestionField(target, 'emoji', patch.emoji)
+  if (!chose?.cadence) changed = applySuggestionCadence(patch, target) || changed
+  if (!chose?.dueTime) changed = applySuggestionDueTime(patch, target) || changed
   return changed
 }
 

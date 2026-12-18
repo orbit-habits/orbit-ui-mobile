@@ -198,6 +198,27 @@ describe('applySuggestionSchedule', () => {
   })
 })
 
+describe('applySuggestionSchedule against a choice of the person', () => {
+  const held = { emoji: '🏃', frequencyUnit: 'Week', frequencyQuantity: 2, days: [], dueTime: '07:00', dueEndTime: '08:00' }
+  const patch = patchWith({ frequencyUnit: 'Day', days: ['Monday'], emoji: '📚', dueTime: '09:00' })
+  const proposed = { emoji: '📚', frequencyUnit: 'Day', frequencyQuantity: 1, days: ['Monday'], dueTime: '09:00', dueEndTime: '' }
+
+  it.each([
+    ['nothing', undefined, proposed],
+    ['the schedule', { cadence: true }, { ...proposed, frequencyUnit: 'Week', frequencyQuantity: 2, days: [] }],
+    ['the time', { dueTime: true }, { ...proposed, dueTime: '07:00', dueEndTime: '08:00' }],
+    ['the emoji', { emoji: true }, { ...proposed, emoji: '🏃' }],
+    ['every field', { cadence: true, dueTime: true, emoji: true }, held],
+  ] as const)('keeps the held value when the person chose %s', (_name, chose, expected) => {
+    const values: Record<string, unknown> = { ...held }
+    const target = targetWith(values, 'flexible')
+
+    expect(applySuggestionSchedule(patch, target.asTarget, { cadence: false, dueTime: false, chose })).toBe(expected !== held)
+    expect(values).toEqual(expected)
+    expect(target.setRecurring).toHaveBeenCalledTimes(chose && 'cadence' in chose ? 0 : 1)
+  })
+})
+
 describe('applySuggestionChecklist limits', () => {
   const item = { text: 'One', isChecked: false }
 
