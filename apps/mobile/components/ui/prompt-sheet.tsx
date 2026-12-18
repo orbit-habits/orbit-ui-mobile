@@ -1,6 +1,8 @@
 import { useEffect, type Ref } from 'react'
 import { AccessibilityInfo, StyleSheet, View, useWindowDimensions } from 'react-native'
-import { isShortPromptWindow, type PromptSheetProps } from '@orbit/shared/contracts/overlay'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { promptSheetOrbit, type PromptSheetProps } from '@orbit/shared/contracts/overlay'
+import { PADDING } from '@orbit/shared/theme'
 import { ActionRow } from '@/components/ui/action-row'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
@@ -23,15 +25,19 @@ export function PromptActions({ primaryLabel, onPrimary, primaryBusy, secondaryL
   )
 }
 
-/** A sheet in which Orbit offers one thing: Orbit at 96 (48 in a short window), a title, one sentence, a filled action and a ghost action under it, all centred on one axis. The header row holds only the close control. */
+/** A sheet in which Orbit offers one thing: Orbit at 96 (48 in a short window, and in the header row when extra content shares a window 700 or less tall), a title, one sentence, a filled action and a ghost action under it, all centred on one axis. The header row holds only the close control. */
 export function PromptSheet({ title, sentence, sentenceError, orbitState = 'parado', onClose, onAttemptDismiss, children, ref, ...actions }: Readonly<PromptSheetProps & { ref?: Ref<SheetHandle> }>) {
-  const shortWindow = isShortPromptWindow(useWindowDimensions().height)
+  const insets = useSafeAreaInsets()
+  const hasExtraContent = children != null
+  const windowHeight = useWindowDimensions().height
+  const { size, inHeader } = promptSheetOrbit(hasExtraContent ? windowHeight - insets.top - insets.bottom : windowHeight, hasExtraContent)
+  const shortWindow = size === 48
   useEffect(() => { if (sentenceError) AccessibilityInfo.announceForAccessibility(sentenceError) }, [sentenceError])
   return (
-    <Sheet ref={ref} open accessibleTitle={title} onClose={onClose} onAttemptDismiss={onAttemptDismiss} actions={<PromptActions {...actions} />}>
-      <View testID="prompt-sheet" style={[styles.content, shortWindow && styles.shortContent]}>
-        <OrbitMascot size={shortWindow ? 48 : 96} state={orbitState} />
-        <View style={styles.copy}>
+    <Sheet ref={ref} open accessibleTitle={title} onClose={onClose} onAttemptDismiss={onAttemptDismiss} headerAccessory={inHeader ? <View testID="prompt-sheet-header-orbit" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.headerOrbit, { left: insets.left, right: insets.right }]}><OrbitMascot size={size} state={orbitState} /></View> : undefined} actions={<PromptActions {...actions} />}>
+      <View testID="prompt-sheet" style={[styles.content, shortWindow && styles.shortContent, inHeader && styles.headerContent]}>
+        {inHeader ? null : <OrbitMascot size={size} state={orbitState} />}
+        <View style={[styles.copy, inHeader && styles.headerCopy]}>
           <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" role="h1" fit="prose" align="center">{title}</Text>
           {sentenceError ? <Text role="body" tone="statusBadText" fit="prose" align="center" accessibilityRole="alert" accessibilityLiveRegion="polite">{sentenceError}</Text> : sentence ? <Text role="body" tone="fg2" fit="prose" align="center">{sentence}</Text> : null}
         </View>
@@ -44,6 +50,9 @@ export function PromptSheet({ title, sentence, sentenceError, orbitState = 'para
 const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: PANEL_MAX_WIDTH, alignSelf: 'center', alignItems: 'center', gap: 12 },
   shortContent: { marginBottom: -16 },
+  headerContent: { gap: 8, marginTop: -PADDING.sheetTop, marginBottom: -24 },
   copy: { alignItems: 'center', gap: 12 },
+  headerCopy: { gap: 8 },
+  headerOrbit: { position: 'absolute', top: PADDING.sheetHeaderTop, height: 48, alignItems: 'center', justifyContent: 'center' },
   stackItem: { width: '100%', maxWidth: PANEL_MAX_WIDTH },
 })

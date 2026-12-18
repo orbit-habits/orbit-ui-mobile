@@ -4,6 +4,8 @@ import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -32,7 +34,10 @@ describe('measured prompt sheet in Chromium', () => {
       import { createTranslator, NextIntlClientProvider } from 'next-intl';
       import en from '@orbit/shared/i18n/en.json';
       import pt from '@orbit/shared/i18n/pt-BR.json';
+      import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+      import { referralKeys } from '@orbit/shared/query';
       import { PromptSheet } from './components/ui/prompt-sheet';
+      import { MilestoneShareView } from './components/milestone-share/milestone-share-view';
       const { locale, sheet } = JSON.parse(document.getElementById('configuration').textContent);
       const messages = locale === 'en' ? en : pt;
       const copy = messages.onboarding.wizard;
@@ -48,9 +53,15 @@ describe('measured prompt sheet in Chromium', () => {
         consent: { title: consent.title, sentence: consent.body, primaryLabel: consent.accept, secondaryLabel: consent.decline },
         referral: { orbitState: 'feliz', title: t('referral.prompt.levelTitle', value), sentence: longestReward, primaryLabel: t('referral.prompt.cta'), secondaryLabel: t('referral.prompt.later') },
       };
-      createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        <PromptSheet {...sheets[sheet]} onPrimary={() => {}} onSecondary={() => {}} onClose={() => {}} />
-      </NextIntlClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(referralKeys.all, { code: 'ORBIT234' });
+      const milestoneActions = () => ({ primaryLabel: t('milestoneShare.share'), onPrimary: () => {}, secondaryLabel: t('milestoneShare.download'), onSecondary: () => {}, tertiaryLabel: t('milestoneShare.later'), onTertiary: () => {} });
+      const milestone = sheet === 'milestone' || sheet === 'achievement';
+      createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+        {milestone
+          ? <MilestoneShareView variant={sheet === 'achievement' ? { kind: 'achievement', achievementId: 'first_habit', iconKey: 'first_habit', rarity: 'Rare' } : { kind: 'streak', streak: 365 }} guided={false} celebrationInFlight={false} renderActions={milestoneActions} onClosed={() => {}} />
+          : <PromptSheet {...sheets[sheet]} onPrimary={() => {}} onSecondary={() => {}} onClose={() => {}} />}
+      </NextIntlClientProvider></QueryClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
   })
   afterAll(async () => { await closeChrome(launch) })
 
@@ -105,6 +116,68 @@ describe('measured prompt sheet in Chromium', () => {
       expect(measured.closeInset).toBe(24)
       expect(measured.hidden).toBe(0)
       expect(measured.wrapped).toEqual([])
+    } finally {
+      await page.close()
+    }
+  })
+
+  it.each((['milestone', 'achievement'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('draws Orbit at 48 in the header row at 700 or less tall and at 96 above, on one centre line, clear of the close control and the title, in the $sheet sheet at $width by $height in $locale', async ({ sheet, width, height, locale }) => {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+    try {
+      const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+      await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><body><div id="root"></div><script id="configuration" type="application/json">${JSON.stringify({ locale, sheet })}</script></body></html>`)
+      await loadAppFonts(page)
+      await page.addScriptTag({ content: script })
+      await page.locator('[data-prompt-sheet]').waitFor()
+      const measured = await page.evaluate(() => {
+        const prompt = document.querySelector('[data-prompt-sheet]')!
+        const dialog = prompt.closest('[role="dialog"]')!
+        const box = (element: Element) => element.getBoundingClientRect()
+        const centre = (element: Element) => box(element).left + box(element).width / 2
+        const orbits = [...dialog.querySelectorAll('svg[data-asset="orbit-mascot"]')].filter((svg) => box(svg).width >= 48)
+        const orbit = orbits[0]!
+        const heading = prompt.querySelector('span[aria-hidden]')!
+        const sentence = heading.nextElementSibling!
+        const close = dialog.querySelector('.orbit-sheet-close')!
+        const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+        const buttons = [...dialog.querySelectorAll('footer button')]
+        return {
+          orbits: orbits.map((svg) => box(svg).width),
+          inHeader: dialog.querySelector('header')!.contains(orbit),
+          axis: centre(dialog),
+          column: [orbit, heading, sentence, ...buttons].map(centre),
+          takesPress: (() => { const frame = box(orbit); const hit = document.elementFromPoint(frame.left + frame.width / 2, frame.top + frame.height / 2); return Boolean(hit && orbit.parentElement!.contains(hit)) })(),
+          overlapsClose: overlaps(box(orbit), box(close)),
+          overlapsTitle: overlaps(box(orbit), box(heading)),
+          orbitBottom: box(orbit).bottom,
+          titleTop: box(heading).top,
+          headerBottom: box(dialog.querySelector('header')!).bottom,
+          gaps: [box(sentence).top - box(heading).bottom, box(prompt.lastElementChild!).top - box(sentence).bottom],
+          toButtons: (() => { dialog.querySelector('[data-slot="sheet-body"]')!.scrollTop = 1e6; return box(buttons[0]!).top - box(prompt.lastElementChild!).bottom })(),
+          closeName: close.getAttribute('aria-label'),
+          labels: buttons.map((button) => {
+            const label = button.querySelector('[data-fit="label"]')!
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            return { lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size, cut: label.scrollWidth > label.clientWidth }
+          }),
+        }
+      })
+      const short = height <= 700
+      expect(measured.orbits).toEqual([short ? 48 : 96])
+      expect(measured.inHeader).toBe(short)
+      for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
+      expect(measured.column).toHaveLength(6)
+      if (short) expect(measured.takesPress).toBe(false)
+      expect(measured.overlapsClose).toBe(false)
+      expect(measured.overlapsTitle).toBe(false)
+      expect(measured.orbitBottom).toBeLessThanOrEqual(measured.titleTop)
+      expect(measured.gaps.slice(0, 2)).toEqual(short ? [8, 8] : [12, 12])
+      expect(Math.abs(measured.toButtons - (short ? 16 : 40))).toBeLessThanOrEqual(1)
+      if (short) expect(Math.abs(measured.titleTop - measured.headerBottom)).toBeLessThanOrEqual(1)
+      expect(measured.closeName).toBe((locale === 'en' ? en : ptBR).common.close)
+      expect(measured.labels).toHaveLength(3)
+      expect(measured.labels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
     } finally {
       await page.close()
     }
