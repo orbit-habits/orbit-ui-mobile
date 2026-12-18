@@ -1064,6 +1064,9 @@ describe('the outcome of a human phrasing', () => {
     Object.assign(update.items[0].fields[0], { oldValue: '', proposedValue: ['Tuesday', 'Thursday'] })
     const after = [{ ...vars('human-update-days-en-1').core.baseline[0], days: ['Tuesday', 'Thursday'] }]
     expect(graded('human-update-days-en-1', [update], after)).toMatchObject({ pass: true })
+    const wrong = held('updateHabits', 'walk', [['days', 'Tuesday, Friday']])
+    expect(graded('human-update-days-en-1', [wrong], after)).toMatchObject({ pass: false, reason: 'A update of the preview gives days the value "Tuesday, Friday".' })
+    expect(matchesField({ members: [] }, '')).toBe(true)
   })
 
   it('takes weekdays in any order and a time inside its span', () => {
