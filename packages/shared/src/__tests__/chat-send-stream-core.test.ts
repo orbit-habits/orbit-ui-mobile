@@ -11,7 +11,8 @@ import {
 canRetryComposerSend,createComposerFailureHandlers,retryComposerSend,runComposerStream,settleComposerResponse,
 type ComposerAttempt,
 } from '../hooks/chat-send-stream-core'
-import { CHAT_STREAM_END_GRACE_MS } from '../chat/stream-constants'
+import { CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS, CHAT_STREAM_END_GRACE_MS } from '../chat/stream-constants'
+import '../hooks/chat-stream-execution-core'
 import { createChatThreadScroll } from '../hooks/chat-thread-scroll-core'
 import { createMockProfile } from './factories'
 import { makeAstraPlan } from '../test-support/astra-plan-fixtures'
@@ -97,6 +98,42 @@ describe('shared composer stream', () => {
     expect(context.getChat().replyActive).toBe(false)
     expect(context.queryClient.getQueryData<ReturnType<typeof createMockProfile>>(profileKeys.detail())?.aiMessagesUsed).toBe(1)
     expect(context.stopReply.current).toBeNull()
+    context.queryClient.clear()
+  })
+
+  function sendSilentCardAnswer(context: ReturnType<typeof composerHarness>['context'], silenceMs: number) {
+    const finishedAt = Date.now() + silenceMs
+    const final = `data: ${JSON.stringify({ type: 'final', response: { aiMessage: 'Simplified', actions: [] } })}\n\n`
+    return runComposerStream({ ...context, createTransport: (_request, { resetController, armIdleTimer }) => async () => {
+      const { signal } = resetController()
+      armIdleTimer()
+      return { kind: 'stream', chunks: (async function* () {
+        yield 'data: {"type":"started"}\n\n'
+        await new Promise<void>((resolve, reject) => {
+          setTimeout(resolve, finishedAt - Date.now())
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        })
+        yield final
+      })() }
+    } }, { ...attemptedSend(), messageCost: 1, blockAnswer: { blockId: '22222222-2222-4222-8222-222222222222', selectedIds: [], freeText: 'Too much' } })
+  }
+
+  it('waits out a card answer that the server computes in silence past the chat idle timeout', async () => {
+    vi.useFakeTimers()
+    const { context } = composerHarness()
+    const pending = sendSilentCardAnswer(context, 150_000)
+    await vi.advanceTimersByTimeAsync(150_000)
+    expect(await pending).toEqual({ kind: 'final' })
+    expect(context.getChat().messages.map(message => message.content)).toEqual(['Simplified'])
+    context.queryClient.clear()
+  })
+
+  it('aborts a card answer that stays silent past the card limit on both sends', async () => {
+    vi.useFakeTimers()
+    const { context } = composerHarness()
+    const pending = sendSilentCardAnswer(context, CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS * 3)
+    await vi.advanceTimersByTimeAsync(CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS * 2)
+    expect(await pending).toMatchObject({ kind: 'failed', failure: { status: 408 } })
     context.queryClient.clear()
   })
 
