@@ -14,7 +14,6 @@ vi.mock('expo-sqlite', async () => (await import('../support/offline-replay-harn
 vi.mock('@react-native-async-storage/async-storage', async () => (await import('../support/offline-replay-harness')).asyncStorageBoundary)
 vi.mock('@react-native-community/netinfo', async () => (await import('../support/offline-replay-harness')).netInfoBoundary)
 vi.mock('expo-crypto', async () => ({ randomUUID: (await import('node:crypto')).randomUUID }))
-vi.mock('@/lib/orbit-widget', () => ({ syncWidgetData: async () => {} }))
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 vi.setSystemTime(PINNED_TEST_TIME)
@@ -30,8 +29,8 @@ afterEach(async () => {
 })
 
 const SKIP_ID = '11111111-1111-4111-8111-111111111111'
-const bulkOutcome = (habitId: string, status: 'Success' | 'Failed' = 'Success') => Response.json({
-  results: [{ index: 0, habitId, status, logId: null, error: status === 'Failed' ? 'Rejected' : null }],
+const bulkOutcome = (habitId: string, kind: 'log' | 'skip', status: 'Success' | 'Failed' = 'Success') => Response.json({
+  results: [{ index: 0, habitId, status, ...(kind === 'log' ? { logId: null } : {}), error: status === 'Failed' ? 'Rejected' : null }],
 })
 const notFoundSkip = () => Response.json({ error: 'Skip not found', errorCode: 'SKIP_NOT_FOUND' }, { status: 404 })
 const skipWrite = () => buildQueuedMutation({
@@ -71,8 +70,8 @@ describe('offline mutation undo and cancellation', () => {
     })
     expect(harness.queued()[0]).toMatchObject({ parentPromptContinuation })
     harness.setOnline(true)
-    harness.respondOnce(bulkOutcome('parent', status))
-    harness.respondOnce(bulkOutcome('root'))
+    harness.respondOnce(bulkOutcome('parent', 'skip', status))
+    harness.respondOnce(bulkOutcome('root', 'log'))
     await flushQueuedMutations()
     await flushQueuedMutations()
     expect(harness.paths()).toEqual(status === 'Success' ? [API.habits.bulkSkip, API.habits.bulkLog] : [API.habits.bulkSkip])
@@ -93,7 +92,7 @@ describe('offline mutation undo and cancellation', () => {
     )
     expect(harness.queued()).toHaveLength(1)
     harness.setOnline(true)
-    harness.respondOnce(bulkOutcome('child'))
+    harness.respondOnce(bulkOutcome('child', 'skip'))
     const listener = vi.fn(() => true)
     const unsubscribe = subscribeBulkReplaySuccesses(listener)
     await flushQueuedMutations()
@@ -109,7 +108,7 @@ describe('offline mutation undo and cancellation', () => {
       method: 'POST', payload: { items: [{ habitId: 'child', date: '2026-09-25' }] },
     }))
     harness.setOnline(true)
-    harness.respondOnce(bulkOutcome('child'))
+    harness.respondOnce(bulkOutcome('child', 'log'))
     const response = holdNextResponseUntilRelease()
     const flush = flushQueuedMutations()
     await vi.waitFor(() => expect(harness.requests).toHaveLength(1))
@@ -144,7 +143,7 @@ describe('offline mutation undo and cancellation', () => {
       expect(result).toMatchObject({ queued: true })
       expect(harness.queued()).toHaveLength(1)
       const queuedId = harness.queued()[0]!.id
-      harness.respondOnce(bulkOutcome('child'))
+      harness.respondOnce(bulkOutcome('child', type === 'bulkLogHabits' ? 'log' : 'skip'))
 
       await flushQueuedMutations()
 
