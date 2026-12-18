@@ -21,6 +21,8 @@ export interface PromptSheetProps {
   /** A third, quiet action under the ghost action, for the one prompt that offers two ways to act. */
   tertiaryLabel?: string
   onTertiary?: () => void
+  /** Takes the slot of the sentence while it is set, announced as an alert. It never adds a block. */
+  sentenceError?: string
   /** Feliz after a milestone. Parado in every other offer. */
   orbitState?: 'parado' | 'feliz'
   /** Pinned in the footer, above the actions. */

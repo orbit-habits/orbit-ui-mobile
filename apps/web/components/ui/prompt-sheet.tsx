@@ -27,7 +27,7 @@ export function PromptActions({ primaryLabel, onPrimary, primaryBusy, secondaryL
 }
 
 /** A sheet in which Orbit offers one thing: Orbit at 96 (48 in a short window), a title, one sentence, a filled action and a ghost action under it, all centred on one axis. The header row holds only the close control. */
-export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, onAttemptDismiss, children, ref, ...actions }: Readonly<PromptSheetProps & { ref?: Ref<SheetHandle> }>) {
+export function PromptSheet({ title, sentence, sentenceError, orbitState = 'parado', onClose, onAttemptDismiss, children, ref, ...actions }: Readonly<PromptSheetProps & { ref?: Ref<SheetHandle> }>) {
   const shortWindow = useViewportMatch(SHORT_WINDOW)
   return (
     <Sheet ref={ref} open accessibleTitle={title} onClose={onClose} onAttemptDismiss={onAttemptDismiss} actions={<PromptActions {...actions} />}>
@@ -35,7 +35,7 @@ export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, o
         <OrbitMascot size={shortWindow ? 48 : 96} state={orbitState} />
         <div className="flex flex-col gap-3 text-balance">
           <Text aria-hidden="true" role="h1" fit="prose" align="center">{title}</Text>
-          {sentence ? <Text role="body" tone="fg2" fit="prose" align="center">{sentence}</Text> : null}
+          {sentenceError ? <div role="alert"><Text role="body" tone="statusBadText" fit="prose" align="center">{sentenceError}</Text></div> : sentence ? <Text role="body" tone="fg2" fit="prose" align="center">{sentence}</Text> : null}
         </div>
         {children}
       </div>

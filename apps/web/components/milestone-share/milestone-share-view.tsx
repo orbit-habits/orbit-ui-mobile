@@ -72,6 +72,7 @@ export function MilestoneShareView({ variant, guided, celebrationInFlight, rende
       onAttemptDismiss={dismiss}
       title={t('milestoneShare.title')}
       sentence={t('milestoneShare.body')}
+      sentenceError={hasError ? t('milestoneShare.shareError') : undefined}
       {...actions}
     >
       {card}

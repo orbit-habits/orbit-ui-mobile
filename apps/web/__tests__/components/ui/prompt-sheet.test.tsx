@@ -53,6 +53,15 @@ function renderPrompt(locale: (typeof LOCALES)[number], extra: Partial<React.Com
 }
 
 describe('PromptSheet', () => {
+  it.each(LOCALES)('shows a sentence error in the slot of the sentence, as an alert, in $locale', async (locale) => {
+    const copy = renderPrompt(locale, { sentenceError: 'It failed' })
+    const dialog = await screen.findByRole('dialog', { name: copy.title })
+    const prompt = dialog.querySelector('[data-prompt-sheet]')!
+    expect(screen.getByRole('alert')).toHaveTextContent('It failed')
+    expect(prompt).toContainElement(screen.getByRole('alert'))
+    expect(prompt).not.toHaveTextContent(copy.body)
+  })
+
   it.each(LOCALES)('is a dialog named by its title, with the sentence in the body, in $locale', async (locale) => {
     const copy = renderPrompt(locale)
     const dialog = await screen.findByRole('dialog', { name: copy.title })
