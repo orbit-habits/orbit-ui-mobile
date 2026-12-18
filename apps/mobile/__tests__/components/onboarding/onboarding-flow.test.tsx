@@ -649,7 +649,11 @@ describe('OnboardingFlow state model', () => {
       expect(renderedText(tree)).not.toContain('onboarding.flow.when.astraRead')
     })
 
-    it('keeps the day after Back and Continue on the same phrase', async () => {
+    it.each([
+      { path: 'Back', steps: ['back', 'continue'] },
+      { path: 'Create', steps: ['create', 'back', 'back', 'continue'] },
+      { path: 'an edit that is typed back', steps: ['back', 'Reads', 'Read', 'continue'] },
+    ])('keeps the day on Continue with the phrase of a settled read after $path', async ({ steps }) => {
       mocks.realProposal = true
       const release = holdAnswer()
       const tree = await mount(true)
@@ -657,8 +661,11 @@ describe('OnboardingFlow state model', () => {
       await click(tree, 'onboarding.flow.continue')
       await TestRenderer.act(() => prop<() => void>(dayButton(tree, 'monday'), 'onPress')())
       await release()
-      await pressBack(tree)
-      await click(tree, 'onboarding.flow.continue')
+      for (const step of steps) {
+        if (step.startsWith('Read')) await enterSentence(tree, step)
+        else if (step === 'back') await pressBack(tree)
+        else await click(tree, `onboarding.flow.${step}`)
+      }
       expect(dayIsSelected(tree, 'monday')).toBe(true)
       expect(renderedText(tree)).not.toContain('onboarding.flow.when.astraRead')
     })

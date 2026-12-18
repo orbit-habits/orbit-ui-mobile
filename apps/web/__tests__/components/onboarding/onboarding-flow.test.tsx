@@ -979,17 +979,24 @@ describe('OnboardingFlow state model', () => {
       await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'] })))
     })
 
-    it('keeps the day after Back and Continue on the same phrase', async () => {
+    it.each([
+      { path: 'Back', steps: ['back', 'continue'] },
+      { path: 'Create', steps: ['create', 'back', 'back', 'continue'] },
+      { path: 'an edit that is typed back', steps: ['back', 'Reads', 'Read', 'continue'] },
+    ])('keeps the day on Continue with the phrase of a settled read after $path', async ({ steps }) => {
+      mocks.realProposal = true
       const release = holdAnswer()
       mount(true)
       fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
       fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
+      fireEvent.click(screen.getByRole('button', { name: 'when.daysLong.monday' }))
       await release()
-      fireEvent.click(screen.getByRole('button', { name: 'back' }))
-      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-      fireEvent.click(screen.getByRole('button', { name: 'create' }))
-      await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'] })))
+      for (const step of steps) {
+        if (step.startsWith('Read')) fireEvent.change(screen.getByLabelText('sentence'), { target: { value: step } })
+        else fireEvent.click(screen.getByRole('button', { name: step }))
+        if (step === 'create') await screen.findByTestId('reminder-state')
+      }
+      expect(screen.getByRole('button', { name: 'when.daysLong.monday' })).toHaveAttribute('aria-pressed', 'true')
     })
 
     it('keeps the interval the person set', async () => {
