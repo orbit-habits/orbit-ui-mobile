@@ -20,7 +20,6 @@ vi.mock('expo-sqlite', async () => (await import('../support/offline-replay-harn
 vi.mock('@react-native-async-storage/async-storage', async () => (await import('../support/offline-replay-harness')).asyncStorageBoundary)
 vi.mock('@react-native-community/netinfo', async () => (await import('../support/offline-replay-harness')).netInfoBoundary)
 vi.mock('expo-crypto', async () => ({ randomUUID: (await import('node:crypto')).randomUUID }))
-vi.mock('@/lib/orbit-widget', () => ({ syncWidgetData: async () => {} }))
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 vi.setSystemTime(PINNED_TEST_TIME)
@@ -107,11 +106,17 @@ describe('offline mutation acknowledgement and idempotency key', () => {
   })
 
   it('builds the queued result from the retained durable mutation id', async () => {
-    const result = await queueOrExecute({ mutation: toggleLog(), execute: neverExecuted, queuedResultFactory: createQueuedAck })
+    const autoTimezone = () => buildQueuedMutation({
+      type: 'setTimeZone', scope: 'profile', endpoint: API.profile.timezone, method: 'PUT',
+      payload: { timeZone: 'America/Sao_Paulo' }, dedupeKey: 'profile-timezone-auto',
+    })
+    const retained = autoTimezone()
+    harness.seed(retained)
 
-    const [retained] = harness.queued()
-    expect(retained?.dedupeKey).toBe('habit-toggle:habit-1:2026-08-29')
-    expect(result).toEqual({ queued: true, queuedMutationId: retained!.id })
+    const result = await queueOrExecute({ mutation: autoTimezone(), execute: neverExecuted, queuedResultFactory: createQueuedAck })
+
+    expect(harness.queued().map((mutation) => mutation.id)).toEqual([retained.id])
+    expect(result).toEqual({ queued: true, queuedMutationId: retained.id })
   })
 
   it('marks a coalesced online toggle as a retained acknowledgement', async () => {
