@@ -21,7 +21,8 @@ import { setAccountId } from '@/lib/account-scope'
 import { holdAccount, resetAuthStore } from '@/__tests__/support/account-change'
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
-vi.mock('@/app/actions/chat', () => ({ getCurrentProactiveItem: async () => (await fetch('/proactive')).json(), reportProactiveOpened: vi.fn() }))
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => (await import('@/__tests__/support/server-api')).signedInCookies('account-a') }))
+vi.mock('next-intl/server', () => ({ getLocale: async () => 'en' }))
 
 const metrics = { currentStreak: 1, longestStreak: 1, weeklyCompletionRate: 50, monthlyCompletionRate: 50, totalCompletions: 1, lastCompletedDate: null }
 const emptyPage = { items: [], page: 1, pageSize: 100, totalCount: 0, totalPages: 0 }
