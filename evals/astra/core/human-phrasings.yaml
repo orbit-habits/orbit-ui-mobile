@@ -2,8 +2,11 @@
 # set is (situations.yaml states the format), never by exact text. It runs in the must-pass run, each case at the k of a
 # must-pass case. A situation here takes family human, defectClass human, mustPass true, fixture pro (water, walk) and
 # platform mobile. It holds at most 9 phrasings in each locale, so no case ID is a part of another.
-# A production turn that ends with no change list and no question (the `held nothing` log line or the dead-end answer)
-# becomes a new situation or phrasing within 24 hours, with the message and the account state that it needs.
+# The ticket asks that a production turn that ends with no change list and no question becomes a new situation or
+# phrasing within 24 hours, with the message and the account state that it needs. That rule is not in force yet: the
+# `held nothing` warning of orbit-api (EventId 33) logs the round, the request ID and the error codes, and leaves the
+# message out on purpose, and the dead-end answer (`chat.answer.requestNotPrepared`) has no log line of its own.
+# A failed turn can become a case only after orbit-api records its message, its locale and the habits of the account.
 
 situations:
   # The owner's message of 2026-12-18 on production, as far as the ticket quotes it: it got "Mande de novo" (#2877).
