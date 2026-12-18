@@ -9298,6 +9298,44 @@ const lockCases = async () => {
     await queued.scene.run()
     same(`drive: an owner-question that names the held pull request ${label} leaves one open request after two ticks and writes no owner-answer`, [openRequests(queued.scene).map((line) => line.text.startsWith("May the rule file")), noticesOf(queued.scene).asked.length, ownerAnswers(queued.board).length], [[true], 1, 0])
   }
+  // The scope of a question is fixed when it is asked. An answer to it does not turn it into a question of the ticket, and a report of another pull request does not close it.
+  const unkeyed = await twoLocks()
+  unkeyed.board[0].comments.push(comment("owner-question", "May the rule file of ui#30 change?\n\nRecommended: Sim", MINUTE))
+  await unkeyed.scene.run()
+  const unkeyedRequest = requestsOf(unkeyed.scene).find((line) => line.text.startsWith("May the rule file"))
+  const unkeyedOther = waitingOf(unkeyed.scene, 31)
+  decideHold(unkeyed.scene, unkeyedRequest.id, "no")
+  // The Não parks ui#30, so it holds no locked path in the next ticks.
+  unkeyed.pulls.ui[0].files = ["apps/web/a.ts"]
+  await unkeyed.scene.run()
+  // The harness stamps each driver write one hour back. The answer must come after the question.
+  for (const answer of ownerAnswers(unkeyed.board)) answer.createdAt = iso(HOUR)
+  // The ui#31 report puts needs:owner back on the ticket in the same tick.
+  unkeyed.board[0].labels.push("needs:owner")
+  await unkeyed.scene.run()
+  await unkeyed.scene.run()
+  console.log('DBG', JSON.stringify(unkeyed.board[0].comments.map((c) => c.body.slice(30)), null, 1))
+  same("drive: a Não to a question that names ui#30 ends it, and the ui#31 question stays open with its id", [requestsOf(unkeyed.scene).filter((line) => line.text.startsWith("May the rule file")).length, openRequests(unkeyed.scene).map((line) => line.id), noticesOf(unkeyed.scene).asked.map((entry) => entry.id)], [1, [unkeyedOther.id], [unkeyedOther.id]])
+  // A lock report whose first ask was lost goes to the judge. A judge verdict owner writes a question of its pull request, which keeps an older question of the ticket open.
+  const judgedOwner = { disposition: "owner", category: "product", question: "Keep the rule file of ui#30?", recommendation: "Sim", reason: "The ticket names it.", step: false }
+  const lostJudge = heldScene({}, { labels: ["repo:ui", "Improvement", "needs:owner"], comments: [comment("needs-owner", "chore/ticket-7-part-2: NEEDS_DECISION: Raise the price?", -3 * 3600 * 1000)] })
+  lostJudge.scene.env.judgeReport = async (input) => (input.report.reason.startsWith("ui#30 cannot merge") ? judgedOwner : { ...judgedOwner, question: "Raise the price?" })
+  await lostJudge.scene.run()
+  writeFileSync(join(lostJudge.scene.env.stateDir, "notices.json"), `${JSON.stringify({ ...noticesOf(lostJudge.scene), asked: noticesOf(lostJudge.scene).asked.filter((entry) => entry.hold !== "ui#30") })}\n`)
+  lostJudge.scene.hq.lines = lostJudge.scene.hq.lines.filter((line) => !(line.kind === "request" && line.text.includes("ui#30")))
+  lostJudge.scene.env.now = () => NOW + HOUR
+  await lostJudge.scene.run()
+  await lostJudge.scene.run()
+  const lostPrice = openRequests(lostJudge.scene).filter((line) => line.text.includes("Raise the price"))
+  const lostRule = openRequests(lostJudge.scene).filter((line) => line.text.includes("Keep the rule file of ui#30"))
+  same("drive: a judge question of a lost lock ask keeps the older question of the ticket open", [lostPrice.length, lostRule.length], [1, 1])
+  decideHold(lostJudge.scene, lostRule[0].id, "no")
+  await lostJudge.scene.run()
+  for (const answer of ownerAnswers(lostJudge.board)) answer.createdAt = iso(2 * HOUR)
+  lostJudge.board[0].labels.push("needs:owner")
+  await lostJudge.scene.run()
+  await lostJudge.scene.run()
+  same("drive: the answer to the judge question of ui#30 is not asked again when the ticket gets needs:owner for another report", [requestsOf(lostJudge.scene).filter((line) => line.text.includes("Keep the rule file of ui#30")).length], [1])
   // The repository of a held pull request is unread in this tick: the question stays open, and an answer waits for the read.
   const blind = heldScene()
   await blind.scene.run()

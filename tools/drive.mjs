@@ -899,8 +899,10 @@ const holdLine = (scope) => `<!-- orbit-drive-hold:${scope} -->`
 
 /**
  * The scope of a `needs-owner`, `owner-question` or `owner-answer` comment: `<repo>#<n>` of one pull request, or null for the ticket.
- * Each reader of a scope calls this function, and no other code parses a scope. An `owner-question` with no `orbit-drive-key` line has the scope of the
- * pull request that it names when the ticket has an unanswered report of that pull request. Each other question and answer has the ticket scope.
+ * Each reader of a scope calls this function, and no other code parses a scope. An `owner-question` with a hold line has the scope of that line.
+ * An `owner-question` with no hold line and no `orbit-drive-key` line has the scope of the pull request that it names when that pull request had an
+ * unanswered report at the time of the question. Only a time before the question counts, so a later answer does not change the scope of the question.
+ * Each other question and answer has the ticket scope.
  */
 const scopeOf = (env, ticket, entry) => {
   const text = bodyAfterMarker(entry).trim()
@@ -909,12 +911,20 @@ const scopeOf = (env, ticket, entry) => {
     const old = OLD_ANSWER.exec(text)
     return HOLD_LINE.exec(text)?.[1] ?? old?.[1] ?? old?.[2] ?? null
   }
-  if (entry.kind !== "owner-question" || text.includes("<!-- orbit-drive-key:")) return null
+  if (entry.kind !== "owner-question") return null
+  const held = HOLD_LINE.exec(text)?.[1]
+  if (held !== undefined) return held
+  if (text.includes("<!-- orbit-drive-key:")) return null
   const named = new Set(text.match(PULL_NAME) ?? [])
+  const askedAt = Date.parse(entry.createdAt)
+  const owner = env.config.tickets.projectOwner
+  const answers = ticket.comments
+    .filter((answer) => answer.author === owner && answer.kind === "owner-answer")
+    .map((answer) => ({ scope: scopeOf(env, ticket, answer), at: Date.parse(answer.createdAt) }))
   const open = ticket.comments
     .filter((report) => report.kind === "needs-owner")
     .map((report) => ({ scope: scopeOf(env, ticket, report), at: Date.parse(report.createdAt) }))
-    .filter((report) => report.scope !== null && named.has(report.scope) && report.at > ownerDecisionAt(env, ticket, report.scope))
+    .filter((report) => report.scope !== null && named.has(report.scope) && report.at <= askedAt && !answers.some((answer) => answer.scope === report.scope && answer.at > report.at && answer.at < askedAt))
   return open.reduce((best, report) => (best === null || report.at >= best.at ? report : best), null)?.scope ?? null
 }
 
@@ -1538,7 +1548,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
     ticket.labels.push(OWNER)
   }
-  const ownerBody = `${formatOwnerQuestion(verdict)}\n<!-- orbit-drive-key:${report.hash} -->`
+  const ownerBody = `${formatOwnerQuestion(verdict)}${hold === null ? "" : `\n${holdLine(hold)}`}\n<!-- orbit-drive-key:${report.hash} -->`
   const ownerMarked = marked("owner-question", ownerBody)
   await env.github.comment("tickets", ticket.number, ownerMarked)
   ticket.comments.push({ kind: "owner-question", author: owner, body: ownerMarked, createdAt: stamp })
