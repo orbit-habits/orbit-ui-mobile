@@ -143,7 +143,7 @@ describe('MilestoneSharePrompt (mobile)', () => {
 
     expect(findByType(tree, 'Sheet')).toHaveLength(1)
     expect(findByType(tree, 'MilestoneShareCardStub')).toHaveLength(1)
-    expect(tree.root.findAll((node) => (node.type as unknown) === 'View' && node.props.testID === 'milestone-card-scale')).toHaveLength(1)
+    expect(tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'milestone-card-scale')).toHaveLength(1)
     expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
       'share-streak-7',
     )
