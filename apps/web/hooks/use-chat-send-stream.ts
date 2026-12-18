@@ -1,5 +1,6 @@
 'use client'
 
+import { captureException } from '@sentry/nextjs'
 import { reportModuleLoadError } from '@/lib/report-module-load-error'
 
 import { canRetryComposerSend, retryComposerSend, type ComposerRetryDraft } from '@orbit/shared/hooks'
@@ -150,6 +151,7 @@ export function useChatSendQueue(threadScroll: ChatSendQueueInputs['threadScroll
 
   const sendBlockAnswer = useCallback((request: BlockAnswerRequest): Promise<BlockAnswerResult> =>
     blockSubmission.send(request, {
+      reportFailure: captureException,
       isOnline, atMessageLimit, dailyBudgetReached, onAllowanceExceeded: handleAllowanceExceeded, onDailyBudgetExceeded: handleDailyBudgetExceeded, locale, intendedAccountId: getHeldAccountId(),
       getChat: useChatStore.getState, createMessageId: () => crypto.randomUUID(),
       conversation: useUIStore.getState(), beginSend, run: runStreamingSend,

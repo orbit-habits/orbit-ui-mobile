@@ -189,3 +189,11 @@ describe('consumeChatSseStream', () => {
     expect(outcome).toEqual({ kind: 'incomplete' })
   })
 })
+
+describe('unreadable chat stream event', () => {
+  it('names the field that the app could not read when the stream ends with no other terminal event', async () => {
+    const chunks = (async function* () { yield 'data: {"type":"final","response":{"actions":null}}\n\n' })()
+    expect(await consumeChatSseStream(chunks, { onDelta: () => {}, onReset: () => {} }))
+      .toEqual({ kind: 'incomplete', unreadable: 'response.actions: invalid_type' })
+  })
+})

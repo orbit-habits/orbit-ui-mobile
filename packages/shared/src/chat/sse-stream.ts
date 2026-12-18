@@ -5,7 +5,7 @@ interface ChatSseParser {
   feed: (chunk: string) => ChatStreamEvent[]
 }
 
-export function createChatSseParser(): ChatSseParser {
+export function createChatSseParser(onUnreadable?: (fields: string) => void): ChatSseParser {
   let buffer = ''
 
   return {
@@ -18,7 +18,7 @@ export function createChatSseParser(): ChatSseParser {
         const block = buffer.slice(0, separatorIndex)
         buffer = buffer.slice(separatorIndex + 2)
 
-        const event = parseEventBlock(block)
+        const event = parseEventBlock(block, onUnreadable)
         if (event) events.push(event)
 
         separatorIndex = buffer.indexOf('\n\n')
@@ -42,7 +42,7 @@ export interface ChatStreamCallbacks {
 export type ChatStreamOutcome =
   | { kind: 'final'; response: ChatResponse }
   | { kind: 'error'; status: number; error: string; code: string | null }
-  | { kind: 'incomplete' }
+  | { kind: 'incomplete'; unreadable?: string }
 
 /**
  * Drives the chat SSE protocol over any text-chunk source: dispatches
@@ -54,7 +54,8 @@ export async function consumeChatSseStream(
   chunks: AsyncIterable<string>,
   callbacks: ChatStreamCallbacks,
 ): Promise<ChatStreamOutcome> {
-  const parser = createChatSseParser()
+  let unreadable: string | undefined
+  const parser = createChatSseParser(fields => { unreadable = fields })
 
   for await (const chunk of chunks) {
     for (const event of parser.feed(chunk)) {
@@ -89,10 +90,10 @@ export async function consumeChatSseStream(
     }
   }
 
-  return { kind: 'incomplete' }
+  return unreadable ? { kind: 'incomplete', unreadable } : { kind: 'incomplete' }
 }
 
-function parseEventBlock(block: string): ChatStreamEvent | null {
+function parseEventBlock(block: string, onUnreadable?: (fields: string) => void): ChatStreamEvent | null {
   const payload = block
     .split('\n')
     .filter((line) => line.startsWith('data:'))
@@ -109,5 +110,7 @@ function parseEventBlock(block: string): ChatStreamEvent | null {
   }
 
   const result = chatStreamEventSchema.safeParse(parsedJson)
-  return result.success ? result.data : null
+  if (result.success) return result.data
+  onUnreadable?.(result.error.issues.map(issue => `${issue.path.join('.')}: ${issue.code}`).join(', '))
+  return null
 }

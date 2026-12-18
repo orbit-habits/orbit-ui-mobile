@@ -1,7 +1,7 @@
 import { classifySendFailure } from '../hooks/chat-composer-core'
 import type { ChatStoreState } from '../stores/chat-store'
 import type { BlockAnswer, ChatClientContext } from '../types/chat'
-import { formatBlockAnswer, isSameBlockAnswer, recordBlockAnswer, type BlockAnswerRequest, type BlockAnswerResult } from './block-answer'
+import { blockAnswerErrorKey, formatBlockAnswer, isSameBlockAnswer, recordBlockAnswer, type BlockAnswerRequest, type BlockAnswerResult } from './block-answer'
 
 export interface ChatStreamRequest<Image> {
   content: string
@@ -16,10 +16,28 @@ export interface ChatStreamRequest<Image> {
 
 export type ChatStreamResult =
   | { kind: 'final' }
-  | { kind: 'failed'; failure: { status: number | null; error: string; code: string | null }; draftMessageId: string | null }
+  | { kind: 'failed'; failure: { status: number | null; error: string; code: string | null; cause?: unknown }; draftMessageId: string | null }
   | { kind: 'cancelled' }
 
+interface BlockAnswerFailureReport {
+  tags: { operation: 'chat_block_answer'; status: string; code: string; block_kind: BlockAnswerRequest['kind'] }
+  extra: { cause: string }
+}
+
+function causeText(cause: unknown): string {
+  if (cause instanceof Error) return `${cause.name}: ${cause.message}`
+  return typeof cause === 'string' ? cause : 'none'
+}
+
+function reportFailedAnswer(context: BlockSubmissionContext, kind: BlockAnswerRequest['kind'], failure: { status: number | null; code: string | null; cause?: unknown }): void {
+  context.reportFailure(new Error('Card answer send failed'), {
+    tags: { operation: 'chat_block_answer', status: String(failure.status ?? 'none'), code: failure.code ?? 'none', block_kind: kind },
+    extra: { cause: causeText(failure.cause) },
+  })
+}
+
 interface BlockSubmissionContext {
+  reportFailure: (error: Error, report: BlockAnswerFailureReport) => void
   isOnline: boolean
   dailyBudgetReached?: boolean
   onAllowanceExceeded: (draftMessageId: string | null) => void
@@ -46,9 +64,13 @@ export class BlockAnswerSubmission {
     this.uncertainRequest = null
   }
 
-  private async handleRefusal(outcome: Extract<ChatStreamResult, { kind: 'failed' }>, context: BlockSubmissionContext): Promise<BlockAnswerResult | null> {
+  private async handleFailure(outcome: Extract<ChatStreamResult, { kind: 'failed' }>, context: BlockSubmissionContext, kind: BlockAnswerRequest['kind']): Promise<BlockAnswerResult | null> {
     const failure = classifySendFailure({ ...outcome.failure, reason: outcome.failure.error })
-    if (failure.kind !== 'dailyBudget' && failure.kind !== 'limit') return null
+    if (failure.kind !== 'dailyBudget' && failure.kind !== 'limit') {
+      const key = blockAnswerErrorKey(outcome.failure.status)
+      if (key === 'error' || key === 'invalid') reportFailedAnswer(context, kind, outcome.failure)
+      return null
+    }
     this.uncertainAnswer = null
     this.uncertainRequest = null
     if (failure.kind === 'dailyBudget') {
@@ -82,10 +104,13 @@ export class BlockAnswerSubmission {
         current.addMessage({
           answerToBlockId: request.answer.blockId, id: context.createMessageId(), role: 'user', content, timestamp: new Date(),
         })
+      }).catch((error: unknown) => {
+        reportFailedAnswer(context, request.kind, { status: null, code: null, cause: error })
+        throw error
       })
       if (outcome.kind === 'cancelled') return { ok: false, status: null }
       if (outcome.kind === 'failed') {
-        const refusal = await this.handleRefusal(outcome, context)
+        const refusal = await this.handleFailure(outcome, context, request.kind)
         if (refusal) return refusal
       }
       const result: BlockAnswerResult = outcome.kind === 'final'

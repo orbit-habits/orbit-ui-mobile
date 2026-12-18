@@ -64,8 +64,8 @@ export class ChatTurnReconciliation {
   }
 }
 
-export function getChatTurnFailure(outcome: ChatTurnOutcome, fallbackError: string): { status: number | null; error: string; code: string | null } {
+export function getChatTurnFailure(outcome: ChatTurnOutcome, fallbackError: string): { status: number | null; error: string; code: string | null; cause?: unknown } {
   if (outcome.kind === 'transportError') throw outcome.error
   if (outcome.kind === 'error' || outcome.kind === 'httpError') return { status: outcome.status, error: outcome.error, code: outcome.code }
-  return { status: null, error: fallbackError, code: null }
+  return { status: null, error: fallbackError, code: null, cause: outcome.kind === 'incomplete' ? outcome.unreadable ?? 'incomplete' : undefined }
 }
