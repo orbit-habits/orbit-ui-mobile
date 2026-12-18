@@ -12,7 +12,7 @@ import { MILESTONE_SHARE_CARD_WIDTH } from './milestone-share-card'
 
 const PANEL_MAX_WIDTH = 420
 
-function MilestoneCardPreview({ children }: Readonly<{ children: ReactNode }>) {
+export function MilestoneCardPreview({ children }: Readonly<{ children: ReactNode }>) {
   const [frameWidth, setFrameWidth] = useState(0)
   const [cardHeight, setCardHeight] = useState(0)
   const scale = frameWidth > 0 ? Math.min(1, frameWidth / MILESTONE_SHARE_CARD_WIDTH) : 1

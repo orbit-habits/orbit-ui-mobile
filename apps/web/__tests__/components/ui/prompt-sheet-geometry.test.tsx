@@ -30,6 +30,9 @@ describe('measured prompt sheet in Chromium', () => {
     `], { input: `import React from 'react';
       import { createRoot } from 'react-dom/client';
       import { createTranslator, NextIntlClientProvider } from 'next-intl';
+      import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+      import { referralKeys } from '@orbit/shared/query';
+      import { MilestoneShareView } from './components/milestone-share/milestone-share-view';
       import en from '@orbit/shared/i18n/en.json';
       import pt from '@orbit/shared/i18n/pt-BR.json';
       import { PromptSheet } from './components/ui/prompt-sheet';
@@ -48,13 +51,20 @@ describe('measured prompt sheet in Chromium', () => {
         consent: { title: consent.title, sentence: consent.body, primaryLabel: consent.accept, secondaryLabel: consent.decline },
         referral: { orbitState: 'feliz', title: t('referral.prompt.levelTitle', value), sentence: longestReward, primaryLabel: t('referral.prompt.cta'), secondaryLabel: t('referral.prompt.later') },
       };
-      createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        <PromptSheet {...sheets[sheet]} onPrimary={() => {}} onSecondary={() => {}} onClose={() => {}} />
-      </NextIntlClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
+      navigator.share = async () => {};
+      navigator.canShare = () => true;
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(referralKeys.all, { code: 'ORBIT234' });
+      const milestoneActions = () => ({ primaryLabel: t('milestoneShare.share'), onPrimary: () => {}, secondaryLabel: t('milestoneShare.download'), onSecondary: () => {}, tertiaryLabel: t('milestoneShare.later'), onTertiary: () => {} });
+      createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+        {sheet === 'milestone'
+          ? <MilestoneShareView variant={{ kind: 'streak', streak: 365 }} guided={false} celebrationInFlight={false} renderActions={milestoneActions} onClosed={() => {}} />
+          : <PromptSheet {...sheets[sheet]} onPrimary={() => {}} onSecondary={() => {}} onClose={() => {}} />}
+      </NextIntlClientProvider></QueryClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
   })
   afterAll(async () => { await closeChrome(launch) })
 
-  it.each((['calendar', 'import', 'consent', 'referral'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
+  it.each((['calendar', 'import', 'consent', 'referral', 'milestone'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line, the card inside its column and no scroll except for the card in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
@@ -62,6 +72,11 @@ describe('measured prompt sheet in Chromium', () => {
       await loadAppFonts(page)
       await page.addScriptTag({ content: script })
       await page.locator('[data-prompt-sheet]').waitFor()
+      await page.waitForFunction(() => {
+        const preview = document.querySelector<HTMLElement>('[data-milestone-card-preview]')
+        const card = preview?.querySelector('[data-testid="milestone-share-card"]')
+        return !preview || (preview.style.height !== '' && Math.abs(card!.getBoundingClientRect().width - 360 * Number(preview.dataset.previewScale)) < 0.5)
+      })
       const measured = await page.evaluate(() => {
         const prompt = document.querySelector('[data-prompt-sheet]')!
         const dialog = prompt.closest('[role="dialog"]')!
@@ -89,8 +104,10 @@ describe('measured prompt sheet in Chromium', () => {
         })
         return {
           orbit: prompt.querySelector('svg')!.getBoundingClientRect().width,
+          orbitState: prompt.getAttribute('data-orbit-state'),
+          cardOverflow: [...prompt.querySelectorAll('[data-testid="milestone-share-card"]')].map((card) => card.getBoundingClientRect().width - prompt.getBoundingClientRect().width),
           axis: centre(dialog),
-          column: [...prompt.children, ...dialog.querySelectorAll('footer button')].map(centre),
+          column: [...prompt.children, ...prompt.querySelectorAll('[data-testid="milestone-share-card"]'), ...dialog.querySelectorAll('footer button')].map(centre),
           buttonLabels,
           closeInset: dialog.getBoundingClientRect().right - close.right,
           hidden: body.scrollHeight - body.clientHeight,
@@ -100,10 +117,13 @@ describe('measured prompt sheet in Chromium', () => {
       for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
       expect(measured.column.length).toBeGreaterThanOrEqual(4)
       expect(measured.orbit).toBe(height < 600 ? 48 : 96)
-      expect(measured.buttonLabels).toHaveLength(2)
+      expect(measured.orbitState).toBe(sheet === 'referral' || sheet === 'milestone' ? 'feliz' : 'parado')
+      expect(measured.cardOverflow).toHaveLength(sheet === 'milestone' ? 1 : 0)
+      for (const overflow of measured.cardOverflow) expect(overflow).toBeLessThanOrEqual(0.5)
+      expect(measured.buttonLabels).toHaveLength(sheet === 'milestone' ? 3 : 2)
       expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
       expect(measured.closeInset).toBe(24)
-      expect(measured.hidden).toBe(0)
+      if (sheet !== 'milestone') expect(measured.hidden).toBe(0)
       expect(measured.wrapped).toEqual([])
     } finally {
       await page.close()

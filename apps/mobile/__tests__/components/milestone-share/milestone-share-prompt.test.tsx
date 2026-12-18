@@ -30,6 +30,7 @@ vi.mock('@tanstack/react-query', async () => {
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 vi.mock('@/components/milestone-share/milestone-share-card', () => ({
+  MILESTONE_SHARE_CARD_WIDTH: 360,
   MilestoneShareCard: React.forwardRef(function MilestoneShareCard() {
     return React.createElement('MilestoneShareCardStub')
   }),
@@ -181,6 +182,25 @@ describe('MilestoneSharePrompt (mobile)', () => {
     expectStackedSheetActions(tree.root)
     expect(sheetActionsUseActionPair(tree.root)).toBe(true)
     expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
+  })
+
+  it('names the sheet by its title, scales the card to the column and closes from the close control', async () => {
+    const tree = await render()
+    await armMilestoneShare('share-streak-7')
+    await TestRenderer.act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+
+    expect(findByType(tree, 'Sheet')[0]!.props.accessibleTitle).toBe('milestoneShare.title')
+    const hostsByTestId = (testID: string) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === testID)
+    await TestRenderer.act(() => {
+      (hostsByTestId('milestone-card-preview')[0]!.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 270, height: 0 } } })
+    })
+    expect(hostsByTestId('milestone-card-scale')[0]!.props.style).toMatchObject({ transform: [{ scale: 0.75 }] })
+    await TestRenderer.act(() => {
+      (tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'attempt-dismiss')[0]!.props.onPress as () => void)()
+    })
+    expect(findByType(tree, 'Sheet')).toHaveLength(0)
   })
 
   it('shows a failed share in the pinned footer, beside Share', async () => {

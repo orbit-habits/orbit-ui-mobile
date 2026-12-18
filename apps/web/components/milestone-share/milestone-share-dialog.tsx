@@ -6,7 +6,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { Sheet, type SheetHandle } from '@/components/ui/sheet'
 import { MILESTONE_SHARE_CARD_WIDTH } from './milestone-share-card'
 
-function MilestoneCardPreview({ children }: Readonly<{ children: ReactNode }>) {
+export function MilestoneCardPreview({ children }: Readonly<{ children: ReactNode }>) {
   const frameRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState<{ scale: number; height: number | undefined }>({ scale: 1, height: undefined })
