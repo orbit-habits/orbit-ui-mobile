@@ -27,7 +27,7 @@ import { OptionIcon, type OptionGlyph } from '@/components/ui/option-icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { SummaryCard, type SummaryChipValue } from '@/components/ui/summary-card'
-import { useProfile } from '@/hooks/use-profile'
+import { useAccountTimeZone } from '@/hooks/use-account-time-zone'
 
 export interface GoalStepContext {
   draft: GoalDraftPort
@@ -89,16 +89,19 @@ export function useDeadlineView({ draft, advance, deadlineAnswered = false }: Go
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const locale = useLocale()
-  const { profile } = useProfile()
+  const timeZone = useAccountTimeZone()
   const [words, setWords] = useState('')
   const [issue, setIssue] = useState<string | undefined>()
   const [answered, setAnswered] = useState(deadlineAnswered)
   const now = new Date()
-  const today = getAccountDay(now, profile?.timeZone)
+  const today = timeZone === undefined ? undefined : getAccountDay(now, timeZone)
+  const dayUnknown = today === undefined
+  const wordsWait = dayUnknown && words.trim() !== ''
   const choose = (deadline: string) => { setIssue(undefined); setAnswered(true); draft.setDeadline(deadline); advance() }
   const submitWords = () => {
     if (words.trim().length === 0) { advance(); return }
-    const read = parseDatePhrase(words, { referenceDate: today, locale, timeZone: profile?.timeZone })
+    if (today === undefined) return
+    const read = parseDatePhrase(words, { referenceDate: today, locale, timeZone })
     if (read.status !== 'resolved') { setIssue(t('habits.flow.when.unresolved')); return }
     if (isGoalDeadlinePast(read.date, today)) { setIssue(t('goals.form.deadlineInPast')); return }
     choose(read.date)
@@ -108,15 +111,15 @@ export function useDeadlineView({ draft, advance, deadlineAnswered = false }: Go
     line: t('goals.flow.deadline.line'),
     options: <>
       {GOAL_DEADLINE_CHOICES.map(({ choice, label }) => {
-        const value = resolveGoalDeadlineChoice(choice, now, profile?.timeZone)
-        return <OptionCard key={choice} label={t(label)} leading={<OptionIcon icon={DEADLINE_ICONS[choice]} />} selected={answered && draft.deadline === value} onSelect={() => choose(value)} />
+        const value = choice === 'none' ? '' : dayUnknown ? null : resolveGoalDeadlineChoice(choice, now, timeZone)
+        return <OptionCard key={choice} label={t(label)} leading={<OptionIcon icon={DEADLINE_ICONS[choice]} />} loading={dayUnknown && choice !== 'none'} selected={value !== null && answered && draft.deadline === value} onSelect={() => { if (value !== null) choose(value) }} />
       })}
     </>,
     free: <>
       <Input label={t('habits.flow.when.freeLabel')} name="goal-deadline-words" value={words} error={issue}
         onChange={(value) => { setIssue(undefined); setWords(value) }} onSubmit={submitWords} />
       <DateField label={t('habits.flow.when.calendar')} value={draft.deadline} minDate={today} onChange={(date) => { if (date) choose(date) }} />
-      <PrimaryActionSlot><PillButton variant="ghost" onClick={submitWords}>{t('habits.flow.continue')}</PillButton></PrimaryActionSlot>
+      <PrimaryActionSlot><PillButton variant="ghost" loading={wordsWait} onClick={submitWords}>{t('habits.flow.continue')}</PillButton></PrimaryActionSlot>
     </>,
   }
 }

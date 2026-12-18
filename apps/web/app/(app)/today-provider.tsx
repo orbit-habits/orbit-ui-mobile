@@ -19,6 +19,7 @@ import { useTodayTick } from './use-follow-today-sync'
 const TodayContext = createContext<{ now: number; timeZone: string | null } | null>(null)
 
 export function TodayProvider({ children }: Readonly<{ children: ReactNode }>) {
+  'use memo'
   const queryClient = useQueryClient()
   const { profile } = useProfile()
   const seed = useAccountClockSeed()

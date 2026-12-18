@@ -98,9 +98,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   merge-forward order on a conflict. It gets no review request, no size verdict and no merge before that. Each tick reads this again.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run. The order goes out before a gate review, a CI rerun and a ci-fix order of that head.
-  While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
-  the end of the last review with exit 0, and on the next free tick after any other end: /ticket --auto --parked on
-  claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
+  While an open ticket or pull request carries parked, the driver starts one headless harness review by itself: on the next
+  free tick after a park that the last review with exit 0 did not see, or after any other end, and else 24 hours after the end
+  of that review. It runs /ticket --auto --parked on claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
   parked item and removes parked. A park closes the open pull requests of the ticket and keeps their branches. A branch that launched before a park counts as used, so the new plan takes a new branch.
 
   The launch pack is each open ticket with priority:first. The driver takes a priority:first ticket first, then each unparked
@@ -227,7 +227,7 @@ const MAX_CONFLICT_ROUNDS = 2
 /** The `apply-comment` launches of one ticket change on a branch before its re-plan. A newer ticket is no fault of the diff, so such a launch is no fix launch. */
 const MAX_APPLY_ROUNDS = 2
 const PARKED = "parked"
-const PARKED_LABEL = { name: PARKED, color: "FBCA04", description: "The driver parked it after its re-plans. The daily harness review re-plans it." }
+const PARKED_LABEL = { name: PARKED, color: "FBCA04", description: "The driver parked it after its re-plans. The harness review re-plans it." }
 const GATE_LABEL_SPEC = { name: GATE_LABEL, color: "5319e7", description: "Independent review seal: the change may touch the driver gate code." }
 const DECISION_NOTE_MARKER = "<!-- orbit-decision -->"
 const ANSWER_KEPT_CHARS = 8000
@@ -2284,6 +2284,23 @@ const limitedUntil = (runs, limits) => {
 /** What the pull request waits on at its head, from the Pullfrog reviews and runs: a plain, incremental or whole-diff request, a fix, or nothing. */
 const answeredReviewsOf = (launches) => launches.flatMap((entry) => entry.reviewAt ?? [])
 
+/** Pullfrog edits the body of a review after it submits the review, so a review is final only when its run is complete and the settle time passed. */
+const unsettledReview = (runs, now, review) => {
+  const run = review === null ? null : runOfReview(runs, review)
+  if (run === null) return null
+  if (run.status !== "completed") return { wait: "a Pullfrog run is in progress" }
+  return now - Date.parse(run.updatedAt) < CHECK_SETTLE_MS ? { wait: "the Pullfrog review is not yet final" } : null
+}
+
+/**
+ * The newest verdict of Pullfrog when it asks for changes and no launch carried it, or null. Its findings stay open on every later
+ * head until a launch reads them or an approval closes them. A COMMENTED review is no verdict.
+ */
+const openReviewOf = (pull, launches) => {
+  const newest = passesOf(pull).filter((entry) => entry.state !== "COMMENTED").sort((left, right) => left.submittedAt.localeCompare(right.submittedAt)).at(-1)
+  return newest?.state === CHANGES_REQUESTED && newest.blocking.length > 0 && !answeredReviewsOf(launches).includes(newest.submittedAt) ? newest : null
+}
+
 const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map() }) => {
   const fixLaunches = launches.length
   const passes = passesOf(pull)
@@ -2308,13 +2325,6 @@ const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map()
   // The first pass of a pull request reads the whole diff: a pull request that owes a whole-diff pass for its size or a manifest asks for it at once.
   // Every later head gets the incremental pass. The whole-diff pass comes once, at an approved head, whatever the fix launches.
   const first = passes.length > 0 ? INCREMENTAL_REQUEST : needsWholeDiff(pull) ? WHOLE_DIFF_REQUEST : PLAIN_REQUEST
-  // Pullfrog edits the body of a review after it submits the review, so a review is final only when its run is complete and the settle time passed.
-  const settling = (review) => {
-    const run = review === null ? null : runOfReview(runs, review)
-    if (run === null) return null
-    if (run.status !== "completed") return { wait: "a Pullfrog run is in progress" }
-    return now - Date.parse(run.updatedAt) < CHECK_SETTLE_MS ? { wait: "the Pullfrog review is not yet final" } : null
-  }
   // A head that Pullfrog already reviewed gets no second plain request: the pull request parks.
   const demand = (text, why) => {
     if (sinceReview.length > 0) return waiting()
@@ -2325,7 +2335,7 @@ const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map()
   // but a pass that did land is read when its run is complete, because a new finding in it opens a new round.
   const round = fixedBlockingFindings(pull, answeredReviewsOf(launches))
   if (round !== null) {
-    const unsettled = settling(latest)
+    const unsettled = unsettledReview(runs, now, latest)
     if (unsettled) return unsettled
     const pushedAt = launches.map((entry) => entry.at ?? "").sort().at(-1)
     // A guard comment at the head lists lost tests that the gate review never reads: the whole-diff pass of Pullfrog holds the merge until it approves.
@@ -2347,13 +2357,13 @@ const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map()
     const context = { wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [] }
     if (!needsWholeDiff(pull, { fixLaunches }) || wholeDiffApproved(pull, context)) return carried === null ? { approved: true } : { approved: true, skip: "same diff" }
     // A whole-diff pass that lacks its "Whole diff:" line gets one re-request, then the park.
-    const unsettled = settling(latest)
+    const unsettled = unsettledReview(runs, now, latest)
     if (unsettled) return unsettled
     if (answeredWholeDiffRequests(pull, runs) >= 2) return { park: "Pullfrog answered two whole-diff requests at this head with no whole-diff review" }
     return demand(WHOLE_DIFF_REQUEST, "an approval-head pass is owed")
   }
   // A fix order reads the review, so it waits until Pullfrog stops editing the body: a late edit adds findings that the inline comments lack.
-  const unsettled = settling(latest)
+  const unsettled = unsettledReview(runs, now, latest)
   if (unsettled) return unsettled
   if (latest.state === CHANGES_REQUESTED && latest.blocking.length > 0) return { fix: latest }
   const unusable = atHead.filter((review) => review.state === "COMMENTED" || (review.state === CHANGES_REQUESTED && review.blocking.length === 0))
@@ -2792,6 +2802,12 @@ export const planPull = async (env, mem, tickContext, pull) => {
     }
   }
   if (need.fix) return reviewFix()
+  // A ci-fix order also carries the open review findings, so one launch reads both.
+  const ciFix = (failure) => {
+    const review = openReviewOf(pull, launches)
+    const unsettled = unsettledReview(runs, now, review)
+    return unsettled ? [...actions, { type: "none", reason: unsettled.wait }] : orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure, ...(review === null ? {} : { review }) })
+  }
   // The first request of a head goes out at once, whatever its checks show. Only the red test check of a Bug ticket holds it, because that check decides whether the head owes a new test.
   const opening = need.first === true && !redApplies({ labels: ticket?.labels ?? [], files: pull.files })
   const withOpening = (plan) => (!opening || plan.some((action) => action.type === "park" || (action.type === "order" && action.kind === "replan")) ? plan : [...actions, request(need.request), ...plan.slice(actions.length)])
@@ -2803,11 +2819,11 @@ export const planPull = async (env, mem, tickContext, pull) => {
   if (checks?.rerun) return withOpening([...actions, ...checks.rerun.map(({ runId, suspects }) => ({ type: "rerun", runId, suspects }))])
   if (checks?.checks) {
     const baseMerge = await baseMergeOf(env, env.config.repos[repoKey], pull)
-    return withOpening(orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) } }))
+    return withOpening(ciFix({ checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) }))
   }
   // The red test check comes before the review request, so a head that owes a new test spends no review.
   const red = redStep(env, mem, pull, ticket)
-  if (red?.fact) return orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: [{ name: RED_CHECK_NAME, failedSteps: [], logLines: [red.fact] }] } })
+  if (red?.fact) return ciFix({ checks: [{ name: RED_CHECK_NAME, failedSteps: [], logLines: [red.fact] }] })
   // The part parks the pull request only: the ticket and the branch stay.
   if (red?.park) return [...actions, { type: "park", repoKey, pull, reason: red.park }]
   if (red?.wait) return [...actions, ...(red.start ? [red.start] : []), { type: "none", reason: red.wait }]
@@ -4270,8 +4286,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // Each launch names the Name cell of its row, so the owner finds the row of a worker in its record and its log line.
   const rowName = row?.table ?? accountName
   const rowMark = { row: rowName }
-  // A fix order names the Pullfrog review that it carries. A gate or lock finding has no review time.
-  const reviewMark = kind === "fix" && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
+  // A fix or ci-fix order names the Pullfrog review that it carries. A gate or lock finding has no review time.
+  const reviewMark = (kind === "fix" || kind === "ci-fix") && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
   // `read` is the time up to which the order holds the ticket, so a note written while the tick ran is still a change.
   const readMark = { ...(ticket.readAt ? { read: ticket.readAt } : {}), ...(classStep ? { classStep: true } : {}) }
   const sizeMark = kind === "replan" && Array.isArray(order.overCap) ? { overCap: { branch: stuck.branch, reasons: order.overCap } } : {}
@@ -4901,11 +4917,11 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason, runs =
   await env.github.editLabels("tickets", ticket.number, { add: [PARKED] })
   ticket.labels.push(PARKED)
   // Each park writes its own comment: a stop reads the newest park, and a ticket that the review took back parks again.
-  const text = `Parked by the driver: ${reason.replace(/\.$/, "")}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n${plans.join("\n")}\n\nRe-plans:\n${replans.join("\n")}\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.join("\n") : "- none"}${runs.length > 0 ? `\n\n${WAIT_RUNS_HEADING}\n${runs.map((run) => `- ${run.repoSlug} run ${run.runId}`).join("\n")}` : ""}`
+  const text = `Parked by the driver: ${reason.replace(/\.$/, "")}. The driver starts no launch for it. The harness review re-plans it.\n\nPlans and launches:\n${plans.join("\n")}\n\nRe-plans:\n${replans.join("\n")}\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.join("\n") : "- none"}${runs.length > 0 ? `\n\n${WAIT_RUNS_HEADING}\n${runs.map((run) => `- ${run.repoSlug} run ${run.runId}`).join("\n")}` : ""}`
   await env.github.comment("tickets", ticket.number, marked(PARKED, text))
   for (const pull of closing) {
     try {
-      await env.github.comment(repoKey, pull.number, marked(PARKED, `Closed by the driver: ${issueLink(env, ticket.number)} is parked. The branch \`${pull.headRef}\` stays. The daily harness review re-plans the ticket.`))
+      await env.github.comment(repoKey, pull.number, marked(PARKED, `Closed by the driver: ${issueLink(env, ticket.number)} is parked. The branch \`${pull.headRef}\` stays. The harness review re-plans the ticket.`))
       await env.github.closePull(repoKey, pull.number)
       pull.state = "CLOSED"
       dropPullLockGrants(env, repoKey, pull.number)
@@ -4914,6 +4930,8 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason, runs =
   const today = new Date(env.now()).toISOString().slice(0, 10)
   const count = 1 + tickets.flatMap((entry) => entry.comments ?? []).filter((entry) => entry.kind === PARKED && entry.createdAt.startsWith(today)).length
   log(env, `ticket#${ticket.number}`, "parked", `${reason}; ${count} parked today`)
+  // In memory too, so the harness review of this tick sees the park. It comes after the count, which adds this park itself.
+  ticket.comments.push({ kind: PARKED, body: marked(PARKED, text), createdAt: new Date(env.now()).toISOString() })
 }
 
 /**
@@ -4924,7 +4942,7 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason, runs =
 const parkPull = async (env, { repoKey, pull, reason }) => {
   if (pull.labels.includes(PARKED) || env.dryRun) return
   await env.github.ensureLabel(repoKey, PARKED_LABEL)
-  const text = `Parked by the driver: ${reason.replace(/\.$/, "")}. The driver starts no launch for it. The daily harness review re-plans it.`
+  const text = `Parked by the driver: ${reason.replace(/\.$/, "")}. The driver starts no launch for it. The harness review re-plans it.`
   if (!pull.comments.some((entry) => entry.kind === PARKED && bodyAfterMarker(entry) === text)) {
     await env.github.comment(repoKey, pull.number, marked(PARKED, text))
     pull.comments.push({ kind: PARKED, body: marked(PARKED, text), createdAt: new Date(env.now()).toISOString() })
@@ -6686,11 +6704,14 @@ const startQuestions = async (env, mem, { tickets, states, blocked, row }) => {
   })
 }
 
-/** The open tickets and pull requests that carry `parked`. */
-const parkedItems = (tickets, states) => [
-  ...tickets.filter((ticket) => ticket.labels.includes(PARKED)).map((ticket) => `ticket#${ticket.number}`),
-  ...states.flatMap((state) => state.pulls.filter((pull) => pull.labels.includes(PARKED)).map((pull) => `${state.repositoryKey}#${pull.number}`)),
-]
+/** The open tickets and pull requests that carry `parked`, each with its name and the time of its newest `parked` comment, or 0. */
+const parkedItems = (tickets, states) => {
+  const parked = (name, item) => (item.labels.includes(PARKED) ? [{ name, parkedAt: newestOf(item.comments, PARKED) }] : [])
+  return [
+    ...tickets.flatMap((ticket) => parked(`ticket#${ticket.number}`, ticket)),
+    ...states.flatMap((state) => state.pulls.flatMap((pull) => parked(`${state.repositoryKey}#${pull.number}`, pull))),
+  ]
+}
 
 /** Writes the end of a harness review beside its start. `goodEndAt` stays null unless the review ended well. */
 const recordReviewEnd = (env, { startedAt, logFile }, good) => {
@@ -6717,17 +6738,21 @@ const lastGoodReview = (env) => {
 }
 
 /**
- * Starts one `/ticket --auto --parked` run, the harness review, when an open item carries `parked`, no review is live and the last
- * good end is more than 24 hours old. A review that did not end well starts again on the next free tick. It starts on the first claude row with room (`runRowsOf`). No owner run starts it, and the driver
+ * Starts one `/ticket --auto --parked` run, the harness review, when an open item carries `parked`, no review is live and either an
+ * item was parked after the last good review started or that review ended more than 24 hours ago. A review that did not end well
+ * starts again on the next free tick. It starts on the first claude row with room (`runRowsOf`). No owner run starts it, and the driver
  * sends no notice for it.
  */
 const startHarnessReview = async (env, mem, { tickets, states, blocked, row }) => {
   if (!env.driverWorktree || runLive(env, mem, HARNESS_REVIEW_RUN)) return
-  if (env.now() - lastGoodReview(env) <= HARNESS_REVIEW_EVERY_MS) return
   const parked = parkedItems(tickets, states)
   if (parked.length === 0) return
+  if (env.now() - lastGoodReview(env) <= HARNESS_REVIEW_EVERY_MS) {
+    const reviewStartedAt = Date.parse(readRunState(env.stateDir, HARNESS_REVIEW_RUN).startedAt)
+    if (parked.every((item) => item.parkedAt <= reviewStartedAt)) return
+  }
   const { stem } = HARNESS_REVIEW_RUN
-  if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${parked.join(", ")}` })
+  if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${parked.map((item) => item.name).join(", ")}` })
   await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation, {
     row,
     onExit: async (result, meta) => {

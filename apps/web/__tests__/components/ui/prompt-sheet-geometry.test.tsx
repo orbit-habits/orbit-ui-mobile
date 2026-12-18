@@ -41,10 +41,12 @@ describe('measured prompt sheet in Chromium', () => {
       window.promptTitles = ['onboarding.wizard.calendarTitle', 'onboarding.wizard.calendarQuestion', 'onboarding.wizard.importTitle', 'marketingConsent.prompt.title',
         'referral.prompt.streakTitle', 'referral.prompt.levelTitle', 'milestoneShare.title', 'reviewMoment.streakTitle', 'reviewMoment.levelTitle'].map((key) => t(key, value));
       const consent = messages.marketingConsent.prompt;
+      const longestReward = [t('referral.reward.proDays', { proDays: 30 }), t('referral.reward.discount', { discountPercent: 20 }), t('referral.reward.neutral')].sort((a, b) => b.length - a.length)[0];
       const sheets = {
         calendar: { title: copy.calendarQuestion, sentence: copy.calendarDescription, primaryLabel: copy.calendarButton, secondaryLabel: messages.common.later },
         import: { title: copy.importTitle, sentence: copy.importDescription, primaryLabel: copy.importButton, secondaryLabel: copy.importNotNow },
         consent: { title: consent.title, sentence: consent.body, primaryLabel: consent.accept, secondaryLabel: consent.decline },
+        referral: { orbitState: 'feliz', title: t('referral.prompt.levelTitle', value), sentence: longestReward, primaryLabel: t('referral.prompt.cta'), secondaryLabel: t('referral.prompt.later') },
       };
       createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
         <PromptSheet {...sheets[sheet]} onPrimary={() => {}} onSecondary={() => {}} onClose={() => {}} />
@@ -52,7 +54,7 @@ describe('measured prompt sheet in Chromium', () => {
   })
   afterAll(async () => { await closeChrome(launch) })
 
-  it.each((['calendar', 'import', 'consent'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
+  it.each((['calendar', 'import', 'consent', 'referral'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
@@ -86,6 +88,7 @@ describe('measured prompt sheet in Chromium', () => {
           }
         })
         return {
+          orbit: prompt.querySelector('svg')!.getBoundingClientRect().width,
           axis: centre(dialog),
           column: [...prompt.children, ...dialog.querySelectorAll('footer button')].map(centre),
           buttonLabels,
@@ -96,6 +99,7 @@ describe('measured prompt sheet in Chromium', () => {
       })
       for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
       expect(measured.column.length).toBeGreaterThanOrEqual(4)
+      expect(measured.orbit).toBe(height < 600 ? 48 : 96)
       expect(measured.buttonLabels).toHaveLength(2)
       expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
       expect(measured.closeInset).toBe(24)

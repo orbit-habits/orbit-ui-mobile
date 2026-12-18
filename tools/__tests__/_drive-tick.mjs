@@ -4122,6 +4122,31 @@ const FINDINGS_WORDS = [/Fix only the findings below/, /Change no line that they
 const CHECKS_WORDS = [/Fix what the failed checks name/, /Run each failed check red before the fix and green after it/, /Search the tree for no other failure/]
 const OLD_WORDS = /whole tree|whole class|Fix each instance|List each path/
 
+/** A red `pullfrog-approval` asks for no ci-fix, and a ci-fix order carries the findings that no launch answered. */
+const openFindingCases = async () => {
+  const blocking = [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: the test mocks three modules" }, { path: "tools/b.mjs", line: 9, body: "BLOCKING: no test fails without the flag" }]
+  const atHead = review(CHANGES_REQUESTED, HEAD, -10 * MINUTE, { blocking })
+  const earlier = review(CHANGES_REQUESTED, "e".repeat(40), -60 * MINUTE, { blocking })
+  const approval = check("pullfrog-approval", "FAILURE", { checkSuite: { app: { databaseId: 1768019 } } })
+  const run = async ({ reviews, checks = [check("Unit Tests", "FAILURE")], launches = [], runs = [] }) => {
+    const scene = scenario({ tickets: [ticket(7, { comments: launches })], runs, pulls: { ui: [pull(30, { reviews, checks, comments: [comment("ticket", "T"), RERAN] })] } })
+    await scene.run()
+    const records = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("launch", ""))).map((text) => JSON.parse(text.split("\n")[1]))
+    return { records, kinds: records.map((entry) => entry.kind), order: orderText(scene), carried: blocking.filter((finding) => orderText(scene).includes(finding.body)).length }
+  }
+  const gateOnly = await run({ reviews: [atHead], checks: [check("Unit Tests"), approval] })
+  same("drive: a red pullfrog-approval alone with 2 findings gives one fix launch with both findings and no ci-fix", [gateOnly.kinds, gateOnly.carried], [["fix"], 2])
+  const open = await run({ reviews: [earlier] })
+  same("drive: a ci-fix order carries the findings of a review that no launch answered, and its record names that review", [open.kinds, open.carried, open.records[0]?.reviewAt], [["ci-fix"], 2, earlier.submittedAt])
+  T("drive: that ci-fix order holds the failed check and the rule for both kinds of work", open.order.includes("### Unit Tests") && /Fix what the failed checks name and every finding below/.test(open.order) && open.order.includes(earlier.commit))
+  const answered = await run({ reviews: [earlier], launches: [comment("launch", JSON.stringify({ kind: "fix", part: null, branch: "chore/ticket-7-30", reviewAt: earlier.submittedAt }))] })
+  same("drive: a ci-fix order carries no finding that an earlier launch answered", [answered.kinds, answered.carried], [["ci-fix"], 0])
+  const approved = await run({ reviews: [earlier, review("APPROVED", "f".repeat(40), -30 * MINUTE)] })
+  same("drive: a ci-fix order carries no finding that a later approval closed", [approved.kinds, approved.carried], [["ci-fix"], 0])
+  const unfinished = await run({ reviews: [earlier], runs: [pullfrogRun(1, -61 * MINUTE, -MINUTE, "in_progress")] })
+  same("drive: a ci-fix waits while the run of the open review can still edit its findings", unfinished.kinds, [])
+}
+
 const classCases = async () => {
   const finding = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: the scope list lacks tools" }] })
   const fix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [finding] })] } })
@@ -4377,7 +4402,7 @@ const laneAndReviewPassCases = async () => {
   const unlabelled = refusedLabel([comment("ticket", "T"), RERAN])
   await unlabelled.run()
   same("drive: a pull request with no ticket whose label write fails still gets one parked comment and no notification", [parkWrites(unlabelled, 30)[1], only(unlabelled.calls, "notify").length], [1, 0])
-  const parked = refusedLabel([comment("ticket", "T"), RERAN, comment("parked", "Parked by the driver: landing#30 needs a ci-fix order and no open ticket tracks it. The driver starts no launch for it. The daily harness review re-plans it.")])
+  const parked = refusedLabel([comment("ticket", "T"), RERAN, comment("parked", "Parked by the driver: landing#30 needs a ci-fix order and no open ticket tracks it. The driver starts no launch for it. The harness review re-plans it.")])
   await parked.run()
   await parked.run()
   same("drive: a pull request with no ticket and its parked comment gets no second comment and no notification", [commentsOf(parked.calls, 30).length, only(parked.calls, "notify").length], [0, 0])
@@ -6221,7 +6246,7 @@ const endedReviewAt = (scene, offset) => writeFileSync(join(scene.env.stateDir, 
 const reviewPidFile = (scene, offset = -MINUTE) => writeFileSync(join(scene.env.stateDir, "harness-review.pid"), `${JSON.stringify({ pid: process.pid, worktree: REVIEW_WORKTREE, startedAt: iso(offset) })}\n`)
 const parkedTicket = (number = 8, extra = {}) => ticket(number, { labels: ["repo:ui", "Improvement", "parked"], ...extra })
 
-/** The daily harness review of parked items: when it starts, how it runs, and the new branch of an item that it takes back. */
+/** The harness review of parked items: when it starts, how it runs, and the new branch of an item that it takes back. */
 const harnessReviewCases = async () => {
   const reviewed = async (label, expected, options, before = () => {}) => {
     const scene = scenario({ driver: {}, ...options })
@@ -6258,6 +6283,13 @@ const harnessReviewCases = async () => {
   await reviewed("a good end exactly 24 hours old starts none", 0, { tickets: [parkedTicket()] }, (scene) => endedReviewAt(scene, -24 * HOUR))
   const daily = await reviewed("a good end more than 24 hours old starts one", 1, { tickets: [parkedTicket()] }, (scene) => endedReviewAt(scene, -24 * HOUR - MINUTE))
   same("drive: harness review: the new start replaces the old one", reviewStart(daily), iso(0))
+
+  const parkedAt = (offset) => parkedTicket(8, { comments: [comment("parked", "Parked by the driver: out of re-plans.", offset)] })
+  const after = (offset) => (scene) => endedReviewAt(scene, offset)
+  await reviewed("a park after a good review starts one on the next tick", 1, { tickets: [parkedAt(-MINUTE)] }, after(-4 * HOUR))
+  await reviewed("a good review that started after the park starts none for 24 hours", 0, { tickets: [parkedAt(-23 * HOUR - MINUTE)] }, after(-23 * HOUR))
+  await reviewed("a park during the last good review starts one", 1, { tickets: [parkedAt(-90 * MINUTE)] }, (scene) => writeFileSync(join(scene.env.stateDir, "harness-review.json"), `${JSON.stringify({ startedAt: iso(-2 * HOUR), endedAt: iso(-HOUR), goodEndAt: iso(-HOUR) })}\n`))
+  await reviewed("a parked pull request after a good review starts one", 1, { tickets: [ticket(7)], pulls: { ui: [pull(30, { labels: ["parked"], comments: [comment("parked", "Parked by the driver: no ticket.", -MINUTE)] })] } }, after(-4 * HOUR))
 
   const endedWith = async (label, expected, result) => {
     // The probe reads the limit as still on, so a stop that the run set holds on the next tick.
@@ -7325,7 +7357,7 @@ const twoAccountCases = async () => {
 
   // Unpark by cause: a ticket parked for a reviewer with no review gets its label back when Pullfrog starts a review after the park, and a ticket parked for another cause stays parked.
   // The state is what `parkTicket` writes: the park comment of the ticket that lists the closed pull requests, and on each closed pull request a `parked` comment, no label and the state CLOSED.
-  const parkText = (reason, closed = []) => `Parked by the driver: ${reason}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n- \`chore/ticket-7-32\`: build on a model\n\nRe-plans:\n\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.map((number) => `- ui#${number}: branch \`chore/ticket-7-${number}\``).join("\n") : "- none"}`
+  const parkText = (reason, closed = []) => `Parked by the driver: ${reason}. The driver starts no launch for it. The harness review re-plans it.\n\nPlans and launches:\n- \`chore/ticket-7-32\`: build on a model\n\nRe-plans:\n\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.map((number) => `- ui#${number}: branch \`chore/ticket-7-${number}\``).join("\n") : "- none"}`
   const parkedFor = (number, reason, closed = []) => ticket(number, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", parkText(reason, closed), -60 * MINUTE)] })
   const reviewedPull = (extra = {}) => pull(31, { tracks: 9, headRef: "chore/ticket-9-31", comments: [comment("ticket", "T", -90 * MINUTE), comment("request", PLAIN, -30 * MINUTE)], reviews: [review("APPROVED", HEAD, -20 * MINUTE)], ...extra })
   const REVIEWER_REASON = "Pullfrog gave no review after two requests"
@@ -7345,7 +7377,7 @@ const twoAccountCases = async () => {
   await stillParked.run()
   same("drive: a ticket parked for a reviewer with no review stays parked while no Pullfrog start follows a request after the park", [only(stillParked.calls, "editLabels").length, only(stillParked.calls, "reopenPull").length, unparkedLines(stillParked).length], [0, 0, 0])
   // The closed pull request has two requests that no review answered. The park comment on it comes after them.
-  const closedPull = pull(32, { tracks: 7, headRef: "chore/ticket-7-32", labels: [], reviews: [], comments: [comment("ticket", "T", -150 * MINUTE), comment("request", PLAIN, -120 * MINUTE), comment("request", PLAIN, -100 * MINUTE), comment("parked", "Closed by the driver: orbit-tickets#7 is parked. The branch `chore/ticket-7-32` stays. The daily harness review re-plans the ticket.", -60 * MINUTE)] })
+  const closedPull = pull(32, { tracks: 7, headRef: "chore/ticket-7-32", labels: [], reviews: [], comments: [comment("ticket", "T", -150 * MINUTE), comment("request", PLAIN, -120 * MINUTE), comment("request", PLAIN, -100 * MINUTE), comment("parked", "Closed by the driver: orbit-tickets#7 is parked. The branch `chore/ticket-7-32` stays. The harness review re-plans the ticket.", -60 * MINUTE)] })
   const shutTickets = [parkedFor(7, REVIEWER_REASON, [32]), ticket(9)]
   const shut = unparkScene(shutTickets, [reviewedPull()], [structuredClone(closedPull)])
   await shut.run()
@@ -8451,6 +8483,11 @@ const replanCases = async () => {
   same("drive: parking creates the label in the ticket repository and the three code repositories", only(parked.calls, "ensureLabel").map((entry) => [entry[1], entry[2].name]), [["tickets", "parked"], ["ui", "parked"], ["api", "parked"], ["landing", "parked"]])
   T("drive: the parked comment names the reason, each plan with its launches and each re-plan", parkedComments[0].includes("used its launches after 1 re-plans") && parkedComments[0].includes("\`" + branch + "\`: fix on claude-sonnet-5-5, fix on claude-sonnet-5-5, fix on claude-opus-5-5") && parkedComments[0].includes("Re-plan 1 after") && !parkedComments[0].includes("Re-plan 2 after"))
   T("drive: a park is logged once", parked.messages.filter((line) => line.includes("ticket#7 parked (")).length === 1 && parked.messages.some((line) => line.includes("1 parked today")))
+  const afterReview = scenario({ driver: {}, tickets: [ticket(7, { comments: spent })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
+  endedReviewAt(afterReview, -4 * HOUR)
+  await afterReview.run()
+  await afterReview.mem.harnessReview
+  same("drive: harness review: a ticket that parks after a good review gets a review in the same tick", reviewRuns(afterReview).length, 1)
   const parkedBuild = scenario({ tickets: [ticket(7, { comments: [...ladder("chore/ticket-7-r2", "build"), replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7")] })] })
   await parkedBuild.run()
   same("drive: a build order that ends its ladder after 1 re-plan parks the ticket and starts nothing", [parkedBuild.launched.length, recordsOn(parkedBuild, "parked").length, only(parkedBuild.calls, "editLabels").map((entry) => entry.slice(1)), noNotice(parkedBuild)], [0, 1, [["tickets", 7, { add: ["parked"] }]], [0, 0, 0]])
@@ -9665,6 +9702,7 @@ export const driverUnit = async () => {
   await replanCases()
   await verdictWaitCases()
   await classCases()
+  await openFindingCases()
   await baseMergeCases()
   await reviewRunCases()
   await worktreeOccupantCases()

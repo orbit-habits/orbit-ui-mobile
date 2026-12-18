@@ -9,6 +9,7 @@ import {
 import { useThemeContext, type ThemeContextValue } from '@/lib/theme-provider'
 
 export function useAppTheme(): ThemeContextValue {
+  'use no memo' // WHY: React Compiler would cache the theme of the first render. https://react.dev/reference/react-compiler/directives/use-no-memo
   const themeContext = useThemeContext()
 
   return useMemo(() => {

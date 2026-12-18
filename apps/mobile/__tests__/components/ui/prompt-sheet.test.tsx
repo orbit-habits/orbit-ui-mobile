@@ -1,3 +1,4 @@
+import * as ReactNative from 'react-native'
 import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
@@ -44,6 +45,15 @@ describe('PromptSheet on Android', () => {
     tree.update(prompt(LOCALES[0], { orbitState: 'feliz' }))
     expect(asProps(mascots()[0]!)['data-orbit-state']).toBe('feliz')
     tree.unmount()
+  })
+
+  it.each([{ height: 667, size: 96, marginBottom: undefined }, { height: 600, size: 96, marginBottom: undefined }, { height: 599, size: 48, marginBottom: -16 }, { height: 568, size: 48, marginBottom: -16 }])('draws Orbit at $size in a window $height tall', ({ height, size, marginBottom }) => {
+    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 })
+    const tree = renderNavigation(prompt(LOCALES[0]))
+    expect(asProps(tree.hosts().find((node) => asProps(node)['data-orbit-state'] !== undefined)!).width).toBe(size)
+    expect(styleOf(tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!).marginBottom).toBe(marginBottom)
+    tree.unmount()
+    dimensions.mockRestore()
   })
 
   it('centres Orbit, the title and the sentence on one axis in a column of at most 420', () => {

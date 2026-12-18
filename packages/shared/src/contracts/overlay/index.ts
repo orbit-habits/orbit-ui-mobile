@@ -1,5 +1,5 @@
 export type { SheetProps } from './Sheet'
-export type { PromptSheetProps } from './PromptSheet'
+export { isShortPromptWindow, PROMPT_SHEET_SHORT_WINDOW_HEIGHT, type PromptSheetProps } from './PromptSheet'
 export type {
   AnchoredMenuProps,
   AutomaticMenuProps,

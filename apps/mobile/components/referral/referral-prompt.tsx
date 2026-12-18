@@ -19,6 +19,7 @@ import { useUIStore } from '@/stores/ui-store'
 
 /** One-shot milestone nudge that hands off to the referral drawer. */
 export function ReferralPrompt({ suppressed }: Readonly<{ suppressed: boolean }>) {
+  'use no memo' // WHY: React Compiler would cache a query cache read, so it would not see new data. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const armedPrompt = useReferralPromptStore((state) => state.armedPrompt)
