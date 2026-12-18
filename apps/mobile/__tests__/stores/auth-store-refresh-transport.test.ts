@@ -370,6 +370,8 @@ describe('mobile auth store refresh transport and initialize paths', () => {
       expect(widgetState.token).toBeNull()
       expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, isLoading: false })
       expect(getAccountId()).toBe('user-1')
+      await persistQueryCache()
+      expect(asyncStorageEntries.has('@orbit/query-cache:user-1')).toBe(true)
     } finally {
       finishWidget()
       await initialization
