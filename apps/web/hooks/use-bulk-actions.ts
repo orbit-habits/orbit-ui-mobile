@@ -57,7 +57,7 @@ export function useBulkActions({
       item.status === 'Success' ? [{ habitId: item.habitId, mode }] : [],
     )
     if (resolutions.length === 0) return
-    habitListRef.current?.settleBulkHabitResolutions(resolutions, date, false)
+    habitListRef.current?.settleBulkHabitResolutions(resolutions, date)
   }, [habitListRef])
 
   const finish = useCallback((outcome: BulkActionOutcome, retry: (ids: string[]) => void, completion = false) => {
