@@ -772,7 +772,6 @@ describe('offline mutations', () => {
       const request = {
         type,
         scope: 'habits' as const,
-        suppressParentSettlement: true,
         endpoint: `/api/habits/bulk/${type === 'bulkLogHabits' ? 'log' : 'skip'}`,
         method: 'POST' as const,
         payload: { items: [
@@ -803,7 +802,6 @@ describe('offline mutations', () => {
         expect.anything(),
       )
       expect(listener).toHaveBeenCalledWith({
-        suppressParentSettlement: true,
         mutationId: mutation.id,
         type,
         items: [{ habitId: 'accepted', date: '2026-09-25' }],
@@ -826,8 +824,8 @@ describe('offline mutations', () => {
     let tree: ReactTestRenderer | undefined
     const showError = vi.fn()
     function Owner() {
-      const bulkLog = useBulkLogHabits({ suppressParentSettlement: true })
-      const bulkSkip = useBulkSkipHabits({ suppressParentSettlement: true })
+      const bulkLog = useBulkLogHabits()
+      const bulkSkip = useBulkSkipHabits()
       queue = useParentPromptQueue({
         selectedDateStr: date, selectedDate: new Date(`${date}T12:00:00Z`),
         profile: createMockProfile({ timeZone: 'UTC' }), accountTimeZone: 'UTC',
@@ -890,7 +888,7 @@ describe('offline mutations', () => {
   it.each(['Success', 'Failed'] as const)('retains a selected mixed-chain suffix until its first queued batch replays with %s', async (status) => {
     const parentPromptContinuation = [{ habitId: 'root', date: '2026-09-12', mode: 'log' as const }]
     await runQueuedMutation({
-      mutation: { type: 'bulkSkipHabits', scope: 'habits', suppressParentSettlement: true,
+      mutation: { type: 'bulkSkipHabits', scope: 'habits',
         parentPromptContinuation, endpoint: API.habits.bulkSkip, method: 'POST',
         payload: { items: [{ habitId: 'parent', date: '2026-09-12' }] } },
       execute: () => Promise.reject(new Error('should stay offline')),
@@ -904,6 +902,24 @@ describe('offline mutations', () => {
     expect(mocks.apiClient.mock.calls.map(([endpoint]) => endpoint)).toEqual(status === 'Success' ? [API.habits.bulkSkip, API.habits.bulkLog] : [API.habits.bulkSkip])
     if (status === 'Success') expect(mocks.apiClient).toHaveBeenLastCalledWith(API.habits.bulkLog,
       expect.objectContaining({ body: JSON.stringify({ items: [{ habitId: 'root', date: '2026-09-12' }] }) }), expect.anything())
+    expect(mocks.queued).toHaveLength(0)
+  })
+
+  it('sends an old stored bulk item that has the removed suppressParentSettlement field', async () => {
+    mocks.setOnline(true)
+    const oldItem = { ...buildQueuedMutation({
+      type: 'bulkSkipHabits', scope: 'habits', endpoint: '/api/habits/bulk/skip',
+      method: 'POST', payload: { items: [{ habitId: 'child', date: '2026-09-25' }] },
+    }), suppressParentSettlement: true } as ReturnType<typeof buildQueuedMutation>
+    mocks.queued.push(oldItem)
+    mocks.apiClient.mockResolvedValue({ results: [{ index: 0, status: 'Success', habitId: 'child', logId: null, error: null }] })
+    const listener = vi.fn(() => true)
+    const unsubscribe = subscribeBulkReplaySuccesses(listener)
+    await flushQueuedMutations()
+    unsubscribe()
+    expect(listener).toHaveBeenCalledWith({
+      mutationId: oldItem.id, type: 'bulkSkipHabits', items: [{ habitId: 'child', date: '2026-09-25' }],
+    })
     expect(mocks.queued).toHaveLength(0)
   })
 

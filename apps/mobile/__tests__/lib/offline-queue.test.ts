@@ -5,6 +5,7 @@ import type { SQLInputValue } from 'node:sqlite'
 import type { QueuedMutation } from '@orbit/shared/types/sync'
 import { habitKeys } from '@orbit/shared/query'
 import { buildQueuedMutation, cancelScheduledFlush, flushQueuedMutations, queueOrExecute } from '@/lib/offline-mutations'
+import { subscribeBulkReplaySuccesses } from '@/lib/bulk-replay-events'
 
 import {
   claimLegacyAccount,
@@ -141,11 +142,12 @@ describe('mobile offline queue', () => {
     replayMocks.invalidateQueries.mockClear()
   })
 
-  it('retains the parent confirmation boundary and selected suffix in stored queue metadata', () => {
+  it('retains the selected suffix in stored queue metadata and drops the removed field when it writes an item', () => {
     const parentPromptContinuation = [{ habitId: 'root', date: '2026-09-12', mode: 'skip' as const }]
     const mutation = { ...buildQueuedMutation({ type: 'bulkLogHabits', scope: 'habits', endpoint: '/api/habits/bulk/log', method: 'POST', payload: { items: [{ habitId: 'parent' }] } }), suppressParentSettlement: true, parentPromptContinuation }
     enqueue(mutation)
-    expect(getAll()).toEqual([expect.objectContaining({ id: mutation.id, suppressParentSettlement: true, parentPromptContinuation })])
+    expect(getAll()).toEqual([expect.objectContaining({ id: mutation.id, parentPromptContinuation })])
+    expect(getAll()[0]).not.toHaveProperty('suppressParentSettlement')
   })
 
   it.each([{ parentId: '22222222-2222-4222-8222-222222222222' }, { clearParent: true }])('keeps parent changes after pending Create instead of merging incompatible fields: %s', (parentChange) => {
@@ -281,6 +283,25 @@ describe('mobile offline queue', () => {
     expect(replayMocks.apiClient).toHaveBeenNthCalledWith(2, '/api/habits/habit-1', {
       method: 'PUT', body: JSON.stringify(edit.payload), idempotencyKey: edit.id,
     }, undefined)
+  })
+
+  it('reads and sends an old stored bulk row that has the removed suppressParentSettlement field', async () => {
+    database.prepare(`INSERT INTO mutation_queue (id, timestamp, type, endpoint, method, payload, retries, max_retries, meta, account_id, owner_state)
+      VALUES ('old-bulk', 1, 'bulkSkipHabits', '/api/habits/bulk/skip', 'POST', ?, 0, 3, ?, 'account-a', 'account')`).run(
+      JSON.stringify({ items: [{ habitId: 'child', date: '2026-09-12' }] }),
+      JSON.stringify({ suppressParentSettlement: true, scope: 'habits', status: 'pending', dependsOn: [] }),
+    )
+    expect(getAll()).toEqual([expect.objectContaining({ id: 'old-bulk', type: 'bulkSkipHabits' })])
+    expect(getAll()[0]).not.toHaveProperty('suppressParentSettlement')
+    replayMocks.apiClient.mockResolvedValue({ results: [{ index: 0, status: 'Success', habitId: 'child', logId: null, error: null }] })
+    const listener = vi.fn(() => true)
+    const unsubscribe = subscribeBulkReplaySuccesses(listener)
+    await expect(flushQueuedMutations()).resolves.toMatchObject({ succeeded: 1, remaining: 0 })
+    unsubscribe()
+    expect(listener).toHaveBeenCalledWith({
+      mutationId: 'old-bulk', type: 'bulkSkipHabits', items: [{ habitId: 'child', date: '2026-09-12' }],
+    })
+    expect(getAll()).toEqual([])
   })
 
   it('keeps an edit separate after an online create loses its response', async () => {

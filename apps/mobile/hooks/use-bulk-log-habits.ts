@@ -55,7 +55,7 @@ function checkTodayCompletionAfterLogs(
   checkAllDoneCelebration(normalized, buildChildrenIndex(normalized), today)
 }
 
-export function useBulkLogHabits(options: { suppressParentSettlement?: boolean; manualRetry?: boolean } = {}) {
+export function useBulkLogHabits(options: { manualRetry?: boolean } = {}) {
   const context = useBulkLogHabitsContext(options)
   const { queryClient } = context
   return useHabitMutation<
@@ -111,7 +111,7 @@ export function useBulkLogHabits(options: { suppressParentSettlement?: boolean; 
   })
 }
 
-function useBulkLogHabitsContext(options: { suppressParentSettlement?: boolean; manualRetry?: boolean }) {
+function useBulkLogHabitsContext(options: { manualRetry?: boolean }) {
   const queryClient = useQueryClient()
   const { checkAllDoneCelebration, showStreakMoment } = useUIStore.getState()
   return { queryClient, checkAllDoneCelebration, showStreakMoment, options }
@@ -148,7 +148,6 @@ function createBulkLogHabitsMutationFn(context: ReturnType<typeof useBulkLogHabi
             idempotencyKey: chunk.idempotencyKey,
             type: 'bulkLogHabits',
             scope: 'habits',
-            suppressParentSettlement: options.suppressParentSettlement,
             parentPromptContinuation,
             endpoint: API.habits.bulkLog,
             method: 'POST',

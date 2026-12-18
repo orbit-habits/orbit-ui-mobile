@@ -37,7 +37,7 @@ function recordBulkFailure(
   rejectedIds.push(...habitIds)
 }
 
-export function useBulkSkipHabits(options: { suppressParentSettlement?: boolean; manualRetry?: boolean } = {}) {
+export function useBulkSkipHabits(options: { manualRetry?: boolean } = {}) {
   const queryClient = useQueryClient()
 
   return useHabitMutation<
@@ -65,7 +65,6 @@ export function useBulkSkipHabits(options: { suppressParentSettlement?: boolean;
             idempotencyKey: chunk.idempotencyKey,
             type: 'bulkSkipHabits',
             scope: 'habits',
-            suppressParentSettlement: options.suppressParentSettlement,
             parentPromptContinuation,
             endpoint: API.habits.bulkSkip,
             method: 'POST',

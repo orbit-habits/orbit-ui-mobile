@@ -206,7 +206,7 @@ const replaySelection = vi.hoisted(() => ({
   clearSelection: vi.fn(),
 }))
 const replayDelivery = vi.hoisted(() => ({ listener: null as null | ((event: {
-  suppressParentSettlement?: boolean; mutationId: string
+  mutationId: string
   type: 'bulkLogHabits' | 'bulkSkipHabits'
   items: { habitId: string; date?: string }[]
 }) => unknown) }))
@@ -3742,7 +3742,7 @@ describe('HabitList', () => {
       tree.update(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />)
     })
     await TestRenderer.act(async () => {
-      replayDelivery.listener?.({ mutationId: 'queued-parent', suppressParentSettlement: true, type: mode === 'log' ? 'bulkLogHabits' : 'bulkSkipHabits', items: [{ habitId: parent.id, date: TODAY }] })
+      replayDelivery.listener?.({ mutationId: 'queued-parent', type: mode === 'log' ? 'bulkLogHabits' : 'bulkSkipHabits', items: [{ habitId: parent.id, date: TODAY }] })
       await Promise.resolve()
     })
     expect(logMutateAsync).not.toHaveBeenCalledWith({ habitId: root.id, date: TODAY, intent: 'log' })
