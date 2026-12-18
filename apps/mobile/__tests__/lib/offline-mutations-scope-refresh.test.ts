@@ -14,7 +14,6 @@ vi.mock('expo-sqlite', async () => (await import('../support/offline-replay-harn
 vi.mock('@react-native-async-storage/async-storage', async () => (await import('../support/offline-replay-harness')).asyncStorageBoundary)
 vi.mock('@react-native-community/netinfo', async () => (await import('../support/offline-replay-harness')).netInfoBoundary)
 vi.mock('expo-crypto', async () => ({ randomUUID: (await import('node:crypto')).randomUUID }))
-vi.mock('@/lib/orbit-widget', () => ({ syncWidgetData: async () => {} }))
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 vi.setSystemTime(PINNED_TEST_TIME)
@@ -40,6 +39,15 @@ const habitUpdate = (id: string, habitId: string, title: string) => ({
   }),
   id,
 })
+function heldResponse(body: unknown) {
+  let release!: () => void
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      release = () => { controller.enqueue(new TextEncoder().encode(JSON.stringify(body))); controller.close() }
+    },
+  })
+  return { release, response: new Response(stream as never, { headers: { 'Content-Type': 'application/json' } }) }
+}
 const isInvalidated = (key: readonly unknown[]) => harness.queryClient.getQueryState(key)?.isInvalidated
 
 function seedUntouchedCaches() {
@@ -69,32 +77,27 @@ describe('offline mutation retired scope, refresh and subscribers', () => {
   it('refreshes calendar events after the queued timezone write reaches the server', async () => {
     const calendarKey = calendarKeys.events('2026-09-01', '2026-09-30')
     seedUntouchedCaches()
-    const observer = new QueryObserver(harness.queryClient, {
-      queryKey: calendarKey, queryFn: () => apiClient(API.calendar.events),
-      initialData: [{ id: 'event-before' }], staleTime: Infinity, retry: false,
-    })
-    const unsubscribe = observer.subscribe(() => {})
-    try {
-      harness.seed(buildQueuedMutation({
-        type: 'setTimeZone', scope: 'profile', endpoint: API.profile.timezone, method: 'PUT', payload: { timeZone: 'Pacific/Kiritimati' },
-      }))
-      harness.setOnline(true)
-      harness.respondOnce(new Response(null, { status: 204 }))
-      harness.respondOnce(Response.json([{ id: 'event-after' }]))
-      expect(harness.requests).toHaveLength(0)
+    const lateEvents = heldResponse([{ id: 'event-old-timezone' }])
+    harness.respondOnce(lateEvents.response)
+    harness.respondOnce(new Response(null, { status: 204 }))
+    void harness.queryClient.prefetchQuery({ queryKey: calendarKey, queryFn: () => apiClient(API.calendar.events), retry: false })
+    await vi.waitFor(() => expect(harness.requests).toHaveLength(1))
+    harness.seed(buildQueuedMutation({
+      type: 'setTimeZone', scope: 'profile', endpoint: API.profile.timezone, method: 'PUT', payload: { timeZone: 'Pacific/Kiritimati' },
+    }))
+    harness.setOnline(true)
 
-      await flushQueuedMutations()
+    await flushQueuedMutations()
+    lateEvents.release()
+    await new Promise<void>((resolve) => setImmediate(resolve))
 
-      expect(harness.paths()[0]).toBe(API.profile.timezone)
-      expect(harness.requests.slice(1)).toMatchObject([{ path: API.calendar.events, method: 'GET' }])
-      expect(harness.queryClient.getQueryData(calendarKey)).toEqual([{ id: 'event-after' }])
-      expect(harness.queryClient.getQueryData(profileKeys.detail())).toMatchObject({ timeZone: 'Pacific/Kiritimati' })
-      expect(isInvalidated(profileKeys.detail())).toBe(true)
-      expect(isInvalidated(gamificationKeys.profile())).toBe(true)
-      expect(isInvalidated(habitKeys.list({}))).toBe(false)
-    } finally {
-      unsubscribe()
-    }
+    expect(harness.requests).toMatchObject([{ path: API.calendar.events, method: 'GET' }, { path: API.profile.timezone, method: 'PUT' }])
+    expect(harness.queryClient.getQueryData(calendarKey)).toBeUndefined()
+    expect(isInvalidated(calendarKey)).toBe(true)
+    expect(harness.queryClient.getQueryData(profileKeys.detail())).toMatchObject({ timeZone: 'Pacific/Kiritimati' })
+    expect(isInvalidated(profileKeys.detail())).toBe(true)
+    expect(isInvalidated(gamificationKeys.profile())).toBe(true)
+    expect(isInvalidated(habitKeys.list({}))).toBe(false)
   })
 
   it.each([
@@ -109,12 +112,18 @@ describe('offline mutation retired scope, refresh and subscribers', () => {
     ['setMascotMotion', API.profile.mascotMotion, { enabled: false }, { mascotMotionEnabled: true }, { mascotMotionEnabled: false }],
     ['setMarketingConsent', API.profile.marketingConsent, { enabled: true }, { marketingEmailConsent: false }, { marketingEmailConsent: true }],
   ] as const)('reconciles %s after a stale reconnect profile refetch', async (type, endpoint, payload, staleFields, expectedFields) => {
-    harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile({ name: 'Existing name', ...staleFields }))
-    expect(harness.queryClient.getQueryData(profileKeys.detail())).toMatchObject(staleFields)
+    harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile({ name: 'Existing name', ...expectedFields }))
+    const write = heldResponse(null)
+    harness.respondOnce(write.response)
     harness.seed(buildQueuedMutation({ type, scope: 'profile', endpoint, method: 'PUT', payload }))
     harness.setOnline(true)
 
-    await flushQueuedMutations()
+    const flush = flushQueuedMutations()
+    await vi.waitFor(() => expect(harness.requests).toHaveLength(1))
+    harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile({ name: 'Existing name', ...staleFields }))
+    expect(harness.queryClient.getQueryData(profileKeys.detail())).toMatchObject(staleFields)
+    write.release()
+    await flush
 
     expect(harness.requests).toMatchObject([{ path: endpoint, method: 'PUT', body: JSON.stringify(payload) }])
     expect(harness.queryClient.getQueryData(profileKeys.detail())).toMatchObject(expectedFields)
