@@ -54,8 +54,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that
   cannot be read keeps the last good table (accounts.json in the state directory). Each row has its own line, the share
   of its week at the end of the current day (days of 24 hours from the week start) times its Pace. A row runs its
-  Workers while its utilization is under its line, and 1 worker at or over it. A Pace of off runs Workers workers with
-  no line. A launch takes the row with the most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe. A row reads its
+  Workers while its utilization is under its line, and no worker and no driver run at or over it. A Pace of off runs
+  Workers workers with no line. A launch takes the row with the most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe. A row reads its
   usage again on the first tick after its reset time.
   The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
