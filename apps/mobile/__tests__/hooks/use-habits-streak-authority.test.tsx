@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react-native'
 import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryObserver } from '@tanstack/react-query'
@@ -12,6 +13,8 @@ import { useBulkLogHabits, useBulkMoveHabitParent, useBulkSkipHabits, useLogHabi
 import { getAll } from '@/lib/offline-queue'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
+
+vi.unmock('@/lib/sentry')
 
 const harness = installHabitHookHarness()
 
@@ -119,6 +122,18 @@ describe('mobile habit hooks response streak authority, bulk streak moments, bul
 
     await act(async () => { profileGate.release(); await pending })
     await vi.waitFor(() => expect(celebration()?.kind).toBe('daily-streak'))
+  })
+
+  it('shows no bulk streak feedback while the profile cannot resolve', async () => {
+    seedHabitList([makeHabit()])
+    harness.setRoute(`GET ${API.profile.get}`, () => Promise.reject(new TypeError('Network request failed')))
+    harness.setRoute(bulkLogRoute, () => Response.json({ previousStreak: 4, currentStreak: 5, results: bulkResults([{ habitId: 'habit-1' }]) }))
+
+    await bulkLog([{ habitId: 'habit-1' }])
+
+    expect(harness.queryClient.getQueryData(profileKeys.detail())).toBeUndefined()
+    expect(celebration()).toBeNull()
+    expect(useUIStore.getState().dailyStreakMomentDate).toBe('')
   })
 
   it('does not attribute another bulk log extension to a cached no-op habit', async () => {
@@ -296,7 +311,9 @@ describe('mobile habit hooks log request account day', () => {
   })
 
   it.each(['single', 'bulk'] as const)('omits an unknown account day when the profile cannot resolve for a %s log', async (mode) => {
-    harness.setRoute(`GET ${API.profile.get}`, () => Promise.reject(new TypeError('Network request failed')))
+    const profileError = new TypeError('Network request failed')
+    vi.mocked(Sentry.captureException).mockClear()
+    harness.setRoute(`GET ${API.profile.get}`, () => Promise.reject(profileError))
     harness.setRoute(`POST ${API.habits.log('habit-1')}`, () => Response.json(makeLogResponse('log-1')))
     harness.setRoute(bulkLogRoute, ({ body }) => Response.json({ results: bulkResults((body as { items: { habitId: string }[] }).items) }))
     const hook = await harness.renderHook(() => ({ log: useLogHabit(), bulkLog: useBulkLogHabits() }))
@@ -309,5 +326,6 @@ describe('mobile habit hooks log request account day', () => {
     const sent = harness.requests.find((request) => request.method === 'POST')!
     expect(sent.body).toEqual(mode === 'single' ? {} : { items: [{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }] })
     expect(harness.requests.filter((request) => request.path === API.profile.get)).toHaveLength(1)
+    expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(profileError)
   })
 })
