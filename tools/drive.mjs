@@ -325,8 +325,8 @@ export const launchesOf = (ticket, since = 0, shape = (record) => record) => {
 
 /**
  * Parts of a ticket, oldest comment first, one entry for each part number.
- * `replacedBy` lists the parts that a build part names on its line `Replaced by Part <n>[, Part <m>]`. It counts only when each named part is
- * another part of the set with no such line of its own. A missing part, the part itself, a replaced part and a loop leave it empty.
+ * `replacedBy` lists the parts that a build part names on its line `Replaced by Part <n>[, Part <m>]`. It counts only when each part that the
+ * line reaches, also through the `Replaced by` lines of the named parts, is a part of the set. A missing part, the part itself and a loop leave it empty.
  */
 const partsOf = (ticket) => {
   const byNumber = new Map()
@@ -337,7 +337,8 @@ const partsOf = (ticket) => {
     if (part) byNumber.set(part.number, { ...part, comment: entry, paths: pathsOf(entry.body), needs: needsOf(entry.body), find: /^Kind: find\s*$/m.test(entry.body) })
   }
   const named = new Map([...byNumber.values()].map((part) => [part.number, part.find ? [] : replacedByOf(part.comment.body)]))
-  const valid = (part) => named.get(part.number).every((number) => number !== part.number && byNumber.has(number) && named.get(number).length === 0)
+  const reaches = (number, path) => !path.includes(number) && byNumber.has(number) && named.get(number).every((next) => reaches(next, [...path, number]))
+  const valid = (part) => named.get(part.number).every((number) => reaches(number, [part.number]))
   return [...byNumber.values()].map((part) => ({ ...part, replacedBy: valid(part) ? named.get(part.number) : [] })).sort((left, right) => left.number - right.number)
 }
 

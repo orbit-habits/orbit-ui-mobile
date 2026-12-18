@@ -1685,11 +1685,11 @@ const ticketIsFinishedCases = () => {
     ticketIsFinished(replaced("Replaced by Part 1, Part 9"), partOneDone),
     ticketIsFinished(replaced("Replaced by Part 2."), partOneDone),
   ], [false, false, false])
-  same("drive.mjs: a part that names a replaced part, alone or in a loop, stays open", [
+  same("drive.mjs: a part that names a replaced part follows the chain, and only a loop stays open", [
     ticketIsFinished({ number: 7, comments: [part(1, 3), part(2, 3, "Replaced by Part 3."), part(3, 3, "Replaced by Part 2.")] }, partOneDone),
     ticketIsFinished({ number: 7, comments: [part(1, 4), part(2, 4, "Replaced by Part 3."), part(3, 4, "Replaced by Part 4."), part(4, 4, "Replaced by Part 2.")] }, partOneDone),
     ticketIsFinished({ number: 7, comments: [part(1, 3), part(2, 3, "Replaced by Part 3."), part(3, 3, "Replaced by Part 1.")] }, partOneDone),
-  ], [false, false, false])
+  ], [false, false, true])
   same("lib/order.mjs: the replan order names the Replaced by Part line", /Replaced by Part <n>/.test(renderOrder({ kind: "replan", ticket: TICKET, comments: PART_COMMENTS, place: PLACE, replan: { stuckBranch: "chore/ticket-7", stuckPull: null, overCap: null, cause: null, openParts: [2], mergedParts: [1], currentTotal: 3, highestTotal: 3 } })), true)
   same("drive.mjs: ticketIsFinished on a ticket with no parts is true with one merged Remaining: none and false without it", [
     ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]),
@@ -1956,6 +1956,11 @@ const partNeedsCases = async () => {
   const replacedAfterMerge = scenario({ tickets: [ticket(7, { comments: replacedSet })], routes: [mergedRoute([merged(41, "chore/ticket-7-part-1", "Remaining: Part 3\nPart remaining: rest")])] })
   await replacedAfterMerge.run()
   same("drive.mjs: a replaced part with an earlier merged rest stays open while its replacing part is open, so the part that needs it waits", started(replacedAfterMerge), ["chore/ticket-7-part-3"])
+  const chainSet = [part(1, 3, "Replaced by Part 2."), part(2, 3, "Replaced by Part 3."), part(3, 3)]
+  const chainOpen = scenario({ tickets: [ticket(7, { comments: chainSet })] })
+  await chainOpen.run()
+  same("drive.mjs: a replaced part that names a replaced part starts neither, and only the last part of the chain starts", started(chainOpen), ["chore/ticket-7-part-3"])
+
   const replacedReplan = scenario({ tickets: [ticket(7, { comments: replacedSet })], localBranches: ["chore/ticket-7-part-3"] })
   writeFileSync(join(replacedReplan.env.stateDir, "pushes.json"), json([{ repoKey: "ui", branch: "chore/ticket-7-part-3", ticketNumber: 7, partNumber: 3, prNumber: null, overCap: ["size-over-cap:500"], head: HEAD, finishedAt: "2026-11-19T10:30:00.000Z", worktree: null, sessionId: null, shas: [HEAD], gate: null }]))
   await replacedReplan.run()
