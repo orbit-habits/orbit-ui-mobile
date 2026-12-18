@@ -122,7 +122,7 @@ export function MilestoneSharePrompt() {
   ])
 
   function renderActions({ canShareFiles, isSharing, hasError, share, download, dismiss }: MilestoneShareActionState): MilestoneShareActions {
-    const notice = hasError ? (
+    const notice = guided && hasError ? (
       <p
         role="alert"
         className="m-0 w-full"

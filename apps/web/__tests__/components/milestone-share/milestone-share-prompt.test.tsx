@@ -295,13 +295,17 @@ describe('MilestoneSharePrompt', () => {
     expectStackedSheetActions()
   })
 
-  it('shows a failed share in the pinned footer, beside Share', async () => {
+  it('shows a failed share in the slot of the sentence and adds no block', async () => {
     shareCard.hasError = true
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()
 
-    expect(screen.getByRole('alert').closest('[data-slot="sheet-actions"]')).not.toBeNull()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('milestoneShare.shareError')
+    expect(alert.closest('[data-prompt-sheet]')).not.toBeNull()
+    expect(alert.closest('[data-slot="sheet-actions"]')).toBeNull()
+    expect(screen.queryByText('milestoneShare.body')).toBeNull()
   })
 
   it('gives Later the shared compact press styling and spaces the pills 12 apart', async () => {
