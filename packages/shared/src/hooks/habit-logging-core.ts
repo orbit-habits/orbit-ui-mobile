@@ -114,10 +114,10 @@ function needsServerRow(habits: HabitScheduleItem[], habitId: string): boolean {
  * completions of a flexible habit, moves the due date that a repeating parent shows, clears an overdue state, and removes
  * the slip of a bad parent.
  */
-export function settleHabitLogLists(queryClient: QueryClient, habitId: string, cancelledListRead: boolean, previousLists: HabitListSnapshots): void {
+export function settleHabitLogLists(queryClient: QueryClient, habitId: string, cancelledListRead: boolean, previousLists: HabitListSnapshots | undefined): void {
   const lists = queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
-  const heldAtLog = new Set(previousLists.filter(([, items]) => items !== undefined).map(([key]) => hashKey(key)))
-  const loadedDuringLog = lists.some(([key, items]) => items !== undefined && !heldAtLog.has(hashKey(key)))
+  const heldAtLog = new Set(previousLists?.filter(([, items]) => items !== undefined).map(([key]) => hashKey(key)))
+  const loadedDuringLog = previousLists !== undefined && lists.some(([key, items]) => items !== undefined && !heldAtLog.has(hashKey(key)))
   const habits = lists.flatMap(([, items]) => items ?? [])
   if (cancelledListRead || loadedDuringLog || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0 || needsServerRow(habits, habitId)) void refetchHabitLists(queryClient)
   else void queryClient.invalidateQueries({ queryKey: habitKeys.lists(), refetchType: 'none' })
