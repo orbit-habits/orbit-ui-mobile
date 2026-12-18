@@ -129,6 +129,11 @@ describe('measured prompt sheet in Chromium', () => {
       await loadAppFonts(page)
       await page.addScriptTag({ content: script })
       await page.locator('[data-prompt-sheet]').waitFor()
+      await page.waitForFunction(() => {
+        const preview = document.querySelector<HTMLElement>('[data-milestone-card-preview]')
+        const card = preview?.querySelector('[data-testid="milestone-share-card"]')
+        return !preview || (preview.style.height !== '' && Math.abs(card!.getBoundingClientRect().width - 360 * Number(preview.dataset.previewScale)) < 0.5)
+      })
       const measured = await page.evaluate(() => {
         const prompt = document.querySelector('[data-prompt-sheet]')!
         const dialog = prompt.closest('[role="dialog"]')!
@@ -141,7 +146,12 @@ describe('measured prompt sheet in Chromium', () => {
         const close = dialog.querySelector('.orbit-sheet-close')!
         const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
         const buttons = [...dialog.querySelectorAll('footer button')]
+        const body = prompt.closest('[data-slot="sheet-body"]')!
+        const card = box(prompt.querySelector('[data-testid="milestone-share-card"]')!)
         return {
+          hidden: body.scrollHeight - body.clientHeight,
+          cardHeight: card.height,
+          cardOutside: Math.max(box(prompt).left - card.left, card.right - box(prompt).right),
           orbits: orbits.map((svg) => box(svg).width),
           inHeader: dialog.querySelector('header')!.contains(orbit),
           axis: centre(dialog),
@@ -163,6 +173,12 @@ describe('measured prompt sheet in Chromium', () => {
           }),
         }
       })
+      if (sheet === 'milestone') {
+        expect(measured.hidden).toBe(0)
+        expect(measured.cardOutside).toBeLessThanOrEqual(0.5)
+        if (width === 320) expect(measured.cardHeight).toBeGreaterThanOrEqual(56)
+        if (width === 375) expect(measured.cardHeight).toBeGreaterThanOrEqual(120)
+      }
       const short = height <= 700
       expect(measured.orbits).toEqual([short ? 48 : 96])
       expect(measured.inHeader).toBe(short)

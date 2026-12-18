@@ -8,7 +8,7 @@ import { referralKeys } from '@orbit/shared/query'
 import type { ReferralDashboard } from '@orbit/shared/types/referral'
 import { buildReferralUrl } from '@orbit/shared/utils'
 import { MilestoneShareCard, type MilestoneShareVariant } from '@/components/milestone-share/milestone-share-card'
-import { MilestoneShareDialog } from '@/components/milestone-share/milestone-share-dialog'
+import { MilestoneCardPreview, MilestoneShareDialog } from '@/components/milestone-share/milestone-share-dialog'
 import type { ShareCardQrHandle } from '@/components/share/share-card-qr'
 import { PromptActions, PromptSheet } from '@/components/ui/prompt-sheet'
 import { useSheetHost } from '@/components/ui/sheet'
@@ -75,7 +75,7 @@ export function MilestoneShareView({ variant, guided, celebrationInFlight, rende
       sentenceError={hasError ? t('milestoneShare.shareError') : undefined}
       {...actions}
     >
-      {card}
+      <MilestoneCardPreview>{card}</MilestoneCardPreview>
     </PromptSheet>
   )
 }

@@ -1,5 +1,5 @@
-import { useEffect, type Ref } from 'react'
-import { AccessibilityInfo, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { useEffect, useState, type Ref } from 'react'
+import { AccessibilityInfo, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { promptSheetOrbit, type PromptSheetProps } from '@orbit/shared/contracts/overlay'
 import { PADDING } from '@orbit/shared/theme'
@@ -7,6 +7,7 @@ import { ActionRow } from '@/components/ui/action-row'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 import { Sheet, type SheetHandle } from '@/components/ui/sheet'
+import { PromptContentHeightContext } from '@/components/ui/sheet-content-budget'
 import { Text } from '@/components/ui/text'
 
 const PANEL_MAX_WIDTH = 420
@@ -32,10 +33,14 @@ export function PromptSheet({ title, sentence, sentenceError, orbitState = 'para
   const windowHeight = useWindowDimensions().height
   const { size, inHeader } = promptSheetOrbit(hasExtraContent ? windowHeight - insets.top - insets.bottom : windowHeight, hasExtraContent)
   const shortWindow = size === 48
+  const contentStyle = StyleSheet.flatten<ViewStyle>([styles.content, shortWindow && styles.shortContent, inHeader && styles.headerContent])
+  const [layoutHeight, setLayoutHeight] = useState<number | null>(null)
+  const contentHeight = layoutHeight == null ? null : layoutHeight + Number(contentStyle.marginTop ?? 0) + Number(contentStyle.marginBottom ?? 0)
   useEffect(() => { if (sentenceError) AccessibilityInfo.announceForAccessibility(sentenceError) }, [sentenceError])
   return (
     <Sheet ref={ref} open accessibleTitle={title} onClose={onClose} onAttemptDismiss={onAttemptDismiss} headerAccessory={inHeader ? <View testID="prompt-sheet-header-orbit" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.headerOrbit, { left: insets.left, right: insets.right }]}><OrbitMascot size={size} state={orbitState} /></View> : undefined} actions={<PromptActions {...actions} />}>
-      <View testID="prompt-sheet" style={[styles.content, shortWindow && styles.shortContent, inHeader && styles.headerContent]}>
+      <PromptContentHeightContext value={contentHeight}>
+      <View testID="prompt-sheet" onLayout={(event) => setLayoutHeight(event.nativeEvent.layout.height)} style={contentStyle}>
         {inHeader ? null : <OrbitMascot size={size} state={orbitState} />}
         <View style={[styles.copy, inHeader && styles.headerCopy]}>
           <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" role="h1" fit="prose" align="center">{title}</Text>
@@ -43,6 +48,7 @@ export function PromptSheet({ title, sentence, sentenceError, orbitState = 'para
         </View>
         {children}
       </View>
+      </PromptContentHeightContext>
     </Sheet>
   )
 }

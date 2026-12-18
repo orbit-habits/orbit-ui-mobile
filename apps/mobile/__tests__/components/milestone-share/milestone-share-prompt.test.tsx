@@ -29,7 +29,8 @@ vi.mock('@tanstack/react-query', async () => {
 
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
-vi.mock('@/components/milestone-share/milestone-share-card', () => ({
+vi.mock('@/components/milestone-share/milestone-share-card', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/milestone-share/milestone-share-card')>()),
   MilestoneShareCard: React.forwardRef(function MilestoneShareCard() {
     return React.createElement('MilestoneShareCardStub')
   }),
@@ -142,6 +143,7 @@ describe('MilestoneSharePrompt (mobile)', () => {
 
     expect(findByType(tree, 'Sheet')).toHaveLength(1)
     expect(findByType(tree, 'MilestoneShareCardStub')).toHaveLength(1)
+    expect(tree.root.findAll((node) => (node.type as unknown) === 'View' && node.props.testID === 'milestone-card-scale')).toHaveLength(1)
     expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
       'share-streak-7',
     )
@@ -170,7 +172,7 @@ describe('MilestoneSharePrompt (mobile)', () => {
     expect(findByType(tree, 'MilestoneShareCardStub')).toHaveLength(1)
   })
 
-  it('pins Share and Later in the sheet footer, never in the scrolling body', async () => {
+  it('pins Share and Later in the sheet footer, never in the sheet body', async () => {
     const tree = await render()
     await armMilestoneShare('share-streak-7')
     await TestRenderer.act(async () => {
