@@ -10,20 +10,22 @@ function mountNavigation(step: number, { introSeen = true, needsCadence = false 
   const readIntroSeen = vi.fn(() => introSeen)
   const readNeedsCadence = vi.fn(() => needsCadence)
   let state!: GuidedOnboardingNavigationState
-  function NavigationProbe(props: { step: number; phraseReads: number }) {
-    state = useGuidedOnboardingNavigation({ step: props.step, phraseReads: props.phraseReads, readIntroSeen, readNeedsCadence })
+  function NavigationProbe(props: { step: number; phraseReads: number; proposed: boolean }) {
+    state = useGuidedOnboardingNavigation({ step: props.step, phraseReads: props.phraseReads, proposed: props.proposed, readIntroSeen, readNeedsCadence })
     return null
   }
   let tree!: ReturnType<typeof create>
   let phraseReads = 0
-  void act(() => { tree = create(createElement(NavigationProbe, { step, phraseReads })) })
+  let proposed = false
+  void act(() => { tree = create(createElement(NavigationProbe, { step, phraseReads, proposed })) })
   let currentStep = step
   return {
     get state() { return state },
     readIntroSeen,
     readNeedsCadence,
-    moveTo: (next: number) => { currentStep = next; void act(() => tree.update(createElement(NavigationProbe, { step: next, phraseReads }))) },
-    settlePhraseRead: () => { phraseReads += 1; void act(() => tree.update(createElement(NavigationProbe, { step: currentStep, phraseReads }))) },
+    moveTo: (next: number) => { currentStep = next; void act(() => tree.update(createElement(NavigationProbe, { step: next, phraseReads, proposed }))) },
+    settlePhraseRead: () => { phraseReads += 1; void act(() => tree.update(createElement(NavigationProbe, { step: currentStep, phraseReads, proposed }))) },
+    propose: (value = true) => { proposed = value; void act(() => tree.update(createElement(NavigationProbe, { step: currentStep, phraseReads, proposed }))) },
     unmount: () => { void act(() => tree.unmount()) },
   }
 }
@@ -56,6 +58,37 @@ describe('shared guided onboarding navigation', () => {
     mounted.moveTo(ONBOARDING_WHEN_STEP)
     expect(mounted.state.navigation).toMatchObject({ view: 'mode', direction: 1, cadencePath: ['mode'], editing: false })
     expect(mounted.readNeedsCadence).toHaveBeenCalledTimes(1)
+    mounted.unmount()
+  })
+
+  it('moves from the repeat question to the summary when the proposal arrives and the person is not editing', () => {
+    const mounted = mountNavigation(ONBOARDING_WHAT_STEP, { needsCadence: true })
+    mounted.moveTo(ONBOARDING_WHEN_STEP)
+    expect(mounted.state.navigation).toMatchObject({ view: 'mode', cadencePath: ['mode'], editing: false })
+    mounted.propose()
+    expect(mounted.state.navigation).toMatchObject({ view: 'summary', direction: 1, cadencePath: [], editing: false })
+    mounted.unmount()
+  })
+
+  it('keeps the repeat question when the person opened it from the summary and the proposal arrives', () => {
+    const mounted = mountNavigation(ONBOARDING_WHAT_STEP, { needsCadence: true })
+    mounted.moveTo(ONBOARDING_WHEN_STEP)
+    void act(() => mounted.state.go('mode', 1, { editing: true }))
+    mounted.propose()
+    expect(mounted.state.navigation).toMatchObject({ view: 'mode', editing: true })
+    mounted.unmount()
+  })
+
+  it('leaves a view other than the repeat question where it is when the proposal arrives, and jumps one time per proposal', () => {
+    const mounted = mountNavigation(ONBOARDING_WHAT_STEP, { needsCadence: true })
+    mounted.moveTo(ONBOARDING_WHEN_STEP)
+    void act(() => mounted.state.go('unit', 1, { walking: true }))
+    mounted.propose()
+    expect(mounted.state.navigation.view).toBe('unit')
+    mounted.propose(false)
+    void act(() => mounted.state.go('mode', 1))
+    mounted.propose()
+    expect(mounted.state.navigation.view, 'a second proposal for the read of a new phrase moves the repeat question too').toBe('summary')
     mounted.unmount()
   })
 
