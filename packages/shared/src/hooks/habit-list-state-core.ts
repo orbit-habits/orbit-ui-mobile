@@ -101,7 +101,7 @@ return function useHabitRecentCompletions({ selectedDateStr, setRecentlyComplete
   const resetRecentlyCompleted = useCallback(() => {
     for (const timer of recentlyCompletedTimersRef.current.values()) clearTimeout(timer)
     recentlyCompletedTimersRef.current.clear()
-    setRecentlyCompletedDates(new Map())
+    setRecentlyCompletedDates((previous) => previous.size === 0 ? previous : new Map())
   }, [setRecentlyCompletedDates])
   return { recentlyCompletedTimersRef, markRecentlyCompleted, clearRecentlyCompleted, resetRecentlyCompleted }
 }

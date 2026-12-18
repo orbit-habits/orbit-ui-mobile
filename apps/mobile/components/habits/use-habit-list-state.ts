@@ -316,7 +316,7 @@ export function useHabitListCollapse({ getVisibleChildren, visibleHabits, allLoa
   }, [expandableIds, setCollapsedIds])
 
   const expandAll = useCallback(() => {
-    setCollapsedIds(new Set())
+    setCollapsedIds((previous) => previous.size === 0 ? previous : new Set())
   }, [setCollapsedIds])
 
   const toggleExpand = useCallback((habitId: string) => {

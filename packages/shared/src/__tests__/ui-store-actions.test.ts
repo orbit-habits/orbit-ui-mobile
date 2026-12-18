@@ -111,4 +111,27 @@ describe('ui store toggles and setters', () => {
     store.getState().beginBulkMotion()
     expect(store.getState().bulkMotionGeneration).toBe(2)
   })
+
+  it('keeps the same filter and selection objects when Today resets with nothing to reset', () => {
+    const store = createStoreHarness()
+    const { activeFilters, selectedHabitIds, manuallySelectedIds, todayResetVersion } = store.getState()
+
+    store.getState().resetToday()
+
+    expect(store.getState().todayResetVersion).toBe(todayResetVersion + 1)
+    expect(store.getState().activeFilters).toBe(activeFilters)
+    expect(store.getState().selectedHabitIds).toBe(selectedHabitIds)
+    expect(store.getState().manuallySelectedIds).toBe(manuallySelectedIds)
+  })
+
+  it('clears the filter and selection when Today resets with something to reset', () => {
+    const store = createStoreHarness()
+    store.getState().setFilters({ search: 'run' })
+    store.getState().toggleHabitSelection('h-1')
+
+    store.getState().resetToday()
+
+    expect(store.getState().activeFilters).toEqual({})
+    expect(store.getState().selectedHabitIds.size).toBe(0)
+  })
 })
