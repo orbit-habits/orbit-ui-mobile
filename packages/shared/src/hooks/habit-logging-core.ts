@@ -110,7 +110,7 @@ function needsServerRow(habits: HabitScheduleItem[], habitId: string): boolean {
  * Marks the habit lists stale after a settled log, because the optimistic write already set the row. `previousLists` is the
  * `onMutate` snapshot. A list in it held data at the log, and the list read fence holds back its reads. Only a list with no
  * data at `onMutate` can read during the log and get the server row from before the write. At settle, every list that is not in
- * the snapshot and that has data, an observer or a read in flight refetches. Every other list is marked stale and refetches on
+ * the snapshot and that has data, an enabled observer or a read in flight refetches. Every other list is marked stale and refetches on
  * its next view. A row that the server changes refetches every list: the server counts the completions of a flexible habit,
  * moves the due date that a repeating parent shows, clears an overdue state, and removes the slip of a bad parent.
  */
@@ -119,7 +119,7 @@ export function settleHabitLogLists(queryClient: QueryClient, habitId: string, p
   const heldAtLog = new Set(previousLists?.filter(([, items]) => items !== undefined).map(([key]) => hashKey(key)))
   const readDuringLog = previousLists !== undefined && queryClient.getQueryCache().findAll({ queryKey: habitKeys.lists() })
     .some(query => !heldAtLog.has(query.queryHash)
-      && (query.state.data !== undefined || query.getObserversCount() > 0 || query.state.fetchStatus === 'fetching'))
+      && (query.state.data !== undefined || query.isActive() || query.state.fetchStatus === 'fetching'))
   const habits = lists.flatMap(([, items]) => items ?? [])
   if (readDuringLog || needsServerRow(habits, habitId)) void refetchHabitLists(queryClient)
   else void queryClient.invalidateQueries({ queryKey: habitKeys.lists(), refetchType: 'none' })
