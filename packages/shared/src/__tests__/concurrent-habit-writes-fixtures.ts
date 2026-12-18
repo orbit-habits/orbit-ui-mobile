@@ -1,8 +1,8 @@
-import { focusManager, onlineManager, type QueryClient } from '@tanstack/query-core'
+import { focusManager, onlineManager, QueryObserver, type QueryClient } from '@tanstack/query-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '../api'
-import { habitKeys, profileKeys } from '../query'
-import type { HabitScheduleItem } from '../types/habit'
+import { habitKeys, habitListQueryOptions, profileKeys } from '../query'
+import type { HabitScheduleItem, PaginatedResponse } from '../types/habit'
 import { buildChildrenIndex, createHabitVisibilityHelpers, normalizeHabits } from '../utils'
 import { createMockHabitScheduleItem, createMockProfile } from './factories'
 
@@ -195,6 +195,18 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
         isLoggedInRange: true, checklistItems: [{ text: 'Stretch', isChecked: false }], instances: [{ date: DAY, status: 'Completed', logId: 'log-a' }],
       })
       expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true)
+      hooks.unmount()
+    })
+    it('reads a list again when its first read ends during a log of a plain habit', async () => {
+      const { server, hooks, advance } = await startHabitWrites(platform, 'ab', { a: 300 })
+      const client = platform.getClient()
+      await platform.act(async () => { void hooks.log('a') })
+      await advance(10)
+      const allView = new QueryObserver(client, habitListQueryOptions({}, {}, client, { getAccountGeneration: () => 0, readPage: async () => (await fetch(API.habits.list)).json() as Promise<PaginatedResponse<HabitScheduleItem>> }))
+      const unsubscribe = allView.subscribe(() => {})
+      await advance(900)
+      expect(allView.getCurrentResult().data).toEqual(server.items())
+      unsubscribe()
       hooks.unmount()
     })
     more?.()

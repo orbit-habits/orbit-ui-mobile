@@ -55,7 +55,8 @@ describe('the habit lists after a settled log', () => {
     ['a habit that no list holds', createMockHabitScheduleItem({ id: 'other' }), false, 1],
     ['a log that cancelled a list read', createMockHabitScheduleItem({ id: 'habit' }), true, 1],
     ['a log while another day loads', createMockHabitScheduleItem({ id: 'habit' }), false, 1, true],
-  ] as const)('reads the list again for %s only when the row can differ', async (_name, item, cancelledListRead, expected, readsOtherDay?: boolean) => {
+    ['a list that loaded during the log', createMockHabitScheduleItem({ id: 'habit' }), false, 1, false, false],
+  ] as const)('reads the list again for %s only when the row can differ', async (_name, item, cancelledListRead, expected, readsOtherDay?: boolean, heldAtLog: boolean = true) => {
     const client = new QueryClient()
     let reads = 0
     const unsubscribe = new QueryObserver(client, { queryKey: habitKeys.list({}), initialData: [item], staleTime: Infinity,
@@ -63,7 +64,7 @@ describe('the habit lists after a settled log', () => {
     const otherDay = readsOtherDay ? new QueryObserver(client, habitListQueryOptions({ dateFrom: '2026-09-20', dateTo: '2026-09-20' }, {}, client,
       { getAccountGeneration: () => 0, readPage: async () => ({ items: [item], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 }) })) : null
     const unsubscribeOtherDay = otherDay?.subscribe(() => {})
-    settleHabitLogLists(client, 'habit', cancelledListRead)
+    settleHabitLogLists(client, 'habit', cancelledListRead, heldAtLog ? [[habitKeys.list({}), [item]]] : [])
     await client.getQueryCache().find({ queryKey: habitKeys.list({}) })?.promise
     expect(reads).toBe(expected)
     expect(client.getQueryState(habitKeys.list({}))?.isInvalidated).toBe(expected === 0)
