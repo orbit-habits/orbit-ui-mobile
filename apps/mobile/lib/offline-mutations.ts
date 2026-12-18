@@ -190,7 +190,6 @@ function notifyFlushResult(result: OfflineFlushResult): void {
 
 export interface QueuedMutationBuildOptions {
   idempotencyKey?: string
-  suppressParentSettlement?: boolean
   parentPromptContinuation?: ParentPromptContinuation
   type: MutationType
   scope: MutationScope
@@ -309,7 +308,6 @@ export function createTempEntityId(entityType: MutationEntityType): string {
 
 export function buildQueuedMutation({
   idempotencyKey,
-  suppressParentSettlement,
   parentPromptContinuation,
   type,
   scope,
@@ -326,7 +324,6 @@ export function buildQueuedMutation({
 }: QueuedMutationBuildOptions): QueuedMutation {
   return {
     ...(parentPromptContinuation ? { parentPromptContinuation } : {}),
-    ...(suppressParentSettlement ? { suppressParentSettlement: true } : {}),
     id: idempotencyKey ?? nextQueuedIdentifier('offline-mutation'),
     timestamp: Date.now(),
     type,
@@ -839,15 +836,12 @@ async function reportBulkReplaySuccess(
       scope: 'habits', method: 'POST',
       endpoint: mode === 'log' ? API.habits.bulkLog : API.habits.bulkSkip,
       payload: { items: nextBatch.map(({ habitId, date }) => ({ habitId, date })) },
-      suppressParentSettlement: true,
       parentPromptContinuation: continuation.slice(batchEnd),
     })
     enqueue({ ...nextMutation, id: `${mutation.id}:parent-continuation` })
   }
   if (items.length > 0) {
-    await notifyBulkReplaySuccess({ mutationId: mutation.id, type: mutation.type, items,
-      ...(mutation.suppressParentSettlement ? { suppressParentSettlement: true } : {}),
-    }, accountId)
+    await notifyBulkReplaySuccess({ mutationId: mutation.id, type: mutation.type, items }, accountId)
   }
 }
 

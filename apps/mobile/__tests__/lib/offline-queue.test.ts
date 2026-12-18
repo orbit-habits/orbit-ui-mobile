@@ -141,11 +141,12 @@ describe('mobile offline queue', () => {
     replayMocks.invalidateQueries.mockClear()
   })
 
-  it('retains the parent confirmation boundary and selected suffix in stored queue metadata', () => {
+  it('retains the selected suffix in stored queue metadata and reads an old item that has the removed field', () => {
     const parentPromptContinuation = [{ habitId: 'root', date: '2026-09-12', mode: 'skip' as const }]
     const mutation = { ...buildQueuedMutation({ type: 'bulkLogHabits', scope: 'habits', endpoint: '/api/habits/bulk/log', method: 'POST', payload: { items: [{ habitId: 'parent' }] } }), suppressParentSettlement: true, parentPromptContinuation }
     enqueue(mutation)
-    expect(getAll()).toEqual([expect.objectContaining({ id: mutation.id, suppressParentSettlement: true, parentPromptContinuation })])
+    expect(getAll()).toEqual([expect.objectContaining({ id: mutation.id, parentPromptContinuation })])
+    expect(getAll()[0]).not.toHaveProperty('suppressParentSettlement')
   })
 
   it.each([{ parentId: '22222222-2222-4222-8222-222222222222' }, { clearParent: true }])('keeps parent changes after pending Create instead of merging incompatible fields: %s', (parentChange) => {

@@ -55,7 +55,6 @@ describe('bulk replay success delivery', () => {
   it('delivers a confirmed replay after restart and clears its account record', async () => {
     const { replay: firstSession } = await loadSession()
     const success = {
-      suppressParentSettlement: true,
       mutationId: 'mutation-1',
       type: 'bulkLogHabits' as const,
       items: [{ habitId: 'child', date: '2026-09-25' }],
@@ -71,6 +70,20 @@ describe('bulk replay success delivery', () => {
     await vi.waitFor(() => expect(listener).toHaveBeenCalledExactlyOnceWith(success))
     await vi.waitFor(() => expect(state.stored.get('@orbit/bulk-replay-successes:account-a'))
       .toBe('[]'))
+    unsubscribe()
+    expect(state.captureException).not.toHaveBeenCalled()
+  })
+
+  it('delivers an old stored replay that has the removed suppressParentSettlement field', async () => {
+    state.stored.set('@orbit/bulk-replay-successes:account-a', JSON.stringify([{
+      suppressParentSettlement: true, mutationId: 'old', type: 'bulkSkipHabits', items: [{ habitId: 'child' }],
+    }]))
+    const { replay } = await loadSession()
+    const listener = vi.fn(() => true)
+    const unsubscribe = replay.subscribeBulkReplaySuccesses(listener)
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledExactlyOnceWith({
+      mutationId: 'old', type: 'bulkSkipHabits', items: [{ habitId: 'child' }],
+    }))
     unsubscribe()
     expect(state.captureException).not.toHaveBeenCalled()
   })

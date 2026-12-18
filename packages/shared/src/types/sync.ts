@@ -62,7 +62,6 @@ export const queuedMutationSchema = z.object({
   targetEntityId: z.string().nullable().optional(),
   clientEntityId: z.string().nullable().optional(),
   dependsOn: z.array(z.string()).optional(),
-  suppressParentSettlement: z.boolean().optional(),
   parentPromptContinuation: parentPromptContinuationSchema.optional(),
   lastError: z.string().nullable().optional(),
   intent: z.enum(['log', 'unlog']).optional(),

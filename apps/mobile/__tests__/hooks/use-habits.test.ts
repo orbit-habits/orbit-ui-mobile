@@ -562,15 +562,15 @@ describe('mobile habit hooks', () => {
     }
   })
 
-  it.each(['log', 'skip'] as const)('keeps the selected parent boundary in queued bulk %s metadata', async (mode) => {
-    const mutation = (mode === 'log' ? useBulkLogHabits : useBulkSkipHabits)({ suppressParentSettlement: true }) as unknown as MutationConfig<unknown, { habitId: string; date: string }[], unknown>
+  it.each(['log', 'skip'] as const)('queues bulk %s with no parent settlement metadata', async (mode) => {
+    const mutation = (mode === 'log' ? useBulkLogHabits : useBulkSkipHabits)() as unknown as MutationConfig<unknown, { habitId: string; date: string }[], unknown>
     const items = [{ habitId: 'parent', date: '2026-09-12' }]
     await mutation.mutationFn(items)
-    expect(queuedMutations()).toEqual([expect.objectContaining({ suppressParentSettlement: true, payload: { items } })])
+    expect(queuedMutations()).toEqual([expect.objectContaining({ payload: { items } })])
   })
 
   it.each(['log', 'skip'] as const)('persists the remaining selected ancestors with a queued parent %s batch', async (mode) => {
-    const mutation = (mode === 'log' ? useBulkLogHabits : useBulkSkipHabits)({ suppressParentSettlement: true }) as unknown as MutationConfig<unknown, { items: { habitId: string; date: string }[]; parentPromptContinuation: { habitId: string; date: string; mode: string }[] }, unknown>
+    const mutation = (mode === 'log' ? useBulkLogHabits : useBulkSkipHabits)() as unknown as MutationConfig<unknown, { items: { habitId: string; date: string }[]; parentPromptContinuation: { habitId: string; date: string; mode: string }[] }, unknown>
     const input = { items: [{ habitId: 'parent', date: '2026-09-12' }], parentPromptContinuation: [{ habitId: 'root', date: '2026-09-12', mode: mode === 'log' ? 'skip' : 'log' }] }
     await mutation.mutationFn(input)
     expect(queuedMutations()).toEqual([expect.objectContaining({ parentPromptContinuation: input.parentPromptContinuation, payload: { items: input.items } })])

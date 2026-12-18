@@ -14,7 +14,6 @@ import {
 let db: SQLite.SQLiteDatabase | null = null
 
 interface QueueMetaRow {
-  suppressParentSettlement?: boolean
   parentPromptContinuation?: ParentPromptContinuation
   scope?: MutationScope
   entityType?: MutationEntityType
@@ -125,7 +124,6 @@ function parseJson<T>(value: string | null): T | null {
 function buildMeta(mutation: PersistedQueuedMutation): QueueMetaRow {
   return {
     ...(mutation.parentPromptContinuation ? { parentPromptContinuation: mutation.parentPromptContinuation } : {}),
-    ...(mutation.suppressParentSettlement ? { suppressParentSettlement: true } : {}),
     scope: mutation.scope,
     entityType: mutation.entityType,
     status: mutation.status ?? 'pending',
@@ -154,7 +152,6 @@ function mapRow(row: QueueRow): PersistedQueuedMutation {
     retries: row.retries,
     maxRetries: row.max_retries,
     ...(meta.parentPromptContinuation ? { parentPromptContinuation: meta.parentPromptContinuation } : {}),
-    ...(meta.suppressParentSettlement === true ? { suppressParentSettlement: true } : {}),
     scope: scope.success ? scope.data : undefined,
     entityType: entityType.success ? entityType.data : undefined,
     status: meta.status ?? 'pending',
