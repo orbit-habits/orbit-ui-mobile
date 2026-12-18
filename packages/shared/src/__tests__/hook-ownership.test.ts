@@ -4,9 +4,19 @@ import { expect,it } from 'vitest'
 import ts from 'typescript'
 import { repositoryRoot } from '../test-support/repository-root'
 
+function createWorkspaceProgram(paths: string[]) {
+  const options: ts.CompilerOptions = { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX, noLib: true, types: [] }
+  const host = ts.createCompilerHost(options)
+  host.resolveModuleNameLiterals = (literals, containingFile) => literals.map(({ text }) => {
+    const { resolvedModule } = ts.resolveModuleName(text, containingFile, options, host)
+    return { resolvedModule: resolvedModule?.resolvedFileName.includes('/node_modules/') ? undefined : resolvedModule }
+  })
+  return ts.createProgram(paths, options, host)
+}
+
 it('resolves both platform parent prompt transitions to the same shared implementation', () => {
   const paths = ['web', 'mobile'].map(platform => join(repositoryRoot, `apps/${platform}/components/habits/use-parent-prompt-queue.ts`))
-  const program = ts.createProgram(paths, { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, target: ts.ScriptTarget.ESNext })
+  const program = createWorkspaceProgram(paths)
   const checker = program.getTypeChecker()
   for (const name of ['createParentPromptQueue', 'transitionParentPromptQueue']) {
     const owners = paths.map(path => {
@@ -27,7 +37,7 @@ it('resolves both calendar range hooks to the same query-state owner', () => {
     join(repositoryRoot, 'apps/web/app/(app)/calendar/_components/use-calendar-screen-state.tsx'),
     join(repositoryRoot, 'apps/mobile/app/(tabs)/calendar/_components/use-calendar-screen-state.tsx'),
   ]
-  const program = ts.createProgram(paths, { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX })
+  const program = createWorkspaceProgram(paths)
   const checker = program.getTypeChecker()
   const owners = paths.map(path => {
     const source = program.getSourceFile(path)!
@@ -49,7 +59,7 @@ it('resolves both calendar range hooks to the same query-state owner', () => {
 
 it('keeps bulk deletion independent of update and checklist implementations', () => {
   const path = fileURLToPath(new URL('../hooks/index.ts', import.meta.url))
-  const program = ts.createProgram([path], { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, target: ts.ScriptTarget.ESNext })
+  const program = createWorkspaceProgram([path])
   const checker = program.getTypeChecker()
   const source = program.getSourceFile(path)!
   const exports = checker.getExportsOfModule(checker.getSymbolAtLocation(source)!)
