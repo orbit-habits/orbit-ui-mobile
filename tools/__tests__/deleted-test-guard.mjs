@@ -4,14 +4,14 @@ import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
 import { BudgetExceeded, budgetReason, JOB_OVERHEAD_MS, SETTLE_MS, startBudget } from "../lib/deleted-test-guard/budget.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
-import { CHANGED, CHROMIUM, NO_CASE_LINE, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
+import { CHANGED, CHROMIUM, NO_CASE_LINE, checkCoverage, reachReason } from "../lib/deleted-test-guard/coverage.mjs"
 import { headMutants } from "../lib/deleted-test-guard/head-mutants.mjs"
 import { coveredLines, hitsOfCases, mutationScope, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
 import { onlyCases } from "../lib/deleted-test-guard/lost-cases.mjs"
 import { groupReview, guardMarker, renderComment, renderSummary, verdictOf } from "../lib/deleted-test-guard/report.mjs"
 import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
 import { MAX_MUTATED_LINES, NO_SHARED_MUTANT, baseMutants, globOf, isMutable, mutateEntries, readMutants, runStryker, sampleLines, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
-import { projectsOf, writeGeneratedConfig } from "../lib/deleted-test-guard/vitest.mjs"
+import { projectsOf, relatedTests, writeGeneratedConfig } from "../lib/deleted-test-guard/vitest.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 
 const git = (cwd, ...args) =>
@@ -35,6 +35,8 @@ const COUNT_TEST = "import { count } from '../lib/count'\n\nit('counts', () => {
 const dropSecond = (text) => text.slice(0, text.lastIndexOf("\nit("))
 /** The first test removed. The kept test after it stays unchanged for the Stryker differ, so only a forced run sees an edit outside it. A test that borders a removed test counts as changed, so the helper case keeps a spacer test between the two. */
 const dropFirst = (text) => text.replace(/\nit\('[^']*', \(\) => \{\n[^\n]*\n\}\)\n/, "")
+
+const DBL_A_TEST = "import { dbl } from '../lib/dbl'\n\nit('doubles two', () => {\n  expect(dbl(2)).toBe(4)\n})\n"
 
 /** One case runs a narrow module, one a wide module and one no source line. */
 const NARROW_TEST = "import { narrow } from '../lib/narrow'\nimport { widen } from '../lib/wide'\n\nit('narrows', () => {\n  expect(narrow(1)).toBe(2)\n})\n\nit('widens', () => {\n  expect(widen(2)).toBe(20)\n})\n\nit('adds plainly', () => {\n  expect(1 + 1).toBe(2)\n})\n"
@@ -88,6 +90,9 @@ const GUARD_FILES = {
   "apps/web/lib/helped.ts": "export function kept(value: number) {\n  return value - 1\n}\n\nexport function helped(value: number) {\n  return value * 3\n}\n",
   "apps/web/__tests__/support/helped-cases.ts": "import { helped } from '../../lib/helped'\n\nexport const describeHelped = () => {\n  it('triples', () => {\n    expect(helped(2)).toBe(6)\n  })\n}\n",
   "apps/web/__tests__/helped.test.ts": "import { kept } from '../lib/helped'\nimport { describeHelped } from './support/helped-cases'\n\ndescribeHelped()\n\nit('keeps one', () => {\n  expect(kept(2)).toBe(1)\n})\n",
+  "apps/web/lib/dbl.ts": "export function dbl(value: number) {\n  return value * 2\n}\n",
+  "apps/web/__tests__/dbl-a.test.ts": DBL_A_TEST,
+  "apps/web/__tests__/dbl-b.test.ts": "import { dbl } from '../lib/dbl'\n\nit('doubles three', () => {\n  expect(dbl(3)).toBe(6)\n})\n",
   "apps/web/vitest.config.ts": `import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -275,6 +280,29 @@ const coverageCases = async (repository) => {
   same("a function that ran covers its signature line", coveredLines(parseLcov("SF:a.ts\nFN:1,f\nFNDA:2,f\nDA:2,1\nDA:3,0\nend_of_record\n", "/r").get("/r/a.ts")), [1, 2])
   const called = parseLcov("SF:a.ts\nFN:1,f\nFNDA:1,f\nDA:1,1\nDA:2,1\nend_of_record\n", "/r").get("/r/a.ts")
   same("a call adds a hit to a line that the module load also runs, so hitsOfCases keeps only that line", coveredLines(hitsOfCases(called, new Map([[1, 1], [2, 1]]))), [1])
+
+  const reached = await relatedTests({ checkout: repository, workspace: "apps/web", project: "unit", files: ["apps/web/lib/dbl.ts", "apps/web/lib/sub.ts"], timeoutMs: 60_000 })
+  same("relatedTests returns each selected test with the source files that it reaches", [...reached], [
+    ["apps/web/__tests__/dbl-a.test.ts", ["apps/web/lib/dbl.ts"]], ["apps/web/__tests__/dbl-b.test.ts", ["apps/web/lib/dbl.ts"]], ["apps/web/__tests__/sub.test.ts", ["apps/web/lib/sub.ts"]],
+  ])
+  // A Stryker run leaves its setup files in the checkout, and a check refuses a checkout with a local change.
+  const again = (options) => { git(repository, "clean", "-fdq", "-e", "node_modules"); return checkCoverage({ repo: repository, base: "main", ...options }) }
+  const emptied = (result) => [result.lost, result.survived, result.review.map((entry) => entry.reason)]
+
+  // The deleted case of dbl-a: the unchanged dbl-b test still runs and kills each mutant, but it is no changed test file.
+  branch(repository, "guard-others", { "apps/web/__tests__/dbl-a.test.ts": null })
+  same("a deleted case that another unchanged test still kills passes with the other test run for the mutants", emptied(await check()), [[], [], []])
+  const capped = await again({ maxOtherTests: 0 })
+  same("a file that has more other head tests than the cap keeps its alive mutants in review, with the count", [capped.lost, capped.survived, capped.review.map((entry) => [entry.test, entry.file, entry.start, entry.reason])], [[], [], [1, 2].map((line) => ["apps/web/__tests__/dbl-a.test.ts", "apps/web/lib/dbl.ts", line, "a mutant is alive after the changed tests, and 1 other head tests reach the file, too many to run in the time budget"])])
+
+  // One head test reaches dbl: a cap of 0 sends the file to review, and no cap runs the test.
+  const shared = await again({ maxReach: 0 })
+  same("a source file that more head tests reach than the cap goes to review with the count, with no mutant for it", [shared.lost, shared.survived, shared.killed, shared.review.map((entry) => [entry.file, entry.reason])], [[], [], [], [["apps/web/lib/dbl.ts", reachReason(1)]]])
+  const wide = await again({ maxReach: Infinity })
+  T("with no cap on the reach, the same pull request runs its mutants and sends nothing to review", wide.killed.length > 0 && wide.review.length === 0 && wide.survived.length === 0, JSON.stringify(wide))
+  branch(repository, "guard-others-lost", { "apps/web/__tests__/dbl-a.test.ts": null, "apps/web/__tests__/dbl-b.test.ts": "import { dbl } from '../lib/dbl'\n\nit('calls dbl', () => {\n  dbl(3)\n})\n" })
+  const weak = await check()
+  same("a deleted case whose function stays alive after the other tests run fails with the survivors listed", [weak.lost, [...new Set(weak.survived.map((entry) => entry.file))], weak.review], [[], ["apps/web/lib/dbl.ts"], []])
 
   branch(repository, "guard-narrow", { "apps/web/__tests__/narrow.test.ts": NARROW_TEST.replace("it('narrows', () => {\n  expect(narrow(1)).toBe(2)\n})\n\n", "") })
   const narrowWork = join(root, "guard-narrow-work")
