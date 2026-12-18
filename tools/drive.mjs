@@ -7332,6 +7332,37 @@ const runText = async (file, args, options = {}) => {
   return result.stdout
 }
 
+/**
+ * Puts the worktree of the gate review on the merge of a pull request head with the current tip of its base branch, the tree that CI
+ * tests (a `pull_request` workflow checks out the merge commit, not the head). The merge is built with no worktree and no index
+ * (`git merge-tree --write-tree`), and a detached checkout takes it. A conflict throws an error that names it: the plan sends a
+ * `merge-forward` order for a `DIRTY` pull request, and the gate review holds and retries. Returns the merge commit.
+ */
+export const checkoutGateMerge = async ({ repoPath, worktree, listed, baseRef, headSha, run = runBounded }) => {
+  const text = async (cwd, args, label) => {
+    const result = await run("git", ["-C", cwd, ...args], { timeoutMs: 120 * 1000, maxBuffer: 32 * 1024 * 1024 })
+    if (result.error || result.status !== 0) throw new Error(`${label} failed: ${(result.stderr || result.error?.message || `exit ${result.status}`).trim()}`)
+    return result.stdout.trim()
+  }
+  const baseTip = await text(repoPath, ["rev-parse", "--verify", `refs/remotes/origin/${baseRef}^{commit}`], `git rev-parse origin/${baseRef}`)
+  const merged = await run("git", ["-C", repoPath, "merge-tree", "--write-tree", baseTip, headSha], { timeoutMs: 120 * 1000, maxBuffer: 32 * 1024 * 1024 })
+  if (merged.error) throw new Error(`git merge-tree failed: ${merged.error.message}`)
+  if (merged.status === 1) {
+    const conflicts = merged.stdout.split("\n").filter((line) => line.startsWith("CONFLICT")).join("; ")
+    throw new Error(`The head ${headSha} conflicts with origin/${baseRef} at ${baseTip}: ${conflicts || "see git merge-tree"}`)
+  }
+  if (merged.status !== 0) throw new Error(`git merge-tree failed: ${(merged.stderr || `exit ${merged.status}`).trim()}`)
+  const tree = merged.stdout.split("\n", 1)[0].trim()
+  const commit = await text(repoPath, ["-c", "user.name=orbit-driver", "-c", "user.email=driver@orbit.invalid", "-c", "commit.gpgsign=false", "commit-tree", tree, "-p", headSha, "-p", baseTip, "-m", "gate review merge"], "git commit-tree")
+  if (listed) {
+    await text(worktree, ["checkout", "--force", "--detach", commit], "git checkout")
+    await run("git", ["-C", worktree, "clean", "-fd"], { timeoutMs: 60 * 1000 })
+  } else {
+    await text(repoPath, ["worktree", "add", "--detach", worktree, commit], "git worktree add")
+  }
+  return commit
+}
+
 const readStdin = async () => {
   const chunks = []
   for await (const chunk of process.stdin) chunks.push(chunk)
@@ -7482,12 +7513,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       const worktree = join(dirname(repoPath), "orbit-worktrees", repoKey, "gate-review")
       await runText("git", ["-C", repoPath, "fetch", "origin", pull.baseRef, `refs/pull/${pull.number}/head`])
       const listed = parseWorktreeList(await runText("git", ["-C", repoPath, "worktree", "list", "--porcelain"])).some((entry) => resolve(entry.path) === resolve(worktree))
-      if (listed) {
-        await runText("git", ["-C", worktree, "checkout", "--force", "--detach", pull.headSha])
-        await runBounded("git", ["-C", worktree, "clean", "-fd"], { timeoutMs: 60 * 1000 })
-      } else {
-        await runText("git", ["-C", repoPath, "worktree", "add", "--detach", worktree, pull.headSha])
-      }
+      await checkoutGateMerge({ repoPath, worktree, listed, baseRef: pull.baseRef, headSha: pull.headSha })
       await installDependencies(repoPath, worktree)
       const diffResult = await runBounded("git", ["-C", repoPath, "diff", "--no-color", "--no-ext-diff", `${pull.baseSha}...${pull.headSha}`], { timeoutMs: 120 * 1000, maxBuffer: 32 * 1024 * 1024 })
       if (diffResult.error || diffResult.status !== 0) throw new Error(`git diff for ${item} failed: ${(diffResult.stderr || "").trim()}`)
