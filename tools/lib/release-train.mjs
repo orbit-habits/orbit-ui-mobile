@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url"
 
 import { GATE_WORKFLOWS, NO_GREEN_COMMIT } from "../release-plan.mjs"
 import { apiClient, appStoreToken } from "./app-store-connect.mjs"
-import { holdReason, liveHold } from "./eval-hold.mjs"
+import { gatePassed, holdReason, liveHold } from "./eval-hold.mjs"
 import { repositorySlugOf } from "./github.mjs"
 
 export const TRAIN_FILE = "release-train.json"
@@ -143,6 +143,25 @@ const holdApiForEval = (ctx, steps) => {
   return held
 }
 
+/** The API paths that change what the assistant reads or does. */
+const API_AI_PATHS = [/^src\/Orbit\.Application\/Chat\//, /^src\/Orbit\.Infrastructure\/AI\//, /^src\/Orbit\.Infrastructure\/Services\/(Prompts\/|SystemPromptBuilder|AiIntentService|Agent(Catalog|Operation)|Pending|Conversation|ModelToolPayload)/]
+const AI_GATE_REASON = "no passing report of the Orbit AI core gate for an API commit of this release, which changes the AI: run the gate on staging and merge it (the ai-eval skill)"
+
+/**
+ * The API plan that the core gate allows. A release that changes the AI ships the newest of its commits with a passing
+ * report, because production takes only the commit that staging serves. With none, staging takes the planned commit,
+ * where the gate runs, and `held` names why production waits.
+ */
+const gateApi = async (ctx, plan) => {
+  if (plan.deployedSha !== null) {
+    const files = await ctx.ports.changedFiles("api", plan.deployedSha, plan.plannedSha)
+    if (files !== null && !touches(files, API_AI_PATHS)) return { plan, held: null }
+  }
+  const sha = plan.commits.findLast((commit) => gatePassed(ctx.stateDir, commit.sha))?.sha
+  if (sha === undefined) return { plan, held: AI_GATE_REASON }
+  return { plan: { ...plan, plannedSha: sha, dispatchCommand: plan.dispatchCommand.replace(plan.plannedSha, sha) }, held: null }
+}
+
 /** True when the hold of an earlier train ended: its held API steps are cleared, and the next tick plans a new train at once. */
 const resumeAfterEvalHold = (ctx, state) => {
   const held = state.train?.steps.filter((step) => step.evalHold === true && step.state === "held") ?? []
@@ -154,13 +173,16 @@ const resumeAfterEvalHold = (ctx, state) => {
 }
 
 /** The steps of a new train from the production plan. Each decision of a skipped service has its own log reason. */
-const decideSteps = async (plan, ports, notes) => {
+const decideSteps = async (ctx, plan, notes) => {
+  const { ports } = ctx
   const byName = Object.fromEntries(plan.services.map((service) => [service.name, service]))
   const steps = []
   if (byName.api?.needsRelease) {
-    const added = releaseSteps("api", byName.api)
+    const gate = await gateApi(ctx, byName.api)
+    const added = releaseSteps("api", gate.plan)
     const reason = await apiHoldReason(byName.api, ports)
     if (reason !== null) for (const step of added) Object.assign(step, { state: "held", group: "api", reason })
+    else if (gate.held !== null) Object.assign(added[1], { state: "held", group: "api", reason: gate.held })
     steps.push(...added)
   } else notes.push("api: nothing to release")
   if (byName.web?.needsRelease) {
@@ -477,7 +499,7 @@ const startTrain = async (ctx, state, forced) => {
   const unreadable = plan.services.filter((service) => service.baselineError && service.baselineError !== NO_GREEN_COMMIT)
   if (unreadable.length > 0) return ctx.log(`${iso(ctx.now())} release plan unreadable: ${unreadable.map((service) => `${service.name} ${service.baselineError}`).join("; ")}`)
   const notes = []
-  const steps = await decideSteps(plan, ports, notes)
+  const steps = await decideSteps(ctx, plan, notes)
   holdApiForEval(ctx, steps)
   if (steps.length === 0) {
     state.requested = false

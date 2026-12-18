@@ -803,6 +803,10 @@ gate verdict. The gate passes when:
   any preview, and keeps that count);
 - one model call costs at most 0.0009 USD, the D147 limit of the `orbit-api` `AiInputBudgetTests`.
 
+The merge also records its verdict in `eval-gate.json` of the driver state directory, under the API commit of
+the last build that it measured. The release train releases an API commit that changes the AI to production
+only with a `pass` there (`tools/lib/release-train.mjs`).
+
 The baseline is the merged report of `main` in which every case has a verdict. The merge refuses a window
 summary, a report of another corpus and a report with an incomplete case. The baseline run of `main`
 passes `--as-baseline` in place of `--baseline`. A merge without one of the two is refused.
