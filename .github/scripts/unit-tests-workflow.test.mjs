@@ -281,6 +281,14 @@ test("the Checks limit holds the longest measured lint with half as much again",
     `Checks stops after ${workflow.jobs.checks["timeout-minutes"] * 60} s; a measured job needed more than ${unfinishedLintSeconds} s`)
 })
 
+test("the Checks limit holds the longest measured job with half as much again", () => {
+  // WHY: run 50242298047 passed after 900 s, and run 50253717473 passed every check but stopped at the 15 minute limit.
+  const longestPassedSeconds = 900
+  const needed = longestPassedSeconds * 1.5
+  const limitSeconds = workflow.jobs.checks["timeout-minutes"] * 60
+  assert.ok(limitSeconds >= needed, `Checks needs a limit of ${needed} s, and the job has ${limitSeconds} s`)
+})
+
 test("Unit Tests requires every jsdom and Chromium shard blob and timing report to be nonempty", () => {
   const step = stepNamed(unitSteps, "Verify every web report arrived")
   assert.equal(step.if, "needs.web-tests.result == 'success'")
