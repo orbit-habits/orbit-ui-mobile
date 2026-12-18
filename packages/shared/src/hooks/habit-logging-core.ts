@@ -108,13 +108,14 @@ function needsServerRow(habits: HabitScheduleItem[], habitId: string): boolean {
 
 /**
  * Marks the habit lists stale after a settled log, because the optimistic write already set the row. The lists refetch at once
- * only when that row cannot show the server row, or when the log cancelled a list read that was in flight. The server counts
- * the completions of a flexible habit, moves the due date that a repeating parent shows, clears an overdue state, and removes
+ * only when that row cannot show the server row, when the log cancelled a list read that was in flight, or when a list read
+ * is in flight at settle. The invalidation cancels a first read, and only a refetch starts it again. The server counts the
+ * completions of a flexible habit, moves the due date that a repeating parent shows, clears an overdue state, and removes
  * the slip of a bad parent.
  */
 export function settleHabitLogLists(queryClient: QueryClient, habitId: string, cancelledListRead: boolean): void {
   const habits = queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() }).flatMap(([, items]) => items ?? [])
-  if (cancelledListRead || needsServerRow(habits, habitId)) void refetchHabitLists(queryClient)
+  if (cancelledListRead || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0 || needsServerRow(habits, habitId)) void refetchHabitLists(queryClient)
   else void queryClient.invalidateQueries({ queryKey: habitKeys.lists(), refetchType: 'none' })
 }
 
