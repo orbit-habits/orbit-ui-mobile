@@ -155,7 +155,7 @@ export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<Habi
   }, [expandableIds, setCollapsedIds])
 
   const expandAll = useCallback(() => {
-    setCollapsedIds(new Set())
+    setCollapsedIds((previous) => previous.size === 0 ? previous : new Set())
   }, [setCollapsedIds])
   return { collapsedIds, setCollapsedIds, toggleExpand, collapseAll, expandAll, allCollapsed }
 }

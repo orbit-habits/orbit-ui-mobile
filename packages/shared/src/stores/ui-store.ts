@@ -262,10 +262,10 @@ export function createUIStoreState(
     resetToday: () => set((state) => ({
       todayResetVersion: state.todayResetVersion + 1,
       activeView: "today",
-      activeFilters: {},
+      activeFilters: Object.keys(state.activeFilters).length === 0 ? state.activeFilters : {},
       isSelectMode: false,
-      selectedHabitIds: new Set<string>(),
-      manuallySelectedIds: new Set<string>(),
+      selectedHabitIds: state.selectedHabitIds.size === 0 ? state.selectedHabitIds : new Set<string>(),
+      manuallySelectedIds: state.manuallySelectedIds.size === 0 ? state.manuallySelectedIds : new Set<string>(),
       showCreateModal: false,
       astraConversationOpen: false,
     })),
