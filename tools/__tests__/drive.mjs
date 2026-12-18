@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-import { marked, planPull, ticketIsFinished } from "../drive.mjs"
+import { checkoutGateMerge, marked, planPull, ticketIsFinished } from "../drive.mjs"
 import { readDriveConfig, workerEnvironment } from "../lib/config.mjs"
 import { GATE_TIMEOUT_SECONDS, readGate, recordFile } from "../lib/gate-commands.mjs"
 import { gate } from "../lib/worker-gate-hook.mjs"
@@ -2023,7 +2023,57 @@ const unmeetableWaitCases = async () => {
   same("drive: the replay moves the real item to owner-work and labels the ticket", [real.merged.body.split("\n").at(-1), real.live[0].labels.includes("owner-work")], [`Remaining: ${REAL_WAIT.replace("wait:", "owner-work:")}`, true])
 }
 
+/** A real repository where main deletes a line after the branch starts: the gate review checkout holds the merge that CI tests. */
+const gateMergeCases = async () => {
+  const name = "drive: checkoutGateMerge"
+  const repo = join(root, "drive-gate-merge")
+  const worktree = join(root, "drive-gate-merge-wt")
+  mkdirSync(repo, { recursive: true })
+  const run = (...args) => spawnSync("git", ["-C", repo, "-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" })
+  const ok = (...args) => {
+    const result = run(...args)
+    if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`)
+    return result.stdout.trim()
+  }
+  const commit = (file, text) => {
+    writeFileSync(join(repo, file), text)
+    ok("add", file)
+    ok("commit", "-q", "-m", file)
+    return ok("rev-parse", "HEAD")
+  }
+  ok("init", "-q", "--initial-branch=main")
+  commit("a.txt", "keep\nold-field\n")
+  ok("checkout", "-q", "-b", "fix/branch")
+  const head = commit("b.txt", "added\n")
+  ok("checkout", "-q", "main")
+  const baseTip = commit("a.txt", "keep\n")
+  ok("update-ref", "refs/remotes/origin/main", baseTip)
+  const read = (file) => { try { return readFileSync(join(worktree, file), "utf8") } catch { return null } }
+  const inTree = (...args) => spawnSync("git", ["-C", worktree, ...args], { encoding: "utf8" })
+
+  const first = await checkoutGateMerge({ repoPath: repo, worktree, listed: false, baseRef: "main", headSha: head })
+  same(`${name}: a new worktree holds the branch file and no line that main deleted`, [read("b.txt"), read("a.txt")], ["added\n", "keep\n"])
+  same(`${name}: the checkout is a detached merge commit of the head and the base tip`, [inTree("rev-parse", "HEAD").stdout.trim() === first, ok("rev-parse", `${first}^1`), ok("rev-parse", `${first}^2`), inTree("symbolic-ref", "-q", "HEAD").status], [true, head, baseTip, 1])
+  same(`${name}: the diff of the base and the head still shows only the change of the branch`, ok("diff", "--name-only", `${ok("merge-base", baseTip, head)}...${head}`), "b.txt")
+
+  // A second head on the listed worktree: the checkout moves to its merge, and an untracked file of the first review is gone.
+  ok("checkout", "-q", "-b", "fix/other", head)
+  const other = commit("c.txt", "other\n")
+  ok("checkout", "-q", "main")
+  writeFileSync(join(worktree, "stray.txt"), "left behind\n")
+  const second = await checkoutGateMerge({ repoPath: repo, worktree, listed: true, baseRef: "main", headSha: other })
+  same(`${name}: a second call on the listed worktree gives the merge of the other head`, [second !== first, read("c.txt"), read("b.txt"), read("a.txt"), read("stray.txt")], [true, "other\n", "added\n", "keep\n", null])
+
+  // A head that conflicts with its base throws an error that names the conflict.
+  ok("checkout", "-q", "-b", "fix/conflict", "main~1")
+  const clash = commit("a.txt", "keep\nconflicting\n")
+  ok("checkout", "-q", "main")
+  const failure = await thrown(() => checkoutGateMerge({ repoPath: repo, worktree, listed: true, baseRef: "main", headSha: clash }))
+  same(`${name}: a head that conflicts with its base throws and names the conflict`, [/CONFLICT \(content\): Merge conflict in a\.txt/.test(failure), failure.includes(clash), read("c.txt")], [true, true, "other\n"])
+}
+
 const driveUnit = async () => {
+  await gateMergeCases()
   await missingWorktreePushCases()
   await retargetSizeCases()
   ticketIsFinishedCases()
