@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { addDays, subDays } from 'date-fns'
@@ -41,22 +41,19 @@ export interface TodayDate {
 
 /** The current day as a `YYYY-MM-DD` string, optionally in the account timezone. */
 export function useCurrentDate(timeZone?: string | null): string {
-  'use no memo' // WHY: React Compiler would cache this clock read, so the day would not advance. https://react.dev/reference/react-compiler/directives/use-no-memo
-  const [, setDateTick] = useState(0)
-
-  useEffect(() => {
+  const subscribe = useCallback((onDayMayChange: () => void) => {
     let rolloverTimer: ReturnType<typeof globalThis.setTimeout> | null = null
     const reset = () => {
       if (rolloverTimer) globalThis.clearTimeout(rolloverTimer)
       rolloverTimer = globalThis.setTimeout(() => {
-        setDateTick((tick) => tick + 1)
+        onDayMayChange()
         reset()
       }, timeZone === undefined ? getMillisecondsUntilNextLocalMidnight() : millisecondsUntilNextDay(new Date(), timeZone))
     }
     reset()
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        setDateTick((tick) => tick + 1)
+        onDayMayChange()
         reset()
       }
     })
@@ -66,7 +63,8 @@ export function useCurrentDate(timeZone?: string | null): string {
     }
   }, [timeZone])
 
-  return getTodayDate(timeZone)
+  // WHY: React calls the snapshot on each render and renders again only when the day string changes. https://react.dev/reference/react/useSyncExternalStore
+  return useSyncExternalStore(subscribe, () => getTodayDate(timeZone))
 }
 
 export function useTodayDate(): TodayDate {
