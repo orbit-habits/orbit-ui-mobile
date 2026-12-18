@@ -23,6 +23,18 @@ function prompt(locale: (typeof LOCALES)[number], overrides: Partial<React.Compo
 }
 
 describe('PromptSheet on Android', () => {
+  it.each(LOCALES)('shows a sentence error in the slot of the sentence, announced as an alert, in $locale', (locale) => {
+    const copy = locale.messages.marketingConsent.prompt
+    const announce = vi.spyOn(ReactNative.AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
+    const tree = renderNavigation(prompt(locale, { sentenceError: 'It failed' }))
+    const alert = tree.hosts().find((node) => node.props.children === 'It failed')!
+    expect(asProps(alert)).toMatchObject({ accessibilityRole: 'alert', accessibilityLiveRegion: 'polite' })
+    expect(tree.hosts().some((node) => node.props.children === copy.body)).toBe(false)
+    expect(announce).toHaveBeenCalledWith('It failed')
+    tree.unmount()
+    announce.mockRestore()
+  })
+
   it.each(LOCALES)('says the title once, draws it over the sentence, in $locale', (locale) => {
     const copy = locale.messages.marketingConsent.prompt
     const tree = renderNavigation(prompt(locale))

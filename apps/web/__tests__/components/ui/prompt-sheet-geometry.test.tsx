@@ -42,6 +42,7 @@ describe('measured prompt sheet in Chromium', () => {
       const t = createTranslator({ locale, messages });
       const value = { count: 365, level: 100 };
       window.closeName = messages.common.close;
+      window.milestoneError = t('milestoneShare.shareError');
       window.milestoneLabels = ['milestoneShare.share', 'milestoneShare.download', 'milestoneShare.later'].map((key) => t(key));
       window.promptTitles = ['onboarding.wizard.calendarTitle', 'onboarding.wizard.calendarQuestion', 'onboarding.wizard.importTitle', 'marketingConsent.prompt.title',
         'referral.prompt.streakTitle', 'referral.prompt.levelTitle', 'milestoneShare.title', 'reviewMoment.streakTitle', 'reviewMoment.levelTitle'].map((key) => t(key, value));
@@ -53,21 +54,20 @@ describe('measured prompt sheet in Chromium', () => {
         consent: { title: consent.title, sentence: consent.body, primaryLabel: consent.accept, secondaryLabel: consent.decline },
         referral: { orbitState: 'feliz', title: t('referral.prompt.levelTitle', value), sentence: longestReward, primaryLabel: t('referral.prompt.cta'), secondaryLabel: t('referral.prompt.later') },
       };
-      navigator.share = async () => {};
+      navigator.share = async () => { if (sheet.endsWith('error')) throw new Error('share failed'); };
       navigator.canShare = () => true;
       const queryClient = new QueryClient();
       queryClient.setQueryData(referralKeys.all, { code: 'ORBIT234' });
-      const milestoneActions = ({ hasError }) => ({ notice: hasError ? <p role="alert" className="m-0 w-full" style={{ textAlign: 'center', fontSize: 14, color: 'var(--status-bad-text)' }}>{t('milestoneShare.shareError')}</p> : null, primaryLabel: t('milestoneShare.share'), onPrimary: () => {}, secondaryLabel: t('milestoneShare.download'), onSecondary: () => {}, tertiaryLabel: t('milestoneShare.later'), onTertiary: () => {} });
+      const milestoneActions = ({ share }) => ({ primaryLabel: t('milestoneShare.share'), onPrimary: share, secondaryLabel: t('milestoneShare.download'), onSecondary: () => {}, tertiaryLabel: t('milestoneShare.later'), onTertiary: () => {} });
       createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
         {sheet.startsWith('milestone') || sheet.startsWith('achievement') || sheet === 'guided'
-          ? <MilestoneShareView variant={sheet.startsWith('achievement') ? { kind: 'achievement', achievementId: 'first_habit', iconKey: 'first_habit', rarity: 'Rare' } : { kind: 'streak', streak: 365 }} guided={sheet === 'guided'} celebrationInFlight={false} renderActions={() => milestoneActions({ hasError: sheet.endsWith('error') })} onClosed={() => {}} />
+          ? <MilestoneShareView variant={sheet.startsWith('achievement') ? { kind: 'achievement', achievementId: 'first_habit', iconKey: 'first_habit', rarity: 'Rare' } : { kind: 'streak', streak: 365 }} guided={sheet === 'guided'} celebrationInFlight={false} renderActions={milestoneActions} onClosed={() => {}} />
           : <PromptSheet {...sheets[sheet]} onPrimary={() => {}} onSecondary={() => {}} onClose={() => {}} />}
       </NextIntlClientProvider></QueryClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
   })
   afterAll(async () => { await closeChrome(launch) })
 
   const rows = (['calendar', 'import', 'consent', 'referral', 'milestone', 'milestone-error', 'achievement', 'achievement-error'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale }))))
-  const isOpenRow = ({ sheet, width, locale }: (typeof rows)[number]) => sheet.endsWith('-error') && (width === 320 || (width === 375 && locale === 'pt-BR'))
   const isMilestone = ({ sheet }: (typeof rows)[number]) => sheet.startsWith('milestone') || sheet.startsWith('achievement')
   const measureRow = async ({ sheet, width, height, locale }: (typeof rows)[number]) => {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
@@ -77,6 +77,11 @@ describe('measured prompt sheet in Chromium', () => {
       await loadAppFonts(page)
       await page.addScriptTag({ content: script })
       await page.locator('[data-prompt-sheet]').waitFor()
+      if (sheet.endsWith('-error')) {
+        await page.locator('footer button').first().click()
+        await page.locator('[data-prompt-sheet] [role="alert"]').waitFor()
+        await page.waitForFunction(() => !document.querySelector('footer button[disabled]'))
+      }
       await page.waitForFunction(() => {
         const preview = document.querySelector<HTMLElement>('[data-milestone-card-preview]')
         const card = preview?.querySelector('[data-testid="milestone-share-card"]')
@@ -115,7 +120,10 @@ describe('measured prompt sheet in Chromium', () => {
           column: [...prompt.children, ...prompt.querySelectorAll('[data-testid="milestone-share-card"]'), ...dialog.querySelectorAll('footer button')].map(centre),
           buttonLabels,
           expectedClose: (window as unknown as { closeName: string }).closeName,
+          expectedError: (window as unknown as { milestoneError: string }).milestoneError,
           expectedLabels: (window as unknown as { milestoneLabels: string[] }).milestoneLabels,
+          alerts: [...dialog.querySelectorAll('[role="alert"]')].map((alert) => ({ inBody: prompt.contains(alert), text: alert.textContent })),
+          sentences: prompt.querySelectorAll('span[data-fit="prose"]').length,
           scale: document.querySelector<HTMLElement>('[data-milestone-card-preview]')?.dataset.previewScale,
           closeName: dialog.querySelector('.orbit-sheet-close')!.getAttribute('aria-label'),
           closeInset: dialog.getBoundingClientRect().right - close.right,
@@ -141,6 +149,11 @@ describe('measured prompt sheet in Chromium', () => {
     expect(measured.closeName).toBe(measured.expectedClose)
     if (isMilestone(row)) expect(measured.buttonLabels.map((label) => label.text)).toEqual(measured.expectedLabels)
     expect(measured.wrapped).toEqual([])
+    if (isMilestone(row)) {
+      const failed = row.sheet.endsWith('-error')
+      expect(measured.alerts).toEqual(failed ? [{ inBody: true, text: measured.expectedError }] : [])
+      expect(measured.sentences).toBe(2)
+    }
   }
   const expectFit = (row: (typeof rows)[number], measured: Measured) => {
     expect(measured.hidden).toBe(0)
@@ -169,10 +182,6 @@ describe('measured prompt sheet in Chromium', () => {
   it.each(rows)('holds one centre line, the close control at the end edge, each title and button label on one line, the card inside its column, the close control named and no scroll in the $sheet sheet at $width in $locale', async (row) => {
     const measured = await measureRow(row)
     expectLayout(row, measured)
-    if (!isOpenRow(row)) expectFit(row, measured)
-  })
-
-  it.fails.each(rows.filter(isOpenRow))('is open, the blocks around the card fill the sheet cap, until the owner decides on the cap, the copy or the button stack: no scroll and a card scale above 0 in the $sheet sheet at $width in $locale', async (row) => {
-    expectFit(row, await measureRow(row))
+    expectFit(row, measured)
   })
 })

@@ -153,6 +153,8 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
   ) : null
   const actionProps = { primaryLabel: t('milestoneShare.share'), onPrimary: shareMilestone, primaryBusy: isSharing, secondaryLabel: t('milestoneShare.later'), onSecondary: dismiss, notice }
 
+  const { notice: _notice, ...sheetActionProps } = actionProps
+
   if (guided) return celebrationInFlight ? null : <MilestoneShareDialog card={card} actions={<PromptActions {...actionProps} />} onDismiss={dismiss} />
 
   return (
@@ -162,7 +164,8 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
       onClose={() => setShown(null)}
       title={t('milestoneShare.title')}
       sentence={t('milestoneShare.body')}
-      {...actionProps}
+      sentenceError={hasError ? t('milestoneShare.shareError') : undefined}
+      {...sheetActionProps}
     >
       <MilestoneCardPreview>{card}</MilestoneCardPreview>
     </PromptSheet>

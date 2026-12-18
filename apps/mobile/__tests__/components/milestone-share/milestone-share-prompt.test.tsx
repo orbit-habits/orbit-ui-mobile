@@ -203,7 +203,7 @@ describe('MilestoneSharePrompt (mobile)', () => {
     expect(findByType(tree, 'Sheet')).toHaveLength(0)
   })
 
-  it('shows a failed share in the pinned footer, beside Share', async () => {
+  it('shows a failed share in the slot of the sentence and adds no block', async () => {
     shareCard.hasError = true
     const tree = await render()
     await armMilestoneShare('share-streak-7')
@@ -215,8 +215,10 @@ describe('MilestoneSharePrompt (mobile)', () => {
       .findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert')
       .map((node) => node.props.children)
 
-    expect(alerts('SheetActions')).toEqual(['milestoneShare.shareError'])
-    expect(alerts('SheetBody')).toEqual([])
+    expect(alerts('SheetBody')).toEqual(['milestoneShare.shareError'])
+    expect(alerts('SheetActions')).toEqual([])
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLiveRegion === 'polite')).toHaveLength(1)
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.children === 'milestoneShare.body')).toHaveLength(0)
   })
 
   it('uses a ghost pill for Later', async () => {

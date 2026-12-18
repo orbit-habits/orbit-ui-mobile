@@ -65,6 +65,7 @@ export function MilestoneShareView({ variant, guided, celebrationInFlight, rende
 
   if (guided) return celebrationInFlight ? null : <MilestoneShareDialog ref={sheetRef} card={card} actions={<PromptActions {...actions} />} onDismiss={dismiss} />
 
+  const { notice: _notice, ...sheetActions } = actions
   return (
     <PromptSheet
       ref={sheetRef}
@@ -72,7 +73,8 @@ export function MilestoneShareView({ variant, guided, celebrationInFlight, rende
       onAttemptDismiss={dismiss}
       title={t('milestoneShare.title')}
       sentence={t('milestoneShare.body')}
-      {...actions}
+      sentenceError={hasError ? t('milestoneShare.shareError') : undefined}
+      {...sheetActions}
     >
       <MilestoneCardPreview>{card}</MilestoneCardPreview>
     </PromptSheet>

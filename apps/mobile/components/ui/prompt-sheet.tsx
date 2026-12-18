@@ -1,5 +1,5 @@
-import { useState, type Ref } from 'react'
-import { StyleSheet, View, useWindowDimensions } from 'react-native'
+import { useEffect, useState, type Ref } from 'react'
+import { AccessibilityInfo, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { isShortPromptWindow, type PromptSheetProps } from '@orbit/shared/contracts/overlay'
 import { ActionRow } from '@/components/ui/action-row'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
@@ -25,9 +25,10 @@ export function PromptActions({ primaryLabel, onPrimary, primaryBusy, secondaryL
 }
 
 /** A sheet in which Orbit offers one thing: Orbit at 96 (48 in a short window), a title, one sentence, a filled action and a ghost action under it, all centred on one axis. The header row holds only the close control. */
-export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, onAttemptDismiss, children, ref, ...actions }: Readonly<PromptSheetProps & { ref?: Ref<SheetHandle> }>) {
+export function PromptSheet({ title, sentence, sentenceError, orbitState = 'parado', onClose, onAttemptDismiss, children, ref, ...actions }: Readonly<PromptSheetProps & { ref?: Ref<SheetHandle> }>) {
   const shortWindow = isShortPromptWindow(useWindowDimensions().height)
   const [contentHeight, setContentHeight] = useState<number | null>(null)
+  useEffect(() => { if (sentenceError) AccessibilityInfo.announceForAccessibility(sentenceError) }, [sentenceError])
   return (
     <Sheet ref={ref} open accessibleTitle={title} onClose={onClose} onAttemptDismiss={onAttemptDismiss} actions={<PromptActions {...actions} />}>
       <PromptContentHeightContext value={contentHeight}>
@@ -35,7 +36,7 @@ export function PromptSheet({ title, sentence, orbitState = 'parado', onClose, o
         <OrbitMascot size={shortWindow ? 48 : 96} state={orbitState} />
         <View style={styles.copy}>
           <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" role="h1" fit="prose" align="center">{title}</Text>
-          {sentence ? <Text role="body" tone="fg2" fit="prose" align="center">{sentence}</Text> : null}
+          {sentenceError ? <Text role="body" tone="statusBadText" fit="prose" align="center" accessibilityRole="alert" accessibilityLiveRegion="polite">{sentenceError}</Text> : sentence ? <Text role="body" tone="fg2" fit="prose" align="center">{sentence}</Text> : null}
         </View>
         {children}
       </View>
