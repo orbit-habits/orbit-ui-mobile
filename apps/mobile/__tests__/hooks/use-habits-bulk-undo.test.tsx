@@ -31,8 +31,7 @@ function seedHabitList(habits: HabitScheduleItem[], count = habits.length) {
   harness.queryClient.setQueryData(goalKeys.lists(), [])
 }
 
-// A queued bulk delete replay reads each habit first and refuses one with sub-habits.
-function serveChildlessDetails(habitIds: string[]) {
+function serveReplayPrecheckDetails(habitIds: string[]) {
   for (const id of habitIds) harness.setRoute(`GET ${API.habits.get(id)}`, () => Response.json({ ...makeEnrichedHabitDetail(), id, children: [] }))
 }
 
@@ -99,7 +98,7 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
   it('reconciles a failed queued bulk delete and restores the cached list offline', async () => {
     seedHabitList([makeHabit({ id: 'habit-1' })], 1)
     setOnline(false)
-    serveChildlessDetails(['habit-1'])
+    serveReplayPrecheckDetails(['habit-1'])
     harness.setRoute(bulkRoute, () => Response.json({ error: 'Delete failed' }, { status: 500 }))
     harness.setRoute(restoreRoute, () => restoreResults(['habit-1']))
     const hook = await harness.renderHook(() => useBulkDeleteHabits())
@@ -125,7 +124,7 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
       seedHabitList([makeHabit({ id: 'habit-1' }), makeHabit({ id: 'habit-2' })], 2)
       setOnline(false)
       const finalAttempt = createGate()
-      serveChildlessDetails(['habit-1', 'habit-2'])
+      serveReplayPrecheckDetails(['habit-1', 'habit-2'])
       harness.setRoute(bulkRoute, () => sentTo(bulkRoute).length < 3
         ? Promise.reject(new TypeError('Network request failed'))
         : finalAttempt.promise.then(() => { throw new TypeError('Network request failed') }))
