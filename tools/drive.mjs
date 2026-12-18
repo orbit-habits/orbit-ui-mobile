@@ -2590,21 +2590,30 @@ const replanRunning = (running, ticketNumber) => running.workers.some(({ record 
 const PULLFROG_RUN_LIMIT_MS = HOUR_MS
 const VERDICT_WAIT = "a Pullfrog run is in progress"
 
+const readReviewRuns = (env, mem, repoKey) => env.github.pullfrogRuns(repoKey).catch((error) => { noteReadError(mem, error); throw error })
+
 /** The `pullfrog.yml` runs of a repository, read once in a tick. */
-const reviewRunsOf = (env, mem, repoKey) => readOnce(env, `runs ${repoKey}`, () => env.github.pullfrogRuns(repoKey).catch((error) => { noteReadError(mem, error); throw error }))
+const reviewRunsOf = (env, mem, repoKey) => readOnce(env, `runs ${repoKey}`, () => readReviewRuns(env, mem, repoKey))
 
 /** True while a Pullfrog run of one of these open pull requests can still give its verdict. */
 const verdictPending = (env, runs, pulls) => pulls.some((pull) => env.github.runsNaming(runs, pull.number).some((run) => run.status !== "completed" && env.now() - Date.parse(run.createdAt) < PULLFROG_RUN_LIMIT_MS))
+
+/**
+ * True while a plan that would park or re-plan must wait for a verdict. A run can start after the tick read its list, so the
+ * list is read again. A run that the list of the tick holds as live still counts: the reviews of the tick can predate its end.
+ */
+const verdictDueNow = async (env, mem, repoKey, runs, pulls) =>
+  verdictPending(env, runs, pulls) || (pulls.length > 0 && verdictPending(env, await readReviewRuns(env, mem, repoKey), pulls))
 
 /**
  * What a plan does when its ladder ends (1 launch on the worker model, then 1 on the coordinator model): one re-plan run, or
  * the park once the ticket used its re-plans. A running re-plan run makes the plan wait. So does a pending verdict:
  * a re-plan closes the stuck pull request and a park closes every open one of the ticket.
  */
-const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, running, launches, pulls, cause = null, overCap = null, reviewRuns = [] }) => {
+const ladderEnd = async (env, mem, { ticket, repoKey, pull = null, part = null, branch, running, launches, pulls, cause = null, overCap = null, reviewRuns = [] }) => {
   if (ticket.labels.includes(OWNER) || pull?.labels.includes(OWNER)) return { type: "none", reason: "carries needs:owner" }
   if (replanRunning(running, ticket.number)) return { type: "none", reason: WAITS_FOR_REPLAN }
-  if (overCap === null && verdictPending(env, reviewRuns, pulls.filter((other) => other.tracks === ticket.number))) return { type: "none", reason: VERDICT_WAIT }
+  if (overCap === null && await verdictDueNow(env, mem, repoKey, reviewRuns, pulls.filter((other) => other.tracks === ticket.number))) return { type: "none", reason: VERDICT_WAIT }
   if (overCap === null && replansSincePark(ticket).length >= MAX_REPLANS) {
     return { type: "park", repoKey, ticket, reason: `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans` }
   }
@@ -2746,11 +2755,11 @@ export const planPull = async (env, mem, tickContext, pull) => {
   const gateLocked = locked.find((entry) => entry.label === GATE_LABEL) ?? null
   const reviewRuns = await reviewRunsOf(env, mem, repoKey)
   // A park closes every open pull request of the ticket, so a park on the reviews waits for a live run of any of them.
-  const verdictDue = () => verdictPending(env, reviewRuns, ticket === null ? [pull] : state.pulls.filter((other) => other.tracks === ticket.number))
+  const verdictDue = () => verdictDueNow(env, mem, repoKey, reviewRuns, ticket === null ? [pull] : state.pulls.filter((other) => other.tracks === ticket.number))
   const awaitVerdict = () => [...actions, { type: "none", reason: VERDICT_WAIT }]
-  const orderOrWait = (order) => {
+  const orderOrWait = async (order) => {
     // A worker order is recorded on a ticket, so a pull request with no open ticket parks.
-    if (ticket === null) return order.review && verdictDue() ? awaitVerdict() : park(`${item} needs a ${order.kind} order and no open ticket tracks it`)
+    if (ticket === null) return order.review && await verdictDue() ? awaitVerdict() : park(`${item} needs a ${order.kind} order and no open ticket tracks it`)
     // The free launch runs once for each head, so a worker that pushes nothing meets the cap at its next launch.
     if (order.failure?.baseMerge && !launches.some((entry) => entry.baseMerge === pull.headSha)) return [...actions, { ...order, baseMergeHead: pull.headSha }]
     // A conflict with the base branch is no fault of the change, so a merge-forward order skips the fix cap. The branch gets MAX_CONFLICT_ROUNDS rounds on every head, then the re-plan.
@@ -2759,18 +2768,18 @@ export const planPull = async (env, mem, tickContext, pull) => {
       const rounds = launchesOf(ticket, grantAt(env, ticket)).filter((entry) => entry.branch === pull.headRef && entry.kind === "merge-forward")
       if (rounds.length < MAX_CONFLICT_ROUNDS) return [...actions, { ...order, baseMergeHead: pull.headSha }]
       const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
-      return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls, reviewRuns, cause: `The branch \`${pull.headRef}\` still conflicts with \`origin/main\` after ${rounds.length} merge-forward rounds.` })]
+      return [...actions, await ladderEnd(env, mem, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls, reviewRuns, cause: `The branch \`${pull.headRef}\` still conflicts with \`origin/main\` after ${rounds.length} merge-forward rounds.` })]
     }
     if (order.kind === "apply-comment") {
       const rounds = launchesOf(ticket, Date.parse(order.change.through)).filter((entry) => entry.branch === pull.headRef && entry.kind === "apply-comment")
       if (rounds.length < MAX_APPLY_ROUNDS) return [...actions, order]
-      return [...actions, ladderEnd(env, { ticket, repoKey, pull, part: order.part, branch: pull.headRef, running, launches: rounds, pulls: state.pulls, reviewRuns, cause: `The branch \`${pull.headRef}\` still does not apply a ticket change after ${rounds.length} apply-comment rounds.` })]
+      return [...actions, await ladderEnd(env, mem, { ticket, repoKey, pull, part: order.part, branch: pull.headRef, running, launches: rounds, pulls: state.pulls, reviewRuns, cause: `The branch \`${pull.headRef}\` still does not apply a ticket change after ${rounds.length} apply-comment rounds.` })]
     }
     if (counted.length < MAX_FIX_LAUNCHES) return [...actions, order]
     // At the cap the driver grants itself one launch on the coordinator model, with the failure history of every earlier launch.
     if (!counted.some(ranOpus)) return [...actions, { ...order, model: workerApi.COORDINATOR_MODEL, history: failureHistory(env, launches) }]
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
-    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls, reviewRuns })]
+    return [...actions, await ladderEnd(env, mem, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls, reviewRuns })]
   }
   // Nothing reads or merges the head before it takes main. A park and a lock report came before this.
   if (waitsForMain) {
@@ -2796,12 +2805,12 @@ export const planPull = async (env, mem, tickContext, pull) => {
     }
   }
   if (replanned !== undefined) return [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
-  const splitOverCap = (overCap) => {
+  const splitOverCap = async (overCap) => {
     if (waitingOnOwner) return [...actions, { type: "none", reason: "carries needs:owner" }]
     if (ticket === null) return park(`${item} is over the size cap (${overCap.join(", ")}) and no open ticket tracks it`)
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
     const branchLaunches = launchesOf(ticket).filter((entry) => entry.branch === pull.headRef)
-    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap })]
+    return [...actions, await ladderEnd(env, mem, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap })]
   }
   if (cap.length > 0) return splitOverCap(cap)
   // A retarget updates the branch, so it waits while the ticket carries `owner-work`. The pull request keeps its base, so its diff stays its own.
@@ -2857,7 +2866,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
     // A fixed head asks for its incremental pass before the gate review, so the pass runs beside it.
     const asked = round === null || redApplies({ labels: ticket.labels, files: pull.files }) ? undefined : need.request
     if (asked !== undefined && !runBusy) actions.push(request(asked))
-    return gateStep(gateLocked.paths, round ?? []) ?? [...actions, { type: "gate-seal" }]
+    return await gateStep(gateLocked.paths, round ?? []) ?? [...actions, { type: "gate-seal" }]
   }
   if (need.skip) logChange(env, mem, { scope: `review-skip ${item}`, signature: `${pull.headSha} ${need.skip}`, item, action: "review skip", reason: need.skip })
   // A fixed head keeps its threads open until the gate review passes.
@@ -2879,14 +2888,14 @@ export const planPull = async (env, mem, tickContext, pull) => {
   const opening = need.first === true && !redApplies({ labels: ticket?.labels ?? [], files: pull.files })
   const withOpening = (plan) => (!opening || plan.some((action) => action.type === "park" || (action.type === "order" && action.kind === "replan")) ? plan : [...actions, request(need.request), ...plan.slice(actions.length)])
   // GitHub starts no `pull_request` workflow on a head that conflicts, so no rerun and no ci-fix order comes before the merge of main.
-  if (pull.mergeState === "DIRTY") return withOpening(conflictOrder())
+  if (pull.mergeState === "DIRTY") return withOpening(await conflictOrder())
   const checks = await checkPlan(env, repoKey, pull)
   if (checks?.park) return park(checks.park)
   if (checks?.wait) return withOpening([...actions, { type: "none", reason: checks.wait }])
   if (checks?.rerun) return withOpening([...actions, ...checks.rerun.map(({ runId, suspects }) => ({ type: "rerun", runId, suspects }))])
   if (checks?.checks) {
     const baseMerge = await baseMergeOf(env, env.config.repos[repoKey], pull)
-    return withOpening(ciFix({ checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) }))
+    return withOpening(await ciFix({ checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) }))
   }
   // The red test check comes before the review request, so a head that owes a new test spends no review.
   const red = redStep(env, mem, pull, ticket)
@@ -2895,7 +2904,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
   if (red?.park) return [...actions, { type: "park", repoKey, pull, reason: red.park }]
   if (red?.wait) return [...actions, ...(red.start ? [red.start] : []), { type: "none", reason: red.wait }]
   if (red?.pending && need.request && !need.round) return [...actions, { type: "none", reason: "the review request waits for green CI and the red test check" }]
-  if (need.park) return verdictDue() ? awaitVerdict() : park(need.park)
+  if (need.park) return await verdictDue() ? awaitVerdict() : park(need.park)
   // The request of a fixed head holds nothing: the gate review and the merge go on beside it.
   if (need.request) {
     const asking = request(need.request)
@@ -2904,7 +2913,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
   }
   if (need.wait) return [...actions, { type: "none", reason: need.wait }]
   if (need.round) {
-    const held = gateStep([], need.round)
+    const held = await gateStep([], need.round)
     if (held !== null) return held
   }
   // A hold that only a body edit lifts starts a body-fix order, so a worker comes for it.
@@ -5947,7 +5956,7 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
   const oversize = readPushes(env).find((entry) => entry.repoKey === ticket.repoKey && entry.ticketNumber === ticket.number && entry.prNumber === null && entry.overCap && !working.some(({ record }) => record.branch === entry.branch) && !tracking.some((pull) => !pull.crossRepository && pull.headRef === entry.branch))
   if (oversize !== undefined) {
     const part = parts.find((entry) => partBranch(ticket.number, entry.number).test(oversize.branch)) ?? null
-    const end = ladderEnd(env, { ticket, repoKey: ticket.repoKey, part, branch: oversize.branch, running, launches: launchesOf(ticket).filter((entry) => entry.branch === oversize.branch), pulls: state.pulls, overCap: oversize.overCap })
+    const end = await ladderEnd(env, mem, { ticket, repoKey: ticket.repoKey, part, branch: oversize.branch, running, launches: launchesOf(ticket).filter((entry) => entry.branch === oversize.branch), pulls: state.pulls, overCap: oversize.overCap })
     if (end.type === "order") return { order: end }
     return { reason: end.reason, ...(end.type === "park" ? { park: end.reason } : {}) }
   }
@@ -5985,7 +5994,7 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
     if (stop !== null && stop.kind !== "repeat") return remainingVerdict(stop)
     if (stop?.kind === "repeat") {
       const cause = `The branch \`${history.at(-1).headRefName}\` merged. It and the merge before it left the same Remaining line, so a build cannot finish the ticket: ${remainingLineOf(history.at(-1))}`
-      const end = ladderEnd(env, { ticket, repoKey: ticket.repoKey, cause, branch: history.at(-1).headRefName, running, launches: launchesOf(ticket).filter((entry) => entry.branch === history.at(-1).headRefName), pulls: state.pulls })
+      const end = await ladderEnd(env, mem, { ticket, repoKey: ticket.repoKey, cause, branch: history.at(-1).headRefName, running, launches: launchesOf(ticket).filter((entry) => entry.branch === history.at(-1).headRefName), pulls: state.pulls })
       if (end.type === "order") return { order: end }
       return { reason: end.reason, ...(end.type === "park" ? { park: `No build can meet the Remaining line of the last merged pull request: ${stop.reason}, and the ticket used its re-plans` } : {}) }
     }
@@ -6213,7 +6222,7 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
         // The Opus launch ran too: the ladder ends. One re-plan run, or the park after the re-plans.
         const pulls = states.find((entry) => entry.repositoryKey === ticket.repoKey)?.pulls ?? []
         const reviewRuns = pulls.some((entry) => entry.tracks === ticket.number) ? await reviewRunsOf(env, mem, ticket.repoKey) : []
-        const end = ladderEnd(env, { ticket, repoKey: ticket.repoKey, part: order.part ?? null, branch: order.branch, running, launches, pulls, reviewRuns })
+        const end = await ladderEnd(env, mem, { ticket, repoKey: ticket.repoKey, part: order.part ?? null, branch: order.branch, running, launches, pulls, reviewRuns })
         if (end.type === "park") {
           await parkTicket(env, tickets, pulls.filter((entry) => entry.tracks === ticket.number), end)
           decisions.set(ticket.number, `parked: ${end.reason}`)
