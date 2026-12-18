@@ -369,6 +369,10 @@ export const HabitRow = memo(function HabitRow({
   const handleMenuPress = (id: string) => {
     if (id === 'skip' && leavesAtSkip) skipPress.show()
   }
+  const handleMenuOpenChange = (open: boolean) => {
+    setMenuVisible(open)
+    if (!open && menuVisible) skipPress.release()
+  }
   const handleMenuSelect = (id: string) => {
     const { onSkip } = actions
     if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
@@ -475,7 +479,7 @@ export const HabitRow = memo(function HabitRow({
   )
 
   return (
-    <Menu.Root open={menuVisible} onOpenChange={setMenuVisible}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd)}>
+    <Menu.Root open={menuVisible} onOpenChange={handleMenuOpenChange}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd)}>
       <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout habitTitle={habit.title} depth={depth} descriptionPresent={Boolean(description)} isChild={isChild} supportingMeta={supportingMeta}
         rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
         metaFeedback={bodyPressFeedback.metaFeedback} largeText={largeText} onTokenWidth={onTokenWidth} tokens={tokens}>

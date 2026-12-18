@@ -234,6 +234,9 @@ function HabitRowView({
   function handleMenuPress(id: string) {
     if (id === 'skip' && leavesAtSkip) skipPress.show()
   }
+  function handleMenuClose() {
+    skipPress.release()
+  }
   function handleMenuSelect(id: string) {
     const { onSkip } = actions
     if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
@@ -300,6 +303,7 @@ function HabitRowView({
           menuItems={menuItems}
           onMenuPress={handleMenuPress}
           onMenuSelect={handleMenuSelect}
+          onMenuClose={handleMenuClose}
           actions={actions}
           onToggleStatus={handleToggleStatus}
           completionReadOnly={completionReadOnly}

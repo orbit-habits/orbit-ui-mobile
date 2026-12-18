@@ -19,6 +19,7 @@ export interface CheckPress {
 export interface SkipPress {
   leaving: boolean
   show: () => void
+  release: () => void
   write: (skip: () => unknown) => void
 }
 
@@ -71,11 +72,12 @@ export function createUseSkipPress({ useState, requestFrame }: CheckPressAdapter
     const [pressed, setPressed] = useState<{ source: object } | null>(null)
     if (pressed && pressed.source !== source) setPressed(null)
     const show = () => setPressed({ source })
+    const release = () => setPressed(null)
     const write = (skip: () => unknown) => {
       const mine = { source }
       setPressed(mine)
       startAfterFrame(requestFrame, skip, () => { setTimeout(() => setPressed((current) => current === mine ? null : current), motionDurations.fast) })
     }
-    return { leaving: pressed?.source === source, show, write }
+    return { leaving: pressed?.source === source, show, release, write }
   }
 }

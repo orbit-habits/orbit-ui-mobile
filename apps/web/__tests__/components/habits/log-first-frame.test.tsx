@@ -140,6 +140,22 @@ describe('the first frame of a press on Skip of the habit list', () => {
     expect(shown(['a', 'b', 'c'])).toEqual(['c'])
   })
 
+  it('shows the row again and sends no skip when the sheet closes with no skip select', async () => {
+    const dueInListData = await mountList(['a', 'b'])
+    const sheet = holdSheetExit()
+
+    await clickRowMenuAction('a', 'habits.actions.skip')
+    expect(shown(['a', 'b'])).toEqual(['b'])
+
+    await act(async () => { fireEvent.keyDown(document.querySelector('[data-menu-sheet]')!, { key: 'Escape' }) })
+    await sheet.flush()
+
+    await waitFor(() => expect(shown(['a', 'b'])).toEqual(['a', 'b']))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)) })
+    expect(sentSkips(['a', 'b'])).toEqual([0, 0])
+    expect(dueInListData()).toEqual(['a', 'b'])
+  })
+
   it('shows the row again with the error toast when the request fails', async () => {
     await mountList(['a'])
     server.handleWrite = () => Response.json({ error: 'No' }, { status: 400 })
