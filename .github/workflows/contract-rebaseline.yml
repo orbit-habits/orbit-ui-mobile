@@ -48,6 +48,10 @@ jobs:
             if [ "$status" -ne 2 ]; then exit "$status"; fi
           fi
           dir=packages/shared/src/types/__generated__
+          # An output equal to main keeps main's pin, so a stale routine branch resets to main and opens nothing.
+          if git diff --quiet HEAD -- "$dir/api.generated.ts" "$dir/api.spec.selection.json"; then
+            git checkout HEAD -- "$dir/api.spec.commit"
+          fi
           if git diff --quiet "$comparison" -- "$dir/api.generated.ts" "$dir/api.spec.selection.json"; then
             echo 'moved=false' >> "$GITHUB_OUTPUT"
           else

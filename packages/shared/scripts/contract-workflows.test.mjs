@@ -30,7 +30,7 @@ function stage(routine) {
     writeFileSync(resolve(work, directory, file), text)
   }
   write('api.spec.commit', `${'a'.repeat(40)}\n`)
-  write('api.spec.selection.json', '{"id":"orbit-http-v1"}\n')
+  write('api.spec.selection.json', selection)
   write('api.generated.ts', 'main output\n')
   git(work, 'add', '.')
   git(work, 'commit', '--quiet', '-m', 'Contract')
@@ -67,15 +67,25 @@ it('keeps generated contract artifacts eligible for workspace coverage', () => {
   expect(sharedConfig.test.coverage).not.toHaveProperty('include')
 })
 
+const selection = '{"id":"orbit-http-v1"}\n'
+const moves = '{"id":"orbit-http-v2"}\n'
+const output = `${directory}/api.generated.ts\n${directory}/api.spec.commit`
+const selected = `${directory}/api.spec.commit\n${directory}/api.spec.selection.json`
+
 it.each([
-  ['an open routine branch holds the new output, so a moved pin alone publishes nothing', true, 'routine output\n', 'moved=false\n'],
-  ['an open routine branch differs from the new output', true, 'newer output\n', 'moved=true\n'],
-  ['no routine branch and the output equals main, so a moved pin alone publishes nothing', false, 'main output\n', 'moved=false\n'],
-  ['no routine branch and the output moved', false, 'newer output\n', 'moved=true\n'],
-])('%s', (_name, routine, output, expected) => {
+  ['an open routine branch holds the new output, so a moved pin alone publishes nothing', true, 'routine output\n', selection, 'moved=false\n', output],
+  ['an open routine branch differs from the new output', true, 'newer output\n', selection, 'moved=true\n', output],
+  ['a stale routine branch and the output equals main, so the pin goes back and nothing opens', true, 'main output\n', selection, 'moved=true\n', ''],
+  ['an open routine branch and only the selection moved', true, 'routine output\n', moves, 'moved=true\n', `${directory}/api.generated.ts\n${selected}`],
+  ['no routine branch and the output equals main, so a moved pin alone publishes nothing', false, 'main output\n', selection, 'moved=false\n', ''],
+  ['no routine branch and the output moved', false, 'newer output\n', selection, 'moved=true\n', output],
+  ['no routine branch and only the selection moved', false, 'main output\n', moves, 'moved=true\n', selected],
+])('%s', (_name, routine, text, chosen, expected, changed) => {
   const staged = stage(routine)
-  staged.write('api.generated.ts', output)
+  staged.write('api.generated.ts', text)
+  staged.write('api.spec.selection.json', chosen)
   expect(moved(staged)).toBe(expected)
+  expect(git(resolve(staged.root, 'work'), 'diff', '--name-only', 'HEAD', '--', directory)).toBe(changed)
 })
 
 it('mints the write token and opens the pull request only when the output moved, after the install and the generator', () => {

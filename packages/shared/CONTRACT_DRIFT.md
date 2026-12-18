@@ -87,7 +87,9 @@ replace committed-pin reproducibility.
 generates the contract from API `main` with the selection on UI `main`. A move of
 the pin alone opens no pull request and changes no open one. The job compares the
 output and the selection with the open `chore/contract-snapshot` branch, or with
-`main` when no such branch exists. The pin moves with the next change to the
+`main` when no such branch exists. When the output and the selection equal
+`main`, the job puts back the pin of `main`. Then a stale routine branch resets
+to `main` and no pull request opens. The pin moves with the next change to the
 output or the selection. A selected revision that the producer does not hold
 fails the run.
 
