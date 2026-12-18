@@ -254,6 +254,16 @@ gh() {
   }
 }
 
+// GitHub refuses a dispatch that sends an undeclared input, so the hand command must match the workflow.
+function checkHandDispatch() {
+  const skill = readFileSync(toolPath("../.claude/skills/android-release/SKILL.md"), "utf8")
+  const command = skill.match(/gh workflow run android-release\.yml[\s\S]*?\n```/)?.[0] ?? ""
+  const declared = Object.keys(load(readFileSync(toolPath("../.github/workflows/android-release.yml"), "utf8")).on.workflow_dispatch.inputs)
+  const sent = [...command.matchAll(/-f (\w+)=/g)].map((match) => match[1])
+  const unknown = sent.filter((name) => !declared.includes(name))
+  T("the hand dispatch of android-release sends only declared inputs", sent.length > 0 && unknown.length === 0, unknown.join(", "))
+}
+
 export async function cases() {
   T("release workflow exposes only production and staging", JSON.stringify(load(workflow).on.workflow_dispatch.inputs.environment.options) === JSON.stringify(["production", "staging"]))
   T("release selection guard is present", typeof guard === "string")
@@ -290,6 +300,7 @@ export async function cases() {
   T("production dispatches the workflow from main", wrongWorkflow.status === 1 && wrongWorkflow.stdout.includes("Dispatch release.yml from main"))
   checkRunTitles()
   checkAndroidRecord()
+  checkHandDispatch()
   checkPinnedRelease()
   checkSourceIdentity()
   checkWebHealthHold()
