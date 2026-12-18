@@ -1,6 +1,5 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { CalendarHeaderNavigationProps } from '@orbit/shared/utils/calendar-navigation'
 import { formatCalendarMonthHeading } from '@orbit/shared/utils'
@@ -43,12 +42,4 @@ export function CalendarMonthTitleRow({ period, previousMonthLabel, nextMonthLab
     <CalendarNavigationTitle period={period} {...title} />
     <IconButton borderless={false} label={period?.nextLabel ?? nextMonthLabel} onClick={period?.onNext ?? onNextMonth} disabled={period?.nextDisabled}><ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></IconButton>
   </div>
-}
-
-export function CalendarHeaderGroup({ children }: Readonly<{ children: ReactNode }>) {
-  return <div data-testid="calendar-header-group" className="flex flex-col gap-4 pt-3 pb-6">{children}</div>
-}
-
-export function CalendarViewRow({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className="px-4">{children}</div>
 }
