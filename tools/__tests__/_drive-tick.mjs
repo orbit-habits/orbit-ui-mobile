@@ -1235,6 +1235,30 @@ const stopCases = async () => {
   await reset.run()
   same("drive: a new week closes the stop issue with a comment and starts a worker", [only(reset.calls, "closeTicket"), commentsOf(reset.calls, 60).map((text) => /week reset/.test(text)), reset.launched.length], [[["closeTicket", 60]], [true], 1])
 
+  const lapsed = { utilization: 1, resetsAt: Math.floor(NOW / 1000) - 60, at: NOW - 5 * MINUTE }
+  const nextWeek = { utilization: 0, resetsAt: Math.floor(NOW / 1000) + 7 * 24 * 3600 - 60, status: "allowed" }
+  const turned = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: lapsed, probeReading: nextWeek })
+  turned.mem.lastProbeAt = NOW - 10 * MINUTE
+  await turned.run()
+  same("drive: a reading whose reset passed is read again on the same tick, inside the hour of the last probe, and every Worker starts", [only(turned.calls, "probe").length, turned.mem.reading.resetsAt, turned.launched.length], [1, nextWeek.resetsAt, 3])
+  const unanswered = runningScene({ tickets: [ticket(7), ticket(8), ticket(9)], reading: lapsed, probeReading: null })
+  unanswered.mem.lastProbeAt = NOW - 10 * MINUTE
+  await tick(unanswered.env, unanswered.mem)
+  await tick(unanswered.env, unanswered.mem)
+  same("drive: a row whose probe fails after a reset runs 1 worker, and the next tick inside the hour does not probe again", [unanswered.launched.length, only(unanswered.calls, "probe").length], [1, 1])
+  unanswered.env.now = () => NOW + 2 * 3600 * 1000
+  await tick(unanswered.env, unanswered.mem)
+  same("drive: a probe that gave no new week after a reset is repeated after the hour", only(unanswered.calls, "probe").length, 2)
+  const lagging = runningScene({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  lagging.logText = () => `${JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { seven_day: { utilization: 1, resetsAt: lapsed.resetsAt } } } })}\n`
+  await tick(lagging.env, lagging.mem)
+  await tick(lagging.env, lagging.mem)
+  same("drive: the log of a running worker that names an ended week never replaces the reading of the current week", [lagging.mem.reading.resetsAt, lagging.mem.reading.utilization], [RESETS_AT, 0.6])
+  const idleSession = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: nextWeek.resetsAt, at: NOW - 5 * MINUTE } })
+  idleSession.env.snapshot = () => ({ ...lapsed, at: NOW - MINUTE, email: AUTH.email })
+  await idleSession.run()
+  same("drive: a newer snapshot of an ended week never wins over the reading of the current week", [only(idleSession.calls, "probe").length, idleSession.launched.length], [0, 3])
+
   const dry = stopScene({ dryRun: true })
   await dry.run()
   same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.514, slots 1, running 0, free 0, stop yes; worker none; sweep 0s; tick 12s)`], 0])
@@ -6195,6 +6219,11 @@ const findingCases = async () => {
   await confirmedScene.run()
   await confirmedScene.mem.harnessReview
   same("drive: a refusal that the account reading confirms as a usage limit holds the row until the named time", confirmedScene.mem.heldUntil, NOW + 90 * MINUTE)
+  const endedScene = scenario({ driver: {}, tickets: [ticket(8, { labels: ["parked"] })] })
+  endedScene.env.worker.launch = (options) => { endedScene.launched.push(options); endedScene.mem.reading = { ...endedScene.mem.reading, utilization: 1, resetsAt: Math.floor(NOW / 1000) - 60 }; return Promise.resolve(dayRefusal) }
+  await endedScene.run()
+  await endedScene.mem.harnessReview
+  same("drive: a reading of an ended week confirms no usage limit, so the refusal holds the row for 30 minutes", endedScene.mem.heldUntil, NOW + 30 * MINUTE)
   // The coordinator runs launch on the first claude row with room, the row main first. A limit then stops the row that ran them.
   const ownLogin = (queue) => {
     const fresh = { utilization: 0.2, resetsAt: RESETS_AT, at: NOW - MINUTE }
