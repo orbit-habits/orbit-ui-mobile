@@ -167,7 +167,10 @@ export function useLiveOnboardingActions(): OnboardingActions {
       logHabit: async (habitId) => { await logHabit.mutateAsync({ habitId, intent: 'log' }) },
       createGoal: async (input) => { await createGoal.mutateAsync(input) },
       setWeekStartDay: async (day) => {
-        await performQueuedApiMutation({ type: 'setWeekStartDay', scope: 'profile', endpoint: API.profile.weekStartDay, method: 'PUT', payload: { weekStartDay: day }, dedupeKey: 'onboarding-week-start-day' })
+        const generation = getAccountGeneration()
+        const isCurrent = () => getAccountGeneration() === generation
+        await performQueuedApiMutation({ type: 'setWeekStartDay', scope: 'profile', endpoint: API.profile.weekStartDay, method: 'PUT', payload: { weekStartDay: day }, dedupeKey: 'onboarding-week-start-day', isCurrent })
+        if (!isCurrent()) return
         patchProfile({ weekStartDay: day })
       },
       deferPushRegistration: () => undefined,
