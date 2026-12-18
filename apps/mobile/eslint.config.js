@@ -39,6 +39,7 @@ const noStateOnPress = require("../../eslint-rules/no-state-on-press.cjs")
 const noSideStripeBorder = require("../../eslint-rules/no-side-stripe-border.cjs")
 const spacingScale = require("../../eslint-rules/spacing-scale.cjs")
 const noUnjustifiedDisable = require("../../eslint-rules/no-unjustified-disable.cjs")
+const storeSelectorRequired = require("../../eslint-rules/store-selector-required.cjs")
 
 const LIE_1_EXCEPTIONS = [
   "__tests__/components/calendar-slide-motion.test.tsx",
@@ -174,6 +175,7 @@ module.exports = defineConfig([
           "no-oklch-outside-web-tokens": noOklch,
           "max-button-words": maxButtonWords,
           "no-text-icon-action": noTextIconAction,
+          "store-selector-required": storeSelectorRequired,
         },
       },
     },
@@ -244,6 +246,7 @@ module.exports = defineConfig([
       "local/no-raw-gradient": "error",
       "local/max-button-words": ["error", { controls: maxButtonWordControls }],
       "local/no-text-icon-action": "error",
+      "local/store-selector-required": "error",
     },
   },
   {

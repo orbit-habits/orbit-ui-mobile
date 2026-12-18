@@ -53,7 +53,7 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
   const [params] = useState(() => resolveAuthCallbackParams({ search: searchParams.toString(), hash: typeof location === 'undefined' ? '' : location.hash }))
   const pendingWebState = pendingWebStates[params.get('provider') === 'apple' ? 'apple' : 'google']
   const [reportFailure] = useState(() => createAuthCallbackFailureReporter(params.get('provider') === 'apple' ? 'apple' : 'google', captureMessage, addBreadcrumb))
-  const { setAuth } = useAuthStore()
+  const setAuth = useAuthStore((state) => state.setAuth)
   const [state, setState] = useState<AuthCallbackState>('pending')
   const [failureKey, setFailureKey] = useState<string | undefined>()
   const [accountBack, setAccountBack] = useState<LoginResponse | null>(null)

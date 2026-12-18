@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
+import { useShallow } from 'zustand/react/shallow'
 import { useDesktopUpdateStore } from '@/stores/desktop-update-store'
 import { ActionRow } from '@/components/ui/action-row'
 import { PillButton } from '@/components/ui/pill-button'
@@ -8,7 +9,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 
 export function DesktopUpdateNotice({ mascot = true }: Readonly<{ mascot?: boolean }>) {
   const t = useTranslations()
-  const { notice, restart, later } = useDesktopUpdateStore()
+  const { notice, restart, later } = useDesktopUpdateStore(useShallow((state) => ({ notice: state.notice, restart: state.restart, later: state.later })))
   if (!notice) return null
   const busy = notice.phase === 'downloading' || notice.phase === 'installing'
   const message = notice.phase === 'failed' ? t('desktopUpdate.failed')

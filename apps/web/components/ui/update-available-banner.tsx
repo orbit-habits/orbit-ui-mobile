@@ -6,6 +6,7 @@ import { ActionRow } from '@/components/ui/action-row'
 import { useEffect, useState } from 'react'
 import { useUIStore } from '@/stores/ui-store'
 import { useTranslations } from 'next-intl'
+import { useShallow } from 'zustand/react/shallow'
 import { useVersionGateStore } from '@/stores/version-gate-store'
 import { PillButton } from '@/components/ui/pill-button'
 import { DesktopUpdateNotice } from '@/components/desktop-update-notice'
@@ -16,7 +17,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 export function UpdateAvailableBanner({ modalId, active = true, inset = true, mascot = true }: Readonly<{ modalId?: string; active?: boolean; inset?: boolean | 'inline'; mascot?: boolean }>) {
   const [mounted, setMounted] = useState(false)
   useEffect(() => { queueMicrotask(() => setMounted(true)) }, [])
-  const { upgradeRequired, reloadReason, updateDismissed } = useVersionGateStore()
+  const { upgradeRequired, reloadReason, updateDismissed } = useVersionGateStore(useShallow((state) => ({ upgradeRequired: state.upgradeRequired, reloadReason: state.reloadReason, updateDismissed: state.updateDismissed })))
   const activeModalId = useUIStore((state) => [...state.openOverlayIds].reverse().find((id) => id.startsWith('modal:')))
   const ownsNotice = modalId ? activeModalId === modalId : !activeModalId
   const eligible = mounted && active && ownsNotice
@@ -32,7 +33,7 @@ export function UpdateAvailableBanner({ modalId, active = true, inset = true, ma
 
 function VersionUpdateNotice({ mascot }: Readonly<{ mascot: boolean }>) {
   const t = useTranslations()
-  const { minVersion, reloadReason, dismissUpdate } = useVersionGateStore()
+  const { minVersion, reloadReason, dismissUpdate } = useVersionGateStore(useShallow((state) => ({ minVersion: state.minVersion, reloadReason: state.reloadReason, dismissUpdate: state.dismissUpdate })))
   const reloadMessage = reloadReason === 'accountChanged'
     ? t('errors.api.accountChanged')
     : reloadReason === 'appUpdated' ? t('errors.api.appUpdated') : null
