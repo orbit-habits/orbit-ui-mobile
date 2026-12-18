@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, priorityBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, repairBoard, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, priorityBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { baseConfigKey } from "../lib/diff-size.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
@@ -7938,6 +7938,32 @@ const releaseCases = async () => {
   same("drive: a held release step looks for an open ticket by the harness label", only(held.calls, "gh").filter((entry) => entry[1].startsWith("issue list")).map((entry) => entry[1].includes("--label harness") && !entry[1].includes(OWNER_LABEL)), [true])
   await held.release()
   same("drive: the next release tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
+
+  // A refused dispatch (HTTP 4xx) stops the train at once. A stop whose Bug ticket missed the board still records its number, so the next ticks file nothing more, and a tick repeats the board writes.
+  const stopPorts = { ...fakePorts([]), dispatch: async () => { throw new Error("HTTP 422: dispatch refused") } }
+  const stopRun = scenario({ releasePorts: stopPorts })
+  const ensured = []
+  stopRun.env.github.createTicket = async (input) => { stopRun.calls.push(["createTicket", input]); return { number: 41, status: "Todo", failed: [{ write: "board", message: "Something went wrong while executing your query" }] } }
+  stopRun.env.github.ensureOnBoard = async (number, status) => { ensured.push([number, status]) }
+  for (let index = 0; index < 5; index++) await stopRun.release()
+  same("drive: a stop whose board add failed files one Bug ticket in five release ticks", only(stopRun.calls, "createTicket").length, 1)
+  same("drive: the release train keeps the number of the Bug ticket whose board add failed", JSON.parse(readFileSync(join(stopRun.env.stateDir, "release-train.json"), "utf8")).train.bug, 41)
+  await repairBoard(stopRun.env)
+  await repairBoard(stopRun.env)
+  same("drive: a later tick adds the ticket that missed the board once, then forgets it", ensured, [[41, "Todo"]])
+
+  // A release port that files a partial create while the repair waits on GitHub keeps its entry.
+  const racing = scenario({ releasePorts: stopPorts })
+  racing.env.github.createTicket = async () => ({ number: 41, status: "Todo", failed: [{ write: "board", message: "Something went wrong while executing your query" }] })
+  await racing.release()
+  racing.env.github.ensureOnBoard = async () => { writeFileSync(join(racing.env.stateDir, "board-pending.json"), `${JSON.stringify([{ number: 41, status: "Todo" }, { number: 55, status: "Todo" }])}\n`) }
+  await repairBoard(racing.env)
+  same("drive: a board repair keeps the entry that a release port wrote while the repair waited", JSON.parse(readFileSync(join(racing.env.stateDir, "board-pending.json"), "utf8")), [{ number: 55, status: "Todo" }])
+
+  // A Bug ticket with the same title that is open already (its number was lost) gets no second ticket.
+  const known = scenario({ releasePorts: stopPorts, routes: [["issue list", () => JSON.stringify([{ number: 52, title: "Release train stopped at api staging: dispatch failed: HTTP 422: dispatch refused" }])]] })
+  await known.release()
+  same("drive: a stop whose Bug ticket is open already files no second ticket", [only(known.calls, "createTicket").length, JSON.parse(readFileSync(join(known.env.stateDir, "release-train.json"), "utf8")).train.bug], [0, 52])
 
   // One lock holds the train state: a call while another call runs makes no release tick.
   let open = null

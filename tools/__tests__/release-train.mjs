@@ -888,10 +888,11 @@ const stoppedCases = async () => {
 const drivenWorld = (options) => {
   const w = world(options)
   const open = []
+  let made = 0
   const { env, release } = scenario({ releasePorts: w.ports(), routes: [["issue list", () => JSON.stringify(open)]] })
   env.now = () => w.clock.now
   env.github.createTicket = async ({ title }) => {
-    open.push({ number: 901 + open.length, title })
+    open.push({ number: 901 + made++, title })
     return { number: open.at(-1).number }
   }
   /** Releases until the next train ends. Returns the step where it stopped or held, and the ticket that it names. */
@@ -909,7 +910,9 @@ const drivenWorld = (options) => {
     }
     return null
   }
-  return { ports: w.ports(), nextTrain }
+  /** The merge that moves the planned commit closes the open tickets. */
+  const closeAll = () => open.splice(0)
+  return { ports: w.ports(), nextTrain, closeAll }
 }
 
 const moveCommits = (plan, letter) => {
@@ -934,6 +937,7 @@ const ticketReuseCases = async () => {
     }
     const first = await driven.nextTrain()
     moveCommits(plan, "e")
+    driven.closeAll()
     const atNewCommit = await driven.nextTrain()
     const retry = await driven.nextTrain()
     same(`release-train: a stop of ${service} at a new planned commit files its own Bug ticket, and a retry at that commit keeps it`,

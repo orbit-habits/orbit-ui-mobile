@@ -100,6 +100,7 @@ export const cases = () => {
   T(`${TOOL}: a ticket with an allowed owner step ran every creation write`, Object.values(allowedStep.markers).every((marker) => !existsSync(marker)))
 
   const boardFailure = createPlan("board-failure", { boardExit: 1 })
-  check(TOOL, "a failed board add stops the creation sequence", argv(bodyFile), { status: 1, stderr: /DriveAddItem[\s\S]* failed/ }, { env: orcaEnv(boardFailure.plan) })
+  check(TOOL, "a failed board add keeps the created number on stdout and exits 1", argv(bodyFile), { status: 1, stdout: /"number": 900[\s\S]*"write": "board"/, stderr: /issue #900 exists[\s\S]*Never create it again/ }, { env: orcaEnv(boardFailure.plan), cwd: REPO_ROOT })
+  T(`${TOOL}: a failed board add still ran the issue create`, !existsSync(boardFailure.markers.created))
   T(`${TOOL}: a failed board add writes no Status afterward`, existsSync(boardFailure.markers.status))
 }
