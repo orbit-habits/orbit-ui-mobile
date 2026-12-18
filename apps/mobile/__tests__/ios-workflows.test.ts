@@ -149,6 +149,13 @@ describe('iOS build and release boundaries', () => {
     expect(workflow.jobs.release['runs-on']).toBe(XCODE_27_HOSTED_RUNNER)
   })
 
+  it.each([['ios-build', 'compile'], ['ios-release', 'release']] as const)('%s selects an Xcode 27 of its image', (name, jobName) => {
+    const job = readWorkflow<typeof jobName>(name).jobs[jobName]
+    expect(job['runs-on']).toBe(XCODE_27_HOSTED_RUNNER)
+    const select = job.steps.find((step) => step.name === 'Select Xcode')?.run ?? ''
+    expect(select).toMatch(/xcode-select --switch \/Applications\/Xcode_27\.\d+\.app\/Contents\/Developer\n/)
+  })
+
   it('ios-build selects an Xcode 27 of its image and names the image and that Xcode in the compiler cache key', () => {
     const job = readWorkflow<'compile'>('ios-build').jobs.compile
     expect(job['runs-on']).toBe(XCODE_27_HOSTED_RUNNER)
