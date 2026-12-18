@@ -903,8 +903,9 @@ describe('habit form helpers', () => {
     const setFlexible = vi.fn()
     const setField = vi.fn()
     const invalidate = vi.fn()
+    const replaced = vi.fn()
     const controller = createHabitFormController({
-      action: undefined, atLimit: false, lockedGeneral: null, onSuggestionContextChange: invalidate,
+      action: undefined, atLimit: false, lockedGeneral: null, onSuggestionContextChange: invalidate, onScheduleReplaced: replaced,
       target: {
         getOwnership: () => ownership, setOwnership: (next) => { ownership = next },
         updateProposal: (update) => { proposal = update(proposal) },
@@ -918,6 +919,7 @@ describe('habit form helpers', () => {
     expect(ownership).toEqual({ cadence: false, dueTime: true, chose: { cadence: true } })
     expect(proposal.setup).toBe(false)
     expect(invalidate).not.toHaveBeenCalled()
+    expect(replaced).toHaveBeenCalledOnce()
     controller.setSchedule('Month', 2, flexible)
     expect(setField.mock.calls).toEqual([['frequencyUnit', 'Month'], ['frequencyQuantity', 2], ['days', []]])
   })

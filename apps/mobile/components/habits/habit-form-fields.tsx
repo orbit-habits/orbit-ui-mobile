@@ -260,6 +260,7 @@ export function HabitFormFields({
       onSlipAlertEnabledChange: onSlipAlertEnabledChange ? guard(onSlipAlertEnabledChange) : undefined,
       onReminderEnabledChange: onReminderEnabledChange ? guard(onReminderEnabledChange) : undefined,
       onSuggestionContextChange,
+      onScheduleReplaced: onPhraseOwnershipChange ? undefined : onSuggestionContextChange,
       lockedGeneral,
       atLimit: atMessageLimit,
       action: onSuggestSetup,

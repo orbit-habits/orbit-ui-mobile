@@ -244,6 +244,7 @@ export function HabitFormFields({
     onReminderEnabledChange,
     onSlipAlertEnabledChange,
     onSuggestionContextChange,
+    onScheduleReplaced: onPhraseOwnershipChange ? undefined : onSuggestionContextChange,
     target: {
       hasSchedule: () => isFlexible || Boolean(frequencyUnit),
       getOwnership: latestOwnership.read,

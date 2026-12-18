@@ -405,6 +405,8 @@ export interface HabitFormControllerOptions {
   onReminderEnabledChange?: (enabled: boolean) => void
   onSlipAlertEnabledChange?: (enabled: boolean) => void
   onSuggestionContextChange?: () => void
+  /** Set by a form that applies the proposal with no ownership record: a new schedule must drop the late answer. */
+  onScheduleReplaced?: () => void
   /** Only the guided flow sets it: a bare interval such as `every 2 weeks` becomes the repeat. The full form keeps the words in the title. */
   readsBareInterval?: boolean
   target: HabitFormControllerTarget
@@ -443,6 +445,7 @@ export function createHabitFormController({
   onReminderEnabledChange,
   onSlipAlertEnabledChange,
   onSuggestionContextChange,
+  onScheduleReplaced,
   readsBareInterval = false,
   target,
 }: HabitFormControllerOptions): HabitFormController {
@@ -460,6 +463,7 @@ export function createHabitFormController({
   }
   const setScheduleMode = (flexible: boolean): void => {
     if (lockedGeneral === true) return
+    onScheduleReplaced?.()
     resolveSection('setup')
     chooseCadence()
     if (flexible) target.setFlexible()
@@ -541,6 +545,7 @@ export function createHabitFormController({
     setScheduleMode,
     setRecurrence: (schedule): void => {
       if (lockedGeneral === true) return
+      onScheduleReplaced?.()
       resolveSection('setup')
       chooseCadence()
       if (schedule.flexible) target.setFlexible(false)
