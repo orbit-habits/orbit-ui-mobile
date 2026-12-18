@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
+import { habitKeys, profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { stubApiFetch } from '@/__tests__/support/api-fetch'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
 
@@ -25,7 +25,8 @@ async function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(subscriptionKeys.status(), {})
   client.setQueryData(profileKeys.detail(), {})
-  const allowanceInvalidated = () => [subscriptionKeys.status(), profileKeys.detail()].map((key) => client.getQueryState(key)?.isInvalidated)
+  client.setQueryData(habitKeys.lists(), [])
+  const allowanceInvalidated = () => [subscriptionKeys.status(), profileKeys.detail(), habitKeys.lists()].map((key) => client.getQueryState(key)?.isInvalidated)
   let mutation!: ReturnType<typeof useHabitSuggestion>
   function Harness() { mutation = useHabitSuggestion(); return null }
   await act(() => { tree = create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>) })
@@ -50,20 +51,20 @@ describe('mobile useHabitSuggestion', () => {
     expect(requests).toEqual([{ method: 'POST', path: API.habits.suggestSetup, body: { title: 'Run', language: 'en' } }])
     expect(result.emoji).toBe('🏃')
     expect(result.frequencyUnit).toBe('Day')
-    await vi.waitFor(() => expect(allowanceInvalidated()).toEqual([true, true]))
+    await vi.waitFor(() => expect(allowanceInvalidated()).toEqual([true, true, false]))
   })
 
   it('rejects an API refusal and leaves the allowance queries alone', async () => {
     stubApiFetch(() => Response.json({ error: 'limit reached' }, { status: 403 }))
     const { mutate, allowanceInvalidated } = await mount()
     await expect(mutate({ title: 'Run' })).rejects.toMatchObject({ status: 403 })
-    expect(allowanceInvalidated()).toEqual([false, false])
+    expect(allowanceInvalidated()).toEqual([false, false, false])
   })
 
   it('rejects a response that fails the schema and leaves the allowance queries alone', async () => {
     stubApiFetch(() => Response.json({ emoji: 123 }))
     const { mutate, allowanceInvalidated } = await mount()
     await expect(mutate({ title: 'Run' })).rejects.toMatchObject({ status: 502 })
-    expect(allowanceInvalidated()).toEqual([false, false])
+    expect(allowanceInvalidated()).toEqual([false, false, false])
   })
 })

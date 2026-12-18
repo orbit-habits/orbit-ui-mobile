@@ -28,6 +28,7 @@ it('corrects one dose and refreshes authoritative habit reads', async () => {
   const requests = stubApiFetch()
   const client = new QueryClient()
   client.setQueryData(habitKeys.lists(), [])
+  client.setQueryData(habitKeys.logs('habit'), [])
   let mutation: ReturnType<typeof useCorrectHabitDose>
   function Harness() { mutation = useCorrectHabitDose('habit'); return null }
   let tree: ReturnType<typeof TestRenderer.create>
@@ -36,6 +37,7 @@ it('corrects one dose and refreshes authoritative habit reads', async () => {
   await TestRenderer.act(async () => { await mutation.mutateAsync(input) })
   expect(requests).toEqual([{ method: 'PATCH', path: '/api/habits/habit/logs/log/dose', body: { takenAtUtc: input.takenAtUtc } }])
   expect(client.getQueryState(habitKeys.lists())?.isInvalidated).toBe(true)
+  expect(client.getQueryState(habitKeys.logs('habit'))?.isInvalidated).toBe(true)
   TestRenderer.act(() => tree.unmount())
   client.clear()
 })

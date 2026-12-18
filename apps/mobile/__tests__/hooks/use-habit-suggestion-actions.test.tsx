@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
+import { habitKeys, profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { ApiClientError } from '@orbit/shared/utils'
 import { habitSuggestionDraftFixture as draft, makeHabitSuggestionMessage, makeHabitSuggestionPreview, makeHabitSuggestionBatchPreview } from '@orbit/shared/test-support/chat-fixtures'
 import { stubApiFetch, type ApiRequest } from '@/__tests__/support/api-fetch'
@@ -20,7 +20,8 @@ async function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(subscriptionKeys.status(), {})
   client.setQueryData(profileKeys.detail(), {})
-  const allowanceInvalidated = () => [subscriptionKeys.status(), profileKeys.detail()].map(key => client.getQueryState(key)?.isInvalidated)
+  client.setQueryData(habitKeys.lists(), [])
+  const allowanceInvalidated = () => [subscriptionKeys.status(), profileKeys.detail(), habitKeys.lists()].map(key => client.getQueryState(key)?.isInvalidated)
   let actions!: ReturnType<typeof useHabitSuggestionActions>
   function Harness() { actions = useHabitSuggestionActions('suggestions', 'pt-BR'); return null }
   await act(() => { tree = create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>) })
@@ -42,14 +43,14 @@ describe('mobile habit suggestion action adapter', () => {
     const { actions, allowanceInvalidated } = await mount()
     expect(await actions.refine(draft, 'one page')).toEqual(refined)
     expect(requests).toEqual([{ method: 'POST', path: API.chat.refineHabitSuggestion, body: { draft, instruction: 'one page', language: 'pt-BR' } }])
-    expect(allowanceInvalidated()).toEqual([true, true])
+    expect(allowanceInvalidated()).toEqual([true, true, false])
   })
 
   it('rejects a refinement that fails the draft schema and leaves the allowance alone', async () => {
     answer = () => Response.json({ ...refined, id: 'not-a-uuid' })
     const { actions, allowanceInvalidated } = await mount()
     await expect(actions.refine(draft, 'one page')).rejects.toMatchObject({ status: 502, message: expect.stringContaining(API.chat.refineHabitSuggestion) })
-    expect(allowanceInvalidated()).toEqual([false, false])
+    expect(allowanceInvalidated()).toEqual([false, false, false])
   })
 
   it.each([false, true])('returns a validated preview for all=%s', async all => {
@@ -91,7 +92,7 @@ describe('mobile habit suggestion action adapter', () => {
     const { actions, allowanceInvalidated } = await mount()
     const request = operation === 'refine' ? actions.refine(draft, 'one page') : actions.preview([draft], false)
     await expect(request).rejects.toBe(failure)
-    expect(allowanceInvalidated()).toEqual([false, false])
+    expect(allowanceInvalidated()).toEqual([false, false, false])
   })
 
   it.each(['refine', 'preview'] as const)('sends no %s request when the account changed before the call', async operation => {
@@ -113,7 +114,7 @@ describe('mobile habit suggestion action adapter', () => {
     finish()
     expect(await request).toEqual(refined)
     expect(actions.isCurrent()).toBe(false)
-    expect(allowanceInvalidated()).toEqual([false, false])
+    expect(allowanceInvalidated()).toEqual([false, false, false])
   })
 
   it('transitions only the owning message', async () => {
