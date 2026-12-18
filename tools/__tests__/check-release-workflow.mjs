@@ -212,6 +212,58 @@ function checkRunTitles() {
   }
 }
 
+// The record step runs the real script against a gh that fails its first calls and logs each call.
+function checkAndroidRecord() {
+  const steps = load(readFileSync(toolPath("../.github/workflows/android-release.yml"), "utf8")).jobs["release-android"].steps
+  const step = steps.find((value) => value.name === "Record Android deployment")
+  T("Android records only after Google Play accepts the upload", !step.if && steps[steps.indexOf(step) - 1].name === "Submit build to Google Play")
+  const fixture = JSON.parse(readFileSync(toolPath("__tests__/android-deployment-fixture.json"), "utf8")).deployment
+  const stub = `sleep() { :; }
+gh() {
+  local path="\$4" input=''
+  [[ "\$*" == *--input* ]] && input=\$(jq -c . "\$RUNNER_TEMP/deployment.json")
+  printf '%s\\t%s\\t%s\\n' "\$path" "\$input" "\$*" >> "\$CALLS"
+  local count=\$(grep -c "^\$path[[:space:]]" "\$CALLS")
+  if [ "\$MODE" = down ] || { [ "\$MODE" = retry ] && [ "\$count" = 1 ]; }; then return 1; fi
+  [[ "\$path" == */statuses ]] || printf '4242\\n'
+}
+`
+  const runUrl = "https://github.com/example/repository/actions/runs/123"
+  for (const mode of ["normal", "retry", "down"]) {
+    const directory = mkdtempSync(join(root, "android-record-"))
+    const calls = join(directory, "calls")
+    writeFileSync(calls, "")
+    const result = spawnSync(BASH, ["-c", stub + step.run], { encoding: "utf8", timeout: 5000, env: { ...process.env, MODE: mode, CALLS: calls,
+      RUNNER_TEMP: directory, GITHUB_REPOSITORY: "example/repository", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "123",
+      GITHUB_STEP_SUMMARY: join(directory, "summary"), GH_TOKEN: "fixture", SOURCE_SHA: fixture.sha, APP_VERSION: fixture.payload.app_version,
+      ANDROID_VERSION_CODE: fixture.payload.android_version_code, RELEASE_TRACK: fixture.payload.track,
+      DEPLOYMENT_ENVIRONMENT: fixture.environment, BUILD_API_BASE: fixture.payload.api_base } })
+    const lines = readFileSync(calls, "utf8").trim().split("\n").filter(Boolean)
+    const created = lines.filter((line) => line.startsWith("repos/example/repository/deployments\t"))
+    const marked = lines.filter((line) => line.startsWith("repos/example/repository/deployments/4242/statuses\t"))
+    if (mode === "down") {
+      T("Android record stops after three failed creates and writes no status", result.status !== 0 && created.length === 3 && marked.length === 0, result.stderr)
+      continue
+    }
+    const body = JSON.parse(created[0].split("\t")[1])
+    T(`Android record ${mode} creates the deployment with its task, environment and payload`, result.status === 0 && body.ref === fixture.sha &&
+      body.task === "android-release" && body.environment === fixture.environment && body.auto_merge === false &&
+      JSON.stringify(body.payload) === JSON.stringify(fixture.payload), result.stdout + result.stderr)
+    T(`Android record ${mode} marks success with the run URL`, marked.length === (mode === "retry" ? 2 : 1) && marked.at(-1).split("\t")[2].split(" ").includes("state=success") &&
+      marked.at(-1).split("\t")[2].split(" ").includes(`log_url=${runUrl}`), lines.join("\n"))
+  }
+}
+
+// GitHub refuses a dispatch that sends an undeclared input, so the hand command must match the workflow.
+function checkHandDispatch() {
+  const skill = readFileSync(toolPath("../.claude/skills/android-release/SKILL.md"), "utf8")
+  const command = skill.match(/gh workflow run android-release\.yml[\s\S]*?\n```/)?.[0] ?? ""
+  const declared = Object.keys(load(readFileSync(toolPath("../.github/workflows/android-release.yml"), "utf8")).on.workflow_dispatch.inputs)
+  const sent = [...command.matchAll(/-f (\w+)=/g)].map((match) => match[1])
+  const unknown = sent.filter((name) => !declared.includes(name))
+  T("the hand dispatch of android-release sends only declared inputs", sent.length > 0 && unknown.length === 0, unknown.join(", "))
+}
+
 export async function cases() {
   T("release workflow exposes only production and staging", JSON.stringify(load(workflow).on.workflow_dispatch.inputs.environment.options) === JSON.stringify(["production", "staging"]))
   T("release selection guard is present", typeof guard === "string")
@@ -247,6 +299,8 @@ export async function cases() {
   } })
   T("production dispatches the workflow from main", wrongWorkflow.status === 1 && wrongWorkflow.stdout.includes("Dispatch release.yml from main"))
   checkRunTitles()
+  checkAndroidRecord()
+  checkHandDispatch()
   checkPinnedRelease()
   checkSourceIdentity()
   checkWebHealthHold()

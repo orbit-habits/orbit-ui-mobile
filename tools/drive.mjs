@@ -55,7 +55,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   cannot be read keeps the last good table (accounts.json in the state directory). Each row has its own line, the share
   of its week at the end of the current day (days of 24 hours from the week start) times its Pace. A row runs its
   Workers while its utilization is under its line, and 1 worker at or over it. A Pace of off runs Workers workers with
-  no line. A launch takes the row with the most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
+  no line. A launch takes the row with the most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe. A row reads its
+  usage again on the first tick after its reset time.
   The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
@@ -514,7 +515,11 @@ export const paceState = ({ reading, now, allowance = null, workersRun = false, 
   return { state: !over ? "below" : allowed ? "allowed" : "stopped", utilization: reading.utilization, resetsAt: reading.resetsAt, line, slots: stale ? Math.min(1, headroom) : headroom, stopped: over && !allowed, overLine }
 }
 
-const newestReading = (...readings) => readings.filter(Boolean).sort((left, right) => right.at - left.at)[0] ?? null
+/** False from the reset time of a reading: its week has ended, so it is stale (https://www.rfc-editor.org/rfc/rfc9111#section-4.2). */
+const namesCurrentWeek = (reading, now) => reading.resetsAt * 1000 > now
+
+/** The newest reading of the current week, else the newest of the stale ones: a status line can write an ended week after a probe. */
+const newestReading = (now, ...readings) => readings.filter(Boolean).sort((left, right) => namesCurrentWeek(right, now) - namesCurrentWeek(left, now) || right.at - left.at)[0] ?? null
 
 /** The account of a `claude auth status --json` answer, keyed on its organization and email. The key is a hash, so it can appear in a log or an issue. */
 export const accountFrom = (status) => ({ key: createHash("sha256").update(`${status.orgId}\n${status.email}`).digest("hex").slice(0, 16), email: status.email, orgId: status.orgId, subscriptionType: status.subscriptionType })
@@ -1778,10 +1783,12 @@ const savePace = (env, mem) => {
   writeFileSync(join(env.stateDir, PACE_FILE), `${JSON.stringify({ ...savedAccount(mem), worker, ...(Object.keys(rows).length > 0 ? { rows } : {}) })}\n`)
 }
 
-/** Makes a reading the newest of the logged-in account that took it, or of the row `row`, and saves the pace. A reading of another account is dropped. */
+/** Makes a reading the newest of the logged-in account that took it, or of the row `row`, and saves the pace. A reading of another account is dropped, and so is one of an ended week over one of the current week: the log of a running worker holds the old week after the reset. */
 const setReading = (env, mem, reading, row = null) => {
   const name = row !== null && stateOf(mem, row).account?.key === reading.account ? row : knownAccounts(mem).find((candidate) => stateOf(mem, candidate).account.key === reading.account)
   if (name === undefined) return
+  const known = stateOf(mem, name).reading
+  if (known?.account === reading.account && namesCurrentWeek(known, env.now()) && !namesCurrentWeek(reading, env.now())) return
   stateOf(mem, name).reading = reading
   savePace(env, mem)
   forget(env, `probe ${name}`)
@@ -1994,7 +2001,8 @@ const stopAccount = async (env, mem, name, until, source, { signIn = false, fore
  * start. The hold owes no probe, no probe ends it early, and the owner gets no notice. `name` is null for a login that no row holds now.
  */
 const holdRefused = (env, mem, name, { until }, branch) => {
-  const confirmed = name !== null && (stateOf(mem, name).reading?.utilization ?? 0) >= 1
+  const reading = name === null ? null : stateOf(mem, name).reading
+  const confirmed = Boolean(reading) && namesCurrentWeek(reading, env.now()) && reading.utilization >= 1
   const end = confirmed && until !== null && until !== undefined ? until : env.now() + REFUSED_HOLD_MS
   if (name !== null) {
     stateOf(mem, name).heldUntil = end
@@ -6258,7 +6266,7 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
   if (state.heldUntil !== null && state.heldUntil <= env.now()) state.heldUntil = null
   const [own, snapshot] = readingsOfAccount(env, mem, name)
   // While a probe is owed the status-line snapshot may belong to another organization of the same email, so only a reading of this account's key counts.
-  const reading = newestReading(own, state.probeOwed ? null : snapshot)
+  const reading = newestReading(env.now(), own, state.probeOwed ? null : snapshot)
   const pace = cap === "off"
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
     : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers, from: row?.from ?? null, until: row?.until ?? null })
@@ -6896,8 +6904,10 @@ const owesProbe = (env, mem, row, pace, paused) => {
   const probeDue = state.lastProbeAt === null || env.now() - state.lastProbeAt >= HOUR_MS
   // A Gemini log holds no weekly reading, so a gemini row reads `/usage` again each hour. That probe takes no model turn.
   const unlogged = isGemini && (state.reading === null || env.now() - state.reading.at >= HOUR_MS)
-  const owed = pace.state === "unknown" || state.probeOwed || pace.limitedUntil !== null || unlogged || (name === MAIN && paused && pace.running === 0)
-  return !(pace.weekly && !isGemini) && pace.state !== "absent" && probeDue && owed
+  const owed = pace.state === "unknown" || pace.state === "reset" || state.probeOwed || pace.limitedUntil !== null || unlogged || (name === MAIN && paused && pace.running === 0)
+  // The first probe after a reset does not wait for the hour. One that gives no new week repeats each hour.
+  const expired = pace.state === "reset" && (state.lastProbeAt ?? 0) < pace.resetsAt * 1000
+  return !(pace.weekly && !isGemini) && pace.state !== "absent" && (expired || (probeDue && owed))
 }
 
 /**
@@ -7407,7 +7417,7 @@ export const allowOverLimit = async (env, { out, err }, name = MAIN) => {
   try { saved = JSON.parse(readFileSync(join(env.stateDir, PACE_FILE), "utf8")) } catch { /* a first start has no file */ }
   const savedOfAccount = name === WORKER ? saved?.worker : saved
   const snapshot = env.snapshot()
-  let reading = newestReading(savedOfAccount?.account === account.key ? savedOfAccount.reading : null, snapshot?.email === status.email && runner === "claude" ? snapshot : null)
+  let reading = newestReading(env.now(), savedOfAccount?.account === account.key ? savedOfAccount.reading : null, snapshot?.email === status.email && runner === "claude" ? snapshot : null)
   if (reading === null || reading.resetsAt * 1000 <= env.now()) reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, row?.model ?? undefined, runner, undefined, row) })
   if (reading === null || reading.resetsAt * 1000 <= env.now()) { err("No reading names the current week. Run: node tools/drive.mjs --probe"); return 3 }
   let allowed = {}

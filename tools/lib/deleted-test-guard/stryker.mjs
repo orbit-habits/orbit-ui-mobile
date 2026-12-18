@@ -76,14 +76,21 @@ export const runStryker = async ({ checkout, workspace, project, tests, mutate, 
   return { report, status: result.timedOut ? "timeout" : result.status, output: `${result.stdout}${result.stderr}`.slice(-3000) }
 }
 
+const byText = (left, right) => (left === right ? 0 : left < right ? -1 : 1)
+const byPlace = (left, right) => byText(left.file, right.file)
+  || left.location.start.line - right.location.start.line || left.location.start.column - right.location.start.column
+  || left.location.end.line - right.location.end.line || left.location.end.column - right.location.end.column
+  || byText(left.mutatorName, right.mutatorName) || byText(left.replacement ?? "", right.replacement ?? "")
+
 /**
- * The mutants of a Stryker report and the test file of each test id. The mutation testing report schema requires `files`, `mutants` and `tests`,
+ * The mutants of a Stryker report, sorted by the fields of `mutantKey` (file, start, end, mutator, replacement), and the test file of each test id. Stryker lists the mutants as they end,
+ * so the order of a report changes between two runs. The mutation testing report schema requires `files`, `mutants` and `tests`,
  * so a report without one of them throws and the guard exits 2. `testFiles` and `killedBy` are optional in the schema.
  */
 export const readMutants = (report) => {
   const owners = new Map()
   for (const [file, entry] of Object.entries(report.testFiles ?? {})) for (const test of entry.tests) owners.set(test.id, file)
-  const mutants = Object.entries(report.files).flatMap(([file, entry]) => entry.mutants.map((mutant) => ({ ...mutant, file })))
+  const mutants = Object.entries(report.files).flatMap(([file, entry]) => entry.mutants.map((mutant) => ({ ...mutant, file }))).sort(byPlace)
   return { mutants, owners }
 }
 

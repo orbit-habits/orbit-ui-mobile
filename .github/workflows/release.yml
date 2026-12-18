@@ -193,9 +193,19 @@ jobs:
             docker buildx imagetools create --tag "$NODE_BASE" docker.io/library/node:22-bookworm-slim
             echo "Restored the missing ${NODE_BASE} from Docker Hub" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Build and push production image
-        if: inputs.environment == 'production'
-        id: build_production
+      # The shell case picks the variable prefix and the Play package of the environment.
+      - name: Choose the build variables
+        id: target
+        env:
+          RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          case "$RELEASE_ENVIRONMENT" in
+            production) echo "prefix=PRODUCTION" >> "$GITHUB_OUTPUT"; echo "package=org.useorbit.app" >> "$GITHUB_OUTPUT" ;;
+            staging) echo "prefix=STAGING" >> "$GITHUB_OUTPUT"; echo "package=org.useorbit.app.staging" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Unknown release environment"; exit 1 ;;
+          esac
+      - name: Build and push image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -209,48 +219,17 @@ jobs:
           build-args: |
             NODE_IMAGE=ghcr.io/${{ steps.owner.outputs.owner }}/orbit-node-base:22-bookworm-slim
             WEB_COMMIT_SHA=${{ steps.source.outputs.sha }}
-            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.PRODUCTION_NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
-            NEXT_PUBLIC_APPLE_CLIENT_ID=${{ vars.PRODUCTION_NEXT_PUBLIC_APPLE_CLIENT_ID }}
-            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars.PRODUCTION_NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
-            NEXT_PUBLIC_EVENT_API_BASE=${{ vars.PRODUCTION_NEXT_PUBLIC_EVENT_API_BASE }}
-            NEXT_PUBLIC_SITE_URL=${{ vars.PRODUCTION_NEXT_PUBLIC_SITE_URL }}
-            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PRODUCTION_NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
-            NEXT_PUBLIC_SENTRY_DSN=${{ vars.PRODUCTION_NEXT_PUBLIC_SENTRY_DSN }}
-            NEXT_PUBLIC_PLAY_PACKAGE_NAME=org.useorbit.app
-            NEXT_PUBLIC_SENTRY_ENVIRONMENT=production
-            NEXT_PUBLIC_POSTHOG_KEY=${{ vars.PRODUCTION_NEXT_PUBLIC_POSTHOG_KEY }}
-            NEXT_PUBLIC_UPLOAD_BUCKET_ORIGIN=https://orbit-uploads-production-713285551626.s3.us-east-2.amazonaws.com
-            SENTRY_ORG=orbit-ai-habit-tracker
-            SENTRY_PROJECT=orbit-web
-          secrets: |
-            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
-      - name: Build and push staging image
-        if: inputs.environment == 'staging'
-        id: build_staging
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: Dockerfile
-          platforms: linux/amd64
-          push: true
-          # The docker driver with the classic image store cannot attach attestations, so this push requests none.
-          provenance: false
-          tags: |
-            ghcr.io/${{ steps.owner.outputs.owner }}/orbit-web:${{ steps.source.outputs.sha }}
-          build-args: |
-            NODE_IMAGE=ghcr.io/${{ steps.owner.outputs.owner }}/orbit-node-base:22-bookworm-slim
-            WEB_COMMIT_SHA=${{ steps.source.outputs.sha }}
-            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.STAGING_NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
-            NEXT_PUBLIC_APPLE_CLIENT_ID=${{ vars.STAGING_NEXT_PUBLIC_APPLE_CLIENT_ID }}
-            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars.STAGING_NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
-            NEXT_PUBLIC_EVENT_API_BASE=${{ vars.STAGING_NEXT_PUBLIC_EVENT_API_BASE }}
-            NEXT_PUBLIC_SITE_URL=${{ vars.STAGING_NEXT_PUBLIC_SITE_URL }}
-            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.STAGING_NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
-            NEXT_PUBLIC_SENTRY_DSN=${{ vars.STAGING_NEXT_PUBLIC_SENTRY_DSN }}
-            NEXT_PUBLIC_PLAY_PACKAGE_NAME=org.useorbit.app.staging
-            NEXT_PUBLIC_SENTRY_ENVIRONMENT=staging
-            NEXT_PUBLIC_POSTHOG_KEY=${{ vars.STAGING_NEXT_PUBLIC_POSTHOG_KEY }}
-            NEXT_PUBLIC_UPLOAD_BUCKET_ORIGIN=https://orbit-uploads-staging-713285551626.s3.us-east-2.amazonaws.com
+            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars[format('{0}_NEXT_PUBLIC_GOOGLE_CLIENT_ID', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_APPLE_CLIENT_ID=${{ vars[format('{0}_NEXT_PUBLIC_APPLE_CLIENT_ID', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars[format('{0}_NEXT_PUBLIC_VAPID_PUBLIC_KEY', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_EVENT_API_BASE=${{ vars[format('{0}_NEXT_PUBLIC_EVENT_API_BASE', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_SITE_URL=${{ vars[format('{0}_NEXT_PUBLIC_SITE_URL', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars[format('{0}_NEXT_PUBLIC_TURNSTILE_SITE_KEY', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ vars[format('{0}_NEXT_PUBLIC_SENTRY_DSN', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_PLAY_PACKAGE_NAME=${{ steps.target.outputs.package }}
+            NEXT_PUBLIC_SENTRY_ENVIRONMENT=${{ inputs.environment }}
+            NEXT_PUBLIC_POSTHOG_KEY=${{ vars[format('{0}_NEXT_PUBLIC_POSTHOG_KEY', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_UPLOAD_BUCKET_ORIGIN=https://orbit-uploads-${{ inputs.environment }}-713285551626.s3.us-east-2.amazonaws.com
             SENTRY_ORG=orbit-ai-habit-tracker
             SENTRY_PROJECT=orbit-web
           secrets: |
@@ -259,7 +238,7 @@ jobs:
         id: image
         env:
           IMAGE: ghcr.io/${{ steps.owner.outputs.owner }}/orbit-web
-          DIGEST: ${{ inputs.environment != 'staging' && steps.build_production.outputs.digest || steps.build_staging.outputs.digest }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           echo "Pushed ${IMAGE}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
