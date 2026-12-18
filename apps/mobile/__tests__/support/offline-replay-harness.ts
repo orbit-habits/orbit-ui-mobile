@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 const ACCOUNT_ID = 'test-account'
 let database: DatabaseSync | null = null
 let online = false
+let heldConnectivity: Promise<boolean> | null = null
 const storage = new Map<string, string>()
 
 export const sqliteBoundary = {
@@ -30,7 +31,11 @@ export const asyncStorageBoundary = {
 }
 export const netInfoBoundary = {
   default: {
-    fetch: () => Promise.resolve({ isConnected: online, isInternetReachable: online }),
+    fetch: () => {
+      const held = heldConnectivity
+      heldConnectivity = null
+      return (held ?? Promise.resolve(online)).then((value) => ({ isConnected: value, isInternetReachable: value }))
+    },
     addEventListener: () => () => {},
   },
 }
@@ -39,6 +44,7 @@ export interface RecordedRequest { path: string; method: string; body: string | 
 
 const requests: RecordedRequest[] = []
 const scripted: (Response | Error)[] = []
+let handler: ((request: RecordedRequest) => Response | Error | undefined) | null = null
 
 function recordingFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -49,7 +55,7 @@ function recordingFetch(input: string | URL | Request, init?: RequestInit): Prom
     idempotencyKey: new Headers(init?.headers).get('Idempotency-Key'),
   }
   requests.push(request)
-  const response = scripted.shift()
+  const response = handler?.(request) ?? scripted.shift()
   if (response instanceof Error) return Promise.reject(response)
   if (response) return Promise.resolve(response)
   return Promise.resolve(request.method === 'POST' && request.path === '/api/habits' ? Response.json({ id: 'habit-1' }) : new Response(null, { status: 204 }))
@@ -70,6 +76,8 @@ export async function startOfflineReplayHarness() {
   storage.clear()
   requests.length = 0
   scripted.length = 0
+  handler = null
+  heldConnectivity = null
   online = false
   vi.stubGlobal('fetch', recordingFetch)
   const queue = await import('@/lib/offline-queue')
@@ -95,6 +103,12 @@ export async function startOfflineReplayHarness() {
     setOnline: (value: boolean) => { online = value },
     respondOnce: (response: Response) => { scripted.push(response) },
     failOnce: (error: Error) => { scripted.push(error) },
+    respondWith: (next: (request: RecordedRequest) => Response | Error | undefined) => { handler = next },
+    holdConnectivity: () => {
+      let finish!: (value: boolean) => void
+      heldConnectivity = new Promise<boolean>((resolve) => { finish = resolve })
+      return finish
+    },
     seed: (...mutations: Parameters<typeof queue.enqueue>[0][]) => { for (const mutation of mutations) queue.enqueue(mutation) },
     queued: () => queue.getAll(),
     queuedTypes: () => queue.getAll().map((mutation) => mutation.type),
