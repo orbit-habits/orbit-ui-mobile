@@ -1,81 +1,93 @@
-import React from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import React, { Profiler } from 'react'
+import { act, create } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
+import { asyncStorageMap, installHabitHookHarness, makeHabitPage } from '@/__tests__/support/habit-hook-harness'
+// WHY: the harness registers the storage double, so this import must follow it https://vitest.dev/api/vi.html#vi-mock
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { ChatComposerProvider } from '@/components/chat/chat-composer-provider'
 import { setAccountId } from '@/lib/account-scope'
 import { writeShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 
-const TestRenderer = require('react-test-renderer')
-
-const mocks = vi.hoisted(() => {
-  const values = new Map<string, string>()
-  return {
-    values,
-    getItem: vi.fn((key: string) => Promise.resolve(values.get(key) ?? null)),
-    includeGeneral: [] as (boolean | undefined)[],
-  }
+vi.hoisted(() => {
+  const { expo } = globalThis as unknown as { expo: { modules: Record<string, object> } }
+  expo.modules = new Proxy(expo.modules, { get: (modules, name: string) => modules[name] ?? (modules[name] = {}) })
 })
+vi.mock('@siteed/audio-studio', () => ({ AudioStudioModule: {}, useAudioRecorder: () => ({ isRecording: false, stopRecording: vi.fn(), startRecording: vi.fn() }) }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+vi.mock('react-native-marked', () => ({ default: () => null, Renderer: class {}, MarkedTokenizer: class {} }))
+vi.mock('expo/fetch', () => ({ fetch: (url: string, init: RequestInit) => fetch(url, init) }))
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: mocks.getItem,
-    setItem: (key: string, value: string) => Promise.resolve(void mocks.values.set(key, value)),
-  },
-}))
-vi.mock('@/hooks/use-chat-composer', () => ({
-  useChatComposer: ({ includeGeneral }: { includeGeneral?: boolean }) => {
-    mocks.includeGeneral.push(includeGeneral)
-    return null
-  },
-}))
-vi.mock('@/components/chat/conversation', () => ({ AstraConversation: () => null }))
-vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
-
-function provider(pathname: string) {
-  return (
-    <ChatComposerProvider isOnline offlineTitle="" pathname={pathname} today="2026-04-08" totalHabitCount={1}>
-      {null}
-    </ChatComposerProvider>
-  )
-}
+const PREFERENCE_KEY = 'orbit_show_general_on_today'
+const harness = installHabitHookHarness()
 
 async function mount() {
-  let tree!: import('react-test-renderer').ReactTestRenderer
-  await TestRenderer.act(() => { tree = TestRenderer.create(provider('/')) })
-  return tree
+  harness.setRoute(`GET ${API.habits.list}`, () => Response.json(makeHabitPage([])))
+  const onRender = vi.fn()
+  const provider = (pathname: string) => (
+    <QueryClientProvider client={harness.queryClient}>
+      <Profiler id="composer" onRender={onRender}>
+        <ChatComposerProvider isOnline offlineTitle="" pathname={pathname} today="2026-09-12" totalHabitCount={1}>
+          {null}
+        </ChatComposerProvider>
+      </Profiler>
+    </QueryClientProvider>
+  )
+  let tree!: ReturnType<typeof create>
+  await act(() => { tree = create(provider('/')) })
+  await settle()
+  return { onRender, goTo: (pathname: string) => act(() => { tree.update(provider(pathname)) }), unmount: () => act(() => { tree.unmount() }) }
 }
 
-beforeEach(() => {
-  mocks.values.clear()
-  mocks.getItem.mockClear()
-  mocks.includeGeneral.length = 0
-  setAccountId('account-a')
-})
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+const habitSearches = () => harness.requests.filter((request) => request.path === API.habits.list).map((request) => request.search)
 
 it('reads once across 3 route changes and adds no render', async () => {
-  const tree = await mount()
-  mocks.includeGeneral.length = 0
-  for (const pathname of ['/progress', '/calendar', '/']) {
-    await TestRenderer.act(() => { tree.update(provider(pathname)) })
-  }
-  expect(mocks.getItem).toHaveBeenCalledTimes(1)
-  expect(mocks.includeGeneral).toHaveLength(3)
-  await TestRenderer.act(() => { tree.unmount() })
+  const getItem = vi.spyOn(AsyncStorage, 'getItem')
+  const composer = await mount()
+  composer.onRender.mockClear()
+  for (const pathname of ['/support', '/preferences', '/about']) await composer.goTo(pathname)
+  await settle()
+  expect(getItem.mock.calls.filter(([key]) => key.startsWith(PREFERENCE_KEY))).toHaveLength(1)
+  expect(composer.onRender).toHaveBeenCalledTimes(3)
+  getItem.mockRestore()
+  await composer.unmount()
 })
 
 it('gives a changed setting to the composer with no restart', async () => {
-  const tree = await mount()
-  expect(mocks.includeGeneral.at(-1)).toBe(false)
-  await TestRenderer.act(() => writeShowGeneralOnToday(true))
-  expect(mocks.includeGeneral.at(-1)).toBe(true)
-  await TestRenderer.act(() => { tree.unmount() })
+  const composer = await mount()
+  expect(habitSearches().join()).not.toContain('includeGeneral')
+  await act(() => writeShowGeneralOnToday(true))
+  await settle()
+  expect(habitSearches().at(-1)).toContain('includeGeneral=true')
+  await composer.unmount()
 })
 
 it('reads the value of the new account after an account change', async () => {
-  mocks.values.set('orbit_show_general_on_today:account-a', 'true')
-  const tree = await mount()
-  expect(mocks.includeGeneral.at(-1)).toBe(true)
-  await TestRenderer.act(() => { setAccountId('account-b') })
-  expect(mocks.includeGeneral.at(-1)).toBe(false)
-  expect(mocks.getItem).toHaveBeenLastCalledWith('orbit_show_general_on_today:account-b')
-  await TestRenderer.act(() => { tree.unmount() })
+  asyncStorageMap.set(`${PREFERENCE_KEY}:user-1`, 'true')
+  const composer = await mount()
+  expect(habitSearches().at(-1)).toContain('includeGeneral=true')
+  harness.queryClient.clear()
+  await act(() => { setAccountId('user-2') })
+  await composer.goTo('/support')
+  await settle()
+  expect(habitSearches().at(-1)).not.toContain('includeGeneral')
+  await composer.unmount()
+})
+
+it('gives false to the composer when the read of the current account fails', async () => {
+  asyncStorageMap.set(`${PREFERENCE_KEY}:user-1`, 'true')
+  const read = AsyncStorage.getItem
+  const getItem = vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key) =>
+    key === `${PREFERENCE_KEY}:user-1` ? Promise.reject(new Error('storage unavailable')) : read(key))
+  const unhandled = vi.fn()
+  process.on('unhandledRejection', unhandled)
+  const composer = await mount()
+  expect(habitSearches().length).toBeGreaterThan(0)
+  expect(habitSearches().join()).not.toContain('includeGeneral')
+  expect(unhandled).not.toHaveBeenCalled()
+  process.off('unhandledRejection', unhandled)
+  getItem.mockRestore()
+  await composer.unmount()
 })
