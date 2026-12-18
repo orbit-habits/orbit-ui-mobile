@@ -29,7 +29,6 @@ describe('Calendário loading boundary imports', () => {
     expect(sources.filter((file) => file.startsWith('app/(app)/calendar/_components/')).sort((a, b) => a.localeCompare(b))).toEqual([
       'app/(app)/calendar/_components/calendar-header-frame.tsx',
       'app/(app)/calendar/_components/calendar-loading-skeleton.tsx',
-      'app/(app)/calendar/_components/calendar-options-row.tsx',
       'app/(app)/calendar/_components/calendar-page-layout.tsx',
     ])
     expect(sources.filter((file) => /components\/calendar\/|components\/dates\/|hooks\/use-date-format|components\/ui\/segmented-control/.test(file))).toEqual([])

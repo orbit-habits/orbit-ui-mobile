@@ -13,6 +13,18 @@ export const CALENDAR_SKELETON_ROWS = 6
 const WEEKDAY_STYLE = { fontFamily: 'var(--font-mono)', fontSize: 12, fontVariantNumeric: 'tabular-nums', fontWeight: 500 } as const
 const block = 'skeleton-pulse bg-[var(--bg-well)]'
 
+export function CalendarOptionsSkeleton() {
+  return (
+    <div inert data-testid="calendar-shell-header" className="flex min-h-[72px] items-center justify-end gap-2 px-4 pb-6">
+      <span className={`${block} size-12 rounded-full`} />
+      <span className="flex min-h-12 items-center gap-2 lg:hidden">
+        <span className={`${block} size-12 rounded-full`} />
+        <span className={`${block} size-12 rounded-full`} />
+      </span>
+    </div>
+  )
+}
+
 export function CalendarHeaderSkeleton() {
   return (
     <div inert>
