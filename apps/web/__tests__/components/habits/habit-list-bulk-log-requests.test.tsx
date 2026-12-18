@@ -17,7 +17,8 @@ const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): Hab
 const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
 const okLog = (id: string) => { server.habits = markLogged(server.habits, new Set([id])); return Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 }) }
 const fail500 = () => Response.json({ error: 'rejected' }, { status: 500 })
-const skipRow = (id: string) => clickRowMenuAction(id, 'habits.actions.skip')
+const afterFirstFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) }))
+const skipRow = async (id: string) => { await clickRowMenuAction(id, 'habits.actions.skip'); await afterFirstFrame() }
 const drillInto = async (client: QueryClient, id: string) => { await clickRowMenuAction(id, 'habits.actions.openSubHabits'); await settle(client) }
 const refetchHabits = async (client: QueryClient, items = server.habits) => { server.habits = items; await act(async () => { await client.refetchQueries({ queryKey: habitKeys.lists() }); await new Promise((resolve) => setTimeout(resolve, 0)) }) }
 const confirmParentLog = () => confirmSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
