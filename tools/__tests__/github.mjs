@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
 import { bodyFindings, readRepositoryState, sentryCandidate, sentryLatestEvent } from "../lib/github.mjs"
-import { FIRST_STEP_PROBLEMS, PRIORITY_LABEL, bestApproachOf, capAfterReview, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullLockGrant, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, updatePullBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, PRIORITY_LABEL, bestApproachOf, capAfterReview, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, ensureOnBoard, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullLockGrant, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, updatePullBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, pullComments, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -454,6 +454,37 @@ const priorityCases = async () => {
   same("lib/github.mjs: the priority guard covers the tickets repository and not the label of a pull request", pullLabel, false)
 }
 
+/** A write after the issue create fails: the caller keeps the number, and a later repeat adds the card. */
+const createKeepsNumberCases = async () => {
+  const N = "lib/github.mjs"
+  const config = { tickets: { repository: "thomasluizon/orbit-tickets", projectId: "P", statusFieldId: "F", statusOptions: { Todo: "todo" } } }
+  const calls = []
+  let boardFails = true
+  const run = async (args) => {
+    const text = args.join(" ")
+    calls.push(text)
+    if (text.startsWith("label list") || text.includes("/labels")) return JSON.stringify([{ name: "repo:ui" }, { name: "Bug" }])
+    if (text.startsWith("issue create")) return "https://github.com/thomasluizon/orbit-tickets/issues/7\n"
+    if (text.includes("DriveProjectItems")) return JSON.stringify({ data: { repository: { issue: { id: "I7", projectItems: { nodes: boardFails ? [] : [{ id: "ITEM", project: { id: "P" } }] } } } } })
+    if (text.includes("DriveAddItem")) {
+      if (boardFails) throw new Error("gh api graphql failed: Something went wrong while executing your query")
+      return JSON.stringify({ data: { addProjectV2ItemById: { item: { id: "ITEM" } } } })
+    }
+    if (text.includes("DriveStatus")) return JSON.stringify({ data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: "ITEM" } } } })
+    return ""
+  }
+  const seams = { config, run }
+  const created = await createTicket({ title: "Stop", body: "Body", labels: ["repo:ui", "Bug"] }, seams).catch((error) => ({ threw: error.message }))
+  same(`${N}: a failed board add after the create gives the caller the number and names the failed writes`, [created.number, created.url, created.failed?.map((entry) => entry.write)], [7, "https://github.com/thomasluizon/orbit-tickets/issues/7", ["board"]])
+  same(`${N}: a failed board add runs the issue create once`, calls.filter((text) => text.startsWith("issue create")).length, 1)
+  boardFails = false
+  calls.length = 0
+  await ensureOnBoard(7, "Todo", seams)
+  same(`${N}: ensureOnBoard adds the card and sets the Status, and creates no issue`, [calls.some((text) => text.includes("DriveAddItem")), calls.some((text) => text.includes("DriveStatus")), calls.some((text) => text.startsWith("issue create"))], [true, true, false])
+  const ok = await createTicket({ title: "Stop", body: "Body", labels: ["repo:ui", "Bug"] }, seams)
+  same(`${N}: a create with no failed write lists none`, ok.failed, [])
+}
+
 const lockNameCases = () => {
   const N = "lib/github.mjs"
   const body = "Broken.\n\n## Permanent fix\n\n- `a/rule.cjs`\n- `b/geometry.test.tsx`\n\n## Technical details\n\nText.\n"
@@ -696,6 +727,7 @@ export const cases = async () => {
   await bodyFindingCases()
   await sentryEventCases()
   await priorityCases()
+  await createKeepsNumberCases()
   await formerNameCases()
   await ticketCases()
   barCases()

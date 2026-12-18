@@ -183,6 +183,7 @@ const ALLOW_FILE = "over-limit.json"
 const ACCOUNTS_FILE = "accounts.json"
 const GEMINI_CHECK_FILE = "gemini-runner-check.json"
 const NOTICES_FILE = "notices.json"
+const BOARD_PENDING_FILE = "board-pending.json"
 const LOCK_GRANTS_FILE = "lock-grants.json"
 const NOTICE_KEYS_KEPT = 500
 const NOTICE_PENDING_KEPT = 50
@@ -1550,10 +1551,53 @@ const ownerOf = (slug) => slug.split("/")[0]
 
 const issueLink = (env, number) => `https://github.com/${env.slugOf("tickets")}/issues/${number}`
 
+/** The tickets that exist but missed their board card or Status, each `{ number, status }`. */
+const readBoardPending = (stateDir) => {
+  try {
+    return JSON.parse(readFileSync(join(stateDir, BOARD_PENDING_FILE), "utf8")).filter((entry) => Number.isInteger(entry?.number))
+  } catch {
+    return []
+  }
+}
+
+const writeBoardPending = (stateDir, entries) => writeFileSync(join(stateDir, BOARD_PENDING_FILE), `${JSON.stringify(entries)}\n`)
+
+/**
+ * The one creator of a ticket in the driver. A write after the create can fail (the board add, the Status or the blockedBy link), and the created ticket keeps its
+ * number. A missed board write goes to the pending file, and `repairBoard` repeats it on a later tick.
+ */
+const createKept = async (env, input) => {
+  const created = await env.github.createTicket(input)
+  const failed = created.failed ?? []
+  if (failed.length === 0) return created
+  log(env, `ticket#${created.number}`, "create-partial", failed.map((entry) => `${entry.write}: ${entry.message}`).join("; "))
+  if (failed.some((entry) => entry.write !== "blockedBy") && env.stateDir) {
+    writeBoardPending(env.stateDir, [...readBoardPending(env.stateDir).filter((entry) => entry.number !== created.number), { number: created.number, status: created.status }])
+  }
+  return created
+}
+
+/** Repeats the board card and the Status of each created ticket that missed them. A failed repeat stays for the next tick. */
+export const repairBoard = async (env) => {
+  if (env.dryRun || !env.stateDir) return
+  const pending = readBoardPending(env.stateDir)
+  if (pending.length === 0) return
+  const left = []
+  for (const entry of pending) {
+    try {
+      await env.github.ensureOnBoard(entry.number, entry.status)
+    } catch (error) {
+      log(env, `ticket#${entry.number}`, "board-repair-error", error.message)
+      left.push(entry)
+    }
+  }
+  writeBoardPending(env.stateDir, left)
+}
+
 /** The one writer of a notice issue (pause, login, stop, rollback, restart). It carries the `notice` label, so the check and the launch ignore it. */
 const createNotice = async (env, { title, body, labels }) => {
   await env.github.ensureLabel("tickets", NOTICE_LABEL)
-  return env.github.createTicket({ title, body, labels: [...labels, NOTICE] })
+  return createKept(env, { title, body, labels: [...labels, NOTICE] })
 }
 
 /**
@@ -1578,7 +1622,7 @@ const openProblem = async (env, { title, body, notice }) => {
 const openBug = async (env, { title, body, notice = null }) => {
   let link = null
   try {
-    const created = notice === null ? await env.github.createTicket({ title, body, labels: HARNESS_BUG_LABELS }) : await createNotice(env, { title, body, labels: HARNESS_BUG_LABELS })
+    const created = notice === null ? await createKept(env, { title, body, labels: HARNESS_BUG_LABELS }) : await createNotice(env, { title, body, labels: HARNESS_BUG_LABELS })
     link = issueLink(env, created.number)
     return created
   } finally {
@@ -6862,6 +6906,7 @@ const runTick = async (env, mem) => {
   // Before the state read, so each pull request reads the protection that the file asks for.
   await syncRequiredChecks(env, mem)
   markPhase("setup")
+  await repairBoard(env).catch((error) => log(env, "board", "repair-error", error.message))
   let world
   try {
     const unseen = await reapExits(env, mem)
@@ -7055,7 +7100,11 @@ const shortSha = (sha) => sha.slice(0, 9)
 /** The ticket writes of the release train: a held step and a stopped train each get one harness Bug ticket. */
 const releaseTickets = (env) => ({
   bug: async ({ title, body, repoKey }) => {
-    const created = await env.github.createTicket({ title, body, labels: [`repo:${repoKey}`, "Bug"] })
+    // A stop that an earlier call already filed (its number was lost) keeps its one ticket.
+    const open = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--label", "Bug", "--json", "number,title", "--limit", "100"]))
+    const known = open.find((ticket) => ticket.title === title)
+    if (known) return known.number
+    const created = await createKept(env, { title, body, labels: [`repo:${repoKey}`, "Bug"] })
     await say(env, { key: `issue ${created.number}`, lines: ["⚠️ Uma release do Orbit parou.", cut(title, DETAIL_LIMIT)], link: issueLink(env, created.number) })
     return created.number
   },
