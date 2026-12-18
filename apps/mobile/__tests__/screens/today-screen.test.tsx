@@ -617,15 +617,15 @@ describe('Hoje date boundaries', () => {
 
   it('loads the preference of each account on Today', async () => {
     setAccountId('account-a')
-    asyncStorageState.values.set('orbit_show_general_on_today:account-a', 'true')
-    asyncStorageState.values.set('orbit_show_general_on_today:account-b', 'false')
+    asyncStorageState.values.set('orbit_show_general_on_today:account-a', 'false')
+    asyncStorageState.values.set('orbit_show_general_on_today:account-b', 'true')
     let tree!: import('react-test-renderer').ReactTestRenderer
     await TestRenderer.act(async () => {
       tree = createTestTree(<TodayScreen />)
       await Promise.resolve()
     })
 
-    expect(mocks.habitFilters.at(-1)?.includeGeneral).toBe(true)
+    expect(mocks.habitFilters.at(-1)?.includeGeneral).toBeUndefined()
 
     await TestRenderer.act(async () => {
       setAccountId('account-b')
@@ -633,7 +633,7 @@ describe('Hoje date boundaries', () => {
       await Promise.resolve()
     })
 
-    expect(mocks.habitFilters.at(-1)?.includeGeneral).toBeUndefined()
+    expect(mocks.habitFilters.at(-1)?.includeGeneral).toBe(true)
   })
 
   it('keeps seven days back loggable and marks the next day read only', () => {
