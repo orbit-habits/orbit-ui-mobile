@@ -196,3 +196,9 @@ it.each(['log', 'skip'] as const)('writes and asks nothing after a two-branch bu
   expect(queue.bulkSkip.mutateAsync).not.toHaveBeenCalled()
   expect(queue.current().parentPrompt).toBeNull()
 })
+it.each((['log', 'skip'] as const).flatMap(b1Mode => ([false, true] as const).map(dismiss => ({ b1Mode, dismiss }))))('offers the bad root after two-branch row resolutions confirm, b1=$b1Mode, dismiss=$dismiss', async ({ b1Mode, dismiss }) => {
+  const queue = await mountQueue(true, 'today', { twoBranches: true }); await queue.resolve('a1', 'log'); await queue.resolve('b1', b1Mode)
+  for (const id of ['a', 'b']) { expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual([id]); await act(() => queue.current().confirmParentSettlement()) }
+  expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'root', isBadHabit: true }, mode: 'log' }); await act(async () => { if (dismiss) queue.current().cancelParentPrompt(); else await queue.current().confirmParentSettlement() })
+  expect([queue.bulkLog, queue.bulkSkip].map(write => write.mutateAsync.mock.calls.map(([input]) => (Array.isArray(input) ? input : input.items)[0]?.habitId))).toEqual([['a', ...(b1Mode === 'log' ? ['b'] : []), ...(dismiss ? [] : ['root'])], b1Mode === 'skip' ? ['b'] : []]); expect(queue.current().parentPrompt).toBeNull()
+})
