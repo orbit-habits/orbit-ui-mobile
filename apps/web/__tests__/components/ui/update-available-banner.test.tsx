@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useLayoutEffect } from 'react'
+import { Profiler, useLayoutEffect } from 'react'
 import { act, render, screen, fireEvent } from '@testing-library/react'
 
 vi.mock('next-intl', () => ({
@@ -47,6 +47,17 @@ describe('UpdateAvailableBanner', () => {
     expect(snapshot).toHaveBeenCalledWith('')
     await act(async () => {})
     expect(screen.getByRole('status')).toHaveTextContent('errors.api.appUpdated')
+  })
+
+  it('does not render again when the store changes a field it does not read', async () => {
+    const onRender = vi.fn()
+    render(<Profiler id="banner" onRender={onRender}><UpdateAvailableBanner /></Profiler>)
+    await act(async () => {})
+    onRender.mockClear()
+
+    act(() => useVersionGateStore.setState({ minVersion: '1.5.0' }))
+
+    expect(onRender).toHaveBeenCalledTimes(0)
   })
 
   it('keeps only an empty live region when no upgrade is required', async () => {
