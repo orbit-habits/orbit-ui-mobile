@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
+import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '@/stores/auth-store'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
@@ -10,7 +11,7 @@ import { useFlag } from '@/hooks/use-flag'
 
 export function ExpiryWarning() {
   const t = useTranslations()
-  const { sessionRefreshFailed, logout } = useAuthStore()
+  const { sessionRefreshFailed, logout } = useAuthStore(useShallow((state) => ({ sessionRefreshFailed: state.sessionRefreshFailed, logout: state.logout })))
   const router = useRouter()
   const routedToSignIn = useRef(false)
   const guided = useFlag('orbit_guided_flows')
