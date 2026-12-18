@@ -22,6 +22,7 @@ export async function POST() {
         signal: AbortSignal.timeout(5000),
       })
     } catch {
+      // WHY: Both cookies are already cleared, so sign out must succeed when the API does not answer: https://github.com/thomasluizon/orbit-tickets/issues/2704
     }
   }
 
