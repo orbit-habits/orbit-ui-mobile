@@ -1666,6 +1666,23 @@ const ticketIsFinishedCases = () => {
     ticketIsFinished(namedMerge, [merged(preSplit, "chore/ticket-7", "Remaining: part 2"), ...partTwoDone]),
     ticketIsFinished(namedMerge, partTwoDone),
   ], [true, false])
+  const replaced = (line, total = 2) => ({ number: 7, comments: [part(1, total), part(2, total, line)] })
+  const partOneDone = [merged(1, "chore/ticket-7-part-1", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]
+  same("drive.mjs: ticketIsFinished counts a part that reads Replaced by a part of the set as done", [
+    ticketIsFinished(replaced("Replaced by Part 1. This part ships no pull request."), partOneDone),
+    ticketIsFinished({ number: 7, comments: [part(1, 4), part(2, 4, "Replaced by Part 3 and Part 4."), part(3, 4), part(4, 4)] }, [
+      merged(1, "chore/ticket-7-part-1", "Remaining: part 3; part 4"),
+      merged(3, "chore/ticket-7-part-3", "Remaining: part 4"),
+      merged(4, "chore/ticket-7-part-4", "Remaining: none"),
+    ]),
+    ticketIsFinished({ number: 7, comments: [part(1, 4), part(2, 4, "Replaced by Part 3, Part 4"), part(3, 4), part(4, 4)] }, [...partOneDone]),
+  ], [true, true, false])
+  same("drive.mjs: a part that names a missing part or itself in Replaced by stays open", [
+    ticketIsFinished(replaced("Replaced by Part 9."), partOneDone),
+    ticketIsFinished(replaced("Replaced by Part 1, Part 9"), partOneDone),
+    ticketIsFinished(replaced("Replaced by Part 2."), partOneDone),
+  ], [false, false, false])
+  same("lib/order.mjs: the replan order names the Replaced by Part line", /Replaced by Part <n>/.test(renderOrder({ kind: "replan", ticket: TICKET, comments: PART_COMMENTS, place: PLACE, replan: { stuckBranch: "chore/ticket-7", stuckPull: null, overCap: null, cause: null, openParts: [2], mergedParts: [1], currentTotal: 3, highestTotal: 3 } })), true)
   same("drive.mjs: ticketIsFinished on a ticket with no parts is true with one merged Remaining: none and false without it", [
     ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]),
     ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: next step`)]),

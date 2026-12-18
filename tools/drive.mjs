@@ -4086,19 +4086,33 @@ const withReplanNotes = (ticket, extra) => {
  * A find part is done when its findings comment exists. A build part is done when its comment names a merged pull request on
  * a line `Merged in #<number>`, or when a merged pull request ran on its part branch and the newest such one leaves no rest.
  * A re-plan writes the `Merged in` line for work that merged before the split, on a branch with no part number.
+ * A build part is also done when its comment has a line `Replaced by Part <n>` and each named part is another part of the set.
  */
 const partIsDone = (ticket, entry, history) => (entry.find
   ? ticket.comments.some((comment) => comment.kind === "findings" && firstLine(bodyAfterMarker(comment)) === `Findings, part ${entry.number}`)
-  : namesMerge(entry, history) || (history.some((pull) => partBranch(ticket.number, entry.number).test(pull.headRefName)) && partRest(ticket, entry, history) === null))
+  : namesMerge(entry, history) || isReplaced(ticket, entry) || (history.some((pull) => partBranch(ticket.number, entry.number).test(pull.headRefName)) && partRest(ticket, entry, history) === null))
 
 /** The pull request numbers on the lines `Merged in #<number>` of a part comment. */
 const mergedInLines = (body) => [...body.matchAll(/^Merged in #(\d+)\b/gm)].map((match) => Number(match[1]))
+
+/** The part numbers on the line `Replaced by Part <n>[, Part <m>]` of a part comment, or an empty list. */
+const replacedByLines = (body) => {
+  const match = /^Replaced by Part (\d+)((?:,? (?:and )?Part \d+)*)/m.exec(body)
+  return match === null ? [] : [match[1], ...match[2].matchAll(/\d+/g)].map(Number)
+}
+
+/** True when the comment of a part says it is replaced and each part that it names is another part of the same set. A name that is missing from the set leaves the part open. */
+const isReplaced = (ticket, entry) => {
+  const named = replacedByLines(entry.comment.body)
+  const numbers = new Set(partsOf(ticket).map((part) => part.number))
+  return named.length > 0 && named.every((number) => number !== entry.number && numbers.has(number))
+}
 
 const namesMerge = (entry, history) => history.some((pull) => mergedInLines(entry.comment.body).includes(pull.number))
 
 /** The rest that the newest merged pull request of a build part left on its `Part remaining:` line, with that pull request, or null. */
 const partRest = (ticket, entry, history) => {
-  if (entry.find || namesMerge(entry, history)) return null
+  if (entry.find || namesMerge(entry, history) || isReplaced(ticket, entry)) return null
   const pull = history.findLast((candidate) => partBranch(ticket.number, entry.number).test(candidate.headRefName))
   const text = PART_REMAINING_LINE.exec(pull?.body ?? "")?.[1].trim() ?? ""
   return text === "" || text === "none" ? null : { pull, text }
