@@ -3577,6 +3577,7 @@ describe('HabitList', () => {
   }
 
   it.each(['log', 'skip'] as const)('offers one %s chain with only the nearest ancestor selected', async (mode) => {
+    vi.useFakeTimers()
     seedPromptChain()
     const tree = mountPromptChain()
     await TestRenderer.act(async () => { promptChildAction(tree, mode); await Promise.resolve() })
