@@ -1,4 +1,7 @@
+import React from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import type { ViewStyle } from 'react-native'
+import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { I18nextProvider } from 'react-i18next'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +17,14 @@ import { HabitCheck } from '@/components/habits/habit-check'
 import { useAppToastStore } from '@/stores/app-toast-store'
 
 vi.unmock('react-i18next')
+vi.unmock('@/components/ui/sheet')
+vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheet: class extends React.Component<{ children?: React.ReactNode }> {
+    present = () => Promise.resolve()
+    dismiss = () => Promise.resolve()
+    render() { return <>{this.props.children}</> }
+  },
+}))
 vi.mock('expo', async (importOriginal) => ({ ...await importOriginal<typeof import('expo')>(), isRunningInExpoGo: () => true }))
 vi.mock('expo-device', () => ({ isDevice: true }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }), useIsFocused: () => true }))
@@ -66,7 +77,24 @@ async function mountList(ids: string[], answerLog: (id: string) => Response | Pr
     while (typeof node.props.onPress !== 'function') node = node.parent!
     void act(() => { (node.props.onPress as () => void)() })
   }
-  return { press, checks: () => ids.map((id) => checkOf(id).props.status as string) }
+  const pressLabel = async (role: string, matches: (node: ReactTestInstance) => boolean) => {
+    const target = tree!.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === role && matches(node))[0]!
+    await act(() => { (target.props.onPress as () => void)() })
+  }
+  const pressSkip = async (id: string) => {
+    const row = checkOf(id).parent!
+    let node = row
+    while (node.props.testID !== 'habit-row-exit') node = node.parent!
+    const more = node.findAll((child) => String(child.type) === 'Pressable' && child.props.accessibilityLabel === testI18n.t('habits.actions.more'))[0]!
+    await act(() => { (more.props.onPress as () => void)() })
+    await pressLabel('menuitem', (item) => item.findAll((child) => child.props.children === testI18n.t('habits.actions.skip')).length > 0)
+  }
+  const closeSheet = () => act(() => { (tree!.root.findAll((node) => node.type === TrueSheet)[0]!.props.onDidDismiss as () => void)() })
+  const shown = () => ids.filter((id) => tree!.root.findAll((node) => String(node.type) === 'AnimatedView' && node.props.testID === 'habit-row-exit')
+    .some((row) => row.findAll((node) => node.type === HabitCheck).some((check) => habitOf(check) === id) &&
+      (row.props.style as ViewStyle | undefined)?.opacity !== 0))
+  const pressItem = (label: string) => pressLabel('menuitem', (item) => item.findAll((child) => child.props.children === label).length > 0)
+  return { press, pressSkip, pressItem, closeSheet, shown, checks: () => ids.map((id) => checkOf(id).props.status as string) }
 }
 
 const sentLogs = () => harness.requests.filter((request) => request.method === 'POST').map((request) => request.path).sort((left, right) => left.localeCompare(right))
@@ -110,5 +138,81 @@ describe('the first frame of a press on a check of the habit list', () => {
 
     await settle(() => expect(list.checks()).toEqual(['empty']))
     expect(useAppToastStore.getState().currentToast?.presentation).toBe('error')
+  })
+})
+
+const sentSkips = () => harness.requests.filter((request) => request.method === 'POST').map((request) => request.path).sort((left, right) => left.localeCompare(right))
+
+const dueInListData = () => [...new Set(harness.queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
+  .flatMap(([, habits]) => habits ?? []).filter((habit) => habit.scheduledDates.includes(today)).map((habit) => habit.id))]
+
+async function mountSkipList(ids: string[], answerSkip: () => Response | Promise<Response>) {
+  const list = await mountList(ids, () => Response.error())
+  const skipped = new Set<string>()
+  harness.setRoute(`GET ${API.habits.list}`, () => Response.json(makeHabitPage(ids.filter((id) => !skipped.has(id))
+    .map((id) => makeHabit({ id, title: id, position: ids.indexOf(id), dueDate: today })))))
+  for (const id of ids) {
+    harness.setRoute(`POST ${API.habits.skip(id)}`, async () => {
+      const response = await answerSkip()
+      if (response.ok) skipped.add(id)
+      return response
+    })
+  }
+  return list
+}
+
+describe('the first frame of a press on Skip of the habit list', () => {
+  it('hides the row before the menu closes and before the request leaves, and keeps it hidden while the answer is held', async () => {
+    const gate = createGate()
+    const list = await mountSkipList(['a'], () => gate.promise.then(() => new Response(null, { status: 204 })))
+
+    await list.pressSkip('a')
+    expect(list.shown()).toEqual([])
+    expect(dueInListData()).toEqual(['a'])
+    expect(sentSkips()).toEqual([])
+
+    await list.closeSheet()
+    await settle(() => expect(sentSkips()).toEqual([API.habits.skip('a')]))
+    expect(list.shown()).toEqual([])
+    await act(async () => { gate.release(); await Promise.resolve() })
+  })
+
+  it('keeps both rows skipped after two fast presses', async () => {
+    const list = await mountSkipList(['a', 'b', 'c'], () => new Response(null, { status: 204 }))
+
+    await list.pressSkip('a')
+    await list.closeSheet()
+    await list.pressSkip('b')
+    await list.closeSheet()
+    expect(list.shown()).toEqual(['c'])
+
+    await settle(() => expect(sentSkips()).toEqual([API.habits.skip('a'), API.habits.skip('b')]))
+    expect(list.shown()).toEqual(['c'])
+  })
+
+  it('shows the row again and sends no skip when the sheet closes with no skip select', async () => {
+    const list = await mountSkipList(['a', 'b'], () => new Response(null, { status: 204 }))
+
+    await list.pressSkip('a')
+    expect(list.shown()).toEqual(['b'])
+
+    await list.pressItem(testI18n.t('common.select'))
+    await list.closeSheet()
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)) })
+    expect(list.shown()).toEqual(['a', 'b'])
+    expect(sentSkips()).toEqual([])
+    expect(dueInListData()).toEqual(['a', 'b'])
+  })
+
+  it('shows the row again with the error toast when the request fails', async () => {
+    const list = await mountSkipList(['a'], () => Response.json({ error: 'No' }, { status: 400 }))
+
+    await list.pressSkip('a')
+    expect(list.shown()).toEqual([])
+
+    await list.closeSheet()
+    await settle(() => expect(useAppToastStore.getState().currentToast?.presentation).toBe('error'))
+    await settle(() => expect(list.shown()).toEqual(['a']))
+    expect(sentSkips()).toEqual([API.habits.skip('a')])
   })
 })

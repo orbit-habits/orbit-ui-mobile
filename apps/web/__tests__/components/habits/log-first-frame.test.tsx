@@ -4,7 +4,7 @@ import { API } from '@orbit/shared/api'
 import { habitKeys } from '@orbit/shared/query'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { createMockHabit, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
-import { apiCalls, renderHabitList, server, startHabitListApi, stopHabitListApi } from '@/__tests__/support/habit-list-api'
+import { apiCalls, clickRowMenuAction, holdSheetExit, renderHabitList, server, startHabitListApi, stopHabitListApi } from '@/__tests__/support/habit-list-api'
 import { HabitRow } from '@/components/habits/habit-row'
 import { useAppToastStore } from '@/stores/app-toast-store'
 
@@ -84,5 +84,89 @@ describe('the first frame of a press on a check of the habit list', () => {
     await waitFor(() => expect(statuses(['a'])).toEqual(['empty']))
     await waitFor(() => expect(useAppToastStore.getState().currentToast?.presentation).toBe('error'))
     expect(apiCalls('POST', API.habits.log('a'))).toHaveLength(1)
+  })
+})
+
+describe('the first frame of a press on Skip of the habit list', () => {
+  beforeEach(() => startHabitListApi())
+  afterEach(stopHabitListApi)
+
+  const shown = (ids: string[]) => ids.filter((id) => {
+    const row = document.querySelector(`[data-habit-id="${id}"]`)
+    return row !== null && !row.closest('[data-leaving], [data-list-motion][inert]')
+  })
+  const sentSkips = (ids: string[]) => ids.map((id) => apiCalls('POST', API.habits.skip(id)).length)
+
+  async function mountList(ids: string[]) {
+    server.habits = ids.map((id, position) => createMockHabitScheduleItem({ id, title: id, position, dueDate: '2026-09-12', scheduledDates: ['2026-09-12'] }))
+    const { client } = await renderHabitList()
+    return () => [...new Set(client.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
+      .flatMap(([, habits]) => habits ?? []).filter((habit) => habit.scheduledDates.includes('2026-09-12')).map((habit) => habit.id))]
+  }
+
+  it('hides the row before the menu closes and before the request leaves, and keeps it hidden while the answer is held', async () => {
+    const dueInListData = await mountList(['a'])
+    server.handleWrite = () => new Promise<Response>(() => {})
+    const sheet = holdSheetExit()
+
+    await clickRowMenuAction('a', 'habits.actions.skip')
+    expect(shown(['a'])).toEqual([])
+    expect(dueInListData()).toEqual(['a'])
+    expect(sentSkips(['a'])).toEqual([0])
+
+    await sheet.flush()
+    await waitFor(() => expect(sentSkips(['a'])).toEqual([1]))
+    expect(shown(['a'])).toEqual([])
+  })
+
+  it('keeps both rows skipped after two fast presses', async () => {
+    const dueInListData = await mountList(['a', 'b', 'c'])
+    server.handleWrite = (request) => {
+      server.habits = server.habits.map((habit) => request.path === API.habits.skip(habit.id) ? { ...habit, dueDate: '2026-09-13', scheduledDates: ['2026-09-13'] } : habit)
+      return new Response(null, { status: 204 })
+    }
+
+    const sheet = holdSheetExit()
+
+    await clickRowMenuAction('a', 'habits.actions.skip')
+    expect(shown(['a', 'b', 'c'])).toEqual(['b', 'c'])
+    await sheet.flush()
+    await clickRowMenuAction('b', 'habits.actions.skip')
+    expect(shown(['a', 'b', 'c'])).toEqual(['c'])
+    await sheet.flush()
+
+    await waitFor(() => expect(sentSkips(['a', 'b'])).toEqual([1, 1]))
+    await waitFor(() => expect(dueInListData()).toEqual(['c']))
+    expect(shown(['a', 'b', 'c'])).toEqual(['c'])
+  })
+
+  it('shows the row again and sends no skip when the sheet closes with no skip select', async () => {
+    const dueInListData = await mountList(['a', 'b'])
+    const sheet = holdSheetExit()
+
+    await clickRowMenuAction('a', 'habits.actions.skip')
+    expect(shown(['a', 'b'])).toEqual(['b'])
+
+    await act(async () => { fireEvent.keyDown(document.querySelector('[data-menu-sheet]')!, { key: 'Escape' }) })
+    await sheet.flush()
+
+    await waitFor(() => expect(shown(['a', 'b'])).toEqual(['a', 'b']))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)) })
+    expect(sentSkips(['a', 'b'])).toEqual([0, 0])
+    expect(dueInListData()).toEqual(['a', 'b'])
+  })
+
+  it('shows the row again with the error toast when the request fails', async () => {
+    await mountList(['a'])
+    server.handleWrite = () => Response.json({ error: 'No' }, { status: 400 })
+    const sheet = holdSheetExit()
+
+    await clickRowMenuAction('a', 'habits.actions.skip')
+    expect(shown(['a'])).toEqual([])
+
+    await sheet.flush()
+    await waitFor(() => expect(useAppToastStore.getState().currentToast?.presentation).toBe('error'))
+    await waitFor(() => expect(shown(['a'])).toEqual(['a']))
+    expect(sentSkips(['a'])).toEqual([1])
   })
 })

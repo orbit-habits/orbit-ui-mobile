@@ -54,16 +54,18 @@ export function Trigger({ ref, ...props }: ComponentProps<typeof Primitive.Trigg
 
 export const Portal = Primitive.Portal
 
-type ContentProps = Omit<MenuProps, 'open' | 'onClose' | 'anchorRef'>
+type ContentProps = Omit<MenuProps, 'open' | 'onClose' | 'anchorRef'> & {
+  onItemPress?: (id: string) => void
+}
 
-export function Content({ items = [], onSelect, title, shortTitle, titleMode, presentation = 'auto', wideFrom = 900, align = 'end' }: Readonly<ContentProps>) {
+export function Content({ items = [], onSelect, title, shortTitle, titleMode, presentation = 'auto', wideFrom = 900, align = 'end', onItemPress }: Readonly<ContentProps>) {
   const { open, close } = useMenu()
   const { width } = useWindowDimensions()
   const onClose = close
   const orderedItems = [...items.filter((item) => !item.destructive), ...items.filter((item) => item.destructive)]
   const sheet = presentation === 'sheet' || (presentation === 'auto' && width < wideFrom)
   if (!open || items.length === 0) return null
-  if (sheet) return <MenuSheet items={orderedItems} onClose={onClose} onSelect={onSelect} title={title} shortTitle={shortTitle} titleMode={titleMode} />
+  if (sheet) return <MenuSheet items={orderedItems} onClose={onClose} onItemPress={onItemPress} onSelect={onSelect} title={title} shortTitle={shortTitle} titleMode={titleMode} />
   return <AnchoredContent items={orderedItems} title={title} align={align} onSelect={(id) => { onClose(); onSelect?.(id) }} />
 }
 
@@ -98,11 +100,11 @@ function AnchoredContent({ items, title, align, onSelect }: Readonly<{ items: re
   </View></Portal>
 }
 
-function MenuSheet({ items, onSelect, onClose, title, shortTitle, titleMode }: Readonly<ContentProps & { onClose: () => void }>) {
+function MenuSheet({ items, onItemPress, onSelect, onClose, title, shortTitle, titleMode }: Readonly<ContentProps & { onClose: () => void }>) {
   const { sheetRef, closeSheet } = useSheetHost()
   return <Sheet ref={sheetRef} open title={titleMode === 'typed' ? title : shortTitle ?? title} titleMode={titleMode} accessibleTitle={title} onClose={onClose}>
     <View accessibilityRole="menu" accessibilityLabel={title}>
-      <MenuItems items={items ?? []} sheetPresentation onActivate={(id) => closeSheet(() => { onClose(); onSelect?.(id) })} />
+      <MenuItems items={items ?? []} sheetPresentation onActivate={(id) => { onItemPress?.(id); closeSheet(() => { onClose(); onSelect?.(id) }) }} />
     </View>
   </Sheet>
 }

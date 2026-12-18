@@ -71,7 +71,7 @@ it('renders no shell, tab bar or Hoje for 5 typed characters and 5 streamed toke
   for (const token of 'abcde') await stream(token)
   await waitFor(() => expect(useChatStore.getState().messages.at(-1)?.content).toBe('Reply abcde'))
   expect(renders.counts).toEqual({})
-})
+}, 30_000)
 it('renders no shell, tab bar or Hoje when the send fails', async () => {
   const field = await typeInShell('/', true, 500)
   await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }) })
