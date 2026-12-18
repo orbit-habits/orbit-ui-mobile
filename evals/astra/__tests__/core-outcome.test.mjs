@@ -1058,6 +1058,14 @@ describe('the outcome of a human phrasing', () => {
     expect(graded('human-skip-walk-en-1', skip, after('2026-11-13'))).toMatchObject({ pass: false, reason: 'A skipped habit keeps its due date.' })
   })
 
+  // Producer: PendingOperationChangePreviewer.AddChanges (orbit-api) joins the days of a bulk update with ", ".
+  it('reads the joined weekdays of a bulk update', () => {
+    const update = held('updateHabits', 'walk', [['days', 'Tuesday, Thursday']])
+    Object.assign(update.items[0].fields[0], { oldValue: '', proposedValue: ['Tuesday', 'Thursday'] })
+    const after = [{ ...vars('human-update-days-en-1').core.baseline[0], days: ['Tuesday', 'Thursday'] }]
+    expect(graded('human-update-days-en-1', [update], after)).toMatchObject({ pass: true })
+  })
+
   it('takes weekdays in any order and a time inside its span', () => {
     expect(matchesField({ members: ['Monday', 'Friday'] }, '["Friday","Monday"]')).toBe(true)
     expect(matchesField({ members: ['Monday', 'Friday'] }, '["Monday"]')).toBe(false)

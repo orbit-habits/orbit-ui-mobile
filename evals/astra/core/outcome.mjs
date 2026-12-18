@@ -20,14 +20,21 @@ function checklistOf(value) {
   }
 }
 
-// The members of a list, as a preview shows it (its JSON text) or as the account stores it, in one order.
+// The members of a list, as a preview shows it (its JSON text, or the ", " join of an AddChanges row) or as the account
+// stores it, in one order.
 function membersOf(value) {
+  const items = typeof value === 'string' ? listOf(value) : value
+  return Array.isArray(items) ? JSON.stringify(items.map(String).toSorted()) : null
+}
+
+function listOf(text) {
   try {
-    const items = typeof value === 'string' ? JSON.parse(value) : value
-    return Array.isArray(items) ? JSON.stringify(items.map(String).toSorted()) : null
+    const items = JSON.parse(text)
+    if (Array.isArray(items)) return items
   } catch {
-    return null
+    // Not JSON array text: the join that follows.
   }
+  return text.split(',').map((entry) => entry.trim()).filter(Boolean)
 }
 
 // The value a field must take: an exact string, a text that holds one of several words, a date counted from the
