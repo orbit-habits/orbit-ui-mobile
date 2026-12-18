@@ -68,8 +68,8 @@ describe('measured prompt sheet in Chromium', () => {
 
   const rows = (['calendar', 'import', 'consent', 'referral', 'milestone', 'milestone-error', 'achievement', 'achievement-error'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale }))))
   const isOpenRow = ({ sheet, width, locale }: (typeof rows)[number]) => sheet.endsWith('-error') && (width === 320 || (width === 375 && locale === 'pt-BR'))
+  const isMilestone = ({ sheet }: (typeof rows)[number]) => sheet.startsWith('milestone') || sheet.startsWith('achievement')
   const measureRow = async ({ sheet, width, height, locale }: (typeof rows)[number]) => {
-    const isMilestone = sheet.startsWith('milestone') || sheet.startsWith('achievement')
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
@@ -82,7 +82,7 @@ describe('measured prompt sheet in Chromium', () => {
         const card = preview?.querySelector('[data-testid="milestone-share-card"]')
         return !preview || (preview.style.height !== '' && Math.abs(card!.getBoundingClientRect().width - 360 * Number(preview.dataset.previewScale)) < 0.5)
       })
-      const measured = await page.evaluate(() => {
+      return await page.evaluate(() => {
         const prompt = document.querySelector('[data-prompt-sheet]')!
         const dialog = prompt.closest('[role="dialog"]')!
         const centre = (element: Element) => { const box = element.getBoundingClientRect(); return box.left + box.width / 2 }
@@ -123,23 +123,28 @@ describe('measured prompt sheet in Chromium', () => {
           wrapped: titlesThatWrap(),
         }
       })
-      for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
-      expect(measured.column.length).toBeGreaterThanOrEqual(4)
-      expect(measured.orbit).toBe(height < 600 ? 48 : 96)
-      expect(measured.orbitState).toBe(sheet === 'referral' || isMilestone ? 'feliz' : 'parado')
-      expect(measured.cardOverflow).toHaveLength(isMilestone ? 1 : 0)
-      for (const overflow of measured.cardOverflow) expect(overflow).toBeLessThanOrEqual(0.5)
-      expect(measured.buttonLabels).toHaveLength(isMilestone ? 3 : 2)
-      expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
-      expect(measured.closeInset).toBe(24)
-      expect(measured.hidden).toBe(0)
-      if (isMilestone) expect(Number(measured.scale)).toBeGreaterThan(0)
-      expect(measured.closeName).toBe(measured.expectedClose)
-      if (isMilestone) expect(measured.buttonLabels.map((label) => label.text)).toEqual(measured.expectedLabels)
-      expect(measured.wrapped).toEqual([])
     } finally {
       await page.close()
     }
+  }
+  type Measured = Awaited<ReturnType<typeof measureRow>>
+  const expectLayout = (row: (typeof rows)[number], measured: Measured) => {
+    for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
+    expect(measured.column.length).toBeGreaterThanOrEqual(4)
+    expect(measured.orbit).toBe(row.height < 600 ? 48 : 96)
+    expect(measured.orbitState).toBe(row.sheet === 'referral' || isMilestone(row) ? 'feliz' : 'parado')
+    expect(measured.cardOverflow).toHaveLength(isMilestone(row) ? 1 : 0)
+    for (const overflow of measured.cardOverflow) expect(overflow).toBeLessThanOrEqual(0.5)
+    expect(measured.buttonLabels).toHaveLength(isMilestone(row) ? 3 : 2)
+    expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
+    expect(measured.closeInset).toBe(24)
+    expect(measured.closeName).toBe(measured.expectedClose)
+    if (isMilestone(row)) expect(measured.buttonLabels.map((label) => label.text)).toEqual(measured.expectedLabels)
+    expect(measured.wrapped).toEqual([])
+  }
+  const expectFit = (row: (typeof rows)[number], measured: Measured) => {
+    expect(measured.hidden).toBe(0)
+    if (isMilestone(row)) expect(Number(measured.scale)).toBeGreaterThan(0)
   }
 
   it('keeps the width fit of the guided milestone dialog at 320 by 568', async () => {
@@ -161,7 +166,13 @@ describe('measured prompt sheet in Chromium', () => {
     }
   })
 
-  it.each(rows.filter((row) => !isOpenRow(row)))('holds one centre line, the close control at the end edge, each title and button label on one line, the card inside its column, the close control named and no scroll in the $sheet sheet at $width in $locale', measureRow)
+  it.each(rows)('holds one centre line, the close control at the end edge, each title and button label on one line, the card inside its column, the close control named and no scroll in the $sheet sheet at $width in $locale', async (row) => {
+    const measured = await measureRow(row)
+    expectLayout(row, measured)
+    if (!isOpenRow(row)) expectFit(row, measured)
+  })
 
-  it.fails.each(rows.filter(isOpenRow))('is open, the blocks around the card fill the sheet cap, until the owner decides on the cap, the copy or the button stack: holds one centre line, the close control at the end edge, each title and button label on one line, the card inside its column, the close control named and no scroll in the $sheet sheet at $width in $locale', measureRow)
+  it.fails.each(rows.filter(isOpenRow))('is open, the blocks around the card fill the sheet cap, until the owner decides on the cap, the copy or the button stack: no scroll and a card scale above 0 in the $sheet sheet at $width in $locale', async (row) => {
+    expectFit(row, await measureRow(row))
+  })
 })
