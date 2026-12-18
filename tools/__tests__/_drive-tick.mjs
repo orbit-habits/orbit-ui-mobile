@@ -6172,7 +6172,7 @@ const findingCases = async () => {
   await refusedFinding.mem.finding
   same("drive: finding: a run that a hook refused gives its try back, tells the owner nothing and holds its account for 30 minutes", [queued(refusedFinding).map((entry) => entry.tries), only(refusedFinding.calls, "createTicket").length, only(refusedFinding.calls, "notify").length, refusedFinding.mem.heldUntil, refusedFinding.mem.stoppedUntil], [[0], 0, 0, NOW + 30 * MINUTE, null])
   const dayRefusal = { ...limitRun, result: { ...limitRun.result, usageLimitReached: false, error: null, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: NOW + 90 * MINUTE } } }
-  for (const [stem, slot, tickets] of [["harness-review", "harnessReview", [ticket(8, { labels: ["parked"] })]], ["questions", "questions", [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -MINUTE)] })]]]) {
+  for (const [stem, slot, tickets] of [["harness-review", "harnessReview", [ticket(8, { labels: ["parked"] })]], ["questions", "questions", [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -3 * 3600 * 1000)] })]]]) {
     const scene = scenario({ driver: {}, tickets })
     let clockAt = NOW
     scene.env.now = () => clockAt
@@ -9219,6 +9219,92 @@ const lockCases = async () => {
   const rule = await settled([], ["eslint-rules/x.cjs"])
   same("drive: a rule file with no design-system label on the ticket goes to needs:owner and does not merge", [only(rule.calls, "merge").length, reports(rule).length, labelled(rule), rule.launched.length], [0, 1, ["needs:owner"], 0])
   T("drive: the report of a locked path names the path and the label", /eslint-rules\/x\.cjs/.test(reports(rule)[0] ?? "") && /design-system/.test(reports(rule)[0] ?? ""), reports(rule).join(" | "))
+  // A report, a question and an answer have one scope: a pull request or the ticket. Only the same scope ends a question.
+  const noticesOf = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "notices.json"), "utf8"))
+  const keepNotices = (scene, change) => writeFileSync(join(scene.env.stateDir, "notices.json"), `${JSON.stringify({ ...noticesOf(scene), asked: noticesOf(scene).asked.map(change) })}\n`)
+  const requestsOf = (scene) => scene.hq.lines.filter((line) => line.kind === "request")
+  const closedIds = (scene) => scene.hq.lines.filter((line) => line.kind === "decision" && line.decision === "done").map((line) => line.id)
+  const openRequests = (scene) => requestsOf(scene).filter((line) => !scene.hq.lines.some((entry) => entry.kind === "decision" && entry.id === line.id))
+  const decideHold = (scene, id, decision) => scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id, decision, note: null, via: "ecliptic" })
+  const waitingOf = (scene, number) => noticesOf(scene).asked.find((entry) => entry.lock?.pull === number || entry.prNumber === number)
+  const ownerAnswers = (board) => board[0].comments.filter((entry) => entry.kind === "owner-answer")
+  const heldScene = (extra = {}, ticketExtra = {}) => {
+    const board = [ticket(7, ticketExtra)]
+    const pulls = { ui: [pull(30, { files: ["eslint-rules/x.cjs"], ...extra })], api: [], landing: [] }
+    const scene = scenario({ tickets: board, pulls })
+    keepWrites(scene, board, pulls)
+    return { scene, board, pulls }
+  }
+  const twoLocks = async ({ legacy = false } = {}) => {
+    const board = [ticket(7)]
+    const pulls = { ui: [pull(30, { files: ["eslint-rules/x.cjs"] }), pull(31, { files: ["eslint-rules/y.cjs"], headRef: "chore/ticket-7-31" })], api: [], landing: [] }
+    const scene = scenario({ tickets: board, pulls })
+    keepWrites(scene, board, pulls)
+    await scene.run()
+    // An entry from before `hold` has no scope of its own: it takes it from its lock.
+    if (legacy) keepNotices(scene, ({ hold, ...entry }) => entry)
+    return { scene, board, pulls }
+  }
+  for (const legacy of [false, true]) {
+    const two = await twoLocks({ legacy })
+    const first = waitingOf(two.scene, 30)
+    const second = waitingOf(two.scene, 31)
+    decideHold(two.scene, first.id, "yes")
+    await two.scene.run()
+    same(`drive: a Sim on ui#30 keeps the lock question of ui#31 open with the same id${legacy ? " (an entry with no hold)" : ""}`, [openRequests(two.scene).map((line) => line.id), closedIds(two.scene), noticesOf(two.scene).asked.map((entry) => entry.id), first.id === second.id], [[second.id], [], [second.id], false])
+    T("drive: the answer to a lock question of one pull request carries the hidden hold line of that pull request", ownerAnswers(two.board).every((entry) => entry.body.includes("<!-- orbit-drive-hold:ui#30 -->")) && ownerAnswers(two.board).length === 1, ownerAnswers(two.board).map((entry) => entry.body).join(" | "))
+  }
+  // A lock question and a later question of the whole ticket are both open. An answer to the ticket question keeps the lock question.
+  const both = heldScene()
+  await both.scene.run()
+  both.board[0].labels.push("needs:owner")
+  both.board[0].comments.push(comment("needs-owner", "chore/ticket-7-part-2: NEEDS_DECISION: Raise the price?", 0))
+  await both.scene.run()
+  const ticketQuestion = requestsOf(both.scene).find((line) => line.text.includes("Raise the price"))
+  const lockQuestion = waitingOf(both.scene, 30)
+  same("drive: a lock question and a later question of the whole ticket are both open", [openRequests(both.scene).length, closedIds(both.scene)], [2, []])
+  decideHold(both.scene, ticketQuestion.id, "yes")
+  await both.scene.run()
+  await both.scene.run()
+  same("drive: an answer to the question of the ticket keeps the lock question open, with one request and no second needs-owner comment", [openRequests(both.scene).map((line) => line.id), noticesOf(both.scene).asked.map((entry) => entry.id), both.board[0].comments.filter((entry) => entry.kind === "needs-owner" && entry.body.includes("cannot merge")).length, closedIds(both.scene)], [[lockQuestion.id], [lockQuestion.id], 1, []])
+  // A newer lock report does not close an older question of the ticket.
+  const older = heldScene({ files: ["apps/web/a.ts"] }, { labels: ["repo:ui", "Improvement", "needs:owner"], comments: [comment("needs-owner", "chore/ticket-7-part-2: NEEDS_DECISION: Raise the price?", -3 * 3600 * 1000)] })
+  await older.scene.run()
+  older.pulls.ui[0].files = ["eslint-rules/x.cjs"]
+  await older.scene.run()
+  await older.scene.run()
+  same("drive: a newer lock report does not close an older question of the ticket", [openRequests(older.scene).map((line) => line.text.includes("Raise the price")), closedIds(older.scene), noticesOf(older.scene).asked.length], [[true, false], [], 2])
+  // The driver stopped between the `needs-owner` comment and the `asked` write: the retry makes the entry.
+  const unnamedTicket = { labels: ["repo:ui", "Bug", "design-system"], body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" }
+  for (const [label, extra, ticketExtra] of [["lock", {}, {}], ["cross-repository", { crossRepository: true, files: ["apps/web/a.ts"] }, {}], ["unnamed-path", {}, unnamedTicket]]) {
+    const lost = heldScene(extra, ticketExtra)
+    await lost.scene.run()
+    writeFileSync(join(lost.scene.env.stateDir, "notices.json"), `${JSON.stringify({ ...noticesOf(lost.scene), asked: [] })}\n`)
+    lost.scene.hq.lines.length = 0
+    await lost.scene.run()
+    await lost.scene.run()
+    same(`drive: a ${label} question that the first ask lost is asked again, and two ticks keep one open request`, [openRequests(lost.scene).length, noticesOf(lost.scene).asked.map((entry) => entry.hold), lost.board[0].comments.filter((entry) => entry.kind === "needs-owner").length], [1, ["ui#30"], 1])
+  }
+  // `/questions --auto` posts an `owner-question` with no key line on the ticket of a held pull request. It names the pull request, so it holds the same scope.
+  for (const [label, forget] of [["that is still asked", false], ["whose question was lost", true]]) {
+    const queued = heldScene()
+    await queued.scene.run()
+    if (forget) {
+      writeFileSync(join(queued.scene.env.stateDir, "notices.json"), `${JSON.stringify({ ...noticesOf(queued.scene), asked: [] })}\n`)
+      queued.scene.hq.lines.length = 0
+    }
+    queued.board[0].comments.push(comment("owner-question", "May the rule file of ui#30 change?\n\nRecommended: Sim", MINUTE))
+    await queued.scene.run()
+    await queued.scene.run()
+    same(`drive: an owner-question that names the held pull request ${label} leaves one open request after two ticks and writes no owner-answer`, [openRequests(queued.scene).map((line) => line.text.startsWith("May the rule file")), noticesOf(queued.scene).asked.length, ownerAnswers(queued.board).length], [[true], 1, 0])
+  }
+  // The repository of a held pull request is unread in this tick: the question stays open, and an answer waits for the read.
+  const blind = heldScene()
+  await blind.scene.run()
+  const readUi = blind.scene.env.github.readRepositoryState
+  blind.scene.env.github.readRepositoryState = async (key, ...rest) => { if (key === "ui") throw new Error("ui unread"); return readUi(key, ...rest) }
+  await blind.scene.run()
+  same("drive: an unread repository keeps the question of its pull request open", [noticesOf(blind.scene).asked.length, closedIds(blind.scene)], [1, []])
   const red = await settled([], ["eslint-rules/x.cjs"], { checks: [check("Unit Tests", "FAILURE"), ...lint] })
   same("drive: a locked path with a red check goes to needs:owner and gets no ci-fix order", [reports(red).length, red.launched.length], [1, 0])
   const open = await settled(["design-system"], ["eslint-rules/x.cjs"])
