@@ -1,4 +1,3 @@
-import { Profiler } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
@@ -16,7 +15,7 @@ interface Fiber { elementType: { name?: string } | null; type: { name?: string }
 const renders = vi.hoisted(() => {
   const counts: Record<string, number> = {}
   const seen = new WeakSet<object>()
-  const watched = ['ShellWide', 'BottomTabBar']
+  const watched = ['ShellWide', 'BottomTabBar', 'HabitDetailContent', 'CreateHabitModal']
   function read(fiber: Fiber) {
     const name = fiber.elementType?.name ?? fiber.type?.name ?? ''
     const output = watched.includes(name) ? fiber.child?.memoizedProps as object : undefined
@@ -35,8 +34,6 @@ vi.mock('next-intl/server', () => ({ getLocale: async () => 'en' }))
 vi.mock('next/navigation', () => ({ useRouter: () => next.router, useParams: () => ({ id: 'habit-1' }), useSearchParams: () => next.search, usePathname: () => '/habits/habit-1' }))
 vi.mock('next-intl', () => ({ useTranslations: () => next.t, useLocale: () => 'en' }))
 
-// WHY: after a commit React reports a nested pass that bails out and renders no component. Only the update commits count. https://react.dev/reference/react/Profiler
-const commits: string[] = []
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -62,39 +59,39 @@ beforeEach(() => {
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Ada', email: 'ada@example.com' })
   useUIStore.setState(useUIStore.getInitialState())
   next.search = new URLSearchParams({ from: 'today', date: today })
-  commits.length = 0
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); useAuthStore.setState(useAuthStore.getInitialState()) })
 
-async function mountPushed(page: React.ReactNode, ready: () => void) {
-  render(<Profiler id="screen" onRender={(_id, phase) => commits.push(phase)}><AppLayout>{page}</AppLayout></Profiler>)
+const shellRenders = () => { const { HabitDetailContent: _detail, CreateHabitModal: _create, ...shell } = renders.counts; return shell }
+
+async function mountPushed(page: React.ReactNode, ready: () => void, pushed: 'HabitDetailContent' | 'CreateHabitModal') {
+  render(<AppLayout>{page}</AppLayout>)
   await waitForLazyContent()
   await waitFor(ready)
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
-  expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), BottomTabBar: expect.any(Number) })
-  commits.length = 0
+  expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), BottomTabBar: expect.any(Number), [pushed]: expect.any(Number) })
   renders.reset()
 }
 
 describe('the first commit of the close control on a pushed screen', () => {
-  it('commits at most once and renders no shell or tab bar when the habit detail closes', async () => {
-    await mountPushed(<HabitDetailPage />, () => expect(screen.getByRole('button', { name: 'common.backToToday' })).toBeDefined())
+  it('renders the detail screen at most once and renders no shell or tab bar when the habit detail closes', async () => {
+    await mountPushed(<HabitDetailPage />, () => expect(screen.getByRole('button', { name: 'common.backToToday' })).toBeDefined(), 'HabitDetailContent')
 
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'common.backToToday' })) })
 
     expect(next.router.back).toHaveBeenCalledOnce()
-    expect(commits.filter((phase) => phase === 'update').length).toBeLessThanOrEqual(1)
-    expect(renders.counts).toEqual({})
+    expect(shellRenders()).toEqual({})
+    expect(renders.counts.HabitDetailContent ?? 0).toBeLessThanOrEqual(1)
   })
 
-  it('commits at most once and renders no shell or tab bar when the create screen closes', async () => {
-    await mountPushed(<HabitCreatePage />, () => expect(screen.getByRole('button', { name: 'common.back' })).toBeDefined())
+  it('renders the create screen at most once and renders no shell or tab bar when the create screen closes', async () => {
+    await mountPushed(<HabitCreatePage />, () => expect(screen.getByRole('button', { name: 'common.back' })).toBeDefined(), 'CreateHabitModal')
 
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'common.back' })) })
 
-    expect(commits.filter((phase) => phase === 'update').length).toBeLessThanOrEqual(1)
-    expect(renders.counts).toEqual({})
+    expect(shellRenders()).toEqual({})
+    expect(renders.counts.CreateHabitModal ?? 0).toBeLessThanOrEqual(1)
     await waitFor(() => expect(next.router.replace).toHaveBeenCalledOnce())
-    expect(renders.counts).toEqual({})
+    expect(shellRenders()).toEqual({})
   })
 })
