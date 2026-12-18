@@ -2,6 +2,8 @@ import reminderWire from '@orbit/shared/test-support/fixtures/habit-reminder-wir
 import { habitScheduleChildSchema } from '@orbit/shared/types/habit'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { Platform } from 'react-native'
+import { API } from '@orbit/shared/api'
 import {
   gamificationKeys,
   goalKeys,
@@ -10,6 +12,8 @@ import {
   tagKeys,
 } from '@orbit/shared/query'
 import { formatAPIDate } from '@orbit/shared/utils'
+import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
+import { clearAllTokens, setToken } from '@/lib/secure-store'
 import {
   buildOptimisticDuplicateHabit,
   buildOptimisticHabit,
@@ -27,23 +31,36 @@ import type {
   UpdateHabitRequest,
 } from '@orbit/shared/types/habit'
 
-const mocks = vi.hoisted(() => ({
-  isQueuedResult: vi.fn((value: unknown) => (
-    typeof value === 'object' &&
-    value !== null &&
-    'queued' in value &&
-    (value as { queued?: boolean }).queued === true
-  )),
-  syncWidgetData: vi.fn(async () => {}),
-}))
+const widgetSyncs: { payload: string; token: string | undefined }[] = []
+const widgetPayload = { items: [] }
+const settleWidget = () => new Promise((resolve) => setTimeout(resolve, 20))
 
-vi.mock('@/lib/offline-mutations', () => ({
-  isQueuedResult: mocks.isQueuedResult,
-}))
+beforeEach(async () => {
+  Platform.OS = 'android'
+  widgetSyncs.length = 0
+  __setOrbitWidgetModuleForTests({
+    saveToken: () => Promise.resolve(),
+    clearToken: () => Promise.resolve(),
+    syncTheme: () => Promise.resolve(),
+    syncWidgetData: (payload, token) => {
+      widgetSyncs.push({ payload, token })
+      return Promise.resolve()
+    },
+  })
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url).pathname
+    return path === API.habits.widget
+      ? Promise.resolve(Response.json(widgetPayload))
+      : Promise.reject(new Error(`Unexpected request: ${path}`))
+  })
+  await setToken('widget-token')
+})
 
-vi.mock('@/lib/orbit-widget', () => ({
-  syncWidgetData: mocks.syncWidgetData,
-}))
+afterEach(async () => {
+  await settleWidget()
+  vi.unstubAllGlobals()
+  await clearAllTokens()
+})
 
 function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -123,158 +140,107 @@ function makeChild(overrides: Partial<HabitScheduleChild> = {}): HabitScheduleCh
 }
 
 describe('finalizeHabitMutation', () => {
+  const queuedResult = { queued: true, queuedMutationId: 'offline-mutation-1' }
+  const everything = { habitId: 'habit-1', includeGoals: true, includeProfile: true, includeGamification: true }
+  let client: QueryClient
+
+  function seed(keys: readonly (readonly unknown[])[]): void {
+    for (const key of keys) client.setQueryData(key, [])
+  }
+
+  const isInvalidated = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated
+
   beforeEach(() => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2025-02-10T12:00:00Z'))
-    mocks.syncWidgetData.mockClear()
+    client = createQueryClient()
   })
 
   afterEach(() => {
-    vi.useRealTimers()
+    client.clear()
   })
 
-  it('marks the calendar stale without refetching when a mutation enters the queue', () => {
-    const queryClient = {
-      getQueryCache: () => ({ findAll: () => [] }),
-    removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}),
-    isMutating: vi.fn(() => 0),
-    }
+  it('marks the calendar stale without refetching when a mutation enters the queue', async () => {
+    const calendar = habitKeys.calendarPrefix()
+    seed([calendar, habitKeys.lists(), habitKeys.detail('habit-1'), goalKeys.lists()])
+    let calendarReads = 0
+    const observer = new QueryObserver(client, { queryKey: calendar, queryFn: () => { calendarReads += 1; return [] }, staleTime: Infinity })
+    const unsubscribe = observer.subscribe(() => {})
 
-    finalizeHabitMutation(
-      queryClient as never,
-      { queued: true, queuedMutationId: 'offline-mutation-1' },
-      null,
-      {
-        habitId: 'habit-1',
-        includeGoals: true,
-        includeProfile: true,
-        includeGamification: true,
-      },
-    )
+    finalizeHabitMutation(client, queuedResult, null, everything)
+    await settleWidget()
 
-    expect(queryClient.invalidateQueries).toHaveBeenCalledOnce()
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.calendarPrefix(),
-      refetchType: 'none',
-    })
-    expect(mocks.syncWidgetData).not.toHaveBeenCalled()
+    expect(isInvalidated(calendar)).toBe(true)
+    expect(calendarReads).toBe(0)
+    for (const key of [habitKeys.lists(), habitKeys.detail('habit-1'), goalKeys.lists()]) expect(isInvalidated(key)).toBe(false)
+    expect(widgetSyncs).toEqual([])
+    unsubscribe()
   })
 
-  it('invalidates habit-related caches and refreshes the widget on success', () => {
-    const queryClient = {
-      getQueryCache: () => ({ findAll: () => [] }),
-    removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}),
-    isMutating: vi.fn(() => 0),
-    }
+  it('invalidates habit-related caches and refreshes the widget on success', async () => {
+    const keys = [
+      habitKeys.lists(), habitKeys.calendarPrefix(), habitKeys.summaryPrefix(), habitKeys.detail('habit-1'), habitKeys.fullDetail('habit-1'),
+      habitKeys.logs('habit-1'), habitKeys.metrics('habit-1'), habitKeys.count(), goalKeys.lists(), profileKeys.all, gamificationKeys.all,
+    ]
+    seed(keys)
+    seed([habitKeys.detail('habit-2'), tagKeys.lists()])
 
-    finalizeHabitMutation(
-      queryClient as never,
-      { ok: true },
-      null,
-      {
-        habitId: 'habit-1',
-        includeGoals: true,
-        includeProfile: true,
-        includeGamification: true,
-      },
-    )
+    finalizeHabitMutation(client, { ok: true }, null, everything)
 
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.calendarPrefix(),
-    })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.summaryPrefix(),
-    })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.detail('habit-1'),
-    })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.fullDetail('habit-1'),
-    })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: gamificationKeys.all })
-    expect(mocks.syncWidgetData).toHaveBeenCalledTimes(1)
+    for (const key of keys) expect(isInvalidated(key)).toBe(true)
+    for (const key of [habitKeys.detail('habit-2'), tagKeys.lists()]) expect(isInvalidated(key)).toBe(false)
+    await vi.waitFor(() => expect(widgetSyncs).toEqual([{ payload: JSON.stringify(widgetPayload), token: 'widget-token' }]))
   })
 
-  it('returns immediately instead of waiting for invalidations to settle', () => {
-    const pendingInvalidation = new Promise<void>(() => {})
-    const queryClient = {
-      getQueryCache: () => ({ findAll: () => [] }),
-    removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(() => pendingInvalidation),
-    isMutating: vi.fn(() => 0),
-    }
+  it('returns immediately instead of waiting for invalidations to settle', async () => {
+    const key = habitKeys.lists()
+    seed([key, habitKeys.summaryPrefix()])
+    let listReads = 0
+    const observer = new QueryObserver(client, { queryKey: key, queryFn: () => { listReads += 1; return new Promise<never[]>(() => {}) }, staleTime: Infinity })
+    const unsubscribe = observer.subscribe(() => {})
 
-    const result = finalizeHabitMutation(
-      queryClient as never,
-      { ok: true },
-      null,
-      {
-        habitId: 'habit-1',
-        includeGoals: true,
-        includeProfile: true,
-        includeGamification: true,
-      },
-    )
+    const result = finalizeHabitMutation(client, { ok: true }, null, everything)
 
     expect(result).toBeUndefined()
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.summaryPrefix(),
-    })
-    expect(mocks.syncWidgetData).toHaveBeenCalledTimes(1)
+    expect(listReads).toBe(1)
+    expect(client.getQueryState(key)?.fetchStatus).toBe('fetching')
+    expect(isInvalidated(habitKeys.summaryPrefix())).toBe(true)
+    await vi.waitFor(() => expect(widgetSyncs).toHaveLength(1))
+    unsubscribe()
   })
 
   it('invalidates the habit count by default and allows writes to skip it', () => {
-    const withCount = { getQueryCache: () => ({ findAll: () => [] }),
-    removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}), isMutating: vi.fn(() => 0) }
-    finalizeHabitMutation(withCount as never, { ok: true }, null, { includeCount: true })
-    expect(withCount.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.count() })
+    seed([habitKeys.count(), goalKeys.lists()])
+    finalizeHabitMutation(client, { ok: true }, null, { includeCount: true })
+    expect(isInvalidated(habitKeys.count())).toBe(true)
+    expect(isInvalidated(goalKeys.lists())).toBe(false)
 
-    const withoutCount = { getQueryCache: () => ({ findAll: () => [] }),
-    removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}), isMutating: vi.fn(() => 0) }
-    finalizeHabitMutation(withoutCount as never, { ok: true }, null, { includeGoals: true, includeCount: false })
-    expect(withoutCount.invalidateQueries).not.toHaveBeenCalledWith({ queryKey: habitKeys.count() })
+    client.setQueryData(habitKeys.count(), [])
+    client.setQueryData(goalKeys.lists(), [])
+    finalizeHabitMutation(client, { ok: true }, null, { includeGoals: true, includeCount: false })
+    expect(isInvalidated(habitKeys.count())).toBe(false)
+    expect(isInvalidated(goalKeys.lists())).toBe(true)
   })
 
-  it('still refetches on a plain (non-queued) online error so the cache reconciles', () => {
-    const queryClient = { getQueryCache: () => ({ findAll: () => [] }),
-    removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}), isMutating: vi.fn(() => 0) }
+  it('still refetches on a plain (non-queued) online error so the cache reconciles', async () => {
+    seed([habitKeys.lists(), goalKeys.lists(), profileKeys.all])
 
-    finalizeHabitMutation(queryClient as never, { ok: true }, new Error('network'), {
-      includeGoals: true,
-    })
+    finalizeHabitMutation(client, { ok: true }, new Error('network'), { includeGoals: true })
 
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
-    expect(mocks.syncWidgetData).toHaveBeenCalledTimes(1)
+    expect(isInvalidated(habitKeys.lists())).toBe(true)
+    expect(isInvalidated(goalKeys.lists())).toBe(true)
+    expect(isInvalidated(profileKeys.all)).toBe(false)
+    await vi.waitFor(() => expect(widgetSyncs).toHaveLength(1))
   })
 
-  it('still limits queued error invalidation to the calendar cache', () => {
-    const queryClient = { getQueryCache: () => ({ findAll: () => [] }),
-    removeQueries: vi.fn(),
-    invalidateQueries: vi.fn(async () => {}), isMutating: vi.fn(() => 0) }
+  it('still limits queued error invalidation to the calendar cache', async () => {
+    seed([habitKeys.calendarPrefix(), habitKeys.lists(), goalKeys.lists()])
 
-    finalizeHabitMutation(
-      queryClient as never,
-      { queued: true, queuedMutationId: 'offline-1' },
-      new Error('network'),
-      { includeGoals: true },
-    )
+    finalizeHabitMutation(client, queuedResult, new Error('network'), { includeGoals: true })
+    await settleWidget()
 
-    expect(queryClient.invalidateQueries).toHaveBeenCalledOnce()
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.calendarPrefix(),
-      refetchType: 'none',
-    })
-    expect(mocks.syncWidgetData).not.toHaveBeenCalled()
+    expect(isInvalidated(habitKeys.calendarPrefix())).toBe(true)
+    expect(isInvalidated(habitKeys.lists())).toBe(false)
+    expect(isInvalidated(goalKeys.lists())).toBe(false)
+    expect(widgetSyncs).toEqual([])
   })
 })
 
