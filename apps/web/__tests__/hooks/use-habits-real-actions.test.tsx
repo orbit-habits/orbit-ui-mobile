@@ -173,7 +173,7 @@ describe('useLogHabit onSuccess', () => {
 })
 
 describe('useRestoreHabit', () => {
-  const restoredViews = () => [habitKeys.count(), habitKeys.summaryPrefix(), goalKeys.lists()]
+  const restoredViews = () => [habitKeys.list({}), habitKeys.calendar('2026-12-01', '2026-12-31'), habitKeys.count(), habitKeys.summaryPrefix(), goalKeys.lists()]
 
   it('sends the restore request, marks the delete-affected views stale, and confirms', async () => {
     fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
