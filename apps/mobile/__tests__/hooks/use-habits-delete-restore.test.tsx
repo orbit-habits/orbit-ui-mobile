@@ -1,10 +1,11 @@
 import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { QueryObserver } from '@tanstack/react-query'
-import { createMockGoal, createMockHabitScheduleChild, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockGamificationProfile, createMockGoal, createMockHabitScheduleChild, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
 import { gamificationKeys, goalKeys, habitKeys, profileKeys, tagKeys } from '@orbit/shared/query'
 import { getModalError } from '@orbit/shared/stores'
+import type { GamificationProfile } from '@orbit/shared/types/gamification'
 import type { Goal } from '@orbit/shared/types/goal'
 import type { HabitDetail, HabitScheduleItem } from '@orbit/shared/types/habit'
 import type { Profile } from '@orbit/shared/types/profile'
@@ -180,14 +181,26 @@ describe('mobile habit hooks queued edit, parent move, single delete Undo and re
       await act(async () => { await hook.current.mutateAsync('habit-1') })
       expect(getAll()).toHaveLength(1)
 
-      setOnline(true)
-      let flush!: Promise<unknown>
-      await act(() => { flush = flushQueuedMutations() })
-      await vi.waitFor(() => expect(requestRoutes()).toEqual([`DELETE ${API.habits.delete('habit-1')}`]))
-      await pressUndo()
-      await act(async () => { deleteGate.release(); await flush })
+      let listReads = 0
+      const observer = new QueryObserver(harness.queryClient, {
+        queryKey: habitKeys.list({}),
+        queryFn: () => { listReads += 1; return Promise.resolve([makeHabit({ id: 'habit-1' })]) },
+        staleTime: Infinity,
+      })
+      const unsubscribe = observer.subscribe(() => {})
+      try {
+        setOnline(true)
+        let flush!: Promise<unknown>
+        await act(() => { flush = flushQueuedMutations() })
+        await vi.waitFor(() => expect(requestRoutes()).toEqual([`DELETE ${API.habits.delete('habit-1')}`]))
+        await pressUndo()
+        await act(async () => { deleteGate.release(); await flush })
 
-      await vi.waitFor(() => expect(requestRoutes()).toEqual([`DELETE ${API.habits.delete('habit-1')}`, restoreRoute]))
+        await vi.waitFor(() => expect(requestRoutes()).toEqual([`DELETE ${API.habits.delete('habit-1')}`, restoreRoute]))
+        await vi.waitFor(() => expect(listReads).toBe(2))
+      } finally {
+        unsubscribe()
+      }
       await vi.waitFor(() => expect(habitList().map((habit) => habit.id)).toEqual(['habit-1']))
       expect(getAll()).toEqual([])
       expect(useOfflineSyncStore.getState().drops).toEqual([])
@@ -269,7 +282,7 @@ describe('mobile habit hooks queued edit, parent move, single delete Undo and re
     harness.queryClient.setQueryData(tagKeys.lists(), [])
     harness.queryClient.setQueryData(goalKeys.lists(), [createMockGoal({ id: 'goal-1', currentValue: 0, targetValue: 10, progressPercentage: 0 })])
     harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC', currentStreak: 0, hasCompletedOnboarding: true }))
-    harness.queryClient.setQueryData(gamificationKeys.profile(), { totalXp: 100 })
+    harness.queryClient.setQueryData(gamificationKeys.profile(), createMockGamificationProfile({ totalXp: 100 }))
     harness.setRoute(`POST ${API.habits.log('habit-1')}`, () => Response.json({
       ...makeLogResponse('log-1', { isFirstCompletionToday: true, currentStreak: 3 }),
       xpEarned: 25,
@@ -284,7 +297,7 @@ describe('mobile habit hooks queued edit, parent move, single delete Undo and re
     expect(useUIStore.getState().allDoneCelebratedDate).toBe(today)
     expect(harness.queryClient.getQueryData<Profile>(profileKeys.detail())?.currentStreak).toBe(3)
     expect(harness.queryClient.getQueryData<Goal[]>(goalKeys.lists())?.[0]).toMatchObject({ currentValue: 4, progressPercentage: 40 })
-    expect(harness.queryClient.getQueryData<{ totalXp: number }>(gamificationKeys.profile())?.totalXp).toBe(125)
+    expect(harness.queryClient.getQueryData<GamificationProfile>(gamificationKeys.profile())?.totalXp).toBe(125)
     for (const key of [goalKeys.lists(), gamificationKeys.profile(), profileKeys.detail()]) expect(isInvalidated(key)).toBe(true)
   })
 
