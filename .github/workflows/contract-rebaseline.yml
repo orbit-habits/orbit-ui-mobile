@@ -34,14 +34,28 @@ jobs:
           node packages/shared/scripts/generate-contract.mjs --candidate "$api_commit"
 
       # The pin alone never publishes. It moves with the next change to the output or the selection.
-      - name: Keep the pin when the output and the selection did not move
+      # An open routine branch is the baseline, so a run that matches it pushes nothing.
+      - id: compare
         run: |
+          set -euo pipefail
+          branch=chore/contract-snapshot
+          comparison=HEAD
+          if git ls-remote --exit-code --heads origin "$branch"; then
+            git fetch --depth=1 origin "$branch:refs/remotes/origin/$branch"
+            comparison="origin/$branch"
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+          fi
           dir=packages/shared/src/types/__generated__
-          if [ -z "$(git status --porcelain -- "$dir/api.generated.ts" "$dir/api.spec.selection.json")" ]; then
-            git checkout -- "$dir/api.spec.commit"
+          if git diff --quiet "$comparison" -- "$dir/api.generated.ts" "$dir/api.spec.selection.json"; then
+            echo 'moved=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'moved=true' >> "$GITHUB_OUTPUT"
           fi
 
       - id: app-token
+        if: steps.compare.outputs.moved == 'true'
         uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.CONTRACT_REBASELINE_APP_ID }}
@@ -49,7 +63,8 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - uses: peter-evans/create-pull-request@v8
+      - if: steps.compare.outputs.moved == 'true'
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ steps.app-token.outputs.token }}
           branch: chore/contract-snapshot

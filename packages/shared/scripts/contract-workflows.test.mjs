@@ -9,23 +9,53 @@ import sharedConfig from '../vitest.config.ts'
 import { repositoryRoot as repository } from '../src/test-support/repository-root.ts'
 
 const directory = `packages/shared/${generatedDirectory}`
+const branch = 'chore/contract-snapshot'
 const roots = []
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
 const steps = yaml.load(readFileSync(resolve(repository, '.github/workflows/contract-rebaseline.yml'), 'utf8')).jobs.rebaseline.steps
-const keepPin = steps.find((step) => step.name === 'Keep the pin when the output and the selection did not move')
-const pin = `${'a'.repeat(40)}\n`
+const compare = steps.find((step) => step.id === 'compare')
 
-function checkout() {
+function stage(routine) {
   const root = mkdtempSync(resolve(tmpdir(), 'orbit-rebaseline-'))
   roots.push(root)
-  mkdirSync(resolve(root, directory), { recursive: true })
-  writeFileSync(resolve(root, directory, 'api.spec.commit'), pin)
-  writeFileSync(resolve(root, directory, 'api.spec.selection.json'), '{"id":"orbit-http-v1"}\n')
-  writeFileSync(resolve(root, directory, 'api.generated.ts'), 'snapshot\n')
-  git(root, 'init', '--quiet')
-  git(root, 'add', '.')
-  git(root, '-c', 'user.name=Contract tests', '-c', 'user.email=contract@example.invalid', 'commit', '--quiet', '-m', 'Contract')
-  return root
+  const remote = resolve(root, 'remote')
+  const work = resolve(root, 'work')
+  git(root, 'init', '--bare', remote)
+  git(root, 'clone', '--quiet', remote, work)
+  git(work, 'config', 'user.name', 'Contract tests')
+  git(work, 'config', 'user.email', 'contract@example.invalid')
+  git(work, 'switch', '--create', 'main')
+  const write = (file, text) => {
+    mkdirSync(resolve(work, directory), { recursive: true })
+    writeFileSync(resolve(work, directory, file), text)
+  }
+  write('api.spec.commit', `${'a'.repeat(40)}\n`)
+  write('api.spec.selection.json', '{"id":"orbit-http-v1"}\n')
+  write('api.generated.ts', 'main output\n')
+  git(work, 'add', '.')
+  git(work, 'commit', '--quiet', '-m', 'Contract')
+  git(work, 'push', '--quiet', 'origin', 'main')
+  if (routine) {
+    git(work, 'switch', '--quiet', '--create', branch)
+    write('api.spec.commit', `${'b'.repeat(40)}\n`)
+    write('api.generated.ts', 'routine output\n')
+    git(work, 'commit', '--quiet', '--all', '-m', 'Routine')
+    git(work, 'push', '--quiet', 'origin', branch)
+    git(work, 'switch', '--quiet', 'main')
+    writeFileSync(resolve(work, 'unrelated.txt'), 'main moved\n')
+    git(work, 'add', 'unrelated.txt')
+    git(work, 'commit', '--quiet', '-m', 'Unrelated')
+  }
+  write('api.spec.commit', `${'c'.repeat(40)}\n`)
+  return { root, write }
+}
+
+function moved(staged) {
+  const output = resolve(staged.root, 'output')
+  const result = spawnSync('bash', ['-c', compare.run], { cwd: resolve(staged.root, 'work'),
+    env: { ...process.env, GITHUB_OUTPUT: output }, encoding: 'utf8' })
+  expect(result.status, result.stderr).toBe(0)
+  return readFileSync(output, 'utf8')
 }
 
 afterEach(() => {
@@ -38,21 +68,21 @@ it('keeps generated contract artifacts eligible for workspace coverage', () => {
 })
 
 it.each([
-  ['api.spec.commit', false],
-  ['api.spec.selection.json', true],
-  ['api.generated.ts', true],
-])('a move of %s publishes the new pin: %s', (changed, published) => {
-  const root = checkout()
-  writeFileSync(resolve(root, directory, 'api.spec.commit'), `${'b'.repeat(40)}\n`)
-  if (changed !== 'api.spec.commit') writeFileSync(resolve(root, directory, changed), 'moved\n')
-  const result = spawnSync('bash', ['-c', keepPin.run], { cwd: root, encoding: 'utf8' })
-  expect(result.status, result.stderr).toBe(0)
-  expect(readFileSync(resolve(root, directory, 'api.spec.commit'), 'utf8') !== pin).toBe(published)
+  ['an open routine branch holds the new output, so a moved pin alone publishes nothing', true, 'routine output\n', 'moved=false\n'],
+  ['an open routine branch differs from the new output', true, 'newer output\n', 'moved=true\n'],
+  ['no routine branch and the output equals main, so a moved pin alone publishes nothing', false, 'main output\n', 'moved=false\n'],
+  ['no routine branch and the output moved', false, 'newer output\n', 'moved=true\n'],
+])('%s', (_name, routine, output, expected) => {
+  const staged = stage(routine)
+  staged.write('api.generated.ts', output)
+  expect(moved(staged)).toBe(expected)
 })
 
-it('mints the write token only after the install and the generator ran', () => {
+it('mints the write token and opens the pull request only when the output moved, after the install and the generator', () => {
   const token = steps.findIndex((step) => step.id === 'app-token')
+  const publish = steps.find((step) => step.uses?.startsWith('peter-evans/create-pull-request@'))
   expect(token).toBeGreaterThan(steps.findIndex((step) => step.run?.startsWith('npm ci')))
-  expect(token).toBeGreaterThan(steps.indexOf(keepPin))
+  expect(token).toBeGreaterThan(steps.indexOf(compare))
+  for (const step of [steps[token], publish]) expect(step.if).toBe("steps.compare.outputs.moved == 'true'")
   expect(steps[0].with['persist-credentials']).toBe(false)
 })
