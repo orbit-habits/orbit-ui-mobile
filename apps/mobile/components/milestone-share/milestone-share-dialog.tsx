@@ -16,11 +16,11 @@ const PANEL_MAX_WIDTH = 420
 /** Scales the card to fit the column width and the height that the sheet leaves, so the sheet never scrolls. Only the preview shrinks: the card keeps its 360 width for the capture. */
 export function MilestoneCardPreview({ children }: Readonly<{ children: ReactNode }>) {
   const [frameWidth, setFrameWidth] = useState(0)
-  const [frameHeight, setFrameHeight] = useState(0)
+  const [frameHeight, setFrameHeight] = useState<number | null>(null)
   const [cardHeight, setCardHeight] = useState(0)
   const budget = useSheetContentBudget()
   const contentHeight = usePromptContentHeight()
-  const heightLeft = budget != null && contentHeight != null && frameHeight > 0 ? Math.floor(budget - (contentHeight - frameHeight)) : Infinity
+  const heightLeft = budget != null && contentHeight != null && frameHeight != null ? Math.floor(budget - (contentHeight - frameHeight)) : Infinity
   const fitsWidth = frameWidth > 0 ? frameWidth / MILESTONE_SHARE_CARD_WIDTH : 1
   const scale = Math.max(0, Math.min(1, fitsWidth, cardHeight > 0 ? heightLeft / cardHeight : 1))
   return (

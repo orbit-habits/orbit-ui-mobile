@@ -7,7 +7,7 @@ import { Sheet, type SheetHandle } from '@/components/ui/sheet'
 import { MILESTONE_SHARE_CARD_WIDTH } from './milestone-share-card'
 
 function heightLeftInSheet(frame: HTMLElement): number {
-  const panel = frame.closest<HTMLElement>('[role="dialog"]')
+  const panel = frame.closest('[data-prompt-sheet]') ? frame.closest<HTMLElement>('[role="dialog"]') : null
   const body = frame.closest<HTMLElement>('[data-slot="sheet-body"]')
   const cap = panel ? Number.parseFloat(getComputedStyle(panel).maxHeight) : Number.NaN
   if (!panel || !body || Number.isNaN(cap)) return Infinity
@@ -31,7 +31,7 @@ export function MilestoneCardPreview({ children }: Readonly<{ children: ReactNod
     })
     observer.observe(frame)
     observer.observe(card)
-    for (const ancestor of [frame.closest('[role="dialog"]'), frame.closest('[data-slot="sheet-body"]')]) if (ancestor) observer.observe(ancestor)
+    if (frame.closest('[data-prompt-sheet]')) for (const ancestor of [frame.closest('[role="dialog"]'), frame.closest('[data-slot="sheet-body"]')]) if (ancestor) observer.observe(ancestor)
     return () => observer.disconnect()
   }, [])
   return (

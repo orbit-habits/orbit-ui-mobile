@@ -59,14 +59,16 @@ describe('measured prompt sheet in Chromium', () => {
       queryClient.setQueryData(referralKeys.all, { code: 'ORBIT234' });
       const milestoneActions = ({ hasError }) => ({ notice: hasError ? <p role="alert" className="m-0 w-full" style={{ textAlign: 'center', fontSize: 14, color: 'var(--status-bad-text)' }}>{t('milestoneShare.shareError')}</p> : null, primaryLabel: t('milestoneShare.share'), onPrimary: () => {}, secondaryLabel: t('milestoneShare.download'), onSecondary: () => {}, tertiaryLabel: t('milestoneShare.later'), onTertiary: () => {} });
       createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        {sheet.startsWith('milestone') || sheet.startsWith('achievement')
-          ? <MilestoneShareView variant={sheet.startsWith('achievement') ? { kind: 'achievement', achievementId: 'first_habit', iconKey: 'first_habit', rarity: 'Rare' } : { kind: 'streak', streak: 365 }} guided={false} celebrationInFlight={false} renderActions={() => milestoneActions({ hasError: sheet.endsWith('error') })} onClosed={() => {}} />
+        {sheet.startsWith('milestone') || sheet.startsWith('achievement') || sheet === 'guided'
+          ? <MilestoneShareView variant={sheet.startsWith('achievement') ? { kind: 'achievement', achievementId: 'first_habit', iconKey: 'first_habit', rarity: 'Rare' } : { kind: 'streak', streak: 365 }} guided={sheet === 'guided'} celebrationInFlight={false} renderActions={() => milestoneActions({ hasError: sheet.endsWith('error') })} onClosed={() => {}} />
           : <PromptSheet {...sheets[sheet]} onPrimary={() => {}} onSecondary={() => {}} onClose={() => {}} />}
       </NextIntlClientProvider></QueryClientProvider>);`, encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 })
   })
   afterAll(async () => { await closeChrome(launch) })
 
-  it.each((['calendar', 'import', 'consent', 'referral', 'milestone', 'milestone-error', 'achievement', 'achievement-error'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line, the card inside its column, the close control named and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
+  const rows = (['calendar', 'import', 'consent', 'referral', 'milestone', 'milestone-error', 'achievement', 'achievement-error'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale }))))
+  const isOpenRow = ({ sheet, width, locale }: (typeof rows)[number]) => sheet.endsWith('-error') && (width === 320 || (width === 375 && locale === 'pt-BR'))
+  const measureRow = async ({ sheet, width, height, locale }: (typeof rows)[number]) => {
     const isMilestone = sheet.startsWith('milestone') || sheet.startsWith('achievement')
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     try {
@@ -130,13 +132,36 @@ describe('measured prompt sheet in Chromium', () => {
       expect(measured.buttonLabels).toHaveLength(isMilestone ? 3 : 2)
       expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
       expect(measured.closeInset).toBe(24)
-      if (measured.scale === '0') expect(sheet).toMatch(/-error$/)
-      else expect(measured.hidden).toBe(0)
+      expect(measured.hidden).toBe(0)
+      if (isMilestone) expect(Number(measured.scale)).toBeGreaterThan(0)
       expect(measured.closeName).toBe(measured.expectedClose)
       if (isMilestone) expect(measured.buttonLabels.map((label) => label.text)).toEqual(measured.expectedLabels)
       expect(measured.wrapped).toEqual([])
     } finally {
       await page.close()
     }
+  }
+
+  it('keeps the width fit of the guided milestone dialog at 320 by 568', async () => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
+    try {
+      const variables = Object.entries(resolveWebThemeVariables('purple', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+      await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}</style><body><div id="root"></div><script id="configuration" type="application/json">${JSON.stringify({ locale: 'en', sheet: 'guided' })}</script></body></html>`)
+      await loadAppFonts(page)
+      await page.addScriptTag({ content: script })
+      await page.locator('[data-milestone-share-dialog]').waitFor()
+      await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-milestone-card-preview]')?.style.height !== '')
+      const { scale, widthFit } = await page.evaluate(() => {
+        const preview = document.querySelector<HTMLElement>('[data-milestone-card-preview]')!
+        return { scale: Number(preview.dataset.previewScale), widthFit: Math.min(1, preview.clientWidth / 360) }
+      })
+      expect(scale).toBeCloseTo(widthFit, 3)
+    } finally {
+      await page.close()
+    }
   })
+
+  it.each(rows.filter((row) => !isOpenRow(row)))('holds one centre line, the close control at the end edge, each title and button label on one line, the card inside its column, the close control named and no scroll in the $sheet sheet at $width in $locale', measureRow)
+
+  it.fails.each(rows.filter(isOpenRow))('is open, the blocks around the card fill the sheet cap, until the owner decides on the cap, the copy or the button stack: holds one centre line, the close control at the end edge, each title and button label on one line, the card inside its column, the close control named and no scroll in the $sheet sheet at $width in $locale', measureRow)
 })
