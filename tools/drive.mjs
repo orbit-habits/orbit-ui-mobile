@@ -492,23 +492,26 @@ export const priorityBlocked = (tickets, launchNumber = null) => {
  * The weekly pace of the newest reading. The week is split into days of 24 hours from its start (the reset of the week before), and
  * `line` is the share of the week at the end of the current day times `cap`: the use that the row must reach by the end of today, such
  * as 1/7 of the cap on the first day. A row under its line runs all its `workers`, so it reaches the line of the day before the day
- * ends, and a row at or over its line runs 1. A row with an `until` before the reset of the week spends its quota by `until`: its days
+ * ends, and a row at or over its line runs 0 and carries `overLine`, so no driver run starts on it either. Only the allow file keeps 1 slot at
+ * `cap` or more. A row with an `until` before the reset of the week spends its quota by `until`: its days
  * start at the start of the window (the week start, or `from` when later) and end at `until`. The line at the end of day N is N days over the length of the window, capped at 1, so a last day shorter than 24 hours gets only its own share. State is `unknown`, `reset`, `below`,
  * `stopped` (`cap` or more) or `allowed` (the allow file names the week). No reading, an ended week, or a stale reading with no worker
- * running allows 1 slot, and none when `workers` is 0.
+ * running allows 1 slot, and none when `workers` is 0 or the row is at or over its line.
  */
 export const paceState = ({ reading, now, allowance = null, workersRun = false, cap = WEEKLY_CAP, workers = MAX_WORKERS, from = null, until = null }) => {
   const end = reading === null ? null : reading.resetsAt * 1000
-  if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: Math.min(1, workers), stopped: false }
+  if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: Math.min(1, workers), stopped: false, overLine: false }
   const begin = Math.max(end - WEEK_MS, from ?? -Infinity)
   const target = Math.min(end, until ?? Infinity)
   const day = Math.max(1, Math.floor((now - begin) / DAY_MS) + 1)
   const line = target <= begin ? cap : Math.min(1, (day * DAY_MS) / (target - begin)) * cap
-  const headroom = line - reading.utilization > SLOT_EPSILON ? workers : Math.min(1, workers)
   const stale = !workersRun && now - reading.at > HOUR_MS
   const over = reading.utilization >= cap - SLOT_EPSILON
   const allowed = allowance !== null && Math.abs(allowance.resetsAt - reading.resetsAt) < RESET_TOLERANCE_SECONDS
-  return { state: !over ? "below" : allowed ? "allowed" : "stopped", utilization: reading.utilization, resetsAt: reading.resetsAt, line, slots: stale ? Math.min(1, workers) : headroom, stopped: over && !allowed }
+  const lifted = over && allowed
+  const overLine = !lifted && line - reading.utilization <= SLOT_EPSILON
+  const headroom = overLine ? 0 : lifted ? Math.min(1, workers) : workers
+  return { state: !over ? "below" : allowed ? "allowed" : "stopped", utilization: reading.utilization, resetsAt: reading.resetsAt, line, slots: stale ? Math.min(1, headroom) : headroom, stopped: over && !allowed, overLine }
 }
 
 const newestReading = (...readings) => readings.filter(Boolean).sort((left, right) => right.at - left.at)[0] ?? null
@@ -3612,6 +3615,13 @@ const gateVerdictOf = async (env, mem, { item, key, start }) => {
   return run.outcome
 }
 
+/** False when no claude row can take a judge or a review on this tick, so the caller starts none and counts no failed attempt. */
+const claudeHasRoom = (env) => {
+  if (env.claudeRows?.some((row) => row.room) ?? true) return true
+  env.claudeHold?.(nextRoomOf(env, env.claudeRows))
+  return false
+}
+
 /**
  * Runs the independent AI review pass for a pull request that changes `gate` paths. A passing review seals the pull request with
  * the `gate` label; a rework review posts its findings so the driver orders a fix worker; a review that finds a loosened safety
@@ -3624,6 +3634,8 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths, findings }) => 
   const retryKey = `${item}@${pull.headSha}`
   let review = null
   if (typeof env.reviewGatePull === "function") {
+    // A review that already runs still hands over its verdict.
+    if (!mem.gateRuns.has(retryKey) && !claudeHasRoom(env)) return
     const outcome = await gateVerdictOf(env, mem, { item, key: retryKey, start: async () => parseGateReview(await env.reviewGatePull({ item, repoKey, pull, ticket, lockedPaths, findings })) })
     if (outcome === null) return
     if (outcome.error) log(env, item, "gate-review-error", outcome.error.message)
@@ -3705,7 +3717,7 @@ const runLockReview = async (env, mem, ctx, pull, { unnamed }) => {
   const { repoKey, ticketMap } = ctx
   const item = `${repoKey}#${pull.number}`
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
-  if (ticket === null) return
+  if (ticket === null || !claudeHasRoom(env)) return
   const key = `${item}@${pull.headSha}`
   const kinds = permanentFixKinds(ticket.body)
   const widening = unnamed.filter((path) => !kinds.includes(lockKindOf(path)))
@@ -6270,8 +6282,8 @@ const decidePaces = (env, mem, running, allowances = readAllowances(env)) => {
 
 /**
  * The claude rows that a judge, a lock judge, a gate review or a notice rewrite can use this tick, in call order: the row `main` first
- * when it has room, then the other rows in table order. A row has no room when its login is unknown, it is not a claude row, or it
- * waits on a usage limit. A row other than `main` also has no room at its weekly pace stop or its hold, so `/over-limit` still lets it serve.
+ * when it has room, then the other rows in table order. A row has no room when its login is unknown, it is not a claude row, it
+ * is at or over the line of its day, or it waits on a usage limit. A row other than `main` also has no room at its weekly pace stop or its hold, so `/over-limit` still lets it serve.
  * `until` is the time that the row has room again. Precedent: the LiteLLM Router cools down a deployment after a 429 and serves from the
  * next one (https://docs.litellm.ai/docs/routing).
  */
@@ -6281,7 +6293,7 @@ export const claudeRowsOf = (env, mem, paces, marked = new Set()) => {
     const pace = paces[row.name]
     const ends = row.name === MAIN ? [pace.limitedUntil] : [pace.limitedUntil, pace.heldUntil, pace.weekly && pace.resetsAt !== null ? pace.resetsAt * 1000 : null]
     const until = ends.filter((end) => end !== null && end !== undefined).reduce((latest, end) => Math.max(latest, end), -Infinity)
-    const room = !marked.has(row.name) && (row.name === MAIN ? pace.limitedUntil === null : !pace.stopped)
+    const room = !marked.has(row.name) && !pace.overLine && (row.name === MAIN ? pace.limitedUntil === null : !pace.stopped)
     return { name: row.name, configDirectory: claudeHomeOf(env.home, row.name, row), room, until: Number.isFinite(until) ? until : null }
   })
 }
@@ -6289,10 +6301,10 @@ export const claudeRowsOf = (env, mem, paces, marked = new Set()) => {
 /**
  * The names of the claude rows that a questions run, a harness review or a finding run can start on, in start order: the row `main`
  * first, then the other rows in table order. A row has room when it has no stop of any kind (a usage limit, a hold or the weekly pace stop,
- * which only `/over-limit` lifts) and is not in `skip`. Precedent: the LiteLLM Router cools down a deployment after a 429 and serves from the next one (https://docs.litellm.ai/docs/routing).
+ * which only `/over-limit` lifts), is under the line of its day and is not in `skip`. Precedent: the LiteLLM Router cools down a deployment after a 429 and serves from the next one (https://docs.litellm.ai/docs/routing).
  */
 export const runRowsOf = (mem, paces, skip = new Set()) => [...mem.rows.filter((row) => row.name === MAIN), ...mem.rows.filter((row) => row.name !== MAIN)]
-  .filter((row) => row.runner === "claude" && paces[row.name] && paces[row.name].state !== "absent" && paces[row.name].stopped === false && !skip.has(row.name))
+  .filter((row) => row.runner === "claude" && paces[row.name] && paces[row.name].state !== "absent" && paces[row.name].stopped === false && !paces[row.name].overLine && !skip.has(row.name))
   .map((row) => row.name)
 
 /** Sets the rows that the judge and review calls of this tick read. A row that a call marked earlier in this tick stays marked. */
@@ -6915,8 +6927,8 @@ const runTick = async (env, mem) => {
   const markPhase = (name) => { const now = env.clock(); phases.push({ name, ms: now - phaseAt }); phaseAt = now }
   env.lines = []
   env.reads = new Map()
-  // The notices that wait from an earlier tick go out before any login read, so they use the row main alone.
-  env.claudeRows = null
+  // Until this tick reads the logins, a call keeps the rows of the last tick, so an over-line row serves none. After a start it uses the row main.
+  env.claudeRows = env.claudeRows?.map(({ marked, ...row }) => row) ?? null
   await ensureGeminiCheck(env, mem)
   // A change of the table applies on the next tick, with no restart.
   mem.rows = rowsOf(env)
@@ -6993,7 +7005,8 @@ const runTick = async (env, mem) => {
   if (findingRow !== null && findingRow in free && runLive(env, mem, FINDING_RUN)) free[findingRow] = Math.max(0, free[findingRow] - 1)
   const sumFree = (rowNames) => rowNames.reduce((total, name) => total + free[name], 0)
   const claudeRoom = () => sumFree(mem.rows.filter((row) => row.runner === "claude").map((row) => row.name))
-  const full = stoppedAll ? "the weekly usage stop holds every worker" : "every free worker slot is taken"
+  const atLine = names.some((name) => paces[name].overLine) && names.every((name) => paces[name].state === "absent" || paces[name].stopped || paces[name].overLine)
+  const full = stoppedAll ? "the weekly usage stop holds every worker" : atLine ? "every account is at the line of its day or stopped" : "every free worker slot is taken"
   // The plan of this tick can open the pause issue, so each launch reads the hold again.
   const held = () => paused || pauseIssue(tickets) || !account.ok
   // A launch takes the row with the most free slots, the first one in table order on a tie.
@@ -7428,6 +7441,12 @@ const stoppedByUsage = (result) => {
   return workerApi.isUsageLimitMessage(envelope.result) || (envelope.usage !== undefined && tokens === 0 && !(Number(envelope.total_cost_usd) > 0))
 }
 
+/** The earliest time that a row of `rows` has room again, or null when no row names one. */
+const nextRoomOf = (env, rows) => {
+  const ends = rows.map((row) => row.until).filter((end) => end !== null && end > env.now())
+  return ends.length === 0 ? null : Math.min(...ends)
+}
+
 /**
  * Runs one `claude -p` call (a judge, a lock judge, a gate review or a notice rewrite) on the first row of `env.claudeRows` that has room.
  * A call that a usage limit stops marks its row for the rest of the tick and runs again on the next row. With no row left the call
@@ -7444,11 +7463,19 @@ export const askClaude = async (env, { label, args, input, cwd, timeoutMs, maxBu
     row.marked = true
     log(env, label, "claude-stop", `${row.name} exited 1 with no token; the call goes to the next row`)
   }
-  const ends = rows.map((row) => row.until).filter((end) => end !== null && end > env.now())
-  const next = ends.length === 0 ? null : Math.min(...ends)
+  const next = nextRoomOf(env, rows)
   env.claudeHold?.(next)
   throw new Error(next === null ? "no claude row has room" : `no claude row has room until ${new Date(next).toISOString()}`)
 }
+
+/** The owner step check of `text`, as one `askClaude` call, so it runs on no row without room. */
+export const ownerStepsOn = (env, cwd) => (text) => ownerStepProblems(text, {
+  cwd,
+  run: async (args, options) => {
+    const result = await askClaude(env, { label: "owner-steps", args, cwd: options.cwd, timeoutMs: options.timeoutMs }).catch(() => null)
+    return result?.status === 0 && result.stdout ? result.stdout : null
+  },
+})
 
 /** The real seams of the driver. A test builds its own with the same members. */
 const realEnvironment = ({ dryRun = false } = {}) => {
@@ -7482,7 +7509,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     claudeRun: (args, options) => runBounded("claude", args, options),
     rewriteNotice: async (text) => { const result = await askClaude(env, { label: "notice", args: rewriteArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
     rewriteQuestion: async (text) => { const result = await askClaude(env, { label: "notice", args: questionArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
-    ownerStepProblems: (text) => ownerStepProblems(text, { cwd: stateDir }),
+    ownerStepProblems: (text) => ownerStepsOn(env, stateDir)(text),
     judgeReport: async (given) => {
       const directories = [...Object.values(config.repos), join(home, "Developer", "brain")].filter((dir) => existsSync(dir))
       const request = judgeRequest(given, { directories, rules: readOwnerSteps() })
