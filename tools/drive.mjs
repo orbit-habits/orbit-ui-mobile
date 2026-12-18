@@ -4101,11 +4101,11 @@ const replacedByLines = (body) => {
   return match === null ? [] : [match[1], ...match[2].matchAll(/\d+/g)].map(Number)
 }
 
-/** True when the comment of a part says it is replaced and each part that it names is another part of the same set. A name that is missing from the set leaves the part open. */
+/** True when the comment of a part says it is replaced and each part that it names is another part of the same set with no `Replaced by` line of its own. A missing name, a name of a replaced part and a loop leave the part open. */
 const isReplaced = (ticket, entry) => {
   const named = replacedByLines(entry.comment.body)
-  const numbers = new Set(partsOf(ticket).map((part) => part.number))
-  return named.length > 0 && named.every((number) => number !== entry.number && numbers.has(number))
+  const byNumber = new Map(partsOf(ticket).map((part) => [part.number, part]))
+  return named.length > 0 && named.every((number) => number !== entry.number && byNumber.has(number) && replacedByLines(byNumber.get(number).comment.body).length === 0)
 }
 
 const namesMerge = (entry, history) => history.some((pull) => mergedInLines(entry.comment.body).includes(pull.number))

@@ -1682,6 +1682,11 @@ const ticketIsFinishedCases = () => {
     ticketIsFinished(replaced("Replaced by Part 1, Part 9"), partOneDone),
     ticketIsFinished(replaced("Replaced by Part 2."), partOneDone),
   ], [false, false, false])
+  same("drive.mjs: a part that names a replaced part, alone or in a loop, stays open", [
+    ticketIsFinished({ number: 7, comments: [part(1, 3), part(2, 3, "Replaced by Part 3."), part(3, 3, "Replaced by Part 2.")] }, partOneDone),
+    ticketIsFinished({ number: 7, comments: [part(1, 4), part(2, 4, "Replaced by Part 3."), part(3, 4, "Replaced by Part 4."), part(4, 4, "Replaced by Part 2.")] }, partOneDone),
+    ticketIsFinished({ number: 7, comments: [part(1, 3), part(2, 3, "Replaced by Part 3."), part(3, 3, "Replaced by Part 1.")] }, partOneDone),
+  ], [false, false, false])
   same("lib/order.mjs: the replan order names the Replaced by Part line", /Replaced by Part <n>/.test(renderOrder({ kind: "replan", ticket: TICKET, comments: PART_COMMENTS, place: PLACE, replan: { stuckBranch: "chore/ticket-7", stuckPull: null, overCap: null, cause: null, openParts: [2], mergedParts: [1], currentTotal: 3, highestTotal: 3 } })), true)
   same("drive.mjs: ticketIsFinished on a ticket with no parts is true with one merged Remaining: none and false without it", [
     ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]),
