@@ -12,7 +12,8 @@ import { Input } from '@/components/ui/input'
 import { OptionCard } from '@/components/ui/option-card'
 import { PillButton } from '@/components/ui/pill-button'
 import { formatAPIDate, formatLocaleDate, parseAPIDate, resolveCalendarJumpPhrase } from '@orbit/shared/utils'
-import { CalendarHeaderGroup, CalendarMonthTitleRow, CalendarViewRow, controlButton, titleButton } from './calendar-month-title-row'
+import { CalendarMonthTitleRow, controlButton, titleButton } from './calendar-month-title-row'
+import { CalendarHeaderGroup, CalendarViewRow } from './calendar-header-frame'
 
 interface CalendarHeaderProps extends CalendarHeaderNavigationProps {
   viewSelector?: ReactNode
