@@ -169,11 +169,13 @@ function useGuidedRunCompletion(conditions: readonly boolean[], usedAiRead: bool
 
 function useSavedEnd(isLive: boolean, recordCompletion: () => Promise<void>) {
   const sending = useRef<Promise<void> | null>(null)
-  return async function save(accountId: string | null, generation: number) {
+  const recorded = useRef(false)
+  async function save(accountId: string | null, generation: number) {
     if (!isLive || accountId === null || getAccountGeneration() !== generation) return
-    sending.current ??= recordCompletion().catch((error: unknown) => { sending.current = null; captureError(error) })
+    sending.current ??= recordCompletion().then(() => { recorded.current = true }, (error: unknown) => { sending.current = null; captureError(error) })
     await setOnboardingProPending(accountId, true).catch(captureError)
   }
+  return { save, recorded: () => recorded.current }
 }
 
 interface StepsPhaseProps extends Omit<GuidedOnboardingProps, 'onBack' | 'onSkip'> {
@@ -231,7 +233,8 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   const { isOnline } = useOffline()
   const [startedAtPro] = useState(finalStepOnly)
   const { handedOver, settle: settleStepsWindow, stepsStep } = useGuidedStepsHandoff({ guided, finalStepOnly: startedAtPro, step })
-  const saveEnd = useSavedEnd(isLive, actions.recordCompletion)
+  const end = useSavedEnd(isLive, actions.recordCompletion)
+  const endRecorded = () => end.recorded() || profile?.hasCompletedOnboarding === true
   const suggestionRevision = useRef(0)
   const read = useMemo(() => readHabitPhrase(sentence, locale), [locale, sentence])
   const { dueTime } = schedule
@@ -294,7 +297,7 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
       }
       if (createdId) await actions.updateHabit(createdId, { ...input, isGeneral: schedule.isGeneral, isFlexible: schedule.isFlexible }, ...(timezoneDependency ? [timezoneDependency] : []))
       else { const result = await actions.createHabit(input, ...(timezoneDependency ? [timezoneDependency] : [])); setCreatedId(result.id) }
-      await saveEnd(intendedAccountId, generation)
+      await end.save(intendedAccountId, generation)
       setCreatedTitle(input.title)
       setSavedHabit({ sentence, emoji, schedule })
       setCreatedDueToday(isOnboardingHabitDueToday(schedule, new Date(), accountTimeZone))
@@ -318,7 +321,7 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   async function finishDeferredPushRecovery() {
     const generation = getAccountGeneration()
     if (getCurrentPlan(profile) === 'Pro') {
-      await actions.finishOnboarding()
+      await actions.finishOnboarding(endRecorded())
       if (getAccountGeneration() === generation) useOnboardingDraftStore.getState().reset()
       return
     }
@@ -372,7 +375,7 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   async function finishAndLeave(destination = destinationAfterPro) {
     const accountId = getAccountId()
     const generation = getAccountGeneration()
-    await actions.finishOnboarding()
+    await actions.finishOnboarding(endRecorded())
     if (getAccountGeneration() !== generation) return
     if (resolvingDeferredPush) useOnboardingDraftStore.getState().reset()
     if (accountId !== null) await setOnboardingProPending(accountId, false)

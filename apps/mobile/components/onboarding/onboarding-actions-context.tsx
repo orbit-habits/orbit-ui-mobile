@@ -38,7 +38,8 @@ export interface OnboardingActions {
   deferPushRegistration: () => void
   /** Saves the end of the introduction and keeps the person on the step in view. */
   recordCompletion: () => Promise<void>
-  finishOnboarding: () => Promise<void>
+  /** Leaves the introduction. `recorded` says that the end is already saved, so the exit sends no second request. */
+  finishOnboarding: (recorded?: boolean) => Promise<void>
   onImport?: () => void
 }
 
@@ -171,9 +172,9 @@ export function useLiveOnboardingActions(): OnboardingActions {
       },
       deferPushRegistration: () => undefined,
       recordCompletion,
-      finishOnboarding: async () => {
+      finishOnboarding: async (recorded = false) => {
         const generation = getAccountGeneration()
-        await recordCompletion()
+        if (!recorded) await recordCompletion()
         if (getAccountGeneration() !== generation) return
         queryClient.setQueryData<Profile>(profileKeys.detail(), (old) =>
           old ? { ...old, hasCompletedOnboarding: true } : old,
