@@ -6785,7 +6785,7 @@ const endProof = async (env, tickets, saved, result) => {
 /** What keeps a proof from its start: a staging release that runs, or another run against staging. */
 const stagingBusy = (env) => {
   const train = readTrainState(env.stateDir).train
-  if (env.releaseRunning || (train?.status === "running" && train.steps.some((step) => step.kind === "release" && step.environment === "staging" && step.state === "dispatched"))) return "a staging release runs"
+  if (env.releaseRunning || (train?.status === "running" && train.steps.some((step) => step.kind === "release" && step.environment === "staging" && ["dispatching", "dispatched"].includes(step.state)))) return "a staging release runs"
   return liveHold(env.stateDir, env.now()) === null ? null : "an eval run holds staging"
 }
 

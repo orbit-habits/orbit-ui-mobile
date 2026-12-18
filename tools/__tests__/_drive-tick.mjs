@@ -9734,7 +9734,7 @@ const proofCases = async () => {
     const scene = scenario({ tickets, driver: {}, routes: [["compare/", JSON.stringify({ status: "behind" })], ["--state merged", (args) => JSON.stringify(numbers.filter((number) => args.join(" ").includes(`#${number}"`)).map(merged))]] })
     keepWrites(scene, tickets)
     const ends = []
-    scene.env.fetchJson = async () => ({ body: { commit: serves } })
+    scene.env.fetchJson = async (url, { headers }) => ({ body: { commit: serves, headers } })
     scene.env.releasePorts = { changedFiles: async () => files }
     const launch = scene.env.worker.launch
     scene.env.worker.launch = (options) => {
@@ -9759,7 +9759,7 @@ const proofCases = async () => {
     [written.filter((text) => text.startsWith(marked("owner-work-done", "Proof passed for #2\n\nMeasured: 36 of 36 on staging"))).length, written.at(-1).includes("Measured: 36 of 36 on staging"), only(passed.scene.calls, "closeTicket"), passed.runs().length], [1, true, [["closeTicket", 7]], 1])
 
   const two = proofScene([7, 8], "Measured: 36 of 36 on staging")
-  let down = true; two.scene.env.fetchJson = async () => { if (!down) return { body: { commit: HEAD } }; down = false; throw new Error("staging answers 503") }
+  let down = true; two.scene.env.fetchJson = async (url, { headers }) => { if (!down) return { body: { commit: HEAD, headers } }; down = false; throw new Error("staging answers 503") }
   await two.scene.run()
   await two.scene.run()
   const whileFirst = [two.runs().length, two.scene.mem.proofAsked.has(7)]
@@ -9800,7 +9800,8 @@ const proofCases = async () => {
   const held = proofScene([7], "")
   writeFileSync(join(held.scene.env.stateDir, "eval-hold.json"), JSON.stringify({ target: "staging", run: "owner-hold", expiresAt: iso(3600 * 1000) }))
   await held.scene.run()
-  same("drive: a proof waits while another run holds staging", held.runs().length, 0)
+  const sent = proofScene([7], ""), train = trainFile(["verified", "verified", "verified", "verified"]); train.train.steps.unshift({ id: "web-staging", kind: "release", service: "web", environment: "staging", state: "dispatching" }); writeFileSync(join(sent.scene.env.stateDir, "release-train.json"), JSON.stringify(train)); await sent.scene.run()
+  same("drive: a proof waits while another run holds staging or a saved staging release step still dispatches", [held.runs().length, sent.runs().length], [0, 0])
 }
 
 export const driverUnit = async () => {

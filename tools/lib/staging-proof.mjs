@@ -60,7 +60,7 @@ const SERVICE_OF = { api: "api", ui: "web" }
 export const stagingServes = async (env, repoKey, sha) => {
   const service = SERVICE_OF[repoKey]
   if (service === undefined) return true
-  const served = (await env.fetchJson(healthUrl(service, "staging"))).body?.commit
+  const served = (await env.fetchJson(healthUrl(service, "staging"), {})).body?.commit
   if (!served) throw new Error(`the ${service} staging health answer names no commit`)
   if (served === sha || await isAncestor(repoKey, sha, served, { run: env.gh, slugOf: env.slugOf })) return true
   return service === "web" && !webChanged(await env.releasePorts.changedFiles(repoKey, served, sha))
