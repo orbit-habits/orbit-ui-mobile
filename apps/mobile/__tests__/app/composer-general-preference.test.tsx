@@ -66,6 +66,7 @@ it('gives a changed setting to the composer with no restart', async () => {
 
 it('reads the value of the new account after an account change', async () => {
   asyncStorageMap.set(`${PREFERENCE_KEY}:user-1`, 'true')
+  const getItem = vi.spyOn(AsyncStorage, 'getItem')
   const composer = await mount()
   expect(habitSearches().at(-1)).toContain('includeGeneral=true')
   harness.queryClient.clear()
@@ -73,6 +74,8 @@ it('reads the value of the new account after an account change', async () => {
   await composer.goTo('/support')
   await settle()
   expect(habitSearches().at(-1)).not.toContain('includeGeneral')
+  expect(getItem.mock.calls.map(([key]) => key).filter((key) => key.startsWith(PREFERENCE_KEY)).at(-1)).toBe(`${PREFERENCE_KEY}:user-2`)
+  getItem.mockRestore()
   await composer.unmount()
 })
 
