@@ -179,7 +179,7 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
     invalidateHabitDependents(queryClient, habitId, false)
     const today = context?.retryAllDoneDate
     if (!today) {
-      settleHabitLogLists(queryClient, habitId, context?.hadPendingListRefetch ?? false)
+      settleHabitLogLists(queryClient, habitId, context?.hadPendingListRefetch ?? false, context?.previousLists ?? [])
       return
     }
     void getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
