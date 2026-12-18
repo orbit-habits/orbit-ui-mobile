@@ -263,15 +263,15 @@ const failureCases = async () => {
 /** A dispatch whose answer is lost. GitHub applied it or not, and only the listed runs tell which. */
 const lostDispatchCases = async () => {
   const lost = "gh workflow run release.yml failed: unexpected end of JSON input"
-  /** A world where every dispatch that `fails` names throws `lost`, after it made its run when `applied`. */
-  const losing = ({ applied, fails = () => true, ...options }) => {
+  /** A world where every dispatch that `fails` names throws `error`, after it made its run when `applied`. */
+  const losing = ({ applied, fails = () => true, error = lost, ...options }) => {
     const w = world(options)
     const dispatch = w.ports().dispatch
     w.ports().dispatch = async (args) => {
       if (!fails(args)) return dispatch(args)
       if (applied) await dispatch(args)
       else w.events.push(`dispatch ${args.slice(2).join(" ")}`)
-      throw new Error(lost)
+      throw new Error(error)
     }
     return w
   }
@@ -288,6 +288,12 @@ const lostDispatchCases = async () => {
   same("release-train: a failed dispatch with no run stops the train only after it looked for the run",
     [first, absent.state().train.stoppedAt, absent.state().train.steps[0].reason, dispatchesOf(absent.events).length], ["dispatched", "api-staging", `dispatch failed: ${lost}`, 1])
 
+  const declined = "gh workflow run release.yml failed: HTTP 422: Workflow does not have 'workflow_dispatch' trigger"
+  const refused = losing({ applied: false, error: declined })
+  await refused.tick()
+  same("release-train: a dispatch that GitHub refuses with HTTP 4xx stops the train at once, with no look for a run",
+    [refused.state().train.status, refused.state().train.stoppedAt, refused.state().train.steps[0].state, refused.state().train.steps[0].reason], ["stopped", "api-staging", "failed", `dispatch failed: ${declined}`])
+
   const beside = losing({ applied: false, fails: (args) => args.includes("environment=production") })
   await beside.tick()
   await beside.tick()
@@ -297,15 +303,21 @@ const lostDispatchCases = async () => {
     [beside.state().train.stoppedAt, beside.state().train.steps[1].reason], ["api-production", `dispatch failed: ${lost}`])
 
   const refusal = "::error::Selected SHA requires a successful test.yml push or workflow_dispatch run"
-  const gates = (applied) => losing({ applied, fails: (args) => args[2] === "test.yml", plan: planOf({ api: { needs: false }, landing: { needs: false }, android: { needs: false } }), files: { ui: ["apps/web/a.ts"] }, outcomes: { failedLog: refusal } })
-  for (const applied of [true, false]) {
-    const w = gates(applied)
+  const gates = (applied, error = lost) => losing({ applied, error, fails: (args) => args[2] === "test.yml", plan: planOf({ api: { needs: false }, landing: { needs: false }, android: { needs: false } }), files: { ui: ["apps/web/a.ts"] }, outcomes: { failedLog: refusal } })
+  const refusedGate = "gh workflow run test.yml failed: HTTP 422: Workflow does not have 'workflow_dispatch' trigger"
+  for (const [applied, error] of [[true, lost], [false, lost], [false, refusedGate]]) {
+    const w = gates(applied, error)
     let waits = 0
     w.ports().waitRelease = async () => (waits++ === 0 ? { code: 1, result: { reason: "FAILED" } } : { code: 0, result: { reason: "SUCCESS" } })
     const status = w.ports().runStatus
     w.ports().runStatus = async (key, runId) => (runId === 5001 ? { ...(await status(key, runId)), conclusion: "failure" } : status(key, runId))
     await w.drain()
     const made = dispatchesOf(w.events).filter((event) => /test\.yml|guards\.yml/.test(event)).length
+    if (error === refusedGate) {
+      same("release-train: a test.yml dispatch that GitHub refuses with HTTP 4xx stops the train at once and never dispatches guards.yml",
+        [made, w.state().train.status, w.state().train.steps.find((step) => step.state === "failed")?.reason ?? null], [1, "stopped", `the Tests and Guards dispatch failed: ${refusedGate}`])
+      continue
+    }
     same(`release-train: a lost answer to ${applied ? "an applied" : "a missing"} test.yml dispatch still dispatches guards.yml and then looks for both runs`,
       [made, w.state().train.status, w.state().train.steps.find((step) => step.state === "failed")?.reason ?? null],
       applied ? [2, "complete", null] : [2, "stopped", `the Tests and Guards dispatch failed: ${lost}`])
