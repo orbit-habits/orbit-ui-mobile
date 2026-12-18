@@ -907,17 +907,19 @@ describe('offline mutations', () => {
 
   it('sends an old stored bulk item that has the removed suppressParentSettlement field', async () => {
     mocks.setOnline(true)
-    mocks.queued.push({ ...buildQueuedMutation({
+    const oldItem = { ...buildQueuedMutation({
       type: 'bulkSkipHabits', scope: 'habits', endpoint: '/api/habits/bulk/skip',
       method: 'POST', payload: { items: [{ habitId: 'child', date: '2026-09-25' }] },
-    }), suppressParentSettlement: true } as ReturnType<typeof buildQueuedMutation>)
+    }), suppressParentSettlement: true } as ReturnType<typeof buildQueuedMutation>
+    mocks.queued.push(oldItem)
     mocks.apiClient.mockResolvedValue({ results: [{ index: 0, status: 'Success', habitId: 'child', logId: null, error: null }] })
     const listener = vi.fn(() => true)
     const unsubscribe = subscribeBulkReplaySuccesses(listener)
     await flushQueuedMutations()
     unsubscribe()
-    expect(mocks.apiClient).toHaveBeenCalledTimes(1)
-    expect(listener).toHaveBeenCalledWith(expect.not.objectContaining({ suppressParentSettlement: true }))
+    expect(listener).toHaveBeenCalledWith({
+      mutationId: oldItem.id, type: 'bulkSkipHabits', items: [{ habitId: 'child', date: '2026-09-25' }],
+    })
     expect(mocks.queued).toHaveLength(0)
   })
 
