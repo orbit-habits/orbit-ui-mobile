@@ -615,36 +615,25 @@ describe('Hoje date boundaries', () => {
     expect(tree.root.findAll((node) => String(node.type) === 'PendingRing')).toHaveLength(1)
   })
 
-  it('loads the account preference when Today gains focus', async () => {
+  it('loads the preference of each account on Today', async () => {
     setAccountId('account-a')
-    asyncStorageState.values.set('orbit_show_general_on_today:account-a', 'true')
-    asyncStorageState.values.set('orbit_show_general_on_today:account-b', 'false')
+    asyncStorageState.values.set('orbit_show_general_on_today:account-a', 'false')
+    asyncStorageState.values.set('orbit_show_general_on_today:account-b', 'true')
     let tree!: import('react-test-renderer').ReactTestRenderer
     await TestRenderer.act(async () => {
       tree = createTestTree(<TodayScreen />)
       await Promise.resolve()
     })
 
-    let blur: void | (() => void)
-    await TestRenderer.act(async () => {
-      blur = mocks.focusCallback?.()
-      await Promise.resolve()
-    })
-
-    expect(mocks.habitFilters.at(-1)?.includeGeneral).toBe(true)
+    expect(mocks.habitFilters.at(-1)?.includeGeneral).toBeUndefined()
 
     await TestRenderer.act(async () => {
-      blur?.()
       setAccountId('account-b')
       tree.update(<TodayScreen />)
       await Promise.resolve()
     })
-    await TestRenderer.act(async () => {
-      mocks.focusCallback?.()
-      await Promise.resolve()
-    })
 
-    expect(mocks.habitFilters.at(-1)?.includeGeneral).toBeUndefined()
+    expect(mocks.habitFilters.at(-1)?.includeGeneral).toBe(true)
   })
 
   it('keeps seven days back loggable and marks the next day read only', () => {
