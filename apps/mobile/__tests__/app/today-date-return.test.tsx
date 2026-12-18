@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppState } from 'react-native'
+import { AppState, type AppStateStatus } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCurrentDate } from '@/app/(tabs)/use-today-date'
 
@@ -9,7 +9,7 @@ vi.mock('expo-router', () => ({ useRouter: () => ({}), useLocalSearchParams: () 
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: undefined }) }))
 
 const originalTimeZone = process.env.TZ
-const listeners = new Set<(status: string) => void>()
+const listeners = new Set<(status: AppStateStatus) => void>()
 const returnToApp = () => TestRenderer.act(() => { listeners.forEach((listener) => listener('active')) })
 
 describe('mobile return to the app', () => {
@@ -19,9 +19,8 @@ describe('mobile return to the app', () => {
     vi.setSystemTime(new Date('2026-04-07T09:00:00Z'))
     listeners.clear()
     vi.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
-      const handle = listener
-      listeners.add(handle)
-      return { remove: () => { listeners.delete(handle) } }
+      listeners.add(listener)
+      return { remove: () => { listeners.delete(listener) } }
     })
   })
 
