@@ -10,7 +10,7 @@ const { getChatTurnFailure } = await shared('chat/stream-turn.ts')
 const { buildChatFinalMessageFields } = await shared('chat/final-message.ts')
 const { API } = await shared('api/endpoints.ts')
 const { CLIENT_TIME_ZONE_HEADER } = await shared('utils/client-context.ts')
-const { CHAT_STREAM_IDLE_TIMEOUT_MS } = await shared('chat/stream-constants.ts')
+const { chatStreamIdleTimeoutMs } = await shared('chat/stream-constants.ts')
 
 // The state a shipped client keeps for one conversation: its message list, the conversation id it sends on each turn
 // and the clock setting of the account profile. `messages` may start with a recorded exchange; a restored conversation
@@ -76,14 +76,14 @@ function readTrace(frames, requestId) {
 }
 
 // Producer: orbit-api RequestCorrelationMiddleware answers each request with its request id in X-Orbit-Request-Id.
-function openStream(conversation, requestId, exchange) {
+function openStream(conversation, attempted, requestId, exchange) {
   const { frames } = exchange
   return async (turn) => {
     const token = process.env[conversation.credentialKey]
     if (!token) throw new Error('The chat turn requires a refreshed credential.')
     const controller = new AbortController()
     let idleTimer
-    const armIdleTimer = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => controller.abort(), CHAT_STREAM_IDLE_TIMEOUT_MS) }
+    const armIdleTimer = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => controller.abort(), chatStreamIdleTimeoutMs(attempted)) }
     armIdleTimer()
     frames.length = 0
     exchange.responseRequestId = null
@@ -104,10 +104,10 @@ function openStream(conversation, requestId, exchange) {
 
 // The shared turn loop of the clients: one resend of the same turn key on an incomplete stream or a 5xx, the shared
 // stream parser, and the failure the client would show (getChatTurnFailure, as chat-stream-execution-core shows it).
-async function transmit(conversation, turn, requestId, exchange, steps = []) {
+async function transmit(conversation, attempted, turn, requestId, exchange, steps = []) {
   let outcome
   try {
-    outcome = await sendChatStreamTurn({ turn, isCancelled: () => false, open: openStream(conversation, requestId, exchange),
+    outcome = await sendChatStreamTurn({ turn, isCancelled: () => false, open: openStream(conversation, attempted, requestId, exchange),
       callbacks: { onDelta: () => {}, onReset: () => {}, onStep: (step) => steps.push(step) } })
   } catch (error) {
     return { kind: 'failed', status: null, code: null, error: `Chat stream request failed: ${safeFailureMessage(error)}` }
@@ -121,9 +121,9 @@ async function transmit(conversation, turn, requestId, exchange, steps = []) {
 
 // Producer: orbit-api ChatTurnStream answers a turn key it already holds with `replayed: true` on the started event and
 // the stored final event; ChatTurnIdentity leaves the request id out of the turn's identity.
-async function sendAgain(conversation, turn) {
+async function sendAgain(conversation, attempted, turn) {
   const exchange = { frames: [], responseRequestId: null }
-  const outcome = await transmit(conversation, turn, randomUUID(), exchange)
+  const outcome = await transmit(conversation, attempted, turn, randomUUID(), exchange)
   if (outcome.kind === 'failed') return outcome
   return { kind: 'final', replayed: streamEvents(exchange.frames).find((event) => event?.type === 'started')?.replayed === true,
     previewIds: (outcome.response.pendingOperations ?? []).map((preview) => preview.id) }
@@ -138,7 +138,7 @@ export async function sendTurn(conversation, attempted, requestId = randomUUID()
   const turn = { key: randomUUID(), payload: buildChatForm(conversation, attempted) }
   const exchange = { frames: [], responseRequestId: null }
   const steps = []
-  const outcome = await transmit(conversation, turn, requestId, exchange, steps)
+  const outcome = await transmit(conversation, attempted, turn, requestId, exchange, steps)
   if (outcome.kind === 'failed') return { ...outcome, responseRequestId: exchange.responseRequestId }
   if (!typed) conversation.messages.push({ id: randomUUID(), role: 'user', content: attempted.content, answerToBlockId: attempted.blockAnswer.blockId })
   const response = outcome.response
@@ -146,5 +146,5 @@ export async function sendTurn(conversation, attempted, requestId = randomUUID()
   // settleComposerResponse: the client takes the conversation id from each response that carries one.
   if (response.conversationId) conversation.conversationId = response.conversationId
   return { kind: 'final', response, requestId, responseRequestId: exchange.responseRequestId,
-    trace: readTrace(exchange.frames, requestId), sendAgain: () => sendAgain(conversation, turn) }
+    trace: readTrace(exchange.frames, requestId), sendAgain: () => sendAgain(conversation, attempted, turn) }
 }

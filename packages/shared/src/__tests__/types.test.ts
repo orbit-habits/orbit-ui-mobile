@@ -959,6 +959,14 @@ describe('chat schemas', () => {
   })
 
   describe('suggestedSubHabitSchema', () => {
+    it.each([
+      ['habitId', 5], ['slipAlertEnabled', 'yes'], ['reminderEnabled', 1],
+      ['reminderTimes', '06:30'], ['tagNames', 'x'], ['checklistItems', 'Warm up'],
+    ] as const)('rejects a %s of the wrong type', (field, value) => {
+      const result = suggestedSubHabitSchema.safeParse({ title: 'a', [field]: value })
+      expect(result.error?.issues).toMatchObject([{ path: [field], code: 'invalid_type' }])
+    })
+
     it('parses minimal suggested sub-habit', () => {
       const result = suggestedSubHabitSchema.safeParse({ title: 'Morning run' })
       expect(result.success).toBe(true)

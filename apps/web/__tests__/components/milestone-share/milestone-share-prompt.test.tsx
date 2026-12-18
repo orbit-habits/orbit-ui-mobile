@@ -37,7 +37,8 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
 
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
-vi.mock('@/components/milestone-share/milestone-share-card', () => ({
+vi.mock('@/components/milestone-share/milestone-share-card', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/milestone-share/milestone-share-card')>()),
   MilestoneShareCard: ({ ref }: { ref?: Ref<HTMLDivElement> }) => {
     return <div ref={ref} data-testid="milestone-share-card" />
   },
@@ -201,7 +202,7 @@ describe('MilestoneSharePrompt', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('pins Download over Later in the sheet footer, never in the scrolling body', async () => {
+  it('pins Download over Later in the sheet footer, never in the sheet body', async () => {
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()
@@ -293,6 +294,7 @@ describe('MilestoneSharePrompt', () => {
     expect(prompt.querySelector('svg[data-asset="orbit-mascot"][width="96"]')).toHaveAttribute('aria-hidden', 'true')
     expect(sheetSlotButtons('sheet-actions')).toEqual(['milestoneShare.share', 'milestoneShare.download', 'milestoneShare.later'])
     expectStackedSheetActions()
+    expect(prompt.querySelector('[data-milestone-card-preview] [data-testid="milestone-share-card"]')).not.toBeNull()
   })
 
   it('shows a failed share in the slot of the sentence and adds no block', async () => {

@@ -2,7 +2,6 @@ import { SPACING } from '@orbit/shared/theme'
 import { PersonalText } from '@/components/ui/personal-text'
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
 import { setNameRequestSchema } from '@orbit/shared/types/profile'
@@ -13,6 +12,7 @@ import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { ActionRow } from '@/components/ui/action-row'
 import { AppTextInput } from '@/components/ui/app-text-input'
 import { PillButton } from '@/components/ui/pill-button'
+import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -46,7 +46,7 @@ export function EditNameSheet({ open, onClose, guided = false }: Readonly<EditNa
   const { sheetRef, closeSheet } = useSheetHost()
 
   // react-doctor-disable-next-line query-mutation-missing-invalidation -- Deliberate optimistic update: patchProfile() in onMutate writes the exact submitted name to the profile cache and rolls back on error; the server stores it verbatim, so no post-success refetch is needed. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
-  const mutation = useMutation<unknown, Error, string, { previous: string | undefined }>({
+  const mutation = useAccountScopedMutation<unknown, Error, string, { previous: string | undefined }>({
     mutationFn: (nextName) =>
       performQueuedApiMutation({
         type: 'setName',

@@ -5,7 +5,7 @@ import { join, relative } from "node:path"
 
 import { load } from "js-yaml"
 
-import { HOLD_FILE } from "../lib/eval-hold.mjs"
+import { HOLD_FILE, recordGate } from "../lib/eval-hold.mjs"
 import { appStoreBuildNumber, CADENCE_MS, dispatchArguments, healthUrl, manualStepsOf, nextAction, readTrainState, realPorts, releaseTick, requestTrain, RETRY_MS, needsTerraformFirst, trainSummary, TRAIN_FILE } from "../lib/release-train.mjs"
 import { scenario } from "./_drive-tick.mjs"
 import { T, root, same, toolPath } from "./_harness.mjs"
@@ -237,6 +237,7 @@ const failureCases = async () => {
   same("release-train: a landing release with no successful GitHub Deployment stops the train", [extra.state().train.stoppedAt, extra.state().train.steps.find((step) => step.id === "android-staging").state], ["landing-staging", "pending"])
 
   const bigApi = world({ files: { api: null } })
+  recordGate(bigApi.stateDir, { apiCommit: NEW.api, status: "pass" })
   await bigApi.drain()
   same("release-train: an API compare with an incomplete file list still releases the API, because release.yml checks migrations from git", [bigApi.state().train.steps.filter((step) => step.state === "held").map((step) => step.id), bigApi.state().train.status, releaseDispatches(bigApi.events).filter((entry) => entry.startsWith("orbit-api")), releaseDispatches(bigApi.events).length], [[], "complete", ["orbit-api staging", "orbit-api production"], 6])
   const bigUi = world({ files: { ui: null } })
@@ -491,6 +492,35 @@ const proofHoldCases = async () => {
   dead.clock.now += HOUR
   await dead.drain()
   same("release-train: a proof record past its until holds nothing, so a run that died never holds for ever", releaseDispatches(dead.events).length, 6)
+}
+
+/** An API release that changes the AI reaches production only at a commit whose merged core gate report passed. */
+const gateCases = async () => {
+  const changed = { api: ["src/Orbit.Application/Chat/Tools/Implementations/CreateHabitTool.cs"] }
+  const older = sha("9")
+  const apiOnly = { web: { needs: false }, landing: { needs: false }, android: { needs: false }, api: { commits: [{ sha: older, message: "older" }, { sha: NEW.api, message: "newer" }] } }
+  const release = async (reports) => {
+    const w = world({ plan: planOf(apiOnly), files: changed })
+    for (const report of reports) recordGate(w.stateDir, report)
+    await w.drain()
+    return { w, steps: w.state().train.steps.map((step) => [step.state, step.plannedSha]) }
+  }
+  const none = await release([])
+  same("release-train: with no gate report, an AI change reaches staging and production is held with one ticket",
+    [none.steps, releaseDispatches(none.w.events), none.w.tickets.holds.length, /Orbit AI core gate/.test(none.w.tickets.holds[0]?.title)],
+    [[["verified", NEW.api], ["held", NEW.api]], ["orbit-api staging"], 1, true])
+  const failed = await release([{ apiCommit: NEW.api, status: "fail" }, { apiCommit: older, status: "incomplete" }])
+  same("release-train: a failed or incomplete gate report holds production", failed.steps.map(([state]) => state), ["verified", "held"])
+  const passed = await release([{ apiCommit: NEW.api, status: "pass" }])
+  same("release-train: a passing report of the planned commit releases it to production", passed.steps, [["verified", NEW.api], ["verified", NEW.api]])
+  const unknown = world({ files: { api: null } })
+  await unknown.drain()
+  same("release-train: an API compare with an incomplete file list needs a gate report, because it can carry an AI change",
+    unknown.state().train.steps.filter((step) => step.state === "held").map((step) => step.id), ["api-production"])
+  const moved = await release([{ apiCommit: sha("8"), laterApiCommits: [older], status: "pass" }])
+  same("release-train: after main moved, the gated commit goes to staging and then production",
+    [moved.steps, moved.w.events.filter((event) => event.startsWith("dispatch")).every((event) => event.endsWith(`sha=${older}`))],
+    [[["verified", older], ["verified", older]], true])
 }
 
 const holdCases = async () => {
@@ -1168,6 +1198,7 @@ export const cases = async () => {
   await holdCases()
   await evalHoldCases()
   await proofHoldCases()
+  await gateCases()
   await refusalCases()
   await lostRunCases()
   await noGreenCases()

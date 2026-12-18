@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { calendarKeys, gamificationKeys, habitKeys, refetchHabitLists } from '@orbit/shared/query'
 import { resolveSystemLocale } from '@orbit/shared/utils'
+import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { useMascotMotionSwitch } from '@/hooks/use-mascot-motion'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
@@ -62,7 +63,7 @@ export function usePreferenceControls() {
     }
   }
 
-  const weekStartMutation = useMutation({
+  const weekStartMutation = useAccountScopedMutation({
     mutationFn: (day: 0 | 1) =>
       performQueuedApiMutation({
         type: 'setWeekStartDay',
@@ -89,7 +90,7 @@ export function usePreferenceControls() {
     },
   })
 
-  const clockFormatMutation = useMutation({
+  const clockFormatMutation = useAccountScopedMutation({
     mutationFn: (uses24HourClock: boolean) => performQueuedApiMutation({
       type: 'setClockFormat',
       scope: 'profile',
@@ -108,7 +109,7 @@ export function usePreferenceControls() {
     },
   })
 
-  const timeZoneMutation = useMutation({
+  const timeZoneMutation = useAccountScopedMutation({
     mutationFn: (timeZone: string) =>
       performQueuedApiMutation({
         type: 'setTimeZone',
