@@ -483,6 +483,9 @@ const proofHoldCases = async () => {
   const held = w.state().train.steps.filter((step) => step.state === "held")
   same("release-train: a live staging proof holds every release step of the API, web and landing, and dispatches none",
     [held.map((step) => step.id), held[0]?.reason.includes("ticket #7"), releaseDispatches(w.events)], [["api-staging", "api-production", "web-staging", "web-production", "landing-staging", "landing-production"], true, []])
+  const waiting = w.state().train.id
+  for (let count = 0; count < 3; count++) await w.tick()
+  same("release-train: while the proof stays live the train plans no new train", w.state().train.id, waiting)
   record(w, new Date(w.clock.now).toISOString())
   await w.drain()
   same("release-train: after the proof ends the next train releases what it held, inside the cadence", releaseDispatches(w.events).length, 6)
@@ -492,6 +495,13 @@ const proofHoldCases = async () => {
   dead.clock.now += HOUR
   await dead.drain()
   same("release-train: a proof record past its until holds nothing, so a run that died never holds for ever", releaseDispatches(dead.events).length, 6)
+
+  const late = world({ plan: planOf({ api: { needs: false }, landing: { needs: false }, android: { needs: false } }) })
+  await late.tick()
+  await late.tick()
+  record(late, null)
+  await late.drain()
+  same("release-train: a proof that starts after the web staging release lets web production dispatch", releaseDispatches(late.events), ["orbit-ui-mobile staging", "orbit-ui-mobile production"])
 }
 
 /** An API release that changes the AI reaches production only at a commit whose merged core gate report passed. */
