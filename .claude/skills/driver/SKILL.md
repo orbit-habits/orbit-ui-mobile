@@ -75,6 +75,8 @@ The driver opens no stall issue. It writes its state to `health.json`.
 
 Each tick reads the `## Driver accounts` table of the vault note `2 Areas/Current setup.md`, any number of rows. Each row sets the Account, the Runner, the Home, the Workers, the Pace, the Model and the active window (From, Until) of one account. Change a cell of the table to change the worker count, the pace or the runner of an account. The next tick reads it, with no restart. The pace line and each launch record name the row by its Name cell.
 
+The line of a row is the share of its week at the end of the current day, in days of 24 hours from the week start, times its Pace. A row runs all its Workers while its utilization is under its line, and 1 worker at or over it.
+
 - A `claude` row runs on the profile that holds the login of its Account cell: its own Home first, else the profile of another row that holds that login. The profile row then gives its slots to it while the row has Workers. The same holds when its own Home holds the login of the main profile while the main row names another Account. A row whose Until lies before the reset of the week paces its slots to spend its quota by Until.
 - The row of `~/.claude` is the main account. It always runs Claude. So do Pullfrog and the re-plan run. A judge, a gate review, the questions run, the harness review and the finding run start on the first Claude row with room, the main account first. An order on the coordinator model takes a `claude` row only.
 - A row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that cannot be read keeps the last good table (`accounts.json` in the state directory).

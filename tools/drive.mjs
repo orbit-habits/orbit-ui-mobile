@@ -53,9 +53,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   Each row names its Account, Runner (claude or gemini), Home, Workers, Pace, Model, From, Until and Reviewer. A
   row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that
   cannot be read keeps the last good table (accounts.json in the state directory). Each row has its own line, the share
-  of its week gone times its Pace. A row runs 1 worker while its utilization is above its line, and 1 more for each 0.10
-  under the line, up to its Workers. A Pace of off runs Workers workers with no line. A launch takes the row with the
-  most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
+  of its week at the end of the current day (days of 24 hours from the week start) times its Pace. A row runs its
+  Workers while its utilization is under its line, and 1 worker at or over it. A Pace of off runs Workers workers with
+  no line. A launch takes the row with the most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
   The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
@@ -172,9 +172,9 @@ const BAD_LOGIN_MS = HOUR_MS
 const LOGIN_RETRY_MS = 10 * 60 * 1000
 const QUESTIONS_EVERY_MS = 2 * HOUR_MS
 const WEEK_MS = 7 * 24 * HOUR_MS
+const DAY_MS = 24 * HOUR_MS
 const HARNESS_REVIEW_EVERY_MS = 24 * HOUR_MS
 const WEEKLY_CAP = 0.9
-const SLOT_STEP = 0.1
 const MAX_WORKERS = 3
 const SLOT_EPSILON = 1e-9
 const RESET_TOLERANCE_SECONDS = 3600
@@ -481,19 +481,22 @@ export const priorityBlocked = (tickets, launchNumber = null) => {
 }
 
 /**
- * The weekly pace of the newest reading: `line` is the share of the week gone times `cap`, and the slots are 1 plus 1 for each 0.10
- * under it, up to `workers`. A row with an `until` before the reset of the week spends its quota by `until`: the line is the share of the
- * time from the start of the window (the week start, or `from` when later) to `until`, times `cap`. State is `unknown`, `reset`, `below`, `stopped` (`cap` or more) or `allowed` (the allow file names
- * the week). No reading, an ended week, or a stale reading with no worker running allows 1 slot, and none when `workers` is 0.
+ * The weekly pace of the newest reading. The week is split into days of 24 hours from its start (the reset of the week before), and
+ * `line` is the share of the week at the end of the current day times `cap`: the use that the row must reach by the end of today, such
+ * as 1/7 of the cap on the first day. A row under its line runs all its `workers`, so it reaches the line of the day before the day
+ * ends, and a row at or over its line runs 1. A row with an `until` before the reset of the week spends its quota by `until`: its days
+ * start at the start of the window (the week start, or `from` when later) and end at `until`. The line at the end of day N is N days over the length of the window, capped at 1, so a last day shorter than 24 hours gets only its own share. State is `unknown`, `reset`, `below`,
+ * `stopped` (`cap` or more) or `allowed` (the allow file names the week). No reading, an ended week, or a stale reading with no worker
+ * running allows 1 slot, and none when `workers` is 0.
  */
 export const paceState = ({ reading, now, allowance = null, workersRun = false, cap = WEEKLY_CAP, workers = MAX_WORKERS, from = null, until = null }) => {
   const end = reading === null ? null : reading.resetsAt * 1000
   if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: Math.min(1, workers), stopped: false }
   const begin = Math.max(end - WEEK_MS, from ?? -Infinity)
   const target = Math.min(end, until ?? Infinity)
-  const line = target <= begin ? cap : Math.min(1, Math.max(0, (now - begin) / (target - begin))) * cap
-  const under = line - reading.utilization
-  const headroom = Math.min(workers, Math.max(1, 1 + Math.floor((under + SLOT_EPSILON) / SLOT_STEP)))
+  const day = Math.max(1, Math.floor((now - begin) / DAY_MS) + 1)
+  const line = target <= begin ? cap : Math.min(1, (day * DAY_MS) / (target - begin)) * cap
+  const headroom = line - reading.utilization > SLOT_EPSILON ? workers : Math.min(1, workers)
   const stale = !workersRun && now - reading.at > HOUR_MS
   const over = reading.utilization >= cap - SLOT_EPSILON
   const allowed = allowance !== null && Math.abs(allowance.resetsAt - reading.resetsAt) < RESET_TOLERANCE_SECONDS
