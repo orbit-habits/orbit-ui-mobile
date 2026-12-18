@@ -166,8 +166,10 @@ it('logs a historical child once before its confirmed ancestors', async () => {
   expect(logBodies('child')).toEqual([{ date: YESTERDAY }])
   expect(bulkLogItems()).toEqual([[{ habitId: 'parent', date: YESTERDAY }, { habitId: 'grandparent', date: YESTERDAY }]])
 })
-it('sends no log for a child that the selected date does not schedule', async () => {
-  server.habits = [makeMonthlyChildDaySchedule(TODAY, '2026-10-12')]
+it.each([true, false])('sends no log for a child that the selected date does not schedule (skipped=%s)', async (skipped) => {
+  const schedule = makeMonthlyChildDaySchedule(TODAY, '2026-10-12')
+  schedule.children[0]!.isSkippedOnDate = skipped
+  server.habits = [schedule]
   const { client } = await renderHabitList({ view: 'all', showCompleted: true })
   expect(liveRow('child-1')!.querySelector('[data-habit-row-control="check"]')).toHaveAttribute('aria-disabled', 'true')
   await clickRowCheck('child-1')
