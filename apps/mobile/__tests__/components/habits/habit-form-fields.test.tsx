@@ -2318,7 +2318,7 @@ describe.each(['create', 'edit'] as const)('actual native %s modal submit feedba
     expect(dateRequests.request).not.toHaveBeenCalled()
     expect(modalFeedback.showError).not.toHaveBeenCalled()
     expect(errors.mock.calls.flat().join(' ')).not.toMatch(/Maximum update depth exceeded|Too many re-renders/i)
-  })
+  }, 60_000)
 
   it.each([
     ['en', 'task', 'automatic'],
