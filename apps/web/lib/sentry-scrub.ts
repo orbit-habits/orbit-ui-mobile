@@ -1,4 +1,4 @@
-import type { ErrorEvent, EventHint } from '@sentry/nextjs'
+import type { ErrorEvent, Event as SentryEvent, EventHint } from '@sentry/nextjs'
 import { isExpectedApiClientError } from '@orbit/shared/utils/expected-api-error'
 import { scrubAuthNavigation } from '@orbit/shared/utils/auth-navigation-privacy'
 import { titleSentryEventByContent } from '@orbit/shared/utils/sentry-event-title'
@@ -20,7 +20,7 @@ export function beforeSendEvent(event: ErrorEvent, hint: EventHint): ErrorEvent 
  * (which can carry the email submitted to the send-code/verify-code auth flows, habit names, or
  * chat content). The opaque user id, route, and HTTP method are retained as non-PII diagnostics.
  */
-export function scrubEvent(event: ErrorEvent): ErrorEvent {
+export function scrubEvent<T extends SentryEvent>(event: T): T {
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
     const version = (window as Window & { __ORBIT_DESKTOP_VERSION__?: unknown }).__ORBIT_DESKTOP_VERSION__
     event.tags = { ...event.tags, desktop_shell_version: typeof version === 'string' ? version : 'unknown' }
