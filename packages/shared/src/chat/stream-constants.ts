@@ -12,6 +12,11 @@ export const CHAT_STREAM_IDLE_TIMEOUT_MS = 60_000
  */
 export const CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS = 250_000
 
+/** The silence limit of one send. */
+export function chatStreamIdleTimeoutMs(request: { blockAnswer?: unknown }): number {
+  return request.blockAnswer ? CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS : CHAT_STREAM_IDLE_TIMEOUT_MS
+}
+
 /**
  * How long the body of a stream that sent its terminal event has to end before the client aborts the
  * request. An abort sooner than the end rejects each other reader of the body, such as a clone. The

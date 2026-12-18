@@ -3,6 +3,7 @@ import { makeApprovalPlan, makeAstraPlan } from '@orbit/shared/test-support/astr
 import { conversationHistory } from '@/lib/conversation-history'
 import allowanceRefusals from '@orbit/shared/test-support/astra-allowance-refusals.fixture.json'
 import type { QueryKey } from '@tanstack/react-query'
+import { captureException } from '@sentry/react-native'
 import { makeOneSmallStepCard,questionBlockFixture,questionAnswersFixture,choiceBlockFixture,pickListBlockFixture,makeHeldHabitMessage,makeAgentOperationResult } from '@orbit/shared/test-support/chat-fixtures'
 import React from 'react'
 import type { ReactTestInstance } from 'react-test-renderer'
@@ -949,7 +950,12 @@ describe('mobile useChatComposer', () => {
     const request = { kind: 'choice' as const, answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'] }, labels: ['Evening'] }
     await TestRenderer.act(async () => {
       if (submission === 'message') await composer.current.sendMessage('Plan my morning')
-      else expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: 503 })
+      else {
+        vi.mocked(captureException).mockClear()
+        expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: 503 })
+        expect(captureException).toHaveBeenCalledExactlyOnceWith(expect.any(Error),
+          expect.objectContaining({ tags: expect.objectContaining({ operation: 'chat_block_answer', status: '503' }) }))
+      }
     })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(1)
     await TestRenderer.act(async () => {

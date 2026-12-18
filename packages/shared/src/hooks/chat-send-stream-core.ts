@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/query-core'
 import type { ChatStoreState } from '../stores/chat-store'
 import type { ChatClientContext,ChatResponse } from '../types/chat'
-import { CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS, CHAT_STREAM_END_GRACE_MS, CHAT_STREAM_IDLE_TIMEOUT_MS } from '../chat/stream-constants'
+import { CHAT_STREAM_END_GRACE_MS, chatStreamIdleTimeoutMs } from '../chat/stream-constants'
 import { ChatReplyLifecycle } from '../chat/prompt-queue'
 import type { ChatStreamRequest, ChatStreamResult, PreparedChatTurn, ChatTurnReconciliation, ChatTurnOptions } from '../chat'
 import { loadModule } from '../utils/load-module'
@@ -63,7 +63,7 @@ export async function runComposerStream<Image, Payload>(context: ComposerStreamC
   const ownsAccount = () => getAccountGeneration() === startingAccountGeneration
   let controller = new AbortController()
   let idleTimer: ReturnType<typeof setTimeout> | undefined
-  const idleLimit = attempted.blockAnswer ? CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS : CHAT_STREAM_IDLE_TIMEOUT_MS
+  const idleLimit = chatStreamIdleTimeoutMs(attempted)
   const armIdleTimer = () => {
     clearTimeout(idleTimer)
     idleTimer = setTimeout(() => controller.abort(), idleLimit)
