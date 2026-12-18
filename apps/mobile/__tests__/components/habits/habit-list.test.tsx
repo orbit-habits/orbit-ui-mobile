@@ -2529,7 +2529,7 @@ describe('HabitList', () => {
     expect(skipItem).toBeDefined()
     await TestRenderer.act(async () => {
       skipItem.props.onPress()
-      await Promise.resolve()
+      await new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) })
     })
     expect(skipMutateAsync).toHaveBeenCalledWith({ habitId: 'habit-1', date: TODAY, onUndo: expect.any(Function) })
     expect(confirmationSheets(tree, 'habits.skipConfirmTitle({\"name\":\"Exercise\"})')).toHaveLength(0)
