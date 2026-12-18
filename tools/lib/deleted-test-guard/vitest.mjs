@@ -64,10 +64,11 @@ export const projectOf = ({ checkout, workspace, file, timeoutMs }) =>
 export const projectsOf = ({ checkout, workspace, config, timeoutMs }) =>
   helper({ checkout, workspace, args: ["projects", config], timeoutMs })
 
-/** The test files (paths from the repository root) that `vitest related` selects for source files, in one project. */
+/** `Map<test file, source files that it reaches>` for the tests that `vitest related` selects for `files`, in one project. Every path starts at the repository root. */
 export const relatedTests = async ({ checkout, workspace, project, files, timeoutMs }) => {
-  if (files.length === 0) return []
-  return (await helper({ checkout, workspace, args: ["related", project, ...files], timeoutMs })).map((path) => relative(checkout, path)).sort()
+  if (files.length === 0) return new Map()
+  const related = await helper({ checkout, workspace, args: ["related", project, ...files], timeoutMs })
+  return new Map(Object.entries(related).map(([test, reached]) => [relative(checkout, test), reached.map((file) => join(workspace, file))]).sort(([first], [second]) => first < second ? -1 : 1))
 }
 
 /** One coverage run of test files in one project. Returns the text of `lcov.info`, the exit status and the end of the output. */

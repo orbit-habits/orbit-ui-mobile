@@ -381,7 +381,7 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
       setReminderDecision('idle')
     }
   }
-  function skip() { dropSuggestion(); setSkipped(true); setCreatedTitle(''); setStep(ONBOARDING_DONE_STEP) }
+  function skip() { void end.save(getAccountId(), getAccountGeneration()); dropSuggestion(); setSkipped(true); setCreatedTitle(''); setStep(ONBOARDING_DONE_STEP) }
 
   async function finishAndLeave(destination = destinationAfterPro) {
     const accountId = getAccountId()

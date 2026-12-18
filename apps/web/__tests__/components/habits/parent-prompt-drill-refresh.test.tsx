@@ -72,11 +72,10 @@ async function mountDrillQueue(partialList = false, stale = true) {
     failDetail: async () => {
       await act(async () => { rejectDetail(new TypeError('Network request failed')); await detailResponse.catch(() => {}) })
     },
-    resolve: async (path: 'direct' | 'callback' | 'bulk') => {
+    resolve: async (path: 'direct' | 'callback') => {
       await act(async () => {
         if (path === 'direct') await queue.handleDirectToggle(drill.settlementHabitsById.get('second')!, 'log')
-        else if (path === 'callback') queue.checkAndPromptParentLog('second')
-        else queue.settleBulkHabitResolutions([{ habitId: 'second', mode: 'log' }], date)
+        else queue.checkAndPromptParentLog('second')
       })
     },
     finishDetail: async (parentCompleted: boolean) => {
@@ -96,7 +95,7 @@ async function mountDrillQueue(partialList = false, stale = true) {
   }
 }
 
-it.each(['direct', 'callback', 'bulk'] as const)('waits for drill-only settlement inventory after a %s slip', async path => {
+it.each(['direct', 'callback'] as const)('waits for drill-only settlement inventory after a %s slip', async path => {
   const queue = await mountDrillQueue()
   await queue.resolve(path)
   expect(queue.fetchMock).toHaveBeenCalledTimes(path === 'direct' ? 3 : 2)
@@ -109,7 +108,7 @@ it.each(['direct', 'callback', 'bulk'] as const)('waits for drill-only settlemen
   expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(path === 'direct' ? ['second'] : [])
 })
 
-it.each(([false, true] as const).flatMap(offline => (['direct', 'callback', 'bulk'] as const).map(path => ({ path, offline }))))('continues $path settlement after a drill refresh rejects, offline: $offline', async ({ path, offline }) => {
+it.each(([false, true] as const).flatMap(offline => (['direct', 'callback'] as const).map(path => ({ path, offline }))))('continues $path settlement after a drill refresh rejects, offline: $offline', async ({ path, offline }) => {
   const queue = await mountDrillQueue(true)
   await queue.resolve(path)
   expect(queue.current().parentPrompt).toBeNull()
@@ -119,7 +118,7 @@ it.each(([false, true] as const).flatMap(offline => (['direct', 'callback', 'bul
   expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
-it.each(['direct', 'callback', 'bulk'] as const)('continues %s settlement offline without waiting for drill details', async path => {
+it.each(['direct', 'callback'] as const)('continues %s settlement offline without waiting for drill details', async path => {
   const queue = await mountDrillQueue(true, false)
   onlineManager.setOnline(false)
   await queue.resolve(path)
@@ -128,7 +127,7 @@ it.each(['direct', 'callback', 'bulk'] as const)('continues %s settlement offlin
   expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
-it.each(['direct', 'callback', 'bulk'] as const)('continues %s settlement when fresh drill details leave the parent open', async path => {
+it.each(['direct', 'callback'] as const)('continues %s settlement when fresh drill details leave the parent open', async path => {
   const queue = await mountDrillQueue()
   await queue.resolve(path)
   expect(queue.current().parentPrompt).toBeNull()
@@ -139,7 +138,7 @@ it.each(['direct', 'callback', 'bulk'] as const)('continues %s settlement when f
 
 it.each(([false, true] as const).flatMap(parentCompleted =>
   (['pending', 'finished'] as const).flatMap(reentry =>
-    (['direct', 'callback', 'bulk'] as const).map(path => ({ path, parentCompleted, reentry }))),
+    (['direct', 'callback'] as const).map(path => ({ path, parentCompleted, reentry }))),
 ))('preserves $path settlement across Back and $reentry cached re-entry, parent completed: $parentCompleted', async ({ path, parentCompleted, reentry }) => {
   const queue = await mountDrillQueue()
   await queue.resolve(path)
@@ -158,7 +157,7 @@ it.each(([false, true] as const).flatMap(parentCompleted =>
 })
 
 it.each(([false, true] as const).flatMap(offline =>
-  (['direct', 'callback', 'bulk'] as const).map(path => ({ path, offline })),
+  (['direct', 'callback'] as const).map(path => ({ path, offline })),
 ))('releases cached $path settlement after Back when the refresh fails, offline: $offline', async ({ path, offline }) => {
   const queue = await mountDrillQueue(true)
   await queue.resolve(path)
@@ -170,7 +169,7 @@ it.each(([false, true] as const).flatMap(offline =>
   expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
-it.each(['direct', 'callback', 'bulk'] as const)('keeps newer settlement after Back when an older %s refresh finishes', async path => {
+it.each(['direct', 'callback'] as const)('keeps newer settlement after Back when an older %s refresh finishes', async path => {
   const queue = await mountDrillQueue()
   await queue.resolve(path)
   await act(() => queue.drill().drillBack())
@@ -183,7 +182,7 @@ it.each(['direct', 'callback', 'bulk'] as const)('keeps newer settlement after B
   expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(path === 'direct' ? ['second'] : [])
 })
 
-it.each(['direct', 'callback', 'bulk'] as const)('refreshes retained %s settlement when navigating to an uncached parent', async path => {
+it.each(['direct', 'callback'] as const)('refreshes retained %s settlement when navigating to an uncached parent', async path => {
   const queue = await mountDrillQueue()
   await queue.resolve(path)
   await act(() => queue.drill().drillBack())

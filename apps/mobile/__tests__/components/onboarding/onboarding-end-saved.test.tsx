@@ -61,7 +61,7 @@ const textOf = (node: unknown): string => (node as TextNode).children.map((child
 const shows = (tree: ReactTestRenderer, text: string) => hosts(tree).some((node) => String(node.type) === 'Text' && textOf(node) === text)
 
 async function press(tree: ReactTestRenderer, label: string) {
-  const button = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && textOf(node) === label)!
+  const button = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === label || textOf(node) === label))!
   await act(async () => { (button.props.onPress as () => void)(); await Promise.resolve() })
 }
 
@@ -114,6 +114,16 @@ describe('the saved end of the introduction', () => {
     } finally {
       Platform.OS = 'android'
     }
+  })
+
+  it('saves the end on a skip', async () => {
+    let tree!: ReactTestRenderer
+    await act(async () => { tree = create(app()); await Promise.resolve() })
+    await press(tree, flow.skip)
+    await vi.waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    expect(sent(CREATE)).toBe(0)
+    expect(asyncStorageMap.get(PENDING)).toBe('1')
+    await act(() => tree.unmount())
   })
 
   it('saves nothing while the habit does not exist', async () => {

@@ -1,7 +1,7 @@
 /**
  * Runs inside a workspace folder. It reads the Vitest projects of the workspace and prints one JSON value:
  * `project-of <test file>` prints the name of the project that runs the file, or null.
- * `related <project> <file>...` prints the test files of the project that import one of the files, as `vitest related` selects them.
+ * `related <project> <file>...` prints `{ <test file>: <files> }`: the test files of the project that `vitest related` selects, each with the given files that it reaches.
  * `related-by-project <file>...` prints `{ <project name>: <test files> }` of the same selection in all projects, from one import graph.
  * `projects <config>` prints `{ name, include, setupFiles, globalSetup }` of each project that the config resolves.
  */
@@ -26,7 +26,12 @@ try {
     const specifications = await context.globTestSpecifications([args[0]])
     output = specifications.find((specification) => specification.moduleId === resolve(root, args[0]))?.project.name ?? null
   } else if (mode === "related") {
-    output = (await context.getRelevantTestSpecifications()).map((specification) => specification.moduleId)
+    output = {}
+    for (const specification of await context.getRelevantTestSpecifications()) {
+      // Vitest has no public call for the import graph of one test. Its own selection makes this call.
+      const reached = await context.specifications.getTestDependencies(specification)
+      output[specification.moduleId] = args.slice(1).filter((file) => reached.has(resolve(root, file)))
+    }
   } else if (mode === "related-by-project") {
     output = {}
     for (const { project, moduleId } of await context.getRelevantTestSpecifications()) (output[project.name] ??= []).push(moduleId)
