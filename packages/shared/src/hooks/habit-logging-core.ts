@@ -107,19 +107,21 @@ function needsServerRow(habits: HabitScheduleItem[], habitId: string): boolean {
 }
 
 /**
- * Marks the habit lists stale after a settled log, because the optimistic write already set the row. The lists refetch at once
- * only when that row cannot show the server row, when the log cancelled a list read that was in flight, when a list read
- * is in flight at settle, or when a list that held no data at the log loaded during it. The invalidation cancels a first
- * read, and only a refetch starts it again. A first read that ended during the log can miss the write. The server counts the
- * completions of a flexible habit, moves the due date that a repeating parent shows, clears an overdue state, and removes
- * the slip of a bad parent.
+ * Marks the habit lists stale after a settled log, because the optimistic write already set the row. `previousLists` is the
+ * `onMutate` snapshot. A list in it held data at the log, and the list read fence holds back its reads. Only a list with no
+ * data at `onMutate` can read during the log and get the server row from before the write. At settle, every list that is not in
+ * the snapshot and that has data, an observer or a read in flight refetches. Every other list is marked stale and refetches on
+ * its next view. A row that the server changes refetches every list: the server counts the completions of a flexible habit,
+ * moves the due date that a repeating parent shows, clears an overdue state, and removes the slip of a bad parent.
  */
-export function settleHabitLogLists(queryClient: QueryClient, habitId: string, cancelledListRead: boolean, previousLists: HabitListSnapshots | undefined): void {
+export function settleHabitLogLists(queryClient: QueryClient, habitId: string, previousLists: HabitListSnapshots | undefined): void {
   const lists = queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
   const heldAtLog = new Set(previousLists?.filter(([, items]) => items !== undefined).map(([key]) => hashKey(key)))
-  const loadedDuringLog = previousLists !== undefined && lists.some(([key, items]) => items !== undefined && !heldAtLog.has(hashKey(key)))
+  const readDuringLog = previousLists !== undefined && queryClient.getQueryCache().findAll({ queryKey: habitKeys.lists() })
+    .some(query => !heldAtLog.has(query.queryHash)
+      && (query.state.data !== undefined || query.getObserversCount() > 0 || query.state.fetchStatus === 'fetching'))
   const habits = lists.flatMap(([, items]) => items ?? [])
-  if (cancelledListRead || loadedDuringLog || queryClient.isFetching({ queryKey: habitKeys.lists() }) > 0 || needsServerRow(habits, habitId)) void refetchHabitLists(queryClient)
+  if (readDuringLog || needsServerRow(habits, habitId)) void refetchHabitLists(queryClient)
   else void queryClient.invalidateQueries({ queryKey: habitKeys.lists(), refetchType: 'none' })
 }
 

@@ -47,30 +47,53 @@ describe('shared habit log settlement', () => {
 describe('the habit lists after a settled log', () => {
   const badParent = createMockHabitScheduleItem({ id: 'parent', isBadHabit: true, children: [createMockHabitScheduleChild({ id: 'habit', isBadHabit: true })] })
   it.each([
-    ['a plain habit', createMockHabitScheduleItem({ id: 'habit' }), false, 0],
-    ['a flexible habit', createMockHabitScheduleItem({ id: 'habit', isFlexible: true }), false, 1],
-    ['a child of a bad habit', badParent, false, 1],
-    ['a repeating parent', createMockHabitScheduleItem({ id: 'habit', hasSubHabits: true }), false, 1],
-    ['an overdue habit', createMockHabitScheduleItem({ id: 'habit', isOverdue: true }), false, 1],
-    ['a habit that no list holds', createMockHabitScheduleItem({ id: 'other' }), false, 1],
-    ['a log that cancelled a list read', createMockHabitScheduleItem({ id: 'habit' }), true, 1],
-    ['a log while another day loads', createMockHabitScheduleItem({ id: 'habit' }), false, 1, true],
-    ['a list that loaded during the log', createMockHabitScheduleItem({ id: 'habit' }), false, 1, false, false],
-  ] as const)('reads the list again for %s only when the row can differ', async (_name, item, cancelledListRead, expected, readsOtherDay?: boolean, heldAtLog: boolean = true) => {
+    ['a plain habit', createMockHabitScheduleItem({ id: 'habit' }), 0],
+    ['a flexible habit', createMockHabitScheduleItem({ id: 'habit', isFlexible: true }), 1],
+    ['a child of a bad habit', badParent, 1],
+    ['a repeating parent', createMockHabitScheduleItem({ id: 'habit', hasSubHabits: true }), 1],
+    ['an overdue habit', createMockHabitScheduleItem({ id: 'habit', isOverdue: true }), 1],
+    ['a habit that no list holds', createMockHabitScheduleItem({ id: 'other' }), 1],
+  ] as const)('reads the list again for %s only when the row can differ', async (_name, item, expected) => {
     const client = new QueryClient()
     let reads = 0
     const unsubscribe = new QueryObserver(client, { queryKey: habitKeys.list({}), initialData: [item], staleTime: Infinity,
       queryFn: () => { reads += 1; return [item] } }).subscribe(() => {})
-    const otherDay = readsOtherDay ? new QueryObserver(client, habitListQueryOptions({ dateFrom: '2026-09-20', dateTo: '2026-09-20' }, {}, client,
-      { getAccountGeneration: () => 0, readPage: async () => ({ items: [item], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 }) })) : null
-    const unsubscribeOtherDay = otherDay?.subscribe(() => {})
-    settleHabitLogLists(client, 'habit', cancelledListRead, heldAtLog ? [[habitKeys.list({}), [item]]] : [])
+    settleHabitLogLists(client, 'habit', [[habitKeys.list({}), [item]]])
     await client.getQueryCache().find({ queryKey: habitKeys.list({}) })?.promise
     expect(reads).toBe(expected)
     expect(client.getQueryState(habitKeys.list({}))?.isInvalidated).toBe(expected === 0)
-    if (otherDay) await vi.waitFor(() => expect(otherDay.getCurrentResult()).toMatchObject({ status: 'success', data: [item] }))
-    unsubscribeOtherDay?.()
     unsubscribe()
+    client.clear()
+  })
+
+  const item = createMockHabitScheduleItem({ id: 'habit' })
+  const dayKey = habitKeys.list({ dateFrom: '2026-09-20', dateTo: '2026-09-20' })
+  it.each([
+    ['a first read that the settle cancels', 'cancelled'],
+    ['a first read that ended before the settle', 'ended'],
+  ] as const)('reads a list again that held no data at the log: %s', async (_name, state) => {
+    const client = new QueryClient()
+    client.setQueryData(habitKeys.list({}), [item])
+    let reads = 0
+    const hold = new Promise<never>(() => {})
+    const unsubscribe = new QueryObserver(client, { queryKey: dayKey, staleTime: Infinity,
+      queryFn: () => { reads += 1; return state === 'ended' ? [item] : hold } }).subscribe(() => {})
+    if (state === 'cancelled') await client.cancelQueries({ queryKey: dayKey })
+    if (state === 'ended') await vi.waitFor(() => expect(client.getQueryData(dayKey)).toEqual([item]))
+    const readsBefore = reads
+    settleHabitLogLists(client, 'habit', [[habitKeys.list({}), [item]]])
+    await vi.waitFor(() => expect(reads).toBe(readsBefore + 1))
+    unsubscribe()
+    client.clear()
+  })
+
+  it('marks a list stale and reads nothing when it has no data, no observer and no read', () => {
+    const client = new QueryClient()
+    client.setQueryData(habitKeys.list({}), [item])
+    client.getQueryCache().build(client, { queryKey: dayKey })
+    settleHabitLogLists(client, 'habit', [[habitKeys.list({}), [item]]])
+    expect(client.getQueryState(dayKey)).toMatchObject({ fetchStatus: 'idle', status: 'pending', isInvalidated: true })
+    expect(client.getQueryState(habitKeys.list({}))).toMatchObject({ fetchStatus: 'idle', isInvalidated: true })
     client.clear()
   })
 })
