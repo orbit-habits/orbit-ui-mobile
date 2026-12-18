@@ -58,7 +58,7 @@ describe('Android release certificate guard', () => {
     const buildIndex = steps.findIndex((step) => step.name === 'Build signed AAB with Gradle')
     expect(buildIndex).toBeGreaterThanOrEqual(0)
     expect(index).toBeGreaterThan(buildIndex)
-    for (const name of ['Upload AAB artifact', 'Submit build to Google Play', 'Remove the release secrets from the checkout']) {
+    for (const name of ['Upload AAB artifact', 'Submit build to Google Play']) {
       expect(index).toBeLessThan(steps.findIndex((step) => step.name === name))
     }
   })

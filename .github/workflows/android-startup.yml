@@ -37,8 +37,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
-      boot: ${{ steps.paths.outputs.boot == 'true' && steps.pass.outputs.cache-hit != 'true' }}
-      pass-key: ${{ steps.key.outputs.value }}
+      boot: ${{ steps.paths.outputs.boot }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,18 +53,6 @@ jobs:
           else
             echo 'boot=false' >> "$GITHUB_OUTPUT"
           fi
-      # The diff above is the whole pull request, so a later push that keeps the boot harness skips a proven boot.
-      - name: Hash the boot harness
-        id: key
-        run: echo "value=android-boot-pass-v1-${{ hashFiles('.github/actions/android-boot/**', '.github/scripts/install-android-sdk-package.sh', 'tools/android-boot.mjs', '.github/workflows/android-startup.yml') }}" >> "$GITHUB_OUTPUT"
-      - name: Look up a pass for this boot harness
-        id: pass
-        if: steps.paths.outputs.boot == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: .ci-pass/android-boot
-          key: ${{ steps.key.outputs.value }}
-          lookup-only: true
 
   bundle:
     name: Android Hermes module inventory
@@ -97,14 +84,6 @@ jobs:
           test "${#maps[@]}" -eq 1
           test -s "${maps[0]%.map}"
           node tools/check-android-bundle.mjs --map "${maps[0]}"
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() }}
-        with:
-          name: android-hermes-bundle
-          path: .artifacts/android-bundle
-          include-hidden-files: true
-          if-no-files-found: error
-
 
   boot:
     name: Android AAB first screen
@@ -168,10 +147,3 @@ jobs:
         with:
           aab: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
           package: org.useorbit.app
-      - name: Record the pass for this boot harness
-        run: mkdir -p .ci-pass && echo "$GITHUB_SHA" > .ci-pass/android-boot
-      - name: Save the pass marker
-        uses: actions/cache/save@v6
-        with:
-          path: .ci-pass/android-boot
-          key: ${{ needs.scope.outputs.pass-key }}
