@@ -98,6 +98,7 @@ const oracleCases = () => {
   if (process.platform === "win32") return
   const { has, ran } = stageShells()
   same("worker-gh-hook-runs.mjs: the oracle sees a stub that runs, and sees that `echo` runs none", [ran("bash", MERGE), ran("bash", `echo ${MERGE}`)], [true, false])
+  T("worker-gh-hook-runs.mjs: the oracle waits for a command that a loaded host slows", ran("bash", `sleep 4; ${MERGE}`))
   for (const row of ROWS) {
     if (row.oracle === false || (row.on !== undefined && row.on !== process.platform)) continue
     for (const shell of row.shells ?? Object.keys(SHELLS)) {

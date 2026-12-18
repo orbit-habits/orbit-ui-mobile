@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { askClaude, OWNER_ITEM, repairBoard, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, priorityBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, repairBoard, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, priorityBlocked, launchesOf, main, marked, missingTools, pathsOverlap, ownerStepsOn, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { baseConfigKey } from "../lib/diff-size.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
@@ -14,7 +14,7 @@ import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { ceilingLeftMs, directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
-import { REPO_ROOT, T, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
+import { REPO_ROOT, T, ownerStepsEnv, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const READS = FIXTURE.driverReads
@@ -296,8 +296,9 @@ const requestsOf = (calls, number) => commentsOf(calls, number).filter((text) =>
 const orderText = (scene) => scene.launched[0]?.order ?? ""
 
 const admissionCases = async () => {
-  const wait = async (label, tickets, expected, extra = {}) => {
+  const wait = async (label, tickets, expected, { workers, ...extra } = {}) => {
     const scene = scenario({ tickets, ...extra })
+    if (workers !== undefined) scene.env.rows = twoRows({ workers })
     await scene.run()
     T(`drive: admission ${label}`, expected === null ? scene.launched.length === 0 : scene.launched.length === 1 && scene.launched[0].worktree === expected, `launched ${scene.launched.length}: ${scene.messages.slice(-3).join(" | ")}`)
     return scene
@@ -342,7 +343,7 @@ const admissionCases = async () => {
   const swept = ["gh sweep ui chore/other", "gh sweep api chore/ticket-7-30,chore/other", "gh sweep landing chore/ticket-7-30,chore/other"]
   same("drive: a live tick of a fixed fixture makes exactly these gh calls and GitHub reads, the sweep included", await readsOfOneTick(false), [...worldPlanAndClose, ...swept].sort())
   same("drive: a dry-run tick of the same fixture makes exactly these gh calls and GitHub reads, the next-ticket line included", await readsOfOneTick(true), worldPlanAndClose.toSorted())
-  await wait("takes a Bug before a longer chain", [ticket(9, { labels: ["repo:ui", "Bug"] }), ticket(7), ticket(8, { blockedBy: [blocker(7)] })], "/r/orbit-worktrees/ui/fix-ticket-9", { reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  await wait("takes a Bug before a longer chain", [ticket(9, { labels: ["repo:ui", "Bug"] }), ticket(7), ticket(8, { blockedBy: [blocker(7)] })], "/r/orbit-worktrees/ui/fix-ticket-9", { workers: 1 })
   const runsLast = async (label, tickets, expected) => {
     const scene = scenario({ tickets, dryRun: true })
     const printed = []
@@ -947,9 +948,9 @@ const runningScene = (options) => {
 const slotCases = async () => {
   const at = (utilization, extra = {}) => paceState({ reading: { utilization, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE, ...extra }, now: NOW })
   same("drive: the line is the share of the week at the end of the current day times 0.90, so on day 4 of 7 it is 4/7 of 0.90", at(0.3).line.toFixed(3), "0.514")
-  same("drive: 1 slot at or above the line of the day, and every worker slot under it", [0.6, 0.52, 0.514, 0.5, 0.45, 0.3, 0.05, 0].map((utilization) => at(utilization).slots), [1, 1, 3, 3, 3, 3, 3, 3])
+  same("drive: no slot at or above the line of the day, and every worker slot under it", [0.6, 0.52, 0.514, 0.5, 0.45, 0.3, 0.05, 0].map((utilization) => at(utilization).slots), [0, 0, 3, 3, 3, 3, 3, 3])
   const firstDay = (hours, utilization) => paceState({ reading: { utilization, resetsAt: Math.floor((NOW + 7 * 24 * 3600 * 1000 - hours * 3600 * 1000) / 1000), at: NOW - 5 * MINUTE }, now: NOW, cap: 1, workers: 3 })
-  same("drive: on the first day the line is 1/7 of the cap from the reset until 24 hours after it, so 2% of use 13 hours after the reset runs every worker", [firstDay(1, 0).line.toFixed(3), firstDay(13, 0.02).line.toFixed(3), firstDay(13, 0.02).slots, firstDay(23.9, 0.15).slots, firstDay(24.1, 0.15).line.toFixed(3), firstDay(24.1, 0.15).slots], ["0.143", "0.143", 3, 1, "0.286", 3])
+  same("drive: on the first day the line is 1/7 of the cap from the reset until 24 hours after it, so 2% of use 13 hours after the reset runs every worker", [firstDay(1, 0).line.toFixed(3), firstDay(13, 0.02).line.toFixed(3), firstDay(13, 0.02).slots, firstDay(23.9, 0.15).slots, firstDay(24.1, 0.15).line.toFixed(3), firstDay(24.1, 0.15).slots], ["0.143", "0.143", 3, 0, "0.286", 3])
   same("drive: a reading that is over 1 hour old with no worker running allows 1 slot, and a running worker keeps the headroom", [paceState({ reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 2 * 3600 * 1000 }, now: NOW }).slots, paceState({ reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 2 * 3600 * 1000 }, now: NOW, workersRun: true }).slots], [1, 3])
   same("drive: no reading allows 1 slot, never stops and is unknown", [paceState({ reading: null, now: NOW })].map((pace) => [pace.slots, pace.stopped, pace.state])[0], [1, false, "unknown"])
   const ended = paceState({ reading: { utilization: 0.97, resetsAt: Math.floor(NOW / 1000) - 10, at: NOW - 5 * MINUTE }, now: NOW })
@@ -957,7 +958,7 @@ const slotCases = async () => {
   same("drive: 0.89 runs and 0.90 stops, at any age of the reading", [at(0.89).stopped, at(0.9).stopped, at(0.97).stopped, at(0.9, { at: NOW - 5 * 3600 * 1000 }).stopped], [false, true, true, true])
   const row = (utilization, cap, workers) => paceState({ reading: { utilization, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, now: NOW, cap, workers })
   same("drive: the pace of a row is its cap: the line is the share of the week at the end of the day times the cap, and the row stops at the cap", [row(0.2, 0.5, 3).line.toFixed(3), row(0.49, 0.5, 3).stopped, row(0.5, 0.5, 3).stopped], ["0.286", false, true])
-  same("drive: a row runs 1 slot at or above its line and its Workers under it", [[0.3, 0.25, 0.15, 0.05].map((utilization) => row(utilization, 0.5, 2).slots), [0.9, 0.5, 0.45].map((utilization) => row(utilization, 1, 1).slots)], [[1, 2, 2, 2], [1, 1, 1]])
+  same("drive: a row runs no slot at or above its line and its Workers under it", [[0.3, 0.25, 0.15, 0.05].map((utilization) => row(utilization, 0.5, 2).slots), [0.9, 0.5, 0.45].map((utilization) => row(utilization, 1, 1).slots)], [[0, 2, 2, 2], [0, 1, 1]])
   same("drive: a row with 0 workers takes no slot below its line, with no reading and with a stale reading", [row(0.05, 0.9, 0).slots, paceState({ reading: null, now: NOW, workers: 0 }).slots, paceState({ reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 2 * 3600 * 1000 }, now: NOW, workers: 0 }).slots], [0, 0, 0])
   const record = (name, home, runner, workers, extra = {}) => ({ name, account: `${name}@x`, runner, home, workers, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...extra })
   const table = [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("contact", "/home/x/.claude-orbit-workers", "claude", 3, { pace: "off", from: NOW + HOUR, until: NOW + 2 * 24 * HOUR }), record("old-max", "/home/x/.claude-orbit-old", "claude", 3), record("agy-gemini", "/home/x/.gemini", "gemini", 5, { model: "gemini-x" })]
@@ -983,7 +984,7 @@ const slotCases = async () => {
     await scene.run()
     return scene
   }
-  same("drive: a free slot and an admissible order over the line start a worker on the same tick, and only 1 of 3 orders", (await launches(0.6, 3)).launched.length, 1)
+  same("drive: an admissible order over the line starts no worker", (await launches(0.6, 3)).launched.length, 0)
   same("drive: under the line of the day every worker slot starts, never more than the Workers", [(await launches(0.5, 4)).launched.length, (await launches(0.25, 4)).launched.length, (await launches(0, 5)).launched.length], [3, 3, 3])
   const capped = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   capped.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true })], errors: [] })
@@ -1062,7 +1063,7 @@ const slotCases = async () => {
     await scene.run()
     return Number(/ slots (\d+),/.exec(scene.messages.find((line) => line.includes(" pace ")) ?? "")?.[1])
   }
-  same("drive: a table row with an Until before the reset paces to its Until in the tick, and a row with no Until paces to the reset", [await untilSlots(NOW + WEEK / 4), await untilSlots(null)], [6, 1])
+  same("drive: a table row with an Until before the reset paces to its Until in the tick, and a row with no Until paces to the reset", [await untilSlots(NOW + WEEK / 4), await untilSlots(null)], [6, 0])
   const fresh = { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const named = scenario({ tickets: [ticket(7), ticket(8)], reading: fresh, workerAuth: WORKER_AUTH, workerReading: fresh })
   named.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("contact", WORKER_DIRECTORY, "claude", 1, { pace: "off", account: WORKER_AUTH.email })], errors: [] })
@@ -1261,10 +1262,11 @@ const stopCases = async () => {
 
   const dry = stopScene({ dryRun: true })
   await dry.run()
-  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.514, slots 1, running 0, free 0, stop yes; worker none; sweep 0s; tick 12s)`], 0])
+  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.514, slots 0, running 0, free 0, stop yes; worker none; sweep 0s; tick 12s)`], 0])
 
-  const midRun = runningScene({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE } })
-  midRun.logText = () => eventLine(0.6)
+  const midRun = runningScene({ tickets: [ticket(7), ticket(8)] })
+  midRun.env.rows = twoRows({ workers: 1 })
+  midRun.logText = () => eventLine(0.1)
   await tick(midRun.env, midRun.mem)
   writeFileSync(midRun.launched[0].logFile, eventLine(0.92))
   midRun.mem.reading = { ...midRun.mem.reading, at: NOW - 5 * MINUTE }
@@ -1888,7 +1890,8 @@ const worktreeOccupantCases = async () => {
   const occupiedLines = (await scenario({ tickets: [ticket(7)], occupants: [4242] }).run()).lines
   T("drive: the ticket line of an order that its start refused names the reason, never admit", occupiedLines.some((line) => line.startsWith(`ticket ${REPOSITORY}#7: wait: another process holds the worktree`) && line.includes("4242")))
   // A ticket with parts that its own open pull request holds says so, and a full set of slots never takes the blame for it.
-  const holding = scenario({ tickets: [ticket(6), ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [pull(30, { draft: true, headRef: "chore/ticket-7-part-1" })] } })
+  const holding = scenario({ tickets: [ticket(6), ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })], pulls: { ui: [pull(30, { draft: true, headRef: "chore/ticket-7-part-1" })] } })
+  holding.env.rows = twoRows({ workers: 1 })
   const holdingLines = (await holding.run()).lines
   same("drive: a ticket that its own open pull request holds waits on that pull request while the slots are full", [6, 7].map((number) => holdingLines.find((line) => line.startsWith(`ticket ${REPOSITORY}#${number}:`))), [`ticket ${REPOSITORY}#6: admit build on chore/ticket-6`, `ticket ${REPOSITORY}#7: wait: an open pull request tracks it`])
   const free = scenario({ tickets: [ticket(7)] })
@@ -1966,7 +1969,6 @@ const unpreparedCases = async () => {
   const branch = "chore/ticket-7-30"
   const finding = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const pulls = () => ({ ui: [pull(30, { reviews: [finding] })] })
-  const oneSlot = { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const attempts = (scene) => only(scene.calls, "git").filter((entry) => entry.includes("--ff-only")).length
 
   const repo = unconcludedMerge("unprepared-fix", branch)
@@ -1993,7 +1995,8 @@ const unpreparedCases = async () => {
   same("drive: a prepared worktree starts the worker, and its launch is on the ticket before the start", [scene.launched.map((entry) => entry.worktree), countedAtStart], [[repo.worktree], [1]])
   same("drive: a successful preparation forgets the notice, so a later failure tells the owner again", JSON.parse(readFileSync(join(scene.env.stateDir, "notices.json"), "utf8")).sent.filter((key) => key.startsWith("worktree ")), [])
 
-  const fixSlot = realRepositoryScene(unconcludedMerge("unprepared-fix-slot", branch), { tickets: [ticket(7), ticket(8)], pulls: pulls(), reading: oneSlot })
+  const fixSlot = realRepositoryScene(unconcludedMerge("unprepared-fix-slot", branch), { tickets: [ticket(7), ticket(8)], pulls: pulls() })
+  fixSlot.env.rows = twoRows({ workers: 1 })
   await fixSlot.run()
   const first = fixSlot.launched.length
   await fixSlot.run()
@@ -2003,7 +2006,8 @@ const unpreparedCases = async () => {
   mkdirSync(join(root, "repos", "orbit-worktrees", "ui", "chore-ticket-7"), { recursive: true })
   writeFileSync(join(root, "repos", "orbit-worktrees", "ui", "chore-ticket-7", "held.txt"), "a file that keeps the directory from being a worktree\n")
   const buildTickets = [ticket(7), ticket(9)]
-  const buildSlot = realRepositoryScene(taken, { tickets: buildTickets, reading: oneSlot })
+  const buildSlot = realRepositoryScene(taken, { tickets: buildTickets })
+  buildSlot.env.rows = twoRows({ workers: 1 })
   keepWrites(buildSlot, buildTickets)
   await buildSlot.run()
   await buildSlot.run()
@@ -4734,14 +4738,16 @@ const planSpeedCases = async () => {
 
   // The ticket of a priority:first label ranks above a lower ticket whose pull request needs a fix: the one free slot is the build order of the first, the fix order waits.
   const priorityOne = { labels: ["repo:ui", "Improvement", "priority:first"] }
-  const rankedSlot = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  const rankedSlot = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  rankedSlot.env.rows = twoRows({ workers: 1 })
   await rankedSlot.run()
   same("drive: with one free slot a build order of a priority:first ticket goes before the fix order of a lower ticket", launchesIn(rankedSlot), ["8 build"])
   const lowerFirst = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   await lowerFirst.run()
   same("drive: with two free slots the build order of the higher ticket goes before the fix order of the lower ticket", launchesIn(lowerFirst), ["8 build", "7 ci-fix"])
   // Two fix orders start in the rank order of their tickets, not in the order of their pull request numbers.
-  const fixRanked = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30), failing(31, { tracks: 8, headRef: "chore/ticket-8-31" })] }, ...FAILED_LOG })
+  const fixRanked = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], pulls: { ui: [failing(30), failing(31, { tracks: 8, headRef: "chore/ticket-8-31" })] }, ...FAILED_LOG })
+  fixRanked.env.rows = twoRows({ workers: 1 })
   await fixRanked.run()
   same("drive: with one free slot the fix order of the higher ticket goes before the fix order of a lower pull request number", launchesIn(fixRanked), ["8 ci-fix"])
 
@@ -4807,7 +4813,8 @@ const planSpeedCases = async () => {
   same("drive: a failed early admission is logged and two ticks post one Pullfrog request", [failedEarly.messages.filter((line) => line.includes("tick early-launch-error (gh failed)")).length, only(failedEarly.calls, "comment").filter((entry) => entry[1] === "ui" && entry[3] === marked("request", PLAIN)).length], [1, 1])
 
   // A plan that ends inside the window keeps the fix order first.
-  const quick = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  const quick = scenario({ tickets: [ticket(7), ticket(8)], pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  quick.env.rows = twoRows({ workers: 1 })
   await quick.run()
   same("drive: a plan that ends in time gives the one free slot to the fix order", [launchesIn(quick), quick.messages.some((line) => line.includes("early-launch"))], [["7 ci-fix"], false])
   const ordered = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
@@ -4820,7 +4827,8 @@ const planSpeedCases = async () => {
     writeWorkQueue(scene.env.stateDir, { ...emptyWorkQueue(), now: [2300] })
     return scene
   }
-  const queuedOne = queued(0.6)
+  const queuedOne = queued(0.35)
+  queuedOne.env.rows = twoRows({ workers: 1 })
   await queuedOne.run()
   same("drive: with one free slot the build order of a ticket queued now goes before the fix order of a ticket outside the queue", launchesIn(queuedOne), ["2300 build"])
   const queuedEarly = queued(0.35)
@@ -9747,7 +9755,7 @@ const runnerSwitchCases = async () => {
   const resetsAtSeconds = Math.floor((NOW + WEEK / 2) / 1000)
   // A row with an Until before the reset spends its quota by Until, so the same reading gives it more slots.
   const paced = (extra) => paceState({ reading: { utilization: 0.6, resetsAt: resetsAtSeconds, at: NOW }, now: NOW, cap: 1, workers: 6, ...extra }).slots
-  same("drive: a row with an Until before the reset gets the slots to spend its quota by Until, and a row with no Until paces to the reset", [paced({}), paced({ until: NOW + WEEK / 4 }), paced({ until: NOW + WEEK })], [1, 6, 1])
+  same("drive: a row with an Until before the reset gets the slots to spend its quota by Until, and a row with no Until paces to the reset", [paced({}), paced({ until: NOW + WEEK / 4 }), paced({ until: NOW + WEEK })], [0, 6, 0])
   // A window of 3 days 1 hour has a final stub day of 1 hour. The line on day 3 is the share of the window gone at the end of day 3, so the stub gets only its own share.
   const stubBegin = NOW - 2.5 * 24 * HOUR
   const stub = paceState({ reading: { utilization: 0.8, resetsAt: Math.floor((stubBegin + WEEK) / 1000), at: NOW }, now: NOW, cap: 1, workers: 3, until: stubBegin + 73 * HOUR })
@@ -9843,6 +9851,7 @@ export const driverUnit = async () => {
   await runnerSwitchCases()
   await judgeAndGateReviewCases()
   await claudeRowCases()
+  await dayLineCases()
 }
 
 /**
@@ -10514,4 +10523,36 @@ const claudeRowCases = async () => {
 
   // 6. Every call logs its row.
   same("drive: claude rows: each call logs the row that it ran on", holds(other, / claude-row /).map((line) => line.split(" ").slice(1).join(" ")), ["ticket#1 judge claude-row (main)", "ticket#1 judge claude-row (main)"])
+}
+
+/** A row at or over the line of its day gets no slot and no driver run, and a row under it gets its Workers. */
+const dayLineCases = async () => {
+  const over = { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  const under = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  const pulls = { ui: [pull(9, { tracks: 7, files: ["tools/drive.mjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })], api: [], landing: [] }
+  const run = async (extra) => {
+    const reviews = []
+    const scene = scenario({ driver: {}, tickets: [ticket(7), ticket(10), ticket(8, { labels: ["repo:ui", "parked"] })], pulls, reading: over, gateReview: async () => { reviews.push(1); return { verdict: "pass", summary: "No rule gets weaker." } }, ...extra })
+    const rows = []
+    scene.env.claudeRun = async (args, options) => (rows.push(options.env.CLAUDE_CONFIG_DIR ?? "main"), envelopeOf(0, 50, "ok"))
+    await scene.run()
+    const call = await askClaude(scene.env, { label: "ticket#7 judge", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 }).then(() => "ran", (error) => error.message)
+    // The owner-step check runs only with its rules file, so the case stages one and restores the file of the host after.
+    const saved = process.env.OWNER_STEPS_FILE
+    process.env.OWNER_STEPS_FILE = ownerStepsEnv("drive/day-line").OWNER_STEPS_FILE
+    try {
+      await ownerStepsOn(scene.env, "/s")("Open the console and turn the setting on for this project.")
+    } finally {
+      if (saved === undefined) delete process.env.OWNER_STEPS_FILE
+      else process.env.OWNER_STEPS_FILE = saved
+    }
+    const ownerSteps = scene.messages.filter((line) => / owner-steps claude-row /.test(line)).map((line) => line.split(" ").slice(1).join(" "))
+    return { scene, rows, call, reviews, ownerSteps, homes: scene.launched.map((entry) => entry.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), pace: scene.messages.find((line) => line.includes(" pace ")) }
+  }
+  const alone = await run({})
+  same("drive: day line: a row over it gets 0 slots, no worker and no run, gate review, judge or owner step call", [alone.pace.includes("slots 0, running 0, free 0"), alone.homes, alone.reviews.length, alone.call, alone.rows, alone.ownerSteps], [true, [], 0, "no claude row has room", [], []])
+  const pair = await run({ workerAuth: WORKER_AUTH, workerReading: under })
+  same("drive: day line: beside a row under it, every worker, run and call goes to that row", [pair.homes.length > 0, [...new Set(pair.homes)], pair.reviews.length, [...new Set(pair.rows)], pair.ownerSteps], [true, [WORKER_DIRECTORY], 1, [WORKER_DIRECTORY], ["owner-steps claude-row (worker)"]])
+  const below = await run({ reading: under })
+  same("drive: day line: a row under it gets its Workers, its runs and its calls", [below.homes.length > 1, below.reviews.length, below.call], [true, 1, "ran"])
 }
