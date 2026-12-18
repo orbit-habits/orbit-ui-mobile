@@ -472,6 +472,19 @@ const evalHoldCases = async () => {
     [ended.state().train.id !== first, releaseDispatches(ended.events).filter((entry) => entry.startsWith("orbit-api"))], [true, ["orbit-api staging", "orbit-api production"]])
 }
 
+/** The staging proof of the driver holds every service that still owes its staging release. */
+const proofHoldCases = async () => {
+  const w = world()
+  writeFileSync(join(w.stateDir, "proof.json"), JSON.stringify({ ticket: 7, startedAt: new Date(w.clock.now).toISOString(), endedAt: null, until: new Date(w.clock.now + HOUR).toISOString() }))
+  await w.drain()
+  const held = w.state().train.steps.filter((step) => step.state === "held")
+  same("release-train: a live staging proof holds every release step of the API, web and landing, and dispatches none",
+    [held.map((step) => step.id), held[0]?.reason.includes("ticket #7"), releaseDispatches(w.events)], [["api-staging", "api-production", "web-staging", "web-production", "landing-staging", "landing-production"], true, []])
+  w.clock.now += 4 * HOUR
+  await w.drain()
+  same("release-train: after the proof ends the next train releases what it held", releaseDispatches(w.events).length, 6)
+}
+
 const holdCases = async () => {
   const migration = world({ files: { api: ["src/Orbit.Infrastructure/Migrations/20261120_Add.cs"] } })
   await migration.drain()
@@ -1146,6 +1159,7 @@ export const cases = async () => {
   await scopeCases()
   await holdCases()
   await evalHoldCases()
+  await proofHoldCases()
   await refusalCases()
   await lostRunCases()
   await noGreenCases()

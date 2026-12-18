@@ -64,6 +64,7 @@ const TRUE_IN = [
     "Write each build item before the owner items, because a plain item after an owner item is a defect of the line.",
     "Start an item with `owner:` only for a step that needs the owner's hands, as section 6 of `.claude/skills/questions/SKILL.md` lists them.",
     "Start an item with `owner-work:` for a step that the owner's own Claude session runs, such as an emulator check.",
+    "Start an item with `proof:` for an eval run on staging, which the driver runs after the merge, and name the run and its pass bar.",
     "Start an item that waits on another ticket with `blocked by #<n>`.",
     "Start an item that waits on a release or a scheduled run with `wait: <repo> <workflow>: <what to read>`.",
     "Write a technical step that stays open as a plain item.",

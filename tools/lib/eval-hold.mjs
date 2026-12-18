@@ -32,6 +32,16 @@ export const liveHold = (stateDir, now) => {
   }
 }
 
+/** The record of the live staging proof of the driver (`proof.json`), or null. It is live until it has an end or passes its `until`. */
+export const liveProof = (stateDir, now) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, "proof.json"), "utf8"))
+    return record.endedAt === null && Date.parse(record.until) > now ? record : null
+  } catch {
+    return null
+  }
+}
+
 /** The text that the train gives as the reason of a held step. */
 export const holdReason = (record) => `an eval run against ${record.target} holds the API release: run ${record.run} at ${String(record.commit).slice(0, 9)} since ${record.startedAt} until ${record.expiresAt}`
 
