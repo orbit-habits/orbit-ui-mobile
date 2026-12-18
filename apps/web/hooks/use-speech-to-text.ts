@@ -77,7 +77,9 @@ export function useSpeechToText() {
       silenceIntervalRef.current = null
     }
     if (audioContextRef.current) {
-      void audioContextRef.current.close().catch(() => {})
+      void audioContextRef.current.close().catch(() => {
+        // WHY: close() rejects for a context that is already closed, which is the wanted state: https://webaudio.github.io/web-audio-api/#dom-audiocontext-close
+      })
       audioContextRef.current = null
     }
   }, [])

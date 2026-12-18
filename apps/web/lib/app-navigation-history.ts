@@ -92,6 +92,7 @@ function writeAppNavigationHistory(state: AppNavigationHistoryState): void {
     )
     historyListeners.forEach((listener) => listener())
   } catch {
+    // WHY: setItem throws when the quota is full or storage is blocked, and the stored history stays at its last write: https://developer.mozilla.org/en-US/docs/Web/API/Storage/setItem
   }
 }
 

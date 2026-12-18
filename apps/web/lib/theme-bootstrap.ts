@@ -48,6 +48,8 @@ export function buildThemeBootstrapScript(initialTheme: ThemeMode | null): strin
       document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
         meta.setAttribute('content', canvases[activeScheme][themeName])
       })
-    } catch {}
+    } catch {
+      /* WHY: The server markup of the html element already holds the initial theme class and variables, so a failed script leaves them in place: https://github.com/thomasluizon/orbit-tickets/issues/2704 */
+    }
   `
 }

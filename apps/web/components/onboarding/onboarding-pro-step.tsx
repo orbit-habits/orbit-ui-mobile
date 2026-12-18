@@ -56,7 +56,9 @@ export function OnboardingProStep({ onFinish, ref }: Readonly<{ onFinish: (desti
   }
   function exit(destination?: string) {
     if (finishing || (checkoutLoading !== null && plan === 'Free')) return
-    void finish(destination).catch(() => {})
+    void finish(destination).catch(() => {
+      // WHY: finish shows the completion error on this step before it throws it again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
   }
   useImperativeHandle(ref, () => ({ exit }))
   useEffect(() => {
@@ -65,7 +67,9 @@ export function OnboardingProStep({ onFinish, ref }: Readonly<{ onFinish: (desti
   useEffect(() => {
     if (plan !== 'Pro' || paidExitStarted.current) return
     paidExitStarted.current = true
-    void finish().catch(() => {})
+    void finish().catch(() => {
+      // WHY: finish shows the completion error on this step before it throws it again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
   })
 
   const title = guided

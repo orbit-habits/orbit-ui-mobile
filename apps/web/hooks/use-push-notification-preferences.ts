@@ -199,7 +199,9 @@ async function persistPushSubscription(
   try {
     await subscribePushAction(subscription.toJSON(), intendedAccountId)
   } catch (error) {
-    await subscription.unsubscribe().catch(() => undefined)
+    await subscription.unsubscribe().catch(() => {
+      // WHY: The lines below throw the save error, and that error reaches the caller: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
     if (reportsAccountChanged(error)) throw error
     throw new Error('Failed to persist push subscription')
   }
@@ -278,10 +280,14 @@ export async function unsubscribeFromPushNotifications(
         await unsubscribePushAction(subscription.toJSON(), intendedAccountId)
       } catch (error) {
         if (reportsAccountChanged(error)) throw error
-        await subscription.unsubscribe().catch(() => undefined)
+        await subscription.unsubscribe().catch(() => {
+          // WHY: The next line throws the server error, and that error reaches the caller: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        })
         throw error
       }
-      await subscription.unsubscribe().catch(() => undefined)
+      await subscription.unsubscribe().catch(() => {
+        // WHY: The server already removed this endpoint, so it sends no more pushes to it: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      })
     }
 
     const nextPermission = permission || Notification.permission

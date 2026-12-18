@@ -53,7 +53,9 @@ module.exports = async (browser, context) => {
         `[lighthouse] WARMUP ${navigation}/${WARMUP_NAVIGATION_COUNT} FAILED after ${Date.now() - startedAt} ms: ${error.message}`,
       )
     } finally {
-      if (page) await page.close().catch(() => {})
+      if (page) await page.close().catch(() => {
+        // WHY: A tab that does not close changes no warmup result, which the lines above already log: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      })
     }
   }
 
