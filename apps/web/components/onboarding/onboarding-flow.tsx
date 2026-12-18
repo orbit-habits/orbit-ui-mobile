@@ -478,6 +478,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
 
   async function skip() {
     if (completionInFlight.current) return
+    end.save(getHeldAccountId())
     suggestion.cancel(); suggestionRevision.current += 1
     setSuggestionPending(false)
     setSkipped(true)

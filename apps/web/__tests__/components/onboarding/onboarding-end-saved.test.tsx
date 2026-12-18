@@ -86,6 +86,14 @@ describe('the saved end of the introduction', () => {
     await waitFor(() => expect(screen.getByText(flow.remind.unsupportedTitle)).toBeVisible())
   })
 
+  it.each(['free', 'pro'] as const)('saves the end on a skip on the %s plan', async (plan) => {
+    mountVisit(plan)
+    await pressOnceShown(flow.skip)
+    await waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    expect(sent(CREATE)).toBe(0)
+    if (plan === 'free') expect(localStorage.getItem(PENDING)).toBe('1')
+  })
+
   it('saves nothing while the habit does not exist', async () => {
     routes[CREATE] = refused
     await createFirstHabit('free')
