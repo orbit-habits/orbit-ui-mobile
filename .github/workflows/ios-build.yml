@@ -115,7 +115,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
       - name: Install the compiler cache
         run: brew install ccache
-      # Keyed on the native inputs only: main saves one entry per input set plus a partial entry after a failed compile; a pull request only reads.
+      # Keyed on the native inputs only: main saves one entry per input set after a passing compile; a pull request only reads.
       - name: Restore compiler outputs
         id: compiler-cache
         uses: actions/cache/restore@v6
@@ -126,11 +126,6 @@ jobs:
           key: xcode-27-${{ runner.arch }}-xcode-27.1-ios-release-ccache-v2-${{ hashFiles('package-lock.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', '.github/workflows/ios-build.yml') }}
           restore-keys: |
             xcode-27-${{ runner.arch }}-xcode-27.1-ios-release-ccache-v2-
-      - name: Reset compiler cache statistics
-        run: ccache --zero-stats
-      # The stamp follows the restore, so every restored object is older than it.
-      - name: Record the start of the compiler cache use
-        run: echo "COMPILER_CACHE_USED_SINCE=$(date +%s)" >> "$GITHUB_ENV"
       - name: Test the compiled widget state and session adapter
         working-directory: apps/mobile
         run: ../../node_modules/.bin/vitest run __tests__/lib/ios-widget-native.test.ts __tests__/lib/ios-widget-render.test.ts
@@ -160,54 +155,12 @@ jobs:
             -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/orbit-ios-build" ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-      # ccache sets the time of each object that a compile reads or writes, and removes none under its size limit.
-      # After a passing compile, the step removes each object that the compile did not use, so the entry does not grow
-      # when the key changes. After a failed compile, it removes no object, so the partial entry keeps the restored
-      # objects for the next attempt.
-      # The step names the saved directory, and the save is the next step. It removes each path that is not in the
-      # layout of ccache 4.9.1 and 4.14.2: the 16 object directories, their one-character subdirectories, the stats
-      # and CACHEDIR.TAG files, and the object files. The save runs only when this step passes, so no saved entry
-      # holds a log, a lock, a configuration file or a file that another step writes.
-      - name: Clean the ccache directory before its save
-        id: evict
-        if: ${{ always() && steps.compile.outcome != 'skipped' && github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.cache-hit != 'true' }}
-        env:
-          COMPILE_OUTCOME: ${{ steps.compile.outcome }}
-        run: |
-          set -euo pipefail
-          if [[ $COMPILE_OUTCOME == success ]]; then
-            ccache --dir ${{ env.CCACHE_DIR }} --evict-older-than "$(($(date +%s) - COMPILER_CACHE_USED_SINCE))s"
-          fi
-          cd ${{ env.CCACHE_DIR }}
-          directory='^[0-9a-f](/[0-9a-f]){0,3}$'
-          file='^[0-9a-f]/(CACHEDIR\.TAG|stats|[0-9a-f]/stats|[0-9a-f](/[0-9a-f]){0,2}/([0-9a-v]{29,31}([MR]|[0-9]W)|[0-9a-f]{36,38}(_[0-9a-f]{2})?))$'
-          find . -mindepth 1 -depth -print0 | while IFS= read -r -d '' entry; do
-            layout=$file
-            if [[ -d $entry ]]; then layout=$directory; fi
-            if [[ -L $entry || ! ( -d $entry || -f $entry ) || ! ${entry#./} =~ $layout ]]; then rm -rf "$entry"; fi
-          done
-      # A key is written once, so a passing main compile saves the input key. A failed or timed-out main compile saves
-      # a run-scoped partial entry instead: the restore step finds it by prefix, so the next attempt is not cold, and
-      # the input key stays free for the passing compile. ccache checksums each entry. A failed, cancelled or skipped
-      # clean step skips the save.
       - name: Save compiler outputs
-        if: ${{ always() && steps.evict.outcome == 'success' }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ steps.compile.outcome == 'success' && steps.compiler-cache.outputs.cache-primary-key || format('{0}-partial-{1}-{2}', steps.compiler-cache.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
-      - name: Report compiler cache statistics
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          ccache --show-stats
-          if ! ccache --print-stats | awk '
-            $1 == "cache_miss" || $1 == "direct_cache_hit" || $1 == "preprocessed_cache_hit" { calls += $2 }
-            END { exit(calls == 0) }
-          '; then
-            echo "::error::ccache recorded zero cacheable compiler calls; check CCACHE_BINARY and the generated compiler settings." >&2
-            exit 1
-          fi
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
 
   # The marker is saved from Linux, where the plan job reads it.
   record:

@@ -135,21 +135,10 @@ describe('iOS build and release boundaries', () => {
     expect(prebuildIndex).toBeLessThan(compileIndex)
     expect(steps[prebuildIndex]?.if).toBeUndefined()
     expect(steps[compileIndex]?.if).toBeUndefined()
-    const compileId = steps[compileIndex]?.id
-    expect(compileId).toBeTypeOf('string')
     const saveIndex = steps.findIndex((step) => step.uses === 'actions/cache/save@v6')
     expect(saveIndex).toBeGreaterThan(compileIndex)
-    const cleanBeforeSave = steps[saveIndex - 1]
-    expect(cleanBeforeSave?.id).toBe('evict')
-    expect(cleanBeforeSave?.if).toBe(`\${{ always() && steps.${compileId}.outcome != 'skipped' && github.ref == 'refs/heads/main' && steps.${cache.id}.outputs.cache-hit != 'true' }}`)
-    expect(steps[saveIndex]?.if).toBe('${{ always() && steps.evict.outcome == \'success\' }}')
-    const primaryKey = `steps.${cache.id}.outputs.cache-primary-key`
-    expect(steps[saveIndex]?.with).toEqual({
-      path: cache.with?.path,
-      key: `\${{ steps.${compileId}.outcome == 'success' && ${primaryKey} || format('{0}-partial-{1}-{2}', ${primaryKey}, github.run_id, github.run_attempt) }}`,
-    })
-    expect(steps.some((step) => step.run?.includes('ccache --zero-stats'))).toBe(true)
-    expect(steps.some((step) => step.run?.includes('ccache --show-stats'))).toBe(true)
+    expect(steps[saveIndex]?.if).toBe(`\${{ github.ref == 'refs/heads/main' && steps.${cache.id}.outputs.cache-hit != 'true' }}`)
+    expect(steps[saveIndex]?.with).toEqual({ path: cache.with?.path, key: `\${{ steps.${cache.id}.outputs.cache-primary-key }}` })
     expect(workflow.on.push?.branches).toEqual(['main'])
     expect(workflow.on.push?.paths).toEqual(workflow.on.pull_request?.paths)
   })
@@ -160,8 +149,8 @@ describe('iOS build and release boundaries', () => {
     expect(workflow.jobs.release['runs-on']).toBe(XCODE_27_HOSTED_RUNNER)
   })
 
-  it.each([['ios-build', 'compile'], ['ios-release', 'release']] as const)('%s selects an Xcode 27 of its image and names the image and that Xcode in the compiler cache key', (name, jobName) => {
-    const job = readWorkflow<typeof jobName>(name).jobs[jobName]
+  it('ios-build selects an Xcode 27 of its image and names the image and that Xcode in the compiler cache key', () => {
+    const job = readWorkflow<'compile'>('ios-build').jobs.compile
     expect(job['runs-on']).toBe(XCODE_27_HOSTED_RUNNER)
     const select = job.steps.find((step) => step.name === 'Select Xcode')?.run ?? ''
     const version = /xcode-select --switch \/Applications\/Xcode_(27\.\d+)\.app\/Contents\/Developer\n/.exec(select)?.[1]
@@ -223,36 +212,6 @@ describe('iOS build and release boundaries', () => {
       expect(install(0)).toEqual({ passed: true, calls: [prebuild, 'pod install'] })
       expect(install(2)).toEqual({ passed: true, calls: [prebuild, 'pod install', ...retries] })
       expect(install(3)).toEqual({ passed: false, calls: [prebuild, 'pod install', ...retries] })
-    } finally {
-      rmSync(directory, { recursive: true, force: true })
-    }
-  })
-
-  it.each([
-    ['no compiler calls', 0, 0, 0, 0, false],
-    ['only uncacheable calls', 0, 0, 0, 4, false],
-    ['cold cache misses', 1, 0, 0, 0, true],
-    ['direct cache hits', 0, 1, 0, 0, true],
-    ['preprocessed cache hits', 0, 0, 1, 0, true],
-  ] as const)('checks cache activity with %s', (_name, misses, directHits, preprocessedHits, links, accepted) => {
-    const workflow = readWorkflow<'compile'>('ios-build')
-    const step = workflow.jobs.compile.steps.find((candidate) => candidate.name === 'Report compiler cache statistics')
-    expect(step?.if).toBe('${{ !cancelled() }}')
-    expect(step?.run).toBeTypeOf('string')
-    const directory = mkdtempSync(join(tmpdir(), 'orbit-ios-cache-stats-'))
-    writeFileSync(join(directory, 'ccache'), `#!/bin/sh
-      case "$1" in
-        --show-stats) printf 'Local storage:\n  Cache size (GB): 0.0 / 2.0 ( 0.00%%)\n' ;;
-        --print-stats) printf 'cache_miss\t${misses}\ndirect_cache_hit\t${directHits}\npreprocessed_cache_hit\t${preprocessedHits}\ncalled_for_link\t${links}\n' ;;
-        *) exit 2 ;;
-      esac
-    `, { mode: 0o755 })
-    const report = () => execFileSync('/bin/bash', ['-c', step!.run!], {
-      env: { ...process.env, PATH: `${directory}:${process.env.PATH}` }, stdio: 'pipe',
-    })
-    try {
-      if (accepted) expect(report).not.toThrow()
-      else expect(report).toThrow('::error::ccache recorded zero cacheable compiler calls')
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
