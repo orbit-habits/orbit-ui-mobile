@@ -8456,8 +8456,11 @@ const verdictWaitCases = async () => {
   const replans = [launchComment("replan", "chore/ticket-7-replan", -90 * MINUTE, null, { model: "claude-opus-5-5" }), comment("replan", JSON.stringify({ plan: "fresh", branch: "chore/ticket-7-old", pr: null, part: null, count: 1, at: iso(-80 * MINUTE) }), -80 * MINUTE)]
   const live = [pullfrogRun(9, -MINUTE, -MINUTE, "in_progress")]
   const asked = [comment("ticket", "T"), comment("request", PLAIN, -2 * MINUTE)]
-  const planned = async (runs, { comments = [...ladder(branch), ...replans], pulls = [pull(30, { comments: asked, reviews: [blockingChanges()] })] } = {}) => {
-    const scene = scenario({ tickets: [ticket(7, { comments })], runs, pulls: { ui: pulls } })
+  // `later` is what each read after the first one of the tick answers, as for a run that starts during the tick.
+  const planned = async (runs, { comments = [...ladder(branch), ...replans], pulls = [pull(30, { comments: asked, reviews: [blockingChanges()] })], later = runs } = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments })], pulls: { ui: pulls } })
+    let reads = 0
+    scene.env.github.pullfrogRuns = async (key) => { scene.calls.push(["pullfrogRuns", key]); return (reads++ === 0 ? runs : later) }
     await scene.run()
     const parks = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("parked", ""))).length
     return { scene, done: [parks, only(scene.calls, "closePull").length, scene.launched.length, only(scene.calls, "merge").length] }
@@ -8478,6 +8481,18 @@ const verdictWaitCases = async () => {
   const sibling = [pull(31, { headRef: "chore/ticket-7-part-1", comments: asked, reviews: [blockingChanges()] })]
   const admitted = await planned(live, { comments: parts, pulls: sibling })
   same("drive: a park in admission waits while a Pullfrog run of another pull request of the ticket works", [admitted.done[0], admitted.done[1]], [0, 0])
+  const late = { later: live }
+  const reads = (result) => only(result.scene.calls, "pullfrogRuns").length
+  const lateParks = await planned([], late)
+  same("drive: a run that starts after the first read of the tick holds the park of an ended ladder", [lateParks.done, only(lateParks.scene.calls, "comment").length, reads(lateParks)], [[0, 0, 0, 0], 0, 2])
+  same("drive: a run that starts after the first read of the tick holds the re-plan run", (await planned([], { ...late, comments: ladder(branch) })).done, [0, 0, 0, 0])
+  same("drive: a run that starts after the first read of the tick holds a park on the reviews of a head", (await planned([], { ...late, comments: [], pulls: twice })).done, [0, 0, 0, 0])
+  const untracked = [pull(30, { tracks: 99, comments: asked, reviews: [blockingChanges()] })]
+  const pullParks = async (options) => commentsOf((await planned([], { comments: [], pulls: untracked, ...options })).scene.calls, 30).filter((text) => text.startsWith(marked("parked", ""))).length
+  same("drive: a run that starts after the first read of the tick holds the park of a review fix with no ticket", [await pullParks(late), await pullParks({})], [0, 1])
+  same("drive: a run that starts after the first read of the tick holds a park in admission", (await planned([], { ...late, comments: parts, pulls: sibling })).done.slice(0, 2), [0, 0])
+  same("drive: a park reads the run list once more, and a run that the first read holds needs no second read", [reads(await planned(ended)), reads(waits)], [2, 1])
+  same("drive: a tick with no park and no re-plan reads the run list once", reads(approved), 1)
 }
 
 const replanCases = async () => {
