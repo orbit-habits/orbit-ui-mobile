@@ -126,7 +126,9 @@ function queueSessionRevalidation(task: (requestVersion: number) => Promise<void
     () => task(requestVersion),
     () => task(requestVersion),
   )
-  sessionRevalidationQueue = next.catch(() => {})
+  sessionRevalidationQueue = next.catch(() => {
+    // WHY: The caller receives this rejection through `next`, and the queue tail only orders the next revalidation: https://github.com/thomasluizon/orbit-tickets/issues/2704
+  })
   return next
 }
 
@@ -370,7 +372,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         endSessionLocally()
         try {
           await fetchWithUpgradeGuidance('/api/auth/logout', { method: 'POST' })
-        } catch {
+        } catch (error) {
+          Sentry.captureException(error)
         }
         endSessionLocally()
         const currentTeardownEpoch = getSessionEpoch()
