@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState } from 'react'
 import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import {
@@ -19,41 +19,13 @@ import { ChevronDown, ChevronRight, RefreshCw } from '@/components/ui/icons'
 import { PersonalText } from '@/components/ui/personal-text'
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import { PillLink } from '@/components/ui/pill-button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { StatTile } from '@/components/ui/stat-tile'
 import { useIsDesktop } from '@/hooks/use-is-desktop'
 import { useProgressRetrospective } from '@/hooks/use-retrospective'
 import { LockedCard } from './locked-card'
+import { WindowFigureGrid, WindowFigureLoading, WindowFrame } from './progress-window-skeleton'
 
 const NO_HABITS_FOR_PERIOD = 'NO_HABITS_FOR_PERIOD'
-
-export function WindowFigureGrid({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className="flex flex-wrap gap-4">{children}</div>
-}
-
-export function WindowFigureLoading({ label }: Readonly<{ label: string }>) {
-  const t = useTranslations()
-  return (
-    <div role="progressbar" aria-busy="true" aria-label={label} className="flex flex-col gap-3">
-      <Skeleton variant="bar-chart" grouped />
-      <WindowFigureGrid>
-        {(['completionRate', 'activeDays', 'bestWeekday'] as const).map((key) => <div key={key} aria-hidden="true" className="flex flex-1" style={{ minWidth: 'max-content' }}><StatTile state="loading" loadingLabel={label} label={t(`progressScreen.window.${key}`)} /></div>)}
-      </WindowFigureGrid>
-      <Skeleton variant="habit-row" grouped />
-    </div>
-  )
-}
-
-export function WindowFrame({ children, title, statusText = '' }: Readonly<{ children: ReactNode; title: string; statusText?: string }>) {
-  const headingId = useId()
-  return (
-    <section className="flex flex-col gap-section-title-gap" aria-labelledby={headingId}>
-      <h2 id={headingId} className="text-[20px] font-medium text-[var(--fg-1)]">{title}</h2>
-      <p role="status" aria-live="polite" className="sr-only">{statusText}</p>
-      {children}
-    </section>
-  )
-}
 
 export function TopHabitRow({ habit }: Readonly<{ habit?: { name: string; emoji: string | null; habitId?: string | null } }>) {
   const t = useTranslations()
