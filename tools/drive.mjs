@@ -6927,8 +6927,8 @@ const runTick = async (env, mem) => {
   const markPhase = (name) => { const now = env.clock(); phases.push({ name, ms: now - phaseAt }); phaseAt = now }
   env.lines = []
   env.reads = new Map()
-  // Until this tick reads the logins, a call keeps the rows of the last tick, so an over-line row serves none. After a start it uses the row main.
-  env.claudeRows = env.claudeRows?.map(({ marked, ...row }) => row) ?? null
+  // The notices that wait from an earlier tick go out before any login read, so they use the row main alone.
+  env.claudeRows = null
   await ensureGeminiCheck(env, mem)
   // A change of the table applies on the next tick, with no restart.
   mem.rows = rowsOf(env)

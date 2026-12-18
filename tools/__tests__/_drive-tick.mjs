@@ -10513,11 +10513,6 @@ const dayLineCases = async () => {
   }
   const alone = await run({})
   same("drive: day line: a row over it gets 0 slots, no worker and no run, gate review, judge or owner step call", [alone.pace.includes("slots 0, running 0, free 0"), alone.homes, alone.reviews.length, alone.call, alone.rows], [true, [], 0, "no claude row has room", []])
-  const rooms = []
-  writeFileSync(join(alone.scene.env.stateDir, "notices.json"), JSON.stringify({ sent: [], pending: [{ kind: "notice", title: "Waiting notice" }], asked: [] }))
-  alone.scene.env.record = async () => { rooms.push(alone.scene.env.claudeRows?.map((row) => row.room)) }
-  await alone.scene.run()
-  same("drive: day line: before the login read of the next tick, the row over its line still has no room", rooms[0], [false])
   const pair = await run({ workerAuth: WORKER_AUTH, workerReading: under })
   same("drive: day line: beside a row under it, every worker, run and call goes to that row", [pair.homes.length > 0, [...new Set(pair.homes)], pair.reviews.length, [...new Set(pair.rows)]], [true, [WORKER_DIRECTORY], 1, [WORKER_DIRECTORY]])
   const below = await run({ reading: under })
