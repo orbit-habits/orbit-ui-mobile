@@ -335,7 +335,7 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
       habitId, includeCount: false, includeLists: error !== null,
     })
     if (!today) {
-      if (logged) settleHabitLogLists(queryClient, habitId, context?.hadPendingListRefetch ?? false, context?.previousLists)
+      if (logged) settleHabitLogLists(queryClient, habitId, context?.previousLists)
       return
     }
     void getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
