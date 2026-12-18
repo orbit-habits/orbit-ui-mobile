@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { coreDescriptors, corpusDigest, corpusDigestFor } from '../core/corpus.mjs'
 import { COST_PER_MODEL_CALL_LIMIT_USD, mergeRunFiles, mergeRuns } from '../core/merge.mjs'
 import { summarize, writeReport, writeResults } from '../core/report.mjs'
@@ -35,6 +37,17 @@ function result(target, { pass = true, questions = 0, modelCalls = 2, unavailabl
 }
 const attempts = (target, count, options) => Array.from({ length: count }, () => result(target, options))
 const run = (results, selected = descriptors, name = 'must-pass', apiCommit = meta.apiCommit) => summarize(results, selected, { run: name, apiCommit })
+
+describe('the gate record of the release train', () => {
+  it('writes the verdict of a merged report under its API commit', () => {
+    const target = directory()
+    const window = join(target, 'window.json')
+    writeFileSync(window, JSON.stringify(summarize([], coreDescriptors(), meta)))
+    const script = fileURLToPath(new URL('../core/merge.mjs', import.meta.url))
+    spawnSync(process.execPath, [script, window, '--as-baseline'], { cwd: target, env: { ...process.env, ORBIT_EVAL_HOLD_DIR: join(target, 'drive') } })
+    expect(JSON.parse(readFileSync(join(target, 'drive', 'eval-gate.json'), 'utf8'))).toEqual({ [meta.apiCommit]: 'incomplete' })
+  }, 60_000)
+})
 
 describe('pass^k of one run', () => {
   it('passes a must-pass case only when each of its 3 attempts passes', () => {

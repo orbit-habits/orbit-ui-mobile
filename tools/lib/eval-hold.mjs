@@ -57,3 +57,19 @@ export const startEvalHold = ({ stateDir, run, commit, now = Date.now }) => {
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => { stop(); process.kill(process.pid, signal) })
   return { stop }
 }
+
+export const GATE_FILE = "eval-gate.json"
+
+const gateRecords = (stateDir) => {
+  try { return JSON.parse(readFileSync(join(stateDir, GATE_FILE), "utf8")) ?? {} } catch { return {} }
+}
+
+/** Records the verdict of a merged report of the Orbit AI core gate for the API commit that it gates: the last build that it measured. */
+export const recordGate = (stateDir, summary) => {
+  mkdirSync(stateDir, { recursive: true })
+  const commit = summary.laterApiCommits?.at(-1) ?? summary.apiCommit
+  writeFileSync(join(stateDir, GATE_FILE), `${JSON.stringify({ ...gateRecords(stateDir), [commit]: summary.status })}\n`)
+}
+
+/** True when the newest merged report of the core gate for this API commit passed. */
+export const gatePassed = (stateDir, commit) => gateRecords(stateDir)[commit] === "pass"
