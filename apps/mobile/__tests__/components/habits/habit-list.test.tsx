@@ -5337,6 +5337,7 @@ describe('HabitList', () => {
   })
 
   it('completes only the marked sub-habits after a confirmed bulk log succeeds', async () => {
+    vi.useFakeTimers()
     const parent = createMockHabit({
       id: 'parent',
       hasSubHabits: true,

@@ -191,8 +191,7 @@ describe('parent prompt controller', () => {
   it.each((['log', 'skip'] as const).flatMap(b1Mode => ([false, true] as const).map(dismiss => ({ b1Mode, dismiss }))))('offers the bad root after two-branch row resolutions confirm, b1=$b1Mode, dismiss=$dismiss', async ({ b1Mode, dismiss }) => {
     const queue = parentPromptHarness(); const habits = ([['root'], ['a', 'root'], ['a1', 'a'], ['b', 'root'], ['b1', 'b']] as const).map(([id, parentId]) => createMockHabit({ id, parentId, isBadHabit: true, scheduledDates: [queue.inputs.selectedDateStr] }))
     queue.inputs.habitsById = new Map(habits.map(habit => [habit.id, habit])); queue.inputs.getChildren = id => habits.filter(habit => habit.parentId === id)
-    await queue.render().handleDirectToggle(habits[2]!, 'log'); await (b1Mode === 'log' ? queue.render().handleDirectToggle(habits[4]!, 'log') : queue.render().skipFromRow(habits[4]!))
-    for (const id of ['a', 'b']) { expect(queue.render().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual([id]); await queue.render().confirmParentSettlement() }
+    await queue.render().handleDirectToggle(habits[2]!, 'log'); await (b1Mode === 'log' ? queue.render().handleDirectToggle(habits[4]!, 'log') : queue.render().skipFromRow(habits[4]!)); for (const id of ['a', 'b']) { expect(queue.render().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual([id]); await queue.render().confirmParentSettlement() }
     expect(queue.render().parentPrompt).toMatchObject({ habit: { id: 'root', isBadHabit: true }, mode: 'log' }); if (dismiss) queue.render().cancelParentPrompt(); else await queue.render().confirmParentSettlement()
     expect(queue.bulkLog.mock.calls.map(([items]) => items[0]?.habitId)).toEqual(['a', 'b', ...(dismiss ? [] : ['root'])]); expect(queue.render().parentPrompt).toBeNull()
   })
