@@ -8,16 +8,10 @@ import { CalendarHeaderGroup, CalendarViewRow } from './calendar-header-frame'
 
 const COLUMNS = 7
 const SEGMENT_COUNT = 4
+/** A month fills 4 to 6 week rows and the grid is the last box of the page, so the skeleton draws the most and reads no profile or date. */
+export const CALENDAR_SKELETON_ROWS = 6
 const WEEKDAY_STYLE = { fontFamily: 'var(--font-mono)', fontSize: 12, fontVariantNumeric: 'tabular-nums', fontWeight: 500 } as const
 const block = 'skeleton-pulse bg-[var(--bg-well)]'
-
-/** The number of week rows that the month of `dayKey` fills, as the month grid counts them. */
-export function calendarWeekRows(dayKey: string, weekStartsOn: 0 | 1): number {
-  const [year, month] = dayKey.split('-').map(Number) as [number, number]
-  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay()
-  const dayCount = new Date(Date.UTC(year, month, 0)).getUTCDate()
-  return Math.ceil(((firstWeekday - weekStartsOn + 7) % 7 + dayCount) / COLUMNS)
-}
 
 export function CalendarHeaderSkeleton() {
   return (
@@ -38,7 +32,7 @@ export function CalendarHeaderSkeleton() {
   )
 }
 
-export function CalendarGridSkeleton({ rows }: Readonly<{ rows: number }>) {
+export function CalendarGridSkeleton() {
   const t = useTranslations()
   const columns = { gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }
   return (
@@ -48,8 +42,8 @@ export function CalendarGridSkeleton({ rows }: Readonly<{ rows: number }>) {
           <div aria-hidden="true" className="grid justify-items-center" style={{ ...columns, gap: 'var(--calendar-grid-gap)', opacity: 0 }}>
             {Array.from({ length: COLUMNS }, (_, index) => <span key={index} className="text-center" style={WEEKDAY_STYLE}>{'\u00a0'}</span>)}
           </div>
-          <div role="progressbar" aria-label={t('calendar.loading')} aria-busy="true" data-testid="month-grid-days" className="grid justify-items-center" style={{ ...columns, alignContent: 'start', gap: 'var(--calendar-grid-gap)' }} data-cols={COLUMNS} data-rows={rows}>
-            {Array.from({ length: rows * COLUMNS }, (_, index) => {
+          <div role="progressbar" aria-label={t('calendar.loading')} aria-busy="true" data-testid="month-grid-days" className="grid justify-items-center" style={{ ...columns, alignContent: 'start', gap: 'var(--calendar-grid-gap)' }} data-cols={COLUMNS} data-rows={CALENDAR_SKELETON_ROWS}>
+            {Array.from({ length: CALENDAR_SKELETON_ROWS * COLUMNS }, (_, index) => {
               const position = (index % COLUMNS) / (COLUMNS - 1)
               return <div key={index} className="flex justify-center" style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN }}>
                 <span className="inline-flex w-full items-center" style={{ maxWidth: MONTH_GRID_TARGET_MIN, minHeight: MONTH_GRID_TARGET_MIN }}>
