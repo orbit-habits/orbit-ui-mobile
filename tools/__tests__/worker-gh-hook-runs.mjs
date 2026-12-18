@@ -81,7 +81,8 @@ const stageShells = () => {
     chmodSync(join(bin, name), 0o755)
   }
   let logs = 0
-  const call = (shell, command, log) => spawnSync(shell, [...SHELLS[shell], command], { cwd, input: "", timeout: 3000, env: { PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: cwd, GH_LOG: log } })
+  // The limit only ends a hung shell. It is long because `taskpolicy -b` runs at background priority, which passed 3 seconds on a loaded Mac.
+  const call = (shell, command, log) => spawnSync(shell, [...SHELLS[shell], command], { cwd, input: "", timeout: 30_000, env:{ PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: cwd, GH_LOG: log } })
   return {
     has: (shell, program) => call(shell, `command -v ${program}`, join(cwd, "unused")).status === 0,
     ran: (shell, command) => {
