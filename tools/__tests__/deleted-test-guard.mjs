@@ -152,6 +152,9 @@ const pureCases = () => {
   const report = { files: { "a.ts": { mutants: [{ id: "1", status: "Killed", killedBy: ["t1"], location: { start: { line: 1 }, end: { line: 1 } } }] } }, testFiles: { "a.test.ts": { tests: [{ id: "t1" }] } } }
   const throws = (value) => { try { readMutants(value); return false } catch { return true } }
   same("readMutants reads the mutants and the test file of each test id", [readMutants(report).mutants.map((m) => [m.file, m.id]), [...readMutants(report).owners]], [[["a.ts", "1"]], [["t1", "a.test.ts"]]])
+  const at = (id, line, column) => ({ id, status: "Survived", location: { start: { line, column }, end: { line, column: column + 1 } } })
+  // Stryker runs mutants side by side and lists them as they end, so a slow runner swaps them.
+  same("readMutants lists the mutants by file, line and column, whatever the order of the report", readMutants({ files: { "b.ts": { mutants: [at("4", 1, 1)] }, "a.ts": { mutants: [at("3", 10, 1), at("2", 2, 9), at("1", 2, 4)] } } }).mutants.map((m) => m.id), ["1", "2", "3", "4"])
   T("readMutants throws on a report with no files, no mutants or no tests, never reads it as no mutant", throws({}) && throws({ files: { "a.ts": {} } }) && throws({ files: {}, testFiles: { "a.test.ts": {} } }))
   const base = (extra) => ({ file: "a.ts", start: 2, end: 2, startColumn: 4, endColumn: 9, mutator: "ArithmeticOperator", replacement: "a + b", status: "Killed", tests: ["a.test.ts"], ...extra })
   const head = (status) => new Map([[mutantKey({ file: "a.ts", start: 5, end: 5, startColumn: 4, endColumn: 9, mutator: "ArithmeticOperator", replacement: "a + b" }), { status }]])
