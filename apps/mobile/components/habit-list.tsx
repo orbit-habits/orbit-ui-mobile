@@ -60,7 +60,7 @@ export interface HabitListProps {
 }
 
 interface RowActionHandlers {
-  toggle: (habit: NormalizedHabit, intent: 'log' | 'unlog') => void
+  toggle: (habit: NormalizedHabit, intent: 'log' | 'unlog') => Promise<void>
   skip: (habit: NormalizedHabit) => void
   reschedule: (habit: NormalizedHabit) => void
   expand: (habitId: string) => void
@@ -122,7 +122,7 @@ function ActionRow({
     }
   }, [canSkip, rowProps.drillInsteadOfExpand, habit.isGeneral, habit.id, habit.isOverdue, handlersRef, hasLongPress, hasSubHabits, isDrillCard])
 
-  return <HabitRow {...rowProps} habit={habit} actions={actions} />
+  return <HabitRow {...rowProps} habit={habit} actions={actions} fillsCheckAtPress />
 }
 
 export interface HabitListHandle {
@@ -281,7 +281,7 @@ type HabitRowActionsInputs = Pick<ReturnType<typeof useParentPromptQueue>, 'hand
 
 function useHabitRowActions({ handleDirectToggle, skipHabit }: Pick<HabitRowActionsInputs, 'handleDirectToggle' | 'skipHabit'>, { setHabitToReschedule, setShowRescheduleSheet }: Pick<HabitRowActionsInputs, 'setHabitToReschedule' | 'setShowRescheduleSheet'>, { toggleExpand }: Pick<HabitRowActionsInputs, 'toggleExpand'>, confirmations: HabitRowActionsInputs['confirmations'], { onEditHabit, isSelectMode, onDetailHabit }: Pick<HabitRowActionsInputs, 'onEditHabit' | 'isSelectMode' | 'onDetailHabit'>, { drill }: Pick<HabitRowActionsInputs, 'drill'>, { openMoveParentDialog }: Pick<HabitRowActionsInputs, 'openMoveParentDialog'>, { startAddSubHabit }: Pick<HabitRowActionsInputs, 'startAddSubHabit'>, { toggleSelectMode, toggleSelectionCascade }: Pick<HabitRowActionsInputs, 'toggleSelectMode' | 'toggleSelectionCascade'>, { getDescendantIds }: Pick<HabitRowActionsInputs, 'getDescendantIds'>) {
   const rowActionHandlers: RowActionHandlers = {
-    toggle: (habit, intent) => { void handleDirectToggle(habit, intent) },
+    toggle: handleDirectToggle,
     skip: (habit) => { void skipHabit(habit) },
     reschedule: (habit) => {
       setHabitToReschedule(habit)

@@ -17,6 +17,7 @@ import { HabitRowLeading } from './habit-row-leading'
 import { HabitRowTrailing } from './habit-row-trailing'
 import { useHabitRowSupportingMeta, useHabitRowMetadataFit } from './use-habit-row-large-text'
 import { useHabitRowActivation } from './use-habit-row-activation'
+import { useCheckPress } from './use-check-press'
 
 export type { HabitRowMetaToken }
 
@@ -26,8 +27,8 @@ const EMPTY_ACTIONS: HabitRowActions = {}
 /** Action callbacks consumed by HabitRow. Mirrors the mobile shape so that
  *  cross-platform call sites can pass the same handler bag. */
 export interface HabitRowActions {
-  onLog?: () => void
-  onUnlog?: () => void
+  onLog?: () => unknown
+  onUnlog?: () => unknown
   onSkip?: () => void
   onReschedule?: () => void
   onDelete?: () => void
@@ -51,6 +52,7 @@ interface HabitRowProps {
   completionReadOnly?: boolean
   completionReason?: string
   completionStatusUnavailable?: boolean
+  fillsCheckAtPress?: boolean
   child?: boolean
   depth?: HabitRowBase['depth']
   drillInsteadOfExpand?: boolean
@@ -64,6 +66,11 @@ interface HabitRowProps {
   childProgress?: { done: number; total: number }
   reorderInstructionsId?: string
   actions?: HabitRowActions
+}
+
+function shownCheckState(state: HabitStatus, done: boolean, shown: boolean): HabitStatus {
+  if (state === 'bad' || shown === done) return state
+  return shown ? 'done' : 'empty'
 }
 
 function buildMenuItems(
@@ -167,6 +174,7 @@ function HabitRowView({
   completionReadOnly = false,
   completionReason,
   completionStatusUnavailable = false,
+  fillsCheckAtPress = false,
   child = false,
   depth = Number(child),
   drillInsteadOfExpand = false,
@@ -189,8 +197,6 @@ function HabitRowView({
   const {
     onDetail,
     onToggleSelection,
-    onLog,
-    onUnlog,
     onToggleExpand,
     onDrillInto,
   } = actions
@@ -216,10 +222,10 @@ function HabitRowView({
     rowPrimaryAction?.()
   }
 
+  const check = useCheckPress(habit, isDone)
   function handleToggleStatus() {
     if (completionReadOnly || (!canLog && !isDone)) return
-    if (isDone) onUnlog?.()
-    else onLog?.()
+    check.toggle(actions, fillsCheckAtPress)
   }
 
   function getTitleTone() {
@@ -276,8 +282,8 @@ function HabitRowView({
           habit={habit}
           hasChildren={hasChildren}
           childProgress={childProgress}
-          state={graphicState}
-          isDone={isDone}
+          state={shownCheckState(graphicState, isDone, check.done)}
+          isDone={check.done}
           canLog={canLog}
           menuItems={menuItems}
           onMenuSelect={(id) => runMenuAction(actions, id)}

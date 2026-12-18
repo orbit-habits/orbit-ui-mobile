@@ -120,7 +120,10 @@ export function holdSheetExit() {
     },
   }
 }
-export const clickRowCheck = async (id: string) => act(async () => { fireEvent.click(document.querySelector<HTMLElement>(`[data-habit-id="${id}"] [data-habit-row-control="check"]`)!) })
+export const clickRowCheck = async (id: string) => act(async () => {
+  fireEvent.click(document.querySelector<HTMLElement>(`[data-habit-id="${id}"] [data-habit-row-control="check"]`)!)
+  await new Promise((resolve) => { setTimeout(resolve, 100); requestAnimationFrame(() => setTimeout(resolve, 0)) })
+})
 export async function clickRowMenuAction(id: string, label: string): Promise<void> {
   await act(async () => { fireEvent.click(document.querySelector<HTMLElement>(`[data-habit-id="${id}"] [data-habit-row-control="menu"]`)!) })
   await waitForLazyContent()

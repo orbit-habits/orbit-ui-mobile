@@ -41,6 +41,7 @@ afterEach(() => vi.useRealTimers())
 const TODAY = formatAPIDate(new Date())
 const YESTERDAY = formatAPIDate(new Date(Date.now() - 24 * 60 * 60 * 1000))
 const TOMORROW = formatAPIDate(new Date(Date.now() + 24 * 60 * 60 * 1000))
+const afterFirstFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) }))
 
 function parentBulkLogResult(items: { habitId: string }[]) {
   return bulkLogResultSchema.parse({ results: items.map(({ habitId }, index) => ({ index, habitId, status: 'Success', logId: null, error: null })) })
@@ -1521,6 +1522,7 @@ describe('HabitList', () => {
     const rows = screen.getAllByTestId('habit-row')
     within(rows[0]!).getByRole('button', { name: /Registrar/ }).focus()
     await user.keyboard(key)
+    await afterFirstFrame()
     expect(logHabitMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ habitId: 'first' }))
     within(rows[1]!).getByRole('button', { name: ptBR.habits.actions.more }).focus()
     await user.keyboard(key)
@@ -1583,6 +1585,7 @@ describe('HabitList', () => {
     fireEvent.keyDown(body, { key: 'ArrowDown', altKey: true })
     expect(reorderHabitsMutate).toHaveBeenCalledWith({ positions: [{ habitId: second.id, position: 0 }, { habitId: first.id, position: 1 }] }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     await act(async () => { fireEvent.click(row.querySelector('[data-habit-row-control="check"]')!) })
+    await afterFirstFrame()
     expect(logHabitMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ habitId: first.id }))
     expect(row).toHaveAttribute('data-depth', '2')
     expect(body).toHaveFocus()
