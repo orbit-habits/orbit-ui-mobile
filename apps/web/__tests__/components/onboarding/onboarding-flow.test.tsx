@@ -132,8 +132,8 @@ vi.mock('@/components/onboarding/onboarding-create-habit', async (importOriginal
   return {
   OnboardingCreateHabit: (props: React.ComponentProps<typeof original.OnboardingCreateHabit>) => {
     if (mocks.realProposal) return <original.OnboardingCreateHabit {...props} />
-    const { emoji, proposed, schedule, canSaveRepeatWeeks, onToggleDay, onTimeChange } = props
-    return <div data-testid="schedule" data-emoji={emoji} data-proposed={proposed} data-can-save-repeat-weeks={String(canSaveRepeatWeeks)} data-interval-weeks={String(schedule.intervalWeeks)}><button type="button" onClick={() => onToggleDay('Monday')}>Monday</button><input aria-label="time" onChange={(event) => onTimeChange(event.target.value)} /></div>
+    const { emoji, proposed, schedule, canSaveRepeatWeeks, onToggleDay, onTimeChange, onIntervalWeeksChange } = props
+    return <div data-testid="schedule" data-emoji={emoji} data-proposed={proposed} data-can-save-repeat-weeks={String(canSaveRepeatWeeks)} data-interval-weeks={String(schedule.intervalWeeks)}><button type="button" onClick={() => onToggleDay('Monday')}>Monday</button><button type="button" onClick={() => onIntervalWeeksChange(2)}>Every 2 weeks</button><input aria-label="time" onChange={(event) => onTimeChange(event.target.value)} /></div>
   }
 } })
 vi.mock('@/components/onboarding/onboarding-remind', () => ({ OnboardingRemind: ({ state }: { state: string }) => <div data-testid="reminder-state">{state}</div> }))
@@ -944,18 +944,79 @@ describe('OnboardingFlow state model', () => {
     await waitFor(() => expect(screen.queryByTestId('done')).toBeNull())
   })
 
-  it('waits for Astra before exposing schedule actions and persists its flexible cadence', async () => {
+  it('moves on while Astra reads and persists its flexible cadence when the person chose nothing', async () => {
     let resolveSuggestion!: (value: HabitSetupSuggestion) => void
     mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
     mount(true)
     fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk 3 times a week' } })
     fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    expect(screen.queryByRole('button', { name: 'create' })).toBeNull()
-    resolveSuggestion({ emoji: '🚶', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true, flexibleTarget: 3, dueTime: null, subHabits: [], checklistItems: [] })
-    fireEvent.click(await screen.findByRole('button', { name: 'create' }))
+    expect(screen.getByRole('button', { name: 'create' })).toBeTruthy()
+    await act(async () => { resolveSuggestion({ emoji: '🚶', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true, flexibleTarget: 3, dueTime: null, subHabits: [], checklistItems: [] }) })
+    fireEvent.click(screen.getByRole('button', { name: 'create' }))
     await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({
       frequencyUnit: 'Week', frequencyQuantity: 3, intervalWeeks: 1, isFlexible: true,
     })))
+  })
+
+  describe('a late Orbit answer', () => {
+    const dailyAnswer: HabitSetupSuggestion = { emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }
+
+    function holdAnswer() {
+      let release!: (value: HabitSetupSuggestion) => void
+      mocks.suggest.mockReturnValueOnce(new Promise<HabitSetupSuggestion>((resolve) => { release = resolve }))
+      return () => act(async () => { release(dailyAnswer) })
+    }
+
+    it('keeps the day the person picked and does not mark the schedule as proposed', async () => {
+      const release = holdAnswer()
+      mount(true)
+      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
+      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
+      await release()
+      expect(screen.getByTestId('schedule')).toHaveAttribute('data-proposed', 'false')
+      fireEvent.click(screen.getByRole('button', { name: 'create' }))
+      await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'] })))
+    })
+
+    it('keeps the day after Back and Continue on the same phrase', async () => {
+      const release = holdAnswer()
+      mount(true)
+      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
+      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
+      await release()
+      fireEvent.click(screen.getByRole('button', { name: 'back' }))
+      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
+      fireEvent.click(screen.getByRole('button', { name: 'create' }))
+      await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'] })))
+    })
+
+    it('keeps the interval the person set', async () => {
+      const release = holdAnswer()
+      mount(true)
+      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read every Monday' } })
+      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Every 2 weeks' }))
+      await release()
+      expect(screen.getByTestId('schedule')).toHaveAttribute('data-interval-weeks', '2')
+      fireEvent.click(screen.getByRole('button', { name: 'create' }))
+      await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ intervalWeeks: 2 })))
+    })
+
+    it('takes no field from an answer for a sentence the person changed', async () => {
+      const release = holdAnswer()
+      mocks.suggest.mockReturnValueOnce(new Promise<HabitSetupSuggestion>(() => {}))
+      mount(true)
+      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
+      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
+      fireEvent.click(screen.getByRole('button', { name: 'back' }))
+      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk' } })
+      await release()
+      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
+      expect(screen.getByTestId('schedule')).toHaveAttribute('data-emoji', '◎')
+      expect(screen.getByTestId('schedule')).toHaveAttribute('data-proposed', 'false')
+    })
   })
 
   it.each([

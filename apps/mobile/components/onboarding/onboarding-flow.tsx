@@ -1,6 +1,6 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { SPACING } from '@orbit/shared/theme'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { I18nManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -10,7 +10,6 @@ import {
   buildOnboardingHabitInput,
   buildOnboardingScheduleFromPhrase,
   buildOnboardingProposal,
-  changeOnboardingScheduleMode,
   clampOnboardingRepeatWeeks,
   getClientTimeZone,
   getOnboardingDisplayStep,
@@ -27,7 +26,10 @@ import {
   ONBOARDING_WHEN_STEP,
   readHabitPhrase,
   shouldRequestOnboardingSuggestion,
-  toggleOnboardingScheduleDay,
+  createOnboardingSuggestionState,
+  onboardingSuggestionReducer,
+  onboardingUsedAiRead,
+  type OnboardingPersonEdit,
   type OnboardingRemindState,
   type OnboardingSchedule,
   type OnboardingScheduleMode,
@@ -126,7 +128,7 @@ function DecisionAction(props: Readonly<OnboardingDecisionProps>) {
     const empty = !props.sentence.trim()
     const reason = t('onboarding.flow.what.continueReason')
     return <FlowActions primary={<>
-      <PillButton disabled={empty} loading={props.suggestionPending} hint={empty ? reason : undefined} onClick={props.onContinueWhat}>{t('onboarding.flow.continue')}</PillButton>
+      <PillButton disabled={empty} hint={empty ? reason : undefined} onClick={props.onContinueWhat}>{t('onboarding.flow.continue')}</PillButton>
     </>} reason={empty ? <Text style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text> : null} secondary={!props.isLive ? <>
       {/* eslint-disable-next-line local/max-button-words -- The granted onboarding drawing uses this account action label. */}
       <PillButton variant="ghost" onClick={props.onAccount}>{t('onboarding.flow.what.haveAccount')}</PillButton>
@@ -208,11 +210,9 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   const push = usePushNotifications()
   const [step, setStep] = useState(finalStepOnly ? ONBOARDING_PRO_STEP : resolvingDeferredPush ? ONBOARDING_REMIND_STEP : ONBOARDING_WHAT_STEP)
   const [sentence, setSentence] = useState('')
-  const [emoji, setEmoji] = useState('')
-  const [emojiProposed, setEmojiProposed] = useState(false)
-  const [schedule, setSchedule] = useState<OnboardingSchedule>(() => deferredHabit ? onboardingScheduleFromSaved(deferredHabit) : buildOnboardingScheduleFromPhrase('', locale))
-  const [proposed, setProposed] = useState(false)
-  const [correcting, setCorrecting] = useState(false)
+  const [suggestionState, dispatchSuggestion] = useReducer(onboardingSuggestionReducer, undefined, () => createOnboardingSuggestionState(deferredHabit ? onboardingScheduleFromSaved(deferredHabit) : buildOnboardingScheduleFromPhrase('', locale)))
+  const { schedule, emoji, emojiProposed, proposed, correcting } = suggestionState
+  const guidedRead = useRef<number | null>(null)
   const [createdId, setCreatedId] = useState<string | null>(resolvingDeferredPush ? 'deferred' : null)
   const [createdTitle, setCreatedTitle] = useState(deferredHabit?.title ?? '')
   const [savedHabit, setSavedHabit] = useState<SavedOnboardingHabit | null>(null)
@@ -224,7 +224,6 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   const [createdDueToday, setCreatedDueToday] = useState(true)
   const [createdGeneral, setCreatedGeneral] = useState(false)
   const [skipped, setSkipped] = useState(false)
-  const [suggestionPending, setSuggestionPending] = useState(false)
   const [phraseReads, setPhraseReads] = useState(0)
   const [reminderDecision, setReminderDecision] = useState<ReminderDecision>('idle')
   const [overlayOpen, setOverlayOpen] = useState(true)
@@ -235,12 +234,11 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   const { handedOver, settle: settleStepsWindow, stepsStep } = useGuidedStepsHandoff({ guided, finalStepOnly: startedAtPro, step })
   const end = useSavedEnd(isLive, actions.recordCompletion)
   const endRecorded = () => end.recorded() || profile?.hasCompletedOnboarding === true
-  const suggestionRevision = useRef(0)
   const read = useMemo(() => readHabitPhrase(sentence, locale), [locale, sentence])
   const { dueTime } = schedule
   const allowance = profile?.aiMessagesLimit ?? 5
   const atLimit = isLive && (profile?.aiMessagesUsed ?? 0) >= allowance
-  useGuidedRunCompletion([guided, step === ONBOARDING_DONE_STEP, Boolean(createdTitle)], proposed)
+  useGuidedRunCompletion([guided, step === ONBOARDING_DONE_STEP, Boolean(createdTitle)], onboardingUsedAiRead(suggestionState))
 
   function finishPhraseRead() {
     setPhraseReads((reads) => reads + 1)
@@ -248,27 +246,39 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   }
 
   async function continueFromWhat(phrase: string) {
-    if (!phrase.trim() || suggestionPending) return
-    setEmoji(''); setEmojiProposed(false); setSchedule(clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale, guided), isLive)); setProposed(false); setCorrecting(false)
-    if (!shouldRequestOnboardingSuggestion({ isLive, atLimit, available: suggestion.available })) { finishPhraseRead(); return }
-    const revision = suggestionRevision.current + 1
-    suggestionRevision.current = revision
-    setSuggestionPending(true)
+    if (!phrase.trim()) return
+    const ask = { type: 'ask', phrase, schedule: clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale, guided), isLive) } as const
+    const { revision } = onboardingSuggestionReducer(suggestionState, ask)
+    const requested = shouldRequestOnboardingSuggestion({ isLive, atLimit, available: suggestion.available })
+    dispatchSuggestion(ask)
+    const guidedWaits = guided && requested && revision !== suggestionState.revision
+    if (!guidedWaits) finishPhraseRead()
+    if (revision === suggestionState.revision) return
+    if (!requested) { dispatchSuggestion({ type: 'drop' }); return }
+    guidedRead.current = revision
     try {
       const result = await suggestion.mutateAsync({ title: phrase, language: locale })
-      if (suggestionRevision.current !== revision) return
       const proposal = buildOnboardingProposal(result, phrase, locale, guided)
-      setEmoji(proposal.emoji); setEmojiProposed(Boolean(proposal.emoji)); setSchedule(clampOnboardingRepeatWeeks(proposal.schedule, isLive)); setProposed(true)
+      dispatchSuggestion({ type: 'answer', revision, proposal: { ...proposal, schedule: clampOnboardingRepeatWeeks(proposal.schedule, isLive) } })
     } catch {
-      if (suggestionRevision.current !== revision) return
-      setCorrecting(true)
+      dispatchSuggestion({ type: 'fail', revision })
     } finally {
-      if (suggestionRevision.current === revision) { setSuggestionPending(false); finishPhraseRead() }
+      if (guided && guidedRead.current === revision) { guidedRead.current = null; finishPhraseRead() }
     }
   }
 
+  function dropSuggestion() {
+    guidedRead.current = null
+    dispatchSuggestion({ type: 'drop' })
+    suggestion.cancel()
+  }
+
+  function editChoice(edit: OnboardingPersonEdit) {
+    dispatchSuggestion({ type: 'edit', edit })
+  }
+
   function chooseStarter(phrase: string) {
-    if (suggestionPending) return
+    if (suggestionState.pending) return
     setSentence(phrase)
     void continueFromWhat(phrase)
   }
@@ -282,6 +292,7 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
 
   async function saveHabit() {
     if (creating) return
+    dropSuggestion()
     const intendedAccountId = getAccountId()
     const generation = getAccountGeneration()
     setCreating(true); setCreateFailed(false); setLeaveFailed(false)
@@ -370,7 +381,7 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
       setReminderDecision('idle')
     }
   }
-  function skip() { suggestion.cancel(); suggestionRevision.current += 1; setSuggestionPending(false); setSkipped(true); setCreatedTitle(''); setStep(ONBOARDING_DONE_STEP) }
+  function skip() { dropSuggestion(); setSkipped(true); setCreatedTitle(''); setStep(ONBOARDING_DONE_STEP) }
 
   async function finishAndLeave(destination = destinationAfterPro) {
     const accountId = getAccountId()
@@ -403,8 +414,8 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   if (step === ONBOARDING_PRO_STEP && handedOver) return <NativeDialog open={overlayOpen} title={t('upgrade.pitchTitle')} onOpenChange={(open) => { if (!open) completeAndLeave() }}><Shell412 tabBar={<DoneTabBar onSelect={(id) => completeAndLeave(SHELL_DESTINATION_PATHS[id as ShellDestinationId])} />}><OnboardingProStep ref={proStepRef} onFinish={finishAndLeave} frame={proStepFrame} /></Shell412></NativeDialog>
   if (step === ONBOARDING_DONE_STEP && handedOver) return <NativeDialog open={overlayOpen} title={t(`onboarding.flow.done.${getOnboardingCompleteCopy({ skipped, signedOut: !isLive, remindersOff, dueToday: createdDueToday, general: createdGeneral }).titleKey}`)} onOpenChange={(open) => { if (!open) completeAndLeave() }}><Shell412 tabBar={<DoneTabBar onSelect={(id) => void completeAndLeave(isLive ? SHELL_DESTINATION_PATHS[id as ShellDestinationId] : undefined)} />}><DoneScroll><OnboardingComplete createdHabit={createdTitle} emoji={emoji || '◎'} remindersOff={remindersOff} skipped={skipped} signedOut={!isLive} continuesToPro={isLive && getCurrentPlan(profile) !== 'Pro'} dueToday={createdDueToday} general={createdGeneral} onFinish={() => void completeAndLeave()} /></DoneScroll></Shell412></NativeDialog>
 
-  const decisionProps: OnboardingDecisionProps = { step, sentence, locale, marks: read.consumed, isLive, emoji: emoji || '◎', schedule, dueTime, proposed, correcting, atLimit, allowance, allowancePeriod: profile?.aiMessagesPeriod, createFailed, creating, suggestionPending, phraseReads, reminderDecision, reminderState, createdTitle, onAccount: () => { useOnboardingDraftStore.getState().markOnboardingLocallyDone(); router.replace('/login') }, onSentence: (value) => { if (!suggestionPending) setSentence(value) }, onContinueWhat: () => void continueFromWhat(sentence), onStarter: chooseStarter, onCorrect: () => setCorrecting(true), onToggleDay: (day) => setSchedule((current) => toggleOnboardingScheduleDay(current, day)), onTime: (value) => setSchedule((current) => ({ ...current, dueTime: value })), onMode: (mode) => setSchedule((current) => changeOnboardingScheduleMode(current, mode)), onFrequencyUnit: (frequencyUnit) => setSchedule((current) => ({ ...current, frequencyUnit, days: [], isGeneral: false })), onQuantity: (frequencyQuantity) => setSchedule((current) => ({ ...current, frequencyQuantity })), onIntervalWeeks: (intervalWeeks) => setSchedule((current) => ({ ...current, intervalWeeks })), onSave: () => void saveHabit(), onAllow: () => void allowReminders(), onContinueWithout: () => void continueWithoutReminders(), onEditSchedule: () => runStepTransition(() => setStep(ONBOARDING_WHEN_STEP)) }
-  return <StepsPhase guided={guided} legacy={<NativeDialog open title={t('onboarding.flow.step', { current: getOnboardingDisplayStep(step), total: getOnboardingDisplayTotal() })} onOpenChange={(open) => { if (!open) runStepTransition(() => { if (resolvingDeferredPush) void finishDeferredPushRecovery(); else if (step > 0) setStep(step - 1) }) }}><FlowShell nav={false} header={<FlowHeader step={step} onBack={resolvingDeferredPush ? undefined : goBack} onSkip={createdId ? undefined : skip} />} action={<DecisionAction {...decisionProps} />} notice={createFailed ? <ErrorState message={t('onboarding.flow.createFailed')} /> : undefined}><View style={styles.content}><OnboardingStepStage step={step}><DecisionContent {...decisionProps} /></OnboardingStepStage>{suggestion.verification}</View></FlowShell></NativeDialog>} {...decisionProps} habitEmoji={emoji} emojiProposed={emojiProposed} onEmoji={(value) => { setEmoji(value); setEmojiProposed(false) }} completionPending={false} offline={!isOnline}
+  const decisionProps: OnboardingDecisionProps = { step, sentence, locale, marks: read.consumed, isLive, emoji: emoji || '◎', schedule, dueTime, proposed, correcting, atLimit, allowance, allowancePeriod: profile?.aiMessagesPeriod, createFailed, creating, suggestionPending: suggestionState.pending, phraseReads, reminderDecision, reminderState, createdTitle, onAccount: () => { useOnboardingDraftStore.getState().markOnboardingLocallyDone(); router.replace('/login') }, onSentence: (value) => { if (value !== sentence) dropSuggestion(); setSentence(value) }, onContinueWhat: () => void continueFromWhat(sentence), onStarter: chooseStarter, onCorrect: () => dispatchSuggestion({ type: 'correct' }), onToggleDay: (day) => editChoice({ kind: 'toggleDay', day }), onTime: (value) => editChoice({ kind: 'time', dueTime: value }), onMode: (mode) => editChoice({ kind: 'mode', mode }), onFrequencyUnit: (frequencyUnit) => editChoice({ kind: 'frequencyUnit', frequencyUnit }), onQuantity: (frequencyQuantity) => editChoice({ kind: 'quantity', frequencyQuantity }), onIntervalWeeks: (intervalWeeks) => editChoice({ kind: 'intervalWeeks', intervalWeeks }), onSave: () => void saveHabit(), onAllow: () => void allowReminders(), onContinueWithout: () => void continueWithoutReminders(), onEditSchedule: () => runStepTransition(() => setStep(ONBOARDING_WHEN_STEP)) }
+  return <StepsPhase guided={guided} legacy={<NativeDialog open title={t('onboarding.flow.step', { current: getOnboardingDisplayStep(step), total: getOnboardingDisplayTotal() })} onOpenChange={(open) => { if (!open) runStepTransition(() => { if (resolvingDeferredPush) void finishDeferredPushRecovery(); else if (step > 0) setStep(step - 1) }) }}><FlowShell nav={false} header={<FlowHeader step={step} onBack={resolvingDeferredPush ? undefined : goBack} onSkip={createdId ? undefined : skip} />} action={<DecisionAction {...decisionProps} />} notice={createFailed ? <ErrorState message={t('onboarding.flow.createFailed')} /> : undefined}><View style={styles.content}><OnboardingStepStage step={step}><DecisionContent {...decisionProps} /></OnboardingStepStage>{suggestion.verification}</View></FlowShell></NativeDialog>} {...decisionProps} habitEmoji={emoji} emojiProposed={emojiProposed} onEmoji={(value) => editChoice({ kind: 'emoji', emoji: value })} completionPending={false} offline={!isOnline}
     notices={suggestion.verification} leaveFailed={leaveFailed} resolvingDeferredPush={resolvingDeferredPush} habitCreated={createdId !== null} onStepBack={goBack} onLeave={skip} step={stepsStep} windowOpen={handedOver} onWindowDismissed={settleStepsWindow} />
 }
 
