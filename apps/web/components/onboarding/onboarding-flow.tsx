@@ -242,7 +242,6 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
   const [sentence, setSentence] = useState('')
   const [suggestionState, dispatchSuggestion] = useReducer(onboardingSuggestionReducer, undefined, () => createOnboardingSuggestionState(deferredHabit ? onboardingScheduleFromSaved(deferredHabit) : buildOnboardingScheduleFromPhrase('', locale)))
   const { schedule, emoji, emojiProposed, proposed, correcting } = suggestionState
-  const guidedRead = useRef<number | null>(null)
   const [createdId, setCreatedId] = useState<string | null>(resolvingDeferredPush ? 'deferred' : null)
   const [createdTitle, setCreatedTitle] = useState(deferredHabit?.title ?? '')
   const [savedHabit, setSavedHabit] = useState<SavedOnboardingHabit | null>(null)
@@ -287,24 +286,19 @@ export function OnboardingFlow({ finalStepOnly = false, onExit, guided = false }
     const { revision } = onboardingSuggestionReducer(suggestionState, ask)
     const requested = shouldRequestOnboardingSuggestion({ isLive, atLimit, available: suggestion.available })
     dispatchSuggestion(ask)
-    const guidedWaits = guided && requested && revision !== suggestionState.revision
-    if (!guidedWaits) finishPhraseRead()
+    finishPhraseRead()
     if (revision === suggestionState.revision) return
     if (!requested) { dispatchSuggestion({ type: 'drop' }); return }
-    guidedRead.current = revision
     try {
       const result = await suggestion.mutateAsync({ title: phrase, language: locale })
       const proposal = buildOnboardingProposal(result, phrase, locale, guided)
       dispatchSuggestion({ type: 'answer', revision, proposal: { ...proposal, schedule: clampOnboardingRepeatWeeks(proposal.schedule, isLive) } })
     } catch {
       dispatchSuggestion({ type: 'fail', revision })
-    } finally {
-      if (guided && guidedRead.current === revision) { guidedRead.current = null; finishPhraseRead() }
     }
   }
 
   function dropSuggestion() {
-    guidedRead.current = null
     dispatchSuggestion({ type: 'drop' })
     suggestion.cancel()
   }
