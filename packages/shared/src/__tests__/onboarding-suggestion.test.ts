@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest'
+import * as shared from '../utils'
 import type { OnboardingSchedule } from '../utils/onboarding'
-import {
-  createOnboardingSuggestionState,
-  onboardingSuggestionReducer,
-  onboardingUsedAiRead,
-  type OnboardingPersonEdit,
-  type OnboardingSuggestionEvent,
-  type OnboardingSuggestionState,
+import type {
+  OnboardingPersonEdit,
+  OnboardingSuggestionEvent,
+  OnboardingSuggestionState,
 } from '../utils/onboarding-suggestion'
+
+function exported<K extends 'createOnboardingSuggestionState' | 'onboardingSuggestionReducer' | 'onboardingUsedAiRead'>(name: K): (typeof shared)[K] {
+  expect(shared[name], `the shared barrel exports ${name}`).toBeTypeOf('function')
+  return shared[name]
+}
+const createOnboardingSuggestionState: typeof shared.createOnboardingSuggestionState = (schedule) => exported('createOnboardingSuggestionState')(schedule)
+const onboardingSuggestionReducer: typeof shared.onboardingSuggestionReducer = (state, event) => exported('onboardingSuggestionReducer')(state, event)
+const onboardingUsedAiRead: typeof shared.onboardingUsedAiRead = (state) => exported('onboardingUsedAiRead')(state)
 
 const local: OnboardingSchedule = { frequencyUnit: 'Week', frequencyQuantity: 2, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false, dueTime: '09:00' }
 const answered: OnboardingSchedule = { frequencyUnit: 'Day', frequencyQuantity: 1, intervalWeeks: 1, days: ['Friday'], isGeneral: false, isFlexible: false, dueTime: '07:00' }
