@@ -3,8 +3,7 @@
 import { useTranslations } from 'next-intl'
 import { RootNotificationHeader } from '@/components/navigation/root-notification-header'
 import { useFlag } from '@/hooks/use-flag'
-import { GuidedProgressLoading } from '../_components/guided-progress-overview'
-import { WindowFigureLoading, WindowFrame } from '../_components/progress-window'
+import { GuidedProgressLoading, WindowFigureLoading, WindowFrame } from '../_components/progress-window-skeleton'
 
 function CurrentProgressLoading() {
   const t = useTranslations()
