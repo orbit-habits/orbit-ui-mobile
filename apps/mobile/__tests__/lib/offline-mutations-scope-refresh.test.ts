@@ -79,7 +79,8 @@ describe('offline mutation retired scope, refresh and subscribers', () => {
     seedUntouchedCaches()
     const lateEvents = heldResponse([{ id: 'event-old-timezone' }])
     harness.respondOnce(lateEvents.response)
-    harness.respondOnce(new Response(null, { status: 204 }))
+    const write = heldResponse(null)
+    harness.respondOnce(write.response)
     void harness.queryClient.prefetchQuery({ queryKey: calendarKey, queryFn: () => apiClient(API.calendar.events), retry: false })
     await vi.waitFor(() => expect(harness.requests).toHaveLength(1))
     harness.seed(buildQueuedMutation({
@@ -87,7 +88,11 @@ describe('offline mutation retired scope, refresh and subscribers', () => {
     }))
     harness.setOnline(true)
 
-    await flushQueuedMutations()
+    const flush = flushQueuedMutations()
+    await vi.waitFor(() => expect(harness.requests).toHaveLength(2))
+    expect([calendarKey, profileKeys.detail(), gamificationKeys.profile()].map(isInvalidated)).toEqual([false, false, false])
+    write.release()
+    await flush
     lateEvents.release()
     await new Promise<void>((resolve) => setImmediate(resolve))
 
