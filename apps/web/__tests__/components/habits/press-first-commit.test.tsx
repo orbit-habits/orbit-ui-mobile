@@ -10,13 +10,13 @@ import { TodayPageClient } from '@/app/(app)/today-page-client'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 
-interface Fiber { elementType: { name?: string } | null; child: Fiber | null; sibling: Fiber | null; memoizedProps: unknown }
+interface Fiber { elementType: { name?: string } | null; type: { name?: string } | null; child: Fiber | null; sibling: Fiber | null; memoizedProps: unknown }
 const renders = vi.hoisted(() => {
   const counts: Record<string, number> = {}
   const seen = new WeakSet<object>()
   const watched = ['ShellWide', 'BottomTabBar', 'TodayPageClient', 'HabitList', 'HabitRow']
   function read(fiber: Fiber) {
-    const name = fiber.elementType?.name ?? ''
+    const name = fiber.elementType?.name ?? fiber.type?.name ?? ''
     const output = watched.includes(name) ? fiber.child?.memoizedProps as object : undefined
     if (output && !seen.has(output)) { seen.add(output); counts[name] = (counts[name] ?? 0) + 1 }
     if (fiber.child) read(fiber.child)
@@ -55,7 +55,7 @@ beforeEach(async () => {
   await waitForLazyContent()
   await waitFor(() => expect(document.querySelectorAll('[data-habit-id]')).toHaveLength(30))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
-  expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), BottomTabBar: expect.any(Number), HabitList: expect.any(Number) })
+  expect(renders.counts).toMatchObject({ ShellWide: expect.any(Number), BottomTabBar: expect.any(Number), HabitList: expect.any(Number), HabitRow: expect.any(Number) })
   commits.length = 0
   renders.reset()
 })
