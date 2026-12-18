@@ -72,6 +72,7 @@ describe('web useTimezoneAutoSync', () => {
     expect(requests).toEqual([{ method: 'PUT', path: API.profile.timezone, body: { timeZone: 'America/Sao_Paulo' } }])
     expect(queryClient.getQueryState(gamificationKeys.profile())?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(habitKeys.lists())?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(profileKeys.detail())?.isInvalidated).toBe(false)
 
     await TestRenderer.act(async () => {
       renderer?.unmount()
