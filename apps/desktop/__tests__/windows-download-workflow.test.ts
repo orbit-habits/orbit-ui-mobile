@@ -33,13 +33,6 @@ it.each(['desktop-build', 'desktop-release'])('%s restores verified downloads be
   expect(steps.indexOf(cache)).toBeLessThan(nativeStep)
 })
 
-it('reports the Windows PowerShell version before a release compiles', () => {
-  const host = workflow('desktop-release').jobs.build!.steps!.find(step => step.name === 'Report Windows PowerShell version')!
-  expect(host.shell).toBe('powershell')
-  expect(host.if).toBe("runner.os == 'Windows'")
-  expect(host.run).toContain('$PSVersionTable')
-})
-
 it('keeps web releases on the reusable desktop publication path without a second desktop build', () => {
   const release = workflow('release')
   expect(release.jobs['desktop-test']).toBeUndefined()

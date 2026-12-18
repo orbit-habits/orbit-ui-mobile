@@ -749,7 +749,7 @@ describe('release workflows', () => {
     const checkouts = job.steps.filter((step) => step.uses === 'actions/checkout@v7')
     expect(checkouts.map((step) => step.with?.ref), name).toEqual(['${{ inputs.source_sha || github.sha }}'])
     const readsDispatchRef = Object.values(workflow.jobs).flatMap((candidate) => candidate.steps).filter((step) => (step.run ?? '').includes('GITHUB_SHA')).map((step) => step.name)
-    expect(readsDispatchRef, name).toEqual(name === 'android-release' ? ['Show release parameters'] : [])
+    expect(readsDispatchRef, name).toEqual([])
   })
 
   describe.each([['android-release', android, 'release-android'], ['ios-release', ios, 'release']] as const)('%s source commit check', (_name, workflow, jobName) => {
