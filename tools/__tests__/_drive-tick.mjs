@@ -14,7 +14,7 @@ import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { ceilingLeftMs, directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
-import { REPO_ROOT, T, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
+import { REPO_ROOT, T, ownerStepsEnv, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const READS = FIXTURE.driverReads
@@ -10508,13 +10508,22 @@ const dayLineCases = async () => {
     scene.env.claudeRun = async (args, options) => (rows.push(options.env.CLAUDE_CONFIG_DIR ?? "main"), envelopeOf(0, 50, "ok"))
     await scene.run()
     const call = await askClaude(scene.env, { label: "ticket#7 judge", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 }).then(() => "ran", (error) => error.message)
-    await ownerStepsOn(scene.env, "/s")("Open the console and turn the setting on for this project.")
-    return { scene, rows, call, reviews, homes: scene.launched.map((entry) => entry.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), pace: scene.messages.find((line) => line.includes(" pace ")) }
+    // The owner-step check runs only with its rules file, so the case stages one and restores the file of the host after.
+    const saved = process.env.OWNER_STEPS_FILE
+    process.env.OWNER_STEPS_FILE = ownerStepsEnv("drive/day-line").OWNER_STEPS_FILE
+    try {
+      await ownerStepsOn(scene.env, "/s")("Open the console and turn the setting on for this project.")
+    } finally {
+      if (saved === undefined) delete process.env.OWNER_STEPS_FILE
+      else process.env.OWNER_STEPS_FILE = saved
+    }
+    const ownerSteps = scene.messages.filter((line) => / owner-steps claude-row /.test(line)).map((line) => line.split(" ").slice(1).join(" "))
+    return { scene, rows, call, reviews, ownerSteps, homes: scene.launched.map((entry) => entry.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), pace: scene.messages.find((line) => line.includes(" pace ")) }
   }
   const alone = await run({})
-  same("drive: day line: a row over it gets 0 slots, no worker and no run, gate review, judge or owner step call", [alone.pace.includes("slots 0, running 0, free 0"), alone.homes, alone.reviews.length, alone.call, alone.rows], [true, [], 0, "no claude row has room", []])
+  same("drive: day line: a row over it gets 0 slots, no worker and no run, gate review, judge or owner step call", [alone.pace.includes("slots 0, running 0, free 0"), alone.homes, alone.reviews.length, alone.call, alone.rows, alone.ownerSteps], [true, [], 0, "no claude row has room", [], []])
   const pair = await run({ workerAuth: WORKER_AUTH, workerReading: under })
-  same("drive: day line: beside a row under it, every worker, run and call goes to that row", [pair.homes.length > 0, [...new Set(pair.homes)], pair.reviews.length, [...new Set(pair.rows)]], [true, [WORKER_DIRECTORY], 1, [WORKER_DIRECTORY]])
+  same("drive: day line: beside a row under it, every worker, run and call goes to that row", [pair.homes.length > 0, [...new Set(pair.homes)], pair.reviews.length, [...new Set(pair.rows)], pair.ownerSteps], [true, [WORKER_DIRECTORY], 1, [WORKER_DIRECTORY], ["owner-steps claude-row (worker)"]])
   const below = await run({ reading: under })
   same("drive: day line: a row under it gets its Workers, its runs and its calls", [below.homes.length > 1, below.reviews.length, below.call], [true, 1, "ran"])
 }
