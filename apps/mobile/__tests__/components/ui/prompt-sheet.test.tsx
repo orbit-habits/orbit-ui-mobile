@@ -68,6 +68,35 @@ describe('PromptSheet on Android', () => {
     dimensions.mockRestore()
   })
 
+  it.each([{ height: 568, header: true }, { height: 667, header: true }, { height: 700, header: true }, { height: 701, header: false }])('draws Orbit in the header row: $header, for a sheet with extra content in a window $height tall', ({ height, header }) => {
+    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 })
+    const tree = renderNavigation(prompt(LOCALES[0], { children: <Text testID="extra">Extra</Text> }))
+    const mascots = tree.hosts().filter((node) => asProps(node)['data-orbit-state'] !== undefined)
+    expect(mascots).toHaveLength(1)
+    expect(asProps(mascots[0]!).width).toBe(header ? 48 : 96)
+    const slot = tree.hosts().find((node) => node.props.testID === 'prompt-sheet-header-orbit')
+    expect(Boolean(slot)).toBe(header)
+    if (slot) {
+      expect(asProps(slot)).toMatchObject({ pointerEvents: 'none', accessible: false, importantForAccessibility: 'no-hide-descendants' })
+      expect(styleOf(slot)).toMatchObject({ position: 'absolute', height: 48, alignItems: 'center' })
+      expect(slot.findAll((node) => asProps(node)['data-orbit-state'] !== undefined && typeof node.type === 'string')).toHaveLength(1)
+    }
+    const content = tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!
+    expect(content.findAll((node) => asProps(node)['data-orbit-state'] !== undefined && typeof node.type === 'string')).toHaveLength(header ? 0 : 1)
+    expect(tree.hosts().some((node) => node.props.accessibilityLabel === 'common.close')).toBe(true)
+    tree.unmount()
+    dimensions.mockRestore()
+  })
+
+  it('keeps Orbit at 96 in the body of a sheet with no extra content at 667', () => {
+    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 1 })
+    const tree = renderNavigation(prompt(LOCALES[0]))
+    expect(asProps(tree.hosts().find((node) => asProps(node)['data-orbit-state'] !== undefined)!).width).toBe(96)
+    expect(tree.hosts().some((node) => node.props.testID === 'prompt-sheet-header-orbit')).toBe(false)
+    tree.unmount()
+    dimensions.mockRestore()
+  })
+
   it('centres Orbit, the title and the sentence on one axis in a column of at most 420', () => {
     const tree = renderNavigation(prompt(LOCALES[0]))
     const content = tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!
