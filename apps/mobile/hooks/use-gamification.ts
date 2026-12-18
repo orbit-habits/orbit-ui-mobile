@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { gamificationKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
+import { gamificationKeys, pickQueryFields, QUERY_STALE_TIMES } from '@orbit/shared/query'
 
 import { API } from '@orbit/shared/api'
 import type {
@@ -84,8 +84,7 @@ export function useGamificationProfile(enabled = true) {
     void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
   }, [queryClient])
 
-  return {
-    ...query,
+  return pickQueryFields(query, ['data', 'error', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch'], {
     profile,
     xpProgress,
     earnedAchievements,
@@ -97,7 +96,7 @@ export function useGamificationProfile(enabled = true) {
     crossedStreakMilestones,
     clearLevelUp,
     invalidate,
-  }
+  })
 }
 
 export function useStreakInfo(timeZone: string | null, enabled = true) {
