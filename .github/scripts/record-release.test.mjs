@@ -66,9 +66,14 @@ test("never takes the record of an earlier run as the record of this run", async
   const earlier = { id: 5, payload: { digest: env.DIGEST, run_id: "9" } }
   const smoke = { context: "web-staging-smoke", state: "success", target_url: "https://github.invalid/owner/repository/actions/runs/9" }
   for (const command of ["deployment", "smoke-success"]) {
-    const github = fakeGitHub(() => "down", { deployments: [earlier], statuses: [], commitStatuses: [smoke] })
+    const github = fakeGitHub(() => "down", { deployments: [earlier], statuses: [{ state: "success" }], commitStatuses: [smoke] })
     await assert.rejects(recordRelease(command, github.context), /HTTP 502/)
   }
+})
+
+test("never takes the pending status of this run as its success", async () => {
+  const github = fakeGitHub(() => "down", { deployments: [], statuses: [], commitStatuses: [{ context: "web-staging-smoke", state: "pending", target_url: run }] })
+  await assert.rejects(recordRelease("smoke-success", github.context), /HTTP 502/)
 })
 
 test("refuses an unknown command before any request", async () => {
