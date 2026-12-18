@@ -153,6 +153,7 @@ describe('measured prompt sheet in Chromium', () => {
           titleTop: box(heading).top,
           headerBottom: box(dialog.querySelector('header')!).bottom,
           gaps: [box(sentence).top - box(heading).bottom, box(prompt.lastElementChild!).top - box(sentence).bottom],
+          toButtons: (() => { dialog.querySelector('[data-slot="sheet-body"]')!.scrollTop = 1e6; return box(buttons[0]!).top - box(prompt.lastElementChild!).bottom })(),
           closeName: close.getAttribute('aria-label'),
           labels: buttons.map((button) => {
             const label = button.querySelector('[data-fit="label"]')!
@@ -172,6 +173,7 @@ describe('measured prompt sheet in Chromium', () => {
       expect(measured.overlapsTitle).toBe(false)
       expect(measured.orbitBottom).toBeLessThanOrEqual(measured.titleTop)
       expect(measured.gaps.slice(0, 2)).toEqual(short ? [8, 8] : [12, 12])
+      expect(Math.abs(measured.toButtons - (short ? 16 : 40))).toBeLessThanOrEqual(1)
       if (short) expect(Math.abs(measured.titleTop - measured.headerBottom)).toBeLessThanOrEqual(1)
       expect(measured.closeName).toBe((locale === 'en' ? en : ptBR).common.close)
       expect(measured.labels).toHaveLength(3)
