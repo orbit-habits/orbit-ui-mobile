@@ -440,11 +440,7 @@ export {
   ONBOARDING_REMINDER_MINUTES,
   shouldRequestOnboardingSuggestion,
 } from './onboarding'
-export {
-  createOnboardingSuggestionState,
-  onboardingSuggestionReducer,
-  onboardingUsedAiRead,
-} from './onboarding-suggestion'
+export { createOnboardingSuggestionState, onboardingSuggestionReducer, onboardingUsedAiRead } from './onboarding-suggestion'
 export type { OnboardingPersonEdit, OnboardingSuggestionEvent, OnboardingSuggestionState } from './onboarding-suggestion'
 export type { OnboardingCompleteCopy, OnboardingCompleteState, OnboardingProposal, OnboardingRemindCopy, OnboardingRemindState, OnboardingSchedule, OnboardingScheduleMode } from './onboarding'
 export {
