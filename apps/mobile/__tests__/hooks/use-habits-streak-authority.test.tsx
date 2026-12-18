@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryObserver } from '@tanstack/react-query'
 import { createMockHabitScheduleChild, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
-import { gamificationKeys, goalKeys, habitKeys, profileKeys, tagKeys } from '@orbit/shared/query'
-import type { HabitScheduleItem } from '@orbit/shared/types/habit'
+import { gamificationKeys, goalKeys, habitKeys, profileKeys, resetAccountQueries, tagKeys } from '@orbit/shared/query'
+import type { HabitDetail, HabitScheduleItem } from '@orbit/shared/types/habit'
 import { getModalError } from '@orbit/shared/stores'
 import { formatAPIDate, getAccountDay, normalizeHabits } from '@orbit/shared/utils'
 import { createGate, installHabitHookHarness, makeHabit, makeLogResponse, setOnline } from '@/__tests__/support/habit-hook-harness'
-import { useBulkLogHabits, useBulkMoveHabitParent, useBulkSkipHabits, useLogHabit, useUpdateHabit } from '@/hooks/use-habits'
+import { useBulkLogHabits, useBulkMoveHabitParent, useBulkSkipHabits, useDeleteHabit, useLogHabit, useSkipHabit, useUpdateChecklist, useUpdateHabit } from '@/hooks/use-habits'
+import { setAccountId } from '@/lib/account-scope'
 import { getAll } from '@/lib/offline-queue'
+import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -28,6 +30,10 @@ function seedHabitList(habits: HabitScheduleItem[], key: readonly unknown[] = ha
   harness.queryClient.setQueryData(habitKeys.count(), habits.length)
   harness.queryClient.setQueryData(tagKeys.lists(), [])
   harness.queryClient.setQueryData(goalKeys.lists(), [])
+}
+
+function makeDetail(id: string, children: HabitDetail['children'] = []): HabitDetail {
+  return { ...makeHabit({ id }), children }
 }
 
 const seedProfile = () => harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC', currentStreak: 2 }))
@@ -281,6 +287,113 @@ describe('mobile habit hooks log request account day', () => {
     expect(getModalError(useAppToastStore.getState()) !== undefined).toBe(!operation.startsWith('bulk'))
   })
 
+  describe('failed delete of one sub-habit', () => {
+    const today = '2026-09-12'
+    const key = habitKeys.list({ dateFrom: today, dateTo: today })
+    const child = (id: string) => createMockHabitScheduleChild({ id, frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: today, scheduledDates: [today],
+      instances: [{ date: today, status: 'Pending', logId: null }] })
+    const parent = () => makeHabit({ id: 'parent', dueDate: today, hasSubHabits: true, children: [child('a'), child('b')] })
+    const childRows = () => harness.queryClient.getQueryData<HabitScheduleItem[]>(key)![0]!.children
+    const holdDeleteOfA = () => {
+      const failA = createGate()
+      harness.setRoute(`DELETE ${API.habits.delete('a')}`, () => failA.promise.then(() => Response.json({ error: 'A failed' }, { status: 400 })))
+      harness.setRoute(`POST ${API.habits.log('b')}`, () => Response.json(makeLogResponse('log-b')))
+      return failA
+    }
+    const startDeleteOfA = async (hook: { current: { del: ReturnType<typeof useDeleteHabit> } }) => {
+      let pending!: Promise<string>
+      await act(() => { pending = hook.current.del.mutateAsync('a').then(() => 'settled', () => 'rejected') })
+      await vi.waitFor(() => expect(harness.requests.some((request) => request.method === 'DELETE')).toBe(true))
+      return { settled: pending }
+    }
+
+    it('keeps a saved sibling log and puts back only the deleted sub-habit', async () => {
+      const before = [parent()]
+      const detailKey = habitKeys.detail('parent')
+      seedHabitList(before, key)
+      harness.queryClient.setQueryData(detailKey, makeDetail('parent', before[0]!.children))
+      seedProfile()
+      const failA = holdDeleteOfA()
+      const hook = await harness.renderHook(() => ({ del: useDeleteHabit(), log: useLogHabit() }))
+
+      const pendingA = (await startDeleteOfA(hook)).settled
+      expect(childRows().map((row) => row.id)).toEqual(['b'])
+      await act(async () => { await hook.current.log.mutateAsync({ habitId: 'b', intent: 'log' }) })
+      await act(async () => { failA.release(); expect(await pendingA).toBe('rejected') })
+
+      const list = harness.queryClient.getQueryData<HabitScheduleItem[]>(key)!
+      expect(list[0]?.children[0]).toEqual(before[0]?.children[0])
+      expect(list[0]?.children[1]).toMatchObject({ id: 'b', isCompleted: true, instances: [{ date: today, status: 'Completed' }] })
+      expect(normalizeHabits(list).get('b')?.isCompleted).toBe(true)
+      expect(harness.queryClient.getQueryData<HabitDetail>(detailKey)?.children.map((row) => row.id)).toEqual(['a', 'b'])
+    })
+
+    it('keeps a sibling log when the undo takes a queued delete back', async () => {
+      seedHabitList([parent()], key)
+      seedProfile()
+      setOnline(false)
+      const hook = await harness.renderHook(() => ({ del: useDeleteHabit(), log: useLogHabit() }))
+
+      await act(async () => { await hook.current.del.mutateAsync('a') })
+      expect(getAll().map((request) => request.endpoint)).toEqual([API.habits.delete('a')])
+      await act(async () => { await hook.current.log.mutateAsync({ habitId: 'b', intent: 'log' }) })
+      await act(async () => { useAppToastStore.getState().triggerAction(); await Promise.resolve() })
+
+      await vi.waitFor(() => expect(childRows().map((row) => [row.id, row.isCompleted])).toEqual([['a', false], ['b', true]]))
+      expect(getAll().map((request) => request.endpoint)).not.toContain(API.habits.delete('a'))
+    })
+
+    it('keeps a newer write of a detail cache', async () => {
+      const detailKey = habitKeys.detail('parent')
+      seedHabitList([parent()], key)
+      harness.queryClient.setQueryData(detailKey, makeDetail('parent', parent().children))
+      const failA = holdDeleteOfA()
+      const hook = await harness.renderHook(() => ({ del: useDeleteHabit() }))
+
+      const pendingA = (await startDeleteOfA(hook)).settled
+      harness.queryClient.setQueryData(detailKey, { ...harness.queryClient.getQueryData<HabitDetail>(detailKey)!, title: 'Renamed meanwhile' })
+      await act(async () => { failA.release(); expect(await pendingA).toBe('rejected') })
+
+      expect(harness.queryClient.getQueryData<HabitDetail>(detailKey)?.title).toBe('Renamed meanwhile')
+    })
+  })
+
+  it.each(['skip', 'edit', 'checklist'] as const)('keeps a saved log of the other sub-habit when the %s of a sub-habit fails later', async (operation) => {
+    const today = '2026-09-12'
+    const key = habitKeys.list({ dateFrom: today, dateTo: today })
+    const child = (id: string) => createMockHabitScheduleChild({ id, title: `Habit ${id}`, frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: today, scheduledDates: [today],
+      instances: [{ date: today, status: 'Pending', logId: null }] })
+    const before = [makeHabit({ id: 'parent', dueDate: today, hasSubHabits: true, children: [child('a'), child('b')] })]
+    seedHabitList(before, key)
+    seedProfile()
+    const failA = createGate()
+    const rejectA = () => failA.promise.then(() => Response.json({ error: 'A failed' }, { status: 400 }))
+    harness.setRoute(`POST ${API.habits.skip('a')}`, rejectA)
+    harness.setRoute(`PUT ${API.habits.update('a')}`, rejectA)
+    harness.setRoute(`PUT ${API.habits.checklist('a')}`, rejectA)
+    harness.setRoute(`POST ${API.habits.log('b')}`, () => Response.json(makeLogResponse('log-b')))
+    const hook = await harness.renderHook(() => ({ log: useLogHabit(), skip: useSkipHabit(), edit: useUpdateHabit(), checklist: useUpdateChecklist() }))
+
+    let pendingA!: Promise<string>
+    await act(() => {
+      const write = {
+        skip: () => hook.current.skip.mutateAsync({ habitId: 'a' }),
+        edit: () => hook.current.edit.mutateAsync({ habitId: 'a', data: { title: 'Edited a', isBadHabit: false } }),
+        checklist: () => hook.current.checklist.mutateAsync({ habitId: 'a', items: [{ text: 'Step', isChecked: false }] }),
+      }[operation]
+      pendingA = write().then(() => 'settled', () => 'rejected')
+    })
+    await vi.waitFor(() => expect(harness.requests.some((request) => request.method !== 'GET')).toBe(true))
+    await act(async () => { await hook.current.log.mutateAsync({ habitId: 'b', intent: 'log' }) })
+    await act(async () => { failA.release(); expect(await pendingA).toBe('rejected') })
+
+    const list = harness.queryClient.getQueryData<HabitScheduleItem[]>(key)!
+    expect(list[0]?.children[0]).toEqual(before[0]?.children[0])
+    expect(list[0]?.children[1]).toMatchObject({ isCompleted: true, instances: [{ date: today, status: 'Completed' }] })
+    expect(normalizeHabits(list).get('b')?.isCompleted).toBe(true)
+    if (operation === 'skip') expect(getModalError(useAppToastStore.getState())).toBeDefined()
+  })
+
   it('restores the whole list when a failed edit changed the parent', async () => {
     const before = [makeHabit({ id: 'parent', hasSubHabits: false }), makeHabit({ id: 'a' })]
     seedHabitList(before)
@@ -327,5 +440,51 @@ describe('mobile habit hooks log request account day', () => {
     expect(sent.body).toEqual(mode === 'single' ? {} : { items: [{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }] })
     expect(harness.requests.filter((request) => request.path === API.profile.get)).toHaveLength(1)
     expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(profileError)
+  })
+
+  it.each([
+    { mode: 'single', profileOutcome: 'resolves' },
+    { mode: 'bulk', profileOutcome: 'resolves' },
+    { mode: 'single', profileOutcome: 'rejects' },
+    { mode: 'bulk', profileOutcome: 'rejects' },
+  ] as const)('stops an undated $mode log when its originating account changes before the profile $profileOutcome', async ({ mode, profileOutcome }) => {
+    const profileA = createMockProfile({ timeZone: 'UTC' })
+    const profileB = createMockProfile({ timeZone: 'Pacific/Kiritimati' })
+    const profileGate = createGate()
+    harness.setRoute(`GET ${API.profile.get}`, () => profileGate.promise.then(() => profileOutcome === 'resolves'
+      ? Response.json(profileA) : Promise.reject(new TypeError('Network request failed'))))
+    harness.setRoute(`POST ${API.habits.log('habit-1')}`, () => Response.json(makeLogResponse('log-1')))
+    harness.setRoute(bulkLogRoute, ({ body }) => Response.json({ results: bulkResults((body as { items: { habitId: string }[] }).items) }))
+    seedHabitList([makeHabit({ id: 'habit-1' })])
+    const accountBHabits = [makeHabit({ id: 'account-b-habit' })]
+    const hook = await harness.renderHook(() => ({ log: useLogHabit(), bulkLog: useBulkLogHabits() }))
+
+    let pending!: Promise<unknown>
+    await act(() => {
+      pending = (mode === 'single'
+        ? hook.current.log.mutateAsync({ habitId: 'habit-1', intent: 'log' })
+        : hook.current.bulkLog.mutateAsync([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2026-09-10' }]))
+        .catch((error: unknown) => error)
+    })
+    await vi.waitFor(() => expect(harness.requests.filter((request) => request.path === API.profile.get)).toHaveLength(1))
+    await act(async () => {
+      advanceAccountGeneration()
+      setAccountId(null)
+      await resetAccountQueries(harness.queryClient, 'signed-out')
+      advanceAccountGeneration()
+      setAccountId('account-b')
+      await resetAccountQueries(harness.queryClient, 'signed-in')
+      harness.queryClient.setQueryData(profileKeys.detail(), profileB)
+      harness.queryClient.setQueryData(habitKeys.list({}), accountBHabits)
+    })
+    let outcome: unknown
+    await act(async () => { profileGate.release(); outcome = await pending })
+
+    expect(outcome).toEqual(new Error('Account changed'))
+    expect(harness.queryClient.getQueryData(profileKeys.detail())).toEqual(profileB)
+    expect(harness.queryClient.getQueryData(habitKeys.list({}))).toEqual(accountBHabits)
+    expect(harness.requests.map((request) => `${request.method} ${request.path}`)).toEqual([`GET ${API.profile.get}`])
+    expect(getAll()).toEqual([])
+    expect(useAppToastStore.getState().currentToast).toBeNull()
   })
 })
