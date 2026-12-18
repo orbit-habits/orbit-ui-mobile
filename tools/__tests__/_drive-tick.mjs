@@ -837,10 +837,12 @@ const ticketCheckCases = async () => {
   keepWrites(lifeScene, lifeBoard, lifePulls)
   await lifeScene.run()
   const firstReq = lifeScene.hq.lines.find((line) => line.kind === "request")
+  const heldBeforeYes = [lifePulls.ui[0].labels.includes(OWNER_LABEL), lifeBoard[0].labels.includes(OWNER_LABEL)]
   decideHq(lifeScene, firstReq.id, "yes")
   lifeScene.calls.length = 0
   lifeScene.launched.length = 0
   await lifeScene.run()
+  same("drive: ticket check: the lock request holds only its pull request, and an HQ yes takes needs:owner off that pull request", [heldBeforeYes, lifePulls.ui[0].labels.includes(OWNER_LABEL)], [[true, false], false])
   const afterYesGrants = readGrants(lifeScene)
   const afterYesOrder = orderText(lifeScene)
   const afterYesRemovals = only(lifeScene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? []).filter((label) => label !== OWNER_LABEL)
@@ -8876,6 +8878,7 @@ const replanCases = async () => {
     only(scene.calls, "deleteBranch").length,
     only(scene.calls, "merge").length,
   ]
+  const pullHeld = (scene) => only(scene.calls, "editLabels").some((call) => call[1] === "ui" && call[2] === 30 && call[3].add?.includes(OWNER_LABEL))
   const lockedOverCapTickets = [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })]
   const lockedOverCap = scenario({ tickets: lockedOverCapTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], diffFiles: [diffFile("eslint-rules/x.cjs", 500)] })] } })
   keepWrites(lockedOverCap, lockedOverCapTickets)
@@ -8887,7 +8890,7 @@ const replanCases = async () => {
   keepWrites(wideningOverCap, wideningTickets, wideningPulls)
   await wideningOverCap.run()
   same("drive: an over-cap pull request with an unsealed or widening locked path goes to needs:owner with no replan and no auto-close", [
-    lockedOverCapTickets[0].labels.includes(OWNER_LABEL),
+    pullHeld(lockedOverCap) && !lockedOverCapTickets[0].labels.includes(OWNER_LABEL),
     needsOwnerComments(lockedOverCap.calls, 7).length,
     wideningTickets[0].labels.includes(OWNER_LABEL),
     ...noReplanOrClose(lockedOverCap),
@@ -8904,8 +8907,8 @@ const replanCases = async () => {
   await forkPlain.run()
   await forkPlain.run()
   same("drive: an over-cap fork pull request on locked or unlocked paths goes to needs:owner with no replan, no close-stuck and no branch deletion", [
-    forkLockedTickets[0].labels.includes(OWNER_LABEL),
-    forkPlainTickets[0].labels.includes(OWNER_LABEL),
+    pullHeld(forkLocked) && !forkLockedTickets[0].labels.includes(OWNER_LABEL),
+    pullHeld(forkPlain) && !forkPlainTickets[0].labels.includes(OWNER_LABEL),
     only(forkLocked.calls, "reviewGatePull").length,
     ...noReplanOrClose(forkLocked),
     ...noReplanOrClose(forkPlain),
@@ -9202,6 +9205,19 @@ const lockCases = async () => {
   const rule = await settled([], ["eslint-rules/x.cjs"])
   same("drive: a rule file with no design-system label on the ticket goes to needs:owner and does not merge", [only(rule.calls, "merge").length, reports(rule).length, labelled(rule), rule.launched.length], [0, 1, ["needs:owner"], 0])
   T("drive: the report of a locked path names the path and the label", /eslint-rules\/x\.cjs/.test(reports(rule)[0] ?? "") && /design-system/.test(reports(rule)[0] ?? ""), reports(rule).join(" | "))
+  const held = (call) => [call[1], call[2], call[3].add?.[0]]
+  same("drive: the lock report puts needs:owner on its pull request and not on the ticket", only(rule.calls, "editLabels").map(held), [["ui", 30, "needs:owner"]])
+  // Part 1 waits on the seal of its pull request. Part 2 touches no locked path and needs no other part, so it starts.
+  const lockParts = [partComment(1, 3, "Paths: eslint-rules/"), partComment(2, 3, "Paths: apps/web/a.ts"), partComment(3, 3, "Needs: Part 1\nPaths: apps/mobile/b.ts")]
+  const lockHeld = async (labels = []) => {
+    const entry = scenario({ tickets: [ticket(7, { comments: lockParts })], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-1", files: ["eslint-rules/x.cjs"], labels })], api: [], landing: [] } })
+    await entry.run()
+    return entry
+  }
+  const lockPart = await lockHeld()
+  same("drive: a part of a ticket that waits on a locked pull request starts, and a part that needs the held part waits", [only(lockPart.calls, "merge").length, lockPart.launched.map((entry) => entry.worktree.split("/").at(-1)), only(lockPart.calls, "editLabels").map(held)], [0, ["chore-ticket-7-part-2"], [["ui", 30, "needs:owner"]]])
+  const lockAgain = await lockHeld(["needs:owner"])
+  same("drive: the locked pull request keeps needs:owner and does not merge until the seal, and the next part still starts", [only(lockAgain.calls, "merge").length, lockAgain.launched.map((entry) => entry.worktree.split("/").at(-1)), only(lockAgain.calls, "editLabels").length], [0, ["chore-ticket-7-part-2"], 0])
   const red = await settled([], ["eslint-rules/x.cjs"], { checks: [check("Unit Tests", "FAILURE"), ...lint] })
   same("drive: a locked path with a red check goes to needs:owner and gets no ci-fix order", [reports(red).length, red.launched.length], [1, 0])
   const open = await settled(["design-system"], ["eslint-rules/x.cjs"])
@@ -9376,7 +9392,7 @@ const lockCases = async () => {
     useless.entry.launched.length,
   ], [1, 0, false, 0, 0])
   const unlabelled = await judged({ verdict: "name", paths: [SUPPORT], reason: "x", source: "y" }, [NAMED_TEST, SUPPORT], { labels: ["Bug"] })
-  same("drive: lock judge: a missing design-system label goes to the owner and never reaches the judge", [only(unlabelled.entry.calls, "judgeLock").length, unlabelled.tickets[0].labels.includes("needs:owner"), only(unlabelled.entry.calls, "merge").length], [0, true, 0])
+  same("drive: lock judge: a missing design-system label goes to the owner on the pull request and never reaches the judge", [only(unlabelled.entry.calls, "judgeLock").length, unlabelled.tickets[0].labels.includes("needs:owner"), only(unlabelled.entry.calls, "editLabels").some((call) => call[1] === "ui" && call[2] === 30 && call[3].add?.[0] === "needs:owner"), only(unlabelled.entry.calls, "merge").length], [0, false, true, 0])
 
   const manyRules = Array.from({ length: 6 }, (_, index) => `eslint-rules/unnamed-${index}.cjs`)
   const exhausted = await judged({ verdict: "owner", question: "Name it?", recommendation: "Sim", reason: "Unsure." }, ["eslint-rules/y.cjs", ...manyRules], { runs: 0, body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" })
@@ -10282,7 +10298,7 @@ const judgeAndGateReviewCases = async () => {
   same("drive: gate-review: a cross-repository pull request touching gate paths never runs gate-review and holds on needs:owner", [
     only(forkPull.calls, "reviewGatePull").length,
     only(forkPull.calls, "merge").length,
-    forkTickets[0].labels.includes("needs:owner"),
+    only(forkPull.calls, "editLabels").some((call) => call[1] === "ui" && call[2] === 9 && call[3].add?.includes("needs:owner")) && !forkTickets[0].labels.includes("needs:owner"),
   ], [0, 0, true])
 
   // 5b. A structural ticket refusal holds on needs:owner once and never calls judgeReport or loops across ticks.

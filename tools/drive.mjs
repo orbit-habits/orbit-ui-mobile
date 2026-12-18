@@ -282,6 +282,7 @@ const RESTART_TITLE = "Driver restarted three times in ten minutes"
 const CHECK_SETTLE_MS = 5 * 60 * 1000
 const LOGIN_TITLE = "Driver stopped: Claude is not logged in"
 const OWNER = "needs:owner"
+const OWNER_LABEL_SPEC = { name: OWNER, color: "D93F0B", description: "The owner must act. On a pull request it holds only that pull request." }
 /** The labels of a driver problem that needs no owner step. The harness works the ticket like any other Bug. */
 const HARNESS_BUG_LABELS = ["repo:ui", "Bug", "harness"]
 const CHANGES_REQUESTED = "CHANGES_REQUESTED"
@@ -1125,7 +1126,7 @@ const say = async (env, { key = null, lines, link = null }) => {
  * question gets Sim, Muda and Não; a step that needs his hands gets Feito.
  * The title, the 3 emoji lines and the buttons are on top, and the original text, recommendation, reason and link are behind the fold.
  */
-const ask = async (env, { ticket, report, link, recommendation = null, reason = null, lockLabel = null, repoKey = null, prNumber = null, headSha = null, namePaths = null }) => {
+const ask = async (env, { ticket, report, link, recommendation = null, reason = null, lockLabel = null, repoKey = null, prNumber = null, headSha = null, namePaths = null, pullHold = false }) => {
   // The time of a comment on GitHub is not the time of this clock, so a question is known by its ticket and the hash of its report.
   if (readNotices(env.stateDir).asked.some((entry) => entry.ticket === ticket.number && entry.hash === report.hash)) return
   const id = questionId(ticket.number, report.hash, report.at)
@@ -1159,13 +1160,19 @@ const ask = async (env, { ticket, report, link, recommendation = null, reason = 
   const entry = questionEntry({ id, ...written, text: foldLines.join("\n"), options: optionsOf(report) })
   const taken = await deliver(env, entry)
   const after = readNotices(env.stateDir)
-  const waiting = { id, hash: report.hash, ticket: ticket.number, at: report.at, question, step: step ? reportReason : null, ...(lock === null ? {} : { lock }), ...(lockLabel ? { lockLabel, repoKey, prNumber, headSha } : {}), ...(namePaths === null ? {} : { namePaths, repoKey, prNumber }) }
+  const waiting = { id, hash: report.hash, ticket: ticket.number, at: report.at, question, step: step ? reportReason : null, ...(lock === null ? {} : { lock }), ...(lockLabel ? { lockLabel, repoKey, prNumber, headSha } : {}), ...(namePaths === null ? {} : { namePaths, repoKey, prNumber }), ...(pullHold ? { pullHold: true, repoKey, prNumber } : {}) }
   writeNotices(env.stateDir, { ...after, asked: [...after.asked.filter((entry) => entry.id !== id), waiting], pending: taken ? after.pending : [...after.pending, entry].slice(-NOTICE_PENDING_KEPT) })
 }
 
+/** The open pull request that a `pullHold` question names, from the repository states of this tick, or null. */
+const pullOfWaiting = (states, waiting) => (waiting.pullHold ? states.find((state) => state.repositoryKey === waiting.repoKey)?.pulls.find((entry) => entry.number === waiting.prNumber) ?? null : null)
+
+/** True when an open pull request of the ticket carries `needs:owner`: a lock or cross-repository report holds that pull request and no other part of the ticket. */
+const holdsPullOf = (states, ticket) => states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && pull.labels.includes(OWNER)))
+
 /** The newest `owner-question` or `needs-owner` comment of a held ticket that the owner has not answered, or null. */
-const heldReportEntryOf = (env, ticket) => {
-  if (!ticket.labels.includes(OWNER) || ticket.labels.includes(NOTICE)) return null
+const heldReportEntryOf = (env, ticket, pullHeld = false) => {
+  if (!(ticket.labels.includes(OWNER) || pullHeld) || ticket.labels.includes(NOTICE)) return null
   const newest = ticket.comments
     .filter((entry) => entry.kind === "needs-owner" || entry.kind === "owner-question")
     .reduce((best, entry) => (best === null || Date.parse(entry.createdAt) >= Date.parse(best.createdAt) ? entry : best), null)
@@ -1290,6 +1297,11 @@ const applyAnswer = async (env, ticket, waiting, answer, states = [], { fromHqAn
   if (ticket.labels.includes(OWNER)) {
     await env.github.editLabels("tickets", ticket.number, { remove: [OWNER] })
     ticket.labels = ticket.labels.filter((label) => label !== OWNER)
+  }
+  const heldPull = pullOfWaiting(states, waiting)
+  if (heldPull?.labels.includes(OWNER)) {
+    await env.github.editLabels(waiting.repoKey, heldPull.number, { remove: [OWNER] })
+    heldPull.labels = heldPull.labels.filter((label) => label !== OWNER)
   }
   if (lock !== null && answer.decision === "no") {
     const pull = state.pulls.find((entry) => entry.number === lock.pull) ?? null
@@ -1502,7 +1514,7 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
   if (env.dryRun) return
   // A report that has no question yet runs through the judge first, and reaches Ecliptic only when it belongs to the owner.
   for (const ticket of tickets) {
-    const newest = heldReportEntryOf(env, ticket)
+    const newest = heldReportEntryOf(env, ticket, holdsPullOf(states, ticket))
     if (newest === null) continue
     const report = reportOf(bodyAfterMarker(newest), newest.createdAt, newest.kind)
     if (readNotices(env.stateDir).asked.some((entry) => entry.ticket === ticket.number && entry.hash === report.hash)) continue
@@ -1533,7 +1545,7 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
     try {
       if (answer === null) {
         const superseded = current !== null && current.hash !== waiting.hash && Date.parse(current.at) > Date.parse(waiting.at)
-        const held = !superseded && ticket !== undefined && ticket.labels.includes(OWNER) && ownerDecisionAt(env, ticket) <= Date.parse(waiting.at)
+        const held = !superseded && ticket !== undefined && (ticket.labels.includes(OWNER) || pullOfWaiting(states, waiting)?.labels.includes(OWNER) === true) && ownerDecisionAt(env, ticket) <= Date.parse(waiting.at)
         if (held) continue
         await env.record(closeEntry({ id: waiting.id, decision: "done", note: "Resolvido fora do Ecliptic." }))
       } else if (ticket !== undefined) {
@@ -1727,7 +1739,15 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
   if (env.dryRun) return
   const candidateReport = reportOf(`${reason}\n${keyLine}`, existing?.createdAt ?? new Date(env.now()).toISOString(), "needs-owner")
   if (!allowJudge || typeof env.judgeReport !== "function" || !canJudgeReport(candidateReport)) {
-    if (!ticket.labels.includes(OWNER)) {
+    // A lock report or a cross-repository report holds only its pull request. Every other part of the ticket keeps moving (`delivery.scope` of the owner steps).
+    const pullHold = pull !== null && (lockLabel !== null || pull.crossRepository === true)
+    if (pullHold) {
+      if (!pull.labels.includes(OWNER)) {
+        await env.github.ensureLabel(repoKey, OWNER_LABEL_SPEC)
+        await env.github.editLabels(repoKey, pull.number, { add: [OWNER] })
+        pull.labels.push(OWNER)
+      }
+    } else if (!ticket.labels.includes(OWNER)) {
       await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
       ticket.labels.push(OWNER)
     }
@@ -1736,7 +1756,7 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
     const body = marked("needs-owner", `${reason}\n${keyLine}`)
     await env.github.comment("tickets", ticket.number, body)
     ticket.comments.push({ kind: "needs-owner", body, createdAt })
-    await ask(env, { ticket, report: reportOf(`${reason}\n${keyLine}`, createdAt), link: issueLink(env, ticket.number), lockLabel, repoKey, prNumber: pull?.number ?? null, headSha: pull?.headSha ?? null })
+    await ask(env, { ticket, report: reportOf(`${reason}\n${keyLine}`, createdAt), link: issueLink(env, ticket.number), lockLabel, repoKey, prNumber: pull?.number ?? null, headSha: pull?.headSha ?? null, pullHold })
     return
   }
   let commentEntry = existing
