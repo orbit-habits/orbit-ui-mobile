@@ -141,13 +141,11 @@ const apiHoldReason = async (plan, ports) => {
  */
 const holdForStagingRun = (ctx, steps) => {
   const proof = liveProof(ctx.stateDir, ctx.now())
-  const record = proof ?? liveHold(ctx.stateDir, ctx.now())
-  if (record === null) return []
+  const record = liveHold(ctx.stateDir, ctx.now())
   const pending = steps.filter((step) => step.kind === "release" && step.state === "pending")
-  const services = proof === null ? ["api"] : pending.filter((step) => step.environment === "staging").map((step) => step.service)
-  const held = pending.filter((step) => services.includes(step.service))
-  const reason = proof === null ? holdReason(record) : `the staging proof of ticket #${proof.ticket} runs since ${proof.startedAt}`
-  for (const step of held) Object.assign(step, { state: "held", group: step.service, reason, noted: true, evalHold: true })
+  const proved = proof === null ? [] : pending.filter((step) => step.environment === "staging").map((step) => step.service)
+  const held = pending.filter((step) => proved.includes(step.service) || (record !== null && step.service === "api"))
+  for (const step of held) Object.assign(step, { state: "held", group: step.service, reason: proved.includes(step.service) ? `the staging proof of ticket #${proof.ticket} runs since ${proof.startedAt}` : holdReason(record), noted: true, evalHold: true })
   return held
 }
 

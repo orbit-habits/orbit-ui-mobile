@@ -853,7 +853,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: null, intake: null, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), gateRuns: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, proof: null, proofDue: new Map(), proofAsked: new Map(), keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: null, intake: null, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), gateRuns: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, proof: null, proofWasLive: false, proofDue: new Map(), proofAsked: new Map(), keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -6589,6 +6589,7 @@ const readWorld = async (env, mem) => {
   }
   // Taken before the reads: a note written during them is still a change, even when the order already holds it.
   const readAt = new Date(env.now()).toISOString()
+  mem.proofWasLive = mem.proof !== null // These tickets can lack the record of a run that ends during the tick.
   const repositories = Promise.all(REPOSITORY_KEYS.map((key) => env.github.readRepositoryState(key, { knownNumbers: mem.known[key] ?? [] }).then((state) => ({ state }), (error) => ({ key, error }))))
   let tickets
   try { tickets = await env.github.readTickets() } catch (error) { noteReadError(mem, error); blind("tickets", error); throw error }
@@ -6793,14 +6794,15 @@ const stagingBusy = (env) => {
  * train for a merge that staging does not serve. Reaps an unrecorded run first. One proof runs at a time.
  */
 const startProof = async (env, mem, { tickets, blocked, row }) => {
-  if (!env.driverWorktree || runLive(env, mem, PROOF_RUN)) return
+  if (!env.driverWorktree || mem.proofWasLive || runLive(env, mem, PROOF_RUN)) return
   const saved = readRunState(env.stateDir, PROOF_RUN)
   if (saved !== null && saved.endedAt === null) return endProof(env, tickets, saved, null)
   const { stem } = PROOF_RUN
   for (const { ticket, items, last } of mem.proofDue.values()) {
     const wait = (reason) => logChange(env, mem, { scope: `wait ${stem} ${ticket.number}`, signature: reason, item: `ticket#${ticket.number}`, action: "proof-wait", reason })
     if (isQueuePaused(readWorkQueue(env.stateDir), ticket.number)) continue
-    if (!await stagingServes(env, ticket.repoKey, last.mergeCommit.oid)) {
+    const serves = await stagingServes(env, ticket.repoKey, last.mergeCommit.oid).catch((error) => error.message)
+    if (serves !== true) {
       const asked = mem.proofAsked.get(ticket.number) ?? { since: env.now(), at: 0 }
       mem.proofAsked.set(ticket.number, asked)
       if (env.now() - asked.since >= PROOF_SERVE_MS) {
@@ -6810,7 +6812,7 @@ const startProof = async (env, mem, { tickets, blocked, row }) => {
         asked.at = env.now()
         requestTrain(env.stateDir)
       }
-      wait("staging does not serve its merge yet")
+      wait(`staging does not serve its merge yet${serves === false ? "" : `: ${serves}`}`)
       continue
     }
     const busy = blocked ?? stagingBusy(env)

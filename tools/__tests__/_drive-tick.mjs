@@ -9744,30 +9744,32 @@ const proofCases = async () => {
       return new Promise((resolve) => ends.push(() => resolve({ exitCode: 0, killed: null, result: { usageLimitReached: false, authenticationFailed: false } })))
     }
     const runs = () => scene.launched.filter((options) => String(options.order).startsWith("Run the staging proof"))
-    return { scene, tickets, runs, end: async () => { ends.shift()(); await scene.mem.proof } }
+    const end = async () => { ends.shift()(); await scene.mem.proof }
+    return { scene, tickets, runs, end, endMidTick: async () => { const { readTickets } = scene.env.github; scene.env.github.readTickets = async () => { const stale = await readTickets(); scene.env.github.readTickets = readTickets; await end(); return stale }; await scene.run() } }
   }
 
   const passed = proofScene([7], "All ran.\nMeasured: 36 of 36 on staging")
   await passed.scene.run()
   await passed.scene.run()
   same("drive: a merged ticket with a staging proof gets one proof run, with its item, its Measure and its merge commit", [passed.runs().length, ["#7", "run the owner-water cases", "36 of 36 owner-water cases on staging", HEAD].every((text) => passed.runs()[0]?.order.includes(text)), passed.scene.launched.length], [1, true, 1])
-  await passed.end()
+  await passed.endMidTick()
   await passed.scene.run()
   const written = commentsOf(passed.scene.calls, 7)
   same("drive: a passed proof writes one owner-work-done record with the Measured line, and the ticket closes with that line and no second run",
     [written.filter((text) => text.startsWith(marked("owner-work-done", "Proof passed for #2\n\nMeasured: 36 of 36 on staging"))).length, written.at(-1).includes("Measured: 36 of 36 on staging"), only(passed.scene.calls, "closeTicket"), passed.runs().length], [1, true, [["closeTicket", 7]], 1])
 
   const two = proofScene([7, 8], "Measured: 36 of 36 on staging")
+  let down = true; two.scene.env.fetchJson = async () => { if (!down) return { body: { commit: HEAD } }; down = false; throw new Error("staging answers 503") }
   await two.scene.run()
   await two.scene.run()
-  const whileFirst = two.runs().length
+  const whileFirst = [two.runs().length, two.scene.mem.proofAsked.has(7)]
   await two.end()
   await two.scene.run()
-  same("drive: a second proof waits while one runs, and starts after it ends", [whileFirst, two.runs().map((options) => /ticket #(\d+)/.exec(options.order)[1])], [1, ["7", "8"]])
+  same("drive: a second proof waits while one runs, and a failed health read of one ticket starts its wait clock and stops no other proof", [whileFirst, two.runs().map((options) => /ticket #(\d+)/.exec(options.order)[1])], [[1, true], ["8", "7"]])
 
   const failed = proofScene([7], "Failed: 34 of 36 passed")
   await failed.scene.run()
-  await failed.end()
+  await failed.endMidTick()
   await failed.scene.run()
   const parked = [failed.tickets[0].labels.includes("parked"), commentsOf(failed.scene.calls, 7).some((text) => text.startsWith(marked("proof-failed", "Proof failed for #2"))), failed.runs().length]
   failed.tickets[0].labels.splice(failed.tickets[0].labels.indexOf("parked"), 1)

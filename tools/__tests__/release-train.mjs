@@ -458,8 +458,9 @@ const evalHoldCases = async () => {
   const midway = world()
   await midway.tick()
   hold(midway)
+  writeFileSync(join(midway.stateDir, "proof.json"), JSON.stringify({ ticket: 7, startedAt: new Date(midway.clock.now).toISOString(), endedAt: null, until: new Date(midway.clock.now + HOUR).toISOString() }))
   await midway.drain()
-  same("release-train: a hold that starts after the API staging dispatch lets that run finish and holds the API production step",
+  same("release-train: a hold that starts after the API staging dispatch lets that run finish and holds the API production step, also while a proof is live",
     [midway.state().train.steps.filter((step) => step.service === "api").map((step) => `${step.id} ${step.state}`), releaseDispatches(midway.events).filter((entry) => entry.startsWith("orbit-api"))], [["api-staging verified", "api-production held"], ["orbit-api staging"]])
 
   const ended = world()
