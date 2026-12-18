@@ -7,13 +7,6 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: as
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
-function mockUnrecognizedUnsubscribeAction() {
-  vi.doMock('@/app/actions/notifications', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@/app/actions/notifications')>(),
-    unsubscribePush: () => Promise.reject(new UnrecognizedActionError('Unknown action')),
-  }))
-}
-
 async function settleWithin<T>(promise: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -48,7 +41,6 @@ describe('sign-out through the real notifications action wrapper', () => {
   let requests: UpstreamRequest[] = []
 
   beforeEach(() => {
-    vi.doUnmock('@/app/actions/notifications')
     vi.resetModules()
     vi.clearAllMocks()
     localStorage.clear()
@@ -59,7 +51,6 @@ describe('sign-out through the real notifications action wrapper', () => {
     vi.stubGlobal('location', { href: '/', reload: vi.fn() })
   })
   afterEach(() => {
-    vi.doUnmock('@/app/actions/notifications')
     Reflect.deleteProperty(window, '__TAURI_INTERNALS__')
     vi.unstubAllGlobals()
     vi.useRealTimers()
@@ -113,26 +104,23 @@ describe('sign-out through the real notifications action wrapper', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
   })
 
-  it('settles sign-out and the next cookie operation after an unrecognized action with translations installed', async () => {
-    mockUnrecognizedUnsubscribeAction()
-    const { useAuthStore, subscription } = await installSignedInBrowser()
-    const { withSessionCookieLock } = await import('@/lib/session-cookie-lock')
-    const signedOut = useAuthStore.getState().logout()
-    const followingCookieOperation = withSessionCookieLock(async () => 'cookies available')
+  it('rejects a push cleanup with the translated app update message after an unrecognized action', async () => {
+    const { subscription } = await installSignedInBrowser()
+    const { unsubscribePushForCleanup } = await import('@/lib/actions/notifications')
 
-    await settleWithin(signedOut)
-    expect(await settleWithin(followingCookieOperation)).toBe('cookies available')
-    expect(useAuthStore.getState().isAuthenticated).toBe(false)
-    expect(requests.map((request) => request.path)).toEqual(['/api/auth/logout'])
-    expect(subscription.unsubscribe).toHaveBeenCalledOnce()
+    await expect(unsubscribePushForCleanup(
+      subscription.toJSON(),
+      'account-a',
+      () => Promise.reject(new UnrecognizedActionError('Unknown action')),
+    )).rejects.toThrow('translated:errors.api.appUpdated')
+    expect(requests).toEqual([])
   })
 
   it('settles sign-out behind a predecessor stuck in the real reload-guidance wrapper', async () => {
-    mockUnrecognizedUnsubscribeAction()
     const { useAuthStore, subscription } = await installSignedInBrowser()
     const { serializePushSubscriptionMutation } = await import('@/lib/push-subscription-owner')
-    const { unsubscribePush } = await import('@/lib/actions/notifications')
-    void serializePushSubscriptionMutation(() => unsubscribePush(subscription.toJSON(), 'account-a'))
+    const { runServerAction } = await import('@/lib/client-action')
+    void serializePushSubscriptionMutation(() => runServerAction(Promise.reject(new UnrecognizedActionError('Unknown action'))))
     await vi.waitFor(() => expect(globalThis.location.reload).toHaveBeenCalledOnce())
     const { withSessionCookieLock } = await import('@/lib/session-cookie-lock')
 
