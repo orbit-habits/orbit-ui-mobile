@@ -9218,6 +9218,57 @@ const lockCases = async () => {
   same("drive: a part of a ticket that waits on a locked pull request starts, and a part that needs the held part waits", [only(lockPart.calls, "merge").length, lockPart.launched.map((entry) => entry.worktree.split("/").at(-1)), only(lockPart.calls, "editLabels").map(held)], [0, ["chore-ticket-7-part-2"], [["ui", 30, "needs:owner"]]])
   const lockAgain = await lockHeld(["needs:owner"])
   same("drive: the locked pull request keeps needs:owner and does not merge until the seal, and the next part still starts", [only(lockAgain.calls, "merge").length, lockAgain.launched.map((entry) => entry.worktree.split("/").at(-1)), only(lockAgain.calls, "editLabels").length], [0, ["chore-ticket-7-part-2"], 0])
+  // A pull request that a lock or cross-repository report holds keeps its question open, with the ticket free of the label.
+  const noticesOf = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "notices.json"), "utf8"))
+  const keepNotices = (scene, change) => writeFileSync(join(scene.env.stateDir, "notices.json"), `${JSON.stringify({ ...noticesOf(scene), asked: noticesOf(scene).asked.map(change) })}\n`)
+  const requestsOf = (scene) => scene.hq.lines.filter((line) => line.kind === "request")
+  const decideHold = (scene, decision) => scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: requestsOf(scene).at(-1).id, decision, note: null, via: "ecliptic" })
+  const heldScene = (extra = {}) => {
+    const board = [ticket(7, { comments: lockParts })]
+    const pulls = { ui: [pull(30, { headRef: "chore/ticket-7-part-1", files: ["eslint-rules/x.cjs"], ...extra })], api: [], landing: [] }
+    const scene = scenario({ tickets: board, pulls })
+    keepWrites(scene, board, pulls)
+    return { scene, board, pulls }
+  }
+  for (const [label, extra, lockLabel] of [["lock", {}, "design-system"], ["cross-repository", { crossRepository: true, files: ["apps/web/a.ts"] }, null]]) {
+    // The driver stopped between the `needs-owner` comment and the `asked` write: the new entry is made by the retry.
+    const lost = heldScene(extra)
+    await lost.scene.run()
+    writeFileSync(join(lost.scene.env.stateDir, "notices.json"), `${JSON.stringify({ ...noticesOf(lost.scene), asked: [] })}\n`)
+    lost.scene.hq.lines.length = 0
+    await lost.scene.run()
+    await lost.scene.run()
+    same(`drive: a ${label} question that the first ask lost is asked again with its pull request, and two ticks keep one request open`, [requestsOf(lost.scene).length, noticesOf(lost.scene).asked.map((entry) => [entry.pullHold === true, entry.repoKey, entry.prNumber]), lost.pulls.ui[0].labels.includes("needs:owner"), lost.board[0].labels.includes("needs:owner")], [1, [[true, "ui", 30]], true, false])
+    // A cross-repository pull request stays unmergeable, so the plan reports it again after the answer. The removal is the write to read.
+    const removedOnPull = (scene) => only(scene.calls, "editLabels").some((call) => call[1] === "ui" && call[2] === 30 && call[3].remove?.includes("needs:owner"))
+    lost.scene.calls.length = 0
+    decideHold(lost.scene, "yes")
+    await lost.scene.run()
+    same(`drive: a yes to the ${label} question that the retry asked takes needs:owner off the pull request`, [removedOnPull(lost.scene), lockLabel === null || !lost.pulls.ui[0].labels.includes("needs:owner")], [true, true])
+
+    // A question asked before the pull hold has no `pullHold`, and the ticket carries the label.
+    const old = heldScene(extra)
+    await old.scene.run()
+    keepNotices(old.scene, ({ pullHold, repoKey, prNumber, ...entry }) => (lockLabel === null ? entry : { ...entry, repoKey, prNumber }))
+    old.board[0].labels.push("needs:owner")
+    old.scene.calls.length = 0
+    decideHold(old.scene, "yes")
+    await old.scene.run()
+    same(`drive: a yes to an old ${label} question clears needs:owner from the ticket and the pull request`, [removedOnPull(old.scene), only(old.scene.calls, "editLabels").some((call) => call[1] === "tickets" && call[2] === 7 && call[3].remove?.includes("needs:owner")), lockLabel === null || !old.pulls.ui[0].labels.includes("needs:owner")], [true, true, true])
+  }
+  // The repository of a held pull request is unread in this tick: the question stays open, and an answer waits for the read.
+  const blind = heldScene()
+  await blind.scene.run()
+  const readUi = blind.scene.env.github.readRepositoryState
+  blind.scene.env.github.readRepositoryState = async (key, ...rest) => { if (key === "ui") throw new Error("ui unread"); return readUi(key, ...rest) }
+  await blind.scene.run()
+  same("drive: an unread repository keeps the question of its held pull request open", [noticesOf(blind.scene).asked.length, blind.scene.hq.lines.filter((line) => line.kind === "decision" && line.decision === "done").length], [1, 0])
+  decideHold(blind.scene, "yes")
+  await blind.scene.run()
+  same("drive: an answer in a tick that cannot read the repository settles nothing, and the next read removes the label", [noticesOf(blind.scene).asked.length, blind.pulls.ui[0].labels.includes("needs:owner")], [1, true])
+  blind.scene.env.github.readRepositoryState = readUi
+  await blind.scene.run()
+  same("drive: the answer of a held pull request applies in the first tick that reads its repository", [noticesOf(blind.scene).asked.length, blind.pulls.ui[0].labels.includes("needs:owner")], [0, false])
   const red = await settled([], ["eslint-rules/x.cjs"], { checks: [check("Unit Tests", "FAILURE"), ...lint] })
   same("drive: a locked path with a red check goes to needs:owner and gets no ci-fix order", [reports(red).length, red.launched.length], [1, 0])
   const open = await settled(["design-system"], ["eslint-rules/x.cjs"])

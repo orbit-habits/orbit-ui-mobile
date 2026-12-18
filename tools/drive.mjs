@@ -1164,8 +1164,30 @@ const ask = async (env, { ticket, report, link, recommendation = null, reason = 
   writeNotices(env.stateDir, { ...after, asked: [...after.asked.filter((entry) => entry.id !== id), waiting], pending: taken ? after.pending : [...after.pending, entry].slice(-NOTICE_PENDING_KEPT) })
 }
 
-/** The open pull request that a `pullHold` question names, from the repository states of this tick, or null. */
-const pullOfWaiting = (states, waiting) => (waiting.pullHold ? states.find((state) => state.repositoryKey === waiting.repoKey)?.pulls.find((entry) => entry.number === waiting.prNumber) ?? null : null)
+const CROSS_REPORT = /^(\S+)#(\d+) cannot merge: it is a cross-repository pull request\./
+
+/** The pull request that a report holds, as `{ repoKey, number }`, or null: a lock report names it in `lock`, and a cross-repository report at the start of its reason. */
+const heldPullRefOf = (report) => {
+  if (report.lock) return { repoKey: report.lock.repoKey, number: report.lock.pull }
+  const cross = CROSS_REPORT.exec(report.reason)
+  return cross === null ? null : { repoKey: cross[1], number: Number(cross[2]) }
+}
+
+/** The pull request that a question holds, as `{ repoKey, number }`, or null. A `pullHold` question names it. A question from before the pull hold names it in its lock or in the reason of its step. */
+const pullRefOf = (waiting) => (waiting.pullHold ? { repoKey: waiting.repoKey, number: waiting.prNumber } : heldPullRefOf({ lock: waiting.lock ?? null, reason: waiting.step ?? waiting.question ?? "" }))
+
+/** True when `states` holds the repository of the pull request that a question holds. A repository that the tick did not read is not an ended hold. */
+const readsHeldPull = (states, waiting) => { const ref = pullRefOf(waiting); return ref === null || states.some((state) => state.repositoryKey === ref.repoKey) }
+
+/** The open pull request that a question holds, from the repository states of this tick, or null. */
+const pullOfWaiting = (states, waiting) => { const ref = pullRefOf(waiting); return ref === null ? null : states.find((state) => state.repositoryKey === ref.repoKey)?.pulls.find((entry) => entry.number === ref.number) ?? null }
+
+/** The open pull request of the repository states that a report holds and that carries `needs:owner`, as `{ repoKey, pull }`, or null. */
+const reportedPull = (states, report) => {
+  const ref = heldPullRefOf(report)
+  const pull = ref === null ? null : states.find((state) => state.repositoryKey === ref.repoKey)?.pulls.find((entry) => entry.number === ref.number) ?? null
+  return pull?.labels.includes(OWNER) ? { repoKey: ref.repoKey, pull } : null
+}
 
 /** True when an open pull request of the ticket carries `needs:owner`: a lock or cross-repository report holds that pull request and no other part of the ticket. */
 const holdsPullOf = (states, ticket) => states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && pull.labels.includes(OWNER)))
@@ -1260,6 +1282,7 @@ const applyAnswer = async (env, ticket, waiting, answer, states = [], { fromHqAn
   const lock = waitingLock ?? unansweredLock(env, ticket, waiting.at)
   const state = lock !== null && answer.decision === "no" ? states.find((entry) => entry.repositoryKey === lock.repoKey) : null
   if (lock !== null && answer.decision === "no" && state === undefined) throw new Error(`the ${lock.repoKey} repository could not be read`)
+  if (!readsHeldPull(states, waiting)) throw new Error(`the ${pullRefOf(waiting).repoKey} repository could not be read`)
   const answerAt = new Date(Math.max(env.now(), (Date.parse(waiting.at) || 0) + 1)).toISOString()
   const canGrantLock = fromHqAnswer === true && waitingLock !== null && typeof waiting.id === "string" && waiting.id !== ""
   if (lock !== null && answer.decision === "yes") {
@@ -1300,7 +1323,7 @@ const applyAnswer = async (env, ticket, waiting, answer, states = [], { fromHqAn
   }
   const heldPull = pullOfWaiting(states, waiting)
   if (heldPull?.labels.includes(OWNER)) {
-    await env.github.editLabels(waiting.repoKey, heldPull.number, { remove: [OWNER] })
+    await env.github.editLabels(pullRefOf(waiting).repoKey, heldPull.number, { remove: [OWNER] })
     heldPull.labels = heldPull.labels.filter((label) => label !== OWNER)
   }
   if (lock !== null && answer.decision === "no") {
@@ -1523,6 +1546,10 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
       const parsed = parseOwnerQuestion(bodyAfterMarker(newest))
       const shaped = { ...report, question: parsed.category === "account" && parsed.recommendation === null ? null : parsed.question, reason: parsed.question }
       await ask(env, { ticket, report: shaped, link: issueLink(env, ticket.number), recommendation: parsed.recommendation, reason: parsed.reason }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
+    } else if (reportedPull(states, report) !== null) {
+      // A lock or cross-repository report holds its pull request, so the question keeps the pull request that it holds.
+      const heldPull = reportedPull(states, report)
+      await ask(env, { ticket, report, link: issueLink(env, ticket.number), lockLabel: report.lock?.labels[0] ?? null, repoKey: heldPull.repoKey, prNumber: heldPull.pull.number, headSha: heldPull.pull.headSha, pullHold: true }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
     } else if (typeof env.judgeReport === "function" && canJudgeReport(report)) {
       // A gate report that the judge did not settle runs again on its own pull request, with the gate rule.
       const held = GATE_REPORT.exec(report.reason) ?? LOCK_REPORT.exec(report.reason)
@@ -1544,6 +1571,8 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
     const answer = typeof waiting.id === "string" && waiting.id !== "" ? answerOf(entries, waiting.id) : null
     try {
       if (answer === null) {
+        // A repository that this tick did not read says nothing about the hold: the question stays open.
+        if (ticket !== undefined && !readsHeldPull(states, waiting)) continue
         const superseded = current !== null && current.hash !== waiting.hash && Date.parse(current.at) > Date.parse(waiting.at)
         const held = !superseded && ticket !== undefined && (ticket.labels.includes(OWNER) || pullOfWaiting(states, waiting)?.labels.includes(OWNER) === true) && ownerDecisionAt(env, ticket) <= Date.parse(waiting.at)
         if (held) continue
