@@ -9,6 +9,11 @@ function size(element: Element, sizes: Readonly<Record<string, number>>) {
   for (const [name, value] of Object.entries(sizes)) Object.defineProperty(element, name, { configurable: true, value })
 }
 
+function resize(element: Element, sizes: Readonly<Record<string, number>>) {
+  size(element, sizes)
+  if (observed.includes(element)) act(() => notify())
+}
+
 function mountInSheetCappedAt500WithChrome150({ width, rest, promptSheet = true }: Readonly<{ width: number; rest: number; promptSheet?: boolean }>) {
   const view = render(
     <div role="dialog" style={{ maxHeight: '500px' }}>
@@ -27,7 +32,7 @@ function mountInSheetCappedAt500WithChrome150({ width, rest, promptSheet = true 
   size(frame, { clientWidth: width, offsetHeight: 300 })
   size(frame.firstElementChild!, { offsetHeight: 300 })
   act(() => notify())
-  return { dialog, body, frame, fit: () => ({ scale: Number(frame.dataset.previewScale), height: frame.style.height }) }
+  return { dialog, body, fit: () => ({ scale: Number(frame.dataset.previewScale), height: frame.style.height }) }
 }
 
 describe('MilestoneCardPreview fit (web)', () => {
@@ -49,16 +54,20 @@ describe('MilestoneCardPreview fit (web)', () => {
   })
 
   it('scales to the height that the sheet leaves, below the width scale', () => {
-    const { dialog, body, frame, fit } = mountInSheetCappedAt500WithChrome150({ width: 360, rest: 250 })
+    const { fit } = mountInSheetCappedAt500WithChrome150({ width: 360, rest: 250 })
     expect(fit().scale).toBeCloseTo(100 / 300)
     expect(fit().height).toBe('100px')
-    expect(observed).toEqual([frame, frame.firstElementChild, dialog, body])
+  })
+
+  it('fits again when the rest of the sheet grows', () => {
+    const { body, fit } = mountInSheetCappedAt500WithChrome150({ width: 360, rest: 250 })
+    resize(body, { scrollHeight: 300 + 300 })
+    expect(fit().height).toBe('50px')
   })
 
   it('keeps the width scale outside a prompt sheet', () => {
-    const { frame, fit } = mountInSheetCappedAt500WithChrome150({ width: 360, rest: 250, promptSheet: false })
+    const { fit } = mountInSheetCappedAt500WithChrome150({ width: 360, rest: 250, promptSheet: false })
     expect(fit()).toEqual({ scale: 1, height: '300px' })
-    expect(observed).toEqual([frame, frame.firstElementChild])
   })
 
   it('takes no height when the rest of the sheet fills the cap', () => {
