@@ -479,15 +479,16 @@ describe('guided onboarding requests', () => {
 
   const heldAnswer = () => {
     mocks.suggestionAvailable = true
-    let release!: (value: unknown) => void
-    mocks.suggest.mockReturnValue(new Promise((resolve) => { release = resolve }))
+    let resolveRead!: (value: unknown) => void
+    let rejectRead!: (reason: Error) => void
+    mocks.suggest.mockReturnValue(new Promise((resolve, reject) => { resolveRead = resolve; rejectRead = reject }))
     useOnboardingDraftStore.setState({ introSeen: true })
-    return (value: unknown) => act(async () => { release(value) })
+    return { release: (value: unknown) => act(async () => { resolveRead(value) }), reject: () => act(async () => { rejectRead(new Error('offline')) }) }
   }
   const walkAnswer = { emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: null, isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }
 
   it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
-    const release = heldAnswer()
+    const { release } = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Read')
     expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
@@ -499,7 +500,7 @@ describe('guided onboarding requests', () => {
   })
 
   it('moves on to the repeat question while Orbit reads and opens the summary when the answer arrives for an untouched person', async () => {
-    const release = heldAnswer()
+    const { release } = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Walk')
     expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
@@ -508,8 +509,21 @@ describe('guided onboarding requests', () => {
     expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
   })
 
+  it('stays on the repeat question without the reading status when the read fails, and takes the repeat the person chooses', async () => {
+    const { reject } = heldAnswer()
+    mount('en', en)
+    await typePhrase(en, 'Walk')
+    const status = () => document.querySelector('[data-question-flow] > [role="status"]')
+    expect(status()).toHaveTextContent(en.habits.flow.what.reading)
+    await reject()
+    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
+    expect(status()).not.toHaveTextContent(en.habits.flow.what.reading)
+    press(en.onboarding.flow.guided.mode.oneTime)
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+  })
+
   it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Orbit', async () => {
-    const release = heldAnswer()
+    const { release } = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Walk')
     press(en.onboarding.flow.guided.mode.flexible)
@@ -529,7 +543,7 @@ describe('guided onboarding requests', () => {
   })
 
   it('shows the emoji of Orbit as proposed when the person chose a repeat while it read, and goes on to the reminder', async () => {
-    const release = heldAnswer()
+    const { release } = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Walk')
     press(en.onboarding.flow.guided.mode.oneTime)

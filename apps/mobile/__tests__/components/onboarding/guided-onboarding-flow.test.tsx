@@ -420,15 +420,19 @@ it('sends the suggestion the same body as the current flow', async () => {
 
 function holdAnswer() {
   mocks.suggestionAvailable = true
-  let release!: (value: unknown) => void
-  mocks.suggest.mockReturnValue(new Promise((resolve) => { release = resolve }))
+  let resolveRead!: (value: unknown) => void
+  let rejectRead!: (reason: Error) => void
+  mocks.suggest.mockReturnValue(new Promise((resolve, reject) => { resolveRead = resolve; rejectRead = reject }))
   useOnboardingDraftStore.setState({ introSeen: true })
-  return (value: unknown) => TestRenderer.act(async () => { release(value); await Promise.resolve() })
+  return {
+    release: (value: unknown) => TestRenderer.act(async () => { resolveRead(value); await Promise.resolve() }),
+    reject: () => TestRenderer.act(async () => { rejectRead(new Error('offline')); await Promise.resolve() }),
+  }
 }
 const walkAnswer = { emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: null, isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }
 
 it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
-  const release = holdAnswer()
+  const { release } = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Read')
   expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
@@ -441,7 +445,7 @@ it('keeps the phrase step when the person edits the phrase while Orbit reads', a
 })
 
 it('moves on to the repeat question while Orbit reads and opens the summary when the answer arrives for an untouched person', async () => {
-  const release = holdAnswer()
+  const { release } = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Walk')
   expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
@@ -450,8 +454,20 @@ it('moves on to the repeat question while Orbit reads and opens the summary when
   expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
 })
 
+it('stays on the repeat question without the reading status when the read fails, and takes the repeat the person chooses', async () => {
+  const { reject } = holdAnswer()
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  expect(texts(tree)).toContain(en.habits.flow.what.reading)
+  await reject()
+  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  expect(texts(tree)).not.toContain(en.habits.flow.what.reading)
+  await press(tree, en.onboarding.flow.guided.mode.oneTime)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+})
+
 it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Orbit', async () => {
-  const release = holdAnswer()
+  const { release } = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Walk')
   await press(tree, en.onboarding.flow.guided.mode.flexible)
@@ -469,7 +485,7 @@ it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Or
 })
 
 it('shows the emoji of Orbit as proposed when the person chose a repeat while it read, and goes on to the reminder', async () => {
-  const release = holdAnswer()
+  const { release } = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Walk')
   await press(tree, en.onboarding.flow.guided.mode.oneTime)
