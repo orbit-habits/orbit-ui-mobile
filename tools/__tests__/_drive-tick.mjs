@@ -3147,6 +3147,23 @@ const waitItemCases = async () => {
   await diverged.run()
   same("drive: a completed run whose headSha does not contain the merge starts no order", quietHold(diverged, 7), [0, 0, 0, 0, 0])
 
+  // The replay of ticket 2854: the head of a release run is the dispatch commit, and the run builds the commit that its title ends with.
+  const REPLAY_MERGE = { ...releaseMerge, mergeCommit: { oid: "1784f14a4569d45829184fff9362ec4384f7488a" }, mergedAt: "2026-12-18T05:00:00Z" }
+  const OLD_BUILD = "f72a2d533efd71d86c42fe6b829811efb6a95fcb"
+  const NEW_BUILD = "2ea10cdfd7b40c31e04d58a20afba06b164260f5"
+  const DISPATCH_HEAD = "62b18e5851aca97e79a680bce8808f7a2b26e510"
+  const replayRun = (databaseId, createdAt, built, conclusion) => ({ databaseId, attempt: 1, status: "completed", conclusion, headSha: DISPATCH_HEAD, displayTitle: `Release API production from main at ${built}`, createdAt })
+  const replayRoutes = (runs) => [["--state merged", JSON.stringify([REPLAY_MERGE])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(runs)], ["repos/thomasluizon/api/compare/", (args) => (args.join(" ").includes(OLD_BUILD) ? "behind\n" : FIXTURE.compare.ahead)]]
+  const staleOnly = scenario({ tickets: [releaseTicket()], routes: replayRoutes([replayRun(50236190931, "2026-12-18T06:00:00Z", OLD_BUILD, "failure")]) })
+  await staleOnly.run()
+  same("drive: a completed run whose title names a built commit that lacks the merge starts no find and parks no ticket, though its headSha has the merge", [quietHold(staleOnly, 7), staleOnly.calls.filter((entry) => entry[0] === "gh" && entry[1].includes(`compare/${REPLAY_MERGE.mergeCommit.oid}...${DISPATCH_HEAD}`)).length], [[0, 0, 0, 0, 0], 0])
+  const replay = scenario({ tickets: [releaseTicket()], routes: replayRoutes([replayRun(50237626747, "2026-12-18T06:15:00Z", NEW_BUILD, "success"), replayRun(50236190931, "2026-12-18T06:00:00Z", OLD_BUILD, "failure")]) })
+  await replay.run()
+  same("drive: of two release runs with one dispatch head, the find order names only the run whose built commit has the merge", [replay.launched.length, orderText(replay).includes(NEW_BUILD), orderText(replay).includes("50237626747"), orderText(replay).includes("50236190931"), orderText(replay).includes(OLD_BUILD)], [1, true, true, false, false])
+  const untitled = scenario({ tickets: [releaseTicket()], routes: replayRoutes([{ ...replayRun(50237626747, "2026-12-18T06:15:00Z", NEW_BUILD, "success"), displayTitle: "Release API production from main" }]) })
+  await untitled.run()
+  same("drive: a run whose title holds no commit is judged by its headSha", [untitled.launched.length, orderText(untitled).includes(DISPATCH_HEAD)], [1, true])
+
   const releaseRuns = [
     { databaseId: 46394333828, attempt: 1, status: "completed", conclusion: "success", headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:50:29Z" },
     { databaseId: 46393300835, attempt: 1, status: "completed", conclusion: "success", headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:43:53Z" },

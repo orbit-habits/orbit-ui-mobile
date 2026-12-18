@@ -204,6 +204,14 @@ function checkWebHealthHold() {
   }
 }
 
+function checkRunTitles() {
+  // The driver reads the built commit from the end of the run title, because the head of a release run is the dispatch commit.
+  for (const [file, input] of [["release.yml", "sha"], ["ios-release.yml", "source_sha"], ["android-release.yml", "source_sha"]]) {
+    const name = load(readFileSync(toolPath(`../.github/workflows/${file}`), "utf8"))["run-name"]
+    T(`${file} ends its run title with the commit input ${input}`, typeof name === "string" && name.endsWith(`\${{ inputs.${input} && format(' at {0}', inputs.${input}) || '' }}`), String(name))
+  }
+}
+
 export async function cases() {
   T("release workflow exposes only production and staging", JSON.stringify(load(workflow).on.workflow_dispatch.inputs.environment.options) === JSON.stringify(["production", "staging"]))
   T("release selection guard is present", typeof guard === "string")
@@ -238,6 +246,7 @@ export async function cases() {
     ...process.env, GITHUB_REF_NAME: "feature/release", RELEASE_ENVIRONMENT: "production", SOURCE_BRANCH: "main",
   } })
   T("production dispatches the workflow from main", wrongWorkflow.status === 1 && wrongWorkflow.stdout.includes("Dispatch release.yml from main"))
+  checkRunTitles()
   checkPinnedRelease()
   checkSourceIdentity()
   checkWebHealthHold()

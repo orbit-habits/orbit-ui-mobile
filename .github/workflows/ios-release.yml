@@ -1,5 +1,5 @@
 name: iOS Release
-run-name: iOS Release ${{ inputs.app_version }} (${{ inputs.build_number }}) for ${{ inputs.variant }} on ${{ github.ref_name }}
+run-name: iOS Release ${{ inputs.app_version }} (${{ inputs.build_number }}) for ${{ inputs.variant }} on ${{ github.ref_name }}${{ inputs.source_sha && format(' at {0}', inputs.source_sha) || '' }}
 
 on:
   workflow_dispatch:
