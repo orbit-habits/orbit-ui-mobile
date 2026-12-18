@@ -23,16 +23,14 @@ permissions:
   contents: read
 
 jobs:
-  # A pull request compiles the Apple Silicon target alone, and only when the shell or this workflow changed.
-  # The Windows x86 build of a pull request runs in installed (windows-latest) of desktop-acceptance.yml.
-  # A pass recorded for the same inputs skips the compile. A push to main and a dispatch compile all four targets.
+  # Every run compiles all four targets. A pull request compiles only when the shell or this workflow changed,
+  # and a pass recorded for the same inputs skips the compile.
   plan:
     name: Plan desktop build
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
       run: ${{ steps.select.outputs.run }}
-      matrix: ${{ steps.select.outputs.matrix }}
       pass-key: ${{ steps.key.outputs.value }}
     steps:
       - uses: actions/checkout@v7
@@ -50,19 +48,16 @@ jobs:
           path: .ci-pass/desktop-macos
           key: ${{ steps.key.outputs.value }}
           lookup-only: true
-      - name: Select the targets to compile
+      - name: Decide whether to compile
         id: select
         env:
           PASS_HIT: ${{ steps.pass.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          all='["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]'
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             echo 'run=true' >> "$GITHUB_OUTPUT"
-            echo "matrix=$all" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo 'matrix=["aarch64-apple-darwin"]' >> "$GITHUB_OUTPUT"
           git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/desktop-paths.txt"
           # WHY: one awk reads the whole file. A grep pipe into a grep that stops at its first match dies of SIGPIPE under pipefail.
           if awk '/^apps\/desktop\/|^\.github\/workflows\/desktop-build\.yml$/ && !/\.md$/ { found = 1 } END { exit !found }' "$RUNNER_TEMP/desktop-paths.txt" && [ "${PASS_HIT:-}" != true ]; then
@@ -80,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.plan.outputs.matrix) }}
+        target: [aarch64-apple-darwin, x86_64-apple-darwin, x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
     defaults:
       run:
         shell: bash
@@ -92,20 +87,9 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      # A run that saves restores no older entry, so the entry holds only the tarballs of this lockfile.
-      - id: npm-cache
-        uses: ./.github/actions/restore-npm-cache
-        with:
-          restore-older-entry: ${{ !(runner.os == 'Windows' && github.ref == 'refs/heads/main') }}
+      - uses: ./.github/actions/restore-npm-cache
       # WHY: npm does not retry a TLS cipher error, so each install from the registry gets a second attempt.
       - run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
-      # Every Windows job restores this entry. A changed lockfile starts this workflow on main, so it saves it.
-      - name: Save the npm cache
-        if: runner.os == 'Windows' && github.ref == 'refs/heads/main' && steps.npm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ steps.npm-cache.outputs.path }}
-          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
       - name: Point the Windows App SDK download cache
         if: runner.os == 'Windows'
         run: echo "ORBIT_WINDOWS_DOWNLOAD_CACHE=$RUNNER_TEMP/windows-app-sdk-downloads" >> "$GITHUB_ENV"

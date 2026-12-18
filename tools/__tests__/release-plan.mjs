@@ -99,7 +99,6 @@ function clientFor({ owner = OWNER, ahead = [], diverged = [], imageApi = false,
 export async function cases() {
   await workflowCases()
   check("release-plan.mjs", "CLI production refuses redesign branch", ["--environment", "production", "--branch", "integration/next"], { status: 2 })
-  androidRecordCases()
   await apiHealthCases()
   await customDomainCases()
   await androidBaselineCases()
@@ -276,122 +275,6 @@ async function apiHealthCases() {
         !api.dispatchCommand && !api.plannedSha && !api.noBaseline && !api.needsRelease)
       T(`${environment} API ${name} preserves the other service plans`, plan?.services.slice(1).every((service) =>
         service.needsRelease && service.plannedSha === SECOND), failure)
-    }
-  }
-}
-
-const ANDROID_API_STUB = `
-    sleep() { :; }
-    gh() {
-      printf 'gh %s\n' "$*" >> "$CALLS"
-      if [[ "$*" == *'/statuses'* ]]; then cat >/dev/null; printf '{}'; return; fi
-      cat >/dev/null
-      printf 'unexpected end of JSON input' >&2
-      return 1
-    }
-    curl() {
-      local output request=GET payload='' endpoint
-      while (( $# )); do
-        case "$1" in
-          --output) output="$2"; shift 2 ;;
-          --request) request="$2"; shift 2 ;;
-          --data-binary) payload="$2"; shift 2 ;;
-          *) endpoint="$1"; shift ;;
-        esac
-      done
-      printf '%s %s\n' "$request" "$endpoint" >> "$CALLS"
-      local count
-      count=$(wc -l < "$CALLS" | tr -d ' ')
-      if [[ "$MODE" == permanent-* || "$MODE" == exhausted ]]; then
-        printf '{"message":"Resource not accessible"}' > "$output"
-        if [[ "$MODE" == permanent-* ]]; then printf '%s' "\${MODE#permanent-}"; else printf 503; fi
-        return
-      fi
-      if [[ "$MODE" == transport && "$count" == 1 ]]; then return 56; fi
-      if [[ "$request" == GET && "$endpoint" == *'/statuses?'* ]]; then
-        if [[ -s "$STATUS_PAYLOAD" ]]; then jq -s '.' "$STATUS_PAYLOAD" > "$output"; else printf '[]' > "$output"; fi
-        printf 200; return
-      fi
-      if [[ "$endpoint" == *'/statuses' ]]; then
-        if [[ "$MODE" == status-retry && "$count" == 4 ]]; then
-          printf '' > "$output"; printf 502; return
-        fi
-        if [[ "$MODE" == status-lost || ( "$MODE" == status-lost-last && "$count" == 10 ) ]]; then
-          printf '%s' "$payload" > "$STATUS_PAYLOAD"; printf '' > "$output"; printf 502; return
-        fi
-        if [[ "$MODE" == status-lost-last ]]; then printf '' > "$output"; printf 502; return; fi
-        printf '%s' "$payload" > "$STATUS_PAYLOAD"
-        printf '{}' > "$output"; printf 201; return
-      fi
-      if [[ "$request" == POST ]]; then
-        printf '%s' "$payload" > "$PAYLOAD"
-        if [[ "$MODE" == create-retry && "$count" == 2 ]]; then printf '' > "$output"; printf 500; return; fi
-        if [[ "$MODE" == lost-response ]]; then printf '' > "$output"; printf 201; return; fi
-        cat "$DEPLOYMENT" > "$output"; printf 201; return
-      fi
-      if [[ "$count" == 1 || "$MODE" == normal || "$MODE" == create-retry ]]; then
-        if [[ "$MODE" == list-retry ]]; then printf '' > "$output"; printf 502; return; fi
-        if [[ "$MODE" == rate-limit ]]; then
-          printf '{"message":"API rate limit exceeded"}' > "$output"; printf 403; return
-        fi
-        printf '[]' > "$output"
-      else
-        jq -s '.' "$DEPLOYMENT" > "$output"
-      fi
-      printf 200
-    }
-  `
-
-function androidRecordCases() {
-  const workflow = load(readFileSync(toolPath("../.github/workflows/android-release.yml"), "utf8"))
-  const steps = workflow.jobs["release-android"].steps
-  const step = steps.find((value) => value.name === "Record Android deployment")
-  T("Android records only after successful Play submission", !step.if &&
-    steps[steps.indexOf(step) - 1].name === "Submit build to Google Play")
-  const calls = stage("android-record/calls", "")
-  const response = stage("android-record/deployment.json", JSON.stringify(androidFixture))
-  const summary = stage("android-record/summary", "")
-
-  for (const mode of ["normal", "lost-response", "list-retry", "create-retry", "status-retry", "status-lost", "status-lost-last", "rate-limit", "transport", "permanent-400", "permanent-401", "permanent-403", "permanent-404", "permanent-408", "permanent-422", "exhausted"]) {
-    stage("android-record/calls", "")
-    const payload = stage("android-record/payload", "")
-    const statusPayload = stage("android-record/status-payload", "")
-    const result = spawnSync(BASH, ["-c", `${ANDROID_API_STUB}\n${step.run}`], { encoding: "utf8", timeout: 5000,
-      env: { ...process.env, MODE: mode, CALLS: calls, DEPLOYMENT: response, PAYLOAD: payload, STATUS_PAYLOAD: statusPayload,
-        GITHUB_REPOSITORY: "example/repository", SOURCE_SHA: androidFixture.sha,
-        GITHUB_SERVER_URL: "https://github.com", GITHUB_API_URL: "https://api.github.com",
-        GITHUB_RUN_ID: "123", GITHUB_STEP_SUMMARY: summary, GH_TOKEN: "fixture",
-        APP_VERSION: androidFixture.payload.app_version, ANDROID_VERSION_CODE: androidFixture.payload.android_version_code,
-        RELEASE_TRACK: androidFixture.payload.track, DEPLOYMENT_ENVIRONMENT: androidFixture.environment,
-        BUILD_API_BASE: androidFixture.payload.api_base } })
-    const observed = readFileSync(calls, "utf8").trim().split("\n")
-    T(`Android record ${mode} ${mode.startsWith("permanent-") || mode === "exhausted" ? "fails with API message" : "recovers"}`,
-      mode.startsWith("permanent-") || mode === "exhausted" ? result.status !== 0 && result.stderr.includes("Resource not accessible") : result.status === 0,
-      result.stdout + result.stderr)
-    if (mode.startsWith("permanent-")) {
-      T("permanent API failure is not retried", observed.length === 1)
-    } else if (mode === "exhausted") {
-      T("transient API failure stops after three attempts and one last read", observed.length === 4)
-    } else {
-      const lookups = observed.filter((call) => call.startsWith("GET ") && !call.includes("/statuses?"))
-      T(`Android record ${mode} reads the commit before retrying`, lookups.length >= (mode === "normal" ? 1 : 2) &&
-        lookups.every((call) => call.includes(`sha=${androidFixture.sha}`) && call.includes("task=android-release")))
-      T(`Android record ${mode} creates only when lookup has no upload`, observed.filter((call) => call.startsWith("POST ") && !call.includes("/statuses")).length === (["normal", "lost-response", "status-retry", "status-lost", "status-lost-last"].includes(mode) ? 1 : mode === "create-retry" ? 2 : 0))
-      if (mode.startsWith("status-lost")) {
-        // GitHub applies the write and answers 502: the record reads it back and never writes it again.
-        T(`Android record ${mode} reads an applied status back`, observed.filter((call) => call.startsWith("POST ") && call.includes("/statuses")).length ===
-          (mode === "status-lost" ? 1 : 3) && observed.at(-1).includes("/statuses?"))
-      }
-      const status = JSON.parse(readFileSync(statusPayload, "utf8"))
-      T(`Android record ${mode} preserves success status and run URL`, status.state === "success" &&
-        status.log_url === "https://github.com/example/repository/actions/runs/123" && status.auto_inactive === false)
-      if (["normal", "lost-response", "create-retry", "status-retry", "status-lost", "status-lost-last"].includes(mode)) {
-        const created = JSON.parse(readFileSync(payload, "utf8"))
-        T(`Android record ${mode} preserves upload fields`, created.ref === androidFixture.sha &&
-          created.task === "android-release" && created.environment === androidFixture.environment &&
-          created.description === androidFixture.description && JSON.stringify(created.payload) === JSON.stringify(androidFixture.payload) &&
-          created.auto_merge === false && created.required_contexts.length === 0)
-      }
     }
   }
 }

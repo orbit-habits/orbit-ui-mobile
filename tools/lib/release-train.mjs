@@ -287,7 +287,7 @@ const dispatchAndroid = async (ctx, state, step) => {
   step.plannedSha = train.mobile.sha
   step.version = train.mobile.appVersion
   step.code = code
-  await dispatchWith(ctx, state, step, ["workflow", "run", "android-release.yml", "--repo", slugOf(ctx, "android"), "--ref", "main", "-f", `app_version=${train.mobile.appVersion}`, "-f", `android_version_code=${code}`, "-f", `track=${TRACKS[step.environment]}`, "-f", `source_sha=${train.mobile.sha}`, "-f", `message=release train ${train.id}`])
+  await dispatchWith(ctx, state, step, ["workflow", "run", "android-release.yml", "--repo", slugOf(ctx, "android"), "--ref", "main", "-f", `app_version=${train.mobile.appVersion}`, "-f", `android_version_code=${code}`, "-f", `track=${TRACKS[step.environment]}`, "-f", `source_sha=${train.mobile.sha}`])
 }
 
 const dispatchIos = async (ctx, state, step) => {

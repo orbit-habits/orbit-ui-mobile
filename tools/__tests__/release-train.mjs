@@ -141,7 +141,7 @@ const fullTrainCases = async () => {
   const w = world()
   const most = await w.drain()
   same("release-train: one train releases API, web, landing, then mobile, staging then production, with no owner input",
-    w.events.filter((event) => !event.startsWith("plan") && !event.startsWith("wake")).map((event) => event.replace(/ --repo \S+/g, "").replace(/ --ref main/g, "").replace(/ -f /g, " ").replace(/branch=main /, "").replace(/ source_sha=\w+/, "").replace(/sha=\w+/, "").replace(/message=release train \S+/, "").trim()),
+    w.events.filter((event) => !event.startsWith("plan") && !event.startsWith("wake")).map((event) => event.replace(/ --repo \S+/g, "").replace(/ --ref main/g, "").replace(/ -f /g, " ").replace(/branch=main /, "").replace(/ source_sha=\w+/, "").replace(/sha=\w+/, "").trim()),
     [
       "dispatch release.yml environment=staging",
       "verify thomasluizon/orbit-api release https://api-staging.useorbit.org",

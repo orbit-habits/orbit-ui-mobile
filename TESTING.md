@@ -50,8 +50,7 @@ missing package sources or missing source content fail the check. This complemen
 native-copy guard by checking modules Metro actually includes.
 
 The independent boot proof job runs when the boot harness changed (`.github/actions/android-boot/**`,
-`.github/scripts/install-android-sdk-package.sh`, `tools/android-boot.mjs`, `android-startup.yml`) and
-no pass exists for the same harness hash. Other
+`.github/scripts/install-android-sdk-package.sh`, `tools/android-boot.mjs`, `android-startup.yml`). Other
 mobile pull requests run the bundle check without an emulator. The boot job builds an AAB without
 Play credentials and exercises the same composite action as `android-release.yml`, which runs it
 again on the shipping AAB before every Play upload.
