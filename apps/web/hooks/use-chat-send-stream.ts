@@ -1,7 +1,6 @@
 'use client'
 
-import { captureException } from '@sentry/nextjs'
-import { reportModuleLoadError } from '@/lib/report-module-load-error'
+import { captureException, reportModuleLoadError } from '@/lib/report-module-load-error'
 
 import { canRetryComposerSend, retryComposerSend, type ComposerRetryDraft } from '@orbit/shared/hooks'
 import { createComposerFailureHandlers } from '@orbit/shared/hooks'
