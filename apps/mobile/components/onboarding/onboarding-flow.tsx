@@ -30,6 +30,7 @@ import {
   onboardingSuggestionReducer,
   onboardingUsedAiRead,
   type OnboardingPersonEdit,
+  type OnboardingSuggestionState,
   type OnboardingRemindState,
   type OnboardingSchedule,
   type OnboardingScheduleMode,
@@ -244,14 +245,14 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
     setStep(ONBOARDING_WHEN_STEP)
   }
 
-  async function continueFromWhat(phrase: string) {
+  async function continueFromWhat(phrase: string, from: OnboardingSuggestionState = suggestionState) {
     if (!phrase.trim()) return
     const ask = { type: 'ask', phrase, schedule: clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale, guided), isLive) } as const
-    const { revision } = onboardingSuggestionReducer(suggestionState, ask)
+    const { revision } = onboardingSuggestionReducer(from, ask)
     const requested = shouldRequestOnboardingSuggestion({ isLive, atLimit, available: suggestion.available })
     dispatchSuggestion(ask)
     finishPhraseRead()
-    if (revision === suggestionState.revision) return
+    if (revision === from.revision) return
     if (!requested) { dispatchSuggestion({ type: 'drop' }); return }
     try {
       const result = await suggestion.mutateAsync({ title: phrase, language: locale })
@@ -262,9 +263,10 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
     }
   }
 
-  function dropSuggestion() {
+  function dropSuggestion(): OnboardingSuggestionState {
     dispatchSuggestion({ type: 'drop' })
     suggestion.cancel()
+    return onboardingSuggestionReducer(suggestionState, { type: 'drop' })
   }
 
   function dropOpenRead() {
@@ -276,9 +278,9 @@ export function OnboardingFlow({ finalStepOnly = false, guided = false }: Readon
   }
 
   function chooseStarter(phrase: string) {
-    if (suggestionState.pending) return
     setSentence(phrase)
-    void continueFromWhat(phrase)
+    const keepsOpenRead = suggestionState.pending && suggestionState.readPhrase === phrase
+    void continueFromWhat(phrase, suggestionState.pending && !keepsOpenRead ? dropSuggestion() : suggestionState)
   }
 
   function resolveReminderState(): OnboardingRemindState {
