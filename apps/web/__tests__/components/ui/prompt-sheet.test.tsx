@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,8 +9,24 @@ import { useSheetHost } from '@/components/ui/sheet'
 
 const LOCALES = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
 
+let windowHeight = 667
+const resizeListeners = new Set<() => void>()
+
 function stubMedia() {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+  windowHeight = 667
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() { return windowHeight <= Number(query.match(/max-height: (\d+)px/)?.[1] ?? -1) },
+    media: query,
+    addEventListener: (_type: string, listener: () => void) => resizeListeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => resizeListeners.delete(listener),
+  }))
+}
+
+function resizeWindow(height: number) {
+  act(() => {
+    windowHeight = height
+    resizeListeners.forEach((listener) => listener())
+  })
 }
 
 const handlers = { onPrimary: vi.fn(), onSecondary: vi.fn(), onTertiary: vi.fn(), onClose: vi.fn() }
@@ -58,6 +74,19 @@ describe('PromptSheet', () => {
     render(<English><PromptSheet title="Title" orbitState="feliz" primaryLabel="Go" onPrimary={handlers.onPrimary} onClose={handlers.onClose} /></English>)
     await screen.findByRole('dialog')
     expect(document.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'feliz')
+  })
+
+  it('draws Orbit at 48 in a window less than 600 tall, and at 96 from 600', async () => {
+    renderPrompt(LOCALES[0])
+    await screen.findByRole('dialog')
+    const mascot = () => document.querySelector('svg[data-asset="orbit-mascot"]')
+    expect(mascot()).toHaveAttribute('width', '96')
+    resizeWindow(568)
+    expect(mascot()).toHaveAttribute('width', '48')
+    resizeWindow(600)
+    expect(mascot()).toHaveAttribute('width', '96')
+    resizeWindow(599)
+    expect(mascot()).toHaveAttribute('width', '48')
   })
 
   it('keeps the close control in the header row', async () => {
