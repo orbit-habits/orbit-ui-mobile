@@ -6,6 +6,7 @@ import {
   subscribeDroppedMutations, subscribeReplayState,
 } from '@/lib/offline-mutations'
 import { count, remove } from '@/lib/offline-queue'
+import { setRefreshToken, setToken } from '@/lib/secure-store'
 import { startOfflineReplayHarness, type OfflineReplayHarness } from '../support/offline-replay-harness'
 
 const gates = vi.hoisted(() => ({
@@ -93,18 +94,21 @@ async function waitForCapturedError(maximumMacrotasks = 20): Promise<void> {
 describe('offline mutation backoff', () => {
   it('keeps the retry count when token refresh loses the network and retries with the same key', async () => {
     harness.setOnline(true)
+    await setToken('access-token')
+    await setRefreshToken('refresh-token')
     const mutation = { ...updateHabit('habit'), retries: 1 }
     harness.seed(mutation)
-    const refreshError = networkFailure()
-    refreshError.name = 'AuthRefreshNetworkError'
-    harness.failOnce(refreshError)
+    harness.respondOnce(Response.json({ error: 'Unauthorized' }, { status: 401 }))
+    harness.failOnce(networkFailure())
 
     expect(await flushQueuedMutations()).toMatchObject({ remaining: 1, replayState: 'waiting-on-backoff' })
     expect(harness.queued()).toMatchObject([{ id: mutation.id, retries: 1 }])
     await vi.advanceTimersByTimeAsync(2_000)
 
-    expect(harness.requests).toHaveLength(2)
-    for (const request of harness.requests) expect(request.idempotencyKey).toBe(mutation.id)
+    expect(harness.paths()).toEqual([API.habits.update('habit'), API.auth.refresh, API.habits.update('habit')])
+    for (const request of harness.requests.filter((entry) => entry.path !== API.auth.refresh)) {
+      expect(request.idempotencyKey).toBe(mutation.id)
+    }
     expect(harness.queued()).toEqual([])
   })
 
