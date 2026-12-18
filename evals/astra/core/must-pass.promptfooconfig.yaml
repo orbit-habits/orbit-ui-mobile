@@ -11,6 +11,7 @@ defaultTest:
     - type: javascript
       value: file://outcome.mjs:outcome
       metric: outcome
+# The must-pass cases of the core set and each case of human-phrasings.yaml. --filter-metadata family=human runs the latter.
 tests: file://tests.mjs:mustPass
 # Each test carries its own repeat, the k of its case (core/corpus.mjs). ORBIT_EVAL_MUST_PASS_K names the k of the
 # must-pass cases: 3 when unset, 1 only for a change whose model input equals the model input of main.

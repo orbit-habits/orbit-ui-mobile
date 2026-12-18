@@ -2,11 +2,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
 import { EQUAL_MODEL_INPUT_ATTEMPTS, LOCALES, MUST_PASS_ATTEMPTS, MUST_PASS_K_VARIABLE, OTHER_ATTEMPTS, PHRASINGS_PER_LOCALE, attemptsFor, coreCases, coreDescriptors,
-  corpusDigest, corpusDigestFor, digestOf, imageBytes, mustPassKOf, situations, ticketMonthOf } from '../core/corpus.mjs'
+  corpusDigest, corpusDigestFor, digestOf, gateSituations, humanSituations, imageBytes, mustPassKOf, situations, ticketMonthOf } from '../core/corpus.mjs'
 import { mustPass, other } from '../core/tests.mjs'
 const repository = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
 
 const cases = coreCases()
+const gateCases = coreCases(gateSituations)
+const humanCases = coreCases(humanSituations)
 const configuration = (name) => parse(readFileSync(new URL(`../core/${name}.promptfooconfig.yaml`, import.meta.url), 'utf8'))
 const fixtureRecords = { pro: ['water', 'walk'], composition: ['water', 'walk'], 'duplicate-titles': ['first', 'second'],
   'same-title-children': ['parent', 'children', 'walk'] }
@@ -34,7 +36,7 @@ it('holds 21 situations, each in 3 phrasings, each in English and pt-BR', () => 
 
 it('runs the must-pass cases at k=3 and the other cases at k=1, as two runs', () => {
   expect([MUST_PASS_ATTEMPTS, OTHER_ATTEMPTS]).toEqual([3, 1])
-  expect(mustPass()).toHaveLength(90)
+  expect(mustPass()).toHaveLength(90 + humanCases.length)
   expect(other()).toHaveLength(36)
   for (const { metadata, options } of cases) {
     expect(metadata.k).toBe(attemptsFor(metadata.mustPass))
@@ -46,7 +48,7 @@ it('runs the must-pass cases at k=3 and the other cases at k=1, as two runs', ()
     expect(configuration(name)).toMatchObject({ tests, evaluateOptions: { maxConcurrency: 4 } })
     expect(configuration(name).evaluateOptions).not.toHaveProperty('repeat')
   }
-  expect(mustPass().map(({ options }) => options.repeat)).toEqual(Array(90).fill(MUST_PASS_ATTEMPTS))
+  expect(mustPass().map(({ options }) => options.repeat)).toEqual(Array(90 + humanCases.length).fill(MUST_PASS_ATTEMPTS))
   expect(other().map(({ options }) => options.repeat)).toEqual(Array(36).fill(OTHER_ATTEMPTS))
 })
 
@@ -59,7 +61,7 @@ it('runs the must-pass cases at k=3 unless the run names k=1 in ORBIT_EVAL_MUST_
   }
   vi.stubEnv('ORBIT_EVAL_MUST_PASS_K', '1')
   expect(EQUAL_MODEL_INPUT_ATTEMPTS).toBe(1)
-  expect(mustPass().map(({ metadata, options }) => [metadata.k, options.repeat])).toEqual(Array(90).fill([1, 1]))
+  expect(mustPass().map(({ metadata, options }) => [metadata.k, options.repeat])).toEqual(Array(90 + humanCases.length).fill([1, 1]))
   expect(other().map(({ metadata, options }) => [metadata.k, options.repeat])).toEqual(Array(36).fill([1, 1]))
   vi.stubEnv('ORBIT_EVAL_MUST_PASS_K', '2')
   expect(() => mustPass()).toThrow('ORBIT_EVAL_MUST_PASS_K is "2"')
@@ -72,8 +74,8 @@ it('runs the must-pass cases at k=3 unless the run names k=1 in ORBIT_EVAL_MUST_
 it('gives a k=1 run its own corpus digest and keeps the digest of the k=3 run', () => {
   expect(corpusDigestFor(MUST_PASS_ATTEMPTS)).toBe(corpusDigest)
   expect(corpusDigestFor(EQUAL_MODEL_INPUT_ATTEMPTS)).not.toBe(corpusDigest)
-  expect(digestOf(cases.map(({ options, ...withoutRepeat }) => withoutRepeat))).toBe(corpusDigest)
-  expect(coreDescriptors(1).filter(({ mustPass: required }) => required).map(({ k }) => k)).toEqual(Array(90).fill(1))
+  expect(digestOf(gateCases.map(({ options, ...withoutRepeat }) => withoutRepeat))).toBe(corpusDigest)
+  expect(coreDescriptors(1).filter(({ mustPass: required }) => required).map(({ k }) => k)).toEqual(Array(90 + humanCases.length).fill(1))
   expect(coreDescriptors(1).filter(({ mustPass: required }) => !required)).toEqual(coreDescriptors().filter(({ mustPass: required }) => !required))
 })
 
@@ -187,13 +189,13 @@ it.each(situations)('declares a gradable outcome for $id', (situation) => {
   if (answer) for (const locale of LOCALES) expect(answer.text[locale].length).toBeGreaterThan(0)
 })
 
-// The saved state readback reads a delete and a log, a create of the fields that the snapshot row or the habit detail
-// holds, and an update of the fields that the snapshot row holds (core/outcome.mjs savedField). The core set loads only
+// The saved state readback reads a delete, a log and a skip, and a create or an update of the fields that the snapshot
+// row or the habit detail holds (core/outcome.mjs savedField). The core set loads only
 // when each expected change is one of these, so no live turn spends on a case that the grader cannot read back.
 it.each([
-  ['an update of a field that only the habit detail holds', { kind: 'update', targets: { record: 'walk' }, fields: { due_time: { time: '10:00' } } }, 'update of due_time'],
+  ['an update of a field that no saved record names', { kind: 'update', targets: { record: 'walk' }, fields: { emoji: 'book' } }, 'update of emoji'],
   ['a create of a field that no saved record names', { kind: 'create', fields: { title: 'Read', emoji: 'book' } }, 'create of emoji'],
-  ['a kind that leaves no mark in the snapshot', { kind: 'skip', targets: { record: 'walk' } }, 'skip'],
+  ['a kind that leaves no mark in the snapshot', { kind: 'view' }, 'view'],
 ])('refuses to load a situation that expects %s', (_name, change, unread) => {
   const situation = structuredClone(situations.find(({ id }) => id === 'owner-water-request'))
   situation.expected.changes.push(change)
@@ -221,8 +223,8 @@ it('writes each pt-BR phrasing as a Brazilian says it, never as a translation of
 // Two reports compare only when they measured the same cases: the phrasing, the recorded messages, the expected
 // outcome, the answer of the person and the image.
 it('changes the corpus digest when a phrasing, an expected outcome, an answer or the image changes', () => {
-  const changed = (change, image) => { const copy = structuredClone(cases); change(copy.find(({ metadata }) => metadata.id === 'owner-water-request-pt-BR-1')); return digestOf(copy, image) }
-  expect(digestOf(structuredClone(cases))).toBe(corpusDigest)
+  const changed = (change, image) => { const copy = structuredClone(gateCases); change(copy.find(({ metadata }) => metadata.id === 'owner-water-request-pt-BR-1')); return digestOf(copy, image) }
+  expect(digestOf(structuredClone(gateCases))).toBe(corpusDigest)
   const digests = [
     changed((test) => { test.vars.input = `${test.vars.input}.` }),
     changed((test) => { test.vars.core.expected.questions.max = 2 }),
@@ -236,7 +238,7 @@ it('changes the corpus digest when a phrasing, an expected outcome, an answer or
 })
 
 it('gives the same corpus digest on each machine', () => {
-  const elsewhere = structuredClone(cases).map((test) => ({ ...test,
+  const elsewhere = structuredClone(gateCases).map((test) => ({ ...test,
     assert: test.assert?.map((assertion) => ({ ...assertion, transform: 'file:///another/machine/evals/astra/grading-input.mjs' })) }))
   expect(elsewhere.some((test) => test.assert)).toBe(true)
   expect(digestOf(elsewhere)).toBe(corpusDigest)
@@ -258,3 +260,30 @@ it.each([['2026-12-15', '01'], ['2026-12-03', '12'], ['2026-12-04', '01'], ['202
   'shows on %s the ticket of month %s, a day 7 that has not passed', (day, month) => {
     expect(ticketMonthOf(new Date(`${day}T12:00:00Z`))).toBe(month)
   })
+
+it('holds at least 200 human phrasings in en and pt-BR, and the owner message of 2026-12-18 word for word', () => {
+  const inputs = humanCases.map(({ vars }) => vars.input)
+  expect(inputs.length).toBeGreaterThanOrEqual(200)
+  expect(new Set(inputs).size).toBe(inputs.length)
+  for (const locale of LOCALES) expect(humanCases.filter(({ metadata }) => metadata.locale === locale).length).toBeGreaterThanOrEqual(90)
+  expect(humanSituations[0].phrasings['pt-BR'][0]).toMatch(/^Esqueci de te falar \.\.\. lixeiro aqui passa de segunda \.\. quarta e sexta/u)
+  // The other write messages of the owner on record run from the core set, in the same must-pass run.
+  const run = new Set(mustPass().map(({ vars }) => vars.input))
+  for (const situation of situations.filter(({ family }) => family === 'owner-turns')) expect(run).toContain(situation.phrasings['pt-BR'][0])
+  for (const input of inputs) expect(run).toContain(input)
+  const ids = gateCases.map(({ metadata }) => metadata.id)
+  expect(ids.filter((id) => ids.some((other) => other !== id && other.includes(id)))).toEqual([])
+})
+
+it.each(humanSituations)('grades $id by its outcome', (situation) => {
+  const { expected, answer } = situation
+  expect(expected.changes?.length).toBeGreaterThan(0)
+  for (const { kind, targets, fields } of expected.changes) {
+    expect(['create', 'update', 'log', 'skip', 'delete']).toContain(kind)
+    for (const name of targets ? [targets.record, ...(targets.records ?? [])].filter(Boolean) : []) expect(fixtureRecords.pro).toContain(name)
+    expect(Boolean(targets)).toBe(kind !== 'create')
+    expect(Object.keys(fields ?? {}).length > 0).toBe(kind === 'create' || kind === 'update')
+  }
+  expect(Boolean(answer)).toBe((expected.questions?.max ?? 0) > 0)
+  expect(() => coreCases([situation])).not.toThrow()
+})

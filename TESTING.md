@@ -770,6 +770,7 @@ node core/merge.mjs --run-cost-usd <measured cost> --baseline <baseline summary.
 The must-pass run repeats each of its 90 cases 3 times; a case passes only when all 3 attempts pass
 (pass^3, `core/corpus.mjs`). The other run holds 36 cases at one attempt. Each test carries its k as its own
 promptfoo `options.repeat`, so no config holds a global repeat.
+The must-pass run also holds each case of `core/human-phrasings.yaml`, at the k of a must-pass case.
 
 k=3 is the default. Set `ORBIT_EVAL_MUST_PASS_K=1` on both runs to run the must-pass cases at
 k=1 only for a change whose model input equals the model input of `main`: for each turn, the API sends the model

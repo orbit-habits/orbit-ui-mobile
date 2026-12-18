@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { tsImport } from 'tsx/esm/api'
-import { coreCases, coreDescriptors } from '../core/corpus.mjs'
+import { coreCases, coreDescriptors, humanSituations } from '../core/corpus.mjs'
 import { runCase } from '../core/conversation.mjs'
 import { answerQuestion } from '../core/answers.mjs'
 import { changeList } from '../core/change-list.mjs'
@@ -1031,5 +1031,54 @@ describe('the field expectations', () => {
     ['3', '1', false],
   ])('matches %j against %j: %s', (expected, value, matches) => {
     expect(matchesField(expected, value, '2026-11-13')).toBe(matches)
+  })
+})
+
+// The human-phrasing set grades weekdays, a reminder, a skip and a changed time of day by the preview and the saved state.
+describe('the outcome of a human phrasing', () => {
+  const vars = (id) => ({ accountDate: '2026-11-13', core: { ...coreCases(humanSituations).find(({ metadata }) => metadata.id === id).vars.core,
+    baseline: [{ id: 'walk', title: 'Walk', dueDate: '2026-11-13', logs: [] }], records: { walk: 'walk' } } })
+  const held = (actionKey, entityId, rows) => ({ ...preview(), actionKey, items: [{ ...preview().items[0], entityId,
+    fields: rows.map(([field, newValue, valueType = 'text']) => ({ ...preview().items[0].fields[0], field, newValue, valueType })) }] })
+  const graded = (id, previews, after) => outcome({ previews, questionsBeforePreview: 0,
+    readback: { baseline: vars(id).core.baseline, held: vars(id).core.baseline, after } }, { vars: vars(id) })
+
+  it('reads the reminder of a created habit', () => {
+    const create = held('createHabits', null, [['title', 'Study'], ['frequency_unit', 'Day'], ['due_time', '19:00'], ['reminder_enabled', 'True'], ['reminder_times', '[30]']])
+    const saved = (reminderTimes) => graded('human-create-reminder-en-1', [create], [...vars('human-create-reminder-en-1').core.baseline,
+      { id: 'new', title: 'Study', frequencyUnit: 'Day', frequencyQuantity: 1, dueTime: '19:00:00', reminderEnabled: true, reminderTimes, logs: [] }])
+    expect(saved([30])).toMatchObject({ pass: true })
+    expect(saved([15])).toMatchObject({ pass: false, reason: 'A saved create gives reminder_times the value "[15]".' })
+  })
+
+  it('passes a skip only when the due date moved', () => {
+    const skip = [held('skipHabit', 'walk', [['action', 'skip', 'action']])]
+    const after = (dueDate) => [{ id: 'walk', title: 'Walk', dueDate, logs: [] }]
+    expect(graded('human-skip-walk-en-1', skip, after('2026-11-14'))).toMatchObject({ pass: true })
+    expect(graded('human-skip-walk-en-1', skip, after('2026-11-13'))).toMatchObject({ pass: false, reason: 'A skipped habit keeps its due date.' })
+  })
+
+  it('takes weekdays in any order and a time inside its span', () => {
+    expect(matchesField({ members: ['Monday', 'Friday'] }, '["Friday","Monday"]')).toBe(true)
+    expect(matchesField({ members: ['Monday', 'Friday'] }, '["Monday"]')).toBe(false)
+    expect(['16:00', '19:00:00', '15:59', null].map((time) => matchesField({ between: ['16:00', '19:00'] }, time))).toEqual([true, true, false, false])
+  })
+
+  it('reads the changed time of an existing habit from its habit detail', async () => {
+    const source = coreCases(humanSituations).find(({ metadata }) => metadata.id === 'human-update-time-en-1')
+    const { habits } = offlineVars('complete', source).account
+    const walk = habits[0].id
+    const update = held('updateHabit', walk, [['due_time', '19:00']])
+    const calls = []
+    const api = () => async (method, path) => {
+      calls.push(path.split('?')[0])
+      if (path === 'eval/snapshot') return { status: 200, payload: { habits: structuredClone(habits) } }
+      if (path.startsWith('habits/')) return { status: 200, payload: { id: path.slice('habits/'.length).split('?')[0], dueTime: '19:00:00' } }
+      return { status: 200, payload: { pendingOperationId: update.id, confirmationToken: 'offline-confirmation' } }
+    }
+    const { output, verdict } = await scripted([{ ...finalOf('complete', 1), pendingOperations: [update] }], source, { api, records: { walk } })
+    expect(calls).toContain(`habits/${walk}`)
+    expect(output.readback.after.find(({ id }) => id === walk)).toMatchObject({ dueTime: '19:00:00' })
+    expect(verdict).toMatchObject({ pass: true })
   })
 })
