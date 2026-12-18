@@ -216,7 +216,7 @@ async function renderPreviewsWithBundledFonts(previews: Awaited<ReturnType<typeo
   }
 }
 
-async function loadPreviewInputs(locale: 'en' | 'pt-rBR', mode: PreviewMode) {
+export async function loadPreviewInputs(locale: 'en' | 'pt-rBR', mode: PreviewMode) {
   const stringsDirectory = locale === 'en' ? 'values' : 'values-pt-rBR'
   const colorsDirectory = mode === 'light' ? 'values' : 'values-night'
   const [stringsSource, colorsSource, dimensionsSource] = await Promise.all([
