@@ -212,6 +212,7 @@ export {
   HABIT_EMOJI_CATEGORIES,
   HABIT_EMOJI_OPTIONS,
 } from './habit-emoji-options'
+export { keepOnboardingChoices, markHabitChoice, type HabitChosenField } from './suggestion-ownership'
 export { readHabitPhrase, segmentHabitPhrase, isWeeklyRecurrencePhrase } from './habit-phrase-parser'
 export { getHabitPhraseTitle } from './habit-phrase-title'
 export type { AppliedHabitPhraseFields } from './habit-phrase-title'
@@ -439,6 +440,8 @@ export {
   ONBOARDING_REMINDER_MINUTES,
   shouldRequestOnboardingSuggestion,
 } from './onboarding'
+export { createOnboardingSuggestionState, onboardingSuggestionReducer, onboardingUsedAiRead } from './onboarding-suggestion'
+export type { OnboardingPersonEdit, OnboardingSuggestionEvent, OnboardingSuggestionState } from './onboarding-suggestion'
 export type { OnboardingCompleteCopy, OnboardingCompleteState, OnboardingProposal, OnboardingRemindCopy, OnboardingRemindState, OnboardingSchedule, OnboardingScheduleMode } from './onboarding'
 export {
   describeOnboardingCadence,
