@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AnswerBlockController, getAnswerBlockView, type AnswerTranslator } from '../chat/answer-block-controller'
 import type { AnswerBlockProps, BlockAnswerInteraction, BlockAnswerResult } from '../chat/block-answer'
 import { choiceBlockFixture, pickListBlockFixture } from '../test-support/choice-fixtures'
+import { consumeChatSseStream } from '../chat/sse-stream'
 
 const t: AnswerTranslator = (key, values) => key === 'answered' ? `You chose ${values?.options}` : key
 function props(overrides: Partial<BlockAnswerInteraction> = {}): AnswerBlockProps {
@@ -79,6 +80,22 @@ describe('shared answer controller', () => {
     listener.mockClear()
     controller.setFreeText('later')
     expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('settles a typed answer whose reply holds the null sub-habit fields that the API writes', async () => {
+    const unset = { habitId: null, description: null, frequencyUnit: null, frequencyQuantity: null, days: null, isBadHabit: null, slipAlertEnabled: null,
+      reminderEnabled: null, reminderTimes: null, dueDate: null, dueTime: null, note: null, tagNames: null, checklistItems: null }
+    const final = { type: 'final', response: { aiMessage: 'Fewer steps', actions: [
+      { type: 'SuggestBreakdown', status: 'Suggestion', suggestedSubHabits: [{ title: 'Open the journal', ...unset }] },
+    ] } }
+    const send = vi.fn(async (): Promise<BlockAnswerResult> => {
+      const outcome = await consumeChatSseStream((async function* () { yield `data: ${JSON.stringify(final)}\n\n` })(), { onDelta: vi.fn(), onReset: vi.fn() })
+      return outcome.kind === 'final' ? { ok: true } : { ok: false, status: null }
+    })
+    const controller = new AnswerBlockController()
+    controller.setFreeText('It feels like too much')
+    await controller.submit(props({ send }), t, 'en')
+    expect(controller.getSnapshot()).toMatchObject({ error: null, settled: { answered: true, text: 'You chose It feels like too much' } })
   })
 
   it.each([404, 409, 410, 400, 500, null])('handles status %s without losing the selected answer', async status => {
