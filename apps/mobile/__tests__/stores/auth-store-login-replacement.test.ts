@@ -2,6 +2,7 @@ import { fetchMock, holdAsyncStorageRemove, holdSecureStoreWrite, installAuthSes
 import React from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { captureException } from '@sentry/react-native'
 import * as SecureStore from 'expo-secure-store'
 import { describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
@@ -10,6 +11,7 @@ import { getStepUpStorageKey } from '@orbit/shared/utils'
 import StepUpScreen from '@/app/step-up'
 import { getAccountId } from '@/lib/account-scope'
 import { hasPendingGoogleAuthSession, markPendingGoogleAuthSession } from '@/lib/google-auth-callback'
+import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
 import { queryClient } from '@/lib/query-client'
 import { getRefreshToken, getToken, setRefreshToken, setToken } from '@/lib/secure-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
@@ -19,6 +21,8 @@ import { getSessionGeneration, useAuthStore } from '@/stores/auth-store'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
 const TestRenderer = require('react-test-renderer')
+
+vi.unmock('@/lib/sentry')
 
 installAuthSessionHarness()
 
@@ -199,5 +203,56 @@ describe('mobile auth store login replacement paths', () => {
     expect(protectedTreeMounts).toBe(1)
     expect(cachedEmailsAtPublish).toEqual(['user@example.com'])
     expect(queryClient.getQueryData(notificationKeys.list({}))).toBeUndefined()
+  })
+
+  it('reports a failed logout request and still ends the session', async () => {
+    vi.mocked(captureException).mockClear()
+    await useAuthStore.getState().login('access-token', 'refresh-token', {
+      userId: 'user-1', email: 'user@example.test', name: 'User',
+    })
+    const failure = new TypeError('Network request failed')
+    fetchMock.mockImplementation((input: string | URL | Request) => {
+      const url = typeof input === 'string' || input instanceof URL ? String(input) : input.url
+      return url.endsWith(API.auth.logout) ? Promise.reject(failure) : Promise.resolve(new Response(null, { status: 204 }))
+    })
+
+    await expect(useAuthStore.getState().logout()).resolves.toBe(true)
+
+    expect(captureException).toHaveBeenCalledWith(failure)
+    expect(await getToken()).toBeNull()
+    expect(await getRefreshToken()).toBeNull()
+    expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, user: null, sessionPhase: 'signed-out' })
+  })
+
+  it('reports widget bridge and teardown failures without failing the primary transition', async () => {
+    vi.mocked(captureException).mockClear()
+    const saveFailure = new Error('widget save failed')
+    const clearFailure = new Error('widget clear failed')
+    __setOrbitWidgetModuleForTests({
+      saveToken: () => Promise.reject(saveFailure),
+      clearToken: () => Promise.reject(clearFailure),
+      syncTheme: () => Promise.resolve(),
+      syncWidgetData: () => Promise.resolve(),
+    })
+
+    await useAuthStore.getState().login('access-token', 'refresh-token', {
+      userId: 'user-1', email: 'user@example.test', name: 'User',
+    })
+    expect(useAuthStore.getState().isAuthenticated).toBe(true)
+    expect(captureException).toHaveBeenCalledWith(saveFailure)
+
+    await expect(useAuthStore.getState().logout()).resolves.toBe(true)
+    expect(useAuthStore.getState().isAuthenticated).toBe(false)
+    expect(captureException).toHaveBeenCalledWith(clearFailure)
+
+    const loginFailure = new Error('token write failed')
+    const teardownFailure = new Error('token delete failed')
+    vi.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(loginFailure)
+    vi.mocked(SecureStore.deleteItemAsync).mockImplementation((key) =>
+      (key === 'auth_token' ? Promise.reject(teardownFailure) : Promise.resolve()))
+    await expect(useAuthStore.getState().login('access-token', null, {
+      userId: 'user-1', email: 'user@example.test', name: 'User',
+    })).rejects.toThrow('token write failed')
+    expect(captureException).toHaveBeenCalledWith(teardownFailure)
   })
 })

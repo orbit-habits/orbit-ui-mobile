@@ -9,6 +9,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit, createMockHabitScheduleChild, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { habitKeys, resetAccountQueries } from '@orbit/shared/query'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   useHabits,
@@ -58,10 +59,8 @@ let queryClient: CoreQueryClient
 const mocks = vi.hoisted(() => {
   return {
     captured: [] as CapturedQuery[],
-    apiClient: vi.fn(),
+    respond: vi.fn(),
     refetch: vi.fn(),
-    setQueryData: vi.fn(),
-    isAuthenticated: true,
     useQuery: vi.fn((options: CapturedQuery) => {
       queryClient.getQueryCache().build(queryClient, options)
       const queryFn = options.queryFn
@@ -77,14 +76,15 @@ vi.mock('@tanstack/react-query', async importOriginal => ({
   useQueryClient: () => queryClient,
 }))
 
-vi.mock('@/lib/api-client', () => ({
-  apiClient: (...args: unknown[]) => mocks.apiClient(...args),
-}))
+interface RecordedRequest {
+  url: string
+  signal: AbortSignal | null | undefined
+}
 
-vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (selector: (state: { isAuthenticated: boolean }) => unknown) =>
-    selector({ isAuthenticated: mocks.isAuthenticated }),
-}))
+const requests: RecordedRequest[] = []
+const requestedUrls = () => requests.map((request) => request.url)
+const setAuthenticated = (isAuthenticated: boolean) => useAuthStore.setState({ isAuthenticated })
+const publishedData = () => queryClient.getQueriesData({ queryKey: habitKeys.all }).filter(([, data]) => data !== undefined)
 
 function renderHookCapture<Value>(useHook: () => Value): { current: Value | undefined } {
   const captured: { current: Value | undefined } = { current: undefined }
@@ -106,41 +106,49 @@ function lastQuery(): CapturedQuery {
 
 beforeEach(() => {
   mocks.captured = []
-  mocks.apiClient.mockReset()
+  mocks.respond.mockReset()
   mocks.refetch.mockReset()
-  mocks.setQueryData.mockReset()
   mocks.useQuery.mockClear()
-  mocks.isAuthenticated = true
+  requests.length = 0
+  setAuthenticated(true)
   queryClient = new CoreQueryClient()
-  vi.spyOn(queryClient, 'setQueryData').mockImplementation(mocks.setQueryData)
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
+    const path = `${url.pathname}${url.search}`
+    requests.push({ url: path, signal: init?.signal })
+    return Response.json(await mocks.respond(path))
+  })
 })
 
-afterEach(() => queryClient.clear())
+afterEach(() => {
+  queryClient.clear()
+  vi.unstubAllGlobals()
+})
 
 describe('useHabits (mobile query hook)', () => {
   it.each([false, true])('loads every unfiltered inventory page, General=%s', async (isGeneral) => {
     const fixture = createMoveInventoryFixture('2026-09-12')
-    mocks.apiClient.mockImplementation((url: string) => Promise.resolve(fixture.response(url)))
+    mocks.respond.mockImplementation((url: string) => Promise.resolve(fixture.response(url)))
     renderHookCapture(() => useHabits(isGeneral ? { isGeneral: true } : {}))
     const items = await lastQuery().queryFn() as HabitScheduleItem[]
     const normalized = normalizeHabitQueryData(items)
     const expected = isGeneral ? ['general-one', 'general-two', 'general-child']
       : fixture.optionIds.filter((id): id is string => id !== null && !id.startsWith('general')).concat(['finished', 'finished-child'])
     expect(new Set(normalized.habitsById.keys())).toEqual(new Set(expected))
-    expect(mocks.apiClient.mock.calls.map(([url]) => String(url))).toEqual(isGeneral
+    expect(requestedUrls()).toEqual(isGeneral
       ? ['/api/habits?isGeneral=true&pageSize=200', '/api/habits?isGeneral=true&page=2&pageSize=200']
       : ['/api/habits?pageSize=200', '/api/habits?page=2&pageSize=200'])
   })
 
   it.each([false, true])('never publishes a first inventory page after a later failure, General=%s', async (isGeneral) => {
     const fixture = createMoveInventoryFixture('2026-09-12')
-    mocks.apiClient.mockImplementation((url: string) => {
+    mocks.respond.mockImplementation((url: string) => {
       if (url.includes('page=2')) return Promise.reject(new Error('page unavailable'))
       return Promise.resolve(fixture.response(url))
     })
     renderHookCapture(() => useHabits(isGeneral ? { isGeneral: true } : {}))
     await expect(lastQuery().queryFn()).rejects.toThrow('page unavailable')
-    expect(mocks.setQueryData).not.toHaveBeenCalled()
+    expect(publishedData()).toEqual([])
   })
 
   it.each([
@@ -151,7 +159,7 @@ describe('useHabits (mobile query hook)', () => {
     const filters = isGeneral ? { isGeneral: true } : {}
     let release: () => void = () => {}
     const held = new Promise<void>((resolve) => { release = resolve })
-    mocks.apiClient.mockImplementation(async (url: string) => {
+    mocks.respond.mockImplementation(async (url: string) => {
       if (url.includes('page=2')) await held
       return fixture.response(url)
     })
@@ -159,15 +167,15 @@ describe('useHabits (mobile query hook)', () => {
     const client = new CoreQueryClient({ defaultOptions: { queries: { retry: false } } })
     if (warm) client.setQueryData(habitKeys.list(filters), (isGeneral ? fixture.general : fixture.scheduled).flat())
     const pending = client.fetchQuery({ queryKey: lastQuery().queryKey, queryFn: lastQuery().queryFn }).catch((error: unknown) => error)
-    await vi.waitFor(() => expect(mocks.apiClient).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(requests).toHaveLength(2))
     advanceAccountGeneration()
     await resetAccountQueries(client, mode)
     release()
     await held
     expect(await pending).toBeInstanceOf(CancelledError)
-    await vi.waitFor(() => expect(mocks.setQueryData).not.toHaveBeenCalled())
+    expect(publishedData()).toEqual([])
     expect(client.getQueryData(habitKeys.list(filters))).toBeUndefined()
-    mocks.apiClient.mockResolvedValue({ items: [createMockHabitScheduleItem({ id: 'next-account' })], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 })
+    mocks.respond.mockResolvedValue({ items: [createMockHabitScheduleItem({ id: 'next-account' })], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 })
     const items = await client.fetchQuery({ queryKey: lastQuery().queryKey, queryFn: lastQuery().queryFn })
     expect(Array.from(normalizeHabitQueryData(items as HabitScheduleItem[]).habitsById.keys())).toEqual(['next-account'])
     client.clear()
@@ -176,10 +184,10 @@ describe('useHabits (mobile query hook)', () => {
   it('starts the first list and schedule reads before either resolves', async () => {
     const today = '2026-09-12'
     const pending: { url: string; resolve: (page: unknown) => void }[] = []
-    mocks.apiClient.mockImplementation((url: string) => new Promise((resolve) => { pending.push({ url, resolve }) }))
+    mocks.respond.mockImplementation((url: string) => new Promise((resolve) => { pending.push({ url, resolve }) }))
     renderHookCapture(() => useHabits({}, { scheduleDate: today }))
     const loading = lastQuery().queryFn()
-    expect(pending).toHaveLength(2)
+    await vi.waitFor(() => expect(pending).toHaveLength(2))
     expect(pending.some(({ url }) => url.includes('dateFrom='))).toBe(true)
     for (const request of pending) {
       const items = request.url.includes('dateFrom=') ? createHabitViewScheduleItems(today) : createHabitViewItems(today, 'all')
@@ -191,7 +199,7 @@ describe('useHabits (mobile query hook)', () => {
 
   it('enriches undated Todos membership with dated overdue and schedule facts', async () => {
     const today = '2026-09-12'
-    mocks.apiClient.mockImplementation((url: string) => {
+    mocks.respond.mockImplementation((url: string) => {
       const items = url.includes('dateFrom=') ? createHabitViewScheduleItems(today) : createHabitViewItems(today, 'all')
       return Promise.resolve({ items, page: 1, pageSize: 200, totalCount: items.length, totalPages: 1 })
     })
@@ -207,7 +215,7 @@ describe('useHabits (mobile query hook)', () => {
   })
 
   it('keys the query on the filters and defaults to a large page size', async () => {
-    mocks.apiClient.mockResolvedValue({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 1 })
+    mocks.respond.mockResolvedValue({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 1 })
 
     renderHookCapture(() => useHabits({}))
 
@@ -215,32 +223,32 @@ describe('useHabits (mobile query hook)', () => {
     expect(query.queryKey).toEqual(habitKeys.list({}))
 
     await query.queryFn()
-    expect(mocks.apiClient).toHaveBeenCalledWith('/api/habits?pageSize=200')
+    expect(requestedUrls()).toEqual(['/api/habits?pageSize=200'])
   })
 
   it('does not override the page size for date-bounded single-day queries', async () => {
-    mocks.apiClient.mockResolvedValue({ items: [], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 })
+    mocks.respond.mockResolvedValue({ items: [], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 })
 
     renderHookCapture(() => useHabits({ dateFrom: '2025-01-01', dateTo: '2025-01-01' }))
 
     await lastQuery().queryFn()
-    expect(mocks.apiClient).toHaveBeenCalledWith('/api/habits?dateFrom=2025-01-01&dateTo=2025-01-01')
+    expect(requestedUrls()).toEqual(['/api/habits?dateFrom=2025-01-01&dateTo=2025-01-01'])
   })
 
   it('records the total for a complete Today query with one full page', async () => {
     const filters = { dateFrom: '2025-01-01', dateTo: '2025-01-01', includeOverdue: true }
-    mocks.apiClient.mockResolvedValue({ items: Array.from({ length: 50 }, (_, index) => createMockHabitScheduleItem({ id: `habit-${index}` })),
+    mocks.respond.mockResolvedValue({ items: Array.from({ length: 50 }, (_, index) => createMockHabitScheduleItem({ id: `habit-${index}` })),
       page: 1, pageSize: 50, totalCount: 50, totalPages: 1 })
 
     renderHookCapture(() => useHabits(filters, { completeDay: true }))
     await lastQuery().queryFn()
 
-    expect(mocks.setQueryData).toHaveBeenCalledWith(habitKeys.listTotalCount(filters), 50)
+    expect(queryClient.getQueryData(habitKeys.listTotalCount(filters))).toBe(50)
   })
 
   it('loads a detail parent on page two without changing ordinary day queries', async () => {
     const filters = { dateFrom: '2025-01-01', dateTo: '2025-01-01' }
-    mocks.apiClient.mockResolvedValueOnce({ items: [createMockHabitScheduleItem({ id: 'other' })], page: 1, pageSize: 50, totalCount: 2, totalPages: 2 })
+    mocks.respond.mockResolvedValueOnce({ items: [createMockHabitScheduleItem({ id: 'other' })], page: 1, pageSize: 50, totalCount: 2, totalPages: 2 })
       .mockResolvedValueOnce({ items: [createMockHabitScheduleItem({ id: 'parent', children: [createMockHabitScheduleChild({ id: 'child' })] })], page: 2, pageSize: 50, totalCount: 2, totalPages: 2 })
       .mockResolvedValueOnce({ items: [createMockHabitScheduleItem({ id: 'other' })], page: 1, pageSize: 50, totalCount: 2, totalPages: 2 })
     renderHookCapture(() => useHabits(filters, { completeDay: true }))
@@ -249,7 +257,7 @@ describe('useHabits (mobile query hook)', () => {
     renderHookCapture(() => useHabits(filters))
     expect(lastQuery().queryKey).not.toEqual(detailQuery.queryKey)
     expect((await lastQuery().queryFn() as { id: string }[]).map((item) => item.id)).toEqual(['other'])
-    expect(mocks.apiClient).toHaveBeenCalledTimes(3)
+    expect(requests).toHaveLength(3)
   })
 })
 
@@ -264,7 +272,7 @@ describe('useHabits refetch behavior', () => {
 
 describe('useHabitDetail (mobile)', () => {
   it('fetches habit detail when id is provided', async () => {
-    mocks.apiClient.mockResolvedValue(validDetail)
+    mocks.respond.mockResolvedValue(validDetail)
 
     renderHookCapture(() => useHabitDetail('h-1'))
     const query = lastQuery()
@@ -273,7 +281,7 @@ describe('useHabitDetail (mobile)', () => {
     expect(query.enabled).toBe(true)
 
     await expect(query.queryFn()).resolves.toMatchObject({ id: 'h-1', title: 'Exercise' })
-    expect(mocks.apiClient).toHaveBeenCalledWith('/api/habits/h-1', { signal: expect.any(AbortSignal) })
+    expect(requests).toEqual([{ url: '/api/habits/h-1', signal: expect.any(AbortSignal) }])
   })
 
   it('does not enable the query when id is null', () => {
@@ -295,7 +303,7 @@ describe('useHabitDetail (mobile)', () => {
 
 describe('useHabitMetrics (mobile)', () => {
   it('fetches metrics from the metrics endpoint', async () => {
-    mocks.apiClient.mockResolvedValue({
+    mocks.respond.mockResolvedValue({
       weeklyCompletionRate: 85,
       monthlyCompletionRate: 70,
       currentStreak: 5,
@@ -306,7 +314,7 @@ describe('useHabitMetrics (mobile)', () => {
 
     renderHookCapture(() => useHabitMetrics('h-1'))
     await expect(lastQuery().queryFn()).resolves.toEqual(validMetrics)
-    expect(mocks.apiClient).toHaveBeenCalledWith('/api/habits/h-1/metrics', { signal: expect.any(AbortSignal) })
+    expect(requests).toEqual([{ url: '/api/habits/h-1/metrics', signal: expect.any(AbortSignal) }])
   })
 
   it('does not enable the query when id is null', () => {
@@ -317,11 +325,11 @@ describe('useHabitMetrics (mobile)', () => {
 
 describe('useHabitLogs (mobile)', () => {
   it('fetches logs from the logs endpoint', async () => {
-    mocks.apiClient.mockResolvedValue(validLogs)
+    mocks.respond.mockResolvedValue(validLogs)
 
     renderHookCapture(() => useHabitLogs('h-1'))
     await expect(lastQuery().queryFn()).resolves.toEqual(validLogs)
-    expect(mocks.apiClient).toHaveBeenCalledWith('/api/habits/h-1/logs', { signal: expect.any(AbortSignal) })
+    expect(requests).toEqual([{ url: '/api/habits/h-1/logs', signal: expect.any(AbortSignal) }])
   })
 
   it('does not enable the query when id is null', () => {
@@ -332,14 +340,14 @@ describe('useHabitLogs (mobile)', () => {
 
 describe('useHabitFullDetail (mobile)', () => {
   it('fetches the full detail endpoint', async () => {
-    mocks.apiClient.mockResolvedValue(validFullDetail)
+    mocks.respond.mockResolvedValue(validFullDetail)
 
     renderHookCapture(() => useHabitFullDetail('h-1'))
     const query = lastQuery()
     expect(query.queryKey).toEqual(habitKeys.fullDetail('h-1'))
 
     await expect(query.queryFn()).resolves.toMatchObject({ habit: { id: 'h-1', title: 'Exercise' }, metrics: validMetrics, logs: validLogs })
-    expect(mocks.apiClient).toHaveBeenCalledWith('/api/habits/h-1/detail', { signal: expect.any(AbortSignal) })
+    expect(requests).toEqual([{ url: '/api/habits/h-1/detail', signal: expect.any(AbortSignal) }])
   })
 
   it('does not enable the query when id is null', () => {
@@ -350,7 +358,7 @@ describe('useHabitFullDetail (mobile)', () => {
 
 describe('useTotalHabitCount (mobile)', () => {
   it('reads the lightweight count endpoint when authenticated', async () => {
-    mocks.apiClient.mockResolvedValue({ count: 42 })
+    mocks.respond.mockResolvedValue({ count: 42 })
 
     renderHookCapture(() => useTotalHabitCount())
     const query = lastQuery()
@@ -358,11 +366,11 @@ describe('useTotalHabitCount (mobile)', () => {
     expect(query.enabled).toBe(true)
 
     await query.queryFn()
-    expect(mocks.apiClient).toHaveBeenCalledWith('/api/habits/count')
+    expect(requestedUrls()).toEqual(['/api/habits/count'])
   })
 
   it('does not enable the query when unauthenticated', () => {
-    mocks.isAuthenticated = false
+    setAuthenticated(false)
 
     renderHookCapture(() => useTotalHabitCount())
     expect(lastQuery().enabled).toBe(false)
@@ -371,7 +379,7 @@ describe('useTotalHabitCount (mobile)', () => {
 
 describe('useHabits pagination + accessors', () => {
   it('fetches and concatenates every page for an unbounded multi-page list', async () => {
-    mocks.apiClient
+    mocks.respond
       .mockResolvedValueOnce({ items: [createMockHabitScheduleItem({ id: 'a' })], page: 1, pageSize: 200, totalCount: 2, totalPages: 2 })
       .mockResolvedValueOnce({ items: [createMockHabitScheduleItem({ id: 'b' })], page: 2, pageSize: 200, totalCount: 2, totalPages: 2 })
 
@@ -379,7 +387,7 @@ describe('useHabits pagination + accessors', () => {
     const items = (await lastQuery().queryFn()) as { id: string }[]
 
     expect(items.map((item) => item.id)).toEqual(['a', 'b'])
-    expect(mocks.apiClient).toHaveBeenCalledTimes(2)
+    expect(requests).toHaveLength(2)
   })
 
   it('returns an empty child list before habit data has loaded', () => {
@@ -411,18 +419,17 @@ describe('useHabitCountLoaded (mobile)', () => {
 
 it('loads only the requested search page and preserves its totals', async () => {
   const response = { items: [{ ...createMockHabit({ id: 'last' }), children: [], linkedGoals: [] }], page: 2, pageSize: 20, totalCount: 21, totalPages: 2 }
-  mocks.apiClient.mockResolvedValue(response)
+  mocks.respond.mockResolvedValue(response)
   renderHookCapture(() => useSearchHabits({ search: 'walk', page: 2, pageSize: 20 }))
   const query = lastQuery()
   const page = await query.queryFn()
   expect(query.select?.(page)).toMatchObject({ totalCount: 21, totalPages: 2, currentPage: 2 })
-  expect(mocks.apiClient).toHaveBeenCalledTimes(1)
-  expect(mocks.apiClient).toHaveBeenCalledWith('/api/habits?search=walk&page=2&pageSize=20')
+  expect(requestedUrls()).toEqual(['/api/habits?search=walk&page=2&pageSize=20'])
 })
 
 describe('habit detail response validation', () => {
   beforeEach(() => {
-    mocks.apiClient.mockReset()
+    mocks.respond.mockReset()
   })
 
 
@@ -431,20 +438,20 @@ describe('habit detail response validation', () => {
     { label: 'missing page totals', body: { items: [] } },
     { label: 'invalid scheduled habit', body: { items: [{}], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 } },
   ])('rejects $label used by habit detail', async ({ body }) => {
-    mocks.apiClient.mockResolvedValue(body)
+    mocks.respond.mockResolvedValue(body)
     renderHookCapture(() => useHabits({}))
     await expect(lastQuery().queryFn()).rejects.toMatchObject({ name: 'ZodError' })
   })
 
   it('rejects an invalid later habit page', async () => {
     const firstPage = { items: [createMockHabitScheduleItem()], page: 1, pageSize: 1, totalCount: 2, totalPages: 2 }
-    mocks.apiClient.mockResolvedValueOnce(firstPage).mockResolvedValueOnce({})
+    mocks.respond.mockResolvedValueOnce(firstPage).mockResolvedValueOnce({})
     renderHookCapture(() => useHabits({}))
     await expect(lastQuery().queryFn()).rejects.toMatchObject({ name: 'ZodError' })
   })
 
   it.each(invalidMetricsBodies)('rejects metrics with $label', async ({ body }) => {
-    mocks.apiClient.mockResolvedValue(body)
+    mocks.respond.mockResolvedValue(body)
     renderHookCapture(() => useHabitMetrics('h-1'))
     await expect(lastQuery().queryFn()).rejects.toMatchObject({ name: 'ZodError' })
   })
@@ -458,7 +465,7 @@ describe('habit detail response validation', () => {
     { label: 'nested metrics', hook: useHabitFullDetail, body: { ...validFullDetail, metrics: {} } },
     { label: 'nested logs', hook: useHabitFullDetail, body: { ...validFullDetail, logs: [{}] } },
   ])('rejects invalid $label', async ({ hook, body }) => {
-    mocks.apiClient.mockResolvedValue(body)
+    mocks.respond.mockResolvedValue(body)
     renderHookCapture(() => hook('h-1'))
     await expect(lastQuery().queryFn()).rejects.toMatchObject({ name: 'ZodError' })
   })
@@ -470,7 +477,7 @@ describe('habit detail response validation', () => {
     { label: 'full detail', hook: useHabitFullDetail },
   ])('propagates a failed $label request', async ({ hook }) => {
     const failure = new Error('Request failed')
-    mocks.apiClient.mockRejectedValue(failure)
+    mocks.respond.mockRejectedValue(failure)
     renderHookCapture(() => hook('h-1'))
     await expect(lastQuery().queryFn()).rejects.toBe(failure)
   })
@@ -479,7 +486,7 @@ describe('habit detail response validation', () => {
 
 describe('serialized reminder reads through the mobile queries', () => {
   it('loads list, detail and full detail with canonical reminders', async () => {
-    mocks.apiClient.mockImplementation((url: string) => Promise.resolve(
+    mocks.respond.mockImplementation((url: string) => Promise.resolve(
       url.endsWith('/detail') ? reminderWire.HabitFullDetailResponse
         : url.includes('?') ? reminderWire['PaginatedResponse`1'] : reminderWire.HabitDetailResponse))
     const reminders = { scheduledReminders: [{ when: 'same_day' }, { when: 'day_before' }], relativeReminders: [{ when: 'same_day' }, { when: 'day_before' }] }
@@ -489,6 +496,6 @@ describe('serialized reminder reads through the mobile queries', () => {
     await expect(lastQuery().queryFn()).resolves.toMatchObject(reminders)
     renderHookCapture(() => useHabitFullDetail('reminder'))
     await expect(lastQuery().queryFn()).resolves.toMatchObject({ habit: reminders })
-    expect(mocks.apiClient).toHaveBeenCalledTimes(3)
+    expect(requests).toHaveLength(3)
   })
 })

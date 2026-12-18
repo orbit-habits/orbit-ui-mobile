@@ -226,10 +226,10 @@ export function useDrillNavigation(
     feedbackPendingRef.current = false
     activeParentIdRef.current = null
     setDrillLoading(false)
-    setDrillStack([])
-    setDrillChildrenMap(new Map())
-    setDrillHabitsById(new Map())
-    setSettlementUpdatedAtById(new Map())
+    setDrillStack((previous) => previous.length === 0 ? previous : [])
+    setDrillChildrenMap((previous) => previous.size === 0 ? previous : new Map())
+    setDrillHabitsById((previous) => previous.size === 0 ? previous : new Map())
+    setSettlementUpdatedAtById((previous) => previous.size === 0 ? previous : new Map())
   }, [setDrillChildrenMap, setDrillLoading, setDrillHabitsById, setSettlementUpdatedAtById, setDrillStack])
 
   const refreshCurrent = useCallback(async () => {

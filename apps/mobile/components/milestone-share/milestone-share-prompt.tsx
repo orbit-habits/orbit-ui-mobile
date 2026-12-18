@@ -143,7 +143,7 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
       shareText: t('milestoneShare.shareText'),
       url: referralUrl,
     })
-  const notice = hasError ? (
+  const notice = guided && hasError ? (
     <Text
       accessibilityRole="alert"
       style={[styles.errorText, { width: '100%' }]}
@@ -162,6 +162,7 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
       onClose={() => setShown(null)}
       title={t('milestoneShare.title')}
       sentence={t('milestoneShare.body')}
+      sentenceError={hasError ? t('milestoneShare.shareError') : undefined}
       {...actionProps}
     >
       <View style={styles.cardWrap}>

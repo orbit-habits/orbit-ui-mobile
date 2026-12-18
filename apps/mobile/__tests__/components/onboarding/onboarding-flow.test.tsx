@@ -604,18 +604,110 @@ describe('OnboardingFlow state model', () => {
     expect(skip.props).toMatchObject({ variant: 'ghost', size: 'sm' })
   })
 
-  it('waits for Astra before exposing schedule actions and persists its flexible cadence', async () => {
+  it('moves on while Astra reads and persists its flexible cadence when the person chose nothing', async () => {
     let resolveSuggestion!: (value: HabitSetupSuggestion) => void
     mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
     const tree = await mount(true)
     await enterSentence(tree, 'Walk 3 times a week')
     await click(tree, 'onboarding.flow.continue')
-    expect(byType(tree.root, 'PillButton').some((node) => node.props.children === 'onboarding.flow.create')).toBe(false)
+    expect(byType(tree.root, 'PillButton').some((node) => node.props.children === 'onboarding.flow.create')).toBe(true)
     await TestRenderer.act(() => resolveSuggestion({ emoji: '🚶', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true, flexibleTarget: 3, dueTime: null, subHabits: [], checklistItems: [] }))
     await click(tree, 'onboarding.flow.create')
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({
       frequencyUnit: 'Week', frequencyQuantity: 3, intervalWeeks: 1, isFlexible: true,
     }))
+  })
+
+  describe('a late Orbit answer', () => {
+    const dailyAnswer: HabitSetupSuggestion = { emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }
+
+    function holdAnswer() {
+      let release!: (value: HabitSetupSuggestion) => void
+      mocks.suggest.mockReturnValueOnce(new Promise<HabitSetupSuggestion>((resolve) => { release = resolve }))
+      return () => TestRenderer.act(() => release(dailyAnswer))
+    }
+
+    function dayButton(tree: ReturnType<typeof TestRenderer.create>, day: string) {
+      const button = byType(tree.root, 'Pressable').find((node) => node.props.accessibilityLabel === `onboarding.flow.when.daysLong.${day}`)
+      expect(button).toBeDefined()
+      return button!
+    }
+
+    function dayIsSelected(tree: ReturnType<typeof TestRenderer.create>, day: string) {
+      return prop<{ selected: boolean }>(dayButton(tree, day), 'accessibilityState').selected
+    }
+
+    it('keeps the day the person picked and does not mark the schedule as proposed', async () => {
+      mocks.realProposal = true
+      const release = holdAnswer()
+      const tree = await mount(true)
+      await enterSentence(tree, 'Read')
+      await click(tree, 'onboarding.flow.continue')
+      await TestRenderer.act(() => prop<() => void>(dayButton(tree, 'monday'), 'onPress')())
+      await release()
+      expect(dayIsSelected(tree, 'monday')).toBe(true)
+      expect(renderedText(tree)).not.toContain('onboarding.flow.when.astraRead')
+    })
+
+    it.each([
+      { path: 'Back', steps: ['back', 'continue'] },
+      { path: 'Create', steps: ['create', 'back', 'back', 'continue'] },
+      { path: 'an edit that is typed back', steps: ['back', 'Reads', 'Read', 'continue'] },
+    ])('keeps the day on Continue with the phrase of a settled read after $path', async ({ steps }) => {
+      mocks.realProposal = true
+      const release = holdAnswer()
+      const tree = await mount(true)
+      await enterSentence(tree, 'Read')
+      await click(tree, 'onboarding.flow.continue')
+      await TestRenderer.act(() => prop<() => void>(dayButton(tree, 'monday'), 'onPress')())
+      await release()
+      for (const step of steps) {
+        if (step.startsWith('Read')) await enterSentence(tree, step)
+        else if (step === 'back') await pressBack(tree)
+        else await click(tree, `onboarding.flow.${step}`)
+      }
+      expect(dayIsSelected(tree, 'monday')).toBe(true)
+      expect(renderedText(tree)).not.toContain('onboarding.flow.when.astraRead')
+    })
+
+    it('keeps the interval the person set', async () => {
+      mocks.realProposal = true
+      const release = holdAnswer()
+      const tree = await mount(true)
+      await enterSentence(tree, 'Read every Monday')
+      await click(tree, 'onboarding.flow.continue')
+      const more = byType(tree.root, 'Pressable').find((node) => node.props.accessibilityLabel === 'onboarding.flow.when.intervalMore')
+      expect(more).toBeDefined()
+      await TestRenderer.act(() => prop<() => void>(more!, 'onPress')())
+      await release()
+      expect(renderedText(tree)).toContain(2)
+      expect(renderedText(tree)).not.toContain('onboarding.flow.when.astraRead')
+    })
+
+    it('takes no field from an answer for a sentence the person changed', async () => {
+      const release = holdAnswer()
+      mocks.suggest.mockReturnValueOnce(new Promise<HabitSetupSuggestion>(() => {}))
+      const tree = await mount(true)
+      await enterSentence(tree, 'Read')
+      await click(tree, 'onboarding.flow.continue')
+      await pressBack(tree)
+      await enterSentence(tree, 'Walk')
+      await click(tree, 'onboarding.flow.continue')
+      await release()
+      expect(oneByType(tree.root, 'Schedule').props).toMatchObject({ emoji: '◎', proposed: false })
+    })
+
+    it('takes nothing from an answer that arrives after the habit is saved', async () => {
+      const release = holdAnswer()
+      const tree = await mount(true)
+      await enterSentence(tree, 'Read')
+      await click(tree, 'onboarding.flow.continue')
+      await click(tree, 'onboarding.flow.create')
+      expect(oneByType(tree.root, 'ReminderState')).toBeDefined()
+      await release()
+      await pressBack(tree)
+      expect(oneByType(tree.root, 'Schedule').props).toMatchObject({ emoji: '◎', proposed: false })
+    })
   })
 
   it.each([

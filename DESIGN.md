@@ -1512,7 +1512,7 @@ The header row holds the close control and no visible title. The accessible name
 
 The title is the `h1` role, on one line at 320 in both languages. The sentence is the `body` role in `--fg-2`. Orbit is Feliz after a milestone (the referral, the milestone share and the review request) and Parado in the other offers.
 
-The pinned footer stacks the actions as the result dialog does: the filled action on top, the ghost action under it, both `sm` and full width inside the 420 column, with a 12px gap. A prompt with a third choice adds a quiet ghost action last. Each sheet keeps every action it has. A message about a failed action sits in the footer above the stack. At 320 and 375 wide, at the default text size, the sheet fits with no scroll.
+The pinned footer stacks the actions as the result dialog does: the filled action on top, the ghost action under it, both `sm` and full width inside the 420 column, with a 12px gap. A prompt with a third choice adds a quiet ghost action last. Each sheet keeps every action it has. A sheet error takes the sentence slot and never adds a block. At 320 and 375 wide, at the default text size, the sheet fits with no scroll.
 
 ## Buttons
 

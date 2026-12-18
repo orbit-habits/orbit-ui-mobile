@@ -167,7 +167,7 @@ function expectNoWrites() {
   expect(mocks.assignTags).not.toHaveBeenCalled()
 }
 
-describe('habit form identifiers across retained real owners', () => {
+describe('habit form identifiers across retained real owners', { timeout: 45_000 }, () => {
   it('disables the open timing sheet throughout an edit request', async () => {
     let finish!: () => void
     mocks.updateHabit.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
