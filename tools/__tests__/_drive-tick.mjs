@@ -4122,6 +4122,31 @@ const FINDINGS_WORDS = [/Fix only the findings below/, /Change no line that they
 const CHECKS_WORDS = [/Fix what the failed checks name/, /Run each failed check red before the fix and green after it/, /Search the tree for no other failure/]
 const OLD_WORDS = /whole tree|whole class|Fix each instance|List each path/
 
+/** A red `pullfrog-approval` asks for no ci-fix, and a ci-fix order carries the findings that no launch answered. */
+const openFindingCases = async () => {
+  const blocking = [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: the test mocks three modules" }, { path: "tools/b.mjs", line: 9, body: "BLOCKING: no test fails without the flag" }]
+  const atHead = review(CHANGES_REQUESTED, HEAD, -10 * MINUTE, { blocking })
+  const earlier = review(CHANGES_REQUESTED, "e".repeat(40), -60 * MINUTE, { blocking })
+  const approval = check("pullfrog-approval", "FAILURE", { checkSuite: { app: { databaseId: 1768019 } } })
+  const run = async ({ reviews, checks = [check("Unit Tests", "FAILURE")], launches = [], runs = [] }) => {
+    const scene = scenario({ tickets: [ticket(7, { comments: launches })], runs, pulls: { ui: [pull(30, { reviews, checks, comments: [comment("ticket", "T"), RERAN] })] } })
+    await scene.run()
+    const records = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("launch", ""))).map((text) => JSON.parse(text.split("\n")[1]))
+    return { records, kinds: records.map((entry) => entry.kind), order: orderText(scene), carried: blocking.filter((finding) => orderText(scene).includes(finding.body)).length }
+  }
+  const gateOnly = await run({ reviews: [atHead], checks: [check("Unit Tests"), approval] })
+  same("drive: a red pullfrog-approval alone with 2 findings gives one fix launch with both findings and no ci-fix", [gateOnly.kinds, gateOnly.carried], [["fix"], 2])
+  const open = await run({ reviews: [earlier] })
+  same("drive: a ci-fix order carries the findings of a review that no launch answered, and its record names that review", [open.kinds, open.carried, open.records[0]?.reviewAt], [["ci-fix"], 2, earlier.submittedAt])
+  T("drive: that ci-fix order holds the failed check and the rule for both kinds of work", open.order.includes("### Unit Tests") && /Fix what the failed checks name and every finding below/.test(open.order) && open.order.includes(earlier.commit))
+  const answered = await run({ reviews: [earlier], launches: [comment("launch", JSON.stringify({ kind: "fix", part: null, branch: "chore/ticket-7-30", reviewAt: earlier.submittedAt }))] })
+  same("drive: a ci-fix order carries no finding that an earlier launch answered", [answered.kinds, answered.carried], [["ci-fix"], 0])
+  const approved = await run({ reviews: [earlier, review("APPROVED", "f".repeat(40), -30 * MINUTE)] })
+  same("drive: a ci-fix order carries no finding that a later approval closed", [approved.kinds, approved.carried], [["ci-fix"], 0])
+  const unfinished = await run({ reviews: [earlier], runs: [pullfrogRun(1, -61 * MINUTE, -MINUTE, "in_progress")] })
+  same("drive: a ci-fix waits while the run of the open review can still edit its findings", unfinished.kinds, [])
+}
+
 const classCases = async () => {
   const finding = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: the scope list lacks tools" }] })
   const fix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [finding] })] } })
@@ -9665,6 +9690,7 @@ export const driverUnit = async () => {
   await replanCases()
   await verdictWaitCases()
   await classCases()
+  await openFindingCases()
   await baseMergeCases()
   await reviewRunCases()
   await worktreeOccupantCases()
