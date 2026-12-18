@@ -1540,7 +1540,9 @@ export const closeTicket = async (number, seams = {}) => {
 }
 
 /**
- * Creates a ticket, adds its Projects card, sets its Status and writes its blockedBy links. GitHub CLI prints exactly
+ * Creates a ticket, adds its Projects card, sets its Status and writes its blockedBy links. A write after the create that fails never loses the created
+ * number: the result lists it in `failed` as `{ write, message }`, and `ensureOnBoard` repeats the board writes later (a created resource that a later step failed
+ * stays known, as Terraform keeps it tainted: https://developer.hashicorp.com/terraform/language/provisioners). GitHub CLI prints exactly
  * the created issue URL on stdout after a successful create (pkg/cmd/issue/create/create.go, `fmt.Fprintln(opts.IO.Out, newIssue.URL)`).
  */
 export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [] }, seams = {}) => {
@@ -1566,11 +1568,34 @@ export const createTicket = async ({ title, body, labels, milestone = null, stat
   const created = (await api.run(["issue", "create", "--repo", ticketRepository, "--title", title, "--body-file", "-", ...[...new Set(labels)].flatMap((label) => ["--label", label])], { input: body })).trim()
   const number = Number(new RegExp(`^https://github\\.com/${ticketRepository}/issues/([1-9]\\d*)$`).exec(created)?.[1])
   if (!Number.isInteger(number)) throw new Error(`gh issue create printed no issue URL for ${ticketRepository}`)
+  // The issue exists from here on. A failed write below never loses its number: the result names each failed write, and the caller keeps the number.
+  const failed = []
+  const attempt = async (write, step) => {
+    try {
+      await step()
+    } catch (error) {
+      failed.push({ write, message: error.message })
+    }
+  }
+  await attempt("board", () => addToBoard(api, number))
+  if (failed.length === 0) await attempt("status", () => setStatus(number, status, seams))
+  if (blockers.length > 0) await attempt("blockedBy", () => api.run(["issue", "edit", String(number), "--repo", ticketRepository, "--add-blocked-by", blockers.join(",")]))
+  return { number, url: created, title, milestone: null, status, failed }
+}
+
+const addToBoard = async (api, number) => {
   const { contentId } = await projectItemOf(api, number)
-  await graphql(api, ADD_ITEM_MUTATION, { project: tickets.projectId, content: contentId })
+  await graphql(api, ADD_ITEM_MUTATION, { project: api.config.tickets.projectId, content: contentId })
+}
+
+/**
+ * Puts a ticket on the project and sets its Status. A repeat is safe: `addProjectV2ItemById` returns the existing item for an item that is already there
+ * (https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects).
+ */
+export const ensureOnBoard = async (number, status, seams = {}) => {
+  const api = bind(seams)
+  await addToBoard(api, number)
   await setStatus(number, status, seams)
-  if (blockers.length > 0) await api.run(["issue", "edit", String(number), "--repo", ticketRepository, "--add-blocked-by", blockers.join(",")])
-  return { number, url: created, title, milestone: null, status }
 }
 
 const SENTRY_ORGANIZATION = "orbit-ai-habit-tracker"

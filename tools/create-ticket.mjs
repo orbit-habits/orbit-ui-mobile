@@ -20,9 +20,9 @@ A ticket that adds repeated or high-volume work (a poll, a tick, a loop, a rende
 Runs checkTicket and the owner-step check first and refuses a ticket that either one refuses, before any write.
 The owner-step check refuses a ticket that gives the owner a step outside the allowed list of the vault file; write it as a robot step. Validates every label,
 milestone, and blocker before creating the issue. Then adds it to the configured project, sets Status, and writes all blockedBy relations. Prints one JSON object with
-number, url, title, milestone, and status.
+number, url, title, milestone, status and failed (the later writes that failed). A write that fails after the create keeps the number in the output and exits 1.
 
-exit codes: 0 created, 1 the ticket check, a validation or a GitHub operation failed, 2 usage error`
+exit codes: 0 created, 1 the ticket check, a validation or a GitHub operation failed (or the issue exists and a later write failed), 2 usage error`
 
 if (process.argv.includes("--help") || process.argv.includes("-h")) {
   console.log(USAGE)
@@ -72,6 +72,8 @@ try {
   if (outside.length > 0) fail(1, `create-ticket: ${ownerStepRefusal(outside)}`)
   const created = await createTicket({ title, body, labels, milestone, status, blockedBy })
   console.log(JSON.stringify(created, null, 2))
+  // The issue exists, so its number stays on stdout. A failed board write exits 1: repeat it with ensureOnBoard, never create the ticket again.
+  if (created.failed.length > 0) fail(1, `create-ticket: issue #${created.number} exists, but a later write failed (${created.failed.map((entry) => entry.write).join(", ")}). Never create it again.`)
 } catch (error) {
   fail(1, `create-ticket: ${error.message}`)
 }

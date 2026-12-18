@@ -10,7 +10,7 @@ import { readMutants, runStryker } from "./stryker.mjs"
 /**
  * Runs the base mutants (`killed`) against the head tests, in the head checkout. `changed` is `Map<base path, diff entry>`.
  * `lostTests` holds the lost test files of the group. A mutant that no test killed (a timeout) belongs to all of them.
- * Returns `{ survived, review, changed }`.
+ * Returns `{ survived, review, changed, alive }`. `alive` holds the base mutants of `survived` that have a head place, for a run of more head tests.
  *
  * One run with `--force` on the head lines of every base kill that has a head place. Without `--force`, the Stryker differ reuses a base result.
  * It reuses a `Killed` result when no head test covers the lines, and it sees no edit outside the range of a test (a `beforeEach`, a helper).
@@ -74,7 +74,9 @@ export const headMutants = async ({ checkout, workspace, project, killed, change
     }
   }
   const judged = judgeMutants({ killed: judgeable, placeOf, headByKey, retried: true })
+  const alive = judgeable.filter((mutant) => placed.includes(mutant) && ["Survived", "NoCoverage"].includes(headByKey.get(mutantKey({ ...mutant, ...placeOf(mutant) }))?.status))
   return {
+    alive,
     survived: judged.survived.map((entry) => ({ ...entry, tests: entry.tests.length > 0 ? entry.tests : lostTests })),
     review: [...failed, ...judged.review.flatMap(({ mutant, place, reason }) => owners(mutant).map((test) => ({ test, file: place.file, start: place.start, end: place.end, reason })))],
     changed: judged.changed.flatMap((mutant) => owners(mutant).map((test) => ({ test, file: mutant.file, start: mutant.start, end: mutant.end }))),

@@ -100,7 +100,7 @@ export interface HabitListHandle {
   allLoadedIds: Set<string>
   markRecentlyCompleted: (habitId: string) => void
   checkAndPromptParentLog: (childHabitId: string) => void
-  settleBulkHabitResolutions: (resolutions: readonly HabitResolution[], date: string, settleParents?: boolean) => void
+  settleBulkHabitResolutions: (resolutions: readonly HabitResolution[], date: string) => void
 }
 
 export function HabitList({
@@ -286,7 +286,7 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
     onReorder: canReorder ? (direction) => latest.current.onReorder?.(direction) : undefined,
     onLog: () => latest.current.context.handleDirectToggle(latest.current.habit, 'log'),
     onUnlog: () => latest.current.context.handleDirectToggle(latest.current.habit, 'unlog'),
-    onSkip: canSkip ? () => { void latest.current.context.skipFromRow(latest.current.habit) } : undefined,
+    onSkip: canSkip ? () => latest.current.context.skipFromRow(latest.current.habit) : undefined,
     onDuplicate: () => latest.current.context.confirmations.promptDuplicate(latest.current.habit),
     onEdit: () => {
       const { context, habit } = latest.current
@@ -326,6 +326,7 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
         completionReadOnly={completionReadOnly}
         completionStatusUnavailable={completionStatusUnavailable}
         fillsCheckAtPress
+        leavesAtSkip
         completionReason={completionReasonKey ? t(completionReasonKey) : undefined}
         child={depth > 0}
         depth={depth}

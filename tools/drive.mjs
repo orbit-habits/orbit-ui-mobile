@@ -53,9 +53,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   Each row names its Account, Runner (claude or gemini), Home, Workers, Pace, Model, From, Until and Reviewer. A
   row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that
   cannot be read keeps the last good table (accounts.json in the state directory). Each row has its own line, the share
-  of its week gone times its Pace. A row runs 1 worker while its utilization is above its line, and 1 more for each 0.10
-  under the line, up to its Workers. A Pace of off runs Workers workers with no line. A launch takes the row with the
-  most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
+  of its week at the end of the current day (days of 24 hours from the week start) times its Pace. A row runs its
+  Workers while its utilization is under its line, and 1 worker at or over it. A Pace of off runs Workers workers with
+  no line. A launch takes the row with the most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
   The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
@@ -172,9 +172,9 @@ const BAD_LOGIN_MS = HOUR_MS
 const LOGIN_RETRY_MS = 10 * 60 * 1000
 const QUESTIONS_EVERY_MS = 2 * HOUR_MS
 const WEEK_MS = 7 * 24 * HOUR_MS
+const DAY_MS = 24 * HOUR_MS
 const HARNESS_REVIEW_EVERY_MS = 24 * HOUR_MS
 const WEEKLY_CAP = 0.9
-const SLOT_STEP = 0.1
 const MAX_WORKERS = 3
 const SLOT_EPSILON = 1e-9
 const RESET_TOLERANCE_SECONDS = 3600
@@ -183,6 +183,7 @@ const ALLOW_FILE = "over-limit.json"
 const ACCOUNTS_FILE = "accounts.json"
 const GEMINI_CHECK_FILE = "gemini-runner-check.json"
 const NOTICES_FILE = "notices.json"
+const BOARD_PENDING_FILE = "board-pending.json"
 const LOCK_GRANTS_FILE = "lock-grants.json"
 const NOTICE_KEYS_KEPT = 500
 const NOTICE_PENDING_KEPT = 50
@@ -481,19 +482,22 @@ export const priorityBlocked = (tickets, launchNumber = null) => {
 }
 
 /**
- * The weekly pace of the newest reading: `line` is the share of the week gone times `cap`, and the slots are 1 plus 1 for each 0.10
- * under it, up to `workers`. A row with an `until` before the reset of the week spends its quota by `until`: the line is the share of the
- * time from the start of the window (the week start, or `from` when later) to `until`, times `cap`. State is `unknown`, `reset`, `below`, `stopped` (`cap` or more) or `allowed` (the allow file names
- * the week). No reading, an ended week, or a stale reading with no worker running allows 1 slot, and none when `workers` is 0.
+ * The weekly pace of the newest reading. The week is split into days of 24 hours from its start (the reset of the week before), and
+ * `line` is the share of the week at the end of the current day times `cap`: the use that the row must reach by the end of today, such
+ * as 1/7 of the cap on the first day. A row under its line runs all its `workers`, so it reaches the line of the day before the day
+ * ends, and a row at or over its line runs 1. A row with an `until` before the reset of the week spends its quota by `until`: its days
+ * start at the start of the window (the week start, or `from` when later) and end at `until`. The line at the end of day N is N days over the length of the window, capped at 1, so a last day shorter than 24 hours gets only its own share. State is `unknown`, `reset`, `below`,
+ * `stopped` (`cap` or more) or `allowed` (the allow file names the week). No reading, an ended week, or a stale reading with no worker
+ * running allows 1 slot, and none when `workers` is 0.
  */
 export const paceState = ({ reading, now, allowance = null, workersRun = false, cap = WEEKLY_CAP, workers = MAX_WORKERS, from = null, until = null }) => {
   const end = reading === null ? null : reading.resetsAt * 1000
   if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: Math.min(1, workers), stopped: false }
   const begin = Math.max(end - WEEK_MS, from ?? -Infinity)
   const target = Math.min(end, until ?? Infinity)
-  const line = target <= begin ? cap : Math.min(1, Math.max(0, (now - begin) / (target - begin))) * cap
-  const under = line - reading.utilization
-  const headroom = Math.min(workers, Math.max(1, 1 + Math.floor((under + SLOT_EPSILON) / SLOT_STEP)))
+  const day = Math.max(1, Math.floor((now - begin) / DAY_MS) + 1)
+  const line = target <= begin ? cap : Math.min(1, (day * DAY_MS) / (target - begin)) * cap
+  const headroom = line - reading.utilization > SLOT_EPSILON ? workers : Math.min(1, workers)
   const stale = !workersRun && now - reading.at > HOUR_MS
   const over = reading.utilization >= cap - SLOT_EPSILON
   const allowed = allowance !== null && Math.abs(allowance.resetsAt - reading.resetsAt) < RESET_TOLERANCE_SECONDS
@@ -1550,10 +1554,55 @@ const ownerOf = (slug) => slug.split("/")[0]
 
 const issueLink = (env, number) => `https://github.com/${env.slugOf("tickets")}/issues/${number}`
 
+/** The tickets that exist but missed their board card or Status, each `{ number, status }`. */
+const readBoardPending = (stateDir) => {
+  try {
+    return JSON.parse(readFileSync(join(stateDir, BOARD_PENDING_FILE), "utf8")).filter((entry) => Number.isInteger(entry?.number))
+  } catch {
+    return []
+  }
+}
+
+const writeBoardPending = (stateDir, entries) => writeFileSync(join(stateDir, BOARD_PENDING_FILE), `${JSON.stringify(entries)}\n`)
+
+/**
+ * The one creator of a ticket in the driver. A write after the create can fail (the board add, the Status or the blockedBy link), and the created ticket keeps its
+ * number. A missed board write goes to the pending file, and `repairBoard` repeats it on a later tick.
+ */
+const createKept = async (env, input) => {
+  const created = await env.github.createTicket(input)
+  const failed = created.failed ?? []
+  if (failed.length === 0) return created
+  log(env, `ticket#${created.number}`, "create-partial", failed.map((entry) => `${entry.write}: ${entry.message}`).join("; "))
+  if (failed.some((entry) => entry.write !== "blockedBy") && env.stateDir) {
+    writeBoardPending(env.stateDir, [...readBoardPending(env.stateDir).filter((entry) => entry.number !== created.number), { number: created.number, status: created.status }])
+  }
+  return created
+}
+
+/** Repeats the board card and the Status of each created ticket that missed them. A failed repeat stays for the next tick. */
+export const repairBoard = async (env) => {
+  if (env.dryRun || !env.stateDir) return
+  const pending = readBoardPending(env.stateDir)
+  if (pending.length === 0) return
+  const left = []
+  for (const entry of pending) {
+    try {
+      await env.github.ensureOnBoard(entry.number, entry.status)
+    } catch (error) {
+      log(env, `ticket#${entry.number}`, "board-repair-error", error.message)
+      left.push(entry)
+    }
+  }
+  // The release loop runs beside the tick, so an entry that a release port wrote while the repair waited stays.
+  const handled = new Set(pending.map((entry) => entry.number))
+  writeBoardPending(env.stateDir, [...left, ...readBoardPending(env.stateDir).filter((entry) => !handled.has(entry.number))])
+}
+
 /** The one writer of a notice issue (pause, login, stop, rollback, restart). It carries the `notice` label, so the check and the launch ignore it. */
 const createNotice = async (env, { title, body, labels }) => {
   await env.github.ensureLabel("tickets", NOTICE_LABEL)
-  return env.github.createTicket({ title, body, labels: [...labels, NOTICE] })
+  return createKept(env, { title, body, labels: [...labels, NOTICE] })
 }
 
 /**
@@ -1578,7 +1627,7 @@ const openProblem = async (env, { title, body, notice }) => {
 const openBug = async (env, { title, body, notice = null }) => {
   let link = null
   try {
-    const created = notice === null ? await env.github.createTicket({ title, body, labels: HARNESS_BUG_LABELS }) : await createNotice(env, { title, body, labels: HARNESS_BUG_LABELS })
+    const created = notice === null ? await createKept(env, { title, body, labels: HARNESS_BUG_LABELS }) : await createNotice(env, { title, body, labels: HARNESS_BUG_LABELS })
     link = issueLink(env, created.number)
     return created
   } finally {
@@ -6862,6 +6911,7 @@ const runTick = async (env, mem) => {
   // Before the state read, so each pull request reads the protection that the file asks for.
   await syncRequiredChecks(env, mem)
   markPhase("setup")
+  await repairBoard(env).catch((error) => log(env, "board", "repair-error", error.message))
   let world
   try {
     const unseen = await reapExits(env, mem)
@@ -7055,7 +7105,11 @@ const shortSha = (sha) => sha.slice(0, 9)
 /** The ticket writes of the release train: a held step and a stopped train each get one harness Bug ticket. */
 const releaseTickets = (env) => ({
   bug: async ({ title, body, repoKey }) => {
-    const created = await env.github.createTicket({ title, body, labels: [`repo:${repoKey}`, "Bug"] })
+    // A stop that an earlier call already filed (its number was lost) keeps its one ticket.
+    const open = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--label", "Bug", "--json", "number,title", "--limit", "100"]))
+    const known = open.find((ticket) => ticket.title === title)
+    if (known) return known.number
+    const created = await createKept(env, { title, body, labels: [`repo:${repoKey}`, "Bug"] })
     await say(env, { key: `issue ${created.number}`, lines: ["⚠️ Uma release do Orbit parou.", cut(title, DETAIL_LIMIT)], link: issueLink(env, created.number) })
     return created.number
   },

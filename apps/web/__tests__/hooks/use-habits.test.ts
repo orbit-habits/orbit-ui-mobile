@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act, render, fireEvent, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from '@tanstack/react-query'
 import React from 'react'
-import { useHabits, useLogHabit, useSkipHabit, useCreateHabit, useDeleteHabit, useRestoreHabit, useUpdateHabit, useReorderHabits, useDuplicateHabit, useUpdateChecklist, useCreateSubHabit, useMoveHabitParent, useBulkCreateHabits, useBulkDeleteHabits, useBulkLogHabits, useBulkSkipHabits, useBulkMoveHabitParent } from '@/hooks/use-habits'
+import { useHabits, useLogHabit, useSkipHabit, useCreateHabit, useDeleteHabit, useRestoreHabit, useUpdateHabit, useReorderHabits, useDuplicateHabit, useUpdateChecklist, useCreateSubHabit, useMoveHabitParent, useBulkCreateHabits, useBulkDeleteHabits, useBulkLogHabits, useBulkSkipHabits } from '@/hooks/use-habits'
 import { useHabitDetail, useHabitFullDetail, useHabitLogs, useHabitMetrics, useSearchHabits } from '@/hooks/use-habit-queries'
 import { getTodayHabitList, habitKeys, goalKeys, gamificationKeys, profileKeys } from '@orbit/shared/query'
 import { createApiClientError } from '@orbit/shared'
@@ -2492,37 +2492,6 @@ describe('useBulkLogHabits', () => {
   })
 })
 
-describe('returning profile after other completion writes', () => {
-  it.each([
-    ['skip', () => useSkipHabit(), { habitId: 'h-1' }],
-    ['edit bad-habit flag', () => useUpdateHabit(), { habitId: 'h-1', data: { isBadHabit: true } }],
-    ['delete', () => useDeleteHabit(), 'h-1'],
-    ['restore', () => useRestoreHabit(), 'h-1'],
-    ['checklist', () => useUpdateChecklist(), { habitId: 'h-1', items: [] }],
-    ['bulk skip', () => useBulkSkipHabits(), [{ habitId: 'h-1' }]],
-  ] as const)('refreshes profile after %s', async (_name, useWrite, variables) => {
-    const actions = await import('@/lib/actions/habits')
-    vi.mocked(actions.skipHabit).mockResolvedValue(undefined)
-    vi.mocked(actions.updateHabit).mockResolvedValue(undefined)
-    vi.mocked(actions.deleteHabit).mockResolvedValue(undefined)
-    vi.mocked(actions.restoreHabit).mockResolvedValue(undefined)
-    vi.mocked(actions.updateChecklist).mockResolvedValue(undefined)
-    vi.mocked(actions.bulkSkipHabits).mockResolvedValue({ results: [{ index: 0, status: 'Success', habitId: 'h-1', error: null }] })
-    const queryClient = createQueryClient()
-    queryClient.setQueryData(profileKeys.detail(), { lastCompletionDate: '2026-08-20' })
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
-    const { result } = renderHook(
-      () => useWrite() as unknown as { mutateAsync: (input: never) => Promise<unknown> },
-      { wrapper: createWrapper(queryClient) },
-    )
-
-    await act(async () => { await result.current.mutateAsync(variables as never) })
-
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: profileKeys.all })
-    queryClient.clear()
-  })
-})
-
 describe('useBulkSkipHabits', () => {
   beforeEach(() => {
     mockFetch.mockReset()
@@ -3044,22 +3013,6 @@ it('does not attribute another bulk log extension to a cached no-op habit', asyn
     unmount()
     queryClient.clear()
   }
-})
-
-describe('useBulkMoveHabitParent', () => {
-  it('sends the selected set through one action and refreshes every habit view', async () => {
-    const { bulkMoveHabitParent } = await import('@/lib/actions/habits')
-    const request = { habitIds: ['one', 'two', 'three'], parentId: 'parent' }
-    const response = { results: request.habitIds.map((habitId, index) => ({ index, habitId, status: 'Success' as const })) }
-    vi.mocked(bulkMoveHabitParent).mockResolvedValue(response)
-    const queryClient = createQueryClient()
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-    const { result } = renderHook(() => useBulkMoveHabitParent(), { wrapper: createWrapper(queryClient) })
-    await act(() => result.current.mutateAsync(request))
-    expect(bulkMoveHabitParent).toHaveBeenCalledExactlyOnceWith(request, 'account-a')
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: habitKeys.all })
-    queryClient.clear()
-  })
 })
 
 

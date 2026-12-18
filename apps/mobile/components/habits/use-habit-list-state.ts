@@ -123,8 +123,8 @@ export function useHabitListQueries({ filters, view }: Pick<HabitListQueriesInpu
     [habitsQuery.data?.childrenByParent],
   )
 
-  const bulkLog = useBulkLogHabits({ suppressParentSettlement: true })
-  const bulkSkip = useBulkSkipHabits({ suppressParentSettlement: true })
+  const bulkLog = useBulkLogHabits()
+  const bulkSkip = useBulkSkipHabits()
   const { showError } = useAppToast()
   const logMutation = useLogHabit()
   const logMutateAsync = logMutation.mutateAsync

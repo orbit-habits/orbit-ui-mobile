@@ -17,6 +17,8 @@ export type ContentProps = Omit<MenuProps, 'open' | 'onClose' | 'anchorRef'> & {
   header?: ReactNode
   returnFocus?: () => HTMLElement | null
   restoreFocusOnSelect?: boolean
+  /** Runs at the press on a sheet item. `onSelect` waits until the sheet closes. */
+  onItemPress?: (id: string) => void
 }
 
 function visibleTabStop(element: HTMLElement) {
@@ -29,7 +31,7 @@ function visibleTabStop(element: HTMLElement) {
 
 type LoadedContentProps = ContentProps & { children: ReactNode; firstItemRef: RefObject<HTMLButtonElement | null> }
 
-export function Content({ id, items = [], onSelect, title, shortTitle, titleMode, presentation = 'auto', wideFrom = 900, align = 'end', returnFocus, restoreFocusOnSelect = true, children, firstItemRef }: Readonly<LoadedContentProps>) {
+export function Content({ id, items = [], onSelect, title, shortTitle, titleMode, presentation = 'auto', wideFrom = 900, align = 'end', onItemPress, returnFocus, restoreFocusOnSelect = true, children, firstItemRef }: Readonly<LoadedContentProps>) {
   const { open, close, triggerRef, canRestoreFocus } = useMenu()
   const wide = useViewportMatch(`(min-width: ${wideFrom}px)`)
   const selected = useRef(false)
@@ -72,7 +74,7 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
   if (items.length === 0) return null
   if (presentation === 'sheet' || (presentation === 'auto' && !wide)) {
     if (!open) return null
-    return <MenuSheet id={id} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
+    return <MenuSheet id={id} onItemPress={onItemPress} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
   }
   return <MenuItemsContext.Provider value={activate}><Portal>
     <Primitive.Content ref={contentRef} {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} align={align} sideOffset={8} collisionPadding={8} loop className="orbit-menu-panel" data-positioned="" inert={!open} aria-hidden={!open || undefined} onFocus={focusInitialItem} onEscapeKeyDown={handleAnchoredEscape} onPointerDownOutside={(event) => {
@@ -98,9 +100,9 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
   </Portal></MenuItemsContext.Provider>
 }
 
-function MenuSheet({ id, children, onSelect, onClose, title, shortTitle, titleMode, finalFocus, onSelectStart, firstItemRef, contentRef, onContentFocus }: Readonly<ContentProps & { children: ReactNode; firstItemRef: RefObject<HTMLButtonElement | null>; onSelectStart: () => void; onClose: () => void; finalFocus: () => boolean | HTMLElement; contentRef: (element: HTMLDivElement | null) => void; onContentFocus: (event: FocusEvent<HTMLDivElement>) => void }>) {
+function MenuSheet({ id, children, onItemPress, onSelect, onClose, title, shortTitle, titleMode, finalFocus, onSelectStart, firstItemRef, contentRef, onContentFocus }: Readonly<ContentProps & { children: ReactNode; firstItemRef: RefObject<HTMLButtonElement | null>; onSelectStart: () => void; onClose: () => void; finalFocus: () => boolean | HTMLElement; contentRef: (element: HTMLDivElement | null) => void; onContentFocus: (event: FocusEvent<HTMLDivElement>) => void }>) {
   const { sheetRef, closeSheet } = useSheetHost()
-  const activate = useCallback((id: string) => { onSelectStart(); closeSheet(() => onSelect?.(id)) }, [onSelectStart, closeSheet, onSelect])
+  const activate = useCallback((id: string) => { onSelectStart(); onItemPress?.(id); closeSheet(() => onSelect?.(id)) }, [onSelectStart, onItemPress, closeSheet, onSelect])
   return <MenuItemsContext.Provider value={activate}><div className="contents" onKeyDownCapture={(event) => {
     if (event.key === 'Tab') {
       event.stopPropagation()

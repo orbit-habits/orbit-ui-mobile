@@ -174,7 +174,7 @@ describe('useBulkActions replay acknowledgement', () => {
     await TestRenderer.act(async () => { await captured.current!.confirmBulkLog() })
 
     expect(habitListRef.current?.settleBulkHabitResolutions).toHaveBeenCalledWith(
-      [{ habitId: 'accepted', mode: 'log' }], VIEWED_DATE, false,
+      [{ habitId: 'accepted', mode: 'log' }], VIEWED_DATE,
     )
   })
 })
@@ -327,7 +327,7 @@ describe('useBulkActions reversibility boundary', () => {
     const { captured, onPartialFailure, onSuccess, settleBulkHabitResolutions } = renderBulkActions(new Set(['permanent', 'retry-a', 'retry-b', 'done']))
     await TestRenderer.act(async () => { await captured.current!.confirmBulkSkip() })
     expect(onPartialFailure).toHaveBeenCalledWith(['retry-a', 'retry-b'])
-    expect(settleBulkHabitResolutions).toHaveBeenCalledWith([{ habitId: 'done', mode: 'skip' }], VIEWED_DATE, false)
+    expect(settleBulkHabitResolutions).toHaveBeenCalledWith([{ habitId: 'done', mode: 'skip' }], VIEWED_DATE)
     expect(showToast.mock.calls[0]?.[0]?.message).toBe(`${reason}\n${message}`)
     const retry = showToast.mock.calls[0]?.[0]?.onAction as (() => void)
     await TestRenderer.act(async () => { retry(); await Promise.resolve() })
@@ -408,7 +408,7 @@ describe('useBulkActions reversibility boundary', () => {
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith([
       { habitId: 'h-1', mode: 'skip' },
       { habitId: 'h-2', mode: 'skip' },
-    ], VIEWED_DATE, false)
+    ], VIEWED_DATE)
     expect(onSuccess).toHaveBeenCalledTimes(1)
   })
 
@@ -430,7 +430,7 @@ describe('useBulkActions reversibility boundary', () => {
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith([
       { habitId: 'h-1', mode: 'log' },
       { habitId: 'h-2', mode: 'log' },
-    ], VIEWED_DATE, false)
+    ], VIEWED_DATE)
     expect(onSuccess).toHaveBeenCalledTimes(1)
   })
 
@@ -480,7 +480,7 @@ describe('useBulkActions reversibility boundary', () => {
     expect(mutation.mutateAsync).toHaveBeenCalledWith([{ habitId: 'h-1', date: VIEWED_DATE }])
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith(
       [{ habitId: 'h-1', mode }],
-      VIEWED_DATE, false,
+      VIEWED_DATE,
     )
   })
 
@@ -531,7 +531,7 @@ describe('useBulkActions reversibility boundary', () => {
     })
 
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith(
-      [{ habitId: 'h-1', mode }], VIEWED_DATE, false,
+      [{ habitId: 'h-1', mode }], VIEWED_DATE,
     )
     expect(selection).toEqual(new Set(['h-2']))
     expect(onSuccess).not.toHaveBeenCalled()

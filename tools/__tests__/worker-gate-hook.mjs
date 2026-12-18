@@ -17,7 +17,7 @@ const helperCases = () => {
   const resultOf = ({ stdout }) => JSON.parse(/@@RESULT@@(.*)$/m.exec(stdout)?.[1] ?? "null")
   const web = join(REPO_ROOT, "apps/web")
   const related = start(web, "related", "chromium", "components/calendar/calendar-load-error.tsx")
-  T("worker-gate-hook: a helper in a folder with no node_modules lists the related chromium files with the Vitest of the workspace", related.status === 0 && resultOf(related)?.length > 0, related.stderr)
+  T("worker-gate-hook: a helper in a folder with no node_modules lists each related chromium test with the files that it reaches, with the Vitest of the workspace", related.status === 0 && Object.entries(resultOf(related) ?? {}).some(([test, reached]) => test.endsWith(".test.tsx") && reached.includes("components/calendar/calendar-load-error.tsx")), related.stderr)
   const projectOf = start(web, "project-of", "__tests__/lib/app-version.test.ts")
   same("worker-gate-hook: the same helper copy names the project of a web test file", [projectOf.status, resultOf(projectOf)], [0, "jsdom"])
   const bare = start(dirname(copy), "project-of", "a.test.ts")
