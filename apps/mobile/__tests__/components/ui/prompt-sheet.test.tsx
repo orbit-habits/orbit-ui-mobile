@@ -92,7 +92,7 @@ describe('PromptSheet on Android', () => {
     expect(styleOf(content).marginTop).toBe(header ? -8 : undefined)
     expect(styleOf(content).marginBottom).toBe(header ? -24 : undefined)
     const title = tree.hosts().find((node) => node.props.children === en.marketingConsent.prompt.title)!
-    const copy = content.findAll((node) => node !== content && typeof node.type === 'string' && styleOf(node)?.gap !== undefined && node.findAll((child) => child === title).length > 0)[0]!
+    const copy = content.findAll((node) => node !== content && typeof node.type === 'string' && node.props.style != null && styleOf(node).gap !== undefined && node.findAll((child) => child === title).length > 0)[0]!
     expect([styleOf(content).gap, styleOf(copy).gap]).toEqual(header ? [8, 8] : [12, 12])
     expect(tree.hosts().some((node) => node.props.accessibilityLabel === 'common.close')).toBe(true)
     tree.unmount()
