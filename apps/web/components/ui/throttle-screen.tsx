@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useThrottleStore } from '@/stores/throttle-store'
 import { getQueryClient } from '@/lib/query-client'
 import { DesktopWindowBar } from '@/components/desktop-window-bar'
@@ -9,7 +10,7 @@ import { OrbitOverlayLayer } from './orbit-overlay-layer'
 
 /** A modal dialog makes the rest of the page inert and covers it, so the screen draws its own desktop window bar, after its content as the root layout does. */
 export function ThrottleScreen() {
-  const { error, clear } = useThrottleStore()
+  const { error, clear } = useThrottleStore(useShallow((state) => ({ error: state.error, clear: state.clear })))
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (error) dialog.current?.showModal()
