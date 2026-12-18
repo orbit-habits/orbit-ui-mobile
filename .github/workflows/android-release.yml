@@ -38,10 +38,6 @@ on:
         required: false
         type: boolean
         default: false
-      message:
-        description: Optional note recorded in this run's log and summary
-        required: false
-        type: string
       platform_only_reason:
         description: Leave empty for a release that mirrors iOS. Name the Android-specific defect to release Android alone
         required: false
