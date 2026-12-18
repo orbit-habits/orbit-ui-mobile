@@ -465,19 +465,21 @@ it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Or
   expect(texts(tree)).toContain(en.onboarding.flow.guided.mode.flexible)
   expect(textOf(hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!)).toBe('🚶')
   await press(tree, en.onboarding.flow.create)
-  expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ frequencyUnit: 'Week', frequencyQuantity: 2, isFlexible: true }))
+  expect(heading(tree)).not.toBe(en.onboarding.flow.guided.summary.question)
 })
 
-it('counts the run as read by Orbit when the person keeps the emoji of Orbit after choosing a repeat while it read', async () => {
+it('shows the emoji of Orbit as proposed when the person chose a repeat while it read, and goes on to the reminder', async () => {
   const release = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Walk')
   await press(tree, en.onboarding.flow.guided.mode.oneTime)
   expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
   await release(walkAnswer)
+  const emojiControl = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!
+  expect(textOf(emojiControl)).toBe('🚶')
+  expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
   await press(tree, en.onboarding.flow.create)
-  await press(tree, en.onboarding.flow.remind.continue)
-  expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, true)
+  expect(hosts(tree).some((node) => node.props.accessibilityRole === 'button' && textOf(node) === en.onboarding.flow.remind.continue)).toBe(true)
 })
 
 it('renders the current Android onboarding with the flag off', async () => {

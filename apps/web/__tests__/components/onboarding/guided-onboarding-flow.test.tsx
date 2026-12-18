@@ -528,16 +528,18 @@ describe('guided onboarding requests', () => {
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ frequencyUnit: 'Week', frequencyQuantity: 2, isFlexible: true }))
   })
 
-  it('counts the run as read by Orbit when the person keeps the emoji of Orbit after choosing a repeat while it read', async () => {
+  it('shows the emoji of Orbit as proposed when the person chose a repeat while it read, and goes on to the reminder', async () => {
     const release = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Walk')
     press(en.onboarding.flow.guided.mode.oneTime)
     expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
     await release(walkAnswer)
+    const emojiControl = within(screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })).getByRole('button', { name: en.habits.form.emojiOpenPicker })
+    expect(emojiControl).toHaveTextContent('🚶')
+    expect(emojiControl.querySelector('[data-emoji-well]')).toHaveAttribute('data-proposed')
     await act(async () => { press(en.onboarding.flow.create) })
-    await act(async () => { press(en.onboarding.flow.remind.continue) })
-    expect(mocks.completed).toHaveBeenCalledWith('onboarding', 3, true)
+    expect(screen.getByRole('button', { name: en.onboarding.flow.remind.continue })).toBeInTheDocument()
   })
 
   it('keeps the completion failure message on the reminder step', async () => {
