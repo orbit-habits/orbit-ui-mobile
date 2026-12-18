@@ -140,6 +140,7 @@ describe('mobile useTimezoneAutoSync', () => {
       method: 'PUT',
       payload: { timeZone: 'America/Sao_Paulo' },
       dedupeKey: 'profile-timezone-auto',
+      isCurrent: expect.any(Function),
     })
 
     expect(mocks.queryClient.setQueryData).toHaveBeenCalledWith(

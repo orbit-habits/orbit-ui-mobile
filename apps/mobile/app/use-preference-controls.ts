@@ -11,6 +11,7 @@ import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useAppTheme } from '@/lib/use-app-theme'
 import type { PreferencePicker } from '@/components/profile/preferences-sections'
 import { getAccountId, useAccountId } from '@/lib/account-scope'
+import { getAccountGeneration } from '@/lib/session-epoch'
 import { readShowGeneralOnToday, writeShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 
 export function usePreferenceControls() {
@@ -38,6 +39,8 @@ export function usePreferenceControls() {
 
   async function handleLanguageChange(locale: 'en' | 'pt-BR') {
     const previousLanguage = selectedLanguage
+    const accountGeneration = getAccountGeneration()
+    const isCurrent = () => getAccountGeneration() === accountGeneration
     setSelectedLanguage(locale)
     void i18n.changeLanguage(locale)
     try {
@@ -48,9 +51,12 @@ export function usePreferenceControls() {
         method: 'PUT',
         payload: { language: locale },
         dedupeKey: 'profile-language',
+        isCurrent,
       })
+      if (!isCurrent()) return
       patchProfile({ language: locale })
     } catch {
+      if (!isCurrent()) return
       setSelectedLanguage(previousLanguage)
       void i18n.changeLanguage(previousLanguage)
     }

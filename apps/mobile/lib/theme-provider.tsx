@@ -22,6 +22,7 @@ import type { ThemeMode } from '@orbit/shared/types/profile'
 import { useProfile } from '@/hooks/use-profile'
 import { resolveActiveScheme } from './resolve-active-scheme'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
+import { getAccountGeneration } from '@/lib/session-epoch'
 import {
   createSurfaces,
   createTokensV2,
@@ -48,7 +49,7 @@ export interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-function persistThemePreference(theme: ThemeMode): Promise<unknown> {
+function persistThemePreference(theme: ThemeMode, isCurrent?: () => boolean): Promise<unknown> {
   return performQueuedApiMutation({
     type: 'setThemePreference',
     scope: 'profile',
@@ -56,6 +57,7 @@ function persistThemePreference(theme: ThemeMode): Promise<unknown> {
     method: 'PUT',
     payload: { themePreference: theme },
     dedupeKey: 'profile-theme-preference',
+    isCurrent,
   })
 }
 
@@ -185,11 +187,13 @@ export function ThemeProvider({
 
   const applyTheme = useCallback((theme: ThemeMode) => {
     const prev = currentTheme
+    const accountGeneration = getAccountGeneration()
     setCurrentTheme(theme)
     setRuntimeTheme({ scheme: getRuntimeTheme().scheme, themeMode: theme })
     patchProfile({ themePreference: theme })
 
-    persistThemePreference(theme).catch((_err: unknown) => {
+    persistThemePreference(theme, () => getAccountGeneration() === accountGeneration).catch((_err: unknown) => {
+      if (getAccountGeneration() !== accountGeneration) return
       setCurrentTheme(prev)
       setRuntimeTheme({ scheme: getRuntimeTheme().scheme, themeMode: prev })
       patchProfile({ themePreference: prev })
