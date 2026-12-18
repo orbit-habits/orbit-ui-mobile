@@ -458,8 +458,9 @@ const evalHoldCases = async () => {
   const midway = world()
   await midway.tick()
   hold(midway)
+  writeFileSync(join(midway.stateDir, "proof.json"), JSON.stringify({ ticket: 7, startedAt: new Date(midway.clock.now).toISOString(), endedAt: null, until: new Date(midway.clock.now + HOUR).toISOString() }))
   await midway.drain()
-  same("release-train: a hold that starts after the API staging dispatch lets that run finish and holds the API production step",
+  same("release-train: a hold that starts after the API staging dispatch lets that run finish and holds the API production step, also while a proof is live",
     [midway.state().train.steps.filter((step) => step.service === "api").map((step) => `${step.id} ${step.state}`), releaseDispatches(midway.events).filter((entry) => entry.startsWith("orbit-api"))], [["api-staging verified", "api-production held"], ["orbit-api staging"]])
 
   const ended = world()
@@ -470,6 +471,26 @@ const evalHoldCases = async () => {
   await ended.drain()
   same("release-train: after the hold ends the next train plans the API again at once, inside the cadence",
     [ended.state().train.id !== first, releaseDispatches(ended.events).filter((entry) => entry.startsWith("orbit-api"))], [true, ["orbit-api staging", "orbit-api production"]])
+}
+
+/** The staging proof of the driver holds every service that still owes its staging release. */
+const proofHoldCases = async () => {
+  const w = world()
+  const record = (world, endedAt) => writeFileSync(join(world.stateDir, "proof.json"), JSON.stringify({ ticket: 7, startedAt: new Date(START).toISOString(), endedAt, until: new Date(START + HOUR).toISOString() }))
+  record(w, null)
+  await w.drain()
+  const held = w.state().train.steps.filter((step) => step.state === "held")
+  same("release-train: a live staging proof holds every release step of the API, web and landing, and dispatches none",
+    [held.map((step) => step.id), held[0]?.reason.includes("ticket #7"), releaseDispatches(w.events)], [["api-staging", "api-production", "web-staging", "web-production", "landing-staging", "landing-production"], true, []])
+  record(w, new Date(w.clock.now).toISOString())
+  await w.drain()
+  same("release-train: after the proof ends the next train releases what it held, inside the cadence", releaseDispatches(w.events).length, 6)
+
+  const dead = world()
+  record(dead, null)
+  dead.clock.now += HOUR
+  await dead.drain()
+  same("release-train: a proof record past its until holds nothing, so a run that died never holds for ever", releaseDispatches(dead.events).length, 6)
 }
 
 const holdCases = async () => {
@@ -1146,6 +1167,7 @@ export const cases = async () => {
   await scopeCases()
   await holdCases()
   await evalHoldCases()
+  await proofHoldCases()
   await refusalCases()
   await lostRunCases()
   await noGreenCases()

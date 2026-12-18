@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url"
 
 import { GATE_WORKFLOWS, NO_GREEN_COMMIT } from "../release-plan.mjs"
 import { apiClient, appStoreToken } from "./app-store-connect.mjs"
-import { holdReason, liveHold } from "./eval-hold.mjs"
+import { holdReason, liveHold, liveProof } from "./eval-hold.mjs"
 import { repositorySlugOf } from "./github.mjs"
 
 export const TRAIN_FILE = "release-train.json"
@@ -103,6 +103,9 @@ const mobileSteps = (plan) => ENVIRONMENTS.flatMap((environment) => ["android", 
 
 const touches = (files, patterns) => files.some((file) => patterns.some((pattern) => pattern.test(file)))
 
+/** True when the web release carries one of the files. Unknown files (null) count. */
+export const webChanged = (files) => files === null || touches(files, WEB_PATHS)
+
 /** The text of the `## Manual steps` section of a pull request body, or an empty string. */
 export const manualStepsOf = (body) => {
   const match = /^##\s+Manual steps\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(body ?? "")
@@ -132,21 +135,24 @@ const apiHoldReason = async (plan, ports) => {
 }
 
 /**
- * Holds each pending API step while an eval run against staging is live, so a release never lands in the middle of a run.
- * Returns the steps that it held. The step is held, not failed: it files no ticket, and the train that follows the end of the run plans the API again.
+ * Holds steps while a run against staging is live, so a release never lands in the middle of a run: each pending API step for an
+ * eval run, and each service that still owes its staging release for a proof of the driver. Returns the steps that it held. A held
+ * step is not failed: it files no ticket, and the train that follows the end of the run plans it again.
  */
-const holdApiForEval = (ctx, steps) => {
+const holdForStagingRun = (ctx, steps) => {
+  const proof = liveProof(ctx.stateDir, ctx.now())
   const record = liveHold(ctx.stateDir, ctx.now())
-  if (record === null) return []
-  const held = steps.filter((step) => step.service === "api" && step.state === "pending")
-  for (const step of held) Object.assign(step, { state: "held", group: "api", reason: holdReason(record), noted: true, evalHold: true })
+  const pending = steps.filter((step) => step.kind === "release" && step.state === "pending")
+  const proved = proof === null ? [] : pending.filter((step) => step.environment === "staging").map((step) => step.service)
+  const held = pending.filter((step) => proved.includes(step.service) || (record !== null && step.service === "api"))
+  for (const step of held) Object.assign(step, { state: "held", group: step.service, reason: proved.includes(step.service) ? `the staging proof of ticket #${proof.ticket} runs since ${proof.startedAt}` : holdReason(record), noted: true, evalHold: true })
   return held
 }
 
-/** True when the hold of an earlier train ended: its held API steps are cleared, and the next tick plans a new train at once. */
+/** True when the hold of an earlier train ended: its held steps are cleared, and the next tick plans a new train at once. */
 const resumeAfterEvalHold = (ctx, state) => {
   const held = state.train?.steps.filter((step) => step.evalHold === true && step.state === "held") ?? []
-  if (held.length === 0 || liveHold(ctx.stateDir, ctx.now()) !== null) return false
+  if (held.length === 0 || liveHold(ctx.stateDir, ctx.now()) !== null || liveProof(ctx.stateDir, ctx.now()) !== null) return false
   for (const step of held) step.evalHold = false
   state.requested = true
   save(ctx, state)
@@ -165,7 +171,7 @@ const decideSteps = async (plan, ports, notes) => {
   } else notes.push("api: nothing to release")
   if (byName.web?.needsRelease) {
     const files = byName.web.deployedSha === null ? null : await ports.changedFiles("ui", byName.web.deployedSha, byName.web.plannedSha)
-    if (files === null || touches(files, WEB_PATHS)) steps.push(...releaseSteps("web", byName.web))
+    if (webChanged(files)) steps.push(...releaseSteps("web", byName.web))
     else notes.push("web: no apps/web or packages/shared file changed")
   } else notes.push(`web: ${byName.web?.baselineError ?? "nothing to release"}`)
   if (byName.landing?.needsRelease) steps.push(...releaseSteps("landing", byName.landing))
@@ -478,7 +484,7 @@ const startTrain = async (ctx, state, forced) => {
   if (unreadable.length > 0) return ctx.log(`${iso(ctx.now())} release plan unreadable: ${unreadable.map((service) => `${service.name} ${service.baselineError}`).join("; ")}`)
   const notes = []
   const steps = await decideSteps(plan, ports, notes)
-  holdApiForEval(ctx, steps)
+  holdForStagingRun(ctx, steps)
   if (steps.length === 0) {
     state.requested = false
     save(ctx, state)
@@ -505,7 +511,7 @@ const startTrain = async (ctx, state, forced) => {
 
 const advanceTrain = async (ctx, state) => {
   const train = state.train
-  const heldNow = holdApiForEval(ctx, train.steps)
+  const heldNow = holdForStagingRun(ctx, train.steps)
   if (heldNow.length > 0) {
     save(ctx, state)
     for (const step of heldNow) stepLine(ctx, step, `held: ${step.reason}`)
