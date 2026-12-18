@@ -1,7 +1,7 @@
 import { configCache } from '@/lib/config-cache'
 import { create } from 'zustand'
-import * as Sentry from '@sentry/react-native'
 import { identifyPostHogUser, resetPostHogUser } from '@/lib/posthog'
+import { captureError } from '@/lib/sentry'
 import type { RefreshResponse, User } from '@orbit/shared/types/auth'
 import type { Profile } from '@orbit/shared/types/profile'
 import { API } from '@orbit/shared/api'
@@ -193,7 +193,7 @@ async function commitLoginCredentials(
     if (refreshToken) await setRefreshToken(refreshToken)
     else await clearRefreshToken()
   }
-  if (ownsLogin()) await saveWidgetToken(token).catch(Sentry.captureException)
+  if (ownsLogin()) await saveWidgetToken(token).catch(captureError)
   if (ownsLogin()) return publishSession()
 
   if (previousCredentials) {
@@ -202,7 +202,7 @@ async function commitLoginCredentials(
     if (previousCredentials.refreshToken) await setRefreshToken(previousCredentials.refreshToken)
     await (previousCredentials.token
       ? saveWidgetToken(previousCredentials.token)
-      : clearWidgetToken()).catch(Sentry.captureException)
+      : clearWidgetToken()).catch(captureError)
   }
   return null
 }
@@ -239,7 +239,7 @@ async function clearSessionCredentials(
     await clearAllTokens()
     await clearPendingGoogleAuthSession()
     clearGoogleErrorLogin()
-    await clearWidgetToken().catch(Sentry.captureException)
+    await clearWidgetToken().catch(captureError)
     return { epoch: getSessionEpoch(), refreshToken }
   })
 }
@@ -355,7 +355,7 @@ async function rotateSessionToken(
     if (!isCurrentCredentialObservation(ownership)) return false
     await setToken(data.token)
     await setRefreshToken(data.refreshToken)
-    await saveWidgetToken(data.token).catch(Sentry.captureException)
+    await saveWidgetToken(data.token).catch(captureError)
     if (tokenUser) bindStepUpStateToAccount(tokenUser.userId)
     credentialVersion += 1
     const sessionPhase = useAuthStore.getState().sessionPhase
@@ -558,7 +558,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await runSessionTeardown({
         authority: 'session-owner',
         epoch: ownership.epoch,
-      }, false).catch(Sentry.captureException)
+      }, false).catch(captureError)
       throw error
     }
   },
@@ -569,7 +569,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const returnUrlAttempt = getAuthReturnUrlAttempt()
     await import('@/hooks/use-push-notifications')
       .then((module) => module.unsubscribePushToken())
-      .catch(Sentry.captureException)
+      .catch(captureError)
 
     const teardown = await runSessionTeardown({
       ...(observedCredential
@@ -582,7 +582,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         method: 'POST',
         body: JSON.stringify({ refreshToken }),
         skipAuthRecovery: true,
-      }).catch(Sentry.captureException)
+      }).catch(captureError)
     }
 
     if (!teardown) return false
@@ -634,7 +634,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const restored = await withCredentialMutationLock(async () => {
       if (!isCurrentSessionEpoch(ownership.epoch)) return false
       if (!ownsSessionEstablishment && get().sessionPhase === 'establishing') return true
-      void saveWidgetToken(token).catch(Sentry.captureException)
+      void saveWidgetToken(token).catch(captureError)
       if (accountId) bindStepUpStateToAccount(accountId)
       await setQueryCacheScope(accountId)
       if (!isCurrentSessionEpoch(ownership.epoch)) return false

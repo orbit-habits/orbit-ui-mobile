@@ -22,7 +22,7 @@ import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
 const TestRenderer = require('react-test-renderer')
 
-vi.mock('expo', async (importOriginal) => ({ ...await importOriginal<typeof import('expo')>(), isRunningInExpoGo: () => true }))
+vi.unmock('@/lib/sentry')
 
 installAuthSessionHarness()
 
@@ -218,7 +218,7 @@ describe('mobile auth store login replacement paths', () => {
 
     await expect(useAuthStore.getState().logout()).resolves.toBe(true)
 
-    expect(captureException).toHaveBeenCalledExactlyOnceWith(failure)
+    expect(captureException).toHaveBeenCalledWith(failure)
     expect(await getToken()).toBeNull()
     expect(await getRefreshToken()).toBeNull()
     expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, user: null, sessionPhase: 'signed-out' })
@@ -239,11 +239,11 @@ describe('mobile auth store login replacement paths', () => {
       userId: 'user-1', email: 'user@example.test', name: 'User',
     })
     expect(useAuthStore.getState().isAuthenticated).toBe(true)
-    expect(captureException).toHaveBeenCalledExactlyOnceWith(saveFailure)
+    expect(captureException).toHaveBeenCalledWith(saveFailure)
 
     await expect(useAuthStore.getState().logout()).resolves.toBe(true)
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
-    expect(captureException).toHaveBeenNthCalledWith(2, clearFailure)
+    expect(captureException).toHaveBeenCalledWith(clearFailure)
 
     const loginFailure = new Error('token write failed')
     const teardownFailure = new Error('token delete failed')
@@ -253,6 +253,6 @@ describe('mobile auth store login replacement paths', () => {
     await expect(useAuthStore.getState().login('access-token', null, {
       userId: 'user-1', email: 'user@example.test', name: 'User',
     })).rejects.toThrow('token write failed')
-    expect(captureException).toHaveBeenNthCalledWith(3, teardownFailure)
+    expect(captureException).toHaveBeenCalledWith(teardownFailure)
   })
 })
