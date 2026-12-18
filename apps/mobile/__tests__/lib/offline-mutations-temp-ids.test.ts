@@ -10,7 +10,6 @@ vi.mock('expo-sqlite', async () => (await import('../support/offline-replay-harn
 vi.mock('@react-native-async-storage/async-storage', async () => (await import('../support/offline-replay-harness')).asyncStorageBoundary)
 vi.mock('@react-native-community/netinfo', async () => (await import('../support/offline-replay-harness')).netInfoBoundary)
 vi.mock('expo-crypto', async () => ({ randomUUID: (await import('node:crypto')).randomUUID }))
-vi.mock('@/lib/orbit-widget', () => ({ syncWidgetData: async () => {} }))
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 vi.setSystemTime(PINNED_TEST_TIME)
