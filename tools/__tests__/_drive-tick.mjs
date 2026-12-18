@@ -7931,8 +7931,8 @@ const releaseCases = async () => {
   await held.release()
   same("drive: the next release tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
 
-  // A stop whose Bug ticket missed the board still records its number, so the next ticks file nothing more, and a tick repeats the board writes.
-  const stopPorts = { ...fakePorts([]), dispatch: async () => { throw new Error("dispatch failed") } }
+  // A refused dispatch (HTTP 4xx) stops the train at once. A stop whose Bug ticket missed the board still records its number, so the next ticks file nothing more, and a tick repeats the board writes.
+  const stopPorts = { ...fakePorts([]), dispatch: async () => { throw new Error("HTTP 422: dispatch refused") } }
   const stopRun = scenario({ releasePorts: stopPorts })
   const ensured = []
   stopRun.env.github.createTicket = async (input) => { stopRun.calls.push(["createTicket", input]); return { number: 41, status: "Todo", failed: [{ write: "board", message: "Something went wrong while executing your query" }] } }
@@ -7953,7 +7953,7 @@ const releaseCases = async () => {
   same("drive: a board repair keeps the entry that a release port wrote while the repair waited", JSON.parse(readFileSync(join(racing.env.stateDir, "board-pending.json"), "utf8")), [{ number: 55, status: "Todo" }])
 
   // A Bug ticket with the same title that is open already (its number was lost) gets no second ticket.
-  const known = scenario({ releasePorts: stopPorts, routes: [["issue list", () => JSON.stringify([{ number: 52, title: "Release train stopped at api staging: dispatch failed: dispatch failed" }])]] })
+  const known = scenario({ releasePorts: stopPorts, routes: [["issue list", () => JSON.stringify([{ number: 52, title: "Release train stopped at api staging: dispatch failed: HTTP 422: dispatch refused" }])]] })
   await known.release()
   same("drive: a stop whose Bug ticket is open already files no second ticket", [only(known.calls, "createTicket").length, JSON.parse(readFileSync(join(known.env.stateDir, "release-train.json"), "utf8")).train.bug], [0, 52])
 
