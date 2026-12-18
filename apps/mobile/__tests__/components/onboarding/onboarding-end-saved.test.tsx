@@ -32,7 +32,6 @@ vi.mock('expo-router', () => {
   const router = { navigate: () => {}, replace: (to: string) => { opened.push(to) } }
   return { useRouter: () => router, router, useFocusEffect: (effect: () => void | (() => void)) => React.useEffect(effect, [effect]) }
 })
-vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: ({ onFinish }: { onFinish: () => Promise<void> }) => React.createElement('Text', { accessibilityRole: 'button', onPress: () => void onFinish() }, 'Leave the trial step') }))
 vi.mock('expo-device', () => ({ isDevice: true }))
 vi.mock('expo', async (importOriginal) => ({ ...(await importOriginal<typeof import('expo')>()), isRunningInExpoGo: () => false }))
 
@@ -190,7 +189,6 @@ describe('the saved end of the introduction', () => {
     await setOnboardingProPending('user-1', true)
     let tree!: ReactTestRenderer
     await act(async () => { tree = create(app()); await Promise.resolve() })
-    await vi.waitFor(() => press(tree, 'Leave the trial step'))
     await expectExitWith(0)
     await act(() => tree.unmount())
   })

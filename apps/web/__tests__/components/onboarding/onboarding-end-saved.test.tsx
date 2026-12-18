@@ -16,7 +16,6 @@ import { setOnboardingProPending, useOnboardingProPending } from '@/hooks/use-on
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
 const opened = vi.hoisted(() => [] as string[])
-vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: ({ onFinish }: { onFinish: () => Promise<void> }) => <button type="button" onClick={() => void onFinish()}>Leave the trial step</button> }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => name === 'auth_token' ? { value: ACCOUNT_A_ACCESS_TOKEN } : undefined, set: () => {}, delete: () => {} }) }))
 vi.mock('next/navigation', async (importOriginal) => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ push: (to: string) => { opened.push(to) }, replace: () => {} }), useSearchParams: () => new URLSearchParams() }))
 
@@ -119,8 +118,18 @@ describe('the saved end of the introduction', () => {
 
   it('leaves with no second request when the account already holds the end', async () => {
     setOnboardingProPending('account-a', true)
-    mountVisit('free', true)
-    await waitFor(() => press('Leave the trial step'))
+    mountVisit('pro', true)
     await expectExitWith(0)
+  })
+
+  it('saves again on the exit after a refused save', async () => {
+    Object.assign(routes, { [COMPLETE]: refused, [`PUT ${API.habits.update('habit-1')}`]: saved })
+    await createFirstHabit('free')
+    await waitFor(() => expect(sent(COMPLETE)).toBe(1))
+    routes[COMPLETE] = saved
+    await waitFor(() => press(flow.remind.continue))
+    await waitFor(() => press(flow.continue))
+    await waitFor(() => fireEvent.click(screen.getByRole('link', { name: en.upgrade.convert.stayFree })))
+    await expectExitWith(2)
   })
 })
