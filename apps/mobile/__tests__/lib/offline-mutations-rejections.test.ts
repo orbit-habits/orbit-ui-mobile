@@ -1,19 +1,19 @@
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import {
-  buildQueuedMutation, canAutoFlush, cancelScheduledFlush, flushQueuedMutations, getReplayState, resumeOfflineReplay,
-  subscribeDroppedMutations,
+  buildQueuedMutation, canAutoFlush, cancelScheduledFlush, createQueuedAck, flushQueuedMutations, getReplayState, queueOrExecute,
+  resumeOfflineReplay, subscribeDroppedMutations,
 } from '@/lib/offline-mutations'
 import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 import {
-  asyncStorageBoundary, startOfflineReplayHarness, type OfflineReplayHarness,
+  startOfflineReplayHarness, type OfflineReplayHarness,
 } from '../support/offline-replay-harness'
 
 vi.mock('expo-sqlite', async () => (await import('../support/offline-replay-harness')).sqliteBoundary)
 vi.mock('@react-native-async-storage/async-storage', async () => (await import('../support/offline-replay-harness')).asyncStorageBoundary)
 vi.mock('@react-native-community/netinfo', async () => (await import('../support/offline-replay-harness')).netInfoBoundary)
 vi.mock('expo-crypto', async () => ({ randomUUID: (await import('node:crypto')).randomUUID }))
-vi.mock('@/lib/orbit-widget', () => ({ syncWidgetData: async () => {} }))
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 vi.setSystemTime(PINNED_TEST_TIME)
@@ -30,6 +30,7 @@ afterEach(async () => {
 
 const noContent = () => new Response(null, { status: 204 })
 const rejection = (status: number, error: string, errorCode?: string) => Response.json({ error, errorCode }, { status })
+const offlineOnly = () => Promise.reject(new Error('offline'))
 const updateHabit = (habitId: string, title: string) => buildQueuedMutation({
   type: 'updateHabit', scope: 'habits', endpoint: API.habits.update(habitId), method: 'PUT', payload: { title },
   entityType: 'habit', targetEntityId: habitId,
@@ -75,14 +76,17 @@ describe('offline mutation rejections and session failures', () => {
   it.each([400, 404, 409, 410].flatMap((status) => [
     { status, message: `${status} rejected` }, { status, message: 'Write rejected' },
   ]))('drops replayed writes by status $status with message $message and continues', async ({ status, message }) => {
-    harness.setOnline(true)
     const update = buildQueuedMutation({ type: 'updateHabit', scope: 'habits', endpoint: API.habits.update('habit'),
       method: 'PUT', payload: { title: 'Changed' } })
     const create = buildQueuedMutation({ type: 'createHabit', scope: 'habits', endpoint: API.habits.create,
       method: 'POST', payload: { title: 'New' }, entityType: 'habit', clientEntityId: 'offline-habit-conflict' })
     const next = buildQueuedMutation({ type: 'setName', scope: 'profile', endpoint: API.profile.name,
       method: 'PUT', payload: { name: 'Next' } })
-    harness.seed(update, create, next)
+    harness.seed(update)
+    await queueOrExecute({ mutation: create, execute: offlineOnly, queuedResultFactory: createQueuedAck })
+    harness.seed(next)
+    expect(harness.persistedEntities()['habit:offline-habit-conflict']).toMatchObject({ status: 'pending' })
+    harness.setOnline(true)
     harness.respondOnce(rejection(status, message))
     harness.respondOnce(rejection(status, message))
     harness.respondOnce(noContent())
@@ -203,30 +207,30 @@ describe('offline mutation rejections and session failures', () => {
 
   it('keeps a cancelled rejected flush idle with retained work', async () => {
     harness.setOnline(true)
-    harness.failOnce(new Error('Network request failed'))
-    let rejectPersistence: ((error: Error) => void) | undefined
-    const persist = vi.spyOn(asyncStorageBoundary.default, 'setItem').mockImplementationOnce(
-      () => new Promise<void>((_resolve, reject) => { rejectPersistence = reject }),
-    )
+    let sent = 0
+    let deliver: (response: Response) => void = () => {}
+    vi.stubGlobal('fetch', () => {
+      sent += 1
+      return new Promise<Response>((resolve) => { deliver = resolve })
+    })
     harness.seed(updateHabit('habit-1', 'Retained'))
-
+    const activeFlush = flushQueuedMutations()
+    await vi.waitFor(() => expect(sent).toBe(1))
+    const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(() => { throw new Error('disk I/O error') })
     try {
-      const activeFlush = flushQueuedMutations()
-      await vi.waitFor(() => expect(rejectPersistence).toBeDefined())
       cancelScheduledFlush()
-      rejectPersistence?.(new Error('Queue persistence failed'))
-
-      await expect(activeFlush).resolves.toMatchObject({ replayState: 'idle', remaining: 1 })
-      expect(harness.requests).toHaveLength(1)
-      expect(harness.queued()).toHaveLength(1)
-      expect(canAutoFlush()).toBe(true)
+      deliver(noContent())
+      await expect(activeFlush).rejects.toThrow('disk I/O error')
     } finally {
-      persist.mockRestore()
+      prepare.mockRestore()
     }
+
+    expect(getReplayState()).toBe('idle')
+    expect(canAutoFlush()).toBe(true)
+    expect(harness.queued()).toHaveLength(1)
   })
 
   it('drops a validation-rejected mutation, keeps flushing the rest, and reports the dropped one', async () => {
-    harness.setOnline(true)
     const bad = {
       ...buildQueuedMutation({
         type: 'updateHabit', scope: 'habits', endpoint: API.habits.update('habit-bad'), method: 'PUT',
@@ -241,7 +245,10 @@ describe('offline mutation rejections and session failures', () => {
       }),
       id: 'update-good',
     }
-    harness.seed(bad, good)
+    await queueOrExecute({ mutation: bad, execute: offlineOnly, queuedResultFactory: createQueuedAck })
+    harness.seed(good)
+    expect(harness.persistedEntities()['habit:offline-habit-bad']).toMatchObject({ status: 'pending' })
+    harness.setOnline(true)
     harness.respondOnce(rejection(400, '400 validation failed'))
     harness.respondOnce(Response.json({ id: 'habit-good' }))
 
