@@ -55,6 +55,7 @@ describe('web onboarding suggestion adapter', () => {
     mocks.authorized.mockResolvedValue(suggestion)
     render(<Harness live />)
     await expect(hook.mutateAsync({ title: 'Read', language: 'en' })).resolves.toEqual(suggestion)
+    expect(mocks.authorized).toHaveBeenCalledWith({ title: 'Read', language: 'en', plan: 'one-call' })
     expect(mocks.action).not.toHaveBeenCalled()
     expect(screen.queryByRole('button')).toBeNull()
   })

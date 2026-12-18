@@ -434,7 +434,7 @@ export function CreateHabitModal({
       request, coalesceFormText(formHelpers.form.getValues('title')),
     )
     try {
-      const response = await suggestion.mutateAsync({ title, language: locale })
+      const response = await suggestion.mutateAsync({ title, language: locale, plan: 'schedule-only' })
       if (!isCurrent()) return null
       const patch = buildHabitFormPatchFromSuggestion(response)
       const appliedEmoji = applyHabitEmojiSuggestion(patch.emoji, formHelpers.form.getValues('emoji'), (emoji) => {
@@ -505,7 +505,9 @@ export function CreateHabitModal({
           subHabitItems: suggestedSubHabitTitles.length,
         }
         const appliedAnything = hasHabitFormProposal(proposal)
-        if (appliedAnything) {
+        if (response.detailsFailed) {
+          showError(t('habits.form.aiSuggestError'))
+        } else if (appliedAnything) {
           showSuccess(t('habits.form.aiSuggestApplied'))
         } else {
           showInfo(t('habits.form.aiSuggestEmpty'))

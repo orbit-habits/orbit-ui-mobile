@@ -48,10 +48,26 @@ describe('mobile useHabitSuggestion', () => {
     const requests = stubApiFetch(() => Response.json(validSuggestion))
     const { mutate, allowanceInvalidated } = await mount()
     const result = await mutate({ title: 'Run', language: 'en' })
-    expect(requests).toEqual([{ method: 'POST', path: API.habits.suggestSetup, body: { title: 'Run', language: 'en' } }])
+    expect(requests).toEqual([{ method: 'POST', path: API.habits.suggestSetup, body: { title: 'Run', language: 'en', stage: 'schedule' } }])
     expect(result.emoji).toBe('🏃')
     expect(result.frequencyUnit).toBe('Day')
     await vi.waitFor(() => expect(allowanceInvalidated()).toEqual([true, true, false]))
+  })
+
+  it('asks the schedule, then the lists, and gives the caller both', async () => {
+    const answers = [{ ...validSuggestion, subHabits: [], isComplete: false }, { ...validSuggestion, isComplete: true }]
+    const requests = stubApiFetch(() => Response.json(answers.shift()))
+    const { mutate } = await mount()
+    const onSchedule = vi.fn()
+
+    const result = await mutate({ title: 'Run', language: 'en', onSchedule })
+
+    expect(requests.map(({ body }) => body)).toEqual([
+      { title: 'Run', language: 'en', stage: 'schedule' },
+      { title: 'Run', language: 'en', stage: 'details' },
+    ])
+    expect(onSchedule).toHaveBeenCalledWith(expect.objectContaining({ subHabits: [] }))
+    expect(result.subHabits).toEqual(['Warm up'])
   })
 
   it('rejects an API refusal and leaves the allowance queries alone', async () => {

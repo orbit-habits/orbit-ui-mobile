@@ -39,6 +39,7 @@ const mockView = vi.hoisted(() => ({ value: 'today' as ActiveView }))
 const mockValidateAll = vi.fn()
 const mockResetTags = vi.fn()
 const mockShowError = vi.fn()
+const mockShowSuccess = vi.fn()
 const mockPush = vi.fn()
 const mockReplace = vi.fn()
 const mockBuildCreateHabitRequest = vi.hoisted(() => vi.fn(
@@ -210,7 +211,7 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
 vi.mock('@/hooks/use-app-toast', () => ({
   useAppToast: () => ({
     showError: mockShowError,
-    showSuccess: vi.fn(),
+    showSuccess: mockShowSuccess,
     showInfo: vi.fn(),
   }),
 }))
@@ -1191,6 +1192,25 @@ describe('CreateHabitModal', () => {
     expect(mockFormSetValue).not.toHaveBeenCalled()
   })
 
+  it('keeps the schedule and states the error when the lists fail', async () => {
+    mockFormGetValues.mockImplementation((field?: unknown) => {
+      if (field === 'title') return 'Swim'
+      if (field === 'checklistItems') return []
+      return { title: 'Swim', checklistItems: [] }
+    })
+    mockSuggestMutateAsync.mockResolvedValue({
+      emoji: '🏊', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true,
+      flexibleTarget: 3, dueTime: '07:00', subHabits: [], checklistItems: [], detailsFailed: true,
+    })
+
+    renderWithProviders(<CreateHabitModal open={true} onOpenChange={vi.fn()} />)
+    await act(async () => { await mockHabitFormFieldsState.onSuggestSetup?.() })
+
+    expect(mockFormSetValue).toHaveBeenCalledWith('dueTime', '07:00', { shouldDirty: true })
+    expect(mockShowError).toHaveBeenCalledWith('habits.form.aiSuggestError')
+    expect(mockShowSuccess).not.toHaveBeenCalled()
+  })
+
   it.each(['🏊', null])('requests only an emoji and preserves every other entered habit field: %s', async (emoji) => {
     mockFormGetValues.mockImplementation((field?: string) => {
       if (field === 'title') return 'Swim'
@@ -1219,6 +1239,7 @@ describe('CreateHabitModal', () => {
 
     expect(mockFormSetValue.mock.calls).toEqual(emoji ? [['emoji', emoji, { shouldDirty: true }]] : [])
     expect(mockSetFlexible).not.toHaveBeenCalled()
+    expect(mockSuggestMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ plan: 'schedule-only' }))
   })
 
   it('applies due time, flexible cadence, and a checklist from an AI suggestion', async () => {

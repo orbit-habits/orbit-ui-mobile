@@ -63,13 +63,30 @@ describe('useHabitSuggestion', () => {
 
     const suggestion = await result.current.mutateAsync({ title: 'Run', language: 'en' })
 
-    expect(requests).toEqual([{ method: 'POST', path: API.habits.suggestSetup, body: { title: 'Run', language: 'en' } }])
+    expect(requests).toEqual([{ method: 'POST', path: API.habits.suggestSetup, body: { title: 'Run', language: 'en', stage: 'schedule' } }])
     expect(suggestion.emoji).toBe('🏃')
     expect(suggestion.frequencyUnit).toBe('Day')
     await waitFor(() => {
       expect(queryClient.getQueryState(subscriptionKeys.status())?.isInvalidated).toBe(true)
       expect(queryClient.getQueryState(profileKeys.detail())?.isInvalidated).toBe(true)
     })
+  })
+
+  it('asks the schedule, then the lists, and gives the caller both', async () => {
+    const requests = stubUpstream((request) => Response.json((request.body as { stage: string }).stage === 'schedule'
+      ? makeSuggestion({ subHabits: [], isComplete: false })
+      : makeSuggestion({ isComplete: true })))
+    const { result } = renderHook(() => useHabitSuggestion(), { wrapper: createWrapper(createClient()) })
+    const onSchedule = vi.fn()
+
+    const suggestion = await result.current.mutateAsync({ title: 'Run', language: 'en', onSchedule })
+
+    expect(requests.map(({ body }) => body)).toEqual([
+      { title: 'Run', language: 'en', stage: 'schedule' },
+      { title: 'Run', language: 'en', stage: 'details' },
+    ])
+    expect(onSchedule).toHaveBeenCalledWith(expect.objectContaining({ subHabits: [] }))
+    expect(suggestion.subHabits).toEqual(['Warm up'])
   })
 
   it.each(allowanceRefusals)('refreshes the $period allowance after a producer refusal in $locale for habits and onboarding', async ({ body }) => {
