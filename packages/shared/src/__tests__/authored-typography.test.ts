@@ -16,10 +16,6 @@ const scale = new Set([12, 14, 16, 17, 20, 22, 28, 34, 44, 60])
 const widgetDrawing = 'design/canvas/Orbit Widget Android.dc.html'
 const widgetDirectory = 'apps/mobile/modules/orbit-widget/android/src/main'
 const widgetCanonicalLayout = `${widgetDirectory}/res/layout/widget_layout.xml`
-const widgetLayouts = readdirSync(resolve(root, widgetDirectory, 'res/layout'))
-  .filter((file) => /^widget_layout(?:_\w+)?\.xml$/.test(file))
-  .map((file) => `${widgetDirectory}/res/layout/${file}`)
-  .sort((left, right) => left.localeCompare(right))
 const exceptions = [
   { path: 'apps/web/components/command/command-habit-items.tsx', size: 18, element: 'habitLeading.span[1].className', drawing: 'design/canvas/Orbit Busca.dc.html', drawingElement: "typeof icon === 'string' && icon.length <= 2 ? icon : H(D.Icon, { name: icon, size: 20 })" },
   { path: 'apps/mobile/components/share/share-card.tsx', size: 88, element: 'createStyles.primaryValue.fontSize', drawing: 'design/canvas/Orbit Wrapped.dc.html', drawingElement: 'String(data.completions)' },
@@ -212,12 +208,11 @@ describe('authored app typography', () => {
     expect(authoredSizes(mutated, path)).toContainEqual({ size: 15, element: '@+id/item_title' })
   })
 
-  it('covers exactly the widget layouts selected by the provider', () => {
-    const provider = readFileSync(resolve(root, widgetDirectory, 'java/org/useorbit/app/widget/OrbitWidgetProvider.kt'), 'utf8')
-    const selectedLayouts = [...new Set([...provider.matchAll(/\bR\.layout\.(widget_layout(?:_\w+)?)\b/g)]
-      .map((match) => `${widgetDirectory}/res/layout/${match[1]}.xml`))].sort((left, right) => left.localeCompare(right))
-    expect(selectedLayouts).toContain(widgetCanonicalLayout)
-    expect(widgetLayouts).toEqual(selectedLayouts)
+  it('scans every widget layout resource, the canonical layout included', () => {
+    const layoutDirectory = resolve(root, widgetDirectory, 'res/layout')
+    const scanned = new Set(authoredFiles(resolve(root, 'apps', 'mobile')))
+    expect(scanned).toContain(resolve(root, widgetCanonicalLayout))
+    expect(readdirSync(layoutDirectory).filter((file) => !scanned.has(resolve(layoutDirectory, file)))).toEqual([])
   })
 
   it('rejects drawn header and streak sizes outside their owning resource files', () => {
