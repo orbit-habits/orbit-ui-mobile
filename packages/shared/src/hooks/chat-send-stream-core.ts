@@ -123,7 +123,7 @@ function resolveComposerStreamFailure(
   if (reply.isHidden()) return { kind: 'cancelled' }
   return { kind: 'failed', failure: {
     status: context.isAbortError(error) ? 408 : null,
-    error: getFriendlyErrorMessage(error, context.allowanceText, 'chat.sendError', 'generic'), code: null,
+    error: getFriendlyErrorMessage(error, context.allowanceText, 'chat.sendError', 'generic'), code: null, cause: error,
   }, draftMessageId }
 }
 
