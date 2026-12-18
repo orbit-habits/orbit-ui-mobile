@@ -62,7 +62,8 @@ for (const job of ["production", "staging"]) {
       assert.deepEqual(result.deployments[0].payload, { source_ref: "main", sha, digest: "sha256:fixture", url: "https://web.example", run_id: "123", run_attempt: "2" })
       assert.equal(result.deployments[0].ref, sha)
       assert.equal(result.deployments[0].production_environment, true)
-      assert.deepEqual({ ...result.statuses[0], id: 0 }, { id: 0, state: "success", environment: "production", environment_url: "https://web.example" })
+      const { id: _stubId, ...status } = result.statuses[0]
+      assert.deepEqual(status, { state: "success", environment: "production", environment_url: "https://web.example" })
     }
   })
 }
