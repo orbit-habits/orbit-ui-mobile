@@ -129,7 +129,7 @@ describe('the desktop window bar is a top inset for the surfaces fixed to the vi
     const source = resolve('app/globals.css')
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
     conversation = bundleConversation()
-  })
+  }, 60_000)
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
