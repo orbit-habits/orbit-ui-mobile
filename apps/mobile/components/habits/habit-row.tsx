@@ -495,7 +495,6 @@ export const HabitRow = memo(function HabitRow({
   )
 })
 
-/** Starts the `list-exit` fade on a row that leaves. A row that stays shows again at once. */
 function useRowExitStyle(leaving: boolean) {
   const reduced = usePrefersReducedMotion()
   if (!leaving) return undefined

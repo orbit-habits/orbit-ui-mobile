@@ -1,6 +1,6 @@
 import React from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { StyleSheet, type ViewStyle } from 'react-native'
+import type { ViewStyle } from 'react-native'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { I18nextProvider } from 'react-i18next'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -92,7 +92,7 @@ async function mountList(ids: string[], answerLog: (id: string) => Response | Pr
   const closeSheet = () => act(() => { (tree!.root.findAll((node) => node.type === TrueSheet)[0]!.props.onDidDismiss as () => void)() })
   const shown = () => ids.filter((id) => tree!.root.findAll((node) => String(node.type) === 'AnimatedView' && node.props.testID === 'habit-row-exit')
     .some((row) => row.findAll((node) => node.type === HabitCheck).some((check) => habitOf(check) === id) &&
-      StyleSheet.flatten(row.props.style as ViewStyle | undefined)?.opacity !== 0))
+      (row.props.style as ViewStyle | undefined)?.opacity !== 0))
   return { press, pressSkip, closeSheet, shown, checks: () => ids.map((id) => checkOf(id).props.status as string) }
 }
 
@@ -143,7 +143,7 @@ describe('the first frame of a press on a check of the habit list', () => {
 const sentSkips = () => harness.requests.filter((request) => request.method === 'POST').map((request) => request.path).sort((left, right) => left.localeCompare(right))
 
 const dueInListData = () => [...new Set(harness.queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
-  .flatMap(([, habits]) => habits ?? []).filter((habit) => habit.scheduledDates?.includes(today)).map((habit) => habit.id))]
+  .flatMap(([, habits]) => habits ?? []).filter((habit) => habit.scheduledDates.includes(today)).map((habit) => habit.id))]
 
 async function mountSkipList(ids: string[], answerSkip: () => Response | Promise<Response>) {
   const list = await mountList(ids, () => Response.error())

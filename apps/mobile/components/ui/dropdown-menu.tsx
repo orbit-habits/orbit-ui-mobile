@@ -55,7 +55,6 @@ export function Trigger({ ref, ...props }: ComponentProps<typeof Primitive.Trigg
 export const Portal = Primitive.Portal
 
 type ContentProps = Omit<MenuProps, 'open' | 'onClose' | 'anchorRef'> & {
-  /** Runs at the press on a sheet item. `onSelect` waits until the sheet closes. */
   onItemPress?: (id: string) => void
 }
 
