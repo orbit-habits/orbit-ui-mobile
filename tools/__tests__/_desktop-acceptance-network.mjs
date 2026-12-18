@@ -289,7 +289,7 @@ async function proxyErrorCases() {
         closeAllConnections() {}, close(complete) { closed.push(listener); complete?.() } }
       return listener
     }
-    const context = { benchmarkViewport: [900, 600], readFile: async () => '',
+    const context = { readFile: async () => '',
       createServer: server, createSecureServer: (tls, callback) => server(callback),
       request: (options, callback) => { receiveUpstream = callback; return proxyRequest },
     }
