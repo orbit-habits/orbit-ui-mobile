@@ -117,7 +117,7 @@ describe('bulk gateway recovery', () => {
     expect(requests[1]?.key).toBeTruthy()
     expect(requests[1]?.key).not.toBe(requests[0]?.key)
     expect(selected.size).toBe(0)
-    expect(settle).toHaveBeenCalledExactlyOnceWith([{ habitId: ids[100], mode: 'log' }], date, false)
+    expect(settle).toHaveBeenCalledExactlyOnceWith([{ habitId: ids[100], mode: 'log' }], date)
   })
 
   it.each((['log', 'skip'] as const).flatMap(mode => (['toast', 'toolbar', 'remount'] as const).map(recovery => ({ mode, recovery }))))('keeps the $mode replay key after response loss through $recovery', async ({ mode, recovery }) => {
