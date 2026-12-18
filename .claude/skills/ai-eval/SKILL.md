@@ -15,6 +15,8 @@ The gate is one live core-set run on staging at the `main` commit that holds eve
 
 The core set is `evals/astra/core/situations.yaml`. It holds 21 situations, each in 3 frozen phrasings, each in English and pt-BR. Each case sends `POST /api/chat/stream` as a shipped client does. The grader reads the outcome: the held previews, the questions before the preview, and the saved state after approval. It grades no tool name. `llm-rubric` grades only the text of a read answer.
 
+The human-phrasing set, `evals/astra/core/human-phrasings.yaml`, holds the words that people type. It runs in the must-pass run, and each of its cases is must-pass. A production turn that ends with no change list and no question becomes a case of this set within 24 hours. A new case changes `corpusDigest`, so the baseline of `main` runs again.
+
 The gate is two runs from `evals/astra`, then one merge:
 
 - `npx promptfoo eval --config core/must-pass.promptfooconfig.yaml` runs the must-pass cases at k=3. A case passes only when all 3 attempts pass (pass^3).

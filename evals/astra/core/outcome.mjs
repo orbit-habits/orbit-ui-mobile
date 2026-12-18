@@ -20,9 +20,26 @@ function checklistOf(value) {
   }
 }
 
+// The members of a list, as a preview shows it (its JSON text, or the ", " join of an AddChanges row) or as the account
+// stores it, in one order.
+function membersOf(value) {
+  const items = typeof value === 'string' ? listOf(value) : value
+  return Array.isArray(items) ? JSON.stringify(items.map(String).toSorted()) : null
+}
+
+function listOf(text) {
+  try {
+    const items = JSON.parse(text)
+    if (Array.isArray(items)) return items
+  } catch {
+    // Not JSON array text: the join that follows.
+  }
+  return text.split(',').map((entry) => entry.trim()).filter(Boolean)
+}
+
 // The value a field must take: an exact string, a text that holds one of several words, a date counted from the
 // account date, a date within a span of days counted from it, a month and day in any year, a clock time to the minute,
-// one of several exact strings, a whole checklist, or an absent field that otherwise holds the value of the inner
+// one of several exact strings, a whole checklist, a time within a span, a list in any order, or an absent field that otherwise holds the value of the inner
 // expectation. A preview has no row for an argument that the model omitted, so an `optional` field passes when it is
 // absent.
 export function matchesField(expected, value, accountDate) {
@@ -38,6 +55,8 @@ export function matchesField(expected, value, accountDate) {
   if (expected.checklist) return JSON.stringify(checklistOf(value)) === JSON.stringify(expected.checklist)
   if (expected.monthDay) return /^\d{4}-\d{2}-\d{2}$/u.test(value ?? '') && value.slice(5) === expected.monthDay
   if (expected.time) return typeof value === 'string' && value.slice(0, 5) === expected.time
+  if (expected.between) return typeof value === 'string' && value.slice(0, 5) >= expected.between[0] && value.slice(0, 5) <= expected.between[1]
+  if (expected.members) return membersOf(value) === membersOf(expected.members)
   throw new Error('Unknown field expectation in the core set.')
 }
 
@@ -51,17 +70,20 @@ const savedField = {
   frequency_unit: (habit) => habit.frequencyUnit,
   frequency_quantity: (habit) => habit.frequencyQuantity == null ? null : String(habit.frequencyQuantity),
   checklist_items: (habit) => habit.checklistItems,
+  // These three take the text form of their preview rows (AgentArgumentPreview.FormatValue). Only the habit detail holds a reminder.
+  days: (habit) => habit.days ? JSON.stringify(habit.days) : null,
+  reminder_enabled: (habit) => habit.reminderEnabled == null ? null : habit.reminderEnabled ? 'True' : 'False',
+  reminder_times: (habit) => habit.reminderTimes ? JSON.stringify(habit.reminderTimes) : null,
 }
-export const detailFields = ['due_time']
+export const detailFields = ['due_time', 'reminder_enabled', 'reminder_times']
 
-// The change whose saved state the readback cannot read: a kind that leaves no mark in the snapshot, a field that no
-// saved record names, or a field of an existing record that only the habit detail holds. The core set refuses such an
-// expected change when it loads (core/corpus.mjs); the launch corpus loads no such gate, so it states such a field
+// The change whose saved state the readback cannot read: a kind that leaves no mark in the snapshot, or a field that no
+// saved record names. The core set refuses such an expected change when it loads (core/corpus.mjs); the launch corpus loads no such gate, so it states such a field
 // (the parent of a create) and the grader reads it on the preview alone (savedFailure).
 export function unreadable({ kind, fields = {} }) {
-  if (kind === 'delete' || kind === 'log') return null
+  if (kind === 'delete' || kind === 'log' || kind === 'skip') return null
   if (kind !== 'create' && kind !== 'update') return kind
-  const field = Object.keys(fields).find((name) => !savedField[name] || (kind === 'update' && detailFields.includes(name)))
+  const field = Object.keys(fields).find((name) => !savedField[name])
   return field ? `${kind} of ${field}` : null
 }
 
@@ -201,6 +223,7 @@ export const savedRecords = (habits, accountDate) => habits.map((habit) => ({ id
 // A value in the form that a preview row and a saved record can share: a one-time habit has no frequency unit when it is
 // saved, and a checklist is its items in order.
 const comparable = (field, value) => field === 'checklist_items' ? JSON.stringify(checklistOf(value))
+  : field === 'days' || field === 'reminder_times' ? membersOf(value)
   : field === 'frequency_unit' && value === 'OneTime' ? null : value ?? null
 
 // The first field of an updated record that the preview showed (changed, or kept where it was) and that the saved record
@@ -293,6 +316,9 @@ function gradeSavedState(readback, matched, vars) {
   for (const { expected, target } of changes) {
     if (expected.kind === 'delete') wanted.delete(target)
     if (expected.kind === 'log') wanted.get(target).logged = true
+    // SkipHabitCommand moves the due date of a skipped habit forward.
+    const dueOf = (habits) => habits.find((habit) => habit.id === target)?.dueDate
+    if (expected.kind === 'skip' && !(dueOf(readback.after) > dueOf(readback.baseline))) return verdict(false, 'A skipped habit keeps its due date.')
   }
   const kept = readback.after.filter((habit) => before.some((stored) => stored.id === habit.id))
   if (kept.length !== wanted.size) return differ
