@@ -100,6 +100,29 @@ describe('shared composer stream', () => {
     context.queryClient.clear()
   })
 
+  it('waits out a card answer that the server computes in silence past the chat idle timeout', async () => {
+    vi.useFakeTimers()
+    const { context } = composerHarness()
+    const finishedAt = Date.now() + 150_000
+    const final = `data: ${JSON.stringify({ type: 'final', response: { aiMessage: 'Simplified', actions: [] } })}\n\n`
+    const pending = runComposerStream({ ...context, createTransport: (_request, { resetController, armIdleTimer }) => async () => {
+      const { signal } = resetController()
+      armIdleTimer()
+      return { kind: 'stream', chunks: (async function* () {
+        yield 'data: {"type":"started"}\n\n'
+        await new Promise<void>((resolve, reject) => {
+          setTimeout(resolve, finishedAt - Date.now())
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        })
+        yield final
+      })() }
+    } }, { ...attemptedSend(), messageCost: 1, blockAnswer: { blockId: '22222222-2222-4222-8222-222222222222', selectedIds: [], freeText: 'Too much' } })
+    await vi.advanceTimersByTimeAsync(150_000)
+    expect(await pending).toEqual({ kind: 'final' })
+    expect(context.getChat().messages.map(message => message.content)).toEqual(['Simplified'])
+    context.queryClient.clear()
+  })
+
   it('discards a late final response after account replacement', async () => {
     const { context, replaceAccount } = composerHarness()
     const result = await runComposerStream({ ...context, createTransport: () => async () => ({ kind: 'stream', chunks: (async function* () {

@@ -1,9 +1,16 @@
 /**
  * Maximum silence between chat stream events before the client aborts the send
- * and offers retry. Tool rounds emit keepalive `round` events, so a healthy
- * request never goes quiet this long.
+ * and offers retry. The tool rounds of a typed message emit keepalive `round`
+ * events, so a healthy message never goes quiet this long.
  */
 export const CHAT_STREAM_IDLE_TIMEOUT_MS = 60_000
+
+/**
+ * The same limit for the answer to a question card. The API sends no event between
+ * `started` and the terminal event of a card answer, so this must outlast its
+ * 240 second turn deadline (`ShutdownDrainOptions.Timeout` in orbit-api).
+ */
+export const CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS = 250_000
 
 /**
  * How long the body of a stream that sent its terminal event has to end before the client aborts the

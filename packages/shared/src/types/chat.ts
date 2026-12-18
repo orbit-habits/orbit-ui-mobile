@@ -122,6 +122,10 @@ export const conflictWarningSchema = z.object({
 
 export type ConflictWarning = z.infer<typeof conflictWarningSchema>
 
+function absentWhenNull<Schema extends z.ZodType>(schema: Schema) {
+  return z.preprocess(value => value ?? undefined, schema.optional())
+}
+
 export const suggestedSubHabitSchema = z.object({
   title: z.string(),
   description: z.string().nullable().optional(),
@@ -132,19 +136,17 @@ export const suggestedSubHabitSchema = z.object({
   dueDate: z.string().nullable().optional(),
   dueTime: z.string().nullable().optional(),
   note: z.string().nullable().optional(),
-  habitId: z.string().optional(),
-  slipAlertEnabled: z.boolean().optional(),
-  reminderEnabled: z.boolean().optional(),
-  reminderTimes: z.array(z.string()).optional(),
-  tagNames: z.array(z.string()).optional(),
-  checklistItems: z
-    .array(
-      z.object({
-        text: z.string(),
-        isChecked: z.boolean(),
-      }),
-    )
-    .optional(),
+  habitId: absentWhenNull(z.string()),
+  slipAlertEnabled: absentWhenNull(z.boolean()),
+  reminderEnabled: absentWhenNull(z.boolean()),
+  reminderTimes: absentWhenNull(z.array(z.string())),
+  tagNames: absentWhenNull(z.array(z.string())),
+  checklistItems: absentWhenNull(z.array(
+    z.object({
+      text: z.string(),
+      isChecked: z.boolean(),
+    }),
+  )),
 })
 
 export type SuggestedSubHabit = z.infer<typeof suggestedSubHabitSchema>
