@@ -477,6 +477,18 @@ describe('guided onboarding requests', () => {
     expect(emojiControl().querySelector('[data-emoji-well]')).not.toHaveAttribute('data-proposed')
   })
 
+  it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+    mocks.suggestionAvailable = true
+    let release!: (value: unknown) => void
+    mocks.suggest.mockReturnValue(new Promise((resolve) => { release = resolve }))
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount('en', en)
+    await typePhrase(en, 'Read')
+    fireEvent.change(screen.getByLabelText(en.onboarding.flow.guided.what.question, { selector: 'textarea' }), { target: { value: 'Walk' } })
+    await act(async () => { release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }) })
+    expect(heading()).toBe(en.onboarding.flow.guided.what.question)
+  })
+
   it('keeps the completion failure message on the reminder step', async () => {
     mocks.recordCompletion.mockRejectedValue(new Error('offline'))
     useOnboardingDraftStore.setState({ introSeen: true })

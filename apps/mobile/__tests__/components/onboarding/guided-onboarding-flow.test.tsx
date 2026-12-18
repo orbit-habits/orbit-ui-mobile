@@ -418,6 +418,19 @@ it('sends the suggestion the same body as the current flow', async () => {
   expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
 })
 
+it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+  mocks.suggestionAvailable = true
+  let release!: (value: unknown) => void
+  mocks.suggest.mockReturnValue(new Promise((resolve) => { release = resolve }))
+  useOnboardingDraftStore.setState({ introSeen: true })
+  const tree = await mount()
+  await typePhrase(tree, en, 'Read')
+  const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === en.onboarding.flow.guided.what.question)!
+  await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)('Walk') })
+  await TestRenderer.act(async () => { release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }); await Promise.resolve() })
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.what.question)
+})
+
 it('renders the current Android onboarding with the flag off', async () => {
   const tree = await mount(false)
   expect(texts(tree)).toContain(en.onboarding.flow.what.title)
