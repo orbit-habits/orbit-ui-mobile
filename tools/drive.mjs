@@ -1591,7 +1591,9 @@ export const repairBoard = async (env) => {
       left.push(entry)
     }
   }
-  writeBoardPending(env.stateDir, left)
+  // The release loop runs beside the tick, so an entry that a release port wrote while the repair waited stays.
+  const handled = new Set(pending.map((entry) => entry.number))
+  writeBoardPending(env.stateDir, [...left, ...readBoardPending(env.stateDir).filter((entry) => !handled.has(entry.number))])
 }
 
 /** The one writer of a notice issue (pause, login, stop, rollback, restart). It carries the `notice` label, so the check and the launch ignore it. */
