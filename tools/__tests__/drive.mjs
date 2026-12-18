@@ -1944,6 +1944,17 @@ const partNeedsCases = async () => {
   const missingLines = (await missingNeed.run()).lines
   T("drive.mjs: a missing Needed part with no open part does not claim to wait for an open part", !missingLines.some((line) => line.includes("the next part waits for an open part")) && !missingNeed.messages.some((line) => line.includes("the next part waits for an open part")))
 
+  const replacedSet = [part(1, 3, "Replaced by Part 3."), part(2, 3, "Needs: Part 1"), part(3, 3)]
+  const replacedOpen = scenario({ tickets: [ticket(7, { comments: replacedSet })] })
+  await replacedOpen.run()
+  const replacedDone = scenario({ tickets: [ticket(7, { comments: replacedSet })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 2\nPart remaining: none")])] })
+  await replacedDone.run()
+  same("drive.mjs: a part that needs a replaced part waits until the replacing part merges, and the replaced part never starts", [started(replacedOpen), started(replacedDone)], [["chore/ticket-7-part-3"], ["chore/ticket-7-part-2"]])
+  const replacedReplan = scenario({ tickets: [ticket(7, { comments: replacedSet })], localBranches: ["chore/ticket-7-part-3"] })
+  writeFileSync(join(replacedReplan.env.stateDir, "pushes.json"), json([{ repoKey: "ui", branch: "chore/ticket-7-part-3", ticketNumber: 7, partNumber: 3, prNumber: null, overCap: ["size-over-cap:500"], head: HEAD, finishedAt: "2026-11-19T10:30:00.000Z", worktree: null, sessionId: null, shas: [HEAD], gate: null }]))
+  await replacedReplan.run()
+  same("drive.mjs: the replan order lists no replaced part under Merged parts while its replacing part is open", replacedReplan.launched.map((entry) => [entry.worktree, /Merged parts: ([^.]*)\./.exec(entry.order)?.[1]]), [["/r/orbit-worktrees/ui/chore-ticket-7-replan", "none"]])
+
   const chainedMissing = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 2"), part(2, 2, "Needs: Part 9")] })] })
   const chainedLines = (await chainedMissing.run()).lines
   same("drive.mjs: a chain that ends in a missing Needed part names the part that needs it", chainedLines.find((line) => line.startsWith(`ticket ${TICKET_REPOSITORY}#7:`)), `ticket ${TICKET_REPOSITORY}#7: wait: Part 2 waits for missing Part 9`)
