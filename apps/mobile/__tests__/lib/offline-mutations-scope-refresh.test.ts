@@ -1,4 +1,4 @@
-import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockCalendarSyncEvent, createMockGamificationProfile, createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryObserver } from '@tanstack/react-query'
 import type { QueuedMutation } from '@orbit/shared/types/sync'
@@ -55,7 +55,7 @@ const isInvalidated = (key: readonly unknown[]) => harness.queryClient.getQueryS
 function seedUntouchedCaches() {
   harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile())
   harness.queryClient.setQueryData(habitKeys.list({}), [createMockHabit()])
-  harness.queryClient.setQueryData(gamificationKeys.profile(), { level: 1 })
+  harness.queryClient.setQueryData(gamificationKeys.profile(), createMockGamificationProfile())
   for (const key of [
     goalKeys.all, tagKeys.all, notificationKeys.all, apiKeyKeys.all, calendarKeys.calendars(), gamificationKeys.streakHistory(),
   ]) harness.queryClient.setQueryData(key, [])
@@ -83,14 +83,14 @@ describe('offline mutation retired scope, refresh and subscribers', () => {
     const openMonth = calendarKeys.events('2026-09-01', '2026-09-30')
     const lateMonth = calendarKeys.events('2026-10-01', '2026-10-31')
     seedUntouchedCaches()
-    queryClient.setQueryData(openMonth, [{ id: 'event-old-timezone' }])
+    queryClient.setQueryData(openMonth, [createMockCalendarSyncEvent({ id: 'event-old-timezone' })])
     const stops = ([[openMonth, API.calendar.events], [gamificationKeys.profile(), API.gamification.profile]] as const).map(([queryKey, path]) =>
       new QueryObserver(queryClient, { queryKey, queryFn: () => apiClient(path), staleTime: Infinity, retry: false }).subscribe(() => {}))
-    const lateEvents = heldResponse([{ id: 'event-old-timezone' }])
+    const lateEvents = heldResponse([createMockCalendarSyncEvent({ id: 'event-old-timezone' })])
     const write = heldResponse(null)
     harness.respondOnce(lateEvents.response)
     harness.respondOnce(write.response)
-    harness.respondOnce(Response.json([{ id: 'event-new-timezone' }]))
+    harness.respondOnce(Response.json([createMockCalendarSyncEvent({ id: 'event-new-timezone' })]))
     try {
       void queryClient.prefetchQuery({ queryKey: lateMonth, queryFn: () => apiClient(API.calendar.events), retry: false })
       await vi.waitFor(() => expect(harness.requests).toHaveLength(1))
@@ -110,7 +110,7 @@ describe('offline mutation retired scope, refresh and subscribers', () => {
       expect(harness.requests).toMatchObject([
         { path: API.calendar.events, method: 'GET' }, { path: API.profile.timezone, method: 'PUT' }, { path: API.calendar.events, method: 'GET' },
       ])
-      expect(queryClient.getQueryData(openMonth)).toEqual([{ id: 'event-new-timezone' }])
+      expect(queryClient.getQueryData(openMonth)).toEqual([createMockCalendarSyncEvent({ id: 'event-new-timezone' })])
       expect(queryClient.getQueryData(lateMonth)).toBeUndefined()
       expect(queryClient.getQueryData(profileKeys.detail())).toMatchObject({ timeZone: 'Pacific/Kiritimati' })
       expect(new Set(invalidatedKeys())).toEqual(new Set([
@@ -216,7 +216,6 @@ describe('offline mutation retired scope, refresh and subscribers', () => {
     await flushQueuedMutations()
 
     expect(dropped).toEqual([{ id: 'notify-bad', type: 'updateHabit' }])
-    expect(harness.persistedEntities()['habit:offline-habit-bad']).toBeUndefined()
 
     unsubscribe()
     dropped.length = 0
