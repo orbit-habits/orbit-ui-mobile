@@ -9,8 +9,8 @@ import { writeGeneratedConfig } from "./vitest.mjs"
 
 export const NO_SHARED_MUTANT = "no mutant for a shared range"
 /**
- * The most scope lines that one base run mutates. A larger scope gives a sample, as at Google, which mutates a covered line at most
- * once and limits the mutants of a change: https://research.google/pubs/state-of-mutation-testing-at-google/
+ * The most scope lines that one base run mutates. A larger scope gives a sample. Google also bounds the work: at most one mutant in a
+ * line, and a limit on the mutants that one change reports: https://arxiv.org/abs/2102.11378
  */
 export const MAX_MUTATED_LINES = 240
 const DETECTED = new Set(["Killed", "Timeout"])
