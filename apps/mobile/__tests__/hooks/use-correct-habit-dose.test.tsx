@@ -4,8 +4,26 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { habitKeys } from '@orbit/shared/query'
 import { stubApiFetch } from '@/__tests__/support/api-fetch'
 import { useCorrectHabitDose } from '@/hooks/use-correct-habit-dose'
+import { advanceSessionEpoch } from '@/lib/session-epoch'
 const TestRenderer = require('react-test-renderer')
 afterEach(() => vi.unstubAllGlobals())
+function mount(client: QueryClient) {
+  const handle: { mutation?: ReturnType<typeof useCorrectHabitDose>; tree?: ReturnType<typeof TestRenderer.create> } = {}
+  function Harness() { handle.mutation = useCorrectHabitDose('habit'); return null }
+  TestRenderer.act(() => { handle.tree = TestRenderer.create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>) })
+  return handle
+}
+it('sends no dose correction when the session changed before the call', async () => {
+  const requests = stubApiFetch()
+  const client = new QueryClient()
+  const handle = mount(client)
+  const request = handle.mutation!.mutateAsync({ logId: 'log', takenAtUtc: '2026-10-29T02:00:30.125Z' })
+  advanceSessionEpoch()
+  await TestRenderer.act(async () => { await expect(request).rejects.toThrow('Account changed') })
+  expect(requests).toEqual([])
+  TestRenderer.act(() => handle.tree!.unmount())
+  client.clear()
+})
 it('corrects one dose and refreshes authoritative habit reads', async () => {
   const requests = stubApiFetch()
   const client = new QueryClient()

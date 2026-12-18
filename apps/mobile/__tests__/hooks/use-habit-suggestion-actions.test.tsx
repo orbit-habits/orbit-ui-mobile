@@ -94,10 +94,11 @@ describe('mobile habit suggestion action adapter', () => {
     expect(allowanceInvalidated()).toEqual([false, false])
   })
 
-  it('sends no request when the account changed before the call', async () => {
+  it.each(['refine', 'preview'] as const)('sends no %s request when the account changed before the call', async operation => {
     const { actions } = await mount()
     advanceAccountGeneration()
-    await expect(actions.refine(draft, 'one page')).rejects.toThrow('Account changed')
+    const request = operation === 'refine' ? actions.refine(draft, 'one page') : actions.preview([draft], false)
+    await expect(request).rejects.toThrow('Account changed')
     expect(requests).toEqual([])
   })
 
