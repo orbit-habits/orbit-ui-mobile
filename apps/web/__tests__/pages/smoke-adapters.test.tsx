@@ -20,6 +20,8 @@ import { HabitRow } from '@/components/habits/habit-row'
 import { HabitList } from '@/components/habits/habit-list'
 import { SetupChecklistCard } from '@/components/today/setup-checklist-card'
 import { PlanSelection } from '@/components/upgrade/plan-selection'
+import { BillingDashboard } from '@/components/upgrade/billing-dashboard'
+import { subscriptionStatusSchema } from '@orbit/shared/types/profile'
 import { GuidedPricingSection } from '@/components/upgrade/guided-pricing-section'
 import { Sheet } from '@/components/ui/sheet'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
@@ -558,6 +560,25 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mount(<Checkout disabled />, locale)
     await expect(expectCheckout(new SmokeDomPage() as unknown as Page)).rejects.toThrow(/enabled/)
     expect(mocks.checkout).not.toHaveBeenCalled()
+  })
+
+  it('accepts the Lifetime Pro plan of the route in place of a checkout', async () => {
+    const messages = locale === 'en' ? en : ptBR
+    function LifetimePlan() {
+      const t = useTranslations()
+      const status = subscriptionStatusSchema.parse({ ...createMockProfile({ plan: 'pro', hasProAccess: true, isLifetimePro: true }), source: 'stripe' })
+      return <BillingDashboard state="stripe" billing={null} status={status} locale={locale} usagePercent={0}
+        onOpenPortal={vi.fn()} onRetryPortal={vi.fn()} t={t} />
+    }
+    mount(<LifetimePlan />, locale)
+    expect(screen.getByRole('heading', { name: messages.upgrade.billing.plan.lifetime })).toBeVisible()
+    await expectCheckout(new SmokeDomPage() as unknown as Page)
+    expect(mocks.checkout).not.toHaveBeenCalled()
+  })
+
+  it('rejects a Lifetime Pro plan that renders beside a checkout', async () => {
+    mount(<><h2>{(locale === 'en' ? en : ptBR).upgrade.billing.plan.lifetime}</h2><Checkout /></>, locale)
+    await expect(expectCheckout(new SmokeDomPage() as unknown as Page)).rejects.toThrow()
   })
 
   it('drives the guided create flow the page shows and saves one task', async () => {

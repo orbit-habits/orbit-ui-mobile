@@ -184,6 +184,11 @@ export async function expectCheckout(page: Page): Promise<void> {
   const checkout = localizedRole(page, 'button',
     en.upgrade.plans.checkoutLabelRecommended.replace('{interval}', en.upgrade.plans.yearly.name),
     ptBR.upgrade.plans.checkoutLabelRecommended.replace('{interval}', ptBR.upgrade.plans.yearly.name))
-  await expect(checkout).toBeVisible()
+  const lifetimeProPlan = localizedRole(page, 'heading', en.upgrade.billing.plan.lifetime, ptBR.upgrade.billing.plan.lifetime)
+  await expect(checkout.or(lifetimeProPlan)).toBeVisible()
+  if (await lifetimeProPlan.isVisible()) {
+    await expect(checkout).toBeHidden()
+    return
+  }
   await expect(checkout).toBeEnabled()
 }
