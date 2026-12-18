@@ -1,26 +1,27 @@
 import React from 'react'
+import * as SecureStore from 'expo-secure-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { dateInterpretationSchema } from '@orbit/shared/types/habit'
 import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { getFriendlyErrorKey } from '@orbit/shared/utils'
 import { useDateInterpretation } from '@/hooks/use-date-interpretation'
+import { clearAllTokens, setToken } from '@/lib/secure-store'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 
 const TestRenderer = require('react-test-renderer')
-const request = vi.hoisted(() => vi.fn())
-vi.mock('@/lib/api-client', () => ({ apiClient: request }))
 const reply = { date: '2026-10-26', referenceDate: '2026-10-20' }
+let requests: { method: string; path: string; body: unknown }[] = []
+let answer: () => Response | Promise<Response>
+let mutation!: ReturnType<typeof useDateInterpretation>
+function Harness() { mutation = useDateInterpretation(); return null }
 
 async function mount() {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-  const invalidate = vi.spyOn(client, 'invalidateQueries')
-  let mutation!: ReturnType<typeof useDateInterpretation>
-  function Harness() { mutation = useDateInterpretation(); return null }
+  client.setQueryData(profileKeys.detail(), {}); client.setQueryData(subscriptionKeys.status(), {})
   let tree!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(() => { tree = TestRenderer.create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>) })
-  return { getMutation: () => mutation, invalidate, tree, client }
+  return { getMutation: () => mutation, allowanceInvalidated: () => [profileKeys.detail(), subscriptionKeys.status()].map((k) => client.getQueryState(k)?.isInvalidated), tree, client }
 }
 
 function observeExecution(client: QueryClient) {
@@ -33,11 +34,13 @@ function observeExecution(client: QueryClient) {
   })
 }
 
-beforeEach(() => { request.mockReset(); onlineManager.setOnline(true) })
-afterEach(() => { onlineManager.setOnline(true) })
+beforeEach(async () => {
+  requests = []; answer = () => Response.json(reply); onlineManager.setOnline(true); await setToken('access-token')
+  vi.stubGlobal('fetch', (u: string, i?: RequestInit) => { requests.push({ method: i?.method ?? 'GET', path: new URL(u, 'http://localhost').pathname, body: typeof i?.body === 'string' ? JSON.parse(i.body) : null }); return Promise.resolve(answer()) })
+})
+afterEach(async () => { onlineManager.setOnline(true); vi.unstubAllGlobals(); await clearAllTokens() })
 describe('direct metered date transport', () => {
   it.each([true, false])('settles offline without replay and requires a fresh consultation: initially online %s', async (initiallyOnline) => {
-    request.mockResolvedValue(reply)
     const harness = await mount()
     try {
       await TestRenderer.act(async () => {
@@ -46,19 +49,18 @@ describe('direct metered date transport', () => {
         const input = { phrase: 'after vacation', language: 'en' }
         const attempt = harness.getMutation().mutateAsync(input).catch((error: unknown) => error)
         onlineManager.setOnline(false)
-        const offline = { ...await execution, transportCalls: request.mock.calls.length }
+        const offline = { ...await execution, transportCalls: requests.length }
         onlineManager.setOnline(true)
         await harness.client.resumePausedMutations()
         const outcome = await attempt
-        expect({ offline, callsAfterReconnect: request.mock.calls.length }).toEqual({
+        expect({ offline, callsAfterReconnect: requests.length }).toEqual({
           offline: { status: 'error', isPaused: false, transportCalls: 0 }, callsAfterReconnect: 0,
         })
         expect(outcome).toBeInstanceOf(TypeError)
         expect(getFriendlyErrorKey(outcome, 'habits.form.aiSuggestError', 'habit')).toBe('habits.form.aiSuggestError')
-        expect(harness.invalidate).toHaveBeenCalledWith({ queryKey: profileKeys.detail() })
-        expect(harness.invalidate).toHaveBeenCalledWith({ queryKey: subscriptionKeys.status() })
+        expect(harness.allowanceInvalidated()).toEqual([true, true])
         expect(await harness.getMutation().mutateAsync(input)).toEqual(reply)
-        expect(request).toHaveBeenCalledOnce()
+        expect(requests).toEqual([{ method: 'POST', path: API.habits.interpretDate, body: input }])
       })
     } finally {
       await TestRenderer.act(() => harness.tree.unmount())
@@ -73,49 +75,61 @@ describe('direct metered date transport', () => {
       await TestRenderer.act(async () => {
         await expect(harness.getMutation().mutateAsync({ phrase: 'after vacation', language: 'en', signal: abort.signal })).rejects.toThrow('Date consultation cancelled')
       })
-      expect(request).not.toHaveBeenCalled()
+      expect(requests).toEqual([])
     } finally {
       await TestRenderer.act(() => harness.tree.unmount())
       harness.client.clear()
     }
   })
-  it.each([false, true])('refreshes allowance on terminal success and failure %s with no retry', async (failure) => {
-    if (failure) request.mockRejectedValue(new Error('provider failed'))
-    else request.mockResolvedValue(reply)
+  it.each(['ok', 'failure', 'malformed'] as const)('validates response and refreshes allowance on terminal %s with no retry', async (mode) => {
+    if (mode === 'failure') answer = () => Response.json({ error: 'provider failed' }, { status: 502 })
+    if (mode === 'malformed') answer = () => Response.json({ date: 123 })
     const harness = await mount()
     const input = { phrase: 'after vacation', language: 'en' }
     await TestRenderer.act(async () => {
       const attempt = harness.getMutation().mutateAsync(input)
-      if (failure) await expect(attempt).rejects.toThrow('provider failed')
+      if (mode === 'failure') await expect(attempt).rejects.toThrow('provider failed')
+      else if (mode === 'malformed') await expect(attempt).rejects.toMatchObject({ code: 'INVALID_RESPONSE_SCHEMA' })
       else expect(await attempt).toEqual(reply)
     })
-    expect(request).toHaveBeenCalledExactlyOnceWith(API.habits.interpretDate, expect.objectContaining({ method: 'POST', body: JSON.stringify(input), isCurrent: expect.any(Function) }), dateInterpretationSchema)
-    expect(harness.invalidate).toHaveBeenCalledWith({ queryKey: profileKeys.detail() })
-    expect(harness.invalidate).toHaveBeenCalledWith({ queryKey: subscriptionKeys.status() })
+    expect(requests).toEqual([{ method: 'POST', path: API.habits.interpretDate, body: input }])
+    expect(harness.allowanceInvalidated()).toEqual([true, true])
     await TestRenderer.act(() => harness.tree.unmount())
   })
   it('does not charge a replacement account when it changes before mutation execution', async () => {
-    request.mockResolvedValue(reply)
     const harness = await mount()
     await TestRenderer.act(async () => {
       const pending = harness.getMutation().mutateAsync({ phrase: 'after vacation', language: 'en' })
       advanceAccountGeneration()
       await expect(pending).rejects.toThrow('Account changed')
     })
-    expect(request).not.toHaveBeenCalled()
+    expect(requests).toEqual([])
+    expect(harness.allowanceInvalidated()).toEqual([false, false])
+    await TestRenderer.act(() => harness.tree.unmount())
+  })
+  it('sends nothing when the account changes while the token is read', async () => {
+    const harness = await mount()
+    let release: (() => void) | undefined
+    const read = SecureStore.getItemAsync
+    const spy = vi.spyOn(SecureStore, 'getItemAsync').mockImplementationOnce(async (key) => { await new Promise<void>((resolve) => { release = resolve }); return read(key) })
+    let pending!: Promise<unknown>
+    TestRenderer.act(() => { pending = harness.getMutation().mutateAsync({ phrase: 'after vacation', language: 'en' }).catch((error: unknown) => error) })
+    await vi.waitFor(() => expect(release).toBeDefined()); spy.mockRestore()
+    advanceAccountGeneration()
+    await TestRenderer.act(async () => { release!(); expect(await pending).toMatchObject({ message: 'Account changed' }) })
+    expect(requests).toEqual([]); expect(harness.allowanceInvalidated()).toEqual([false, false])
     await TestRenderer.act(() => harness.tree.unmount())
   })
   it('invalidates neither allowance cache after an account switch', async () => {
-    let finish!: (value: typeof reply) => void
-    request.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+    let finish!: (value: Response) => void
+    answer = () => new Promise((resolve) => { finish = resolve })
     const harness = await mount()
     let pending!: Promise<unknown>
-    await TestRenderer.act(async () => { pending = harness.getMutation().mutateAsync({ phrase: 'after vacation', language: 'en' }); await Promise.resolve() })
-    const current = request.mock.lastCall![1].isCurrent
+    TestRenderer.act(() => { pending = harness.getMutation().mutateAsync({ phrase: 'after vacation', language: 'en' }) })
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
     advanceAccountGeneration()
-    expect(current()).toBe(false)
-    await TestRenderer.act(async () => { finish(reply); await pending })
-    expect(harness.invalidate).not.toHaveBeenCalled()
+    await TestRenderer.act(async () => { finish(Response.json(reply)); await pending })
+    expect(harness.allowanceInvalidated()).toEqual([false, false])
     await TestRenderer.act(() => harness.tree.unmount())
   })
 })
