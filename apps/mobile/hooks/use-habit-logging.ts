@@ -1,3 +1,4 @@
+import { queryKeysOfBlurredTabs } from '@/hooks/use-refresh-on-focus'
 import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,settleHabitLogLists,writeOptimisticHabitLog } from '@orbit/shared/hooks'
 import { withAccountGuard,type HabitAccount } from './use-habit-mutation-shared'
 import type { UseMutationOptions } from '@tanstack/react-query'
@@ -6,7 +7,7 @@ import { randomUUID } from 'expo-crypto'
 import type { HabitListSnapshots } from '@orbit/shared/query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHabitMutation } from './use-habit-mutation'
-import { invalidateDerivedHabitLogQueries,habitKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey } from '@orbit/shared/query'
+import { invalidateDerivedHabitLogQueries,habitKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey,showsAfterHabitLog } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { findHabitInList,getAccountDay,getFriendlyErrorMessage,normalizeHabits,buildChildrenIndex } from '@orbit/shared/utils'
 import type { LogHabitResponse,CalendarMonthResponse } from '@orbit/shared/types/habit'
@@ -329,10 +330,11 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
   const callback: NonNullable<HabitLogOptions['onSettled']> = (data, error, { habitId }, context) => {
     if (context?.account.stillCurrent() === false) return
     const logged = !error && !isQueuedResult(data)
-    if (logged) invalidateDerivedHabitLogQueries(queryClient)
+    const isShown = showsAfterHabitLog(queryKeysOfBlurredTabs())
+    if (logged) invalidateDerivedHabitLogQueries(queryClient, isShown)
     const today = logged ? context?.retryAllDoneDate : null
     finalizeHabitMutation(queryClient, data, error, {
-      habitId, includeCount: false, includeLists: error !== null,
+      habitId, includeCount: false, includeLists: error !== null, isShown,
     })
     if (!today) {
       if (logged) settleHabitLogLists(queryClient, habitId, context?.previousLists)

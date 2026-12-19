@@ -4,12 +4,14 @@ import {
   gamificationKeys,
   goalKeys,
   habitKeys,
+  invalidateHabitFamily,
   profileKeys,
   refetchHabitLists,
   restoreCachedHabitLists,
   tagKeys,
   updateCachedHabitLists,
   updateHabitListsForDate as updateCachedHabitListsForDate,
+  type ShownQuery,
 } from '@orbit/shared/query'
 import {
   extractBackendStatus,
@@ -416,17 +418,20 @@ interface HabitInvalidationOptions {
   includeProfile?: boolean
   includeLists?: boolean
   includeCount?: boolean
+  /** Only the log path passes it. A query that it rejects goes stale and reads on its next view. */
+  isShown?: ShownQuery
 }
 
 export function invalidateHabitMutationQueries(
   queryClient: QueryClient,
   options?: HabitInvalidationOptions,
 ): void {
+  const invalidateFamily = (queryKey: readonly unknown[]) => invalidateHabitFamily(queryClient, queryKey, options?.isShown)
   const invalidations: Promise<unknown>[] = [
-    queryClient.invalidateQueries({ queryKey: habitKeys.calendarPrefix() }),
+    invalidateFamily(habitKeys.calendarPrefix()),
     queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() }),
-    queryClient.invalidateQueries({ queryKey: habitKeys.retrospectivePrefix() }),
-    queryClient.invalidateQueries({ queryKey: gamificationKeys.recapPrefix() }),
+    invalidateFamily(habitKeys.retrospectivePrefix()),
+    invalidateFamily(gamificationKeys.recapPrefix()),
   ]
 
   if (options?.includeLists !== false) {
@@ -442,8 +447,8 @@ export function invalidateHabitMutationQueries(
     invalidations.push(
       queryClient.invalidateQueries({ queryKey: habitKeys.detail(options.habitId) }),
       queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(options.habitId) }),
-      queryClient.invalidateQueries({ queryKey: habitKeys.logs(options.habitId) }),
-      queryClient.invalidateQueries({ queryKey: habitKeys.metrics(options.habitId) }),
+      invalidateFamily(habitKeys.logs(options.habitId)),
+      invalidateFamily(habitKeys.metrics(options.habitId)),
     )
   }
 
@@ -456,7 +461,7 @@ export function invalidateHabitMutationQueries(
   }
 
   if (options?.includeGamification) {
-    invalidations.push(queryClient.invalidateQueries({ queryKey: gamificationKeys.all }))
+    invalidations.push(invalidateFamily(gamificationKeys.all))
   }
 
   runBackgroundInvalidations(invalidations)
