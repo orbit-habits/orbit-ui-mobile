@@ -89,6 +89,8 @@ For a defect, run a red-capable command at least once before the ticket exists, 
 
 A ticket gives the owner only the steps in the `allowed` list of `~/Developer/brain/factory/owner-steps.json`. Write every other step as the step of a robot: the worker of the driver, or the owner session through the `owner-work` label. Name who does it and what it does.
 
+A staging eval proof of an AI ticket, such as a set of eval cases or the bulk proof, is a step of the driver and never an `owner-work` step. The last Remaining line holds it as a `proof:` item with the run and its pass bar. The driver runs it after the merge, when staging serves that commit. A proof that needs a real phone stays outside `proof:`. The suggest-setup probe stays an `owner-work` step until the proof run can sign in as the staging smoke account.
+
 Before you write a body, a part or a comment, run `node tools/check-owner-steps.mjs --file <file>`. It exits 1 and names each step outside the list. `create-ticket.mjs` and `update-ticket.mjs` run the same check and refuse the write.
 
 ## Split, name and link
@@ -112,7 +114,7 @@ Write the work of a large ticket as numbered comments. The first line of each is
 
 Each part names its files, its cascade edits and its checks. Add a `Paths:` line when the part can run beside other parts. Add the line `Needs: Part <n>[, Part <m>]` when the part waits for another part. The driver then starts the part only after each needed part is done. The driver refuses a part that has a `Paths:` line and states its wait only in prose. Add `Kind: find` for a read-only find part.
 
-Each build part ships one pull request. Never write a part for a step of the owner or of his own Claude session. The last part puts that step on its Remaining line as an `owner:` or `owner-work:` item.
+Each build part ships one pull request. Never write a part for a step of the owner, of his own Claude session or of a `proof:` run. The last part puts that step on its Remaining line as an `owner:`, `owner-work:` or `proof:` item.
 
 ## Commands
 
