@@ -894,6 +894,7 @@ export {
 } from './month-days'
 
 export { resolveHabitAccessibleStatus, buildHabitRowDateModel } from './habit-row-status'
+export { getHabitCheckLabelKeys, getHabitRowCleanDays, resolveDetailCleanDays } from './habit-clean-days'
 
 export { proactiveActionLabelKey, getProactiveActionReason, getTodayAstraLine, getTodayAstraSlot } from './proactive'
 export { buildHabitViewFilters, type HabitViewFiltersInput } from './habit-view-filters'

@@ -11,9 +11,10 @@ interface CheckCircleProps {
   disabled: boolean
   ariaLabel: string
   disabledReason?: string
+  slipped?: boolean
 }
 
-export function CheckCircle({ state, unavailable = false, onToggle, disabled, ariaLabel, disabledReason }: Readonly<CheckCircleProps>) {
+export function CheckCircle({ state, unavailable = false, onToggle, disabled, ariaLabel, disabledReason, slipped }: Readonly<CheckCircleProps>) {
   const reasonId = useId()
 
   return (
@@ -37,7 +38,7 @@ export function CheckCircle({ state, unavailable = false, onToggle, disabled, ar
       <span aria-hidden="true" className="flex">
         {unavailable
           ? <HabitCheck status={state} unavailable />
-          : <HabitCheck status={state} label={ariaLabel} />}
+          : <HabitCheck status={state} label={ariaLabel} slipped={slipped} />}
       </span>
       {disabled && disabledReason ? <span id={reasonId} className="sr-only">{disabledReason}</span> : null}
     </button>

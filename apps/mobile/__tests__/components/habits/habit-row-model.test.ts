@@ -85,6 +85,12 @@ describe('buildHabitRowMetaParts', () => {
     expect(parts).toContainEqual({ kind: 'overdue' })
   })
 
+  it('gives the clean-day text of a habit to avoid with no slip', () => {
+    const habit = createMockHabit({ isBadHabit: true, cleanDays: 116 })
+    expect(buildHabitRowMetaParts({ ...base, habit, t: (key, values) => `${key}:${String(values?.count)}` }))
+      .toContain('habits.cleanDays:116')
+  })
+
   it('adds a future hint when the habit is scheduled ahead of today', () => {
     const parts = buildHabitRowMetaParts({
       ...base,

@@ -6,6 +6,7 @@ import Yoga, { type Node as YogaNode } from 'yoga-layout'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
+import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { habitMetricsSchema, type HabitDetail, type HabitMetrics } from '@orbit/shared/types/habit'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { ListRow } from '@/components/ui/list-row'
@@ -36,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   loading: false,
   error: false,
   language: 'en',
+  cleanDays: null as number | null,
 }))
 
 function translate(key: string): string {
@@ -49,7 +51,7 @@ vi.mock('@/hooks/use-habit-queries', () => ({
   useHabitDetail: () => ({ data: mocks.detail, isLoading: false, isError: false }),
   useHabitLogs: () => ({ data: [] }),
   useHabitMetrics: () => ({ data: mocks.metrics, isLoading: mocks.loading, isError: mocks.error }),
-  useHabits: () => ({ data: { habitsById: new Map(), topLevelHabits: [] }, isLoading: false, isError: false }),
+  useHabits: () => ({ data: { habitsById: new Map(mocks.detail && mocks.cleanDays !== null ? [[mocks.detail.id, createMockHabit({ id: mocks.detail.id, isBadHabit: true, cleanDays: mocks.cleanDays })]] : []), topLevelHabits: [] }, isLoading: false, isError: false }),
 }))
 vi.mock('@/hooks/use-habits', () => ({
   useLogHabit: () => ({ mutateAsync: vi.fn() }),
@@ -214,6 +216,16 @@ describe('habit detail stat card (mobile)', () => {
     const cards = renderScreen()
     expect(cards).toHaveLength(1)
     expect(rowTexts(cards[0]!)[0]).toEqual(['Sem deslize', '2'])
+  })
+
+  it('shows the clean days of an avoid habit at the top and in the card', () => {
+    mocks.language = 'en'
+    mocks.cleanDays = 10
+    mocks.detail = { ...makeHabitDetail(), isBadHabit: true, children: [] }
+    const cards = renderScreen()
+    expect(rowTexts(cards[0]!)[0]).toEqual(['Days free', '10'])
+    expect(tree.root.findAll((node) => node.props.testID === 'habit-detail-clean-days').length).toBeGreaterThan(0)
+    mocks.cleanDays = null
   })
 
   it.each([1, 2])('keeps loaded and loading heights at 412 and font scale %i', (fontScale) => {
