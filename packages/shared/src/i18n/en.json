@@ -4129,6 +4129,7 @@
       "goals": "Goals",
       "window": "Last 30 days",
       "windowQuestion": "How were your 30 days?",
+      "avoid": "Habits you want to avoid",
       "achievements": "Achievements"
     },
     "sectionsQuestion": "What do you want to see?",

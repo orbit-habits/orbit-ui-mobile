@@ -30,6 +30,7 @@ import { useIsDesktop } from '@/hooks/use-is-desktop'
 import { useOrbitLook } from '@/hooks/use-orbit-look'
 import { useProgressRetrospective } from '@/hooks/use-retrospective'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { AvoidSection } from './avoid-section'
 import { LockedCard } from './locked-card'
 import { TopHabitRow } from './progress-window'
 import { GuidedProgressFrame, GuidedWindowLoading, ProgressOrbitFrame, WindowFigureGrid, WindowFrame } from './progress-window-skeleton'
@@ -156,6 +157,7 @@ export function GuidedProgressOverview() {
     <GuidedProgressFrame>
       <ProgressOrbitGroup line={line ? t(line.key, line.values) : null} mascotRef={mascotRef} lookAt={lookAt} action={emptyAction} />
       <GuidedWindowSection status={status} retrospective={retrospective} chartRef={chartRef} onSelectPoint={select} />
+      <AvoidSection />
       <section aria-labelledby={rowsHeadingId} className="flex flex-col gap-section-title-gap">
         <h2 id={rowsHeadingId} className="text-[20px] font-medium text-[var(--fg-1)]">{t('progressScreen.sectionsQuestion')}</h2>
         <SettingsGroup>

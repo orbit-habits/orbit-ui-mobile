@@ -22,6 +22,14 @@ export function resolveDetailCleanDays(
   return logs.some((log) => log.date === today && log.value > 0) ? 0 : cleanDays
 }
 
+/** The running habits to avoid, in list order. The API sends no count for a completed or one-time habit. */
+export function getHabitsToAvoid(
+  habitsById: ReadonlyMap<string, Pick<NormalizedHabit, 'id' | 'title' | 'isBadHabit' | 'cleanDays'>>,
+): Array<{ id: string; title: string; cleanDays: number }> {
+  return Array.from(habitsById.values()).flatMap(({ id, title, isBadHabit, cleanDays }) =>
+    isBadHabit && cleanDays != null ? [{ id, title, cleanDays }] : [])
+}
+
 /** The words of a row check. A habit to avoid with no slip has no status, because nothing is left to do. */
 export function getHabitCheckLabelKeys(isBadHabit: boolean, status: HabitStatus, isDone: boolean): { statusKey: `habits.statusDot.${HabitStatus}` | undefined; actionKey: 'habits.actions.undoSlip' | 'habits.actions.logSlip' | 'habits.actions.unlog' | 'habits.logHabit' } {
   if (isBadHabit) {

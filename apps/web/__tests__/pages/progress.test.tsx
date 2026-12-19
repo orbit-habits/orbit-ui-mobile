@@ -4,10 +4,11 @@ import { personalText } from '@/__tests__/support/personal-text'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createRef } from 'react'
+import { act, fireEvent, render as renderTree, screen, waitFor, within } from '@testing-library/react'
+import { createRef, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { habitKeys } from '@orbit/shared/query'
+import { API } from '@orbit/shared/api'
 import { createApiClientError } from '@orbit/shared'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -197,6 +198,18 @@ import GoalsPage from '@/app/(app)/progress/goals/page'
 import AchievementsPage from '@/app/(app)/progress/achievements/page'
 import { ProgressContent } from '@/app/(app)/progress/_components/progress-content'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
+
+let pageQueries: QueryClient
+const withQueries = ({ children }: { children: ReactNode }) => <QueryClientProvider client={pageQueries}>{children}</QueryClientProvider>
+const render = (ui: ReactNode) => renderTree(ui, { wrapper: withQueries })
+
+beforeEach(() => {
+  pageQueries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => Promise.resolve(new URL(input instanceof Request ? input.url : String(input), 'http://localhost').pathname === API.habits.list
+    ? Response.json({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 0 })
+    : Response.json({ error: 'Not stubbed' }, { status: 404 })))
+})
+afterEach(() => { pageQueries.clear(); vi.unstubAllGlobals() })
 
 function captureGoalCardRendering(card: HTMLElement) {
   const elements = [card, ...card.querySelectorAll<HTMLElement>('*')]

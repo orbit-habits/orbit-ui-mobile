@@ -34,6 +34,7 @@ import { useProgressRetrospective } from '@/hooks/use-retrospective'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { AvoidSection } from './avoid-section'
 import { LockedCard } from './locked-card'
 import { progressStyles } from './progress-styles'
 import { TopHabitRow, WindowFigureGrid, WindowFigureLoading, WindowFrame } from './progress-window'
@@ -166,6 +167,7 @@ export function GuidedProgressOverview() {
         <Text accessibilityRole="header" style={progressStyles.screenReaderTitle}>{t('progressScreen.title')}</Text>
         <ProgressOrbitGroup line={line ? t(line.key, line.values) : null} mascotRef={selection.mascotRef} lookAt={selection.lookAt} action={emptyAction} tokens={tokens} />
         <GuidedWindowSection status={status} retrospective={retrospective} tokens={tokens} onSelectPoint={selection.select} onChartTouch={selection.onChartTouch} />
+        <AvoidSection tokens={tokens} />
         <View testID="progress-rows" style={progressStyles.windowSection}>
           <Text accessibilityRole="header" style={[progressStyles.sectionTitle, { color: tokens.fg1 }]}>{t('progressScreen.sectionsQuestion')}</Text>
           <SettingsGroup>

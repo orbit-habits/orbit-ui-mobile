@@ -335,6 +335,10 @@ Progresso opens with the last 30 days: one neutral bar chart, three short figure
 Each figure answers one question. There are at most four figures, including the habit row.
 The root never opens with a large streak numeral or repeats the detail below its entries.
 
+Between the window and those rows, `Habits you want to avoid` lists each running habit to avoid
+with its clean days, one row each, and a row opens its habit. A person with none does not see the
+heading. A failed read keeps the heading with a retry.
+
 Three icon-led rows follow, using the Perfil sub-menu pattern. Sequência opens
 `/progress/streak` with a stable summary: current streak, day strip and one Freezes row.
 Its trailing value uses the bank’s count / capacity format in the secondary foreground.
