@@ -2,6 +2,9 @@ import { Profiler, type ReactElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { StyleSheet } from 'react-native'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { profileKeys } from '@orbit/shared/query'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { DateField } from '@/components/ui/date-field'
 import { RadioRow } from '@/components/ui/select-check'
 import type { TFunction } from 'i18next'
@@ -16,10 +19,8 @@ import { shownIconColor } from '@/__tests__/support/press-feedback'
 import { createTokensV2 } from '@/lib/theme'
 
 vi.unmock('@/components/ui/date-field')
-vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { weekStartDay: 0 } }) }))
-vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
 
-const tokens = createTokensV2('orange', 'dark')
+const tokens = createTokensV2('purple', 'dark')
 type Paint = { color?: string; borderColor?: string; backgroundColor?: string; opacity?: number }
 const styleOf = (node: ReactTestInstance) => StyleSheet.flatten(node.props.style) as Paint
 const hostsOf = (node: ReactTestInstance, type: string) => node.findAll((found) => String(found.type) === type)
@@ -28,7 +29,9 @@ const slotOf = (node: ReactTestInstance, slot: string) => hostsOf(node, 'View').
 async function profiled(element: ReactElement) {
   let tree!: ReactTestRenderer
   const commits = { count: 0 }
-  await act(() => { tree = create(<Profiler id="control" onRender={() => { commits.count += 1 }}>{element}</Profiler>) })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(profileKeys.detail(), createMockProfile({ weekStartDay: 0 }))
+  await act(() => { tree = create(<QueryClientProvider client={client}><Profiler id="control" onRender={() => { commits.count += 1 }}>{element}</Profiler></QueryClientProvider>) })
   return { tree, commits }
 }
 
