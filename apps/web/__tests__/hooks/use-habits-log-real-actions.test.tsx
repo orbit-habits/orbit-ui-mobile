@@ -89,6 +89,7 @@ describe('useLogHabit', () => {
     })
 
     expect(client.getQueryData(habitKeys.list({}))).toEqual(before)
+    expect(staleKeys()).toEqual([])
     expect(toasts()).toMatchObject([{ message: en.errors.api.habitNotScheduled, actionLabel: en.common.dismiss }])
     expect(analytics.capture.mock.calls).toEqual([])
   })
