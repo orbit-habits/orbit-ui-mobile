@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { isShortPromptWindow, promptSheetOrbit, promptSheetOrbitFor } from '../contracts/overlay'
 
-it('draws Orbit at 48 only in a window less than 600 tall', () => {
-  expect([568, 599, 600, 667, 800].map(isShortPromptWindow)).toEqual([true, true, false, false, false])
+it('draws Orbit at 48 only in a window less than 624 tall', () => {
+  expect([568, 623, 624, 667, 800].map(isShortPromptWindow)).toEqual([true, true, false, false, false])
 })
 
 it.each([
@@ -16,5 +16,5 @@ it.each([
   { height: 701, extra: true, size: 96, inHeader: false },
 ])('places Orbit at $size, in the header: $inHeader, in a window $height tall with extra content: $extra', ({ height, extra, size, inHeader }) => {
   expect(promptSheetOrbit(height, extra)).toEqual({ size, inHeader })
-  expect(promptSheetOrbitFor(height < 600, height <= 700, extra)).toEqual({ size, inHeader })
+  expect(promptSheetOrbitFor(height < 624, height <= 700, extra)).toEqual({ size, inHeader })
 })

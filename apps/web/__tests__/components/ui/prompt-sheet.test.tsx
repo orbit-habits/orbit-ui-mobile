@@ -85,16 +85,16 @@ describe('PromptSheet', () => {
     expect(document.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'feliz')
   })
 
-  it('draws Orbit at 48 in a window less than 600 tall, and at 96 from 600', async () => {
+  it('draws Orbit at 48 in a window less than 624 tall, and at 96 from 624', async () => {
     renderPrompt(LOCALES[0])
     await screen.findByRole('dialog')
     const mascot = () => document.querySelector('svg[data-asset="orbit-mascot"]')
     expect(mascot()).toHaveAttribute('width', '96')
     resizeWindow(568)
     expect(mascot()).toHaveAttribute('width', '48')
-    resizeWindow(600)
+    resizeWindow(624)
     expect(mascot()).toHaveAttribute('width', '96')
-    resizeWindow(599)
+    resizeWindow(623)
     expect(mascot()).toHaveAttribute('width', '48')
   })
 
