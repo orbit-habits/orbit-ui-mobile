@@ -1,6 +1,6 @@
 import React from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider, QueryObserver, type QueryKey } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery, type QueryKey } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
@@ -8,9 +8,9 @@ import { gamificationKeys, goalKeys, habitKeys, profileKeys, tagKeys } from '@or
 import { createMockHabitScheduleItem, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
-import { buildChildrenIndex, formatAPIDate, getAllDoneOnDate, normalizeHabits } from '@orbit/shared/utils'
+import { buildChildrenIndex, buildHabitStripModel, formatAPIDate, getAllDoneOnDate, isHabitCompletedOnDate, normalizeHabits } from '@orbit/shared/utils'
 import { ACCOUNT_A_ACCESS_TOKEN, makeAccessToken } from '@/__tests__/helpers/auth-token'
-import { useBulkLogHabits, useBulkSkipHabits, useDeleteHabit, useLogHabit, useRestoreHabit, useSkipHabit } from '@/hooks/use-habits'
+import { useBulkLogHabits, useBulkSkipHabits, useCreateHabit, useDeleteHabit, useHabitLogs, useHabits, useLogHabit, useRestoreHabit, useSkipHabit } from '@/hooks/use-habits'
 import { applyPostHogGate } from '@/lib/posthog'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -44,6 +44,7 @@ const staleKeys = () => client.getQueryCache().getAll().filter((query) => query.
 const seed = (keys: QueryKey[], data: unknown = []) => { for (const key of keys) client.setQueryData(key, data) }
 
 const noContent = () => new Response(null, { status: 204 })
+const paginated = (items: HabitScheduleItem[]) => Response.json({ items, page: 1, pageSize: 50, totalCount: items.length, totalPages: 1 })
 const bulkSucceeded = (extra: object = {}) => Response.json({ results: [{ index: 0, status: 'Success', habitId: 'h-1', error: null, ...extra }] })
 const answerPath = (path: string, respond: () => Response | Promise<Response>) =>
   fetchMock.mockImplementation(async (input) => (new URL(input as string).pathname === path ? respond() : logged()))
@@ -79,7 +80,7 @@ beforeEach(() => {
   session.token = ACCOUNT_A_ACCESS_TOKEN
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Alex', email: 'alex@example.com' })
   useAppToastStore.setState({ currentToast: null, queue: [] })
-  useUIStore.setState({ activeCelebration: null, queuedCelebrations: [], allDoneCelebration: false, allDoneCelebratedDate: '' })
+  useUIStore.setState({ activeCelebration: null, queuedCelebrations: [], allDoneCelebration: false, allDoneCelebratedDate: '', lastCreatedHabitId: null })
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
 })
 
@@ -279,5 +280,144 @@ describe('useLogHabit', () => {
 
     expect(client.getQueryData(count)).toBe(2)
     expect(cachedHabits(completeList()).map((item) => item.id)).toEqual(['deleted', 'kept'])
+  })
+
+  it('rechecks an incomplete Today list when the log refetch settles', async () => {
+    let fetches = 0
+    let releaseRefetch!: () => void
+    await client.fetchQuery({ queryKey: completeList(), queryFn: async () => {
+      fetches += 1
+      if (fetches > 1) {
+        await new Promise<void>((resolve) => { releaseRefetch = resolve })
+        seed([habitKeys.listTotalCount(todayFilters())], 1)
+      }
+      return [dueToday('last', { isLoggedInRange: fetches > 1 })]
+    } })
+    seed([habitKeys.listTotalCount(todayFilters())], 2)
+
+    await logHabit({ habitId: 'last' })
+    await waitFor(() => expect(fetches).toBe(2))
+    expect(celebrations()).toEqual([])
+    await act(async () => { releaseRefetch() })
+    await waitFor(() => expect(celebrations()).toEqual([['all-done', { count: 1 }]]))
+  })
+
+  it('celebrates once after creating and logging a due habit before the create refetch settles', async () => {
+    const today = formatAPIDate(new Date())
+    seed([completeList()], [dueToday('original', { isLoggedInRange: true })])
+    seed([habitKeys.listTotalCount(todayFilters())], 1)
+    let releaseCreateRefetch: (() => void) | undefined
+    let listReads = 0
+    fetchMock.mockImplementation(async (input, init) => {
+      const path = new URL(input as string, 'http://localhost').pathname
+      if (init?.method === 'POST' && path === API.habits.create) return Response.json({ id: 'created' })
+      if (init?.method === 'POST') return logged()
+      listReads += 1
+      if (listReads === 1) return new Promise<void>((resolve) => { releaseCreateRefetch = resolve }).then(() => paginated([]))
+      return paginated([dueToday('original', { isLoggedInRange: true }), dueToday('created', { isLoggedInRange: true })])
+    })
+    const { result } = renderHook(() => ({
+      habits: useHabits(todayFilters(), undefined, { completeDay: true }), create: useCreateHabit(), log: useLogHabit(),
+    }), { wrapper })
+    try {
+      await act(async () => { await result.current.create.mutateAsync({ title: 'Created', dueDate: today }) })
+      await waitFor(() => expect(listReads).toBe(1))
+      await act(async () => { await result.current.log.mutateAsync({ habitId: 'created', intent: 'log' }) })
+      await waitFor(() => expect(celebrations()).toEqual([['all-done', { count: 2 }]]))
+      expect(useUIStore.getState().lastCreatedHabitId).toBe('created')
+    } finally {
+      releaseCreateRefetch?.()
+    }
+  })
+
+  it('celebrates after the first flexible log before the weekly target is met', async () => {
+    seed([completeList()], [dueToday('flexible', { isFlexible: true, flexibleTarget: 2, flexibleCompleted: 0 })])
+    expect(celebrations()).toEqual([])
+    await logHabit({ habitId: 'flexible' })
+    expect(cachedHabits(completeList())[0]?.flexibleCompleted).toBe(1)
+    expect(celebrations()).toEqual([['all-done', { count: 1 }]])
+  })
+
+  it('does not celebrate from a first page with an unseen due habit', async () => {
+    seed([completeList()], Array.from({ length: 50 }, (_, index) => dueToday(`habit-${index}`, { isLoggedInRange: index < 49 })))
+    await logHabit({ habitId: 'habit-49' })
+    expect(celebrations()).toEqual([])
+  })
+
+  it('celebrates after the final log in a complete 51-item Today list', async () => {
+    const filters = { ...todayFilters(), includeGeneral: true }
+    seed([habitKeys.list({ ...filters, completeDay: true })], [
+      ...Array.from({ length: 51 }, (_, index) => dueToday(`habit-${index}`, { isLoggedInRange: index < 50 })),
+      dueToday('general', { isGeneral: true, scheduledDates: [] }),
+    ])
+    seed([habitKeys.listTotalCount(filters)], 51)
+    await logHabit({ habitId: 'habit-50' })
+    expect(celebrations()).toEqual([['all-done', { count: 51 }]])
+  })
+
+  it('does not count a skipped occurrence when another log finishes Today', async () => {
+    const today = formatAPIDate(new Date())
+    seed([completeList()], [
+      dueToday('logged', { isLoggedInRange: true }),
+      dueToday('skipped', { instances: [{ date: today, status: 'Completed', logId: 'skip-log' }] }),
+      dueToday('open'),
+    ])
+    await logHabit({ habitId: 'open' })
+    expect(celebrations()).toEqual([['all-done', { count: 2 }]])
+  })
+
+  it('reads at once only what the screen shows, and a destination reads its stale data when it mounts', async () => {
+    const keys = [gamificationKeys.profile(), habitKeys.logs('parent'), habitKeys.retrospective('month'), habitKeys.calendar('2026-12-01', '2026-12-31')]
+    const reads = keys.map(() => vi.fn(async () => ({ habits: [], logs: {} })))
+    const mount = (index: number) => renderHook(() => useQuery({ queryKey: keys[index]!, queryFn: reads[index], staleTime: Infinity }), { wrapper })
+    const idle = () => waitFor(() => expect(client.isFetching()).toBe(0))
+    seed([goalKeys.lists()])
+    for (const index of [0, 1, 2]) mount(index)
+    mount(3).unmount()
+    await idle()
+
+    await logHabit()
+    await idle()
+    expect(reads.map((read) => read.mock.calls.length)).toEqual([1, 2, 2, 1])
+    expect(staleKeys()).toEqual([keys[0], keys[3]])
+    mount(3)
+    await waitFor(() => expect(reads[3]).toHaveBeenCalledTimes(2))
+    await logHabit({ intent: 'unlog' })
+    await waitFor(() => expect(reads[0]).toHaveBeenCalledTimes(2))
+    expect(client.getQueryState(goalKeys.lists())?.isInvalidated).toBe(false)
+  })
+
+  it.each(['log', 'unlog'] as const)('shows the detail %s before the log action settles and restores it on failure', async (intent) => {
+    let answer!: (response: Response) => void
+    fetchMock.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    const date = '2025-01-15'
+    const initialLogs = intent === 'log' ? [] : [{ id: 'server-log-1', date, value: 1, createdAtUtc: '2025-01-15T09:30:00Z' }]
+    const habit = createMockHabitScheduleItem({ id: 'h-1', dueDate: date, scheduledDates: [date] })
+    seed([habitKeys.detail('h-1')], habit)
+    seed([habitKeys.logs('h-1')], initialLogs)
+    const { result } = renderHook(() => ({ logs: useHabitLogs('h-1'), log: useLogHabit() }), { wrapper })
+    const detailState = () => {
+      const logs = result.current.logs.data ?? []
+      return {
+        completed: isHabitCompletedOnDate(habit, logs, date, 1),
+        stripDay: buildHabitStripModel(habit, logs, new Date(2025, 0, 15), 'en', 1).days.at(-1),
+      }
+    }
+    const before = detailState()
+    let pending!: Promise<unknown>
+    act(() => { pending = result.current.log.mutateAsync({ habitId: 'h-1', date, intent }) })
+
+    await waitFor(() => expect(requests()).toEqual([['POST', API.habits.log('h-1'), JSON.stringify({ date })]]))
+    await waitFor(() => expect(detailState().completed).toBe(intent === 'log'))
+    expect(detailState().stripDay).not.toBe(before.stripDay)
+    expect(result.current.log.isPending).toBe(true)
+
+    await act(async () => {
+      answer(Response.json({ error: 'Log failed' }, { status: 400 }))
+      await expect(pending).rejects.toThrow('Log failed')
+    })
+    expect(client.getQueryData(habitKeys.logs('h-1'))).toEqual(initialLogs)
+    await waitFor(() => expect(detailState()).toEqual(before))
+    expect(toasts()).toMatchObject([{ message: en.habits.detail.logError, actionLabel: en.common.dismiss }])
   })
 })
