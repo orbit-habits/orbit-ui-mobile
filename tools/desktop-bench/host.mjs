@@ -1,10 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { createWriteStream } from 'node:fs'
-import { lstat, readdir } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { createInterface } from 'node:readline'
-import { parseMacProcesses, processTree } from './measurements.mjs'
 
 export { delay }
 const active = new Set()
@@ -95,66 +92,4 @@ export async function waitForHttp(url, handle) {
     if (handle && handle.child.exitCode !== null) throw new Error(`Server exited before readiness; see ${handle.log}`)
     try { return (await fetch(url, { signal: AbortSignal.timeout(1000) })).ok } catch { return false }
   }, url)
-}
-
-export async function launchShell({ executable, macProbe, windowsScript, ...options }) {
-  const windows = process.platform === 'win32'
-  const handle = start(windows ? 'powershell.exe' : macProbe,
-    windows ? ['-NoProfile', '-NonInteractive', '-File', windowsScript, '-Executable', executable, '-ShellLog', `${options.log}.shell.log`] : [executable],
-    { ...options, stdio: ['pipe', 'pipe', 'pipe'] })
-  const lines = createInterface({ input: handle.child.stdout })
-  const replies = lines[Symbol.asyncIterator]()
-  handle.nativeRequest = async (command) => {
-    handle.child.stdin.write(`${command}\n`)
-    const next = await Promise.race([
-      replies.next(), handle.done.then(() => { throw new Error('Native accounting process exited before replying') }),
-      delay(120000, undefined, { ref: false }).then(() => { throw new Error(`Native accounting timed out: ${command}`) }),
-    ])
-    if (next.done) throw new Error('Native accounting closed its output')
-    const reply = JSON.parse(next.value)
-    if (reply.kind !== command) throw new Error(`Unexpected native accounting reply: ${reply.kind}`)
-    return reply
-  }
-  try {
-    const launched = await handle.nativeRequest('launch')
-    handle.launchedAt = launched.epochMs
-    if (!windows) {
-      handle.rootPid = launched.pid
-      handle.macProbe = macProbe
-    }
-    return handle
-  } catch (error) {
-    delete handle.nativeRequest
-    await stop(handle)
-    throw error
-  }
-}
-
-export async function treeSample(handle) {
-  let sample = await handle.nativeRequest('sample')
-  if (process.platform === 'darwin') {
-    const processes = parseMacProcesses(await execute('ps', ['-axo', 'pid=,ppid=,rss=,time=,command=']))
-    const ownership = await execute(handle.macProbe, ['owners', ...processes.map((entry) => String(entry.pid))])
-    const byPid = new Map(processes.map((entry) => [entry.pid, entry]))
-    for (const line of ownership.trim().split('\n')) {
-      const [pid, responsible, coalitionId] = line.split(' ')
-      Object.assign(byPid.get(Number(pid)), { responsible: Number(responsible), coalitionId })
-    }
-    const tree = processTree(processes, handle.rootPid)
-    if (tree.some((entry) => entry.coalitionId !== '0' && entry.coalitionId !== sample.coalitionId)) throw new Error('Shell tree spans resource coalitions; CPU accounting would be incomplete')
-    const members = processes.filter((entry) => entry.coalitionId === sample.coalitionId)
-    sample = { ...sample, residentBytes: members.reduce((sum, entry) => sum + entry.residentBytes, 0), members }
-  }
-  if (!sample.members.length) throw new Error('Shell process tree disappeared')
-  if (!Number.isFinite(sample.cpuSeconds) || sample.cpuSeconds < 0) throw new Error('Missing cumulative native CPU accounting')
-  return sample
-}
-
-export async function logicalSize(path) {
-  const entry = await lstat(path)
-  if (entry.isSymbolicLink()) return 0
-  if (!entry.isDirectory()) return entry.size
-  const children = await readdir(path)
-  const sizes = await Promise.all(children.map((name) => logicalSize(`${path}/${name}`)))
-  return sizes.reduce((sum, size) => sum + size, 0)
 }
