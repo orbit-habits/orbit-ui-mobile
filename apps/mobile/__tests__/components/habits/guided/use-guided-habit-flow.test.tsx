@@ -1,18 +1,20 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { API } from '@orbit/shared/api'
+import { profileKeys } from '@orbit/shared/query'
 import type { HabitPhraseReadResponse } from '@orbit/shared/types/habit'
+import { useAuthStore } from '@/stores/auth-store'
 import { useGuidedHabitFlow } from '@/components/habits/guided/use-guided-habit-flow'
 import { useHabitForm, type HabitFormHelpers } from '@/hooks/use-habit-form'
 
 const TestRenderer = require('react-test-renderer')
 
-const state = vi.hoisted(() => ({ read: vi.fn() }))
-
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
-vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: 'UTC' } }) }))
-vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
-vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.read }) }))
-vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: vi.fn() }) }))
+vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}))
 
 const PROPOSAL: HabitPhraseReadResponse = { read: true, emoji: '🪴', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '10:00', subHabits: [], checklistItems: [] }
 
@@ -27,11 +29,26 @@ async function settle(callback: () => void): Promise<void> {
   })
 }
 
-function holdRead() {
-  let arrive!: (response: HabitPhraseReadResponse) => void
-  state.read.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve }))
-  return () => settle(() => arrive(PROPOSAL))
+async function until(done: () => boolean) {
+  for (let turn = 0; turn < 50 && !done(); turn += 1) await TestRenderer.act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  expect(done()).toBe(true)
 }
+
+function holdRead() {
+  const held: ((response: Response) => void)[] = []
+  vi.stubGlobal('fetch', (input: string) => {
+    const path = new URL(input).pathname
+    if (path !== API.habits.readPhrase) return Promise.reject(new Error(`Unexpected request: ${path}`))
+    return new Promise<Response>((resolve) => { held.push(resolve) })
+  })
+  return async (flow: () => ReturnType<typeof useGuidedHabitFlow>) => {
+    await until(() => held.length === 1)
+    await settle(() => held[0]!(Response.json(PROPOSAL)))
+    await until(() => !flow().reading)
+  }
+}
+
+const trees: { unmount(): void }[] = []
 
 function mount() {
   let formHelpers!: HabitFormHelpers
@@ -41,7 +58,9 @@ function mount() {
     current = useGuidedHabitFlow({ formHelpers, lockedGeneral: null, mode: 'create' })
     return null
   }
-  act(() => { TestRenderer.create(<Harness />) })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
+  act(() => { trees.push(TestRenderer.create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>)) })
   const flow = () => current
   const values = () => formHelpers.form.getValues()
   const say = (title: string) => act(() => { flow().changeTitle(title) })
@@ -50,14 +69,18 @@ function mount() {
 }
 
 describe('mobile guided habit flow against a late answer of Orbit', () => {
-  beforeEach(() => { state.read.mockReset() })
+  beforeEach(() => { useAuthStore.setState({ isAuthenticated: true }) })
+  afterEach(() => {
+    act(() => { for (const tree of trees.splice(0)) tree.unmount() })
+    vi.unstubAllGlobals()
+  })
 
   it('keeps the emoji the person picks while Orbit suggests one', async () => {
     const arrive = holdRead()
     const { flow, values } = mount()
     await settle(() => { void flow().suggestEmoji() })
     act(() => { flow().chooseEmoji('🎸') })
-    await arrive()
+    await arrive(flow)
     expect(values().emoji).toBe('🎸')
     expect(flow().proposals.emoji).toBe(false)
   })
@@ -67,7 +90,7 @@ describe('mobile guided habit flow against a late answer of Orbit', () => {
     const { flow, values } = mount()
     if (earlier) act(() => { flow().chooseEmoji(earlier) })
     await settle(() => { void flow().suggestEmoji() })
-    await arrive()
+    await arrive(flow)
     expect(values().emoji).toBe('🪴')
     expect(flow().proposals.emoji).toBe(true)
   })
@@ -78,7 +101,7 @@ describe('mobile guided habit flow against a late answer of Orbit', () => {
     say('water the plants every day at 9')
     say('water the plants')
     await settle(() => { void flow().leavePhrase() })
-    await arrive()
+    await arrive(flow)
     expect(values()).toMatchObject({ frequencyUnit: 'Day', dueTime: '10:00', emoji: '🪴' })
   })
 
@@ -89,7 +112,7 @@ describe('mobile guided habit flow against a late answer of Orbit', () => {
     say('water the plants every day')
     say('water the plants')
     await settle(() => { void flow().leavePhrase() })
-    await arrive()
+    await arrive(flow)
     expect(values().frequencyUnit ?? null).toBeNull()
     expect(flow().proposals.schedule).toBe(false)
     expect(values().emoji).toBe('🪴')
@@ -102,7 +125,7 @@ describe('mobile guided habit flow against a late answer of Orbit', () => {
     say('water the plants tomorrow')
     say('water the plants')
     await settle(() => { void flow().leavePhrase() })
-    await arrive()
+    await arrive(flow)
     expect(values()).toMatchObject({ itemType: 'task', emoji: '🪴' })
   })
 
@@ -113,7 +136,7 @@ describe('mobile guided habit flow against a late answer of Orbit', () => {
     say('water the plants at 9')
     say('water the plants')
     await settle(() => { void flow().leavePhrase() })
-    await arrive()
+    await arrive(flow)
     expect(values().dueTime).toBe('')
     expect(flow().proposals.time).toBe(false)
     expect(values().emoji).toBe('🪴')
