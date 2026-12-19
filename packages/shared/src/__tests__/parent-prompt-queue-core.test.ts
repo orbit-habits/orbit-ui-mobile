@@ -30,7 +30,7 @@ function parentPromptHarness() {
     getChildren: id => habits.filter(habit => habit.parentId === id), view: 'today', updatedAt: 1,
     visibility: { isRelevantToday: () => true, isDueOnSelectedDate: () => true }, logHabit, skipHabit,
     bulkLog, bulkSkip: bulkLog, markRecentlyCompleted: vi.fn(), clearRecentlyCompleted: vi.fn(),
-    showError: vi.fn(), t: key => key, refetch: vi.fn(async () => {}), showToggle: vi.fn<ParentPromptInputs['showToggle']>() }
+    showError: vi.fn(), t: key => key, showToggle: vi.fn<ParentPromptInputs['showToggle']>() }
   const render = () => {
     const queue = state.render(() => useQueue(inputs))
     for (const effect of effects.splice(0)) effect()
@@ -231,7 +231,6 @@ describe('parent prompt controller', () => {
     await first
     expect(queue.logHabit.mock.calls.map(([input]) => input.intent)).toEqual(['log', 'unlog'])
     expect(queue.render().parentPrompt).toBeNull()
-    expect(queue.inputs.refetch).toHaveBeenCalledOnce()
   })
 
   it('keeps the parent prompt when a tap during an unlog logs again', async () => {

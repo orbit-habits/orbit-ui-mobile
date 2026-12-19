@@ -101,7 +101,7 @@ it.each([['one-time', null, true], ['recurring', 'Day', false]] as const)('handl
   expect(logBodies(child.id)).toEqual(permitted ? [{ date: TOMORROW }] : [])
 })
 it('does not block another habit while the refetch of a log runs', async () => {
-  server.habits = [makeRoot('h-1'), makeRoot('h-2')]
+  server.habits = [makeRoot('h-1', { isOverdue: true }), makeRoot('h-2')]
   const { client } = await renderHabitList({ showCompleted: true })
   const listReads = () => apiCalls('GET', API.habits.list).length
   const before = listReads()

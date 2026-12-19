@@ -2857,65 +2857,6 @@ describe('HabitList', () => {
     })
   })
 
-  it('does not block another habit while the refetch of a log runs', async () => {
-    const firstHabit = createMockHabit({ id: 'habit-1', title: 'Exercise' })
-    const secondHabit = createMockHabit({ id: 'habit-2', title: 'Read' })
-    seedHabits([firstHabit, secondHabit])
-
-    let resolveFirstMutation: (() => void) | undefined
-    const firstMutation = new Promise<void>((resolve) => {
-      resolveFirstMutation = resolve
-    })
-    let resolveFirstRefetch: (() => void) | undefined
-    const firstRefetch = new Promise<void>((resolve) => {
-      resolveFirstRefetch = resolve
-    })
-    logMutateAsync.mockImplementation(({ habitId }: { habitId: string }) =>
-      habitId === firstHabit.id ? firstMutation : Promise.resolve(),
-    )
-    habitListRefetch
-      .mockReturnValueOnce(firstRefetch)
-      .mockResolvedValue(undefined)
-
-    let tree: any
-    TestRenderer.act(() => {
-      tree = createTestTree(
-        <HabitList
-          view="today"
-          filters={{}}
-          selectedDate={new Date()}
-          showCompleted
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
-    const findHabitCard = (habitId: string) =>
-      tree.root
-        .findAllByType(HabitRow).filter(isInteractiveRow)
-        .find((node: any) => node.props.habit.id === habitId)
-
-    TestRenderer.act(() => {
-      findHabitCard(firstHabit.id)?.props.actions.onLog()
-    })
-    await TestRenderer.act(async () => {
-      resolveFirstMutation?.()
-      await firstMutation
-    })
-    expect(habitListRefetch).toHaveBeenCalledTimes(1)
-
-    TestRenderer.act(() => {
-      findHabitCard(secondHabit.id)?.props.actions.onLog()
-    })
-    expect(logMutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ habitId: secondHabit.id }),
-    )
-
-    await TestRenderer.act(async () => {
-      resolveFirstRefetch?.()
-      await firstRefetch
-    })
-  })
-
   it('keeps an offline toggle guarded through real queue replay', async () => {
     const firstHabit = createMockHabit({ id: 'habit-1', title: 'Exercise' })
     const secondHabit = createMockHabit({ id: 'habit-2', title: 'Read' })
@@ -3586,7 +3527,7 @@ describe('HabitList', () => {
     await TestRenderer.act(async () => { pressConfirm(tree, 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
     expect(mode === 'log' ? bulkLogMutateAsync : bulkSkipMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }])
     expect(mode === 'log' ? bulkSkipMutateAsync : bulkLogMutateAsync).not.toHaveBeenCalled()
-    expect(capturedDrillOptions?.recentlyCompletedIds.has('parent')).toBe(mode === 'log')
+    await TestRenderer.act(async () => { await vi.waitFor(() => expect(capturedDrillOptions?.recentlyCompletedIds.has('parent')).toBe(mode === 'log')) })
     expect(capturedDrillOptions?.recentlyCompletedIds.has('root')).toBe(false)
     expect(confirmationSheets(tree, mode === 'skip' ? 'habits.autoSkipParentTitle' : 'habits.autoLogParentTitle')).toHaveLength(0)
   })
