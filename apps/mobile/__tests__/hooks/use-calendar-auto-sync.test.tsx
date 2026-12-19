@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider, QueryObserver, type QueryKey } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { calendarKeys, notificationKeys, profileKeys } from '@orbit/shared/query'
+import { createMockCalendarSyncEvent } from '@orbit/shared/__tests__/factories'
 import type { CalendarAutoSyncState, CalendarSyncSuggestion } from '@orbit/shared/types/calendar'
 import { useCalendarAutoSyncState, useDismissCalendarSuggestion, useRunCalendarSyncNow, useSetCalendarAutoSync } from '@/hooks/use-calendar-auto-sync'
 import { clearAllTokens, setToken } from '@/lib/secure-store'
@@ -13,7 +14,7 @@ import { advanceAccountGeneration } from '@/lib/session-epoch'
 const state: CalendarAutoSyncState = { enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true }
 const suggestion = (id: string): CalendarSyncSuggestion => ({
   id, googleEventId: `gc-${id}`, discoveredAtUtc: '2025-01-01T00:00:00Z',
-  event: { id: `event-${id}`, title: `Event ${id}`, description: null, startDate: '2025-01-01', startTime: null, endTime: null, isRecurring: false, recurrenceRule: null, reminders: [] },
+  event: createMockCalendarSyncEvent({ id: `event-${id}`, title: `Event ${id}` }),
 })
 
 const targets = [
