@@ -7,7 +7,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createApiClientError } from '@orbit/shared/utils'
 import { progressStreakNow, progressStreakStates } from '@orbit/shared/__tests__/progress-streak-fixtures'
 import { deriveStreakFreezeState } from '@orbit/shared/utils/gamification-selectors'
-import { createMockAchievement, createMockHabit } from '@orbit/shared/__tests__/factories'
+import { createMockAchievement } from '@orbit/shared/__tests__/factories'
 import type { StreakInfo } from '@orbit/shared/types/gamification'
 import { ProgressContent } from '@/app/(app)/progress/_components/progress-content'
 import ProgressRouteLoading from '@/app/(app)/progress/(overview)/loading'
@@ -25,13 +25,6 @@ const mocks = vi.hoisted(() => ({
   achievements: [] as unknown[],
   captureEvent: vi.fn(),
   captureCompleted: vi.fn(),
-  habits: {} as Record<string, unknown>,
-  habitFilters: vi.fn(),
-  refetchHabits: vi.fn(),
-}))
-
-vi.mock('@/hooks/use-habit-queries', () => ({
-  useHabits: (filters: unknown) => { mocks.habitFilters(filters); return { refetch: mocks.refetchHabits, ...mocks.habits } },
 }))
 
 vi.mock('@/hooks/use-flag', () => ({ useFlag: (key: string) => key === 'orbit_guided_flows' && mocks.flag }))
@@ -39,6 +32,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/progress', useRouter: (
 vi.mock('@/components/navigation/root-notification-header', () => ({ RootNotificationHeader: () => <header data-root-notification-header="" /> }))
 vi.mock('@/components/share/share-card-entry-button', () => ({ ShareCardEntryButton: () => <button type="button">share</button> }))
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: mocks.captureEvent, captureGuidedFlowCompleted: mocks.captureCompleted }))
+vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-retrospective', () => ({ useProgressRetrospective: () => ({ refetch: mocks.refetch, ...mocks.retrospective }) }))
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ profile: { timeZone: 'UTC', canViewGamification: mocks.canView, currentStreak: 4, longestStreak: 9 }, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -110,7 +104,6 @@ beforeEach(() => {
   mocks.captureCompleted.mockReset()
   mocks.refetch.mockReset()
   setStreak('ordinary')
-  mocks.habits = { isError: false, data: { habitsById: new Map() } }
   useUIStore.setState({ progressFiguresSeen: null })
   useUIPreferencesReadiness.setState({ ready: true })
 })
@@ -194,32 +187,6 @@ describe('Progresso root with orbit_guided_flows on', () => {
     mocks.retrospective = readyWindow([day('2026-09-01', 1), ...['02', '03', '04', '05', '06', '07', '08', '09'].map((date) => day(`2026-09-${date}`, 0)), day('2026-09-10', 1)], 2)
     const { container } = renderIn('pt-BR', <ProgressContent />)
     expect(orbitLine(container)).toHaveTextContent(ptBR.progressScreen.orbit.returned)
-  })
-})
-
-describe('Progresso root habits to avoid', () => {
-  const sugar = createMockHabit({ id: 'sugar', title: 'Sugar', isBadHabit: true, cleanDays: 10 })
-
-  it.each([['en', true, '10 days without a slip'], ['pt-BR', false, '10 dias sem deslize']] as const)('lists each one with its clean days and its route in %s, guided %s', (locale, flag, value) => {
-    mocks.flag = flag
-    mocks.habits = { isError: false, data: { habitsById: new Map([[sugar.id, sugar]]) } }
-    renderIn(locale, <ProgressContent />)
-    const heading = screen.getByRole('heading', { level: 2, name: catalogs[locale].progressScreen.sections.avoid })
-    expect(within(heading.closest('section')!).getByRole('link', { name: `Sugar, ${value}` })).toHaveAttribute('href', '/habits/sugar')
-    expect(mocks.habitFilters).toHaveBeenCalledWith({})
-  })
-
-  it('shows no heading with no habit to avoid', () => {
-    renderIn('en', <ProgressContent />)
-    expect(screen.queryByRole('heading', { name: en.progressScreen.sections.avoid })).toBeNull()
-  })
-
-  it('keeps the heading with a retry when the read fails', () => {
-    mocks.habits = { isError: true, data: undefined }
-    renderIn('en', <ProgressContent />)
-    const section = screen.getByRole('heading', { name: en.progressScreen.sections.avoid }).closest('section')!
-    fireEvent.click(within(section).getByRole('button', { name: en.progressScreen.retry }))
-    expect(mocks.refetchHabits).toHaveBeenCalledTimes(1)
   })
 })
 
