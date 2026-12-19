@@ -11,7 +11,7 @@ import {
   validateSubHabits,
   validateTagSelection,
 } from '../validation/habit-form'
-import type { HabitChosenField } from './suggestion-ownership'
+import { markHabitChoice, releaseHabitChoice, type HabitChosenField } from './suggestion-ownership'
 
 export interface HabitFormTranslationAdapter {
   monday: string
@@ -415,6 +415,7 @@ export interface HabitFormController {
   resolveSetupProposal: () => void
   resolveSubHabitProposal: () => void
   releaseDueTime: () => void
+  releaseEmojiChoice: () => void
   reconcilePhraseOwnership: (read: HabitPhraseRead) => void
   readPhrase: (enabled: boolean, read: HabitPhraseRead) => void
   setDueTime: (dueTime: string) => void
@@ -449,11 +450,14 @@ export function createHabitFormController({
   const releaseOwnership = (field: keyof HabitPhraseFormOwnership) => {
     target.setOwnership(releaseHabitPhraseOwnership(target.getOwnership(), field))
   }
+  const choose = (field: 'cadence' | 'dueTime') => {
+    target.setOwnership(markHabitChoice(releaseHabitPhraseOwnership(target.getOwnership(), field), field))
+  }
   const setScheduleMode = (flexible: boolean): void => {
     if (lockedGeneral === true) return
     onSuggestionContextChange?.()
     resolveSection('setup')
-    releaseOwnership('cadence')
+    choose('cadence')
     if (flexible) target.setFlexible()
     else target.setRecurring()
   }
@@ -462,7 +466,10 @@ export function createHabitFormController({
     askAstra: async (): Promise<void> => {
       const proposal = await requestHabitFormProposal(action, atLimit)
       if (!proposal) return
-      if (proposal.setup) target.setOwnership({ cadence: false, dueTime: false })
+      if (proposal.setup) {
+        const { chose } = target.getOwnership()
+        target.setOwnership({ cadence: false, dueTime: false, ...(chose && { chose }) })
+      }
       target.updateProposal(() => proposal)
     },
     clearProposal: (): void => target.updateProposal(() => EMPTY_HABIT_FORM_PROPOSAL),
@@ -470,17 +477,18 @@ export function createHabitFormController({
     resolveSetupProposal: (): void => resolveSection('setup'),
     resolveSubHabitProposal: (): void => resolveSection('subHabits'),
     releaseDueTime: (): void => releaseOwnership('dueTime'),
+    releaseEmojiChoice: (): void => target.setOwnership(releaseHabitChoice(target.getOwnership(), 'emoji')),
     reconcilePhraseOwnership: (read): void => {
       const ownership = target.getOwnership()
       target.setOwnership({ ...ownership, cadence: ownership.cadence && habitPhraseFormRepeats(read, readsBareInterval), dueTime: ownership.dueTime && read.dueTime !== null })
     },
     readPhrase: (enabled, read) => readOwnedHabitPhrase(enabled, read, lockedGeneral, target, readsBareInterval),
     setDueTime: (dueTime: string): void => {
-      releaseOwnership('dueTime')
+      choose('dueTime')
       target.setField('dueTime', dueTime)
     },
     clearDueTime: (): void => {
-      releaseOwnership('dueTime')
+      choose('dueTime')
       target.setField('dueTime', '')
       target.setField('dueEndTime', '')
     },
@@ -503,11 +511,12 @@ export function createHabitFormController({
     },
     setEmoji: (emoji: string): void => {
       resolveSection('setup')
+      target.setOwnership(markHabitChoice(target.getOwnership(), 'emoji'))
       target.setField('emoji', emoji)
     },
     toggleDay: (day: string, daily = false, selectedDays = []): void => {
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       if (!daily && selectedDays.length === 1 && selectedDays.includes(day)) {
         applyHabitQuantityCorrection(3, lockedGeneral, target)
         return
@@ -517,12 +526,12 @@ export function createHabitFormController({
     toggleMonthDay: (day, anchorDay, selectedMonthDays): void => {
       if (lockedGeneral === true) return
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       target.setField('monthDays', toggleHabitMonthDay(selectedMonthDays, day, anchorDay))
     },
     setQuantity: (quantity: number): void => {
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       applyHabitQuantityCorrection(quantity, lockedGeneral, target)
     },
     setScheduleMode,
@@ -530,7 +539,7 @@ export function createHabitFormController({
       if (lockedGeneral === true) return
       onSuggestionContextChange?.()
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       if (schedule.flexible) target.setFlexible(false)
       else target.setRecurring(false)
       target.setField('frequencyUnit', schedule.unit)
@@ -548,7 +557,7 @@ export function createHabitFormController({
     },
     setIntervalWeeks: (intervalWeeks): void => {
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       if (lockedGeneral === true) {
         target.setGeneral()
         return
@@ -609,7 +618,7 @@ export function applyHabitPhraseRead(
   if (!enabled) return ownership
   if (lockedGeneral === true) {
     target.setGeneral()
-    return { cadence: true, dueTime: true }
+    return { cadence: true, dueTime: true, ...(ownership.chose && { chose: ownership.chose }) }
   }
 
   const nextOwnership = { ...ownership }

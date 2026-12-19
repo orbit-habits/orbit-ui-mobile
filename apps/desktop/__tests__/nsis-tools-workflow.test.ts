@@ -35,7 +35,7 @@ const workflows = readdirSync(workflowsDirectory).filter(file => file.endsWith('
 
 it('provides the NSIS tools before every Windows bundle', () => {
   const bundling = workflows.filter(({ workflow }) => Object.values(workflow.jobs).some(job => runsOnWindows(job) && job.steps?.some(step => windowsBundling.test(step.run ?? ''))))
-  expect(bundling.map(({ file }) => file).sort((left, right) => left.localeCompare(right))).toEqual(['desktop-acceptance.yml', 'desktop-benchmark.yml', 'desktop-build.yml', 'desktop-release.yml'])
+  expect(bundling.map(({ file }) => file).sort((left, right) => left.localeCompare(right))).toEqual(['desktop-acceptance.yml', 'desktop-build.yml', 'desktop-release.yml'])
   for (const { file, workflow } of bundling) expect(windowsBundlingJobsMissingNsisTools(workflow), file).toEqual([])
 })
 

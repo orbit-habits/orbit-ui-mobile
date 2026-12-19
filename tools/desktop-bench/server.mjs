@@ -1,24 +1,19 @@
 import { createServer, request } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
 import { readFile } from 'node:fs/promises'
-import { benchmarkViewport } from './build.mjs'
 
-export async function startProxy({ token, probePath, port, upstreamPort, closeConversationLabel, tls, route, acceptance = false }) {
+export async function startProxy({ probePath, port, upstreamPort, tls, route }) {
   let received = []
   let command = 'idle'
   let waiting = []
   let launch
-  const probe = (await readFile(probePath, 'utf8'))
-    .replaceAll('__BENCH_CLOSE_LABEL__', JSON.stringify(closeConversationLabel))
-    .replaceAll('__BENCH_VIEWPORT__', JSON.stringify(benchmarkViewport))
+  const probe = await readFile(probePath, 'utf8')
   const handle = async (incoming, response) => {
     if (route?.(incoming, response)) return
     if (incoming.url === '/_bench/probe.js') {
       response.writeHead(200, { 'content-type': 'application/javascript', 'cache-control': 'no-store' })
-      response.end(acceptance ? probe.replaceAll('__BENCH_EXPECT_AUTHENTICATED__', JSON.stringify(launch?.expectAuthenticated === true))
-        .replaceAll('__BENCH_REPORT_SIGN_IN__', JSON.stringify(launch?.reportSignIn === true))
-        : probe.replaceAll('__BENCH_READINESS_ONLY__', JSON.stringify(launch.readinessOnly))
-        .replaceAll('__BENCH_NATIVE_WINDOW__', JSON.stringify(launch.nativeWindow)))
+      response.end(probe.replaceAll('__BENCH_EXPECT_AUTHENTICATED__', JSON.stringify(launch?.expectAuthenticated === true))
+        .replaceAll('__BENCH_REPORT_SIGN_IN__', JSON.stringify(launch?.reportSignIn === true)))
     } else if (incoming.url === '/_bench/events') {
       try {
         const chunks = []
@@ -32,7 +27,7 @@ export async function startProxy({ token, probePath, port, upstreamPort, closeCo
     } else if (incoming.url === '/_bench/command') {
       if (command !== 'idle') {
         response.writeHead(200, { 'cache-control': 'no-store' }).end(command)
-        if (acceptance) command = 'idle'
+        command = 'idle'
       }
       else waiting.push(response)
     } else {
@@ -46,14 +41,12 @@ export async function startProxy({ token, probePath, port, upstreamPort, closeCo
       // No pooled upstream socket: the web server closes an idle one at its 5 s keep-alive timeout, and a
       // request written onto it at that moment fails with "socket hang up", which Node never retries for a POST.
       const proxy = request({ host: '127.0.0.1', port: upstreamPort, path: incoming.url, method: incoming.method, agent: false,
-        headers: { ...incoming.headers, host: tls ? incoming.headers.host : `127.0.0.1:${port}`, 'accept-encoding': 'identity',
-          ...(token ? { cookie: `auth_token=${token}; i18n_locale=en` } : {}), ...(tls ? { 'x-forwarded-proto': 'https' } : {}) } }, (upstream) => {
+        headers: { ...incoming.headers, host: tls ? incoming.headers.host : `127.0.0.1:${port}`, 'accept-encoding': 'identity', ...(tls ? { 'x-forwarded-proto': 'https' } : {}) } }, (upstream) => {
         upstream.on('error', failUpstream)
         const headers = { ...upstream.headers }
         delete headers['content-length']
         delete headers['transfer-encoding']
-        if (token) headers['set-cookie'] = [`auth_token=${token}; Path=/; HttpOnly; SameSite=Strict`, 'i18n_locale=en; Path=/; SameSite=Lax']
-        if (acceptance) route.observe?.(incoming, upstream)
+        route?.observe?.(incoming, upstream)
         if (headers['content-type']?.includes('text/html')) {
           const chunks = []
           upstream.on('data', (chunk) => chunks.push(chunk))
@@ -92,7 +85,6 @@ export async function startProxy({ token, probePath, port, upstreamPort, closeCo
   }
   return {
     reset(settings) { launch = settings; received = []; command = 'idle'; for (const response of waiting) response.destroy(); waiting = [] },
-    workload() { command = 'workload'; for (const response of waiting) response.writeHead(200, { 'cache-control': 'no-store' }).end(command); waiting = [] },
     send(value) {
       if (waiting.length > 1) throw new Error('More than one acceptance page is polling')
       if (waiting.length) { waiting.shift().writeHead(200, { 'cache-control': 'no-store' }).end(value) }

@@ -11,6 +11,7 @@ const repoRoot = path.resolve(webRoot, '../..')
 const sweepEdgeToEveryTestFile = import.meta.glob(['../**/*.{ts,tsx,mjs}', '../../e2e/**/*.{ts,tsx}'])
 const readsDisk = /\b(?:readdirSync|readFileSync|execFileSync|spawnSync|execSync)\(/
 const testOrSpecFile = /\.(?:test|spec)\.[^\\/]+$/
+const ignoredMapThatTestsWrite = path.join(repoRoot, 'architecture.json')
 
 let server: ViteDevServer
 
@@ -59,7 +60,7 @@ function existingFilesNamedBy(literal: string, file: string): string[] {
     ? bare
     : bare.flatMap((candidate) => ['.ts', '.tsx', '.mjs', '.js', '.json'].map((extension) => candidate + extension))
   return candidates.filter((candidate) => candidate.startsWith(repoRoot + path.sep) && !candidate.includes(`${path.sep}node_modules`)
-    && candidate !== file && fs.existsSync(candidate) && fs.statSync(candidate).isFile())
+    && candidate !== file && candidate !== ignoredMapThatTestsWrite && fs.existsSync(candidate) && fs.statSync(candidate).isFile())
 }
 
 function resolvedEdge(edge: string): string {

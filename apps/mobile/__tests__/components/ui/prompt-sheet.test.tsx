@@ -65,7 +65,7 @@ describe('PromptSheet on Android', () => {
     tree.unmount()
   })
 
-  it.each([{ height: 667, size: 96, marginBottom: undefined }, { height: 600, size: 96, marginBottom: undefined }, { height: 599, size: 48, marginBottom: -16 }, { height: 568, size: 48, marginBottom: -16 }])('draws Orbit at $size in a window $height tall', ({ height, size, marginBottom }) => {
+  it.each([{ height: 667, size: 96, marginBottom: undefined }, { height: 624, size: 96, marginBottom: undefined }, { height: 623, size: 48, marginBottom: -16 }, { height: 568, size: 48, marginBottom: -16 }])('draws Orbit at $size in a window $height tall', ({ height, size, marginBottom }) => {
     const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 })
     const tree = renderNavigation(prompt(LOCALES[0]))
     expect(asProps(tree.hosts().find((node) => asProps(node)['data-orbit-state'] !== undefined)!).width).toBe(size)
@@ -101,7 +101,7 @@ describe('PromptSheet on Android', () => {
 
   it.each([
     { name: 'puts Orbit in the header row of a sheet with extra content when the insets leave 700 or less', height: 760, extra: true, size: 48, header: true },
-    { name: 'keeps the raw window height for a sheet with no extra content', height: 620, extra: false, size: 96, header: false },
+    { name: 'keeps the raw window height for a sheet with no extra content', height: 650, extra: false, size: 96, header: false },
   ])('$name', ({ height, extra, size, header }) => {
     Object.assign(safeArea, { top: 47, bottom: 34 })
     const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 })

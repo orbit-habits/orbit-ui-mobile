@@ -32,6 +32,7 @@ import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
 import { geminiLogEvent, geminiResetIn, geminiResultText } from "./lib/gemini-runner.mjs"
+import { PROOF_ITEM, PROOF_RECORDS } from "./lib/staging-proof.mjs"
 import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, FEATURE_KEY_FILE, FLAG_KEYS_FILE, FLAG_REPOSITORIES, flagKeysOf, flagLockedPaths, GATE_LABEL, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, TICKET_FILE, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
@@ -259,8 +260,8 @@ const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 const holdsMeasureBar = (ticket, evidence = []) => measureOf(ticket.body)?.real !== true || evidence.some((text) => MEASURED_LINE.test(text))
 const SPLIT_REQUEST = "If it is part of the step before, join it with a comma. If a build must do it, put it before the owner items."
 const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. When no read can give it now, replace `Remaining: none` with an `owner-work:` item that keeps the measure open."
-/** A Remaining item that only the owner, the owner's own Claude session, another ticket or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>` or `wait:`. */
-export const OWNER_ITEM = /^(owner:|owner-work:|blocked by\s+(#\d+|ORB-\d+)|wait:\s*\S)/i
+/** A Remaining item that only the owner, the owner's own Claude session, another ticket, a staging proof or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>`, `proof:` or `wait:`. */
+export const OWNER_ITEM = /^(owner:|owner-work:|proof:\s*\S|blocked by\s+(#\d+|ORB-\d+)|wait:\s*\S)/i
 const WAIT_ITEM = /^wait:\s*(\S+)\s+([^:]+?):\s*(\S[\s\S]*)$/i
 const REPOSITORY_NAMES = { "orbit-ui-mobile": "ui", "orbit-api": "api", "orbit-landing-page": "landing" }
 const WORKFLOW_FILE = /^(?:\.github\/workflows\/)?([\w.-]+\.ya?ml)(?:\s|$)/i
@@ -5726,14 +5727,19 @@ const ownerWorkRecord = (ticket, last) => last === undefined ? undefined : ticke
 const ownerWorkPassed = (ticket, last) => ownerWorkRecord(ticket, last) !== undefined
 /** True when the driver wrote the `wait-done` record for the last merged pull request: its `wait:` items are met. */
 const waitMetFor = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${last.number}`)
+/** The records of one outcome of the staging proof of the last merged pull request. */
+const proofRecords = (ticket, last, outcome) => {
+  const { kind, line } = PROOF_RECORDS[outcome]
+  return last === undefined ? [] : ticket.comments.filter((entry) => entry.kind === kind && firstLine(bodyAfterMarker(entry)) === line(last.number))
+}
 /** The open tickets of this tick. The list holds every open ticket, so a number outside it is a closed ticket. */
 const openNumbersOf = (tickets) => new Set(tickets.map((entry) => entry.number))
 /** A `blocked by #<n>` item is met when no ticket number that it names is open. */
 const blockerMet = (item, open) => /^blocked by\s+#\d+/i.test(item) && [...item.matchAll(/#(\d+)/g)].every((match) => !open.has(Number(match[1])))
 
 /**
- * True when every item of the last merged Remaining line is met: an `owner-work:` item whose pass the session recorded, a met `wait:`, or a
- * `blocked by` item of closed tickets. With every part done, the ticket is then finished.
+ * True when every item of the last merged Remaining line is met: an `owner-work:` item whose pass the session recorded, a `proof:` item with a
+ * passed proof record, a met `wait:`, or a `blocked by` item of closed tickets. With every part done, the ticket is then finished.
  */
 const remainingEnded = (ticket, history, open) => {
   const last = history.at(-1)
@@ -5741,7 +5747,8 @@ const remainingEnded = (ticket, history, open) => {
   if (line === null) return false
   const items = remainingItems(line)
   const passed = ownerWorkPassed(ticket, last)
-  const met = (item) => (passed && /^owner-work:/i.test(item)) || (/^wait:/i.test(item) && waitMetFor(ticket, last)) || blockerMet(item, open)
+  const proved = proofRecords(ticket, last, "passed").length > 0
+  const met = (item) => (passed && /^owner-work:/i.test(item)) || (proved && PROOF_ITEM.test(item)) || (/^wait:/i.test(item) && waitMetFor(ticket, last)) || blockerMet(item, open)
   return items.length > 0 && items.every(met) && partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))
 }
 const waitCloseRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
@@ -5929,8 +5936,10 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
 
 /**
  * What stops a build after the last merge, or `null`. The kind routes the stop:
- * - `wait`: every item is `wait:`, `owner:`, `owner-work:` or `blocked by`, and one item is `wait:`. The ticket waits for the workflow runs, then runs one read-only `find` order for each new run. A park of the wait find does not end the wait: when the ticket loses `parked`, the wait resumes.
- * - `owner`: every item is `owner:`, `owner-work:` or `blocked by`, and one item is `owner:`. The ticket gets `needs:owner`.
+ * - `wait`: every item is `wait:`, `owner:`, `owner-work:`, `proof:` or `blocked by`, and one item is `wait:`. The ticket waits for the workflow runs, then runs one read-only `find` order for each new run. A park of the wait find does not end the wait: when the ticket loses `parked`, the wait resumes.
+ * - `owner`: every item is `owner:`, `owner-work:`, `proof:` or `blocked by`, and one item is `owner:`. The ticket gets `needs:owner`.
+ * - `proof`: every item is `proof:`, `owner-work:` or `blocked by`, and one item is `proof:`. The ticket waits for the driver to run the staging proof.
+ *   A passed proof record of the last merge meets every `proof:` item. After a failed one, the `proof:` item is build work, so it stops nothing.
  * - `owner-work`: every item is `owner-work:` or `blocked by`, and one item is `owner-work:`. The ticket gets `owner-work`.
  *   An `owner-work-done` comment after the last merge, `Owner work passed for #<merged pull request>`, meets every `owner-work:` item of that merge. The stop then ends, and a Remaining line of only `owner-work:` items closes the ticket.
  * - `blocked`: every item is `blocked by`. The ticket parks. A `parked` comment after the last merge lifts the stop.
@@ -5939,7 +5948,7 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
  * A grant lifts every stop only when it answers a question that the driver raised after the last merge: a `needs-owner` or
  * `owner-question` record at `askedAt`. An answer to an older question decides nothing about the code that merged.
  */
-const rebuildStop = (history, { decidedAt = 0, askedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false, ownerWorkDone = false, open = new Set() } = {}) => {
+const rebuildStop = (history, { decidedAt = 0, askedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false, ownerWorkDone = false, proved = false, proofFailed = false, open = new Set() } = {}) => {
   const last = history.at(-1)
   const line = last === undefined ? null : remainingLineOf(last)
   if (line === null) return null
@@ -5949,12 +5958,14 @@ const rebuildStop = (history, { decidedAt = 0, askedAt = 0, replannedAt = 0, par
   const allItems = remainingItems(line)
   const withoutWait = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
   // A pass that the owner session recorded after this merge meets every `owner-work:` item, so the same body asks for it no more.
-  const items = withoutWait.filter((item) => !(ownerWorkDone && /^owner-work:/i.test(item)) && !blockerMet(item, open))
+  const items = withoutWait.filter((item) => !(ownerWorkDone && /^owner-work:/i.test(item)) && !(proved && PROOF_ITEM.test(item)) && !blockerMet(item, open))
   if (items.length === 0 && (ownerWorkDone || withoutWait.length > 0)) return null
-  if (items.length > 0 && items.every((item) => OWNER_ITEM.test(item))) {
+  // A failed proof is build work: the next build reads the record, so its `proof:` item stops nothing.
+  if (items.length > 0 && items.every((item) => OWNER_ITEM.test(item) && !(proofFailed && PROOF_ITEM.test(item)))) {
     const waits = items.filter((item) => /^wait:/i.test(item))
     if (waits.length > 0) return parkedAt > mergedAt && !waitParked ? null : { kind: "wait", waits, hasOtherItems: waits.length < items.length, last }
     if (items.some((item) => /^owner:/i.test(item))) return { kind: "owner", reason: `${line} (only owner items are left)` }
+    if (items.some((item) => PROOF_ITEM.test(item))) return { kind: "proof", items: items.filter((item) => PROOF_ITEM.test(item)), last }
     if (items.some((item) => /^owner-work:/i.test(item))) return { kind: OWNER_WORK, reason: `${line} (only owner session items are left)` }
     return parkedAt > mergedAt ? null : { kind: "blocked", reason: `${line} (every item waits on another ticket)` }
   }
@@ -5965,10 +5976,23 @@ const rebuildStop = (history, { decidedAt = 0, askedAt = 0, replannedAt = 0, par
 
 /** The verdict of a Remaining stop that no build can meet: `owner` asks the owner, `owner-work` gives the ticket to his own session, `blocked` parks it. */
 const remainingVerdict = (stop) => {
+  if (stop.kind === "proof") return { reason: "the driver runs the staging proof on the Remaining line" }
   const why = `No build can meet the Remaining line of the last merged pull request: ${stop.reason}`
   if (stop.kind === "owner") return { reason: "a rebuild cannot meet the Remaining line", owner: why }
   if (stop.kind === OWNER_WORK) return { reason: "the owner session runs the rest of the Remaining line", ownerWork: why }
   return { reason: "the Remaining line waits on another ticket", park: why }
+}
+
+/** The stop of the merged pull requests of a ticket, with the records that the ticket holds. */
+const historyStop = (env, ticket, history, open) => {
+  const last = history.at(-1)
+  const parkedAt = newestOf(ticket.comments, PARKED)
+  const waitParked = last !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, last.number)}\``))
+  const askedAt = Math.max(newestOf(ticket.comments, "needs-owner"), newestOf(ticket.comments, "owner-question"))
+  return rebuildStop(history, {
+    decidedAt: grantAt(env, ticket), askedAt, replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone: waitMetFor(ticket, last), waitParked,
+    ownerWorkDone: ownerWorkPassed(ticket, last), proved: proofRecords(ticket, last, "passed").length > 0, proofFailed: proofRecords(ticket, last, "failed").length > 0, open,
+  })
 }
 
 /**
@@ -6062,14 +6086,7 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
   const ownBranch = (part) => branchName(ticket, part, usedBranches)
   const untracked = (branch) => state.pulls.find((pull) => !pull.crossRepository && pull.headRef === branch && pull.tracks !== ticket.number)
   const held = (branch) => { const pull = untracked(branch); return pull === undefined ? null : { reason: `${ticket.repoKey}#${pull.number} is open on ${branch} with no Tracks line for this ticket`, park: `Pull request ${ticket.repoKey}#${pull.number} is open on ${branch} with no \`Tracks ${env.config.tickets.repository}#${ticket.number}\` line. Add the line or close it.` } }
-  const stopOfHistory = () => {
-    const parkedAt = newestOf(ticket.comments, PARKED)
-    const ownerWorkDone = ownerWorkPassed(ticket, lastMerge)
-    const waitDone = waitMetFor(ticket, lastMerge)
-    const waitParked = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, lastMerge.number)}\``))
-    const askedAt = Math.max(newestOf(ticket.comments, "needs-owner"), newestOf(ticket.comments, "owner-question"))
-    return rebuildStop(history, { decidedAt: grantAt(env, ticket), askedAt, replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked, ownerWorkDone, open: openNumbers })
-  }
+  const stopOfHistory = () => historyStop(env, ticket, history, openNumbers)
   if (parts.length === 0) {
     const branch = ownBranch(null)
     if (held(branch)) return held(branch)
@@ -6178,16 +6195,19 @@ const closeFinished = async (env, mem, ticket, merged) => {
   const last = merged.at(-1)
   const waitRecord = waitCloseRecord(ticket, last)
   const sessionRecord = ownerWorkRecord(ticket, last)
-  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).flatMap((pull) => measureEvidence(env, ticket, pull)), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
+  const proofRecord = proofRecords(ticket, last, "passed")[0]
+  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).flatMap((pull) => measureEvidence(env, ticket, pull)), ...[waitRecord, sessionRecord, proofRecord].filter(Boolean).map(bodyAfterMarker)]
   if (!holdsMeasureBar(ticket, evidence)) return holdClose(env, ticket, last)
   const recorded = waitRecord !== undefined
   const unfinished = !recorded && !ticketIsFinished(ticket, merged)
   const passed = unfinished && sessionRecord !== undefined
-  const unblocked = unfinished && !passed
-  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : passed ? "the owner session passed the last owner-work step" : unblocked ? "every blocker of the Remaining line is closed" : "a merged pull request says Remaining: none")
+  const proved = unfinished && !passed && proofRecord !== undefined
+  const unblocked = unfinished && !passed && !proved
+  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : passed ? "the owner session passed the last owner-work step" : proved ? "the staging proof passed" : unblocked ? "every blocker of the Remaining line is closed" : "a merged pull request says Remaining: none")
   if (env.dryRun) return true
-  const measured = sessionRecord === undefined ? undefined : bodyAfterMarker(sessionRecord).split("\n").find((line) => MEASURED_LINE.test(line))
-  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} ${passed ? "merged, and the owner session passed the owner-work step." : unblocked ? "merged, and every blocker of the Remaining line is closed." : "merged with Remaining: none."}${measured === undefined ? "" : `\n\n${measured}`}`))
+  const measuredRecord = sessionRecord ?? proofRecord
+  const measured = measuredRecord === undefined ? undefined : bodyAfterMarker(measuredRecord).split("\n").find((line) => MEASURED_LINE.test(line))
+  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} ${passed ? "merged, and the owner session passed the owner-work step." : proved ? "merged, and the staging proof passed." : unblocked ? "merged, and every blocker of the Remaining line is closed." : "merged with Remaining: none."}${measured === undefined ? "" : `\n\n${measured}`}`))
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)

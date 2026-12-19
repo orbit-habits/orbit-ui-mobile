@@ -323,7 +323,7 @@ describe('the steps of the shared guided habit flow', () => {
     await leavePhraseWith(mounted, 'call John at 8am')
     run(() => { mounted.flow.readWhenWords('every day at 9am') })
     expect(mounted.values).toMatchObject({ itemType: 'habit', frequencyUnit: 'Day', dueDate: TODAY, dueTime: '09:00' })
-    expect(mounted.ownership).toHaveBeenLastCalledWith({ cadence: true, dueTime: false })
+    expect(mounted.ownership).toHaveBeenLastCalledWith({ cadence: true, dueTime: false, chose: { dueTime: true } })
     mounted.unmount()
   })
 

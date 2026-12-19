@@ -50,6 +50,7 @@ vi.mock('@/components/habits/habit-list', () => ({
 }))
 
 const queryClient = new QueryClient()
+const replaceState = window.history.replaceState.bind(window.history)
 
 function Surface() {
   return <QueryClientProvider client={queryClient}><TodayProvider><ShellScrollerProvider><DestinationShell onCreate={() => {}}>
@@ -65,9 +66,18 @@ beforeEach(() => {
   navigation.date = '2026-09-09'
   useUIStore.setState(useUIStore.getInitialState())
   navigation.push.mockImplementation(() => { navigation.pathname = '/'; navigation.date = null })
+  // Next.js updates usePathname and useSearchParams on replaceState: https://nextjs.org/docs/app/getting-started/linking-and-navigating#native-history-api
+  vi.spyOn(window.history, 'replaceState').mockImplementation((data, unused, url) => {
+    replaceState(data, unused, url)
+    navigation.pathname = window.location.pathname
+    navigation.date = new URLSearchParams(window.location.search).get('date')
+  })
 })
 
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 it('closes the bulk delete question on a Hoje tap, with no remount', async () => {
   navigation.date = null

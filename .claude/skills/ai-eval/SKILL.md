@@ -13,6 +13,8 @@ For an offline check, run `npm ci --prefix evals/astra --workspaces=false`, then
 
 The gate is one live core-set run on staging at the `main` commit that holds every AI ticket of #2129, before the flag `ai_change_plan` turns on for every account. It is not one run for each AI pull request. A pull request that changes the AI in flag-off form, or fixes the current path, merges on its offline evals and unit tests. It names no live run as a merge condition. Run the gate from a local checkout, against the staging build of that `main` commit. Add no schedule and no automatic trigger. Regenerate `evals/astra/catalog.yaml` from a clean API checkout at the evaluated commit first. The run refuses another commit.
 
+The release train also holds the API production release of a commit that changes the AI until its merged report passes. The merge records the verdict for the train, so run the merge on the machine of the driver. The `release` skill has the rule.
+
 The core set is `evals/astra/core/situations.yaml`. It holds 21 situations, each in 3 frozen phrasings, each in English and pt-BR. Each case sends `POST /api/chat/stream` as a shipped client does. The grader reads the outcome: the held previews, the questions before the preview, and the saved state after approval. It grades no tool name. `llm-rubric` grades only the text of a read answer.
 
 The human-phrasing set, `evals/astra/core/human-phrasings.yaml`, holds the words that people type. It runs in the must-pass run, and each of its cases is must-pass. A production turn that ends with no change list and no question becomes a case of this set within 24 hours. A new case changes `corpusDigest`, so the baseline of `main` runs again.

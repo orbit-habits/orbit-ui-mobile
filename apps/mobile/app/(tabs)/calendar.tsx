@@ -19,6 +19,8 @@ import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
 
 import { useTranslation } from "react-i18next"
 
+import { pickQueryFields } from '@orbit/shared/query'
+
 import { calendarMonthForDay, calendarImportTitleKey } from "@orbit/shared/utils"
 
 import type { CalendarDayEntry } from "@orbit/shared/types/calendar"
@@ -69,7 +71,9 @@ export default function CalendarScreen() {
       currentMonth={currentMonth}
       selectedDay={selectedDay}
       setSelectedDay={setSelectedDay}
-      monthQuery={{ ...monthQuery, isLoading: !profile || monthQuery.isLoading }}
+      monthQuery={pickQueryFields(monthQuery, ['dayMap', 'error', 'isFetching', 'refresh', 'loadingDayMap'], {
+        isLoading: !profile || monthQuery.isLoading,
+      })}
       view={view}
       setView={setView}
     />

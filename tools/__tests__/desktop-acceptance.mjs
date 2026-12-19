@@ -265,12 +265,11 @@ async function servedProbe(expectAuthenticated) {
   let handler
   let probe
   const context = {
-    benchmarkViewport: [900, 600],
     readFile: async () => readFileSync(join(REPO_ROOT, 'tools/desktop-bench/acceptance-probe.js'), 'utf8'),
     createServer: (callback) => { handler = callback; return { once() {}, listen(port, host, ready) { ready() } } },
   }
   runInNewContext(`${source}\nglobalThis.startProxy = startProxy`, context)
-  const proxy = await context.startProxy({ probePath: 'probe', port: 3400, acceptance: true })
+  const proxy = await context.startProxy({ probePath: 'probe', port: 3400 })
   if (expectAuthenticated !== undefined) proxy.reset({ expectAuthenticated })
   await handler({ url: '/_bench/probe.js' }, { writeHead() {}, end(value) { probe = value } })
   return probe.replace('run().catch', 'globalThis.completion = run().catch')
@@ -803,13 +802,13 @@ export async function cases() {
   }
   const proxySource = readFileSync(join(REPO_ROOT, 'tools/desktop-bench/server.mjs'), 'utf8')
     .replace(/^import .*$/gm, '').replace('export async function startProxy', 'async function startProxy') + '\nglobalThis.startProxy = startProxy'
-  for (const authenticated of [false, true]) {
+  {
     let handler
     let forwarded
     let returned
     const upstreamCookies = ['auth_token=bff-issued; HttpOnly; Secure; SameSite=Strict']
     const context = {
-      benchmarkViewport: [900, 600], readFile: async () => '',
+      readFile: async () => '',
       createServer: (callback) => { handler = callback; return { once() {}, listen(port, host, ready) { ready() } } },
       createSecureServer: (tls, callback) => { handler = callback; return { once() {}, listen(port, host, ready) { ready() } } },
       request: (options, callback) => {
@@ -821,12 +820,10 @@ export async function cases() {
     runInNewContext(proxySource, context)
     const route = () => false
     route.observe = () => {}
-    await context.startProxy({ token: authenticated ? 'benchmark-token' : undefined, probePath: 'probe', port: 443, upstreamPort: 3401, tls: {}, acceptance: !authenticated, route })
+    await context.startProxy({ probePath: 'probe', port: 443, upstreamPort: 3401, tls: {}, route })
     await handler({ url: '/api/auth/verify-code', method: 'POST', headers: { host: 'app-staging.useorbit.org', cookie: 'original=bff' }, pipe() {} },
       { writeHead(status, headers) { returned = headers; return this } })
-    T('proxy preserves BFF cookies in acceptance and retains benchmark cookie seeding', authenticated
-      ? forwarded.headers.cookie === 'auth_token=benchmark-token; i18n_locale=en' && returned['set-cookie'][0].startsWith('auth_token=benchmark-token;')
-      : forwarded.headers.cookie === 'original=bff' && returned['set-cookie'] === upstreamCookies)
+    T('proxy preserves BFF cookies', forwarded.headers.cookie === 'original=bff' && returned['set-cookie'] === upstreamCookies)
     T('TLS proxy retains the exact origin and HTTPS forwarding', forwarded.headers.host === 'app-staging.useorbit.org' && forwarded.headers['x-forwarded-proto'] === 'https')
   }
   const buildScript = readFileSync(join(REPO_ROOT, 'apps/web/scripts/build-hermetic.mjs'), 'utf8')

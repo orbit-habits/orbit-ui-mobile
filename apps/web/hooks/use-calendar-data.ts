@@ -7,7 +7,7 @@ import {
   startOfMonth,
   endOfMonth,
 } from 'date-fns'
-import { habitKeys, QUERY_STALE_TIMES, getCachedCalendarDayMap } from '@orbit/shared/query'
+import { habitKeys, pickQueryFields, QUERY_STALE_TIMES, getCachedCalendarDayMap } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   ApiClientError,
@@ -47,13 +47,11 @@ function useCalendarRangeQuery(rangeStart: string, rangeEnd: string, enabled = t
     return buildCalendarDayMap(query.data, { from: rangeStart, to: rangeEnd }, parseAPIDate(today))
   }, [query.data, rangeStart, rangeEnd, today])
 
-  return {
+  return pickQueryFields(query, ['isLoading', 'isFetching'], {
     dayMap,
-    isLoading: query.isLoading,
-    isFetching: query.isFetching,
     error: query.error?.message ?? null,
     refresh: () => query.refetch(),
-  }
+  })
 }
 
 export function useCalendarData(currentMonth: Date) {
@@ -66,7 +64,7 @@ export function useCalendarData(currentMonth: Date) {
     () => query.isLoading ? getCachedCalendarDayMap(queryClient, monthStart, monthEnd) : undefined,
     [query.isLoading, queryClient, monthStart, monthEnd],
   )
-  return { ...query, loadingDayMap }
+  return pickQueryFields(query, ['dayMap', 'error', 'isFetching', 'isLoading', 'refresh'], { loadingDayMap })
 }
 
 /** Calendar entries for an arbitrary contiguous date range, powering the

@@ -23,13 +23,15 @@ vi.mock('@/hooks/use-session-reset', () => ({ useAccountGeneration: () => 0 }))
 beforeEach(() => {
   navigation.pinnedDateStr = '2026-04-01'
   navigation.replace.mockReset()
+  window.history.replaceState(null, '', '/?date=2026-04-01')
   useUIStore.setState({ activeView: 'today', isSelectMode: false, showCreateModal: false })
 })
 
 it.each(['all', 'general'] as const)('removes the stale date before %s reload or creation return', (view) => {
   const first = renderHook(() => useTodayPage('2026-04-08', null))
   act(() => first.result.current.changeView(view))
-  expect(navigation.replace).toHaveBeenCalledWith('/')
+  expect(`${window.location.pathname}${window.location.search}`).toBe('/')
+  expect(navigation.replace).not.toHaveBeenCalled()
   expect(useUIStore.getState().activeView).toBe(view)
   first.unmount()
   navigation.pinnedDateStr = null
