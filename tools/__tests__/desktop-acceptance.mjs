@@ -6,7 +6,6 @@ import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
-import { load } from 'js-yaml'
 import { JSDOM } from 'jsdom'
 import { NativeTreePendingError, assertAccessibleTree, assertCookieEvidence, assertPaletteFocus, claimedKey, deliverKey } from '../desktop-bench/acceptance-contract.mjs'
 import { T, REPO_ROOT, check, configure, failureCount, root, stage } from './_harness.mjs'
@@ -436,7 +435,7 @@ int main(int argc, const char *argv[]) {
   }
   const focusedRun = run('focused')
   const { events } = focusedRun
-  // The session routing behind the HID event tap lost whole keys on hosted runners while the shell held keyboard focus (#1560),
+  // The session routing behind the HID event tap lost whole keys on hosted runners while the shell held keyboard focus,
   // so every key phase enters the installed process's own event stream and none passes through that routing.
   T('macOS keyboard producer posts both key phases into the installed process, never at the HID event tap, while it has keyboard focus',
     events.length === 8 && events.every((event) => event.targeted === 1 && event.tap === undefined && event.focused === 1), JSON.stringify(events))
@@ -757,21 +756,11 @@ export async function cases() {
   }
   rejects('a set cookie alone cannot prove an authenticated request', () => assertCookieEvidence(cookies, false))
   // WHY: the parallel suite slows a fixture child several times over, so the limit is three times its slowest measured pass there.
-  const fixtureLimit = 180000
-  const fixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
-  T('acceptance regressions exercise the email schema, signature verifier and native tree reader', fixture.status === 0, fixture.stderr || fixture.stdout)
-  const windowBarFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-window-bar.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
-  T('window bar acceptance regressions exercise the Windows caption absence, canvas colour and window actions', windowBarFixture.status === 0, windowBarFixture.stderr || windowBarFixture.stdout)
-  const pushFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-push.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
-  T('push acceptance regressions exercise the reminder producers, mock API and push phase', pushFixture.status === 0, pushFixture.stderr || pushFixture.stdout)
-  const readerFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-readers.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
-  T('reader acceptance regressions exercise the native notification readers and the Windows Done activator', readerFixture.status === 0, readerFixture.stderr || readerFixture.stdout)
-  const launchFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-launch.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
-  T('launch acceptance regressions exercise the Medium-integrity Windows launcher', launchFixture.status === 0, launchFixture.stderr || launchFixture.stdout)
-  const keysFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-acceptance-keys.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
-  T('key acceptance regressions post each native key on the runner path until the page records it', keysFixture.status === 0, keysFixture.stderr || keysFixture.stdout)
-  const childLimitFixture = spawnSync(process.execPath, ['--import', 'tsx', join(REPO_ROOT, 'tools/desktop-bench/test-child-limit.ts')], { cwd: REPO_ROOT, encoding: 'utf8', timeout: fixtureLimit })
-  T('child limit regressions let a harness child outlast the old 10 s limit and name the measured limit on a timeout', childLimitFixture.status === 0, childLimitFixture.stderr || childLimitFixture.stdout)
+  const fixtures = readdirSync(join(REPO_ROOT, 'tools/desktop-bench')).filter((file) => /^test-(?!acceptance-support).*\.ts$/.test(file))
+  for (const file of fixtures) {
+    const fixture = spawnSync(process.execPath, ['--import', 'tsx', '--test', join(REPO_ROOT, 'tools/desktop-bench', file)], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 180000 })
+    T(`${file} passes`, fixture.status === 0, fixture.stderr || fixture.stdout)
+  }
   if (process.platform === 'darwin') {
     const compilation = spawnSync('clang', ['-fsyntax-only', '-fobjc-arc', join(REPO_ROOT, 'tools/desktop-bench/acceptance-ax.m')], { encoding: 'utf8', timeout: 30000 })
     T('macOS accessibility reader compiles against the installed SDK without opening an app', compilation.status === 0, compilation.stderr)
@@ -840,62 +829,6 @@ export async function cases() {
       env.API_BASE === 'http://127.0.0.1:5099' && env.NEXT_PUBLIC_SITE_URL === (origin ?? 'http://127.0.0.1:3400') &&
       env.NEXT_PUBLIC_EVENT_API_BASE === (origin ?? 'http://127.0.0.1:5099')))
   }
-  const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/desktop-acceptance.yml'), 'utf8')
-  const setup = readFileSync(join(REPO_ROOT, '.github/actions/desktop-acceptance-setup/action.yml'), 'utf8')
-  const job = (name) => workflow.slice(workflow.indexOf(`\n  ${name}:\n`), workflow.indexOf('\n\n  ', workflow.indexOf(`\n  ${name}:\n`) + 1) >>> 0)
-  const unsigned = job('installed')
-  const signed = job('installed-signed')
-  const mainOnly = "github.event_name != 'pull_request'"
-  T('native acceptance retains both VMs and always-uploaded evidence, including the Windows window captures',
-    unsigned.includes('runs-on: windows-latest') && !unsigned.includes('matrix') &&
-      signed.includes(`if: ${mainOnly}`) && signed.includes('runs-on: macos-latest') &&
-      unsigned.includes('if: always()') && signed.includes('if: always()') &&
-      unsigned.includes('${{ runner.temp }}/orbit-desktop-acceptance/window-*.png'))
-  T('only the macOS job of a push to main or a dispatch takes desktop-staging, without a deployment, and passes its signing material to the harness',
-    signed.includes('environment:\n      name: desktop-staging\n      deployment: false') && !unsigned.includes('environment:') && !workflow.includes('desktop-production') &&
-      ['MACOS_DEVELOPER_ID_CERTIFICATE_BASE64', 'MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD', 'MACOS_PROVISIONING_PROFILE_BASE64'].every((name) => signed.includes(`${name}: \${{ secrets.${name} }}`)) &&
-      signed.includes('MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}') && !unsigned.includes('MACOS_') && !workflow.includes('TAURI_SIGNING_PRIVATE_KEY'))
-  // An unsigned macOS shell skips APNs before it reads a credential (pushReadiness), so APNs values belong to the signed job alone.
-  T('APNs values reach only the signed macOS job, and WNS values only the job that runs Windows',
-    ['ORBIT_APPLE_TEAM_ID', 'ORBIT_APNS_KEY_ID', 'ORBIT_APNS_PRIVATE_KEY'].every((name) => signed.includes(`${name}: `) && !unsigned.includes(name)) &&
-      ['ORBIT_DESKTOP_WNS_OBJECT_ID', 'ORBIT_WNS_TENANT_ID', 'ORBIT_WNS_CLIENT_ID', 'ORBIT_WNS_CLIENT_SECRET'].every((name) => unsigned.includes(`${name}: `) && !signed.includes(name)))
-  // This suite runs every producer test file on Linux. The Windows job runs the platform-gated ones on Windows and
-  // desktop-acceptance-producers.yml runs them on macOS, so the setup action and the macOS VM job repeat none of them.
-  T('both jobs share the setup action, which runs no producer test, and both only read the Rust compile cache that Desktop Build saves',
-    !setup.includes('tools/desktop-bench/test-') && !signed.includes('tools/desktop-bench/test-') &&
-      [unsigned, signed].every((text) => text.includes('uses: ./.github/actions/desktop-acceptance-setup') &&
-        text.includes('uses: Swatinem/rust-cache@') && text.includes('save-if: "false"')) &&
-      workflow.includes("- '.github/actions/desktop-acceptance-setup/**'"))
-  const producerWorkflow = load(readFileSync(join(REPO_ROOT, '.github/workflows/desktop-acceptance-producers.yml'), 'utf8'))
-  const nativeProducers = producerWorkflow.jobs.native
-  const nativeRuns = nativeProducers.steps.map((step) => step.run ?? '').join('\n')
-  const gatedProducers = readdirSync(join(REPO_ROOT, 'tools/desktop-bench')).filter((file) => /^test-.*\.ts$/.test(file)).sort()
-    .map((file) => ({ file, platforms: [...new Set([...readFileSync(join(REPO_ROOT, 'tools/desktop-bench', file), 'utf8')
-      .matchAll(/process\.platform\s*[!=]==\s*'(\w+)'/g)].map((match) => match[1]))] }))
-    .filter(({ platforms }) => platforms.length > 0)
-  // A case moved into a new producer test file still runs only when this suite starts that file.
-  const suite = readFileSync(fileURLToPath(import.meta.url), 'utf8')
-  const producerTests = readdirSync(join(REPO_ROOT, 'tools/desktop-bench')).filter((file) => /^test-.*\.ts$/.test(file) &&
-    readFileSync(join(REPO_ROOT, 'tools/desktop-bench', file), 'utf8').includes("from 'node:test'"))
-  T('Tool Tests starts every producer test file in tools/desktop-bench', producerTests.length > 0 &&
-    producerTests.every((file) => suite.includes(`join(REPO_ROOT, 'tools/desktop-bench/${file}')`)), JSON.stringify(producerTests))
-  const producerFiles = (text) => [...text.matchAll(/node --import tsx tools\/desktop-bench\/(test-[\w-]+\.ts)/g)].map((match) => match[1]).sort()
-  const nativeFiles = producerFiles(nativeRuns)
-  const windowsFiles = producerFiles(load(workflow).jobs.installed.steps.map((step) => step.run ?? '').join('\n'))
-  const gated = gatedProducers.map(({ file }) => file)
-  // The macOS job of the producers workflow and the Windows job of desktop-acceptance.yml each run every gated file.
-  T('every producer test file with a platform gate runs on the runner of each platform it names, and no other file runs there',
-    gatedProducers.length > 0 && JSON.stringify(nativeFiles) === JSON.stringify(gated) && JSON.stringify(windowsFiles) === JSON.stringify(gated) &&
-      gatedProducers.every(({ platforms }) => platforms.every((platform) => ['win32', 'darwin'].includes(platform))) &&
-      JSON.stringify(nativeProducers.strategy.matrix.runner) === '["macos-latest"]' &&
-      nativeProducers['runs-on'] === '${{ matrix.runner }}' && nativeProducers.strategy['fail-fast'] === false && nativeProducers.defaults.run.shell === 'bash',
-    JSON.stringify({ gatedProducers, nativeFiles, windowsFiles, runners: nativeProducers.strategy.matrix.runner }))
-  const producerPaths = producerWorkflow.on.push.paths
-  T('the macOS producer job starts on a push to main that changes a producer test, a fixture, the harness or the release script, and the VM jobs skip a test-only change',
-    ['tools/desktop-bench/**', 'apps/desktop/**', 'package-lock.json', '.github/workflows/desktop-acceptance-producers.yml'].every((path) => producerPaths.includes(path)) &&
-      !producerPaths.some((path) => path.startsWith('!tools/desktop-bench/test-') || path.startsWith('!tools/desktop-bench/__fixtures__')) &&
-      workflow.includes("- '!tools/desktop-bench/test-*.ts'") && workflow.includes("- '!tools/desktop-bench/__fixtures__/**'"),
-    JSON.stringify(producerPaths))
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

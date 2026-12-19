@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm'
 import { claimedKey, deliverKey, keyPosts, keyReceiptWindow } from '../desktop-bench/acceptance-contract.mjs'
 import { T, REPO_ROOT } from './_harness.mjs'
 
-// Native key delivery cases of the desktop acceptance runner (#1560, #2074): the palette Down steps on the real cmdk
+// Native key delivery cases of the desktop acceptance runner: the palette Down steps on the real cmdk
 // palette, and the shared deliverKey helper on a fake page clock.
 
 // Replays the intermittent macOS failure: the native helper returns for a Down that the page never receives,
