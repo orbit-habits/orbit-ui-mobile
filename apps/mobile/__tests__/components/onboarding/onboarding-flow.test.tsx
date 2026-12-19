@@ -1,5 +1,6 @@
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
-import React from 'react'
+import React, { Profiler } from 'react'
+import { controlStyle } from '@/__tests__/support/press-feedback'
 import { I18nManager, StyleSheet } from 'react-native'
 import { motionDurations } from '@orbit/shared/theme'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
@@ -391,7 +392,7 @@ describe('OnboardingFlow state model', () => {
       await enterSentence(tree, 'Walk every Monday at 18:00')
       const callsBeforeContinue = withTimingCalls.length
       await click(tree, 'onboarding.flow.continue')
-      const stepCalls = withTimingCalls.slice(callsBeforeContinue)
+      const stepCalls = withTimingCalls.slice(callsBeforeContinue).filter((call) => (call.config as { duration: number }).duration !== motionDurations.press)
       expect(stepCalls).toHaveLength(1)
       expect(stepCalls[0]).toMatchObject({ value: 1, config: { duration: 333 } })
     } finally {
@@ -437,12 +438,13 @@ describe('OnboardingFlow state model', () => {
       await enterSentence(tree, 'Walk')
       await click(tree, 'onboarding.flow.continue')
       const back = byType(tree.root, 'Pressable').find((node) => node.props.accessibilityLabel === 'onboarding.flow.back')!
-      const target = StyleSheet.flatten(prop<(state: { pressed: boolean }) => unknown>(back, 'style')({ pressed: false })) as { width: number; minHeight: number }
+      const target = controlStyle(back)
       expect(target.width).toBeGreaterThanOrEqual(48)
       expect(target.minHeight).toBeGreaterThanOrEqual(48)
       const arrow = oneByType(back, 'Svg')
       expect(arrow.props).toMatchObject({ width: 20, height: 20, accessible: false })
       const transformOwners = ['View', 'Svg', 'Path'].flatMap((type) => byType(back, type)).filter((node) => {
+        if (node.props['data-slot'] === 'press-scale') return false
         const style = StyleSheet.flatten(node.props.style) as { transform?: unknown } | undefined
         return style?.transform !== undefined
       })
@@ -451,6 +453,20 @@ describe('OnboardingFlow state model', () => {
       expect(StyleSheet.flatten(transformOwners[0]!.props.style)).toMatchObject({ transform: [{ translateX: rtl ? -1 : 1 }, { scaleX: rtl ? -1 : 1 }] })
     },
   )
+
+  it('renders nothing on press in and press out of Back', async () => {
+    let renders = 0
+    let tree!: ReturnType<typeof TestRenderer.create>
+    await TestRenderer.act(() => { tree = TestRenderer.create(<Profiler id="onboarding" onRender={() => { renders += 1 }}><OverlayHost><OnboardingFlow /></OverlayHost></Profiler>) })
+    mountedTrees.push(tree)
+    await enterSentence(tree, 'Walk')
+    await click(tree, 'onboarding.flow.continue')
+    const back = byType(tree.root, 'Pressable').find((node) => node.props.accessibilityLabel === 'onboarding.flow.back')!
+    const before = renders
+    await TestRenderer.act(() => { prop<(() => void) | undefined>(back, 'onPressIn')?.() })
+    await TestRenderer.act(() => { prop<(() => void) | undefined>(back, 'onPressOut')?.() })
+    expect(renders - before).toBe(0)
+  })
 
   it('uses a ghost button for the reminder deny action', async () => {
     const tree = await reachReminder(false)

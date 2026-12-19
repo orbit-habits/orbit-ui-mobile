@@ -270,8 +270,7 @@ describe('mobile search', () => {
     expect(rows[3]!.findAll((node) => node.type === HabitCheck && node.props.status === 'done')).toHaveLength(1)
     const check = rows[3]!.findAll((node) => node.type === HabitCheck)[0]!
     expect(check.findAll((node) => node.type === Check)[0]!.props.color).toBe(createTokensV2('orange', theme).bg)
-    const pressedStyle = rows[3]!.props.style as (state: { pressed: boolean }) => object
-    expect(StyleSheet.flatten(pressedStyle({ pressed: true }))).toMatchObject({ padding: 12, overflow: 'hidden' })
+    expect(StyleSheet.flatten(rows[3]!.props.style)).toMatchObject({ padding: 12, overflow: 'hidden' })
     expect(rows[2]!.props.accessibilityLabel).toContain(messages.habits.statusDot.skip)
     expect(rows[1]!.props.accessibilityLabel).toContain(locale === 'en' ? 'Done today' : 'Feito hoje')
     expect(rows[4]!.props.accessibilityLabel).toContain(messages.habits.statusDot.done)
