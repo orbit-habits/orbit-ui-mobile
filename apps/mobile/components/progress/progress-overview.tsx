@@ -11,6 +11,7 @@ import { SettingsGroup } from '@/components/ui/settings-group'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { useFlag } from '@/hooks/use-flag'
+import { AvoidSection } from './avoid-section'
 import { GuidedProgressOverview } from './guided-progress-overview'
 import { WindowSection } from './progress-window'
 import { progressStyles } from './progress-styles'
@@ -28,6 +29,7 @@ function ProgressOverview() {
     <View testID="progress-sections" style={progressStyles.sections}>
       <Text accessibilityRole="header" style={progressStyles.screenReaderTitle}>{t('progressScreen.title')}</Text>
       <WindowSection tokens={tokens} />
+      <AvoidSection tokens={tokens} />
       <SettingsGroup>
         {PROGRESS_SUBMENUS.map((entry) => <ListRow key={entry.id} placement="column" textMode="label" icon={entry.icon} title={t(entry.labelKey)} description={entry.descriptionKey ? t(entry.descriptionKey) : undefined} href={entry.route} onClick={() => router.push(entry.route)} />)}
       </SettingsGroup>

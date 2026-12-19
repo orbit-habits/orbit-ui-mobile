@@ -26,6 +26,7 @@ vi.mock('react-native-safe-area-context', async (original) => ({
 vi.mock('expo-router', () => ({ usePathname: () => '/progress', useRouter: () => ({ push: vi.fn(), dismissTo: vi.fn() }) }))
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn(), captureGuidedFlowCompleted: vi.fn() }))
 vi.mock('@/components/navigation/root-notification-header', () => ({ RootNotificationHeader: () => null }))
+vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-retrospective', () => ({ useProgressRetrospective: () => ({ isLoading: false, isError: true, error: state.retrospectiveError, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: 'UTC', canViewGamification: true }, isLoading: false, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-gamification', () => ({

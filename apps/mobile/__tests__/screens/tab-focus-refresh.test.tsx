@@ -39,6 +39,7 @@ vi.mock('expo-web-browser', () => ({ openBrowserAsync: vi.fn(), openAuthSessionA
 const BODIES: Record<string, () => unknown> = {
   [API.profile.get]: () => createMockProfile({ hasProAccess: true }),
   [API.habits.calendarMonth]: () => ({ habits: [], logs: {} }),
+  [API.habits.list]: () => ({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 0 }),
   [API.calendar.events]: () => [],
   [API.calendar.calendars]: () => [],
   [API.calendar.autoSyncState]: () => ({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: false }),
@@ -66,7 +67,7 @@ function requestCounts(endpoints: readonly string[]) {
 
 const TABS: [string, ComponentType, string[]][] = [
   ['Calendário', CalendarScreen, [API.profile.get, API.habits.calendarMonth, API.calendar.events]],
-  ['Progresso', ProgressScreen, [API.habits.retrospective]],
+  ['Progresso', ProgressScreen, [API.habits.retrospective, API.habits.list]],
   ['Perfil', ProfileScreen, [API.profile.get]],
 ]
 

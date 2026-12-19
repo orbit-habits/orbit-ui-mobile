@@ -182,6 +182,7 @@ vi.mock('@/hooks/use-gamification', async (importOriginal) => {
     },
   }
 })
+vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-retrospective', () => ({
   useProgressRetrospective: () => {
     mocks.retrospectiveHook()

@@ -6,7 +6,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createApiClientError } from '@orbit/shared/utils'
 import { progressStreakNow, progressStreakStates } from '@orbit/shared/__tests__/progress-streak-fixtures'
 import { deriveStreakFreezeState } from '@orbit/shared/utils/gamification-selectors'
-import { createMockAchievement } from '@orbit/shared/__tests__/factories'
+import { createMockAchievement, createMockHabit } from '@orbit/shared/__tests__/factories'
 import type { StreakInfo } from '@orbit/shared/types/gamification'
 import { testI18n } from '@/__tests__/support/i18n'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
@@ -34,8 +34,15 @@ const mocks = vi.hoisted(() => {
   push: vi.fn(),
   captureEvent: vi.fn(),
   captureCompleted: vi.fn(),
+  habits: {} as Record<string, unknown>,
+  habitFilters: vi.fn(),
+  refetchHabits: vi.fn(),
   }
 })
+
+vi.mock('@/hooks/use-habit-queries', () => ({
+  useHabits: (filters: unknown) => { mocks.habitFilters(filters); return { refetch: mocks.refetchHabits, ...mocks.habits } },
+}))
 
 vi.mock('@/hooks/use-flag', () => ({ useFlag: (key: string) => key === 'orbit_guided_flows' && mocks.flag }))
 vi.mock('react-i18next', async (original) => ({
@@ -134,6 +141,7 @@ beforeEach(() => {
   mocks.achievements = []
   for (const mock of [mocks.repairMutate, mocks.captureCompleted, mocks.captureEvent, mocks.refetch, mocks.push]) mock.mockReset()
   setStreak('ordinary')
+  mocks.habits = { isError: false, data: { habitsById: new Map() } }
   useUIStore.setState({ progressFiguresSeen: null })
   useUIPreferencesReadiness.setState({ ready: true })
 })
@@ -220,6 +228,33 @@ describe('Progresso root with orbit_guided_flows on (Android)', () => {
     const root = await renderIn('en')
     expect(mascots(root)).toHaveLength(0)
     expect(texts(root)).toContain(en.progressScreen.sections.window)
+  })
+})
+
+describe('Progresso root habits to avoid (Android)', () => {
+  const sugar = createMockHabit({ id: 'sugar', title: 'Sugar', isBadHabit: true, cleanDays: 10 })
+
+  it.each([['en', true, '10 days without a slip'], ['pt-BR', false, '10 dias sem deslize']] as const)('lists each one with its clean days and its route in %s, guided %s', async (locale, flag, value) => {
+    mocks.flag = flag
+    mocks.habits = { isError: false, data: { habitsById: new Map([[sugar.id, sugar]]) } }
+    const root = await renderIn(locale)
+    expect(texts(root)).toContain(catalogs[locale].progressScreen.sections.avoid)
+    await press(pressable(root, `Sugar, ${value}`))
+    expect(mocks.push).toHaveBeenCalledWith({ pathname: '/habits/[id]', params: { id: 'sugar' } })
+    expect(mocks.habitFilters).toHaveBeenCalledWith({})
+  })
+
+  it('shows no heading with no habit to avoid', async () => {
+    const root = await renderIn('en')
+    expect(byTestId(root, 'progress-avoid')).toHaveLength(0)
+  })
+
+  it('keeps the heading with a retry when the read fails', async () => {
+    mocks.habits = { isError: true, data: undefined }
+    const root = await renderIn('en')
+    expect(texts(root)).toContain(en.progressScreen.sections.avoid)
+    await press(pressable(root, en.progressScreen.retry))
+    expect(mocks.refetchHabits).toHaveBeenCalledTimes(1)
   })
 })
 
