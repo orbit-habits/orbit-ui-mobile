@@ -38,13 +38,12 @@ vi.mock('@/hooks/use-push-notifications', () => ({
 }))
 vi.mock('@/lib/queued-api-mutation', () => ({ performQueuedApiMutation: vi.fn() }))
 vi.mock('@/lib/posthog', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/posthog')>()), captureGuidedFlowCompleted: mocks.completed, captureGuidedFlowEvent: mocks.event }))
-vi.mock('@/components/onboarding/onboarding-actions-context', () => ({
+vi.mock('@/components/onboarding/onboarding-actions-context', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/onboarding/onboarding-actions-context')>()),
   useOnboardingActions: () => ({ createHabit: mocks.createHabit, updateHabit: mocks.updateHabit, deferPushRegistration: vi.fn(), recordCompletion: () => Promise.resolve(), finishOnboarding: mocks.finishOnboarding }),
   useOnboardingIsLive: () => mocks.isLive,
-  useBufferOnboardingActions: () => ({}),
-  OnboardingActionsProvider: ({ children }: { children: React.ReactNode }) => children,
 }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid', getRandomBytes: (n: number) => new Uint8Array(n), digestStringAsync: () => Promise.resolve(''), CryptoDigestAlgorithm: { SHA256: 'SHA-256' } }))
 vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: () => React.createElement('ProStep') }))
 vi.mock('@/components/shell/flow-shell', () => ({
   FlowShell: ({ header, action, notice, children }: { header: React.ReactNode; action: React.ReactNode; notice?: React.ReactNode; children: React.ReactNode }) => React.createElement('FlowShell', null, header, notice, children, action),
