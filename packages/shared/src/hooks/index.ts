@@ -1,4 +1,5 @@
 export * from './breakdown-suggestion-core'
+export * from './habit-setup-stages-core'
 export * from './calendar-entry-mutation-lock-core'
 export * from './chat-composer-core'
 export * from './chat-thread-scroll-core'

@@ -33,7 +33,7 @@ export function useOnboardingSuggestion(isLive: boolean) {
     verification: null,
     cancel,
     async mutateAsync(input: { title: string; language: SupportedLocale }) {
-      if (isLive) return authorized.mutateAsync(input)
+      if (isLive) return authorized.mutateAsync({ ...input, plan: 'one-call' })
       session.current ??= createOnboardingSession(transport)
       const current = session.current
       attester.current ??= await createOnboardingAttester()
