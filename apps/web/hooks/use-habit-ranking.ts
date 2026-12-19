@@ -9,6 +9,7 @@ import { getAccountGeneration, subscribeToAccountGeneration } from '@/lib/sessio
 import { useChatNavigation } from './use-chat-navigation'
 
 export function useHabitRanking(card: HabitRankingCard) {
+  'use no memo' // WHY: React Compiler would cache the account that this renders for. https://react.dev/reference/react-compiler/directives/use-no-memo
   const navigate = useChatNavigation()
   const controller = useMemo(() => {
     const generation = getAccountGeneration()

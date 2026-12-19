@@ -43,6 +43,7 @@ function resolveVariant(
  * The view loads only for an armed milestone. The prompt reserves the overlay after the load, so a failed load uses up no milestone.
  */
 export function MilestoneSharePrompt() {
+  'use no memo' // WHY: React Compiler would cache a query cache read, so it would not see new data. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const guided = useFlag('orbit_guided_flows')
   const queryClient = useQueryClient()

@@ -26,6 +26,7 @@ export function useRescheduleSuggestion({
   locale,
   enabled,
 }: UseRescheduleSuggestionOptions) {
+  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: habitKeys.rescheduleSuggestion(habitId),
