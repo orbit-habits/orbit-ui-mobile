@@ -196,7 +196,7 @@ vi.mock('react-i18next', async () => {
 vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
 
 vi.mock('expo-router', () => ({
-  usePathname: () => '/progress', useRouter: () => mocks.router }))
+  usePathname: () => '/progress', useRouter: () => mocks.router, useFocusEffect: () => {} }))
 vi.mock('react-native-draggable-flatlist', () => ({
   NestableScrollContainer: React.forwardRef((props: React.ComponentProps<typeof ReactNative.ScrollView>, ref: React.ForwardedRef<ReactNative.ScrollView>) => <ReactNative.ScrollView ref={ref} {...props} />),
   NestableDraggableFlatList: ({ data, renderItem, ...props }: {
