@@ -555,10 +555,7 @@ describe('mobile step up screen', () => {
     expect(sent()).toHaveLength(1)
 
     await replaceAccount()
-    await TestRenderer.act(async () => {
-      response.reject(new Error('Network unavailable'))
-      await expect(response.promise).rejects.toThrow('Network unavailable')
-    })
+    await TestRenderer.act(() => { response.reject(new Error('Network unavailable')) })
     await settle()
 
     expect(findText(tree.root, 'stepUp.requestError')).toHaveLength(0)
