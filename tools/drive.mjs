@@ -7160,8 +7160,8 @@ const runTick = async (env, mem) => {
   const markPhase = (name) => { const now = env.clock(); phases.push({ name, ms: now - phaseAt }); phaseAt = now }
   env.lines = []
   env.reads = new Map()
-  // A call before the rows of this tick are set reads the rows of the last tick. Each mark of a usage limit ends with its tick.
-  env.claudeRows &&= env.claudeRows.map(({ marked: _, ...row }) => row)
+  // The rows of the earlier tick are stale. Until this tick sets its own, no claude call runs, also not on the row main.
+  env.claudeRows = null
   await ensureGeminiCheck(env, mem)
   // A change of the table applies on the next tick, with no restart.
   mem.rows = rowsOf(env)
@@ -7784,7 +7784,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     reviewGatePull: async ({ item, repoKey, pull, ticket, lockedPaths, findings }) => {
       if (pull.crossRepository) throw new Error(`Refusing to run gate review on cross-repository pull request ${item}`)
-      // The review outlives its tick, so it keeps the rows of the tick that started it, with the marks of its own calls.
+      // The review outlives its tick, and the start of the next tick clears `env.claudeRows`: without the rows, the call finds no row.
       const rows = env.claudeRows
       const repoPath = config.repos[repoKey]
       const worktree = join(dirname(repoPath), "orbit-worktrees", repoKey, "gate-review")
