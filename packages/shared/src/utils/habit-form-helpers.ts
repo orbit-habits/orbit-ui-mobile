@@ -298,6 +298,8 @@ export interface HabitUnderstandingProps {
   sentence: string | null
   consumed: readonly HabitPhraseToken[]
   proposed?: boolean
+  /** The emoji well takes its proposed mark apart from the schedule, so a field the person chose carries none. */
+  emojiSetupProposed?: boolean
   scheduleLocked?: boolean
   onValueChange: (value: string) => void
   onEmojiSelect: (emoji: string) => void
@@ -357,6 +359,27 @@ export interface HabitPhraseFormOwnership {
   date?: HabitPhraseSpan | null
   /** What the person chose. No late answer of Orbit writes over it. */
   chose?: Partial<Record<HabitChosenField, true>>
+}
+
+/** The form's one ownership record. The controller reads it with no render in between, and the proposed marks subscribe to it. */
+export function createHabitPhraseOwnershipStore(): {
+  read: () => HabitPhraseFormOwnership
+  write: (next: HabitPhraseFormOwnership) => void
+  subscribe: (listener: () => void) => () => void
+} {
+  let current: HabitPhraseFormOwnership = { cadence: false, dueTime: false }
+  const listeners = new Set<() => void>()
+  return {
+    read: () => current,
+    write: (next) => {
+      current = next
+      listeners.forEach((listener) => listener())
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  }
 }
 
 export function releaseHabitPhraseOwnership(
@@ -457,7 +480,6 @@ export function createHabitFormController({
   }
   const setScheduleMode = (flexible: boolean): void => {
     if (lockedGeneral === true) return
-    onSuggestionContextChange?.()
     resolveSection('setup')
     choose('cadence')
     if (flexible) target.setFlexible()
@@ -539,7 +561,6 @@ export function createHabitFormController({
     setScheduleMode,
     setRecurrence: (schedule): void => {
       if (lockedGeneral === true) return
-      onSuggestionContextChange?.()
       resolveSection('setup')
       choose('cadence')
       if (schedule.flexible) target.setFlexible(false)

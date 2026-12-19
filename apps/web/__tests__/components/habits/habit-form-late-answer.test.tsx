@@ -6,6 +6,7 @@ import { API } from '@orbit/shared/api'
 import { createMockConfig, createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { stubUpstream } from '@/__tests__/support/server-api'
+import { CreateHabitModal } from '@/components/habits/create-habit-modal'
 import { EditHabitModal } from '@/components/habits/edit-habit-modal'
 import { HabitFormFields } from '@/components/habits/habit-form-fields'
 import { useHabitForm } from '@/hooks/use-habit-form'
@@ -101,6 +102,34 @@ it('gives the emoji of Orbit to a person who picked one and then asks for one', 
   await vi.waitFor(() => expect(well()).toHaveTextContent('📚'))
 })
 
+async function openNewHabit() {
+  render(<QueryClientProvider client={new QueryClient()}><CreateHabitModal open onOpenChange={vi.fn()} /></QueryClientProvider>)
+  await click(await screen.findByRole('radio', { name: /^habits.form.typeHabit(?!Hint)/ }))
+  await type(screen.getByRole('textbox', { name: 'habits.form.describe' }), 'Read')
+}
+
+it('keeps 2 times a week that the person picked in a new habit and fills the untouched emoji', async () => {
+  await openNewHabit()
+  await askForEmoji()
+  await press('habits.form.timesPerUnit', 'radio')
+  const count = screen.getByRole('spinbutton', { name: 'habits.form.timesCount' })
+  await type(count, '2')
+  await answerArrives()
+  await vi.waitFor(() => expect(well()).toHaveTextContent('📚'))
+  expect(count).toHaveValue(2)
+  expect(screen.getByRole('radio', { name: 'habits.form.timesPerUnit' })).toBeChecked()
+})
+
+it('gives the emoji of Orbit to a person who picked one in a new habit and then asks for one', async () => {
+  await openNewHabit()
+  await press('habits.form.emojiOpenPicker')
+  await click((await screen.findAllByRole('option', { name: 'habits.form.emoji: 🏃' }))[0]!)
+  await vi.waitFor(() => expect(well()).toHaveTextContent('🏃'))
+  await askForEmoji()
+  await answerArrives()
+  await vi.waitFor(() => expect(well()).toHaveTextContent('📚'))
+})
+
 type FieldsProps = React.ComponentProps<typeof HabitFormFields>
 function NewHabitFields(props: Readonly<Pick<FieldsProps, 'onSuggestSetup' | 'onPhraseOwnershipChange'>>) {
   return <HabitFormFields {...props} formHelpers={useHabitForm({ initialData: { itemType: 'habit' } })} tags={useTagSelection()} selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={vi.fn()} reminderTimes={[]} onReminderTimesChange={vi.fn()} />
@@ -118,4 +147,32 @@ it('still reports the time the person set while Ask Orbit reads once the answer 
   await act(async () => { answerNow() })
   await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'habits.form.askAstra' })).toBeNull())
   expect(report).toHaveBeenLastCalledWith(expect.objectContaining({ chose: { dueTime: true } }))
+})
+
+const scheduleMarks = () => document.querySelectorAll('fieldset[data-proposed]')
+const proposalWhileThePerson = async (choose: () => Promise<void>) => {
+  let answerNow!: () => void
+  const held = new Promise<void>((resolve) => { answerNow = resolve })
+  const ask = async () => { await held; return { setup: true, checklist: false, subHabits: false, checklistItems: 0, subHabitItems: 0 } }
+  render(<QueryClientProvider client={new QueryClient()}><NewHabitFields onSuggestSetup={ask} /></QueryClientProvider>)
+  await type(screen.getByRole('textbox', { name: 'habits.form.describe' }), 'Build a stronger routine')
+  await press('habits.form.askAstra')
+  await choose()
+  await act(async () => { answerNow() })
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'habits.form.askAstra' })).toBeNull())
+}
+
+it('marks only the emoji as proposed after the person picked the schedule', async () => {
+  await proposalWhileThePerson(() => press('habits.form.timesPerUnit', 'radio'))
+  expect(scheduleMarks()).toHaveLength(0)
+  expect(well()).toHaveAttribute('data-proposed')
+})
+
+it('marks only the schedule as proposed after the person picked the emoji', async () => {
+  await proposalWhileThePerson(async () => {
+    await press('habits.form.emojiOpenPicker')
+    await click((await screen.findAllByRole('option', { name: 'habits.form.emoji: 🏃' }))[0]!)
+  })
+  expect(scheduleMarks().length).toBeGreaterThan(0)
+  expect(well()).not.toHaveAttribute('data-proposed')
 })
