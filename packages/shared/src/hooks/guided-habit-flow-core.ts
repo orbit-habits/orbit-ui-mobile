@@ -86,7 +86,8 @@ export interface GuidedHabitFlowOptions {
   interpretDate: (request: { phrase: string; language: string }) => Promise<DateInterpretation>
   /** The allowance has no message left, so Orbit does not read the date. */
   atOrbitLimit: boolean
-  applySchedule: (patch: HabitFormSuggestionPatch) => boolean
+  /** Writes the proposal into the form. The ownership holds what the person chose, which the write skips. */
+  applySchedule: (patch: HabitFormSuggestionPatch, ownership: HabitPhraseFormOwnership) => boolean
 }
 
 /** The values the free read proposed. A proposal shows with the proposed state until the person changes it. */
@@ -163,7 +164,8 @@ interface PhraseReadInput {
   localRead: HabitPhraseRead
   typedDate: HabitPhraseDate | null
   setProposals: StateSetter<GuidedHabitProposals>
-  emojiChosen: { current: boolean }
+  ownership: { current: HabitPhraseFormOwnership }
+  emojiPicks: { current: number }
   touched: { current: HabitFlowAnswers }
   advance: (nextSteps?: readonly HabitFlowStepKey[], nextAnswers?: HabitFlowAnswers) => void
   stepsAfter: (nextAnswers: HabitFlowAnswers) => HabitFlowStepId[]
@@ -247,7 +249,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         toggleDay: helpers.toggleDay,
       },
     }), [deliberateType, form, helpers, readAnswers, switches, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange])
-    return { controller, ownPhraseDate }
+    return { controller, ownership, ownPhraseDate }
   }
 
   function useLatestState<State>(initial: State): [State, StateSetter<State>, () => State] {
@@ -481,7 +483,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     return live
   }
 
-  function usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, emojiChosen, touched, advance, stepsAfter, startRepeat }: PhraseReadInput) {
+  function usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, ownership, emojiPicks, touched, advance, stepsAfter, startRepeat }: PhraseReadInput) {
     const { form, mode, lockedGeneral, isOnline, locale, readPhrase, applySchedule, watched } = options
     const [readingPhrase, setReadingPhrase] = useState(false)
     const [readingEmoji, setReadingEmoji] = useState(false)
@@ -501,13 +503,14 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         deliberateType,
         whenSet: answers.when || touched.current.when,
         timeSet: answers.time || touched.current.time || Boolean(dueEndTime),
-        emojiSet: emojiChosen.current,
+        emojiSet: emojiPicks.current > 0,
         typed,
         undated: lockedGeneral === true || isGeneral === true,
       })
       const scheduleBefore = readSchedule(form)
-      if (patch.mode !== 'oneTime' && deliberateType === null && form.getValues().itemType !== 'habit') switches.chooseItemType('habit')
-      applySchedule(patch)
+      const takesRepeat = patch.mode !== 'oneTime' && !ownership.current.chose?.cadence
+      if (takesRepeat && deliberateType === null && form.getValues().itemType !== 'habit') switches.chooseItemType('habit')
+      applySchedule(patch, ownership.current)
       const { dueTime: timeAfter, emoji: emojiAfter } = form.getValues()
       const gaveSchedule = patch.mode !== 'oneTime' && readSchedule(form) !== scheduleBefore
       const gaveTime = Boolean(timeAfter) && timeAfter !== timeBefore
@@ -518,7 +521,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         time: gaveTime || (value.time && timeAfter === timeBefore),
         emoji: gaveEmoji || (value.emoji && emojiAfter === emojiBefore),
       }))
-    }, [applySchedule, emojiChosen, form, live, lockedGeneral, setProposals, switches, touched])
+    }, [applySchedule, emojiPicks, form, live, lockedGeneral, ownership, setProposals, switches, touched])
 
     const leavePhrase = useCallback(async () => {
       const phrase = title.trim()
@@ -541,13 +544,14 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const suggestEmoji = useCallback(async () => {
       const phrase = title.trim()
       if (!phrase || !isOnline) return
+      const picks = emojiPicks.current
       setReadingEmoji(true)
       const response = await readPhrase({ phrase, language: locale }).catch(missedRead)
       setReadingEmoji(false)
-      if (form.getValues().title.trim() !== phrase) return
+      if (emojiPicks.current !== picks || form.getValues().title.trim() !== phrase) return
       const applied = applyHabitEmojiSuggestion(response?.emoji ?? null, form.getValues().emoji, (emoji) => form.setField('emoji', emoji))
       if (applied) setProposals((value) => ({ ...value, emoji: true }))
-    }, [form, isOnline, locale, readPhrase, setProposals, title])
+    }, [emojiPicks, form, isOnline, locale, readPhrase, setProposals, title])
 
     return { leavePhrase, suggestEmoji, readingPhrase, reading: readingPhrase || readingEmoji, usedAiRead }
   }
@@ -585,7 +589,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const [proposals, setProposals, readProposals] = useLatestState<GuidedHabitProposals>(NO_PROPOSALS)
     const [deliberateType, setDeliberateType] = useState<DeliberateType>(null)
     const switches = useModeSwitches(form, helpers, setAnswers, readProposals)
-    const { controller, ownPhraseDate } = useFormController(options, switches, deliberateType, readAnswers)
+    const { controller, ownership, ownPhraseDate } = useFormController(options, switches, deliberateType, readAnswers)
     const isGeneral = helpers.isGeneral
     const supportedLocale = resolveSupportedLocale(locale)
     const localRead = useMemo(() => readTypedHabitPhrase(watched.title, supportedLocale, deliberateType, isGeneral), [deliberateType, isGeneral, supportedLocale, watched.title])
@@ -669,14 +673,14 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       if (form.getValues().itemType !== type) setProposals((value) => (value.schedule ? { ...value, schedule: false } : value))
       setDeliberateType(type)
     }, [form])
-    const emojiChosen = useRef(false)
+    const emojiPicks = useRef(0)
     const chooseEmoji = useCallback((emoji: string) => {
-      emojiChosen.current = true
+      emojiPicks.current += 1
       controller.setEmoji(emoji)
       setProposals((value) => ({ ...value, emoji: false }))
     }, [controller])
 
-    const { leavePhrase, suggestEmoji, reading, readingPhrase, usedAiRead } = usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, emojiChosen, touched, advance, stepsAfter, startRepeat })
+    const { leavePhrase, suggestEmoji, reading, readingPhrase, usedAiRead } = usePhraseReads({ options, switches, live, localRead, typedDate, setProposals, ownership, emojiPicks, touched, advance, stepsAfter, startRepeat })
     const awaitsProposal = useAwaitsProposal(current.step, readingPhrase)
     useFieldErrorSteps(helpers, open)
     const answeredController = useAnsweredScheduleController(controller, setProposals, setAnswers, releasePhraseDate)

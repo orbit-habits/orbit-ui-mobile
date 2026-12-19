@@ -1,0 +1,94 @@
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HabitPhraseReadResponse } from '@orbit/shared/types/habit'
+import { useGuidedHabitFlow } from '@/components/habits/guided/use-guided-habit-flow'
+import { useHabitForm } from '@/hooks/use-habit-form'
+
+const state = vi.hoisted(() => ({ read: vi.fn() }))
+
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: undefined }) }))
+vi.mock('@/hooks/use-account-time-zone', () => ({ useAccountTimeZone: () => 'UTC' }))
+vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
+vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.read }) }))
+vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: vi.fn() }) }))
+
+const PROPOSAL: HabitPhraseReadResponse = { read: true, emoji: '🪴', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '10:00', subHabits: [], checklistItems: [] }
+
+function holdRead() {
+  let arrive!: (response: HabitPhraseReadResponse) => void
+  state.read.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve }))
+  return () => act(async () => { arrive(PROPOSAL) })
+}
+
+function mount() {
+  const hook = renderHook(() => {
+    const formHelpers = useHabitForm({ initialData: { dueDate: '' } })
+    return { formHelpers, flow: useGuidedHabitFlow({ formHelpers, lockedGeneral: null, mode: 'create' }) }
+  })
+  const flow = () => hook.result.current.flow
+  const values = () => hook.result.current.formHelpers.form.getValues()
+  const say = (title: string) => act(() => { flow().changeTitle(title) })
+  say('water the plants')
+  return { flow, values, say }
+}
+
+describe('web guided habit flow against a late answer of Orbit', () => {
+  beforeEach(() => { state.read.mockReset() })
+
+  it('keeps the emoji the person picks while Orbit suggests one', async () => {
+    const arrive = holdRead()
+    const { flow, values } = mount()
+    await act(async () => { void flow().suggestEmoji() })
+    act(() => { flow().chooseEmoji('🎸') })
+    await arrive()
+    expect(values().emoji).toBe('🎸')
+    expect(flow().proposals.emoji).toBe(false)
+  })
+
+  it.each(['', '🎸'])('fills the emoji the person asks for and leaves alone, over the earlier pick "%s"', async (earlier) => {
+    const arrive = holdRead()
+    const { flow, values } = mount()
+    if (earlier) act(() => { flow().chooseEmoji(earlier) })
+    await act(async () => { void flow().suggestEmoji() })
+    await arrive()
+    expect(values().emoji).toBe('🪴')
+    expect(flow().proposals.emoji).toBe(true)
+  })
+
+  it('fills the repeat and the time of a person who chose neither', async () => {
+    const arrive = holdRead()
+    const { flow, values, say } = mount()
+    say('water the plants every day at 9')
+    say('water the plants')
+    await act(async () => { void flow().leavePhrase() })
+    await arrive()
+    expect(values()).toMatchObject({ frequencyUnit: 'Day', dueTime: '10:00', emoji: '🪴' })
+  })
+
+  it('proposes no repeat over one the person chose, then typed over and deleted in the name', async () => {
+    const arrive = holdRead()
+    const { flow, values, say } = mount()
+    act(() => { flow().controller.setRecurrence({ unit: 'Week', quantity: 1, days: ['Monday'], monthDays: [], flexible: false, intervalWeeks: 1 }) })
+    say('water the plants every day')
+    say('water the plants')
+    await act(async () => { void flow().leavePhrase() })
+    await arrive()
+    expect(values().frequencyUnit ?? null).toBeNull()
+    expect(flow().proposals.schedule).toBe(false)
+    expect(values().emoji).toBe('🪴')
+  })
+
+  it('proposes no time over one the person chose, then typed over and deleted in the name', async () => {
+    const arrive = holdRead()
+    const { flow, values, say } = mount()
+    act(() => { flow().readWhenWords('every day at 8') })
+    say('water the plants at 9')
+    say('water the plants')
+    await act(async () => { void flow().leavePhrase() })
+    await arrive()
+    expect(values().dueTime).toBe('')
+    expect(flow().proposals.time).toBe(false)
+    expect(values().emoji).toBe('🪴')
+  })
+})
