@@ -38,6 +38,7 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 - PERF-9 A web control that resets the open page changes the URL with `window.history.replaceState`, never `router.push` or `router.replace`, which run the server page again. Check: `apps/web/__tests__/components/shell/destination-shell.test.tsx` and `apps/web/__tests__/hooks/use-keyboard-shortcuts.test.tsx`.
 - PERF-10 A mounted mobile tab reads its stale data when it gets focus: the screen of the tab passes the query keys it shows to `useRefreshOnFocus`. Check: `apps/mobile/__tests__/screens/tab-focus-refresh.test.tsx`.
 - PERF-11 A prefetch of a neighbour day passes `staleTime: 'static'`, so it reads only a day with no data. A stale day reads again when the person opens it. Check: `apps/web/__tests__/hooks/use-habit-day-navigation.test.tsx` and `apps/mobile/__tests__/hooks/use-habit-day-navigation.test.tsx`.
+- PERF-12 A mobile tab switch renders the tab layout once: the scene motion lives in `Animated` values that an effect writes, never in state set during render. Check: `apps/mobile/__tests__/lib/tab-scene-motion.test.tsx`.
 
 ## Tests
 

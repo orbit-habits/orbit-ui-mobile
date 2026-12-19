@@ -263,6 +263,11 @@ export const Animated = {
   },
   View: AnimatedView,
   Text: AnimatedText,
+  multiply: (a: { value: number }, b: { value: number }) => ({
+    get value() {
+      return a.value * b.value + 0
+    },
+  }),
   timing: () => ({ start: () => {}, stop: () => {} }),
   spring: () => ({ start: () => {}, stop: () => {} }),
   sequence: (animations: { start?: () => void; stop?: () => void }[]) => ({
