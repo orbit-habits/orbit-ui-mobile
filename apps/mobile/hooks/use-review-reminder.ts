@@ -53,7 +53,9 @@ export function useReviewReminder(profile?: Profile | null) {
         acceptStore()
         return true
       }
-    } catch {}
+    } catch {
+      // WHY: A failed native review prompt falls through to the store page below: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    }
 
     const fallbackUrl =
       StoreReview.storeUrl() ??

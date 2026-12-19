@@ -139,7 +139,9 @@ function CalendarDayCheckRow({
   async function changeChecked(nextChecked: boolean) {
     const entryChange = onEntryChange(entry, nextChecked)
     if (!entryChange) return
-    await entryChange.catch(() => undefined)
+    await entryChange.catch(() => {
+      // WHY: The log mutation rolls the row back and shows the error toast in its onError: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
   }
 
   return (
