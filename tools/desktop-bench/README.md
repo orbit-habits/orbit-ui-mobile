@@ -57,7 +57,7 @@ and an authenticated request. No deployed API or account is used.
 
 macOS installs from the mounted DMG into the Applications directory. Windows runs the built NSIS
 installer with its silent flag and explicit install directory. Only that installed executable is
-launched. The first launch checks Hoje, Astra, palette structure and native clean quit. On Windows it
+launched. The first launch checks Hoje, Orbit, palette structure and native clean quit. On Windows it
 also presses the page's theme toggle for light and then dark. The toggle writes the root mode class
 that the shell reads and the canvas tokens that the page paints with, and the probe reports that canvas
 as `pageCanvas`. The shell sets the window theme to that mode, which sets the WebView2 colour scheme, so
@@ -340,12 +340,12 @@ Platform readers dump the real AX or UI Automation tree and require web content,
 controls, semantic roles and nonempty names. Palette arrows must retain DOM input focus and expose the
 next selected result in both the DOM and platform tree. Platform focus may be on the input or its
 selected active descendant inside the controlled listbox, matched by captured automation identifiers.
-Every native key (the Astra Escape, the Command+K or Ctrl+K that opens the palette, each palette Down
+Every native key (the Orbit Escape, the Command+K or Ctrl+K that opens the palette, each palette Down
 and the Escape that closes the palette) goes through one helper, `deliverKey` in `acceptance-contract.mjs`.
 A key counts as sent when the page records a keydown with its name. The page records keydowns in
-`astra-key` events while Astra is open, and in `palette-key` events from the Astra close on. An Escape
+`orbit-key` events while Orbit is open, and in `palette-key` events from the Orbit close on. An Escape
 or a Command+K that the input method claimed (key code 229 or a composition) still counts, because the
-Astra and palette shortcut handlers act on the key name, and the runner never posts such a key again after
+Orbit and palette shortcut handlers act on the key name, and the runner never posts such a key again after
 the page recorded it. cmdk ignores a claimed Down, so only an unclaimed ArrowDown counts for a Down, and the
 runner posts a claimed Down again under the same bound.
 If the page records no keydown that counts within 5 seconds, the runner sends it again, with at most 6
@@ -371,8 +371,8 @@ lost whole keys while the shell was the focused application with a key window an
 The helper first reads the focused application from the system-wide AX element. If the installed process
 is not focused, the helper requests activation and sets `AXFrontmost`, because macOS 14 lets the system
 refuse an activation request. If another process keeps keyboard focus, the helper posts no key and names
-that process. Each native reply names its delivery path, its activation and the focused process. If Astra does not close after the page received the native Escape, the runner keeps
-the `astra-key` events in `report.json` `astraKeys` and the AX tree in `trees/astra-after-escape.json`.
+that process. Each native reply names its delivery path, its activation and the focused process. If Orbit does not close after the page received the native Escape, the runner keeps
+the `orbit-key` events in `report.json` `orbitKeys` and the AX tree in `trees/orbit-after-escape.json`.
 The error states how many Escape keydowns the page received.
 An exact macOS access denial is recorded as
 a skip, with Windows still required. These are structural checks; a person's spoken screen reader
