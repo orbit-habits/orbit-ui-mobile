@@ -1,13 +1,14 @@
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import { HABIT_CHECK_PATH, HABIT_CHECK_PERIMETER, habitCheckProgress } from '@orbit/shared/utils/habit-row-status'
 import { useEffect, useState } from 'react'
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
-import { motionDurations, motionSprings, resolveMotionPreset } from '@orbit/shared/theme'
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated'
+import { motionDurations, motionEasings, motionSprings, resolveMotionPreset } from '@orbit/shared/theme'
 import { toCssTransition, usePrefersReducedMotion } from '@/lib/motion'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, View, type ViewProps } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { Check, Plus, X } from '@/components/ui/icons'
 import { useListBulk, useListScope } from '@/components/motion/list-scope'
+import { PressFill } from '@/components/motion/press-fill'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
@@ -16,6 +17,9 @@ interface HabitCheckProps {
   label?: string
   unavailable?: boolean
   feedback?: boolean
+  /** The shared press value of the control around the check. It paints the pressed look with no React render, unless `pressDisabled`. */
+  press?: SharedValue<boolean>
+  pressDisabled?: boolean
   progress?: { done: number; total: number }
   slipped?: boolean
 }
@@ -49,7 +53,14 @@ function useCompletionSettle(done: boolean, reduced: boolean) {
   return settleStyle
 }
 
-export function HabitCheck({ status, label, unavailable = false, feedback = false, progress, slipped }: Readonly<HabitCheckProps>) {
+/** The fill of the check while a press value drives it: the same change and timing as the CSS transition without one. */
+function usePressedFill(press: SharedValue<boolean> | undefined, disabled: boolean, rest: string, down: string, duration: number) {
+  return useAnimatedStyle((): { backgroundColor?: string } => press
+    ? { backgroundColor: withTiming(press.value && !disabled ? down : rest, { duration, easing: Easing.bezier(...motionEasings.standard) }) }
+    : {})
+}
+
+export function HabitCheck({ status, label, unavailable = false, feedback = false, press, pressDisabled = false, progress, slipped }: Readonly<HabitCheckProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const reduced = usePrefersReducedMotion()
@@ -57,13 +68,15 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
   const done = status === 'done' || (status !== 'bad' && progress !== undefined && ratio === 1)
   const settleStyle = useCompletionSettle(done, reduced)
   const accessibilityRole = label ? 'image' : undefined
+  const fill = done ? tokens.fg1 : feedback ? tokens.bgHover : 'transparent'
+  const duration = reduced ? motionDurations.instant : motionDurations.press
+  const pressedFill = usePressedFill(press, pressDisabled, fill, done ? tokens.fg1 : tokens.bgHover, duration)
   if (unavailable) return (
     <View testID="unavailable-status-dot"
       accessibilityRole={accessibilityRole} accessibilityLabel={label}
       style={{ width: 28, height: 28, borderRadius: 12, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
         backgroundColor: tokens.bgWell, borderWidth: 0 }} />
   )
-  const emptyFill = feedback ? tokens.bgHover : 'transparent'
   const { graphic: color } = progress ? { graphic: tokens.trackEmpty } : {
     empty: { graphic: tokens.statusEmpty }, done: { graphic: tokens.fg1 }, overdue: { graphic: tokens.statusOverdue }, bad: { graphic: tokens.statusBad },
   }[status]
@@ -71,10 +84,10 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
     <Animated.View testID="habit-check"
       accessibilityRole={accessibilityRole} accessibilityLabel={label}
       style={[{ width: 28, height: 28, borderRadius: 12, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: done ? tokens.fg1 : emptyFill,
-        transition: toCssTransition(['background-color'], reduced ? motionDurations.instant : motionDurations.press),
-        borderWidth: done ? 0 : 1, borderColor: color }, settleStyle]}>
-      {done ? <CompletedCheck feedback={feedback} fill={tokens.bgHoverOpaque} color={tokens.bg} /> : null}
+        backgroundColor: fill,
+        transition: press ? undefined : toCssTransition(['background-color'], duration),
+        borderWidth: done ? 0 : 1, borderColor: color }, settleStyle, pressedFill]}>
+      {done ? <CompletedCheck feedback={feedback} press={pressDisabled ? undefined : press} fill={tokens.bgHoverOpaque} color={tokens.bg} /> : null}
       {slipped === undefined ? null : <SlipMark slipped={slipped} tokens={tokens} />}
       {!done && ratio > 0 ? <Svg width={28} height={28} style={{ position: 'absolute', top: -1, left: -1 }}>
         <Path d={HABIT_CHECK_PATH} fill="none" stroke={status === 'bad' ? tokens.statusBad : tokens.primary}
@@ -84,10 +97,11 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
   )
 }
 
-function CompletedCheck({ feedback, fill, color }: Readonly<{ feedback: boolean; fill: string; color: string }>) {
+function CompletedCheck({ feedback, press, fill, color }: Readonly<{ feedback: boolean; press: SharedValue<boolean> | undefined; fill: string; color: string }>) {
+  const layer: ViewProps = { testID: 'habit-check-feedback', pointerEvents: 'none', accessible: false, style: [StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: fill }] }
   return <>
-    {feedback ? <View testID="habit-check-feedback" pointerEvents="none" accessible={false}
-      style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: fill }]} /> : null}
+    {press ? <PressFill {...layer} press={press} restStyle={{ opacity: feedback ? 1 : 0 }} pressedStyle={{ opacity: 1 }} />
+      : feedback ? <View {...layer} /> : null}
     <Check size={16} strokeWidth={2.5} color={color} />
   </>
 }

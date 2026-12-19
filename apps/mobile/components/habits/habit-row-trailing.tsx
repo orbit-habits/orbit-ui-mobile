@@ -59,9 +59,9 @@ function InteractiveParentRing({
         styles.parentRingButton,
         completionReadOnly ? { opacity: 0.4 } : null,
       ]}>
-      {({ pressed }) => <PressScale pressed={pressed} disabled={completionReadOnly}>
+      {({ press }) => <PressScale pressed={press} disabled={completionReadOnly}>
         <HabitCheck status={dotState} slipped={habit.isBadHabit ? isDoneForRange : undefined} progress={{ done: childrenDone, total: childrenTotal }}
-          feedback={(pressed || hovered) && !completionReadOnly} />
+          feedback={hovered && !completionReadOnly} press={press} pressDisabled={completionReadOnly} />
       </PressScale>}
     </Pressable>
   )

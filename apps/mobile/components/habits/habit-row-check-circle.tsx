@@ -53,9 +53,9 @@ export function CheckCircle({
         opacity: disabled ? 0.4 : 1,
       }}
     >
-      {({ pressed }) => <PressScale pressed={pressed} disabled={disabled}>
+      {({ press }) => <PressScale pressed={press} disabled={disabled}>
         <HabitCheck status={state} slipped={slipped} unavailable={unavailable} label={unavailable ? undefined : accessibilityLabel}
-          feedback={(pressed || hovered) && !disabled} />
+          feedback={hovered && !disabled} press={press} pressDisabled={disabled} />
       </PressScale>}
     </Pressable>
   )
