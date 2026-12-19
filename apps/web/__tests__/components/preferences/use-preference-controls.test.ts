@@ -196,7 +196,7 @@ describe('usePreferenceControls', () => {
     const { result } = renderHook(() => usePreferenceControls(), { wrapper })
 
     await act(async () => {
-      await result.current.weekStartMutation.mutateAsync(1).catch(() => undefined)
+      await expect(result.current.weekStartMutation.mutateAsync(1)).rejects.toThrow('nope')
     })
 
     expect(mockPatchProfile).toHaveBeenLastCalledWith({ weekStartDay: 0 })
@@ -211,7 +211,7 @@ describe('usePreferenceControls', () => {
     expect(mockPatchProfile).toHaveBeenCalledWith({ uses24HourClock: false })
     expect(updateClockFormat).toHaveBeenCalledWith({ uses24HourClock: false }, 'account-a')
 
-    await act(async () => { await result.current.clockFormatMutation.mutateAsync(false).catch(() => undefined) })
+    await act(async () => { await expect(result.current.clockFormatMutation.mutateAsync(false)).rejects.toThrow('offline') })
     expect(mockPatchProfile).toHaveBeenLastCalledWith({ uses24HourClock: true })
   })
 
