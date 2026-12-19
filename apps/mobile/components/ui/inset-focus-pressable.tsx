@@ -1,17 +1,21 @@
 import { useMemo, useState, type ReactNode, type Ref } from 'react'
 import { Pressable, StyleSheet, View, type ColorValue, type PressableProps, type PressableStateCallbackType, type ViewStyle } from 'react-native'
-import Animated from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { createTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { selectionSettleTransition } from '@/components/motion/selection-settle'
+import { usePressPatches } from '@/components/motion/press-patches'
 
 const AnimatedRing = Animated.createAnimatedComponent(View)
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 const RESTING_RING_WIDTH = 1
 const FOCUS_CONTRAST_WIDTH = 4
 
+type InsetFocusPressState = PressableStateCallbackType & Readonly<{ focused: boolean; press: SharedValue<boolean> }>
+
 export interface InsetFocusPressableProps extends Omit<PressableProps, 'children'> {
-  children?: ReactNode | ((state: PressableStateCallbackType & { focused: boolean }) => ReactNode)
+  children?: ReactNode | ((state: InsetFocusPressState) => ReactNode)
   ref?: Ref<View>
   focusInset?: number
   focusOffset?: number
@@ -65,14 +69,17 @@ export function SelectionRing({ shape, width, color, restColor = 'transparent', 
   )
 }
 
-function forPressState(takesState: boolean, render: (state: PressableStateCallbackType) => ReactNode) {
-  return takesState ? render : render({ pressed: false })
-}
-
+/**
+ * The press target with an inset focus ring. A function `style` runs once at rest and once pressed, and a shared press
+ * value paints the keys that differ on the UI thread, so a press renders nothing. A function child still renders, and
+ * reads `press` to paint without that render.
+ */
 export function InsetFocusPressable({
   style,
   onFocus,
   onBlur,
+  onPressIn,
+  onPressOut,
   children,
   focusInset = 0,
   focusOffset = -4,
@@ -89,42 +96,49 @@ export function InsetFocusPressable({
   const reducedMotion = usePrefersReducedMotion()
   const selected = Boolean(props.accessibilityState?.selected || props.accessibilityState?.checked)
   const focusShown = focused && !props.disabled
+  const press = useSharedValue(false)
+  const disabled = Boolean(props.disabled || props.accessibilityState?.disabled)
+  const restingStyle = typeof style === 'function' ? style({ pressed: false }) : style
+  const shape = StyleSheet.flatten<ViewStyle | undefined>(restingStyle)
+  const held = typeof style === 'function' ? StyleSheet.flatten<ViewStyle | undefined>(style({ pressed: true })) : shape
+  const patches = usePressPatches({ ...shape }, { ...held })
+  const pressStyle = useAnimatedStyle(() => ({ ...(press.value && !disabled ? patches.pressed : patches.rest) }))
+  const content = (state: PressableStateCallbackType) => <>
+    {selectionRingWidth === undefined ? null : <SelectionRing shape={shape} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
+      inset={focusShown ? focusRingInnerEdge(focusInset, focusOffset, Boolean(focusContrastColor)) : 0} reducedMotion={reducedMotion} />}
+    {typeof children === 'function' ? children({ ...state, focused, press }) : children}
+    {focusShown ? <View
+      pointerEvents="none"
+      accessible={false}
+      focusable={false}
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        StyleSheet.absoluteFill,
+        cornerRadii(shape),
+        {
+          top: focusInset,
+          right: focusInset,
+          bottom: focusInset,
+          left: focusInset,
+          outlineWidth: 2,
+          outlineOffset: focusOffset,
+          outlineStyle: 'solid',
+          outlineColor: focusColor ?? tokens.fg1,
+          ...(focusContrastColor ? { borderWidth: 4, borderColor: focusContrastColor } : {}),
+        },
+      ]}
+    /> : null}
+  </>
   return (
-    <Pressable
+    <AnimatedPressable
       {...props}
       onFocus={(event) => { if (event.target === event.currentTarget) setFocused(true); onFocus?.(event) }}
       onBlur={(event) => { if (event.target === event.currentTarget) setFocused(false); onBlur?.(event) }}
-      style={typeof style === 'function' ? (state) => [style(state)] : [style]}
+      onPressIn={(event) => { if (!disabled) press.value = true; onPressIn?.(event) }}
+      onPressOut={(event) => { press.value = false; onPressOut?.(event) }}
+      style={[restingStyle, pressStyle]}
     >
-      {forPressState(typeof style === 'function' || typeof children === 'function', (state) => {
-        const shape = StyleSheet.flatten<ViewStyle | undefined>(typeof style === 'function' ? style(state) : style)
-        return <>
-          {selectionRingWidth === undefined ? null : <SelectionRing shape={shape} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
-            inset={focusShown ? focusRingInnerEdge(focusInset, focusOffset, Boolean(focusContrastColor)) : 0} reducedMotion={reducedMotion} />}
-          {typeof children === 'function' ? children({ ...state, focused }) : children}
-          {focusShown ? <View
-            pointerEvents="none"
-            accessible={false}
-            focusable={false}
-            importantForAccessibility="no-hide-descendants"
-            style={[
-              StyleSheet.absoluteFill,
-              cornerRadii(shape),
-              {
-                top: focusInset,
-                right: focusInset,
-                bottom: focusInset,
-                left: focusInset,
-                outlineWidth: 2,
-                outlineOffset: focusOffset,
-                outlineStyle: 'solid',
-                outlineColor: focusColor ?? tokens.fg1,
-                ...(focusContrastColor ? { borderWidth: 4, borderColor: focusContrastColor } : {}),
-              },
-            ]}
-          /> : null}
-        </>
-      })}
-    </Pressable>
+      {typeof children === 'function' ? content : content({ pressed: false })}
+    </AnimatedPressable>
   )
 }
