@@ -56,9 +56,6 @@ const LIE_2_EXCEPTIONS = [
   "__tests__/components/ui/navigation-source.test.ts",
   "__tests__/lib/orbit-widget.test.ts",
   "__tests__/lib/press-shape-contract.test.ts",
-  "__tests__/plugins/ios-scene.test.ts",
-  "__tests__/plugins/ios-widget-design.test.ts",
-  "__tests__/plugins/ios-widget-loading-skeleton.test.ts",
   "__tests__/screens/login-keyboard-geometry.test.tsx",
   "__tests__/scripts/widget-header.test.ts",
 ]
