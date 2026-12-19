@@ -17,6 +17,7 @@ import {
   buildHabitUnderstandingSentence,
   clearHabitFormProposalSection,
   createHabitFormController,
+  createHabitPhraseOwnershipStore,
   createHabitFormSuggestionRevision,
   formatHabitReminderLabel,
   formatHabitTimeInput,
@@ -62,6 +63,17 @@ describe('habit form helpers', () => {
       expect(fieldShowsIt.showError).not.toHaveBeenCalled()
       expect(fieldShowsIt.showSaveError).not.toHaveBeenCalled()
     }
+  })
+
+  it('tells a subscriber about each ownership write until it leaves', () => {
+    const store = createHabitPhraseOwnershipStore()
+    const listener = vi.fn()
+    const leave = store.subscribe(listener)
+    store.write({ cadence: false, dueTime: false, chose: { emoji: true } })
+    expect(store.read().chose).toEqual({ emoji: true })
+    leave()
+    store.write({ cadence: false, dueTime: false })
+    expect(listener).toHaveBeenCalledOnce()
   })
 
   it.each([false, true])('routes weekly recurrence through cadence ownership with General lock %s', (lockedGeneral) => {
@@ -920,9 +932,10 @@ describe('habit form helpers', () => {
     expect(setField).not.toHaveBeenCalled()
     expect(ownership).toEqual({ cadence: false, dueTime: true, chose: { cadence: true } })
     expect(proposal.setup).toBe(false)
-    expect(invalidate).toHaveBeenCalledOnce()
     controller.setSchedule('Month', 2, flexible)
     expect(setField.mock.calls).toEqual([['frequencyUnit', 'Month'], ['frequencyQuantity', 2], ['days', []]])
+    controller.setRecurrence({ unit: 'Week', quantity: 1, days: [], flexible, intervalWeeks: 1, monthDays: [] })
+    expect(invalidate).not.toHaveBeenCalled()
   })
 
   it.each([

@@ -17,7 +17,7 @@ import {
 } from '@orbit/shared/contracts/blocks'
 import { Fragment, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AccessibilityInfo, findNodeHandle, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AccessibilityInfo, findNodeHandle, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
   CheckCircle2,
   Pencil,
@@ -26,6 +26,7 @@ import {
   X,
   XCircle,
 } from '@/components/ui/icons'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { PersonalText } from '@/components/ui/personal-text'
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
 import { Proposed } from '@/components/ui/proposed'
@@ -121,7 +122,8 @@ function FrameRowContent(props: FrameRowProps) {
       <View style={settled ? styles.settledTrailing : styles.trailing}>
         {item.control}
         {isEditable && onEditItem && props.editLabel ? (
-          <Pressable
+          <MotionPressable
+            static
             accessibilityLabel={props.editLabel}
             accessibilityRole="button"
             onPress={() => onEditItem(item.id)}
@@ -131,7 +133,7 @@ function FrameRowContent(props: FrameRowProps) {
             ]}
           >
             <Pencil accessible={false} color={tokens.fg2} size={20} strokeWidth={1.5} />
-          </Pressable>
+          </MotionPressable>
         ) : null}
         {status && statusLabel ? <StatusView status={status} label={statusLabel} tokens={tokens} /> : null}
       </View>

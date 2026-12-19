@@ -4,6 +4,7 @@ import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
+import { PressTonedText } from '@/components/motion/press-toned'
 import { useState, useMemo } from "react";
 import { View, Text, } from "react-native";
 import { X } from '@/components/ui/icons';
@@ -37,7 +38,7 @@ function ReminderWhenOption({ label, selected, onSelect, styles, tokens }: Reado
       accessibilityLabel={label}
       accessibilityState={{ checked: selected, ...(disabled ? { disabled: true } : {}) }}
     >
-      {({ pressed }) => <Text style={[styles.whenButtonText, pressed && styles.whenButtonTextPressed, selected && styles.whenButtonTextActive]}>{label}</Text>}
+      {({ press }) => <PressTonedText press={press} downColor={selected ? undefined : styles.whenButtonTextPressed.color} style={[styles.whenButtonText, selected && styles.whenButtonTextActive]}>{label}</PressTonedText>}
     </Pressable></RadioItem>
   );
 }

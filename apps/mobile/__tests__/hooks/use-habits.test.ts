@@ -115,6 +115,7 @@ const mocks = vi.hoisted(() => {
     getQueryCache: () => ({ find: () => undefined, findAll: () => [], subscribe: vi.fn() }),
     removeQueries: vi.fn(),
     invalidateQueries: vi.fn(async (_filters?: { queryKey: readonly unknown[] }) => {}),
+    refetchQueries: vi.fn(async (_filters?: { queryKey: readonly unknown[] }) => {}),
     isFetching: vi.fn(() => 0),
     isMutating: vi.fn(() => 0),
     getQueriesData: vi.fn((filters: { queryKey: readonly unknown[] }) =>
@@ -478,6 +479,8 @@ describe('mobile habit hooks', () => {
     mocks.queryClient.cancelQueries.mockImplementation(async () => {})
     mocks.queryClient.invalidateQueries.mockReset()
     mocks.queryClient.invalidateQueries.mockImplementation(async () => {})
+    mocks.queryClient.refetchQueries.mockReset()
+    mocks.queryClient.refetchQueries.mockImplementation(async () => {})
     mocks.queryClient.isFetching.mockReset()
     mocks.queryClient.isFetching.mockReturnValue(0)
     mocks.queryClient.getQueriesData.mockClear()
@@ -749,7 +752,7 @@ describe('mobile habit hooks', () => {
       { key, value: [makeHabit({ id: 'last', dueDate: today, scheduledDates: [today] })] },
       { key: countKey, value: 2 },
     ]
-    mocks.queryClient.invalidateQueries.mockImplementation((filters) => {
+    mocks.queryClient.refetchQueries.mockImplementation((filters) => {
       if (JSON.stringify(filters?.queryKey) === JSON.stringify(habitKeys.lists())) {
         mocks.queryClient.setQueryData(countKey, 1)
       }
@@ -784,7 +787,7 @@ describe('mobile habit hooks', () => {
     create.onSettled?.({ id: 'created' }, null, request, createContext)
 
     mocks.queryClient.isFetching.mockReturnValueOnce(1).mockReturnValue(0)
-    mocks.queryClient.invalidateQueries.mockImplementation((queryFilters) => {
+    mocks.queryClient.refetchQueries.mockImplementation((queryFilters) => {
       if (JSON.stringify(queryFilters?.queryKey) === JSON.stringify(habitKeys.lists())) {
         mocks.queryClient.setQueryData(key, [
           makeHabit({ id: 'original', dueDate: today, scheduledDates: [today], isLoggedInRange: true }),

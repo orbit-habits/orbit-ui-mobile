@@ -13,7 +13,7 @@ import { DateField } from '@/components/ui/date-field'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { SharedPendingOperationCard, type PendingOperationCardAdapterProps, type PendingOperationCardRenderers, type PendingOperationVerificationProps } from './shared-pending-operation-card'
 import { useTranslation } from 'react-i18next'
-import { AccessibilityInfo, Pressable, Text, View } from 'react-native'
+import { AccessibilityInfo, Text, View } from 'react-native'
 import { usePendingOperationStepUpVerification } from '@/hooks/use-pending-operation-card-state'
 import { BlockFrame } from '@/components/ui/block-frame'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/pill-button'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { StepUp } from '@/components/ui/step-up'
 import { Input } from '@/components/ui/input'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { Switch } from '@/components/ui/switch'
 import { addPendingOperationListRow, changePendingOperationListRow, isPendingOperationEditableField, pendingOperationListRows, removePendingOperationListRow } from '@orbit/shared/hooks'
 import { XCircle, X, Plus, RefreshCw, Pencil } from '@/components/ui/icons'
@@ -88,11 +89,11 @@ function ListFieldEditor({ field, value, labels, busy, error, onChange }: Readon
 function RemoveItemButton({ label, disabled, onClick }: Readonly<{ label: string; disabled: boolean; onClick: () => void }>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
-  return <Pressable
-    accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
+  return <MotionPressable
+    static accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
     disabled={disabled} onPress={onClick}
     style={({ pressed }) => ({ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center', borderRadius: 999, overflow: 'hidden', backgroundColor: pressed ? tokens.bgHover : 'transparent' })}
-  ><X accessible={false} color={tokens.fg2} size={20} strokeWidth={1.5} /></Pressable>
+  ><X accessible={false} color={tokens.fg2} size={20} strokeWidth={1.5} /></MotionPressable>
 }
 
 function PreviewDateField({ field, label, value, labels, busy, error, onChange }: Readonly<{

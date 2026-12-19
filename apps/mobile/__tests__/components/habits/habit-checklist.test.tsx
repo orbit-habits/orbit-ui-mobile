@@ -9,12 +9,13 @@ import { i18n } from '@/lib/i18n'
 import { createTokensV2, radius } from '@/lib/theme'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
-import { pressableStyle } from '@/__tests__/support/press-feedback'
+import { pressableStyle, shownIconColor } from '@/__tests__/support/press-feedback'
 import { expectInsetHairlineRing } from '@/__tests__/support/inset-hairline-ring'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setTouchMode } from '@/test-mocks/react-native'
 
 interface RenderedNode {
+  findAll: (predicate: (node: { type: unknown; props: Record<string, unknown> }) => boolean) => { type: unknown; props: Record<string, unknown> }[]
   type: unknown
   props: Record<string, unknown>
   parent: RenderedNode | null
@@ -206,9 +207,10 @@ describe('HabitChecklist press paint', () => {
       expect(pressPaint(control, false).backgroundColor ?? 'transparent').toBe('transparent')
       expect(pressPaint(control, true)).toMatchObject({ backgroundColor: tokens.bgHover, overflow: 'hidden' })
       if (key === 'resetChecklist') {
-        const children = control.parent?.parent?.props.children as (state: { pressed: boolean }) => ReactElement<{ color: string }>
-        expect(children({ pressed: false }).props.color).toBe(tokens.primary)
-        expect(children({ pressed: true }).props.color).toBe(tokens.fg2)
+        expect(shownIconColor(control)).toBe(tokens.primary)
+        TestRenderer.act(() => (control.props.onPressIn as () => void)())
+        expect(shownIconColor(control)).toBe(tokens.fg2)
+        TestRenderer.act(() => (control.props.onPressOut as () => void)())
       }
     }
     themeState.mode = 'dark'
@@ -451,10 +453,10 @@ it('keeps the reset glyph above the graphic floor on a pressed card child', () =
   })
   const reset = tree!.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === i18n.t('habits.form.resetChecklist'))[0]!
   const fill = pressableStyle(reset, true).backgroundColor as string
-  const children = reset.parent?.parent?.props.children
-  const icon = (typeof children === 'function' ? children({ pressed: true }) : children) as ReactElement<{ color: string }>
+  TestRenderer.act(() => (reset.props.onPressIn as () => void)())
+  const color = String(shownIconColor(reset))
   const tokens = createTokensV2('orange', 'dark')
-  expect(contrastOnSurface(icon.props.color, [tokens.bg, tokens.bgCard, fill])).toBeGreaterThanOrEqual(3)
+  expect(contrastOnSurface(color, [tokens.bg, tokens.bgCard, fill])).toBeGreaterThanOrEqual(3)
 })
 
 describe('HabitChecklist immediate body action', () => {

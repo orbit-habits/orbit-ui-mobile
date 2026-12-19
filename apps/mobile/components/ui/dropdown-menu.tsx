@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, type Reac
 import type { MenuItem, MenuProps } from '@orbit/shared/contracts/overlay'
 import * as Primitive from '@rn-primitives/dropdown-menu'
 import { useComposedRefs } from '@rn-primitives/hooks'
-import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Dimensions, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Check } from '@/components/ui/icons'
 import { Icon } from '@/components/ui/icon'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
@@ -12,6 +12,8 @@ import { createTokensV2, shadowsV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import Reanimated, { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressValue } from '@/components/motion/press-value'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { useResolvedMotionPreset } from '@/lib/motion'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -119,9 +121,13 @@ export function Item({ item, sheetPresentation, onActivate }: Readonly<{ item: M
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { fontScale } = useWindowDimensions()
+  const press = usePressValue()
     const disabled = item.disabled === true && !item.badge
     const content = (
-      <Pressable
+      <MotionPressable
+        static
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
         accessibilityRole={item.checked === undefined ? "menuitem" : "checkbox"}
         accessibilityState={{ disabled, checked: item.checked }}
         disabled={disabled}
@@ -134,7 +140,7 @@ export function Item({ item, sheetPresentation, onActivate }: Readonly<{ item: M
           disabled ? styles.disabled : null,
         ]}
       >
-        {({ pressed }) => <PressScale pressed={pressed} disabled={disabled} style={[styles.itemContent, fontScale > 1.3 ? { alignItems: 'flex-start' } : null]}>
+        <PressScale pressed={press.pressed} disabled={disabled} style={[styles.itemContent, fontScale > 1.3 ? { alignItems: 'flex-start' } : null]}>
           {item.icon ? <Icon color={item.destructive ? tokens.statusBad : tokens.fg2} name={item.icon} size={20} strokeWidth={2} /> : null}
           <Text
             numberOfLines={fontScale > 1.3 ? undefined : 1}
@@ -148,8 +154,8 @@ export function Item({ item, sheetPresentation, onActivate }: Readonly<{ item: M
               <Text style={[styles.badgeText, { color: tokens.fg2 }]}>{item.badge}</Text>
             </View>
           ) : null}
-        </PressScale>}
-      </Pressable>
+        </PressScale>
+      </MotionPressable>
     )
 
     return item.checked === undefined

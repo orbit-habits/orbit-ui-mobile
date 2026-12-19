@@ -301,6 +301,15 @@ const ticketCases = async () => {
   ], [true, true, true, true, false, false, false, false])
 
   same(`${N}: classOf and permanentFixOf read the body`, [classOf("a\r\nClass:  Clipped label \nb"), classOf("none"), permanentFixOf("x"), permanentFixOf(`${FIX}none: web/mobile or tools/a.mjs`).paths, permanentFixOf(`${FIX}See \`tools/a.mjs:12\`, then eslint-rules/b.cjs.\n## Next\nc/d`)], ["Clipped label", null, null, [], { none: false, paths: ["tools/a.mjs", "eslint-rules/b.cjs"] }])
+  same(`${N}: permanentFixOf reads a brace path as each path it names, and still splits a comma list`, [
+    "`apps/{web,mobile}/a/b.tsx` hold the rule.",
+    "tools/a.mjs,apps/{web,mobile}/{c,d}.ts:12,tools/e.mjs",
+    "(apps/{web,mobile}/f.ts) and packages/g/{h}.ts",
+  ].map((text) => permanentFixOf(`${FIX}${text}`).paths), [
+    ["apps/web/a/b.tsx", "apps/mobile/a/b.tsx"],
+    ["tools/a.mjs", "apps/web/c.ts", "apps/web/d.ts", "apps/mobile/c.ts", "apps/mobile/d.ts", "tools/e.mjs"],
+    ["apps/web/f.ts", "apps/mobile/f.ts", "packages/g/{h}.ts"],
+  ])
 
   const noSections = (extra) => bugTicket(`Problem${extra}`, ["Improvement"])
   const problemsOf = (body, labels = ["Improvement"]) => checkTicket({ body, labels }, [], { primitives: null })
@@ -362,6 +371,8 @@ const fixCases = async () => {
   same(`${N}: a section path that main changed after the ticket passes`, mergeBar(last(), fix("paths", ["eslint-rules/a.cjs"], true)), [])
   same(`${N}: a section path that never changed fails the bar`, mergeBar(last(), fix("paths", ["eslint-rules/a.cjs"])), ["permanent-fix-unchanged"])
   same(`${N}: a none section skips the check`, mergeBar(last(), fix("none")), [])
+  const braced = permanentFixOf("## Permanent fix\n\n`apps/{web,mobile}/a.test.tsx` hold the rule.").paths
+  same(`${N}: a brace path passes when this pull request changed both of its files`, mergeBar(last({ files: ["apps/mobile/a.test.tsx", "apps/web/a.test.tsx"] }), fix("paths", braced)), [])
   same(`${N}: a pull request that is not the last one has no check`, mergeBar(last({ body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: part 2" }), fix("missing")), [])
   same(`${N}: a pull request with no context field has no check`, mergeBar(last()), [])
   const at = "2026-11-01T00:00:00Z"

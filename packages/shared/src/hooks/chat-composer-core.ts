@@ -13,7 +13,7 @@ import {
   subscriptionKeys,
   tagKeys,
 } from '../query/keys'
-import { refetchHabitLists, waitForHabitListWrites } from '../query/habit-cache'
+import { refetchFetchableQueries, refetchHabitLists, waitForHabitListWrites } from '../query/habit-cache'
 import type {
   ActionResult,
 } from '../types/index'
@@ -90,7 +90,7 @@ export async function reconcileAgentQueries(queryClient: QueryClient): Promise<v
   await waitForHabitListWrites(queryClient)
   await Promise.all(
     AGENT_INVALIDATION_KEY_FAMILIES.map((queryKey) =>
-      queryClient.invalidateQueries({ queryKey, refetchType: 'all' }, { throwOnError: true }),
+      refetchFetchableQueries(queryClient, queryKey, { throwOnError: true }),
     ),
   )
 }

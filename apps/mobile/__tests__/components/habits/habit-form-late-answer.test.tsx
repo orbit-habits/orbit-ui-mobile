@@ -5,6 +5,7 @@ import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { API } from '@orbit/shared/api'
 import { createMockConfigResponse, createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
+import { CreateHabitModal } from '@/components/habits/create-habit-modal'
 import { EditHabitModal } from '@/components/habits/edit-habit-modal'
 import { HabitFormFields } from '@/components/habits/habit-form-fields'
 import { useHabitForm } from '@/hooks/use-habit-form'
@@ -105,6 +106,34 @@ it('gives the emoji of Orbit to a person who picked one and then asks for one', 
   await until(() => expect(emoji()).toBe('📚'))
 })
 
+async function openNewHabit() {
+  await settle(() => { tree = create(<QueryClientProvider client={new QueryClient()}><PushNotificationsProvider><CreateHabitModal open onClose={vi.fn()} /></PushNotificationsProvider></QueryClientProvider>) })
+  const habitType = () => tree.root.findAll((node) => node.props.accessibilityRole === 'radio' && String(node.props.accessibilityLabel).startsWith('habits.form.typeHabit, ') && Boolean(node.props.onPress))[0]!
+  await until(() => expect(habitType()).toBeDefined())
+  await settle(() => { (habitType().props.onPress as () => void)() })
+  await type('habits.form.describe', 'Read')
+}
+
+it('keeps 2 times a week that the person picked in a new habit and fills the untouched emoji', async () => {
+  await openNewHabit()
+  await askForEmoji()
+  await press('habits.form.timesPerUnit')
+  await type('habits.form.timesCount', '2')
+  await answerArrives()
+  await until(() => expect(emoji()).toBe('📚'))
+  expect(value('habits.form.timesCount')).toBe('2')
+})
+
+it('gives the emoji of Orbit to a person who picked one in a new habit and then asks for one', async () => {
+  await openNewHabit()
+  await press('habits.form.emojiOpenPicker')
+  await press('habits.form.emoji: 🏃')
+  await until(() => expect(emoji()).toBe('🏃'))
+  await askForEmoji()
+  await answerArrives()
+  await until(() => expect(emoji()).toBe('📚'))
+})
+
 type FieldsProps = React.ComponentProps<typeof HabitFormFields>
 function NewHabitFields(props: Readonly<Pick<FieldsProps, 'onSuggestSetup' | 'onPhraseOwnershipChange'>>) {
   return <HabitFormFields {...props} formHelpers={useHabitForm({ initialData: { itemType: 'habit' } })} tags={useTagSelection()} selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={vi.fn()} onUpgrade={vi.fn()} reminderTimes={[]} onReminderTimesChange={vi.fn()} />
@@ -123,4 +152,33 @@ it('still reports the time the person set while Ask Orbit reads once the answer 
   await settle(() => { answerNow() })
   await until(() => expect(control('habits.form.askAstra')).toBeUndefined())
   expect(report).toHaveBeenLastCalledWith(expect.objectContaining({ chose: { dueTime: true } }))
+})
+
+const emojiMarked = () => Boolean(tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'habit-emoji-well')[0]!.props['data-proposed'])
+const scheduleMarks = () => tree.root.findAll((node) => String(node.type) === 'View' && /^proposed-(block|field|row)$/.test(String(node.props.testID)))
+const proposalWhileThePerson = async (choose: () => Promise<void>) => {
+  let answerNow!: () => void
+  const held = new Promise<void>((resolve) => { answerNow = resolve })
+  const ask = async () => { await held; return { setup: true, checklist: false, subHabits: false, checklistItems: 0, subHabitItems: 0 } }
+  await settle(() => { tree = create(<QueryClientProvider client={new QueryClient()}><PushNotificationsProvider><NewHabitFields onSuggestSetup={ask} /></PushNotificationsProvider></QueryClientProvider>) })
+  await type('habits.form.describe', 'Build a stronger routine')
+  await press('habits.form.askAstra')
+  await choose()
+  await settle(() => { answerNow() })
+  await until(() => expect(control('habits.form.askAstra')).toBeUndefined())
+}
+
+it('marks only the emoji as proposed after the person picked the schedule', async () => {
+  await proposalWhileThePerson(() => press('habits.form.timesPerUnit'))
+  expect(scheduleMarks()).toHaveLength(0)
+  expect(emojiMarked()).toBe(true)
+})
+
+it('marks only the schedule as proposed after the person picked the emoji', async () => {
+  await proposalWhileThePerson(async () => {
+    await press('habits.form.emojiOpenPicker')
+    await press('habits.form.emoji: 🏃')
+  })
+  expect(scheduleMarks().length).toBeGreaterThan(0)
+  expect(emojiMarked()).toBe(false)
 })

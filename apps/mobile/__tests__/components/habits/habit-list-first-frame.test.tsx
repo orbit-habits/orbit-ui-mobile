@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { habitKeys, profileKeys } from '@orbit/shared/query'
+import { motionDurations } from '@orbit/shared/theme'
 import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { createGate, installHabitHookHarness, makeHabit, makeHabitPage, makeLogResponse, PINNED_TEST_TIME } from '@/__tests__/support/habit-hook-harness'
@@ -197,14 +198,17 @@ describe('the first frame of a press on Skip of the habit list', () => {
 
   it('shows the row again and sends no skip when the sheet closes with no skip select', async () => {
     const list = await mountSkipList(['a', 'b'], () => new Response(null, { status: 204 }))
+    // WHY: a skip write starts after a frame or 100 ms, so a fake clock passes that and the row exit with no real wait https://vitest.dev/api/vi.html#vi-usefaketimers
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'requestAnimationFrame'], now: PINNED_TEST_TIME })
 
     await list.pressSkip('a')
     expect(list.shown()).toEqual(['b'])
 
     await list.pressItem(testI18n.t('common.select'))
     await list.closeSheet()
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)) })
-    expect(list.shown()).toEqual(['a', 'b'])
+    await act(async () => { await vi.advanceTimersByTimeAsync(100 + motionDurations.fast) })
+    vi.useFakeTimers({ toFake: ['Date'], now: PINNED_TEST_TIME })
+    await settle(() => expect(list.shown()).toEqual(['a', 'b']))
     expect(sentSkips()).toEqual([])
     expect(dueInListData()).toEqual(['a', 'b'])
   })

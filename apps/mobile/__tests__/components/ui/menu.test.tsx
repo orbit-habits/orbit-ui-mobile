@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { PortalHost } from '@rn-primitives/portal'
 import * as Menu from '@/components/ui/dropdown-menu'
+import { pressableStyle } from '@/__tests__/support/press-feedback'
 import { HabitRow } from '@/components/habits/habit-row'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HABIT_CREATE_OVERLAY_ID } from '@orbit/shared/utils'
@@ -78,10 +79,8 @@ describe('Menu (mobile)', () => {
         expect(action.findAll(node => String(node.type) === 'Text').map(node => node.props.children)).toEqual([label])
         expect(action.props.accessibilityLabel).toBeUndefined()
         expect(action.findAll(node => node.type === Icon).map(node => node.props.name)).toEqual(['astra'])
-        const actionStyle = action.props.style as (state: { pressed: boolean }) => StyleProp<ViewStyle>
-        const siblingStyle = sibling.props.style as (state: { pressed: boolean }) => StyleProp<ViewStyle>
         for (const pressed of [false, true]) {
-          expect(StyleSheet.flatten(actionStyle({ pressed }))).toEqual(StyleSheet.flatten(siblingStyle({ pressed })))
+          expect(pressableStyle(action, pressed)).toEqual(pressableStyle(sibling, pressed))
         }
         await TestRenderer.act(() => (action.props.onPress as () => void)())
         if (presentation === 'sheet') {
@@ -202,9 +201,8 @@ describe('Menu (mobile)', () => {
       const remove = rows[0]!
       expect(remove.findAll((node) => node.type === Icon)[0]!.props.color).toBe(tokens.statusBad)
       expect(StyleSheet.flatten(remove.findAll((node) => node.type === Text)[0]!.props.style as StyleProp<TextStyle>).color).toBe(tokens.statusBadText)
-      const rowStyle = remove.props.style as (state: { pressed: boolean }) => StyleProp<ViewStyle>
-      const resting = StyleSheet.flatten(rowStyle({ pressed: false }))
-      const pressed = StyleSheet.flatten(rowStyle({ pressed: true }))
+      const resting = pressableStyle(remove, false)
+      const pressed = pressableStyle(remove, true)
       expect(pressed).toEqual({ ...resting, backgroundColor: tokens.bgHover })
       expect(rows[1]!.props.disabled).toBe(true)
       expect(rows[1]!.props['aria-disabled']).toBe(true)
@@ -252,7 +250,7 @@ describe('Menu (mobile)', () => {
     const label = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'Mostrar hábitos que se repetem')[0]!
     expect(label.props.numberOfLines).toBeUndefined()
     const row = tree.root.findAll((node) => String(node.type) === 'Pressable' && (node.props.accessibilityState as { checked?: boolean } | undefined)?.checked === true)[0]!
-    expect(StyleSheet.flatten((row.props.style as (state: { pressed: boolean }) => StyleProp<ViewStyle>)({ pressed: false })).alignItems).toBe('flex-start')
+    expect(pressableStyle(row, false).alignItems).toBe('flex-start')
     await TestRenderer.act(() => tree.update(<></>))
     __setWindowDimensions({ width: 412, height: 900, scale: 1, fontScale: 1 })
   })
@@ -322,8 +320,8 @@ describe('Menu (mobile)', () => {
     })
     expect(menuItemLabels(tree)).toEqual(['Edit', 'Delete'])
     const rows = tree.root.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityRole === 'menuitem')
-    expect(rows.map((row: any) => StyleSheet.flatten(row.props.style({ pressed: false })).minHeight)).toEqual([56, 56])
-    expect(rows.map((row: any) => StyleSheet.flatten(row.props.style({ pressed: false })).height)).toEqual([undefined, undefined])
+    expect(rows.map((row: any) => pressableStyle(row, false).minHeight)).toEqual([56, 56])
+    expect(rows.map((row: any) => pressableStyle(row, false).height)).toEqual([undefined, undefined])
     expect(tree.root.findAllByType('ScrollView')).toHaveLength(1)
     const sheet = tree.root.findAll((node: any) => node.type === TrueSheet)[0]
     if (!sheet) throw new Error('Sheet presentation did not render its native backdrop')
@@ -356,8 +354,8 @@ describe('Menu (mobile)', () => {
     })
     expect(useUIStore.getState().openOverlayIds).toHaveLength(1)
     const wideRows = tree.root.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityRole === 'menuitem')
-    expect(wideRows.map((row: any) => StyleSheet.flatten(row.props.style({ pressed: false })).minHeight)).toEqual([48, 48])
-    expect(wideRows.map((row: any) => StyleSheet.flatten(row.props.style({ pressed: false })).height)).toEqual([undefined, undefined])
+    expect(wideRows.map((row: any) => pressableStyle(row, false).minHeight)).toEqual([48, 48])
+    expect(wideRows.map((row: any) => pressableStyle(row, false).height)).toEqual([undefined, undefined])
 
     const edit = tree.root
       .findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityRole === 'menuitem')

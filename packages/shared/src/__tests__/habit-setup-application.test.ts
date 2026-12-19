@@ -81,6 +81,14 @@ describe('createHabitSetupApplication', () => {
     expect([values.dueTime, values.emoji]).toEqual(['08:00', '📚'])
   })
 
+  it('writes nothing over a repeat, time and emoji the person chose before the first answer', () => {
+    const { application, values, person } = setup()
+    Object.assign(values, { frequencyUnit: 'Week', frequencyQuantity: 2, dueTime: '09:00', emoji: '🏃' })
+    person.ownership = (['cadence', 'dueTime', 'emoji'] as const).reduce(markHabitChoice, person.ownership)
+    application.applySchedule({ ...schedule, emoji: '📚' })
+    expect(values).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 2, dueTime: '09:00', emoji: '🏃' })
+  })
+
   it('keeps every field the person changed between the two answers', () => {
     const { application, values, person } = setup()
     application.applySchedule(schedule)

@@ -1024,7 +1024,7 @@ describe('HabitList', () => {
       </>)
     })
     const move = tree!.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) =>
-      node.type === 'Pressable' && node.props.accessibilityLabel === 'Move selected')[0]!
+      node.type === 'Touchable' && node.props.accessibilityLabel === 'Move selected')[0]!
     if (count === 101) {
       expect.soft(move.props.disabled).toBe(true)
       expect.soft(flattenRenderedText(tree!.toJSON())).toContain('habits.bulkBar.moveLimit')

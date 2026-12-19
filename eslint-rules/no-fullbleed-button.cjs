@@ -40,9 +40,9 @@ module.exports = {
     ],
     messages: {
       noFullWidthProp:
-        'Full-bleed pills read as AI slop (DESIGN.md "Buttons"). Drop `fullWidth` so the pill hugs its content, or — for a sanctioned context (mobile sheet/dialog primary action, <=mobile form submit, full-screen empty-state CTA) — exempt via the config path allowlist or an inline eslint-disable with a reason.',
+        'Full-bleed pills read as AI slop (design/spec/buttons-overlay.md "Buttons"). Drop `fullWidth` so the pill hugs its content, or — for a sanctioned context (mobile sheet/dialog primary action, <=mobile form submit, full-screen empty-state CTA) — exempt via the config path allowlist or an inline eslint-disable with a reason.',
       noFullWidthClass:
-        'A `{{token}}` utility makes this button full-bleed (DESIGN.md "Buttons"). Let the pill hug its content, or — for a sanctioned full-width context — exempt via the config path allowlist or an inline eslint-disable with a reason.',
+        'A `{{token}}` utility makes this button full-bleed (design/spec/buttons-overlay.md "Buttons"). Let the pill hug its content, or — for a sanctioned full-width context — exempt via the config path allowlist or an inline eslint-disable with a reason.',
     },
   },
   create(context) {

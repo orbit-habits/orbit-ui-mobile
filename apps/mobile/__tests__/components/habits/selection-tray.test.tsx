@@ -95,9 +95,23 @@ function findButtonByLabel(tree: RenderedTree, label: string): RenderedNode {
   return matches[0]!
 }
 
+type TouchTarget = RenderedNode & { findAll: RenderedTree['root']['findAll'] }
+
+function touchTarget(tree: RenderedTree, label?: string) {
+  return tree.root.findAll((node) => String(node.type) === 'Touchable' && node.props.accessibilityLabel === label)[0] as TouchTarget
+}
+
+function touch(target: TouchTarget, event: 'onPressIn' | 'onPressOut') {
+  void TestRenderer.act(() => { (target.props[event] as () => void)() })
+}
+
 function actionStyle(tree: RenderedTree, label: string, pressed = false) {
-  const style = findButtonByLabel(tree, label).props.style as (state: { pressed: boolean }) => StyleProp<ViewStyle>
-  return StyleSheet.flatten(style({ pressed }))
+  const target = touchTarget(tree, label)
+  if (pressed) touch(target, 'onPressIn')
+  const fill = target.findAll((node) => node.type === 'View' && node.props['data-press-fill'] !== undefined)[0]!
+  const style = { ...StyleSheet.flatten(target.props.style as StyleProp<ViewStyle>), backgroundColor: StyleSheet.flatten(fill.props.style as StyleProp<ViewStyle>).backgroundColor }
+  if (pressed) touch(target, 'onPressOut')
+  return style
 }
 
 function pressLayerScale(tree: RenderedTree, label: string) {
@@ -247,28 +261,25 @@ describe('SelectionTray', () => {
     const { tree, props } = await renderBar()
     for (const label of [props.logLabel, props.skipLabel, props.moveLabel, props.deleteLabel, props.closeLabel]) {
       const button = findButtonByLabel(tree, label)
-      const style = button.props.style as (state: { pressed: boolean }) => StyleProp<ViewStyle>
       expect(button.props.hitSlop).toBeUndefined()
-      expect(StyleSheet.flatten(style({ pressed: true }))).toMatchObject({ width: 48, height: 48 })
-      expect(StyleSheet.flatten(style({ pressed: true })).backgroundColor).toBe(createTokensV2('purple', 'dark').bgHoverOpaque)
+      expect(actionStyle(tree, label, true)).toMatchObject({ width: 48, height: 48, backgroundColor: createTokensV2('purple', 'dark').bgHoverOpaque })
     }
   })
 
   it.each([false, true])('fills the whole select-all target with allSelected: %s', async (allSelected) => {
     const { tree } = await renderBar({ allSelected })
-    const control = tree.root.findAll((node) => typeof node.props.children === 'function'
-      && node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === undefined)[0]!
+    const control = touchTarget(tree)
     const style = control.props.style as StyleProp<ViewStyle>
     expect(control.props.hitSlop).toBeUndefined()
     expect(StyleSheet.flatten(style)).toMatchObject({
       minHeight: 48, minWidth: 48,
       borderRadius: 999, overflow: 'hidden',
     })
-    const child = control.props.children as (state: { pressed: boolean }) => ReactElement<{ children: [ReactElement<{ style: StyleProp<ViewStyle>; pointerEvents: string }>, ReactElement] }>
     for (const pressed of [false, true]) {
-      const layer = child({ pressed }).props.children[0]
+      if (pressed) touch(control, 'onPressIn')
+      const layer = control.findAll((node) => node.type === 'View' && node.props.testID === 'selection-all-fill')[0]!
       expect(layer.props.pointerEvents).toBe('none')
-      expect(StyleSheet.flatten(layer.props.style)).toMatchObject({
+      expect(StyleSheet.flatten(layer.props.style as StyleProp<ViewStyle>)).toMatchObject({
         position: 'absolute', inset: 0, borderRadius: 999,
         backgroundColor: createTokensV2('purple', 'dark').bgHoverOpaque, opacity: pressed ? 1 : 0,
       })
@@ -289,8 +300,7 @@ describe('SelectionTray', () => {
     const layer = pressLayer(host((node) => node.props.testID === 'selection-all-fill'))
     expect(layer, 'a press scale layer holds the select-all fill').toBeTruthy()
     expect(pressLayer(host((node) => node.props.children === props.selectAllLabel)), 'the fill and the label share one press scale layer').toBe(layer)
-    const control = tree.root.findAll((node) => typeof node.props.children === 'function' && typeof node.props.onPressIn === 'function'
-      && node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === undefined)[0]!
+    const control = touchTarget(tree)
     const scale = () => (StyleSheet.flatten(layer!.props.style as StyleProp<ViewStyle>) as { transform: [{ scale: number }] }).transform[0].scale
     expect(scale()).toBe(1)
     await TestRenderer.act(() => { (control.props.onPressIn as () => void)() })
