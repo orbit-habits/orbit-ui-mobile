@@ -7,10 +7,10 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useController } from 'react-hook-form'
-import type { HabitFormCommonProps, HabitPhraseFormOwnership } from '@orbit/shared/utils'
+import type { HabitFormCommonProps } from '@orbit/shared/utils'
 import type { TagSelectionState } from '@/hooks/use-tag-selection'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import {
@@ -19,6 +19,7 @@ import {
   buildHabitUnderstandingLabels,
   buildHabitUnderstandingSentence,
   createHabitFormController,
+  createHabitPhraseOwnershipStore,
   EMPTY_HABIT_FORM_PROPOSAL,
   coalesceFormText,
   isHabitDailySchedule,
@@ -122,11 +123,6 @@ function SubHabitSection({
   )
 }
 
-function createOwnershipStore() {
-  let current: HabitPhraseFormOwnership = { cadence: false, dueTime: false }
-  return { read: () => current, write: (next: HabitPhraseFormOwnership) => { current = next } }
-}
-
 export function HabitFormFields({
   formHelpers,
   disabled = false,
@@ -195,7 +191,9 @@ export function HabitFormFields({
   const [proposal, setProposal] = useAccountScopedState(EMPTY_HABIT_FORM_PROPOSAL)
   const rendersGranularSubHabits = typeof children === 'function'
   const subHabitChildren = renderSubHabitChildren(children, proposal.subHabitItems)
-  const [latestOwnership] = useState(createOwnershipStore)
+  const [latestOwnership] = useState(createHabitPhraseOwnershipStore)
+  const { chose } = useSyncExternalStore(latestOwnership.subscribe, latestOwnership.read, latestOwnership.read)
+  const scheduleProposed = proposal.setup && !chose?.cadence
   const lastLocallyReadPhraseRef = useRef<{ title: string; itemType: typeof itemType; general: boolean } | null>(null)
   useResetOnAccountChange(() => {
     lastLocallyReadPhraseRef.current = null
@@ -298,7 +296,8 @@ export function HabitFormFields({
         showCountCorrection={!frequencyUnit || frequencyUnit === 'Week'}
         sentence={sentence}
         consumed={localRead.consumed}
-        proposed={proposal.setup}
+        proposed={scheduleProposed}
+        emojiSetupProposed={proposal.setup && !chose?.emoji}
         scheduleLocked={lockedGeneral === true}
         onValueChange={(value) => {
           controller.setTitle(value)
@@ -328,7 +327,7 @@ export function HabitFormFields({
 
             <HabitScheduleFields
               hidden={itemType === 'task'}
-              proposed={proposal.setup}
+              proposed={scheduleProposed}
               unit={frequencyUnit ?? null}
               quantity={watch('frequencyQuantity') ?? null}
               flexible={isFlexible}
@@ -341,7 +340,7 @@ export function HabitFormFields({
               monthDays={monthDays}
               anchorDay={monthDayAnchor}
               quantity={frequencyQuantity}
-              proposed={proposal.setup}
+              proposed={scheduleProposed}
               disabled={lockedGeneral === true}
               onToggle={(day) => controller.toggleMonthDay(day, monthDayAnchor, monthDays)}
             />

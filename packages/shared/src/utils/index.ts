@@ -269,6 +269,7 @@ export {
   isHabitAstraLimitReached,
   normalizeHabitFormData,
   toggleHabitDaySelection,
+  createHabitPhraseOwnershipStore,
   releaseHabitPhraseOwnership,
   requestHabitFormProposal,
   getHabitDisplayStartDate,
