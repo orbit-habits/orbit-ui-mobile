@@ -69,6 +69,13 @@ export function SelectionRing({ shape, width, color, restColor = 'transparent', 
   )
 }
 
+// WHY: React Compiler takes no getter inside a component, so this stays outside one https://github.com/facebook/react/blob/main/compiler/packages/babel-plugin-react-compiler/src/HIR/BuildHIR.ts
+function renderAtRest(render: (state: InsetFocusPressState) => ReactNode, focused: boolean, press: SharedValue<boolean>) {
+  const reads = { pressed: false }
+  const still = render({ get pressed() { reads.pressed = true; return false }, focused, press })
+  return { still, readsPressed: reads.pressed }
+}
+
 /**
  * The press target with an inset focus ring. A function `style` runs once at rest and once pressed, and a shared press
  * value paints the keys that differ on the UI thread, so a press renders nothing. A function child that paints from
@@ -130,8 +137,7 @@ export function InsetFocusPressable({
     /> : null}
   </>
   // WHY: Pressable keeps `pressed` in state for any function child, so it gets one only when the child reads that key https://swr.vercel.app/docs/advanced/performance#dependency-collection
-  const reads = { pressed: false }
-  const still = content({ get pressed() { reads.pressed = true; return false }, focused, press })
+  const { still, readsPressed } = renderAtRest(content, focused, press)
   return (
     <AnimatedPressable
       {...props}
@@ -141,7 +147,7 @@ export function InsetFocusPressable({
       onPressOut={(event) => { press.value = false; onPressOut?.(event) }}
       style={[restingStyle, pressStyle]}
     >
-      {reads.pressed ? ({ pressed }: PressableStateCallbackType) => content({ pressed, focused, press }) : still}
+      {readsPressed ? ({ pressed }: PressableStateCallbackType) => content({ pressed, focused, press }) : still}
     </AnimatedPressable>
   )
 }
