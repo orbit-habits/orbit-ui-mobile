@@ -5,6 +5,7 @@ import { getAccountGeneration } from '@/lib/session-epoch'
 import { conversationHistory } from '@/lib/conversation-history'
 import allowanceRefusals from '@orbit/shared/test-support/astra-allowance-refusals.fixture.json'
 import type { QueryKey } from '@tanstack/react-query'
+import { captureException } from '@sentry/nextjs'
 import { API } from '@orbit/shared/api'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { makeOneSmallStepCard,questionBlockFixture,questionAnswersFixture,choiceBlockFixture,pickListBlockFixture,makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
@@ -80,6 +81,7 @@ const isInvalidated = (queryKey: QueryKey) => queryClient.getQueryState(queryKey
 const messagesUsed = () => queryClient.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed
 const seedProfile = (overrides: Partial<Profile> = {}) => queryClient.setQueryData(profileKeys.detail(), createMockProfile(overrides))
 
+vi.mock('@sentry/nextjs', async (importOriginal) => ({ ...await importOriginal<typeof import('@sentry/nextjs')>(), captureException: vi.fn() }))
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(),
   cookies: async () => ({ get: (name: string) => (name === 'auth_token' && mocks.cookieAccountId ? { value: makeAccessToken(mocks.cookieAccountId) } : undefined), set: vi.fn() }),
@@ -836,7 +838,12 @@ describe('web useChatComposer streaming send', () => {
     const request = { kind: 'choice' as const, answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'] }, labels: ['Evening'] }
     await act(async () => {
       if (submission === 'message') await composer.current.sendMessage('Plan my morning')
-      else expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: 503 })
+      else {
+        vi.mocked(captureException).mockClear()
+        expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: 503 })
+        expect(captureException).toHaveBeenCalledExactlyOnceWith(expect.any(Error),
+          expect.objectContaining({ tags: expect.objectContaining({ operation: 'chat_block_answer', status: '503' }) }))
+      }
     })
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
     await act(async () => {

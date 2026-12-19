@@ -154,11 +154,22 @@ describe('shared composer stream', () => {
   it('retains a retryable turn when the transport fails before a terminal response', async () => {
     const { context } = composerHarness()
     const request = { ...attemptedSend(), messageCost: 1 as const }
-    const result = await runComposerStream({ ...context, createTransport: () => async () => { throw new Error('Unavailable') } }, request)
+    const thrown = new Error('Unavailable')
+    const result = await runComposerStream({ ...context, createTransport: () => async () => { throw thrown } }, request)
     expect(result).toMatchObject({ kind: 'failed', failure: { status: null } })
+    expect(result.kind === 'failed' && result.failure.cause).toBe(thrown)
     expect(request.turn?.payload).toBe('Read')
     expect(context.getChat().replyActive).toBe(false)
     expect(context.getChat().messages).toEqual([])
+    context.queryClient.clear()
+  })
+
+  it('names the unreadable field as the cause when no send returns a terminal event', async () => {
+    const { context } = composerHarness()
+    const result = await runComposerStream({ ...context, createTransport: () => async () => ({ kind: 'stream', chunks: (async function* () {
+      yield 'data: {"type":"final","response":{"actions":null}}\n\n'
+    })() }) }, { ...attemptedSend(), messageCost: 1 })
+    expect(result).toMatchObject({ kind: 'failed', failure: { status: null, cause: 'response.actions: invalid_type' } })
     context.queryClient.clear()
   })
 })

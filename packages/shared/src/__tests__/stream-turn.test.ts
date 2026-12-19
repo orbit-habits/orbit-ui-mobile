@@ -1,6 +1,6 @@
 import { sendChatStreamTurn } from '../chat/send-stream-turn'
 import { describe, expect, it, vi } from 'vitest'
-import { ChatTurnReconciliation, needsNewChatTurn } from '../chat/stream-turn'
+import { ChatTurnReconciliation, getChatTurnFailure, needsNewChatTurn } from '../chat/stream-turn'
 
 const turnId = 'fe4a8c19-9c97-481a-882d-ed7dea936ec0'
 const started = (state = 'running', replayed = false) => ({ type: 'started', turnId, state, replayed })
@@ -157,5 +157,11 @@ describe('manual chat turn recovery', () => {
     await reconciling
     await recovery.reconcile(refresh)
     expect(refresh).toHaveBeenCalledOnce()
+  })
+})
+
+describe('getChatTurnFailure', () => {
+  it('names an incomplete stream with no unreadable frame as the cause', () => {
+    expect(getChatTurnFailure({ kind: 'incomplete' }, 'Reply failed')).toEqual({ status: null, error: 'Reply failed', code: null, cause: 'incomplete' })
   })
 })
