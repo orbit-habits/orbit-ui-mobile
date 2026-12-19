@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PortalHost } from '@rn-primitives/portal'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { SelectionTray } from '@/components/habits/selection-tray'
+import { BarChart } from '@/components/ui/bar-chart'
 import { BlockFrame } from '@/components/ui/block-frame'
 import { CheckRow } from '@/components/ui/check-row'
 import * as Menu from '@/components/ui/dropdown-menu'
@@ -62,6 +63,15 @@ describe('a press renders nothing', () => {
   it('on a personal control of a check row', async () => {
     const counted = await renderCounted(<CheckRow placement="column" label="Water" checked={false} onChange={vi.fn()} />)
     await expectPressWithoutRender(counted, (props) => props.accessibilityRole === 'checkbox')
+  })
+
+  it('on a bar of a chart', async () => {
+    const day = { scheduled: 2, completed: 1, rate: 50, dateLabel: 'Sep 1', readoutDateLabel: 'Tue, Sep 1' }
+    const points = [{ ...day, startDate: '2026-09-01', endDate: '2026-09-01' }, { ...day, startDate: '2026-09-02', endDate: '2026-09-02' }]
+    const counted = await renderCounted(<BarChart points={points} label="Completion" />)
+    const plot = counted.tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'bar-chart-control')[0]!
+    await act(() => { (plot.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 288, height: 96, x: 0, y: 0 } } }) })
+    await expectPressWithoutRender(counted, (props) => (props.accessibilityState as { checked?: boolean } | undefined)?.checked === false)
   })
 
   it('on the edit control of a block frame', async () => {
