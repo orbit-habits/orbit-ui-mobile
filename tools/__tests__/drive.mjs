@@ -1782,6 +1782,38 @@ const retargetSizeCases = async () => {
 }
 
 /** A real main checkout and its remote, so each git exit code of a queued push whose worktree is gone is the one git gives. */
+/** A ticket change reaches a `design-system` locked pull request before its lock report, because the change can take the locked path out. */
+const lockedChangeCases = async () => {
+  const BRANCH = "chore/ticket-7-30"
+  // The clock of `scenario`.
+  const NOW = Date.parse("2026-11-19T12:00:00Z")
+  const ago = (minutes) => -minutes * 60 * 1000
+  const launch = (kind, offset) => tickComment("launch", JSON.stringify({ kind, part: null, branch: BRANCH }), offset)
+  const built = launch("build", ago(90))
+  const note = tickComment(null, "<!-- orbit-decision -->\nRemove the lint rule.", ago(30))
+  const applied = tickComment("applied", JSON.stringify({ branch: BRANCH, through: new Date(NOW + ago(30)).toISOString() }), ago(10))
+  const spent = [built, note, launch("apply-comment", ago(20)), launch("apply-comment", ago(10))]
+  const replanned = tickComment("replan", JSON.stringify({ plan: "fresh", branch: BRANCH, count: 1 }), ago(5))
+  const run = async (comments, { open = {}, fields = {}, ...options } = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments, ...fields })], pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], ...open })] }, ...options })
+    await scene.run()
+    const orders = scene.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1])
+    const reports = only(scene.calls, "comment").filter((entry) => entry[2] === 30 && entry[3].startsWith(marked("needs-owner", ""))).length
+    return { scene, state: [orders, reports, only(scene.calls, "merge").length] }
+  }
+  const changed = await run([built, note])
+  same("drive: locked change: a newer decision note gives one apply-comment order and no lock report", changed.state, [["apply-comment"], 0, 0])
+  same("drive: locked change: green checks and an approval give no merge while the change is open", [changed.scene.launched[0]?.order.includes("Remove the lint rule."), only(changed.scene.calls, "merge").length], [true, 0])
+  same("drive: locked change: an applied change that leaves the locked path gives the lock report", (await run([built, note, launch("apply-comment", ago(20)), applied])).state, [[], 1, 0])
+  same("drive: locked change: a locked pull request with no ticket change gives the lock report", (await run([built])).state, [[], 1, 0])
+  same("drive: locked change: 2 apply-comment rounds that did not apply go to the re-plan", (await run(spent)).state, [["replan"], 0, 0])
+  const stuck = await run([...spent, replanned])
+  same("drive: locked change: after that re-plan the pull request closes and gets no second re-plan", [stuck.state, only(stuck.scene.calls, "closePull").length], [[[], 0, 0], 1])
+  same("drive: locked change: a cross-repository pull request keeps its report and gets no worker", (await run([built, note], { open: { crossRepository: true } })).state, [[], 1, 0])
+  const unnamed = await run([built, note], { fields: { labels: ["repo:ui", "Bug", "design-system"], body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" }, judgeLock: { verdict: "owner", question: "Name it?", recommendation: "Sim", reason: "Unsure." } })
+  same("drive: locked change: the change goes before the lock judge reads the head that it replaces", [unnamed.state, only(unnamed.scene.calls, "judgeLock").length], [[["apply-comment"], 0, 0], 0])
+}
+
 const missingWorktreePushCases = async () => {
   const run = (cwd, ...args) => {
     const result = spawnSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" })
@@ -2076,6 +2108,7 @@ const driveUnit = async () => {
   await gateMergeCases()
   await missingWorktreePushCases()
   await retargetSizeCases()
+  await lockedChangeCases()
   ticketIsFinishedCases()
   await partNeedsCases()
   await driverUnit()
