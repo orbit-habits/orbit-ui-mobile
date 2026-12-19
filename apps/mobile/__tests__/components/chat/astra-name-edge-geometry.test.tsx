@@ -109,11 +109,11 @@ describe('Astra name and metadata start edges on Android', () => {
       for (const name of names) await measureClampedPersonalText(tree.root, name)
       expectEdges(tree, width, ['preview', 'done', 'failed'].includes(state))
       const control = tree.root.findAll(node => String(node.type) === 'Pressable' && (state === 'goal' ? node.props.accessibilityLabel === goalListCardFixture.items[0]!.title : state === 'preview' ? node.props.accessibilityLabel === 'Habit 1' : typeof node.props.accessibilityState === 'object' && node.props.accessibilityState !== null && 'expanded' in node.props.accessibilityState))[0]!
-      const style = () => StyleSheet.flatten((control.props.style as (state: { pressed: boolean }) => ViewStyle)({ pressed: false }))
+      const style = () => StyleSheet.flatten(control.props.style as ViewStyle[])
       for (const handler of ['onHoverIn', 'onPressIn'] as const) {
         await act(() => { (control.props[handler] as () => void)() })
         expectEdges(tree, width, ['preview', 'done', 'failed'].includes(state))
-        expect(StyleSheet.flatten((control.props.style as (state: { pressed: boolean }) => ViewStyle)({ pressed: handler === 'onPressIn' })).backgroundColor).not.toBe('transparent')
+        expect(style().backgroundColor).not.toBe('transparent')
         await act(() => { (control.props[handler === 'onHoverIn' ? 'onHoverOut' : 'onPressOut'] as () => void)() })
       }
       __setTouchMode(false)

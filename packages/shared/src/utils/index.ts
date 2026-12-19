@@ -253,6 +253,7 @@ export {
   clearHabitFormProposalSection,
   createHabitFormController,
   createHabitFormSuggestionRevision,
+  createHabitSetupApplication,
   EMPTY_HABIT_FORM_PROPOSAL,
   applyHabitDayCorrection,
   applyHabitPhraseRead,

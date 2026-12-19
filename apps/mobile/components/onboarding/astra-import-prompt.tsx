@@ -64,7 +64,9 @@ export function AstraImportPrompt({ suppressed }: Readonly<{ suppressed: boolean
         payload: undefined,
         dedupeKey: 'profile-import-prompt-dismiss',
       })
-    } catch {}
+    } catch {
+      // WHY: A failed save leaves the server flag false, so a later app start can offer this prompt again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    }
   }, [accountId, patchProfile])
 
   const handleImport = useCallback(async () => {

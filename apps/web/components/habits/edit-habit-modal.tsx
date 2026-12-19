@@ -45,12 +45,10 @@ import {
   extractBackendStatus,
   getFriendlyErrorMessage,
   getHabitDisplayStartDate,
-  hasHabitFormProposal,
   rebaseSelectedIds,
   describeEditDetailsError,
   resolveEditDetails,
-  applySuggestionChecklist,
-  applySuggestionSchedule,
+  createHabitSetupApplication,
 } from '@orbit/shared/utils'
 import type { HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
@@ -463,40 +461,14 @@ function EditHabitDraft({
     const request = suggestionRequests.begin()
     if (!request) return null
     const requestRevision = suggestionRevision.advance()
+    const isCurrent = () => suggestionRevision.isCurrent(requestRevision) && suggestionRequests.isCurrent(request, coalesceFormText(formHelpers.form.getValues('title')))
+    const application = createHabitSetupApplication({
+      isCurrent, schedule: formHelpers, getOwnership: () => phraseOwnershipRef.current, translate: (key) => t(key), showError, showSuccess, showInfo,
+    })
     try {
-      const response = await suggestion.mutateAsync({ title, language: locale })
-      if (!suggestionRevision.isCurrent(requestRevision) || !suggestionRequests.isCurrent(
-        request,
-        coalesceFormText(formHelpers.form.getValues('title')),
-      )) return null
-      const patch = buildHabitFormPatchFromSuggestion(
-        response,
-      )
-
-      const appliedSetup = applySuggestionSchedule(patch, formHelpers, phraseOwnershipRef.current)
-
-      const appliedChecklistItems = applySuggestionChecklist(patch, formHelpers.form)
-      const appliedChecklist = appliedChecklistItems > 0
-
-      const proposal = {
-        setup: appliedSetup,
-        checklist: appliedChecklist,
-        subHabits: false,
-        checklistItems: appliedChecklistItems,
-        subHabitItems: 0,
-      }
-      const appliedAnything = hasHabitFormProposal(proposal)
-      if (appliedAnything) {
-        showSuccess(t('habits.form.aiSuggestApplied'))
-      } else {
-        showInfo(t('habits.form.aiSuggestEmpty'))
-      }
-      return proposal
+      return application.finish(await suggestion.mutateAsync({ title, language: locale, onSchedule: application.applySchedule }))
     } catch (error: unknown) {
-      if (!suggestionRevision.isCurrent(requestRevision) || !suggestionRequests.isCurrent(
-        request,
-        coalesceFormText(formHelpers.form.getValues('title')),
-      )) return null
+      if (!isCurrent()) return null
       showError(
         extractBackendErrorCode(error) === 'PAY_GATE'
           ? allowanceText('habits.form.aiSuggestLimitReached')

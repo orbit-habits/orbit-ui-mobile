@@ -824,6 +824,9 @@ const ciCases = (open, approved) => {
   const barrierSteps = stepsOf("Guard Migrations").filter((step) => step.conclusion === "failure").map((step) => step.name)
   same("lib/github.mjs: the recorded barrier failure is one failed step", barrierSteps, ["Require deployment barriers for schema contractions"])
   same("lib/github.mjs: a failed barrier step of Guard Migrations goes to the owner", classifyCheckFailure({ name: "Guard Migrations", failedSteps: barrierSteps }), "needs-owner")
+  const movedSteps = FIXTURE.movedBarrierJob.response.steps.filter((step) => step.conclusion === "failure").map((step) => step.name)
+  same("lib/github.mjs: the barrier failure of Unit Tests is one failed step", movedSteps, barrierSteps)
+  same("lib/github.mjs: a failed barrier step of Unit Tests goes to the owner", classifyCheckFailure({ name: FIXTURE.movedBarrierJob.response.name, failedSteps: movedSteps }), "needs-owner")
   same("lib/github.mjs: a failed Set up job step gets a rerun", classifyCheckFailure({ name: "Lint", failedSteps: ["Set up job"] }), "rerun")
   const checkoutTable = [
     ["the default name of a checkout step", ["Run actions/checkout@v7"], "rerun"],
@@ -835,7 +838,7 @@ const ciCases = (open, approved) => {
   for (const [label, failedSteps, verdict] of checkoutTable) same(`lib/github.mjs: ${label} gives ${verdict}`, classifyCheckFailure({ name: "Lint", failedSteps }), verdict)
   same("lib/github.mjs: any other failure is a fix order", classifyCheckFailure({ name: "Unit Tests", failedSteps: ["Run Domain Tests"] }), "ci-fix")
   same("lib/github.mjs: another step of Guard Migrations is a fix order", classifyCheckFailure({ name: "Guard Migrations", failedSteps: ["Fail on edits to applied migrations"] }), "ci-fix")
-  same("lib/github.mjs: the barrier step under another check name is a fix order", classifyCheckFailure({ name: "Unit Tests", failedSteps: barrierSteps }), "ci-fix")
+  same("lib/github.mjs: the barrier step under another check name is a fix order", classifyCheckFailure({ name: "Guards", failedSteps: barrierSteps }), "ci-fix")
   const workflowSteps = readFileSync(toolPath("../.github/workflows/test.yml"), "utf8").split(/^ {6}- /m)
   const gateSteps = workflowSteps.filter((step) => /\$\{\{ needs\.[\w-]+\.result \}\}/.test(step)).map((step) => /^name: (.+)$/m.exec(step)?.[1])
   T("lib/github.mjs: test.yml has steps that read the result of a needed job", gateSteps.length > 0)

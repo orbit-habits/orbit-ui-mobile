@@ -46,10 +46,9 @@ describe('runHabitSetupStages', () => {
     expect(run).toEqual(answer)
   })
 
-  it('rejects when the second call fails', async () => {
-    const ask = answers(schedule, new Error('offline'))
-    await expect(runHabitSetupStages({ title: 'Read' }, ask)).rejects.toThrow('offline')
-    expect(ask).toHaveBeenCalledTimes(2)
+  it('keeps the first answer when the second call fails, unless the error ends the run', async () => {
+    expect(await runHabitSetupStages({ title: 'Read' }, answers(schedule, new Error('offline')))).toEqual({ ...schedule, detailsFailed: true })
+    await expect(runHabitSetupStages({ title: 'Read' }, answers(schedule, new Error('refused')), () => true)).rejects.toThrow('refused')
   })
 
   it('rejects when the first call fails', async () => {

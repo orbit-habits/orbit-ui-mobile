@@ -209,7 +209,9 @@ function RootLayoutNav() {
 
   useEffect(() => {
     if (!isAuthenticated) return
-    syncWidgetTheme(currentScheme).catch(() => {})
+    syncWidgetTheme(currentScheme).catch(() => {
+      // WHY: A failed sync leaves the old widget theme until the next theme change or app start: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
   }, [currentScheme, isAuthenticated])
 
   useEffect(() => {
