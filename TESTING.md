@@ -129,7 +129,7 @@ Workspace `test` tasks in `turbo.json` retain default workspace inputs, upstream
 
 | Workspace | Readers and external inputs |
 |---|---|
-| Shared | `turbo-inputs` reads root `turbo.json` and `package.json`, and runs installed Turbo and Vitest; root `package-lock.json` covers their resolved versions and other installed test dependencies. `contract-workflows` reads `.github/workflows/contract-rebaseline.yml`. `backlog-port-source`, `theme`, `primitive-contracts`, `hermes-intl-guard`, `progress` and `segmented-control-labels` inspect `apps/{web,mobile}/**/*.{ts,tsx,js,jsx,css,xml,svg,kt}`; `interaction-clearance` also reads both platform guard files within that glob. `authored-typography` also reads root and app `.gitignore` files, native widget resources, and `design/canvas/Orbit {Busca,Wrapped,Widget Android}.dc.html`; `typography` reads `design/canvas/_ds/*/tokens/typography.css`. `brand-paths` reads the mascot and lockup sources in `design/brand/*.svg`, `design-primitives-kit` reads `design/spec/primitives-kit.md`, and `agent-pending-operation` reads the Astra tool catalog `evals/astra/catalog.yaml`. `shared-import-boundary` loads `eslint-rules/*.cjs` and the shared TypeScript project extending root `tsconfig.base.json`. Other contract and markdown fixtures stay inside the workspace. |
+| Shared | `turbo-inputs` reads root `turbo.json` and `package.json`, and runs installed Turbo and Vitest; root `package-lock.json` covers their resolved versions and other installed test dependencies. `contract-workflows` reads `.github/workflows/contract-rebaseline.yml`. `backlog-port-source`, `theme`, `primitive-contracts`, `hermes-intl-guard`, `progress` and `segmented-control-labels` inspect `apps/{web,mobile}/**/*.{ts,tsx,js,jsx,css,xml,svg,kt}`; `interaction-clearance` also reads both platform guard files within that glob. `widget-layout-reach` reads the Kotlin files and the layouts of the Android widget. `authored-typography` also reads root and app `.gitignore` files, native widget resources, and `design/canvas/Orbit {Busca,Wrapped,Widget Android}.dc.html`; `typography` reads `design/canvas/_ds/*/tokens/typography.css`. `brand-paths` reads the mascot and lockup sources in `design/brand/*.svg`, `design-primitives-kit` reads `design/spec/primitives-kit.md`, and `agent-pending-operation` reads the Astra tool catalog `evals/astra/catalog.yaml`. `shared-import-boundary` loads `eslint-rules/*.cjs` and the shared TypeScript project extending root `tsconfig.base.json`. Other contract and markdown fixtures stay inside the workspace. |
 | Desktop | `release-workflow` reads `desktop-release.yml`; `macos-signing-workflow` reads `desktop-release.yml` and `release.yml`; `windows-download-workflow` reads `desktop-build.yml`, `desktop-release.yml` and `release.yml`; `release-plan` reads `desktop-release.yml`, `release.yml` and `apps/web/web-compatibility.json`. `nsis-tools-workflow` reads every `.github/workflows/*.yml`; `nsis-tools` reads the installed Tauri CLI native binary from root `node_modules`. `config` reads the web desktop auth, push and update bridges, `apps/web/proxy.ts` and `apps/mobile/lib/turnstile-frames.ts`. `launch` reads `design/brand/orbit-mascot.svg` and shared themes. |
 | Mobile | `ios-workflows` reads both iOS workflows; `mobile-version-pair` reads `android-release.yml` and `ios-release.yml`, and both suites read `tools/__tests__/android-deployment-fixture.json`; `theme` reads `DESIGN.md`; `orbit-widget` reads granted color tokens. Tests also import shared source and fixtures, including the segmented-control inventory that scans mobile call sites. |
 | Web | `theme-dom` reads `DESIGN.md`; `manifest` reads the brand icon. `surface-graphic-contrast` runs the root surface scanner against web and mobile sources and shared themes. `privacy-policy-disclosure` runs the architecture generator, which reads TypeScript across all app workspaces and shared source. Other tests import shared source and fixtures, including the segmented-control inventory. |
@@ -1173,7 +1173,7 @@ description, days, interval weeks, due times, reminders, slip alert, flags, end 
 |---|---|
 | `ORBIT_EVAL_BASE_URL` | `https://orbit-api-staging-uqu2.onrender.com` (staging) or `https://api.useorbit.org` (production); destructive fixture resets reject every other origin and every non-eval account |
 | `ORBIT_EVAL_CREDENTIALS_FILE` | Private JSON file containing account refresh tokens and the stable habit registry; owned by the runner user, regular file, mode 600 |
-| `ORBIT_EVAL_GRADER` | From `evals/astra`, set `file://$PWD/claude-grader.mjs` for the installed Claude Code CLI grader (the account rule is in the grader section); promptfoo resolves a relative `file://` grader from the folder of the run's config, so a relative value fails the core runs in `core/` |
+| `ORBIT_EVAL_GRADER` | From `evals/astra`, set `file://$PWD/claude-grader.mjs` for the installed Claude Code CLI grader (it runs on a row that the driver names, see the grader section); promptfoo resolves a relative `file://` grader from the folder of the run's config, so a relative value fails the core runs in `core/` |
 | `OPENAI_API_KEY` | Grader credential when using an OpenAI provider; Astra uses the refreshed Orbit bearer token |
 | `ORBIT_EVAL_HABIT_ID` | Optional existing Water UUID to adopt on the Pro account; must agree with its private registry |
 | `ORBIT_EVAL_SECOND_HABIT_ID` | Optional existing Walk UUID to adopt on the Pro account; must agree with its private registry |
@@ -1351,13 +1351,17 @@ relative `file://` grader from the folder of the run's config, and the core conf
 turn, each graded run (`hooks.mjs`, and `core/hooks.mjs` when a case has a rubric or a same-title card answer) sends
 one small rubric through the configured grader from the folder of its config (`grader-preflight.mjs`). When the grader
 returns an error or no grade, the run stops before it spends the eval key. That check costs one grader call.
-The provider runs the installed Claude Code CLI (`claude` on the runner's `PATH`) on the main account. The account rule is the
-one of `workerEnvironment` in `tools/lib/config.mjs`: `CLAUDE_CONFIG_DIR` is removed from the child environment, also when the
-runner exports one, so the CLI reads its default config. Every `ANTHROPIC_`, `CLAUDE_CODE_`, `CCR_` and `ORBIT_EVAL_` variable and
-`AWS_BEARER_TOKEN_BEDROCK` are removed, so the sign-in of the main account is the only credential the CLI can select. After that
+The provider runs the installed Claude Code CLI (`claude` on the runner's `PATH`) on a Claude row that has room, never on the
+account of the runner by default. On each tick the driver writes `orbit-drive/claude-rows.json` in the git directory of
+this repository: the rows that a worker launch could take (Workers above 0, under the line of their day, no stop), the most
+free slots first. The grader takes the first one and sets `CLAUDE_CONFIG_DIR` to its profile, or removes it for the row of
+the default config. While the file names no row, is older than 30 minutes or is missing, the grade waits, reads it again each
+minute and prints one line that says so, so an eval run needs a running driver. `ORBIT_EVAL_HOLD_DIR` names another driver
+state directory (the offline tests use it). Every `ANTHROPIC_`, `CLAUDE_CODE_`, `CCR_` and `ORBIT_EVAL_` variable and
+`AWS_BEARER_TOKEN_BEDROCK` are removed, so the sign-in of that profile is the only credential the CLI can select. After that
 filter, the child also gets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`: the grading prompt holds Astra's answer, and the CLI would
-otherwise turn an `@/path` mention in it into a file attachment. The offline test holds these rules equal to the worker launch,
-and the eval package does not import the harness.
+otherwise turn an `@/path` mention in it into a file attachment. The offline test holds the removed variables equal to the
+worker launch. From the harness the grader imports only `tools/lib/eval-hold.mjs`, which needs no package.
 The grader spends no eval key and does not count against the 0.50 USD daily eval ceiling.
 The provider executes
 `claude -p --model claude-opus-5-5 --output-format json --json-schema <schema JSON> --tools "" --strict-mcp-config --safe-mode --no-session-persistence`

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { Profiler } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Pressable, Text, View } from 'react-native'
 import type { BlockFrameProps } from '@orbit/shared/contracts/blocks'
@@ -102,6 +102,26 @@ describe('Astra list cards on mobile', () => {
     const unlog = tree.root.findByProps({ accessibilityLabel: 'chat.habitList.unlog:{"name":"Water"}' })
     TestRenderer.act(() => unlog.props.onPress())
     expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ habitId: 'habit-1', intent: 'unlog' }))
+  })
+
+  it.each([
+    ['paints a press on the toggle', false],
+    ['keeps the rest look on a pending toggle', true],
+  ])('%s with no render', (_name, pending) => {
+    let renders = 0
+    const tree = render(<Profiler id="press" onRender={() => { renders += 1 }}><HabitListCard habitList={habits} /></Profiler>)
+    const toggle = () => tree.root.findAll((node: import('react-test-renderer').ReactTestInstance) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'chat.habitList.log:{"name":"Water"}')[0]!
+    if (pending) TestRenderer.act(() => toggle().props.onPress())
+    expect(toggle().props.disabled).toBe(pending)
+    const look = () => JSON.stringify(tree.toJSON())
+    const rest = look()
+    const before = renders
+    TestRenderer.act(() => toggle().props.onPressIn())
+    const held = look()
+    TestRenderer.act(() => toggle().props.onPressOut())
+    expect(renders - before, 'renders for one press in and press out').toBe(0)
+    expect(held === rest, 'the press leaves the look unchanged').toBe(pending)
+    expect(look()).toBe(rest)
   })
 
   it('titles the all scope and explains an empty scope', () => {

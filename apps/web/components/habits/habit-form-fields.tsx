@@ -348,7 +348,7 @@ export function HabitFormFields({
       <HabitRepeatInterval visible={isFlexible || Boolean(frequencyUnit)} intervalWeeks={intervalWeeks} scheduleLocked={lockedGeneral === true} onIntervalWeeksChange={controller.setIntervalWeeks} labels={understandingLabels} />
 
       <AstraFallback
-        visible={itemType !== 'task' && !formHelpers.isGeneral && shouldShowHabitAstraFallback(title, sentence, onSuggestSetup, proposal)}
+        visible={itemType !== 'task' && !formHelpers.isGeneral && shouldShowHabitAstraFallback(title, Boolean(chose?.cadence), onSuggestSetup, proposal)}
         atLimit={atMessageLimit}
         isSuggesting={isSuggesting}
         {...astraFallbackCopy}

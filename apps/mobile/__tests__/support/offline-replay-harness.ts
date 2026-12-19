@@ -64,7 +64,8 @@ function recordingFetch(input: string | URL | Request, init?: RequestInit): Prom
 /**
  * Runs the real offline queue, offline state, offline runtime, query client and API client. Only what lives outside the
  * JavaScript runtime is replaced: SQLite (`node:sqlite` in memory), AsyncStorage (a Map), the connectivity source
- * (NetInfo), the network (a recording `fetch`) and the clock (`vi.setSystemTime` in the test file). A test file registers
+ * (NetInfo), the network (a recording `fetch`) and the clock. The harness holds the clock at one time for each test, so
+ * the queue, which sorts by time first, keeps the seed order. A test moves time with `vi.setSystemTime`. A test file registers
  * the three boundaries with `vi.mock('expo-sqlite' | '@react-native-async-storage/async-storage' |
  * '@react-native-community/netinfo', async () => (await import('../support/offline-replay-harness')).<name>Boundary)`.
  * This module loads no app module at import time, so those factories cannot deadlock on it.
@@ -79,6 +80,7 @@ export async function startOfflineReplayHarness() {
   handler = null
   heldConnectivity = null
   online = false
+  vi.setSystemTime(Date.now())
   vi.stubGlobal('fetch', recordingFetch)
   const queue = await import('@/lib/offline-queue')
   const state = await import('@/lib/offline-state')
@@ -120,6 +122,7 @@ export async function startOfflineReplayHarness() {
       queryClient.clear()
       await setQueryCacheScope(null)
       vi.unstubAllGlobals()
+      vi.useRealTimers()
     },
   }
 }

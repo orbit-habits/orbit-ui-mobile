@@ -493,7 +493,7 @@ function EditHabitDraft({
     onReminderTimesChange: setReminderTimes,
     onSlipAlertEnabledChange: handleSlipAlertEnabledChange,
     onSuggestionContextChange: suggestionRevision.advance,
-    onSuggestSetup: handleSuggest,
+    onSuggestSetup: habit?.parentId ? undefined : handleSuggest,
     onSuggestEmoji: handleSuggestEmoji,
     onPhraseOwnershipChange: handlePhraseOwnershipChange,
     isEmojiSuggesting,

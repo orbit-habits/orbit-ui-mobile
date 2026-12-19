@@ -108,12 +108,13 @@ describe('calendar entry mutation lock', () => {
     const mutation = vi.fn().mockRejectedValue(new Error('write failed'))
     let request: Promise<unknown> | null = null
 
+    let rejection!: Promise<void>
     await act(() => {
       request = lock.current().startEntryMutation(lock.entryKey, true, mutation)
-      void request?.catch(() => undefined)
+      rejection = expect(request).rejects.toThrow('write failed')
     })
     await act(async () => {
-      await expect(request).rejects.toThrow('write failed')
+      await rejection
     })
 
     expect(lock.current().pendingEntryStates.has(lock.entryKey)).toBe(false)

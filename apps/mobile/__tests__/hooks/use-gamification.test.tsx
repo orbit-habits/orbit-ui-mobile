@@ -1,5 +1,5 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockGamificationProfile, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
 import { gamificationKeys } from '@orbit/shared/query'
@@ -71,19 +71,24 @@ const mocks = vi.hoisted(() => {
     }),
     useQueryClient,
     useMutation: vi.fn((options: unknown) => options),
-    apiClient: vi.fn(),
   }
 })
 
-vi.mock('@tanstack/react-query', () => ({
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useMutation: mocks.useMutation,
   useQuery: mocks.useQuery,
   useQueryClient: mocks.useQueryClient,
 }))
 
-vi.mock('@/lib/api-client', () => ({
-  apiClient: mocks.apiClient,
-}))
+function stubStreakApi(respond: () => Response | Promise<Response>) {
+  const requests: { method: string; path: string; body: RequestInit['body'] }[] = []
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+    requests.push({ method: init?.method ?? 'GET', path: new URL(input).pathname, body: init?.body })
+    return Promise.resolve(respond())
+  })
+  return requests
+}
 
 async function renderHookValue<T>(hook: () => T): Promise<{
   readonly value: T
@@ -136,7 +141,6 @@ describe('mobile useGamificationProfile', () => {
     mocks.useQuery.mockClear()
     mocks.useQueryClient.mockClear()
     mocks.useMutation.mockClear()
-    mocks.apiClient.mockClear()
   })
 
   it('returns gamification summary data and detects level-up changes', async () => {
@@ -210,7 +214,6 @@ describe('mobile useStreakInfo and streak freeze', () => {
     mocks.queryClient.invalidateQueries.mockClear()
     mocks.useQuery.mockClear()
     mocks.useQueryClient.mockClear()
-    mocks.apiClient.mockClear()
   })
 
   it('returns streak data from the cache', async () => {
@@ -274,8 +277,11 @@ describe('mobile useStreakInfo and streak freeze', () => {
 })
 
 describe('mobile useRepairStreak', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   beforeEach(() => {
-    mocks.apiClient.mockReset()
     mocks.useMutation.mockClear()
     mocks.queryClient.invalidateQueries.mockClear()
     mocks.queryClient.cancelQueries.mockClear()
@@ -283,26 +289,31 @@ describe('mobile useRepairStreak', () => {
   })
 
   it('posts exactly the selected dates and validates the streak response', async () => {
-    mocks.apiClient.mockResolvedValue(mocks.state.streakInfo)
+    const responses = [Response.json(mocks.state.streakInfo), Response.json({ currentStreak: 'seven' })]
+    const requests = stubStreakApi(() => responses.shift()!)
     await renderHookValue(() => useRepairStreak('America/Sao_Paulo'))
     const options = mocks.useMutation.mock.calls[0]![0] as {
       mutationFn: (dates: string[]) => Promise<StreakInfo>
     }
 
-    await options.mutationFn(['2026-09-04', '2026-09-05'])
+    await expect(options.mutationFn(['2026-09-04', '2026-09-05'])).resolves.toMatchObject(mocks.state.streakInfo)
 
-    expect(mocks.apiClient).toHaveBeenCalledWith(
-      API.gamification.repairStreakGap,
-      { method: 'POST', body: JSON.stringify({ dates: ['2026-09-04', '2026-09-05'] }) },
-      streakInfoSchema,
+    expect(requests).toEqual([{
+      method: 'POST',
+      path: API.gamification.repairStreakGap,
+      body: JSON.stringify({ dates: ['2026-09-04', '2026-09-05'] }),
+    }])
+    await expect(options.mutationFn(['2026-09-04'])).rejects.toThrow(
+      `Unexpected API response shape for ${API.gamification.repairStreakGap}`,
     )
   })
 
   it('reconciles a conflict with a distinct read while an older streak read is pending', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, retry: false } } })
     const queryKey = gamificationKeys.streak('America/Sao_Paulo')
-    const staleStreak = { ...mocks.state.streakInfo, repairableGapDates: ['2026-09-04'] }
-    const refreshedStreak = { ...mocks.state.streakInfo, repairableGapDates: [] }
+    const completeStreak = streakInfoSchema.parse(mocks.state.streakInfo)
+    const staleStreak = { ...completeStreak, repairableGapDates: ['2026-09-04'] }
+    const refreshedStreak = { ...completeStreak, repairableGapDates: [] }
     let resolveOlderRead!: (streakInfo: StreakInfo) => void
     const olderTransport = vi.fn(() => new Promise<StreakInfo>((resolve) => {
       resolveOlderRead = resolve
@@ -312,13 +323,14 @@ describe('mobile useRepairStreak', () => {
       queryKey,
       queryFn: olderTransport,
       staleTime: 0,
-    }).catch(() => undefined)
+    })
     await Promise.resolve()
     expect(olderTransport).toHaveBeenCalledOnce()
-    let resolveRecovery: ((streakInfo: StreakInfo) => void) | undefined
-    mocks.apiClient.mockReturnValue(new Promise<StreakInfo>((resolve) => {
+    let resolveRecovery: ((response: Response) => void) | undefined
+    const recovery = new Promise<Response>((resolve) => {
       resolveRecovery = resolve
-    }))
+    })
+    const requests = stubStreakApi(() => recovery)
     mocks.useQueryClient.mockReturnValueOnce(queryClient)
     await renderHookValue(() => useRepairStreak('America/Sao_Paulo'))
     const options = mocks.useMutation.mock.calls[0]![0] as {
@@ -328,11 +340,11 @@ describe('mobile useRepairStreak', () => {
     const reconciliation = options.onError({ status: 409 })
     await new Promise((resolve) => setTimeout(resolve, 0))
     resolveOlderRead(staleStreak)
-    resolveRecovery?.(refreshedStreak)
+    resolveRecovery?.(Response.json({ ...refreshedStreak, fieldOutsideContract: true }))
     await reconciliation
-    await olderRead
+    await expect(olderRead).resolves.toEqual(staleStreak)
 
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.gamification.streak, undefined, streakInfoSchema)
+    expect(requests).toEqual([{ method: 'GET', path: API.gamification.streak, body: undefined }])
     expect(queryClient.getQueryData(queryKey)).toEqual(refreshedStreak)
   })
 })

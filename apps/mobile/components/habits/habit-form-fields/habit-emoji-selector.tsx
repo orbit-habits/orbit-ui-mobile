@@ -3,6 +3,7 @@ import { useHabitFormInteraction } from './habit-form-interaction'
 import { PillButton } from '@/components/ui/pill-button'
 import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
+import { PressTonedView } from '@/components/motion/press-toned'
 import { useState, useMemo, useCallback } from "react";
 import { View, Text, } from "react-native";
 import { Smile, Trash2, X } from "@/components/ui/icons";
@@ -115,14 +116,14 @@ export function HabitEmojiSelector({
             accessibilityHint={proposed ? t('habits.form.proposedByAstra') : undefined}
             accessibilityState={{ disabled: isDisabled }}
           >
-            {({ pressed }) => (
-              <View testID="habit-emoji-well" data-proposed={proposed || undefined} data-press-fill="" accessible={false} pointerEvents="none" style={{ width: wellSize, height: wellSize, borderRadius: 12, backgroundColor: pressed ? tokens.bgHover : tokens.bgWell, alignItems: 'center', justifyContent: 'center', ...(proposed ? { borderWidth: 1, borderStyle: 'dashed', borderColor: tokens.hairlineStrong } : {}) }}>
+            {({ press }) => (
+              <PressTonedView press={press} restStyle={{ backgroundColor: tokens.bgWell }} pressedStyle={{ backgroundColor: tokens.bgHover }} testID="habit-emoji-well" data-proposed={proposed || undefined} data-press-fill="" accessible={false} pointerEvents="none" style={{ width: wellSize, height: wellSize, borderRadius: 12, alignItems: 'center', justifyContent: 'center', ...(proposed ? { borderWidth: 1, borderStyle: 'dashed', borderColor: tokens.hairlineStrong } : {}) }}>
                 {selectedEmoji ? (
                   <Text style={[styles.emojiWellText, proposed ? { color: tokens.fg3 } : null, wellSize === 76 ? { fontSize: 34 } : null]}>{selectedEmoji}</Text>
                 ) : (
                   <Smile size={20} color={tokens.fg3} strokeWidth={2} />
                 )}
-              </View>
+              </PressTonedView>
             )}
           </Pressable>
           <EmojiSuggestionButton onSuggest={onSuggest} canSuggest={canSuggest} isSuggesting={isSuggesting} isDisabled={isDisabled} suggestionHint={suggestionHint} suggestionError={suggestionError} />

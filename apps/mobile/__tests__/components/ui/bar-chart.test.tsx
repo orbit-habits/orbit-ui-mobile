@@ -68,7 +68,7 @@ function fillStyle(target: ReactTestInstance) {
 }
 
 function barColor(target: ReactTestInstance) {
-  return target.findAll((node) => String(node.type) === 'Path')[0]!.props.fill
+  return (target.findAll((node) => String(node.type) === 'Path')[0]!.props.animatedProps as { fill: string }).fill
 }
 
 function selectedSnapshot() {
@@ -141,7 +141,7 @@ describe('BarChart on Android', () => {
     trigger(target, 'onPressIn')
     const paths = target.findAll((node) => String(node.type) === 'Path')
     expect(paths).toHaveLength(1)
-    expect(paths[0]!.props.fill).toBe(createTokensV2('orange', 'dark').fg1)
+    expect(barColor(target)).toBe(createTokensV2('orange', 'dark').fg1)
     expect(fillStyle(target).backgroundColor).toBe('transparent')
   })
   it('uses individually named radios, selects today and changes readout on press or accessibility action', () => {

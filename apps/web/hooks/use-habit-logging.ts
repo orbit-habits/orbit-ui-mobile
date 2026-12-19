@@ -9,7 +9,7 @@ import type { LogHabitResponse } from '@orbit/shared/types/habit'
 import { checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey } from '@orbit/shared/query'
+import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey,showsAfterHabitLog } from '@orbit/shared/query'
 import { findHabitInList,getAccountDay,normalizeHabits,buildChildrenIndex,getFriendlyErrorMessage } from '@orbit/shared/utils'
 import { snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
 import type { CalendarMonthResponse } from '@orbit/shared/types/habit'
@@ -175,8 +175,9 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
   const { queryClient, checkAllDoneCelebration } = context
   const callback: NonNullable<HabitLogOptions['onSettled']> = (_response, error, { habitId }, context) => {
     if (error) return
-    invalidateDerivedHabitLogQueries(queryClient)
-    invalidateHabitDependents(queryClient, habitId, false)
+    const isShown = showsAfterHabitLog()
+    invalidateDerivedHabitLogQueries(queryClient, isShown)
+    invalidateHabitDependents(queryClient, habitId, false, isShown)
     const today = context?.retryAllDoneDate
     if (!today) {
       settleHabitLogLists(queryClient, habitId, context?.previousLists)

@@ -9,7 +9,7 @@ import { TOOLS_DIR, T, same } from "./_harness.mjs"
  * Class `claude-call-before-tick-rows` (#2643). A tick function is a function that sets the claude rows of the tick: one of its top-level
  * statements calls `ROWS_SETTER` or assigns `env.claudeRows` a value other than `null`. A top-level statement before that first setting that reaches `askClaude`
  * (a judge, a lock judge, a gate review or a notice rewrite) runs on the rows of the earlier tick, or on none. The reset `env.claudeRows = null`
- * is no setting: a call after it runs on the row `main` alone, which is the symptom of the class. Precedent for a static check of an order of calls: the ESLint rule
+ * is no setting: a call after it finds no row and does not run, which is the symptom of the class. Precedent for a static check of an order of calls: the ESLint rule
  * `no-use-before-define` flags a read that comes before its definition in source order (https://eslint.org/docs/latest/rules/no-use-before-define).
  */
 const CLAUDE_CALL = "askClaude"
@@ -104,7 +104,7 @@ const reachingOf = (model) => {
   return via
 }
 
-/** An assignment of `null` clears the rows, so the calls then run on the row `main` alone. It sets nothing. */
+/** An assignment of `null` clears the rows, so no call then runs. It sets nothing. */
 const isSetting = (node) => {
   if (ts.isCallExpression(node)) return ts.isIdentifier(node.expression) && node.expression.text === ROWS_SETTER
   return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left) && node.left.name.text === ROWS_FIELD && node.right.kind !== ts.SyntaxKind.NullKeyword

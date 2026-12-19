@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type Ref } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import Animated, { Easing, LinearTransition } from 'react-native-reanimated'
+import Animated, { Easing, LinearTransition, useAnimatedProps } from 'react-native-reanimated'
 import type { PressableProps } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Svg, { Path } from 'react-native-svg'
@@ -15,10 +15,12 @@ import {
 } from '@orbit/shared/contracts/display'
 import { motionEasings, motionPresets } from '@orbit/shared/theme'
 import { useTranslation } from 'react-i18next'
+import { usePressValue } from '@/components/motion/press-value'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
+const AnimatedPath = Animated.createAnimatedComponent(Path)
 const READOUT_MOVE = LinearTransition.duration(motionPresets.selection.enterDuration).easing(Easing.bezier(...motionEasings.standard))
 
 function BarChartColumn({ left, width, bar, selected, tokens, columnRef, ...targetProps }: Readonly<{
@@ -36,6 +38,9 @@ function BarChartColumn({ left, width, bar, selected, tokens, columnRef, ...targ
     .runOnJS(true)
     .onBegin(() => setHovered(true))
     .onFinalize(() => setHovered(false)), [])
+  const press = usePressValue()
+  const restFill = selected || hovered ? tokens.fg1 : tokens.fg2
+  const pressFill = useAnimatedProps(() => ({ fill: press.pressed.value ? tokens.fg1 : restFill }))
 
   return (
     <GestureDetector gesture={hoverGesture}>
@@ -45,15 +50,17 @@ function BarChartColumn({ left, width, bar, selected, tokens, columnRef, ...targ
         accessible
         accessibilityRole="radio"
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
         style={[styles.target, { left, width }]}
       >
-        {({ pressed }) => bar ? <>
+        {bar ? (
           <View testID="bar-chart-fill" pointerEvents="none" accessible={false} style={[styles.feedback, { left: bar.x - left, top: bar.y, width: bar.width, height: bar.height, backgroundColor: 'transparent' }]}>
             <Svg accessible={false} width="100%" height="100%" viewBox={`${bar.x} ${bar.y} ${bar.width} ${bar.height}`}>
-              <Path d={barChartPath(bar)} fill={selected || pressed || hovered ? tokens.fg1 : tokens.fg2} />
+              <AnimatedPath d={barChartPath(bar)} fill={restFill} animatedProps={pressFill} />
             </Svg>
           </View>
-        </> : null}
+        ) : null}
       </Pressable>
     </GestureDetector>
   )

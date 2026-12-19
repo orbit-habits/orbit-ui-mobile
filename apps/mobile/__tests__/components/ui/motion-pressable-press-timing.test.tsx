@@ -47,11 +47,12 @@ describe('motion pressable press timing', () => {
     await act(() => tree.update(<></>))
   })
 
-  it('renders nothing on press in and press out, for a static style and for a style function', async () => {
+  it('renders nothing on press in and press out, for a static style, a style function and a function child', async () => {
     const forms = [
       <MotionPressable key="static" onPress={vi.fn()} style={{ backgroundColor: 'red' }} />,
       <MotionPressable key="function" onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })} />,
       <InsetFocusPressable key="inset function" onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })}><View /></InsetFocusPressable>,
+      <InsetFocusPressable key="inset function child" onPress={vi.fn()}>{() => <View />}</InsetFocusPressable>,
     ]
     for (const element of forms) {
       let tree!: ReactTestRenderer
@@ -64,6 +65,20 @@ describe('motion pressable press timing', () => {
       expect(renders - before, `renders of the ${element.key} form`).toBe(0)
       await act(() => tree.update(<></>))
     }
+  })
+
+  it('gives a function child no pressed, so a child that spreads its state renders nothing on press', async () => {
+    let tree!: ReactTestRenderer
+    let renders = 0
+    let keys: string[] = []
+    await act(() => { tree = create(<Profiler id="spread" onRender={() => { renders += 1 }}><InsetFocusPressable onPress={vi.fn()}>{(state) => { keys = Object.keys({ ...state }); return <View /> }}</InsetFocusPressable></Profiler>) })
+    const before = renders
+    const host = pressableOf(tree)
+    await act(() => { (host.props.onPressIn as () => void)() })
+    await act(() => { (host.props.onPressOut as () => void)() })
+    expect(keys).toEqual(['focused', 'press'])
+    expect(renders - before).toBe(0)
+    await act(() => tree.update(<></>))
   })
 
   it('lights the face on press in and clears it on press out through the pressed patch, with no render', async () => {
