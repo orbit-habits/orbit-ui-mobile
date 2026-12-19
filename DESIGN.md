@@ -5,7 +5,7 @@
 > - Scales: type, spacing (enumerated, gated by `local/spacing-scale`), radius, motion. Ships light AND dark, **two variants, not twelve**; mobile-first 412px shell.
 > - Tokens live in `apps/web/app/globals.css` + `apps/mobile/lib/theme.ts` + `packages/shared/src/theme/`; the shared padding contract names screen, card, section, row and sheet roles on the spacing scale.
 > - **Read `## Information architecture` FIRST.** It says what each surface IS, and it decides whether a surface should exist before any other section decides how it looks.
-> - Sections (exact `##` names, so this line is greppable): Information architecture · Identity & anchor · Tokens · Type roles · Layout & spacing · Primitives kit · Overlay · Buttons · Surface rules · Habit list · Listing · States · Voice · Desktop density & orientation · Sub-screen navigation · Motion · Accessibility · Special surfaces · External component sources · Bans · Working model · Enforcement.
+> - Sections (exact `##` names, so this line is greppable): Information architecture · Identity & anchor · Tokens · Type roles · Layout & spacing · Primitives kit · Surface rules · Habit list · Listing · States · Voice · Desktop density & orientation · Sub-screen navigation · Motion · Accessibility · Special surfaces · External component sources · Bans · Working model · Enforcement.
 > - Read the whole doc before shaping, reviewing, or theming any surface. `## Enforcement` says which rules are gate-backed and which are reviewer judgment.
 
 # Orbit Design System
@@ -40,6 +40,14 @@ Use the granted canvas. An export without a grant carries no authority.
 **Canvas precedence:** a `linear-gradient` in `Orbit Calendario.dc.html` is non-authoritative under rule 2. See `#370`.
 
 **Every sentence below changes an implementation choice.** Nothing here is advice.
+
+## Surface files
+
+Read the file of each surface that your change touches.
+
+| file | read it for |
+|---|---|
+| [buttons-overlay.md](design/spec/buttons-overlay.md) | buttons, sheets and dialogs |
 
 ## Information architecture
 
@@ -627,7 +635,7 @@ An input surface with more than one decision is a one-question flow. It shows on
 8. **Optional questions.** One row on the summary opens the list of optional questions. Each row is a question, shows its current answer as its value, and opens its own step. Every field of the full form has a step.
 9. **Edit opens on the summary.** The person changes one value and saves, without a pass through every step.
 10. **The primary action** is pinned at the bottom in the compact shell. A step may add one secondary action. It is a ghost `sm` pill before the primary in the same row, 12 apart. It appears only on a step that needs an explicit continue. It stays enabled; an empty submit shows the hint beside the field and focuses it. The sign-in email step follows `design/canvas/Orbit Entrar.dc.html` and pins no action: the email field, Continue, the `or` divider, then Google and Apple form one column of one width, the block width below 1024 and 360 from 1024, with the legal line under it. No provider sits above the field. The field, Continue, Google and Apple rest at `SIGN_IN_BUTTON_HEIGHT` (44), and the three button titles share one size: Apple's title rule at 44 keeps "Continuar com o Google" on one line at 320.
-11. **Back keeps every answer.** A dismissal with answers follows the dirty-form rule in Overlay.
+11. **Back keeps every answer.** A dismissal with answers follows the dirty-form rule of the [overlay](design/spec/buttons-overlay.md).
 
 **The wide layout (1024 and above).** The sidebar stays and shows no create button on this surface. The block keeps the 592 cap and sits in the centre of the content column on both axes. The header row spans the 592 column. The header controls and their slots are 40, with a 48 hit target. A quick option has a minimum height of 44 and a vertical padding of 8. Orbit is 48, centred above the line, never beside the text. Quick options stay a 2 by 2 grid. The primary action sits 16 under the block, hugs its label and is at most 360 wide. A step uses the 12px shift and fade. Enter continues. Escape asks to leave when the draft is dirty. Arrows move between options and never select. Orbit also looks at the option under the pointer, behind the hover media query.
 
@@ -873,7 +881,7 @@ These roles preserve the granted Hoje, Calendário, Progresso and Perfil drawing
 enlarging every compact record to the panel inset. A padded column owns its gutter once; a
 column-placed ListRow shares that content edge and extends only its interaction fill. Sheet
 callers leave the outer content inset to the primitive; the stepped date-grid adapter remains
-defined in Overlay. Safe areas and scroll clearance are added by their platform owners.
+defined in the [overlay rules](design/spec/buttons-overlay.md). Safe areas and scroll clearance are added by their platform owners.
 The proactive line's gap to the Hoje date row follows text enlargement: `PADDING.sectionGap`
 times Android font scale or web root text scale. Its 16px outer gutter and 8px minimum fill
 inset stay fixed. This web text-scale adapter converts the shared pixel value with the ratio
@@ -1351,7 +1359,7 @@ Web in `apps/web/components/`, mobile mirror in `apps/mobile/components/`: same 
 | Radio/RadioRow | 24px, selected = primary fill + 9px dot, else inset 2px `--track-empty` ring | `ui/select-check.tsx` | `ui/select-check.tsx` |
 | Badge | **radius 8 chip, never a pill**, Geist Mono 12/500 +0.06em sentence case, `text-box` trimmed; variants solid / outline. The solid badge uses `--bg-well` fill with `--fg-1` text meeting 4.5:1 contrast in both themes. | `ui/badge.tsx` | same |
 | IconButton | one 48px round ghost target, borderless neutral hover and press fill, localized accessible name and web tooltip; universal actions, including Orbit block refresh and paging | `ui/icon-button.tsx` | `ui/icon-button.tsx` |
-| PillButton | pill CTA, radius 999, 5 variants x 2 sizes off shared `BUTTON_SIZES`. Full canon in **Buttons** | `ui/pill-button.tsx` | `ui/pill-button.tsx` |
+| PillButton | pill CTA, radius 999, 5 variants x 2 sizes off shared `BUTTON_SIZES`. Full canon in [Buttons](design/spec/buttons-overlay.md) | `ui/pill-button.tsx` | `ui/pill-button.tsx` |
 | StatTile | radius 20, `--bg-card` + inset hairline ring, padding 16 in the compact shell, value Space Grotesk 22/600 tabular on one line, label 14/20 fg-2 on one line, never clamped and never broken inside a word. A row holds only as many tiles as keep every label on one line at 320 in pt-BR, at most 3. A long value (a weekday, a habit name) uses its short form or becomes a list row. A plain figure row with no tile chrome is preferred where the figures are not separable objects | `ui/stat-tile.tsx` | same |
 | TierCard (composed) | radius 20, selected = `--primary-dim` tint + inset 1.5px primary ring; price Space Grotesk 22/600 | `upgrade/plan-selection.tsx` | same |
 | InfoCard | radius 20, borderless tonal aside, **one tone**: `--bg-elev` with an fg-3 icon. There is no accent variant, because a static informational card is not one of the four accent roles | `ui/info-card.tsx` | same |
@@ -1362,7 +1370,7 @@ Web in `apps/web/components/`, mobile mirror in `apps/mobile/components/`: same 
 | TimeField | min-height 54, radius 12, 24-hour wire value with `h23` or `h12` presentation | `ui/time-field.tsx` | `ui/time-field.tsx` |
 | DateRow | formatted immutable date and optional reason, with no control role, focus or chevron | `ui/date-row.tsx` | `ui/date-row.tsx` |
 | Composer | The composer has no collapse control (#2108; owner: "remove this feature, remove that arrow, so the prompt suggestions look complete"), and shell clearance follows its actual height. A growing pill, minimum height 56 (`--touch-comfy`): a mark-only Orbit entry button at the leading edge inside (habit detail at every width), one input, an attach `+` icon button, and one filled upward send arrow at the trailing edge, available for queuing while a reply runs. Trailing controls have adjacent 48px targets with one equal gap of the shared fill clearance (`INTERACTION_FILL_CLEARANCE`). The field retains usable input width and the row wraps when its named controls need more room (#1607). Photo, document and voice open from the `+` Menu, which follows the Menu width rule. The input grows to 5 lines, then scrolls inside. Recording shows one row: a live waveform of the voice level, the timer at the end and a visible stop; transcribing shows the status word inside the pill in one row; attachments show as a tray inside the container; at limit and offline show the reason and recovery above the pill; retry takes the send position. The top rule stays. State exposed without class hooks | `shell/composer.tsx` | `shell/composer.tsx` |
-| Overlay | see **Overlay** | `ui/sheet.tsx` | `ui/sheet.tsx` |
+| Overlay | see [Overlay](design/spec/buttons-overlay.md) | `ui/sheet.tsx` | `ui/sheet.tsx` |
 | Toast | brief confirmation and undo only; stable live region; timed confirmation uses a 5000ms minimum; action toasts dismiss after the standard duration, manually, or on destination change; done uses `--status-done`; actionable errors and sync failures stay in a persistent surface | `ui/toast.tsx` | `ui/app-toast.tsx` |
 | Skeleton | one accessible busy unit shaped as habit row / settings row / stat tile / grid; opacity pulse only | `ui/skeleton.tsx` | same |
 | TabBar | caller-owned items and words, one current position, top hairline on opaque canvas, 80 tall above the gesture inset: a 56x32 indicator that carries the press and hover fill around icon 24 (active filled primary / inactive outline fg-3 1.5), 4 of space, label 12/500 on a 16 line, one line (active primary-soft / inactive fg-3), growing to the shared measured 1.25 font-scale cap; four destinations stay on one row from width 320; above the cap a long press shows the icon and full-size label centred on screen until release, without navigating, following [Apple’s large content viewer guidance](https://developer.apple.com/documentation/uikit/uilargecontentviewerinteraction); keyboard focus above the cap shows the same viewer until blur or Escape on web, keeping focus on the tab; accessible names always keep the full label, the block centred with 14 above and below; navigation only; a tap on the active item scrolls it to the top; create belongs to the shell | `navigation/bottom-tab-bar.tsx` | `navigation/bottom-tab-bar.tsx` |
@@ -1403,141 +1411,6 @@ cases compute that budget from the real labels, padding, gap and `getSegmentedCo
 | loading | none; a choice is local |
 | error | inline under the free field, in `--status-bad-text`; the text stays |
 | empty | the free field is empty; its action shows the hint on submit |
-
-## Overlay
-
-One primitive covers the drawer, sheet, dialog and modal. It presents as a bottom sheet below the `sm` breakpoint and as a centred dialog at `sm` and above. The result dialog is the exception. It uses a centred presentation of the same primitive at every width, on web and Android. **83 callers inherit whatever this primitive gets wrong**, which is why the rules below are mechanical.
-
-### The library, per platform
-
-| platform | library | version and contract |
-|---|---|---|
-| **web** | **`@base-ui/react`**, `Dialog` from the `./dialog` subpath | 1.7.0, MIT, `github.com/mui/base-ui`, peer `react ^19` |
-| **mobile** | **`@lodev09/react-native-true-sheet`** | 4.0.1, already installed |
-
-**Web rationale.** The primitive is `ui/sheet.tsx`, built on Base UI's `Dialog`. It replaced `app-overlay.tsx`, which hand-rolled the backdrop, the focus trap, the body-scroll lock, the overlay stack and the portal in one 375-line component carrying a `no-giant-component` deferral. That component rendered `<dialog open>` rather than calling `showModal()`, so it got none of the platform's free behaviour and rebuilt the trap, the background inertness and the Escape handling by hand, then needed `z-[9999]` because it never entered the top layer. Base UI supplies all of that behind one `modal` prop, which is code standard 11 applied exactly.
-
-It also deleted `apps/web/lib/overlay-stack.ts` and two defects with it: the `z-[9999]` that violated this document's own arbitrary-z-index ban, and a grabber with no gesture handler, so web drag-to-dismiss was decorative and nothing was lost by not replacing it. Anatomy: `Dialog.Root` (`open`, `modal`, `disablePointerDismissal`, `onOpenChangeComplete`), `Portal`, `Backdrop`, `Viewport`, `Popup`, `Title`, `Close`. Note the peer dependency `@date-fns/tz ^1.2.0`, which `apps/web` does not yet have; `date-fns ^4.4.0` is already present.
-
-**Mobile rationale.** The library is not the defect, the wrapper is. TrueSheet handles detents, scroll coordination, the dimmed backdrop, the keyboard and the Android back button natively. `@gorhom/bottom-sheet` stays banned by `local/no-gorhom-sheet`, because its `present()` and portal no-op on the New Architecture in release builds. **Never navigate in the same tick as closing a sheet.**
-
-**The 83 callers were migrated in R1 (`#42`).** Both platforms now expose one close path: take `{ sheetRef, closeSheet }` from `useSheetHost()`, pass `ref={sheetRef}`, and call `closeSheet()` or `closeSheet(action)`. `onClose` fires only from the completed dismissal, so a caller never flips the open state directly.
-
-**One exception, and only one.** An account replacement under a running tab hides the previous
-account's overlay immediately, without an exit transition. Most owners reset their open flag through
-`useAccountScopedState`. `CreateHabitModal` gates its rendered sheet by account generation before
-its owner closes the flag. The exit would keep the previous account's content visible. Nothing else
-may flip the flag.
-
-Android wide sheets stay bottom-attached to the centred shell column with TrueSheet's `maxContentWidth` and `placement: 'center'`. TrueSheet ignores `presentation` on Android and supports `detached` only on web, so web keeps its centred dialog at `sm` and above as a platform adapter.
-
-### Sizing
-
-- **An overlay is content-height by default.** It grows to its content and stops.
-- **A fixed detent is allowed only where the content is genuinely long, and never as the default.** The mobile primitive opens on the `'auto'` detent so a short sheet takes only the height it needs; the older `['50%','80%']` default opened a short sheet with a third of the panel empty.
-- An overlay never exceeds 85% of the viewport height. Past that it is a screen, not an overlay.
-
-### Scroll ownership
-
-- A destination view with a time grid keeps one vertical scroller: the grid fills the height the page leaves, and the page does not scroll in that view. On web, `data-page-viewport` bounds the shell content and route wrappers only for that view; other views keep their page scroll and shell bottom clearance.
-- **Exactly one page-level scroll container per overlay, owned by the primitive.**
-- **A caller never nests its own scroll container inside a scrollable sheet**, except for the bounded TimeField columns below. TrueSheet's native scroll coordination stays off by omitting `scrollableRef` while the primitive owns the body scroller. The native footer uses absolute positioning and owns its bottom safe-area inset.
-- **An overlay never opens scrolled away from its own first line.**
-- `overscroll-behavior: contain` on the scroll container, so scrolling inside never scrolls the page behind it.
-
-**TimeField is the one sanctioned nested-scroll exception.** Its hour, minute and optional
-day-period columns scroll only their own values. Each column has a bounded viewport, capped at
-220px and shrinking with the space left by the sheet header, body padding and pinned footer.
-The primitive's `boundedBody` option owns that allocation and keeps the page-level body scroller.
-Columns must not transfer scrolling to the body: web uses `overscroll-behavior: contain`, and
-Android disables nested scrolling on each column and wraps its viewport in a local gesture-handler
-root with a native scroll handler that activates on touch-down and disallows interruption.
-TrueSheet yields the claimed stream before the first move, keeping drags with the column in
-either direction. Simultaneous option tap handlers preserve selection and reject drags, while
-the radio controls retain keyboard and accessibility activation. Scroll indicators expose the
-remaining values.
-
-Render tests on both platforms must prove that the selected values open fully in view and every
-value remains reachable in short, narrow windows. Done stays in the pinned footer, cancellation
-discards the draft, and localized hour-cycle selection and keyboard entry keep their existing
-contract. No other caller gains a nested scroller from this exception.
-
-### Anatomy
-
-Grabber (mobile presentation only) · header (title, optional description, close) · body (the single scroll container) · footer (actions, pinned, never scrolling with the body) · safe-area and keyboard insets on both.
-
-Every sheet footer on web and Android applies the action-row rule in **Buttons** through `ActionRow`: trailing, label-hugging `sm` actions, with the ghost dismissal before the filled action when paired.
-
-**The sheet primitive owns the body's outer padding on both platforms:** 8px at the top,
-24px horizontally and 24px at the bottom. Callers add only spacing between their content groups,
-never a second outer inset or a trailing spacer. A card or row inside the body keeps its own
-internal padding. Header padding is 16px top, 24px horizontally and 8px bottom; the pinned action
-row uses 16px top, 24px horizontally and 24px bottom. Safe-area clearance and mobile footer
-reservation belong to the primitive separately from this content padding.
-
-**Fixed-column date grids keep all seven 44px targets inside the body.** The date picker requests
-a 308px minimum body width. The primitive reduces only that body's horizontal inset as the panel
-narrows below 356px, stepping down the spacing scale (24, 16, 12, 8, 4) to the largest inset that
-still fits the grid, and restores 24px when space permits. The top and bottom padding, header and
-footer stay canonical. This stepped inset applies on both platforms;
-ordinary sheet content keeps its 24px horizontal inset at every supported width.
-
-**The panel is `--bg-elev`, authored opaque.** An overlay sits over arbitrary content, so a translucent panel cannot have its text contrast checked. The backdrop is `--scrim`. Radius 28 at the top on mobile presentation, 20 all round at `sm` and above.
-
-### Dismissal contract
-
-- Escape, backdrop press, the close button and Android back all route through one `requestDismiss(reason)` path. Escape dismisses whatever opened last.
-- A dirty form blocks interactive dismissal and routes to a confirm instead. It never discards silently.
-- On open, set the background `inert`, then move focus into the panel. **For a destructive confirmation, focus the least destructive action.**
-- On close, restore focus to the trigger. If the trigger is gone, move focus to the nearest logical container.
-- The scrim is a control, not decoration, so it keeps its pointer events.
-
-### States
-
-All eight, by name: default · hover · focus · active · disabled · loading · error · empty. The canvas draws the overlay at **both short content and long content** in `design/canvas/Orbit Sobreposicoes.dc.html`, so the sizing and scroll rules are visible rather than described.
-
-### The result dialog
-
-A flow that creates or changes a record closes with the result dialog. It never closes on an empty screen, and never with a toast alone. The introduction is the exception: its first habit ends on the last screen of the introduction, which shows the habit, and no dialog opens over it.
-
-The dialog is centred at every width. The panel is `--bg-elev`, radius 20, `PADDING.cardInset`, sh-3, over `--scrim`. It holds Orbit at 128 in the happy state, a title, one sentence, and at most two actions.
-
-**The sentence comes from the saved record.** It says what was created, for which date and time, and where it lives. It uses `Intl`, the person's clock setting and the account time zone. Each case is one full templated string.
-
-One filled action opens the place the sentence names. One ghost action starts another. Focus moves to the filled action. Escape, a scrim press and Android back dismiss to the surface underneath. The dialog has `role="dialog"`, a name from its title and a description from its sentence. It never dismisses itself.
-
-A one-press reversible action never opens it. Log, skip, select and reorder keep their in-place feedback. A flow with more than one step that creates or changes a record ends in the dialog. A one-press or one-field change keeps in-place feedback. After a destructive flow the dialog shows Orbit in Parado with no hop. A confirmed change inside the conversation stays in the thread.
-
-### The prompt sheet
-
-A sheet in which Orbit offers one thing draws `PromptSheet`. It composes `Sheet` and keeps the one close path of `useSheetHost`. The calendar import, the import with Orbit, the marketing email consent, the referral, the milestone share and the review request use it. A destructive confirmation and the end of trial dialog never use it.
-
-The header row holds the close control and no visible title. The accessible name of the sheet is the title. The body is one centred column, 420 at most: Orbit at 96, the title, one sentence, then any extra content that the offer already has. The milestone card preview scales by the smallest of 1, the column width over 360 and the height that the sheet leaves under its 85% cap over the card height, so the sheet does not scroll. The card is at least 56 tall at 320 wide and at least 120 tall at 375 by 667. Only the preview shrinks: the shared image keeps its 360 width and its full content. A sheet error takes the sentence slot and never adds a block. In a window less than 624 tall, Orbit is 48 and the space between the body column and the footer stack is 24 in place of 40. Orbit is decorative and hidden from assistive technology. It loops as `OrbitMascot` defines, and it never hops. The gap is 12 between Orbit, the title and the sentence. On Android and iOS, in a window less than 624 tall, that gap is 8 and the column starts 8 higher, because the mobile `Sheet` keeps a 24 scroll edge peek under its cap. A prompt sheet with extra content, in a window 700 or less tall (`SHORT_PHONE_HEIGHT`, such as the iPhone SE at 667), moves Orbit at 48 into the header row, centred on the axis of the panel and on the row of the close control. On a phone the height is the window height minus the top and bottom safe area insets. That Orbit stays decorative, takes no press and never covers the close control. The title then starts at the end of the header row, the gaps between the title, the sentence and the extra content are 8, and the space from the extra content to the first button is 16. The other prompt sheets keep Orbit in the body. The close control sits at the end edge, with or without a title.
-
-The title is the `h1` role, on one line at 320 in both languages. The sentence is the `body` role in `--fg-2`. Orbit is Feliz after a milestone (the referral, the milestone share and the review request) and Parado in the other offers.
-
-The pinned footer stacks the actions as the result dialog does: the filled action on top, the ghost action under it, both `sm` and full width inside the 420 column, with a 12px gap. A prompt with a third choice adds a quiet ghost action last. Each sheet keeps every action it has. A sheet error takes the sentence slot and never adds a block. At 320 and 375 wide, at the default text size, the sheet fits with no scroll.
-
-## Buttons
-
-`PillButton` is the one pill CTA. Its geometry is shared data in `packages/shared/src/theme/button.ts` so the two mirrors cannot drift.
-
-- **Variants:** `primary` (accent fill, `--fg-on-primary` text, no glow), `secondary` (fg-1 fill, canvas text), `ghost` (transparent, inset 1.5px hairline-strong ring), `destructive` (status-bad fill), `caution` (status-overdue fill). `ConfirmDialog` builds its action row from `PillButton`, never a hand-rolled pill.
-- **Sizes:** `sm` is the default for every pill. Explicit `md` is reserved for the single primary action that ends a flow: a form submit, a Wrapped player action, or the full-width action of a mobile overlay. At most one `md` pill renders per view. A size keeps its visible height plus horizontal padding plus label, icon and gap. Small pills extend their hit area to 48px around their existing visible box. Keep the visible edges and action-row gaps unchanged; give clipping or native hit-testing parents room for the extension, and never overlap another target. Never hand-tune per call.
-- **Action rows:** two or more pills acting on the same section render through one `ActionRow`, in one size, on one line at the trailing edge with a 12px gap. Ghost actions precede the filled action. Wrap only when the row cannot fit, and retain the trailing edge on every wrapped line. Sheet footers apply this same rule. The result dialog and the prompt sheet are the exception. Each stacks a filled action and a ghost action under it, both `sm` and full width, with a 12px gap. The prompt sheet may add one quiet ghost action under those two. No other surface uses that stack.
-- **Per-item actions:** body feedback fills the complete rounded row, including behind sibling trailing actions, while the body is under the pointer or finger. Only the innermost control under the pointer or finger shows a hover or press fill. While a nested or trailing action is hovered or pressed, that action paints its own `--bg-hover` fill and the row stays at rest. The row fill returns when the pointer leaves the action but stays on the row body (#2057). Keyboard focus on the body or on a trailing action keeps the row lit, and the focused action paints `--bg-row-action` on top. While a nested control is under the pointer, the row and its supporting text stay at rest, also under keyboard focus. An action on one list item belongs in that row's own trailing action slot, never in a pill stacked under the item. In Orbit write previews (pending operation card and breakdown suggestion), acting, completed and failed rows keep that slot beside the words when both fit. When they do not fit, the words take the full row width and the slot wraps to a trailing line inside the row (#2048, #2789). Read blocks, the day summary and action chips keep the slot beside the words in every state (#2048).
-- **Width, hug by default.** A lone CTA in a wide container caps at about 360px and never spans a desktop content column. Full-width is sanctioned ONLY in: the single primary action of a mobile overlay, a form submit at or below the mobile breakpoint, and a full-screen empty-state primary CTA.
-- **Empty-state actions** follow the same action-row rule and hug their labels.
-- **Labels are verb-first and 1 to 2 words.** Strip words the surrounding title already carries. A confirmation button repeats the consequence, so the dialog is answerable without reading the body: "Delete habit", never "Yes". A quick option follows the 4-word rule in Voice. The destination action of the result dialog may have 4 words, for example `Ver hábitos de hoje`.
-- **One label per CTA intent per surface, and the name survives the whole flow.**
-- **Keep submit enabled until the request starts.** Then the submit waits: it is disabled and `aria-busy`, it **keeps the original label** and its size, and its face takes the skeleton treatment (`SkeletonFace`: the `Skeleton` pulse from the same tokens). The label is what tells assistive tech which button is busy. Under reduced motion the face holds the still skeleton tone.
-- **A waiting Apple sign-in pill keeps Apple's face.** Apple's sign-in rules fix its colours, logo and title, so on web and Android it takes no skeleton face. It is disabled and `aria-busy`, and it dims to the existing disabled opacity (0.4), as Apple's iPhone control does, with no new token.
-- **Third-party sign-in marks keep their own brand colours in both themes; Google uses its 20px SVG with a 10px label gap and 12px horizontal padding.** Apple follows Apple's button rules in [Apple sign-in surfaces](design/apple-sign-in-surfaces.md): a white button on the dark theme, a black one on the light theme, a title at 43% of the button height, and 8% of the button width on each inline edge, so the logo and title stay centred and the title keeps Apple's minimum trailing margin. Both provider pills rest at 44. At large text the Google pill, and the Apple pill on web and Android, wrap the title inside a taller pill that keeps the 22px corner radius, with the mark on the first line; on iPhone the Apple action is Apple's native button at a fixed 44pt, and its title does not wrap.
-- **Universal actions use `IconButton`.** Refresh and retry always use `RefreshCw`. Close and cancel, add, edit, delete, share, copy, search, settings, more, back, next, previous and expand use their standard glyphs. The shared platform mirrors wrap `PillButton` with one 48px round target: 44px round paint and a transparent 2px hit extension on every side, a 20px glyph and no resting border. The neutral hover and press fill stays inside that 44px circle, with a resolved 22px radius. Every lone icon action directly below start-aligned text in a column starts its glyph on the text column: `edge="start"` moves the paint back by the glyph's 12px side inset, and the fill extends into the column's gutter. The nearest clipping ancestor gives at least 14px of inline gutter for that move and the 2px hit extension. Centred empty and error states, rows and action rows keep the plain primitive (#2061). Keep disabled, busy, focus and expanded behavior; a busy action retains its accessible name. Web supplies the localized name as both accessible label and tooltip. Android supplies the same accessible name.
-- **Text carries contextual intent.** Keep the flow-ending primary action's consequence, required Google and Apple sign-in wording, and contextual requests, choices and destination labels specified by the active drawing. The Metas empty invitation retains its single Create goal pill, primary below 768px and secondary at 768px and wider on both platforms. Wrapped retains labelled Back and Continue pills and its final Download and Share actions in one trailing small action row with 12px gaps. Every sheet footer retains its drawn labelled ghost Cancel before the filled consequence; both use the same small size and horizontal padding. The referral and milestone sharing footers retain their labelled Share and Download consequences, and notification detail retains its labelled destructive Delete. These drawn text exceptions are scoped to their owning components and labels in `local/no-text-icon-action`; other universal actions in those components still use icons. API-key creation uses one plus entry opening scoped and unscoped choices with their existing visible labels because a plus glyph cannot distinguish those actions. Menu and list rows keep their contextual text. A standalone universal action gains no visible label beside its glyph. A permitted text action can carry a leading glyph sized and gapped from its size token.
-- **Enforcement:** `local/no-text-icon-action` rejects text buttons using the universal-action labels in either locale, including translated and aliased controls. The [icon action inventory](design/icon-action-surfaces.md) records the paired consumers and retained text boundaries.
-- **Press feedback:** `scale(0.96)` on pointer-down over 150ms, `ease-out`, via a CSS transition so a release mid-press returns smoothly. A `static` prop disables it where motion would distract.
-- **Orbit never sits on a filled pill or on a `--primary` fill.** The moon is `--primary`, so on a fill it disappears or meets its own colour. A pill that carries Orbit is `ghost`; a filled action carries its label only. `apps/web/__tests__/components/ui/orbit-mascot-fill-sweep.test.ts` enforces it on both platforms.
 
 ## Surface rules
 
@@ -2162,7 +2035,7 @@ The same test governs any future external component, from any source. Nothing en
 - No em dashes and no en dashes. No UPPERCASE typed into a string.
 - No `<br>` to hand-break copy.
 - No text button where a universal glyph exists; no icon-only control without an accessible label.
-- No full-bleed pill CTAs outside the **Buttons** allowlist.
+- No full-bleed pill CTAs outside the [Buttons](design/spec/buttons-overlay.md) allowlist.
 - No ad-hoc raw pill button, no hand-tuned button height or padding.
 - No fabricated numbers in a shipped UI.
 - No numeric design score.

@@ -459,7 +459,7 @@ One amendment covers every active drawing. Each Astra glyph, each hollow Orbit m
 
 | The drawing draws | The rule that wins |
 |---|---|
-| Primary action disabled at 0.4 opacity | Submit stays enabled (`DESIGN.md` Buttons) |
+| Primary action disabled at 0.4 opacity | Submit stays enabled (`design/spec/buttons-overlay.md` Buttons) |
 | Progress dots are `aria-hidden` with no text | Progress has the accessible name `Passo {position} de {total}` |
 | Summary chips are 44 high | The 48 touch floor |
 | The selected option ring is `--fg-1` | Focus owns the `--fg-1` ring. Selected uses the current-position ring in `--primary` |
