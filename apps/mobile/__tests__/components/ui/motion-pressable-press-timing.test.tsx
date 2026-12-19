@@ -67,6 +67,20 @@ describe('motion pressable press timing', () => {
     }
   })
 
+  it('gives a function child no pressed, so a child that spreads its state renders nothing on press', async () => {
+    let tree!: ReactTestRenderer
+    let renders = 0
+    let keys: string[] = []
+    await act(() => { tree = create(<Profiler id="spread" onRender={() => { renders += 1 }}><InsetFocusPressable onPress={vi.fn()}>{(state) => { keys = Object.keys({ ...state }); return <View /> }}</InsetFocusPressable></Profiler>) })
+    const before = renders
+    const host = pressableOf(tree)
+    await act(() => { (host.props.onPressIn as () => void)() })
+    await act(() => { (host.props.onPressOut as () => void)() })
+    expect(keys).toEqual(['focused', 'press'])
+    expect(renders - before).toBe(0)
+    await act(() => tree.update(<></>))
+  })
+
   it('lights the face on press in and clears it on press out through the pressed patch, with no render', async () => {
     let tree!: ReactTestRenderer
     await act(() => { tree = create(<MotionPressable onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : undefined })} />) })
