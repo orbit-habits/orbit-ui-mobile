@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native'
 import { nativeBuildVersion } from 'expo-application'
 import { captureAndroidUpdateSheetShown } from '@/lib/posthog'
-import { captureError } from '@/lib/sentry'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { captureException } from '@sentry/react-native'
 import { useTranslation } from 'react-i18next'
 import { Sheet } from '@/components/ui/sheet'
 import { useSheetPresence } from '@/components/ui/sheet-presence'
@@ -179,7 +179,7 @@ export function VersionUpdateDrawer({ suppressed }: Readonly<{ suppressed: boole
 
   const handleIosUpdate = useCallback(() => {
     if (!iosStoreUrl) return
-    void Linking.openURL(iosStoreUrl).catch(captureError)
+    void Linking.openURL(iosStoreUrl).catch(captureException)
     dismissUpdate()
   }, [iosStoreUrl, dismissUpdate])
 
