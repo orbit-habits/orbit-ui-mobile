@@ -7,6 +7,9 @@ import { createMockConfig, createMockHabit, createMockProfile } from '@orbit/sha
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { stubUpstream } from '@/__tests__/support/server-api'
 import { EditHabitModal } from '@/components/habits/edit-habit-modal'
+import { HabitFormFields } from '@/components/habits/habit-form-fields'
+import { useHabitForm } from '@/hooks/use-habit-form'
+import { useTagSelection } from '@/hooks/use-tag-selection'
 import { useAuthStore } from '@/stores/auth-store'
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => (await import('@/__tests__/support/server-api')).signedInCookies('account-a') }))
@@ -96,4 +99,23 @@ it('gives the emoji of Orbit to a person who picked one and then asks for one', 
   await askForEmoji()
   await answerArrives()
   await vi.waitFor(() => expect(well()).toHaveTextContent('📚'))
+})
+
+type FieldsProps = React.ComponentProps<typeof HabitFormFields>
+function NewHabitFields(props: Readonly<Pick<FieldsProps, 'onSuggestSetup' | 'onPhraseOwnershipChange'>>) {
+  return <HabitFormFields {...props} formHelpers={useHabitForm({ initialData: { itemType: 'habit' } })} tags={useTagSelection()} selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={vi.fn()} reminderTimes={[]} onReminderTimesChange={vi.fn()} />
+}
+
+it('still reports the time the person set while Ask Orbit reads once the answer arrives', async () => {
+  let answerNow!: () => void
+  const held = new Promise<void>((resolve) => { answerNow = resolve })
+  const report = vi.fn()
+  const ask = async () => { await held; return { setup: true, checklist: false, subHabits: false, checklistItems: 0, subHabitItems: 0 } }
+  render(<QueryClientProvider client={new QueryClient()}><NewHabitFields onSuggestSetup={ask} onPhraseOwnershipChange={report} /></QueryClientProvider>)
+  await type(screen.getByRole('textbox', { name: 'habits.form.describe' }), 'Build a stronger routine')
+  await press('habits.form.askAstra')
+  await type(await openTiming(), '9:30 AM')
+  await act(async () => { answerNow() })
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'habits.form.askAstra' })).toBeNull())
+  expect(report).toHaveBeenLastCalledWith(expect.objectContaining({ chose: { dueTime: true } }))
 })

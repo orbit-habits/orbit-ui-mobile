@@ -6,6 +6,9 @@ import { API } from '@orbit/shared/api'
 import { createMockConfigResponse, createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { EditHabitModal } from '@/components/habits/edit-habit-modal'
+import { HabitFormFields } from '@/components/habits/habit-form-fields'
+import { useHabitForm } from '@/hooks/use-habit-form'
+import { useTagSelection } from '@/hooks/use-tag-selection'
 import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
 import { setToken } from '@/lib/secure-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -100,4 +103,24 @@ it('gives the emoji of Orbit to a person who picked one and then asks for one', 
   await askForEmoji()
   await answerArrives()
   await until(() => expect(emoji()).toBe('📚'))
+})
+
+type FieldsProps = React.ComponentProps<typeof HabitFormFields>
+function NewHabitFields(props: Readonly<Pick<FieldsProps, 'onSuggestSetup' | 'onPhraseOwnershipChange'>>) {
+  return <HabitFormFields {...props} formHelpers={useHabitForm({ initialData: { itemType: 'habit' } })} tags={useTagSelection()} selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={vi.fn()} onUpgrade={vi.fn()} reminderTimes={[]} onReminderTimesChange={vi.fn()} />
+}
+
+it('still reports the time the person set while Ask Orbit reads once the answer arrives', async () => {
+  let answerNow!: () => void
+  const held = new Promise<void>((resolve) => { answerNow = resolve })
+  const report = vi.fn()
+  const ask = async () => { await held; return { setup: true, checklist: false, subHabits: false, checklistItems: 0, subHabitItems: 0 } }
+  await settle(() => { tree = create(<QueryClientProvider client={new QueryClient()}><PushNotificationsProvider><NewHabitFields onSuggestSetup={ask} onPhraseOwnershipChange={report} /></PushNotificationsProvider></QueryClientProvider>) })
+  await type('habits.form.describe', 'Build a stronger routine')
+  await press('habits.form.askAstra')
+  await pressTitled('habits.form.timingAndReminder')
+  await type('habits.form.exactTime', '9:30 AM')
+  await settle(() => { answerNow() })
+  await until(() => expect(control('habits.form.askAstra')).toBeUndefined())
+  expect(report).toHaveBeenLastCalledWith(expect.objectContaining({ chose: { dueTime: true } }))
 })
