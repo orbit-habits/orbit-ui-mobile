@@ -38,7 +38,7 @@ export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, onReminde
     getValues: () => form.getValues(),
     setField: (field, value) => form.setValue(field, value as never, { shouldDirty: true }),
   }), [form])
-  const applySchedule = useCallback((patch: HabitFormSuggestionPatch) => applySuggestionSchedule(patch, formHelpers), [formHelpers])
+  const applySchedule = useCallback((patch: HabitFormSuggestionPatch, ownership: HabitPhraseFormOwnership) => applySuggestionSchedule(patch, formHelpers, ownership), [formHelpers])
   return useGuidedHabitFlowCore({
     mode, lockedGeneral, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange,
     locale: useLocale(),
