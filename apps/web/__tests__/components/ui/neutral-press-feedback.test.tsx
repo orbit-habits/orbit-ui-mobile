@@ -75,15 +75,19 @@ async function holdControl(page: Page, control: Locator, hasTouch: boolean) {
   const x = bounds!.x + bounds!.width / 2
   const y = bounds!.y + bounds!.height / 2
   await session.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' })
+  let dispatchFailure: unknown
+  const recordFailure = (error: unknown) => { dispatchFailure ??= error }
   void session.send('Input.dispatchMouseEvent', {
     type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1,
-  }).catch(() => {})
+  }).catch(recordFailure)
   await expect.poll(() => page.locator('html').getAttribute('data-pointer-type')).toBe('touch')
+  expect(dispatchFailure, 'press dispatch failure').toBeUndefined()
   return async (afterLift?: () => Promise<void>) => {
     void session.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1,
-    }).catch(() => {})
+    }).catch(recordFailure)
     await expect.poll(() => page.locator('html').getAttribute('data-pointer-release-type')).toBe('touch')
+    expect(dispatchFailure, 'release dispatch failure').toBeUndefined()
     await afterLift?.()
     await session.send('Emulation.setEmitTouchEventsForMouse', { enabled: false })
     await page.mouse.move(1, 1)
