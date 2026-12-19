@@ -834,12 +834,12 @@ describe('useLogHabit', () => {
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.lists(), refetchType: 'all' })
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: habitKeys.count() })
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.calendarPrefix() })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.calendarPrefix(), refetchType: 'none' })
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: habitKeys.summaryPrefix(),
     })
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: gamificationKeys.all })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: gamificationKeys.all, refetchType: 'none' })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: profileKeys.all })
   })
 
@@ -868,8 +868,33 @@ describe('useLogHabit', () => {
     expect(mockedLogHabit).toHaveBeenCalledWith('h-1', {
       date: '2025-01-15',
     }, 'account-a')
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.logs('h-1') })
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.metrics('h-1') })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.logs('h-1'), refetchType: 'none' })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.metrics('h-1'), refetchType: 'none' })
+  })
+
+  it('reads at once only what the screen shows, and a destination reads its stale data when it mounts', async () => {
+    const { logHabit } = await import('@/lib/actions/habits')
+    vi.mocked(logHabit).mockResolvedValue({ logId: 'log-x', isFirstCompletionToday: false, currentStreak: 1 })
+    const queryClient = createQueryClient()
+    const wrapper = createWrapper(queryClient)
+    const keys = [gamificationKeys.profile(), habitKeys.logs('parent'), habitKeys.retrospective('month'), habitKeys.calendar('2026-12-01', '2026-12-31')]
+    const reads = keys.map(() => vi.fn(async () => ({ habits: [], logs: {} })))
+    const mount = (index: number) => renderHook(() => useQuery({ queryKey: keys[index]!, queryFn: reads[index], staleTime: Infinity }), { wrapper })
+    const counts = () => reads.map((read) => read.mock.calls.length)
+    const idle = () => waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    for (const index of [0, 1, 2]) mount(index)
+    mount(3).unmount()
+    await idle()
+    const { result } = renderHook(() => useLogHabit(), { wrapper })
+
+    await act(() => result.current.mutateAsync({ habitId: 'h-1', intent: 'log' }))
+    await idle()
+
+    expect(counts()).toEqual([1, 2, 2, 1])
+    mount(3)
+    await waitFor(() => expect(reads[3]).toHaveBeenCalledTimes(2))
+    await act(() => result.current.mutateAsync({ habitId: 'h-1', intent: 'unlog' }))
+    await waitFor(() => expect(reads[0]).toHaveBeenCalledTimes(2))
   })
 
   it.each(['log', 'unlog'] as const)('shows the detail %s before the log action settles and restores it on failure', async (intent) => {

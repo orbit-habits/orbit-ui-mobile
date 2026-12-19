@@ -1,4 +1,3 @@
-import { queryKeysOfBlurredTabs } from '@/hooks/use-refresh-on-focus'
 import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,settleHabitLogLists,writeOptimisticHabitLog } from '@orbit/shared/hooks'
 import { withAccountGuard,type HabitAccount } from './use-habit-mutation-shared'
 import type { UseMutationOptions } from '@tanstack/react-query'
@@ -330,7 +329,7 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
   const callback: NonNullable<HabitLogOptions['onSettled']> = (data, error, { habitId }, context) => {
     if (context?.account.stillCurrent() === false) return
     const logged = !error && !isQueuedResult(data)
-    const isShown = showsAfterHabitLog(queryKeysOfBlurredTabs())
+    const isShown = showsAfterHabitLog()
     if (logged) invalidateDerivedHabitLogQueries(queryClient, isShown)
     const today = logged ? context?.retryAllDoneDate : null
     finalizeHabitMutation(queryClient, data, error, {

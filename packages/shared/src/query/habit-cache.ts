@@ -328,9 +328,12 @@ export function deduplicateHabitList(items: HabitScheduleItem[]): HabitScheduleI
 
 export type ShownQuery = NonNullable<InvalidateQueryFilters['predicate']>
 
-/** The queries that a log reads at once. The shell holds the gamification profile and shows none of it, and `applyHabitLogSuccess` reads it when a log changes it. `offScreen` names the data of the screens that stay mounted but hidden. */
-export function showsAfterHabitLog(offScreen: readonly QueryKey[] = []): ShownQuery {
-  const hidden = [gamificationKeys.profile(), ...offScreen]
+/** The query keys of each screen that stays mounted while another screen shows. */
+export const offScreenQueryKeys = new Set<readonly QueryKey[]>()
+
+/** The queries that a log reads at once. The shell holds the gamification profile and shows none of it, and `applyHabitLogSuccess` reads it when a log changes it. */
+export function showsAfterHabitLog(): ShownQuery {
+  const hidden = [gamificationKeys.profile(), ...[...offScreenQueryKeys].flat()]
   return ({ queryKey }) => !hidden.some((prefix) => partialMatchKey(queryKey, prefix))
 }
 

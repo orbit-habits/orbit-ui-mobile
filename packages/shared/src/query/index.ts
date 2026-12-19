@@ -49,6 +49,7 @@ export {
   invalidateDerivedHabitLogQueries,
   invalidateHabitFamily,
   showsAfterHabitLog,
+  offScreenQueryKeys,
   invalidateBulkMoveParentQueries,
   habitListMutationKey,
   countHabitListWrites,

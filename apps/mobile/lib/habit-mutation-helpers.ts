@@ -418,7 +418,6 @@ interface HabitInvalidationOptions {
   includeProfile?: boolean
   includeLists?: boolean
   includeCount?: boolean
-  /** Only the log path passes it. A query that it rejects goes stale and reads on its next view. */
   isShown?: ShownQuery
 }
 

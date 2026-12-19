@@ -2013,16 +2013,16 @@ describe('mobile habit hooks', () => {
 
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists(), refetchType: 'none' })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.logs('habit-1'),
+      queryKey: habitKeys.logs('habit-1'), refetchType: 'none',
     })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.metrics('habit-1'),
+      queryKey: habitKeys.metrics('habit-1'), refetchType: 'none',
     })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: habitKeys.summaryPrefix(),
     })
     expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: gamificationKeys.all })
+    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: gamificationKeys.all, refetchType: 'none' })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
   })
 
