@@ -12,6 +12,7 @@ import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readPull, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
+import { PROOF_LIMITS } from "../lib/staging-proof.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { ceilingLeftMs, directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, ownerStepsEnv, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
@@ -157,6 +158,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
       launch: (options) => { launched.push(options); return Promise.resolve({ exitCode: 0, killed: null, sessionId: "s1", utilization: 0.2, resetsAt: RESETS_AT, status: "allowed", result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null }, ...(limit ?? {}) }) },
       ceilingLeftMs, KILL_REASONS, WORKER_LIMITS,
       questionsInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
+      proofInvocation: ({ token: value }) => ({ command: { executable: "claude", args: ["proof"] }, environment: { GH_TOKEN: value } }),
       findingInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-sonnet-5-5", "finding"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       harnessReviewInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5", "harness-review"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       worktreeOccupants: (worktree) => (calls.push(["occupants", worktree]), occupants),
@@ -9805,8 +9807,111 @@ const proofItemCases = async () => {
   same("drive: a passed proof leaves the other items of the line, so the ticket gets owner-work and no close", rest.state, [0, 0, ["owner-work"]])
 }
 
+/** A merged ticket whose Remaining line holds a `proof:` item gets one proof run and one record, one proof at a time. */
+const proofCases = async () => {
+  const merged = (number) => ({ number: number - 5, body: `Tracks ${REPOSITORY}#${number}\n\nRemaining: proof: run the owner-water cases, expect 36 of 36`, mergedAt: iso(-60 * 1000), headRefName: `chore/ticket-${number}`, mergeCommit: { oid: HEAD } })
+  const proofScene = (numbers, answer, { serves = HEAD, files = [] } = {}) => {
+    const tickets = numbers.map((number) => ticket(number, { body: "Do the work.\n\n## Best approach\n\nMeasure: 36 of 36 owner-water cases on staging\n" }))
+    const scene = scenario({ tickets, driver: {}, routes: [["compare/", JSON.stringify({ status: "behind" })], ["--state merged", (args) => JSON.stringify(numbers.filter((number) => args.join(" ").includes(`#${number}"`)).map(merged))]] })
+    keepWrites(scene, tickets)
+    const ends = []
+    scene.env.fetchJson = async (url, { headers }) => ({ body: { commit: serves, headers } })
+    scene.env.releasePorts = { changedFiles: async () => files }
+    const launch = scene.env.worker.launch
+    scene.env.worker.launch = (options) => {
+      if (!String(options.order).startsWith("Run the staging proof")) return launch(options)
+      scene.launched.push(options)
+      writeFileSync(options.logFile, `${JSON.stringify({ type: "result", result: answer })}\n`)
+      return new Promise((resolve) => ends.push(() => resolve({ exitCode: 0, killed: null, result: { usageLimitReached: false, authenticationFailed: false } })))
+    }
+    const runs = () => scene.launched.filter((options) => String(options.order).startsWith("Run the staging proof"))
+    const end = async () => { ends.shift()(); await scene.mem.proof }
+    return { scene, tickets, runs, end, endMidTick: async () => { const { readTickets } = scene.env.github; scene.env.github.readTickets = async () => { const stale = await readTickets(); scene.env.github.readTickets = readTickets; await end(); return stale }; await scene.run() } }
+  }
+
+  const passed = proofScene([7], "All ran.\nMeasured: 36 of 36 on staging")
+  await passed.scene.run()
+  await passed.scene.run()
+  same("drive: a merged ticket with a staging proof gets one proof run, with its item, its Measure and its merge commit", [passed.runs().length, ["#7", "run the owner-water cases", "36 of 36 owner-water cases on staging", HEAD].every((text) => passed.runs()[0]?.order.includes(text)), passed.scene.launched.length], [1, true, 1])
+  await passed.endMidTick()
+  await passed.scene.run()
+  const written = commentsOf(passed.scene.calls, 7)
+  same("drive: a passed proof writes one owner-work-done record with the Measured line, and the ticket closes with that line and no second run",
+    [written.filter((text) => text.startsWith(marked("owner-work-done", "Proof passed for #2\n\nMeasured: 36 of 36 on staging"))).length, written.at(-1).includes("Measured: 36 of 36 on staging"), only(passed.scene.calls, "closeTicket"), passed.runs().length], [1, true, [["closeTicket", 7]], 1])
+
+  const two = proofScene([7, 8], "Measured: 36 of 36 on staging")
+  let down = true; two.scene.env.fetchJson = async (url, { headers }) => { if (!down) return { body: { commit: HEAD, headers } }; down = false; throw new Error("staging answers 503") }
+  await two.scene.run()
+  await two.scene.run()
+  const whileFirst = [two.runs().length, two.scene.mem.proofAsked.has(7)]
+  await two.end()
+  await two.scene.run()
+  same("drive: a second proof waits while one runs, and a failed health read of one ticket starts its wait clock and stops no other proof", [whileFirst, two.runs().map((options) => /ticket #(\d+)/.exec(options.order)[1])], [[1, true], ["8", "7"]])
+
+  const failed = proofScene([7], "Failed: 34 of 36 passed")
+  await failed.scene.run()
+  await failed.endMidTick()
+  await failed.scene.run()
+  const parked = [failed.tickets[0].labels.includes("parked"), commentsOf(failed.scene.calls, 7).some((text) => text.startsWith(marked("proof-failed", "Proof failed for #2"))), failed.runs().length]
+  failed.tickets[0].labels.splice(failed.tickets[0].labels.indexOf("parked"), 1)
+  await failed.scene.run()
+  same("drive: a failed proof writes its result, parks the ticket, and after the park a build takes the work with no second run of the same merge", [...parked, failed.runs().length, failed.scene.launched.some((options) => /chore-ticket-7/.test(options.worktree))], [true, true, 1, 1, true])
+
+  const blocked = proofScene([7], "Blocked: no eval credentials")
+  await blocked.scene.run()
+  await blocked.end()
+  const record = blocked.tickets[0].comments.at(-1)
+  record.createdAt = iso(-60 * 1000)
+  await blocked.scene.run()
+  const early = blocked.runs().length
+  record.createdAt = iso(-2 * 3600 * 1000)
+  await blocked.scene.run()
+  same("drive: a proof with no result records why and runs again only after an hour, with no park", [record.kind, early, blocked.runs().length, blocked.tickets[0].labels.includes("parked")], ["proof-blocked", 1, 2, false])
+  for (const offset of [-3, -4]) blocked.tickets[0].comments.push(comment("proof-blocked", "Proof blocked for #2\n\nno sign-in", offset * 3600 * 1000))
+  await blocked.end()
+  same("drive: the third proof with no result parks the ticket", blocked.tickets[0].labels.includes("parked"), true)
+
+  const behind = proofScene([7], "", { serves: NEXT_HEAD, files: ["apps/web/app/page.tsx"] })
+  await behind.scene.run()
+  same("drive: a proof waits while staging does not serve its merge, and asks the release train for it", [behind.runs().length, JSON.parse(readFileSync(join(behind.scene.env.stateDir, "release-train.json"), "utf8")).requested], [0, true])
+  const noRelease = proofScene([7], "", { serves: NEXT_HEAD, files: ["evals/cases.yaml"] })
+  await noRelease.scene.run()
+  same("drive: a proof runs when the commits that staging lacks change no file of the web release", noRelease.runs().length, 1)
+
+  const held = proofScene([7], "")
+  writeFileSync(join(held.scene.env.stateDir, "eval-hold.json"), JSON.stringify({ target: "staging", run: "owner-hold", expiresAt: iso(3600 * 1000) }))
+  await held.scene.run()
+  const sent = proofScene([7], ""), train = trainFile(["verified", "verified", "verified", "verified"]); train.train.steps.unshift({ id: "web-staging", kind: "release", service: "web", environment: "staging", state: "dispatching" }); writeFileSync(join(sent.scene.env.stateDir, "release-train.json"), JSON.stringify(train)); await sent.scene.run()
+  same("drive: a proof waits while another run holds staging or a saved staging release step still dispatches", [held.runs().length, sent.runs().length], [0, 0])
+
+  // A restarted driver holds no timer and no slot of the run, so it reads the pid file and `proof.json`.
+  const adopted = (age) => {
+    const proof = proofScene([7], "")
+    writeFileSync(join(proof.scene.env.stateDir, "proof.pid"), JSON.stringify({ pid: process.pid, worktree: "/r/orbit-worktrees/ui/proof", startedAt: iso(-age) }))
+    return proof
+  }
+  const overdue = adopted(PROOF_LIMITS.hardCeilingMs + 60 * 1000)
+  await overdue.scene.run()
+  await overdue.scene.run()
+  same("drive: an adopted proof run past its 3 hour ceiling gets SIGTERM, then SIGKILL, and no second run starts", [only(overdue.scene.calls, "kill"), overdue.runs().length], [[["kill", process.pid, "SIGTERM"], ["kill", process.pid, "SIGKILL"]], 0])
+  const young = adopted(WORKER_LIMITS.hardCeilingMs + 60 * 1000)
+  await young.scene.run()
+  same("drive: an adopted proof run inside its ceiling and past the worker ceiling is left alone", [only(young.scene.calls, "kill"), young.runs().length], [[], 0])
+
+  const unended = proofScene([7], "")
+  const stateFile = join(unended.scene.env.stateDir, "proof.json"), logFile = join(unended.scene.env.stateDir, "logs", "proof-before.log")
+  writeFileSync(logFile, resultLine("Measured: 36 of 36 on staging"))
+  writeFileSync(stateFile, JSON.stringify({ startedAt: iso(-3600 * 1000), logFile, endedAt: null, ticket: 7, pullNumber: 2, until: iso(2 * 3600 * 1000) }))
+  await unended.scene.run()
+  const ended = JSON.parse(readFileSync(stateFile, "utf8")).endedAt
+  await unended.scene.run()
+  same("drive: a proof run that ended across a restart is reaped, its record is written once and no second run starts",
+    [ended, commentsOf(unended.scene.calls, 7).filter((entry) => entry.startsWith(marked("owner-work-done", "Proof passed for #2"))).length, unended.runs().length], [iso(0), 1, 0])
+}
+
 export const driverUnit = async () => {
   await proofItemCases()
+  await proofCases()
   await diffBarCases()
   await permanentFixCases()
   await redCases()
