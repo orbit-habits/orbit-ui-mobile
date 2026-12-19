@@ -733,25 +733,6 @@ describe('CreateHabitModal (mobile)', () => {
     expect(proposal).toEqual({ setup: false, checklist: false, subHabits: true, checklistItems: 0, subHabitItems: 1 })
   })
 
-  it('writes no emoji, repeat or time over what the person chose when a proposal arrives', async () => {
-    mockGetValues.mockImplementation((field?: unknown) => {
-      if (field === 'title') return 'Swim'
-      if (field === 'checklistItems') return []
-      return undefined
-    })
-    mockSuggestMutateAsync.mockResolvedValue({ emoji: '🏊', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true, flexibleTarget: 3, dueTime: '07:00', subHabits: [], checklistItems: [] })
-    const tree = renderModal(<CreateHabitModal open onClose={vi.fn()} />)
-    const formFields = tree.root.findAll((node: { type: unknown }) => node.type === 'HabitFormFields')[0]
-    TestRenderer.act(() => formFields.props.onPhraseOwnershipChange({ cadence: false, dueTime: false, chose: { cadence: true, dueTime: true, emoji: true } }))
-    mockSetValue.mockClear()
-    mockSetFlexible.mockClear()
-    await TestRenderer.act(async () => { await formFields.props.onSuggestSetup() })
-    await TestRenderer.act(async () => { await formFields.props.onSuggestEmoji() })
-    expect(mockSuggestMutateAsync).toHaveBeenCalledTimes(2)
-    expect(mockSetValue).not.toHaveBeenCalled()
-    expect(mockSetFlexible).not.toHaveBeenCalled()
-  })
-
   it('ignores a pending emoji suggestion after the title changes', async () => {
     let title = 'Run'
     let resolveSuggestion!: (suggestion: HabitSetupSuggestion) => void

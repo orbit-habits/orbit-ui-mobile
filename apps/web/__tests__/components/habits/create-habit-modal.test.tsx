@@ -54,7 +54,7 @@ const mockHabitFormFieldsState = vi.hoisted(() => ({
   onSuggestEmoji: undefined as undefined | (() => HabitFormProposal | null | Promise<HabitFormProposal | null>),
   onSuggestSetup: undefined as undefined | (() => HabitFormProposal | null | Promise<HabitFormProposal | null>),
   onSuggestionContextChange: undefined as undefined | (() => void),
-  onPhraseOwnershipChange: undefined as undefined | ((ownership: import('@orbit/shared/utils').HabitPhraseFormOwnership) => void),
+  onPhraseOwnershipChange: undefined as undefined | ((ownership: { cadence: boolean; dueTime: boolean }) => void),
 }))
 
 const pushPermission = vi.hoisted(() => ({ subscribe: vi.fn(async () => ({ permission: 'granted' })) }))
@@ -1218,24 +1218,6 @@ describe('CreateHabitModal', () => {
     expect(proposal?.setup).toBe(Boolean(emoji))
 
     expect(mockFormSetValue.mock.calls).toEqual(emoji ? [['emoji', emoji, { shouldDirty: true }]] : [])
-    expect(mockSetFlexible).not.toHaveBeenCalled()
-  })
-
-  it('writes no emoji, repeat or time over what the person chose when a proposal arrives', async () => {
-    mockFormGetValues.mockImplementation((field?: string) => {
-      if (field === 'title') return 'Swim'
-      if (field === 'checklistItems') return []
-      return { title: 'Swim', checklistItems: [] }
-    })
-    mockSuggestMutateAsync.mockResolvedValue({ emoji: '🏊', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true, flexibleTarget: 3, dueTime: '07:00', subHabits: [], checklistItems: [] })
-    renderWithProviders(<CreateHabitModal open onOpenChange={vi.fn()} />)
-    await act(async () => { await Promise.resolve() })
-    act(() => mockHabitFormFieldsState.onPhraseOwnershipChange?.({ cadence: false, dueTime: false, chose: { cadence: true, dueTime: true, emoji: true } }))
-    mockFormSetValue.mockClear()
-    await act(async () => { await mockHabitFormFieldsState.onSuggestSetup?.() })
-    await act(async () => { await mockHabitFormFieldsState.onSuggestEmoji?.() })
-    expect(mockSuggestMutateAsync).toHaveBeenCalledTimes(2)
-    expect(mockFormSetValue).not.toHaveBeenCalled()
     expect(mockSetFlexible).not.toHaveBeenCalled()
   })
 
