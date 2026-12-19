@@ -323,7 +323,7 @@ describe('ReviewMomentSheet (mobile)', () => {
     expect(findByType(tree, 'Sheet')).toHaveLength(0)
   })
 
-  it('names the sheet by its title, and snoozes from its close control', async () => {
+  it('names the sheet by its title, and takes it away from its close control', async () => {
     sheetUnderTest.real = true
     const tree = await render()
     await armReview('review-streak-7')
@@ -333,15 +333,17 @@ describe('ReviewMomentSheet (mobile)', () => {
     expect(hosts('reviewMoment.streakTitle').filter((node) => node.props.accessible === true)).toHaveLength(1)
     const close = hosts('common.close')
     expect(close).toHaveLength(1)
+    // The prompt's reservation and the real sheet's own registration.
+    expect(useUIStore.getState().openOverlayIds).toHaveLength(2)
 
     await TestRenderer.act(async () => {
       ;(close[0]!.props.onPress as () => void)()
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(reviewReminder.dismiss).toHaveBeenCalledTimes(1)
-    expect(reviewReminder.requestReview).not.toHaveBeenCalled()
     expect(hosts('common.close')).toHaveLength(0)
+    expect(hosts('reviewMoment.streakTitle')).toHaveLength(0)
+    expect(useUIStore.getState().openOverlayIds).toEqual([])
   })
 
   it('requests the native review on the CTA without snoozing', async () => {
