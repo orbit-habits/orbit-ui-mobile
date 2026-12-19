@@ -980,14 +980,19 @@ const applyBranchName = (ticket, used) => {
   }
 }
 
-/** The time of the newest answer of the owner on a pull request. The pull request is public, so only the owner of the ticket repository answers. */
-const pullAnswerAt = (env, pull) => newestOf(pull.comments.filter((entry) => entry.author === env.config.tickets.projectOwner), "owner-answer")
+/**
+ * The `needs-owner` reports of a pull request that no `owner-answer` of the owner follows. The order of the comments decides, because
+ * GitHub gives their time to the second only. The pull request is public, so only the owner of the ticket repository answers.
+ */
+const openReportsOf = (env, pull) => pull.comments
+  .slice(pull.comments.findLastIndex((entry) => entry.kind === "owner-answer" && entry.author === env.config.tickets.projectOwner) + 1)
+  .filter((entry) => entry.kind === "needs-owner")
 
 /**
  * True while a pull request with no open ticket waits on the owner: no `owner-answer` comment of the owner follows its newest
  * `needs-owner` report. The driver labels no open pull request, so the report is the hold.
  */
-const heldByReport = (env, pull, ticket) => !ticket && newestOf(pull.comments, "needs-owner") > pullAnswerAt(env, pull)
+const heldByReport = (env, pull, ticket) => !ticket && openReportsOf(env, pull).length > 0
 
 /** The held items with a non-lock `needs-owner` report newer than `since`: each one with `needs:owner`, and each pull request that its report holds. A lock report already asks the owner in Ecliptic, and a report with a newer `owner-question` is already asked unless `includeAsked` is set. */
 const heldWithNewReport = (env, tickets, states, since, { includeAsked = false } = {}) => {
@@ -1782,9 +1787,8 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
 const holdPull = async (env, mem, { ticket, pull, repoKey, reason, lockLabel }) => {
   const item = `${repoKey}#${pull.number}`
   const keyLine = reportKeyLine(`${item} ${reason}`)
-  const answeredAt = pullAnswerAt(env, pull)
   const now = new Date(env.now()).toISOString()
-  if (!pull.comments.some((entry) => entry.kind === "needs-owner" && Date.parse(entry.createdAt) > answeredAt && bodyAfterMarker(entry).trimEnd().endsWith(keyLine))) {
+  if (!openReportsOf(env, pull).some((entry) => bodyAfterMarker(entry).trimEnd().endsWith(keyLine))) {
     logChange(env, mem, { scope: `needs-owner ${item}`, signature: `${item} ${reason}`, item, action: "needs-owner", reason: oneLine(reason) })
     const body = marked("needs-owner", `${reason}\n${keyLine}`)
     await env.github.comment(repoKey, pull.number, body)
@@ -1814,8 +1818,7 @@ const endHolds = async (env, ctx, pull) => {
     const notices = readNotices(env.stateDir)
     writeNotices(env.stateDir, { ...notices, asked: notices.asked.filter((asked) => asked.id !== entry.id) })
   }
-  const answeredAt = pullAnswerAt(env, pull)
-  const stale = pull.comments.some((entry) => entry.kind === "needs-owner" && Date.parse(entry.createdAt) > answeredAt && HOLD_REPORT.test(bodyAfterMarker(entry)) && (keyLine === null || !bodyAfterMarker(entry).trimEnd().endsWith(keyLine)))
+  const stale = openReportsOf(env, pull).some((entry) => HOLD_REPORT.test(bodyAfterMarker(entry)) && (keyLine === null || !bodyAfterMarker(entry).trimEnd().endsWith(keyLine)))
   if (!stale) return
   const why = present === null ? "no lock holds this pull request now: the seal is there, the locked path left the diff, or the ticket closed." : "the locked paths changed, and a new report follows."
   const body = marked("owner-answer", `${HOLD_ENDED} ${why}`)

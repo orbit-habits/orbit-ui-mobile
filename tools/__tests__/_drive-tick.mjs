@@ -9862,11 +9862,20 @@ const pullHoldCases = async () => {
 
   const moved = await held()
   moved.pulls[0].files = ["eslint-rules/y.cjs"]
+  await moved.run(2)
+  same("drive: pull hold: other locked paths end the hold and give a new report and question, once, though the answer and the report share a time", [closes(moved), asked(moved).length, reports(moved), answers(moved).map((text) => text.includes("the locked paths changed"))], [[questions(moved)[0].id], 1, 2, [true]])
+  moved.pulls[0].files = ["apps/web/a.ts"]
   await moved.run()
-  same("drive: pull hold: other locked paths end the hold and give a new report and question", [closes(moved), asked(moved).length, reports(moved), answers(moved).map((text) => text.includes("the locked paths changed"))], [[questions(moved)[0].id], 1, 2, [true]])
+  same("drive: pull hold: the report that shares its time with an answer still gets its end", answers(moved).map((text) => text.includes("no lock holds")), [false, true])
 
   const parked = await held({ comments: [partComment(1, 2, "Needs: Part 2"), partComment(2, 2, "Needs: Part 1")] })
   same("drive: pull hold: a ticket that parks leaves its held pull request open", [parked.tickets[0].labels.includes("parked"), only(parked.scene.calls, "closePull")], [true, []])
+
+  const tied = await held()
+  tied.pulls[0].files = ["eslint-rules/y.cjs"]
+  tied.tickets[0].comments.push(partComment(1, 2, "Needs: Part 2"), partComment(2, 2, "Needs: Part 1"))
+  await tied.run()
+  same("drive: pull hold: a ticket that parks in the tick of a new report leaves its held pull request open", [tied.tickets[0].labels.includes("parked"), reports(tied), only(tied.scene.calls, "closePull")], [true, 2, []])
 
   for (const [label, decision] of [["with no answer", null], ["with an answer", "yes"]]) {
     const gone = await held()
