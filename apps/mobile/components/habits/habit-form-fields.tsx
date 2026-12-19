@@ -8,7 +8,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import Animated, { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
 import { useController, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import type { HabitFormCommonProps } from '@orbit/shared/utils'
+import type { HabitFormCommonProps, HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import {
   buildHabitAstraFallbackCopy,
   buildHabitEmojiSuggestionAvailability,
@@ -133,6 +133,11 @@ function SubHabitSection({
   )
 }
 
+function createOwnershipStore() {
+  let current: HabitPhraseFormOwnership = { cadence: false, dueTime: false }
+  return { read: () => current, write: (next: HabitPhraseFormOwnership) => { current = next } }
+}
+
 export function HabitFormFields({
   formHelpers,
   habitId,
@@ -201,7 +206,7 @@ export function HabitFormFields({
   const [proposal, setProposal] = useState(EMPTY_HABIT_FORM_PROPOSAL)
   const rendersGranularSubHabits = typeof children === 'function'
   const subHabitChildren = renderSubHabitChildren(children, proposal.subHabitItems)
-  const [phraseOwnership, setPhraseOwnership] = useState({ cadence: false, dueTime: false })
+  const [latestOwnership] = useState(createOwnershipStore)
   const lastLocallyReadPhraseRef = useRef<{ title: string; itemType: typeof itemType; general: boolean } | null>(null)
   const descriptionFailure = formHelpers.backendFieldErrors.description
 
@@ -263,10 +268,10 @@ export function HabitFormFields({
         setFlexible: guard(setFlexible),
         setGeneral: guard(setGeneral),
         toggleDay: guard(toggleDay),
-        getOwnership() { return phraseOwnership },
+        getOwnership: latestOwnership.read,
         setOwnership(ownership) {
           if (isDisabled()) return
-          setPhraseOwnership(ownership)
+          latestOwnership.write(ownership)
           onPhraseOwnershipChange?.(ownership)
         },
         updateProposal(update) { if (!isDisabled()) setProposal(update) },
@@ -277,7 +282,7 @@ export function HabitFormFields({
         },
       },
     }),
-    [atMessageLimit, guard, isDisabled, form, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange, onSuggestSetup, onSuggestionContextChange, phraseOwnership, setFlexible, setGeneral, setOneTime, setRecurring, setValue, toggleDay],
+    [atMessageLimit, guard, isDisabled, form, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange, onSuggestSetup, onSuggestionContextChange, latestOwnership, setFlexible, setGeneral, setOneTime, setRecurring, setValue, toggleDay],
   )
 
   useEffect(() => {
@@ -308,7 +313,7 @@ export function HabitFormFields({
         onQuantityChange={controller.setQuantity}
         onToggleDay={(day) => controller.toggleDay(day, daily, days)}
         onEmojiSelect={controller.setEmoji}
-        onSuggestEmoji={onSuggestEmoji}
+        onSuggestEmoji={onSuggestEmoji && (() => { controller.releaseEmojiChoice(); return onSuggestEmoji() })}
         canSuggestEmoji={emojiAvailability.canSuggest}
         isEmojiSuggesting={isEmojiSuggesting}
         emojiSuggestionHint={emojiAvailability.hint}

@@ -7,10 +7,10 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 
-import { useCallback, useEffect, useId, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useController } from 'react-hook-form'
-import type { HabitFormCommonProps } from '@orbit/shared/utils'
+import type { HabitFormCommonProps, HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import type { TagSelectionState } from '@/hooks/use-tag-selection'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import {
@@ -122,6 +122,11 @@ function SubHabitSection({
   )
 }
 
+function createOwnershipStore() {
+  let current: HabitPhraseFormOwnership = { cadence: false, dueTime: false }
+  return { read: () => current, write: (next: HabitPhraseFormOwnership) => { current = next } }
+}
+
 export function HabitFormFields({
   formHelpers,
   disabled = false,
@@ -190,10 +195,11 @@ export function HabitFormFields({
   const [proposal, setProposal] = useAccountScopedState(EMPTY_HABIT_FORM_PROPOSAL)
   const rendersGranularSubHabits = typeof children === 'function'
   const subHabitChildren = renderSubHabitChildren(children, proposal.subHabitItems)
-  const [phraseOwnership, setPhraseOwnership] = useAccountScopedState({ cadence: false, dueTime: false })
+  const [latestOwnership] = useState(createOwnershipStore)
   const lastLocallyReadPhraseRef = useRef<{ title: string; itemType: typeof itemType; general: boolean } | null>(null)
   useResetOnAccountChange(() => {
     lastLocallyReadPhraseRef.current = null
+    latestOwnership.write({ cadence: false, dueTime: false })
   })
   useExpandAdvancedSignal(expandAdvancedSignal, () => {
     setDetailsPresented(true)
@@ -238,9 +244,9 @@ export function HabitFormFields({
     onSuggestionContextChange,
     target: {
       hasSchedule: () => isFlexible || Boolean(frequencyUnit),
-      getOwnership: () => phraseOwnership,
+      getOwnership: latestOwnership.read,
       setOwnership: (ownership) => {
-        setPhraseOwnership(ownership)
+        latestOwnership.write(ownership)
         onPhraseOwnershipChange?.(ownership)
       },
       updateProposal: (update) => setProposal(update),
@@ -255,7 +261,7 @@ export function HabitFormFields({
       ),
       toggleDay,
     },
-  }), [atMessageLimit, form, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange, onSuggestionContextChange, onSuggestSetup, phraseOwnership, setFlexible, setGeneral, setOneTime, setPhraseOwnership, setProposal, setRecurring, setValue, toggleDay])
+  }), [atMessageLimit, form, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange, onSuggestionContextChange, onSuggestSetup, latestOwnership, setFlexible, setGeneral, setOneTime, setProposal, setRecurring, setValue, toggleDay])
 
   useEffect(() => {
     const previous = lastLocallyReadPhraseRef.current
@@ -298,7 +304,7 @@ export function HabitFormFields({
           controller.setTitle(value)
         }}
         onEmojiSelect={controller.setEmoji}
-        onSuggestEmoji={onSuggestEmoji}
+        onSuggestEmoji={onSuggestEmoji && (() => { controller.releaseEmojiChoice(); return onSuggestEmoji() })}
         canSuggestEmoji={emojiAvailability.canSuggest}
         isEmojiSuggesting={isEmojiSuggesting}
         emojiSuggestionHint={emojiAvailability.hint}
