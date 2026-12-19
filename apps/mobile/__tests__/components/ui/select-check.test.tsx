@@ -187,9 +187,7 @@ describe('select-check RadioRow group', () => {
       position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 1.5, borderColor: tokens.primary, borderRadius: 12,
     })
     const unselectedGlyph = tree.root.findAllByType(RadioGlyph)[1].findByType(View)
-    expect(unselectedGlyph.props.style).toEqual(expect.arrayContaining([
-      { borderWidth: 2, borderColor: tokens.trackEmpty },
-    ]))
+    expect(StyleSheet.flatten(unselectedGlyph.props.style)).toMatchObject({ borderWidth: 2, borderColor: tokens.trackEmpty })
   })
 
   beforeEach(() => {

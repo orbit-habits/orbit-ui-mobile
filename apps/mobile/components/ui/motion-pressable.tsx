@@ -70,13 +70,16 @@ function useMotionPressableElement(
   const targetStyle = sameValue(target, held.target)
     ? [target, focusStyle]
     : ({ pressed: down }: PressableStateCallbackType) => [down ? held.target : target, focusStyle]
-  const content = (pressedByPressable: boolean) => (
+  const content = (state: MotionRenderState) => (
     <PressScale pressed={press} disabled={disabled} scaleEnabled={!isStatic} restStyle={patches.rest} pressedStyle={patches.pressed} style={[face, styles.face]}>
       {selectionRingWidth === undefined ? null : <SelectionRing shape={face} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
         inset={focusShown ? focusRingInnerEdge(0, focusOffset, false) : 0} reducedMotion={reducedMotion} />}
-      {typeof children === 'function' ? children({ pressed: pressedByPressable, focused, press }) : children}
+      {typeof children === 'function' ? children(state) : children}
     </PressScale>
   )
+  // WHY: Pressable keeps `pressed` in state for any function child, so it gets one only when the child reads that key https://swr.vercel.app/docs/advanced/performance#dependency-collection
+  const reads = { pressed: false }
+  const still = content({ get pressed() { reads.pressed = true; return false }, focused, press })
 
   return (
     <Pressable
@@ -88,7 +91,7 @@ function useMotionPressableElement(
       onPressOut={(event) => { press.value = false; onPressOut?.(event) }}
       style={targetStyle}
     >
-      {typeof children === 'function' ? (state: PressableStateCallbackType) => content(state.pressed) : content(false)}
+      {reads.pressed ? ({ pressed }: PressableStateCallbackType) => content({ pressed, focused, press }) : still}
     </Pressable>
   )
 }
