@@ -2,10 +2,10 @@ import { useAuthStore } from '@/stores/auth-store'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 import { renderHook, waitFor, act } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import React from 'react'
 import { useCalendars, useSetSelectedCalendars } from '@/hooks/use-calendars'
-import { calendarKeys } from '@orbit/shared/query'
+import { calendarKeys, profileKeys } from '@orbit/shared/query'
 import type { UserCalendar } from '@orbit/shared/types/calendar'
 
 const getUserCalendars = vi.fn()
@@ -192,7 +192,11 @@ describe('useSetSelectedCalendars', () => {
     client.setQueryData<UserCalendar[]>(calendarKeys.calendars(), [
       buildCalendar({ id: 'cal-1', isSynced: true }),
     ])
-    const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
+    client.setQueryData(calendarKeys.all, {})
+    client.setQueryData(calendarKeys.syncSuggestions(), [])
+    client.setQueryData(profileKeys.detail(), {})
+    let reads = 0
+    new QueryObserver(client, { queryKey: calendarKeys.syncSuggestions(), queryFn: () => { reads += 1; return new Promise<never>(() => {}) }, staleTime: Infinity }).subscribe(() => {})
     setSelectedCalendars.mockResolvedValueOnce(undefined)
 
     const { Wrapper } = createWrapper(client)
@@ -202,6 +206,8 @@ describe('useSetSelectedCalendars', () => {
       await result.current.mutateAsync({ id: 'cal-1', isSynced: false })
     })
 
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: calendarKeys.all })
+    const invalidated = client.getQueryCache().getAll().filter((query) => query.state.isInvalidated).map((query) => query.queryKey)
+    expect(invalidated).toEqual([calendarKeys.calendars(), calendarKeys.all, calendarKeys.syncSuggestions()])
+    expect(reads).toBe(1)
   })
 })
