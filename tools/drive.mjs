@@ -7268,7 +7268,10 @@ const runTick = async (env, mem) => {
 
 const shortSha = (sha) => sha.slice(0, 9)
 
-/** The ticket writes of the release train: a held step and a stopped train each get one harness Bug ticket. */
+/**
+ * The ticket writes of the release train: a held step and a stopped train each get one harness Bug ticket. No build clears a
+ * held step (a paid eval gate, a Terraform step, a missing credential), so its ticket carries `owner-work` from the start.
+ */
 const releaseTickets = (env) => ({
   bug: async ({ title, body, repoKey }) => {
     // A stop that an earlier call already filed (its number was lost) keeps its one ticket.
@@ -7283,8 +7286,10 @@ const releaseTickets = (env) => ({
     const open = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--label", "harness", "--json", "number,title", "--limit", "100"]))
     const known = open.find((ticket) => ticket.title === title)
     if (known) return known.number
-    const created = await openBug(env, { title, body: reason })
+    const created = await createKept(env, { title, body: reason, labels: [...HARNESS_BUG_LABELS, OWNER_WORK] })
     await say(env, { key: `issue ${created.number}`, lines: ["⚠️ Um passo de release do Orbit está esperando.", cut(reason, DETAIL_LIMIT)], link: issueLink(env, created.number) })
+    // The notice record stops the second message that `ownerWorkNotices` sends for an `owner-work` ticket with none.
+    await env.github.comment("tickets", created.number, marked("notice", "No build can clear this release step. It is ready for your session, which closes the ticket after the step."))
     return created.number
   },
 })

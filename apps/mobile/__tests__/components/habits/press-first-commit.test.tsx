@@ -60,10 +60,11 @@ async function mountToday() {
       <Profiler id="screen" onRender={() => { commits.screen += 1 }}><Screen /></Profiler>
     </QueryClientProvider></I18nextProvider>)
   })
+  // WHY: on a loaded machine one screen render passes the 1 s default of vi.waitFor https://vitest.dev/api/vi.html#vi-waitfor
   await vi.waitFor(async () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
     expect(tree!.root.findAllByType(HabitCheck)).toHaveLength(ids.length)
-  })
+  }, { timeout: 10_000 })
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)))
   commits.screen = 0
   commits.tabBar = 0

@@ -30,7 +30,7 @@ const WEB_TIMINGS = "vitest/shard-timings.json"
 const MOBILE = "apps/mobile"
 /** The most mobile test files of one gate command. Mobile has no recorded test times, so this budget is a count. Measured 2026-12-12 on an 18-core Mac at the local `maxWorkers: "25%"` with a load average of 10 to 26: one `--shard` of 236 of 707 listed files took 128 to 190 s, inside `SHARD_BUDGET_MS`. */
 export const MOBILE_COMMAND_FILES = 240
-/** The most recorded `chromium` test time that the gate runs. That project runs one file at a time, so the budget is half a command limit. */
+/** The most recorded `chromium` test time that the gate runs. That project runs one file at a time, so the budget is half a command limit. CI records test time only, so a command inside the budget can still reach its limit. */
 const CHROMIUM_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
 /** The most recorded test time of the other web projects in one command. A larger set runs as more `--shard` commands, each with its own limit. */
 const SHARD_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
@@ -107,6 +107,9 @@ const recordedMs = (recorded = {}, files) => {
   return files.reduce((sum, file) => sum + (recorded[file] ?? median), 0)
 }
 
+/** The `chromium` command. CI runs every `chromium` test as a required check, so its time limit is no failure here. */
+const isBrowserCommand = ({ args }) => args.includes("--project=chromium")
+
 /** The one `vitest related` command on the changed files. */
 const relatedRun = (files, ...options) => ["related", "--run", "--passWithNoTests", ...options, ...files]
 
@@ -125,7 +128,8 @@ const mobileRuns = (top, files, spawn) => {
 
 /**
  * The `vitest` arguments of a workspace before its changed files, one command for each. The web `chromium` tests run only when the
- * durations that CI records for them fit the budget. CI runs every `chromium` test. The other web projects run as one command up to
+ * durations that CI records for them fit the budget. CI runs every `chromium` test. Their command stops at the first failed test
+ * (`--bail=1`), so a failure exits red before the time limit can hide it. The other web projects run as one command up to
  * `SHARD_BUDGET_MS`. Past it they run as `vitest run` of their listed files, split by the `--shard` of the web `TimedSequencer`, so no
  * command passes its limit and no shard builds the related graph again. The run keeps the first shards that fit `VITEST_BUDGET_MS`
  * together, and CI runs the others, so the whole gate ends inside the `Stop` hook limit. A failed list keeps one command for the
@@ -144,7 +148,7 @@ const vitestRuns = (top, workspace, files, spawn) => {
   const shards = Math.ceil(otherMs / SHARD_BUDGET_MS)
   const rest = shards <= 1 ? [relatedRun(files, "--project=!chromium")] : shardRuns(shards, others, "--project=!chromium")
   const chromiumMs = recordedMs(chromium, browserTests)
-  const browser = chromiumMs <= CHROMIUM_BUDGET_MS && Math.min(otherMs, rest.length * SHARD_BUDGET_MS) + chromiumMs <= VITEST_BUDGET_MS ? [relatedRun(files, "--project=chromium")] : []
+  const browser = chromiumMs <= CHROMIUM_BUDGET_MS && Math.min(otherMs, rest.length * SHARD_BUDGET_MS) + chromiumMs <= VITEST_BUDGET_MS ? [relatedRun(files, "--project=chromium", "--bail=1")] : []
   return [...rest, ...browser]
 }
 
@@ -159,6 +163,7 @@ const fullLintOf = (workspace, paths) =>
  * the whole suite for a path that no module covers; and the dash check of every changed file.
  * `paths` holds the paths of the diff, and `exists` tells which of them are still files. A deleted file is no input to a command.
  * A command runs only when the repository holds its script or its workspace manifest, so a sibling repository gets no command it cannot pass.
+ * The `chromium` command comes last, so a run up to its limit takes no time from another command.
  */
 export const gateCommands = (top, paths, exists = (path) => existsSync(join(top, path)), spawn = spawnSync) => {
   const present = paths.filter(exists)
@@ -182,18 +187,18 @@ export const gateCommands = (top, paths, exists = (path) => existsSync(join(top,
   }
   for (const args of toolTests(top, paths)) commands.push({ program: "node", args: ["tools/test-tools.mjs", ...args], directory: "" })
   if (present.length > 0 && existsSync(join(top, "tools", "check-dashes.mjs"))) commands.push({ program: "node", args: ["tools/check-dashes.mjs", "--files", ...present], directory: "" })
-  return commands
+  return [...commands.filter((command) => !isBrowserCommand(command)), ...commands.filter(isBrowserCommand)]
 }
 
 /** The last `TAIL_LINES` lines of the output of a command. */
 export const tailOf = (text) => text.replace(/\n+$/, "").split("\n").slice(-TAIL_LINES).join("\n")
 
-/** Runs one command and returns `{ command, ok, tail }`. A command that does not start or runs past its limit is red. */
+/** Runs one command and returns `{ command, ok, timedOut, tail }`. A command that does not start or runs past its limit is not ok. */
 const run = (top, entry, limitMs = COMMAND_TIMEOUT_MS) => {
   const result = spawnSync(entry.program, entry.args, { cwd: join(top, entry.directory), encoding: "utf8", windowsHide: true, timeout: limitMs, maxBuffer: OUTPUT_LIMIT_BYTES })
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
   const note = result.error ? `${result.error.message}\n` : ""
-  return { command: textOf(entry), ok: result.status === 0 && !result.error, tail: tailOf(`${output}${note}`) }
+  return { command: textOf(entry), ok: result.status === 0 && !result.error, timedOut: result.error?.code === "ETIMEDOUT", tail: tailOf(`${output}${note}`) }
 }
 
 /** The rename is atomic, so a reader never sees half a file. */
@@ -219,6 +224,7 @@ export const blockOutput = (reason) => ({ decision: "block", reason })
  * Runs the gate and writes the record. Returns the Stop output, or null when the run may end. `run` names the launch: a record
  * of another run starts the count of blocks again. `baseline` is the head at the launch. `execute` runs one gate command with the time
  * it may take. A command that starts after the time limit of the hook is red and does not run, so the record is written before the hook stops.
+ * A `chromium` command that reaches its limit, or has no time left, is not red: stderr says that CI runs its tests.
  * The record of the start lets the driver keep the time of the gate out of the hard ceiling of the worker.
  */
 export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date(), execute = run, clock = Date.now }) => {
@@ -240,7 +246,10 @@ export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date
   const deadline = started + GATE_TIMEOUT_SECONDS * 1000 - RECORD_MARGIN_MS
   const results = gateCommands(counted.top, counted.paths).map((entry) => {
     const left = deadline - clock()
-    return left <= 0 ? { command: textOf(entry), ok: false, tail: "not run: the gate spent the time limit of the Stop hook" } : execute(counted.top, entry, Math.min(COMMAND_TIMEOUT_MS, left))
+    const result = left <= 0 ? { command: textOf(entry), ok: false, timedOut: true, tail: "not run: the gate spent the time limit of the Stop hook" } : execute(counted.top, entry, Math.min(COMMAND_TIMEOUT_MS, left))
+    if (!result.timedOut || !isBrowserCommand(entry)) return result
+    console.error(`The gate hook reached the time limit of a command, so CI runs those tests as a required check: ${result.command}`)
+    return { ...result, ok: true }
   })
   const failures = [...dirty, ...results.filter((result) => !result.ok).map(({ command, tail }) => ({ command, tail }))]
   if (failures.length === 0) {

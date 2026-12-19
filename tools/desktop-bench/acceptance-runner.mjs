@@ -87,7 +87,7 @@ async function prepareUpdateManifest(repository, output, shell) {
   if (basename(shell.packagePath) !== name) throw new Error('Acceptance package must use its published artifact name')
   const bytes = await readFile(shell.packagePath)
   verifyArtifact(bytes, shell.signature, shell.publicKey, '2.0.0', name)
-  // WHY: The native validator requires every target; acceptance installs only its host package (#1964).
+  // WHY: The native validator requires every target; acceptance installs only its host package.
   for (const target of Object.keys(targets)) {
     const path = join(output, artifactName('staging', '2.0.0', target))
     if (path === shell.packagePath) continue
@@ -238,7 +238,7 @@ async function traversePalette(proxy, native, handle, dump, previous, report) {
   report.paletteFocus = focus
 }
 
-// The DESIGN.md canvas tokens, which the Orbit window bar paints for each page mode (#2132).
+// The DESIGN.md canvas tokens, which the Orbit window bar paints for each page mode.
 const barCanvas = { light: [250, 250, 250], dark: [9, 9, 11] }
 const barActions = ['menu', 'minimize', 'maximize', 'close']
 
@@ -246,12 +246,7 @@ const barActions = ['menu', 'minimize', 'maximize', 'close']
 // lies wide, and the maximize square and the close cross take both directions.
 const glyphExtent = { menu: [0, 8], minimize: [8, 0], maximize: [8, 8], close: [8, 8] }
 
-// The longest time, in milliseconds, between the press on the bar and the window move loop. The bar is page content, so the
-// press crosses the page and the shell before the window follows the pointer, and pointer travel before the loop moves
-// nothing. Source: windowBar.actions.drag in the report.json of the desktop-installed-Windows-X64 artifact of eight Desktop
-// Acceptance runs, where the pointer left the press point in ten steps of 30 ms. The slowest run lost four steps (a 96 pixel
-// window travel for a 160 pixel pointer travel), so its loop started 120 to 150 ms after the press. The limit keeps about
-// seven times that for a loaded runner, and it fails a bar that stays still for more than one second under a moving pointer.
+// WHY: pointer travel before the window move loop moves nothing. Installed runs started the loop 120 to 150 ms after the press.
 const moveLoopLimit = 1000
 
 // An action area shows its glyph on the canvas, as the minimize and close areas do: most of its middle is canvas, and the
@@ -543,7 +538,7 @@ export async function acceptance({ repository, output, credentials = {}, signing
     const proxyPort = windows ? 443 : 3443
     for (const port of [proxyPort, 5099, 3401]) await assertFree(port)
     if (!windows) await startHttpsListener()
-    // The runner class decides how often a native key is lost (#2074), so every run names its vCPU count.
+    // The runner class decides how often a native key is lost, so every run names its vCPU count.
     report.runner = { cpus: cpus().length }
     process.stdout.write(`Runner vCPUs: ${report.runner.cpus}\n`)
     finishRecording = await startRecording(output)

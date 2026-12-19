@@ -380,6 +380,7 @@ export type CreateHabitResponse = z.infer<typeof createHabitResponseSchema>
 export const habitSetupSuggestionRequestSchema = z.object({
   title: z.string(),
   language: z.string().optional(),
+  stage: z.enum(['schedule', 'details']).optional(),
 })
 
 export type HabitSetupSuggestionRequest = z.infer<typeof habitSetupSuggestionRequestSchema>
@@ -394,6 +395,7 @@ export const habitSetupSuggestionSchema = z.object({
   dueTime: z.string().nullable(),
   subHabits: z.array(z.string()),
   checklistItems: z.array(z.string()),
+  isComplete: z.boolean().optional(),
 })
 
 export type HabitSetupSuggestion = z.infer<typeof habitSetupSuggestionSchema>

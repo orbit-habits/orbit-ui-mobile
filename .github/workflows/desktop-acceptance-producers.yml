@@ -1,14 +1,10 @@
 name: Desktop Acceptance Producers
 
-# The producer test files that gate cases on process.platform run on the platforms they name.
-# Checks runs every producer test file on ubuntu-latest, where those cases skip.
-# installed (windows-latest) in desktop-acceptance.yml runs them on Windows for a pull request and for main.
-# This workflow runs them on macOS for each push to main, beside the installed acceptance VM.
+# WHY: Checks runs the producer tests on Linux, where the macOS cases skip, so each push to main runs them on macOS.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    # The inputs of Desktop Installed Acceptance, plus the producer tests, the fixtures that only they read, and the tsx loader in the lockfile.
     paths:
       - 'apps/desktop/**'
       - '!apps/desktop/**/*.md'
@@ -27,17 +23,9 @@ concurrency:
 
 jobs:
   native:
-    name: producers (${{ matrix.runner }})
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-latest]
-    runs-on: ${{ matrix.runner }}
-    # In Desktop Installed Acceptance runs 43727552118 and 43722095347, the four jobs reached the end of these files 139 to 194 s after the job started.
+    name: producers (macos-latest)
+    runs-on: macos-latest
     timeout-minutes: 6
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,9 +37,4 @@ jobs:
       - uses: ./.github/actions/restore-npm-cache
       # WHY: npm does not retry a TLS cipher error, so each install from the registry gets a second attempt.
       - run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
-      - name: Run the platform-gated producer tests
-        run: |
-          node --import tsx tools/desktop-bench/test-acceptance.ts
-          node --import tsx tools/desktop-bench/test-acceptance-push.ts
-          node --import tsx tools/desktop-bench/test-acceptance-readers.ts
-          node --import tsx tools/desktop-bench/test-acceptance-launch.ts
+      - run: node --import tsx --test tools/desktop-bench/test-*.ts

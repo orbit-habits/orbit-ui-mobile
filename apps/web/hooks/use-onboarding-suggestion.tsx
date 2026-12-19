@@ -59,7 +59,7 @@ export function useOnboardingSuggestion(isLive: boolean) {
     verification: proof.verification,
     cancel: () => { session.current?.dispose(); session.current = null; proof.cancel() },
     async mutateAsync(input: { title: string; language: SupportedLocale }) {
-      if (isLive) return authorized.mutateAsync(input)
+      if (isLive) return authorized.mutateAsync({ ...input, plan: 'one-call' })
       session.current ??= createOnboardingSession(transport)
       const platform = desktopRuntime() ? 'desktop' : 'web'
       const prove: OnboardingAttester['enroll'] = async () => ({ platform, token: await proof.requestToken() })
