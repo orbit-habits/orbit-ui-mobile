@@ -90,6 +90,7 @@
     "promise": "^8.3.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-freeze": "1.0.4",
     "react-hook-form": "^7.91.0",
     "react-i18next": "^17.1.11",
     "react-native": "0.88.1",

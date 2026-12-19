@@ -39,6 +39,7 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 - PERF-10 A mounted mobile tab reads its stale data when it gets focus: the screen of the tab passes the query keys it shows to `useRefreshOnFocus`. Check: `apps/mobile/__tests__/screens/tab-focus-refresh.test.tsx`.
 - PERF-11 A prefetch of a neighbour day passes `staleTime: 'static'`, so it reads only a day with no data. A stale day reads again when the person opens it. Check: `apps/web/__tests__/hooks/use-habit-day-navigation.test.tsx` and `apps/mobile/__tests__/hooks/use-habit-day-navigation.test.tsx`.
 - PERF-12 A mobile tab switch renders the tab layout once: the scene motion lives in `Animated` values that an effect writes, never in state set during render. Check: `apps/mobile/__tests__/lib/tab-scene-motion.test.tsx`.
+- PERF-13 A mobile tab renders nothing while another tab shows: the `screenLayout` of the tabs freezes it after its fade. `freezeOnBlur` has no effect in Expo Router. Check: `apps/mobile/__tests__/app/tab-freeze.test.tsx`.
 
 ## Tests
 
