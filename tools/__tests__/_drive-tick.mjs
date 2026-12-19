@@ -8,6 +8,7 @@ import { join } from "node:path"
 import { askClaude, OWNER_ITEM, repairBoard, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, priorityBlocked, launchesOf, main, marked, missingTools, pathsOverlap, ownerStepsOn, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { baseConfigKey } from "../lib/diff-size.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
+import { rowWithRoom } from "../lib/eval-hold.mjs"
 import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readPull, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -10811,7 +10812,8 @@ const dayLineCases = async () => {
       else process.env.OWNER_STEPS_FILE = saved
     }
     const ownerSteps = scene.messages.filter((line) => / owner-steps claude-row /.test(line)).map((line) => line.split(" ").slice(1).join(" "))
-    return { scene, rows, call, reviews, ownerSteps, homes: scene.launched.map((entry) => entry.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), pace: scene.messages.find((line) => line.includes(" pace ")) }
+    const graded = rowWithRoom(scene.env.stateDir, NOW)
+    return { graded, scene, rows, call, reviews, ownerSteps, homes: scene.launched.map((entry) => entry.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), pace: scene.messages.find((line) => line.includes(" pace ")) }
   }
   const alone = await run({})
   same("drive: day line: a row over it gets 0 slots, no worker and no run, gate review, judge or owner step call", [alone.pace.includes("slots 0, running 0, free 0"), alone.homes, alone.reviews.length, alone.call, alone.rows, alone.ownerSteps], [true, [], 0, "no claude row has room", [], []])
@@ -10819,4 +10821,16 @@ const dayLineCases = async () => {
   same("drive: day line: beside a row under it, every worker, run and call goes to that row", [pair.homes.length > 0, [...new Set(pair.homes)], pair.reviews.length, [...new Set(pair.rows)], pair.ownerSteps], [true, [WORKER_DIRECTORY], 1, [WORKER_DIRECTORY], ["owner-steps claude-row (worker)"]])
   const below = await run({ reading: under })
   same("drive: day line: a row under it gets its Workers, its runs and its calls", [below.homes.length > 1, below.reviews.length, below.call], [true, 1, "ran"])
+  const idle = scenario({ tickets: [], reading: under, workerAuth: WORKER_AUTH, workerReading: under })
+  idle.env.rows = twoRows().map((row) => (row.name === "main" ? { ...row, workers: 0 } : row))
+  await idle.run()
+  const workerRow = { name: "worker", configDirectory: WORKER_DIRECTORY }
+  same("drive: rows with room: an outside run reads the row with room, none when the only row is over its day line, and never a row with 0 Workers", [alone.graded, pair.graded, rowWithRoom(idle.env.stateDir, NOW), rowWithRoom(idle.env.stateDir, NOW + HOUR)], [null, workerRow, workerRow, null])
+
+  // A call between two ticks, or before the first one, never takes the row main with no room check.
+  const early = scenario({ tickets: [], reading: over })
+  const earlyCalls = []
+  early.env.claudeRun = async () => (earlyCalls.push(1), envelopeOf(0, 50, "ok"))
+  const refused = await askClaude(early.env, { label: "notice", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 }).then(() => "ran", (error) => error.message)
+  same("drive: day line: with no rows set yet no call runs", [refused, earlyCalls.length], ["no claude row has room", 0])
 }
