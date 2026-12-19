@@ -165,11 +165,14 @@ export function attemptEvidence(entry, attempt) {
   const toolCalls = (output?.trace?.calls ?? []).map((call) => {
     const declarations = catalog.filter((candidate) => candidate.function.name === call.name)
     const sensitiveFields = new Set(declarations.flatMap((tool) => tool.sensitiveFields))
-    const encodedItemSchemas = call.name === 'ask' && call.arguments?.input?.form === 'pickList'
-      ? (call.arguments.input.action === 'create_habits' ? bulkCreateItemSchemas(catalog) : []) : undefined
+    const callArguments = call.name === 'ask' && call.arguments && typeof call.arguments === 'object'
+      && !Array.isArray(call.arguments) && !Object.hasOwn(call.arguments, 'input')
+      ? { input: call.arguments } : call.arguments
+    const encodedItemSchemas = call.name === 'ask' && callArguments?.input?.form === 'pickList'
+      ? (callArguments.input.action === 'create_habits' ? bulkCreateItemSchemas(catalog) : []) : undefined
     collectMarkedValues(call.result, sensitiveFields, withheld)
     return { name: call.name,
-      arguments: observableArguments(call.arguments, declarations.map((tool) => ({
+      arguments: observableArguments(callArguments, declarations.map((tool) => ({
         schema: tool.function.parameters, root: tool.function.parameters,
       })), sensitiveFields, withheld, encodedItemSchemas),
       resultStatus: call.resultStatus, ...(declarations.length ? { result: resultEvidence(call.result, call.name) } : {}) }
