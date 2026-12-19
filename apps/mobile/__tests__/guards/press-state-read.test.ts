@@ -8,6 +8,9 @@ const SKIPPED_DIRECTORIES = new Set(['__tests__', 'android', 'coverage', 'dist',
 const PRIMITIVES = new Set(['components/ui/inset-focus-pressable.tsx', 'components/ui/motion-pressable.tsx'])
 const PRESS_MODULES = new Set(['react-native', 'react-native-gesture-handler'])
 const TAP_CALLBACKS = new Set(['onBegin', 'onFinalize'])
+const PAINTED_SLOTS = ['style', 'children']
+type PressElement = ts.JsxOpeningElement | ts.JsxSelfClosingElement
+const isPressElement = (node: ts.Node): node is PressElement => ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -45,8 +48,11 @@ function findRenderBoundPress(sources: ReadonlyMap<string, string>): string[] {
     }
     const declaration = ts.isIdentifier(node) ? declarationOf(node) : undefined
     if (!declaration || !ts.isImportSpecifier(declaration)) return undefined
-    const module = (declaration.parent.parent.parent.moduleSpecifier as ts.StringLiteral).text
-    return PRESS_MODULES.has(module) ? (declaration.propertyName ?? declaration.name).text : undefined
+    return PRESS_MODULES.has(moduleOf(declaration)) ? (declaration.propertyName ?? declaration.name).text : undefined
+  }
+
+  function moduleOf(specifier: ts.ImportSpecifier): string {
+    return (specifier.parent.parent.parent.moduleSpecifier as ts.StringLiteral).text
   }
 
   function isNativePressable(node: ts.Node): boolean {
@@ -142,21 +148,66 @@ function findRenderBoundPress(sources: ReadonlyMap<string, string>): string[] {
     return builder && first ? [first] : []
   }
 
-  function paintedValues(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement) {
+  function passedValues(node: PressElement) {
     const attributes = node.attributes.properties.filter(ts.isJsxAttribute)
-      .flatMap(({ name, initializer }) => ['style', 'children'].includes(name.getText()) && initializer && ts.isJsxExpression(initializer)
-        ? [{ slot: name.getText(), value: initializer.expression }]
-        : [])
+      .flatMap(({ name, initializer }) => initializer && ts.isJsxExpression(initializer) ? [{ slot: name.getText(), value: initializer.expression }] : [])
     const children = ts.isJsxOpeningElement(node) ? node.parent.children.filter(ts.isJsxExpression) : []
     return [...attributes, ...children.map((child) => ({ slot: 'children', value: child.expression }))]
+  }
+
+  function componentOf(tag: ts.Node): ts.FunctionLikeDeclaration | undefined {
+    const declaration = ts.isIdentifier(tag) ? declarationOf(tag) : undefined
+    if (!declaration || !ts.isImportSpecifier(declaration)) return localFunction(tag)
+    const module = moduleOf(declaration)
+    const base = module.startsWith('@/') ? module.slice(1) : path.posix.join(path.posix.dirname(declaration.getSourceFile().fileName), module)
+    const source = ['.tsx', '.ts', '/index.tsx', '/index.ts'].map((end) => files.find((file) => file.fileName === base + end)).find(Boolean)
+    const exports = source && checker.getSymbolAtLocation(source)
+    const imported = (declaration.propertyName ?? declaration.name).text
+    const exported = exports && checker.getExportsOfModule(exports).find((symbol) => symbol.name === imported)?.declarations?.[0]
+    const name = exported && ts.getNameOfDeclaration(exported)
+    return name && localFunction(name)
+  }
+
+  function propBinding(node: ts.Expression, props: ts.ParameterDeclaration): ts.BindingElement | undefined {
+    const declaration = ts.isIdentifier(node) ? declarationOf(node) : undefined
+    return declaration && ts.isBindingElement(declaration) && declaration.parent.parent === props ? declaration : undefined
+  }
+
+  function spreadProps(node: PressElement, props: ts.ParameterDeclaration): string[] {
+    const carries = node.attributes.properties.filter(ts.isJsxSpreadAttribute).some(({ expression }) =>
+      (ts.isIdentifier(expression) && declarationOf(expression) === props) || propBinding(expression, props)?.dotDotDotToken !== undefined)
+    if (!carries) return []
+    const taken = ts.isObjectBindingPattern(props.name) ? props.name.elements.filter((element) => !element.dotDotDotToken).map((element) => (element.propertyName ?? element.name).getText()) : []
+    return PAINTED_SLOTS.filter((slot) => !taken.includes(slot))
+  }
+
+  function namedProps(node: PressElement, props: ts.ParameterDeclaration): string[] {
+    return passedValues(node).flatMap(({ slot, value }) => {
+      const binding = value && PAINTED_SLOTS.includes(slot) ? propBinding(value, props) : undefined
+      return binding ? [(binding.propertyName ?? binding.name).getText()] : []
+    })
+  }
+
+  function forwardedProps(component: ts.FunctionLikeDeclaration): ReadonlySet<string> {
+    const forwarded: string[] = []
+    const [props] = component.parameters
+    const visit = (node: ts.Node) => {
+      if (props && isPressElement(node) && isNativePressable(node.tagName)) forwarded.push(...spreadProps(node, props), ...namedProps(node, props))
+      ts.forEachChild(node, visit)
+    }
+    visit(component)
+    return new Set(forwarded)
   }
 
   function problemsOf(node: ts.Node): readonly (readonly [ts.Node, string])[] {
     if (ts.isCallExpression(node)) {
       return tapCallbacks(node).filter((callback) => reachesStateSetter(callback)).map((callback) => [callback, 'React state setter in a tap gesture'])
     }
-    if (!(ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) || !isNativePressable(node.tagName)) return []
-    return paintedValues(node).flatMap(({ slot, value }) => value && isFunction(value) ? [[value, `function ${slot} on a native Pressable`] as const] : [])
+    if (!isPressElement(node)) return []
+    const native = isNativePressable(node.tagName)
+    const component = native ? undefined : componentOf(node.tagName)
+    const painted = component ? forwardedProps(component) : new Set(native ? PAINTED_SLOTS : [])
+    return passedValues(node).flatMap(({ slot, value }) => painted.has(slot) && value && isFunction(value) ? [[value, `function ${slot} on a native Pressable`] as const] : [])
   }
 
   for (const file of files) {
@@ -190,6 +241,14 @@ describe('press looks that wait for a React render', () => {
     expect(findRenderBoundPress(sources)).toEqual([])
   }, 60_000)
 
+  it('fails a style function on an imported wrapper', () => {
+    const sources = new Map([
+      ['/components/tray.tsx', "import { Pressable } from 'react-native'\nexport function Tray(props) { return <Pressable {...props} /> }\n"],
+      ['/probe.tsx', "import { Tray } from '@/components/tray'\nexport const Probe = () => <Tray style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })} />\n"],
+    ])
+    expect(findRenderBoundPress(sources)).toEqual(['/probe.tsx:2 function style on a native Pressable'])
+  })
+
   it.each([
     ['a style function', 'return <Pressable style={({ pressed }) => [pressed ? { opacity: 0.5 } : null]} />'],
     ['a function child', 'return <Pressable>{({ pressed }) => <View accessibilityState={{ selected: pressed }} />}</Pressable>'],
@@ -201,6 +260,8 @@ describe('press looks that wait for a React render', () => {
     ['the gesture handler Pressable', 'return <GesturePressable style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })} />'],
     ['a named function', 'const paint = ({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })\n  return <Pressable style={props.flat ? undefined : paint} />'],
     ['a function factory', 'const paint = (rest) => ({ pressed }) => ({ opacity: pressed ? 0.5 : rest })\n  return <Pressable style={paint(1)} />'],
+    ['a wrapper that spreads its props', 'function Tray({ disabled, ...rest }) { return <GesturePressable {...rest} disabled={disabled} /> }\n  return <Tray style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })} />'],
+    ['a wrapper that passes its child on', 'const Tray = ({ children: face }) => <Pressable>{face}</Pressable>\n  return <Tray>{({ pressed }) => <View accessibilityState={{ selected: pressed }} />}</Tray>'],
     ['a setter in a tap onBegin', 'useTapGesture({ onBegin: () => setHeld(true) })'],
     ['a setter behind a helper in a tap onFinalize', 'function hold() { setHeld(false) }\n  useTapGesture({ onFinalize: hold })'],
     ['a setter in a built tap gesture', 'Gesture.Tap().runOnJS(true).onBegin(() => setHeld(true))'],
@@ -211,6 +272,7 @@ describe('press looks that wait for a React render', () => {
   it.each([
     ['a plain style and child', 'return <Pressable style={[{ opacity: 1 }, props.style]}><View /></Pressable>'],
     ['a shared primitive with a style function', 'return <MotionPressable style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })} />'],
+    ['a wrapper that calls its function child itself', 'const Row = ({ children, ...rest }) => <Pressable {...rest}>{children(props.press)}</Pressable>\n  return <Row>{(press) => <View />}</Row>'],
     ['a tap gesture that writes a shared value', 'useTapGesture({ onBegin: () => { props.held.value = true } })'],
     ['a hover gesture that sets state', 'Gesture.Hover().onBegin(() => setHeld(true))'],
   ])('passes %s', (_, body) => {
