@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   confirmSessionRefreshFailure: vi.fn().mockResolvedValue(undefined),
   recoverSessionRefreshFailure: vi.fn().mockResolvedValue(undefined),
   assign: vi.fn(),
+  draft: { habits: [] as unknown[], onboardingLocallyDone: false },
 }))
 
 vi.mock('@/app/actions/chat', () => ({ getCurrentProactiveItem: mocks.currentProactive, reportProactiveOpened: vi.fn() }))
@@ -84,7 +85,7 @@ vi.mock('@/lib/profile-presentation', () => ({
 
 vi.mock('@/stores/onboarding-draft-store', () => {
   const useOnboardingDraftStore = Object.assign(
-    (selector: (state: { habits: unknown[] }) => unknown) => selector({ habits: [] }),
+    (selector: (state: typeof mocks.draft) => unknown) => selector(mocks.draft),
     { persist: { rehydrate: vi.fn() } },
   )
   return { useOnboardingDraftStore }
@@ -228,6 +229,25 @@ it('carries an anonymous onboarding push through the proxy and code login return
   expect(mocks.currentProactive).not.toHaveBeenCalled()
   client.clear()
   window.history.replaceState(null, '', '/')
+})
+
+describe('the saved plan on the sign-in step', () => {
+  afterEach(() => {
+    mocks.draft = { habits: [], onboardingLocallyDone: false }
+    mocks.search = ''
+  })
+
+  it.each([
+    { name: 'a reopen after onboarding ended here', search: '', habits: 1, locallyDone: true, shown: true },
+    { name: 'the arrival from onboarding', search: 'from=onboarding', habits: 1, locallyDone: false, shown: true },
+    { name: 'a skip that saved no habit', search: 'from=onboarding', habits: 0, locallyDone: true, shown: false },
+    { name: 'a plain sign-in with a draft', search: '', habits: 1, locallyDone: false, shown: false },
+  ])('$name shows the plan: $shown', ({ search, habits, locallyDone, shown }) => {
+    mocks.search = search
+    mocks.draft = { habits: Array.from({ length: habits }, () => ({ title: 'Walk' })), onboardingLocallyDone: locallyDone }
+    const { result } = renderHook(() => useLoginFlow())
+    expect(result.current.fromOnboarding).toBe(shown)
+  })
 })
 
 describe('useLoginFlow send-code step', () => {
