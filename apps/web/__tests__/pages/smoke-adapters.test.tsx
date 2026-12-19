@@ -70,6 +70,11 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('next/link', () => ({ default: ({ children, ...props }: { children: ReactNode; href: string }) => <a {...props}>{children}</a> }))
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
+vi.mock('@/components/ui/lazy-overlays', async () => ({
+  LazyPromptSheet: (await import('@/components/ui/prompt-sheet')).PromptSheet,
+  LazyTrialExpiredModal: (await import('@/components/ui/trial-expired-modal')).TrialExpiredModal,
+  LazyCelebrationPanel: (await import('@/components/gamification/celebration-panel')).CelebrationPanel,
+}))
 vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/lib/account-event-connection', () => ({ AccountEventConnection: () => null }))
 vi.mock('@/app/(app)/today-provider', () => ({ TodayProvider: ({ children }: { children: ReactNode }) => children, useToday: () => formatAPIDate(new Date()) }))

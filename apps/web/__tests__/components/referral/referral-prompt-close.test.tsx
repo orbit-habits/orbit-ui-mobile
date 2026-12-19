@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount } from '@/__tests__/support/account-change'
 
@@ -12,6 +13,7 @@ async function wait(milliseconds: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(milliseconds)
   })
+  await waitForLazyContent()
 }
 
 beforeEach(() => {

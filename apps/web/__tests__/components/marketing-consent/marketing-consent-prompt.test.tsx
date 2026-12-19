@@ -1,4 +1,5 @@
 import { useAuthStore } from '@/stores/auth-store'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -86,6 +87,7 @@ async function settle() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(500)
   })
+  await waitForLazyContent()
 }
 
 beforeEach(() => {

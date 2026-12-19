@@ -13,7 +13,7 @@ import {
   parseReferralMilestoneKey,
 } from '@orbit/shared/stores'
 import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { LazyPromptSheet } from '@/components/ui/lazy-overlays'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
@@ -115,7 +115,7 @@ export function ReferralPrompt() {
   return (
     <>
       {visibleKey !== null ? (
-        <PromptSheet
+        <LazyPromptSheet
           ref={sheetRef}
           onClose={() => setVisibleKey(null)}
           orbitState="feliz"

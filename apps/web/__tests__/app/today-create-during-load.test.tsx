@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HabitCreateFrame } from '@/components/habits/habit-create-frame'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { buildHabitCreateHref } from '@orbit/shared/utils'
 import { setUIAccountScope, useUIStore } from '@/stores/ui-store'
 import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
@@ -216,6 +217,7 @@ describe('Today create during first load', () => {
     expect(screen.queryByText('onboarding.wizard.calendarTitle')).toBeNull()
     state.pathname = '/'
     await act(async () => view.rerender(<QueryAppLayout><div>Today</div></QueryAppLayout>))
+    await waitForLazyContent()
     expect(screen.getByText('onboarding.wizard.calendarTitle')).toBeInTheDocument()
   })
 

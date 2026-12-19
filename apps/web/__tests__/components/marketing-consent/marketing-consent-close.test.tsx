@@ -7,6 +7,7 @@ import { profileKeys } from '@orbit/shared/query'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { useAuthStore } from '@/stores/auth-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount } from '@/__tests__/support/account-change'
@@ -31,6 +32,7 @@ async function wait(milliseconds: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(milliseconds)
   })
+  await waitForLazyContent()
 }
 
 async function openPrompt() {

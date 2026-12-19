@@ -6,6 +6,7 @@ import { createMockCalendarSyncEvent } from '@orbit/shared/__tests__/factories'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { filterCalendarSyncEventsByDate } from '@orbit/shared/utils'
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
@@ -60,6 +61,7 @@ describe('calendar action rows with delayed marketing consent', () => {
       useReferralPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY)
     })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await waitForLazyContent()
     vi.useRealTimers()
     const consent = screen.getByRole('dialog', { name: 'marketingConsent.prompt.title' })
     expect(consent).toBeVisible()

@@ -29,6 +29,7 @@ vi.mock('@/components/referral/referral-drawer', () => ({
 }))
 
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
@@ -55,6 +56,7 @@ async function settle() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(500)
   })
+  await waitForLazyContent()
 }
 
 describe('ReferralPrompt', () => {

@@ -23,6 +23,9 @@ export const LAZY_COMPONENT_MODULES = [
   'desktop-release-shell',
   'command/command-palette-dialog',
   'gamification/celebration-item',
+  'gamification/celebration-panel',
+  'ui/prompt-sheet',
+  'ui/trial-expired-modal',
   'milestone-share/milestone-share-view',
 ]
 

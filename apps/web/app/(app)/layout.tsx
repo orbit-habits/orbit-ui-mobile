@@ -14,12 +14,10 @@ import { PushHabitCreate } from '@/components/shell/push-habit-create'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { AppToastHost } from '@/components/ui/app-toast-host'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
-import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
+import { LazyCelebrationPanel, LazyPromptSheet, LazyTrialExpiredModal } from '@/components/ui/lazy-overlays'
 import { ExpiryWarning } from '@/components/ui/expiry-warning'
 import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
 import { RetainedOnboardingOverlay } from '@/components/onboarding/retained-onboarding-overlay'
-import { CelebrationPanel } from '@/components/gamification/celebration-panel'
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
 import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-share-prompt'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
@@ -380,7 +378,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         conversationLabel={t('chat.title')}
         notice={(
           <>
-            <CelebrationPanel />
+            <LazyCelebrationPanel />
             <UpdateAvailableBanner inset={false} active={!toastInConversation && pathname !== '/wrapped'} />
             <NotificationDeleteNotice />
             {!toastInConversation && pathname !== '/wrapped' ? <AppToastHost /> : null}
@@ -530,12 +528,12 @@ function GlobalOverlays({
   return (
     <div className="contents">
       <ExpiryWarning />
-      {!showRetainedOnboarding ? <TrialExpiredModal /> : null}
+      {!showRetainedOnboarding ? <LazyTrialExpiredModal profile={profile} /> : null}
       {showRetainedOnboarding && <RetainedOnboardingOverlay finalStepOnly={showPendingPro} onExit={retainedSession.dismiss} />}
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <MarketingConsentPrompt />}
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <ReferralPrompt />}
       {profile?.hasCompletedOnboarding && !showRetainedOnboarding && <MilestoneSharePrompt />}
-      {showCalendarPrompt && !showRetainedOnboarding ? (<PromptSheet
+      {showCalendarPrompt && !showRetainedOnboarding ? (<LazyPromptSheet
         ref={calendarSheetRef}
         onClose={() => (onCalendarPromptOpenChange)(false)}
         title={t(guidedFlows ? 'onboarding.wizard.calendarQuestion' : 'onboarding.wizard.calendarTitle')}
@@ -545,7 +543,7 @@ function GlobalOverlays({
         secondaryLabel={t('common.later')}
         onSecondary={onDismissCalendarPrompt}
       />) : null}
-      {showImportPrompt && !showRetainedOnboarding ? (<PromptSheet
+      {showImportPrompt && !showRetainedOnboarding ? (<LazyPromptSheet
         ref={importSheetRef}
         onClose={() => (onImportPromptOpenChange)(false)}
         title={t('onboarding.wizard.importTitle')}

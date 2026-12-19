@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -32,7 +33,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => mocks.router,
   useSearchParams: () => mocks.searchParams,
 }))
-vi.mock('next/dynamic', () => ({ default: () => () => null }))
 vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/lib/account-event-connection', () => ({ AccountEventConnection: () => null }))
 vi.mock('@/app/(app)/today-provider', () => ({ TodayProvider: ({ children }: { children: ReactNode }) => children, useToday: () => undefined }))
@@ -121,27 +121,29 @@ describe('AppLayout import prompt dismissal', () => {
     useAuthStore.setState(useAuthStore.getInitialState())
   })
 
-  it.each([[false, 'onboarding.wizard.calendarTitle'], [true, 'onboarding.wizard.calendarQuestion']])('asks the calendar import as a question in the person\'s words with orbit_guided_flows %s', (guidedFlows, title) => {
+  it.each([[false, 'onboarding.wizard.calendarTitle'], [true, 'onboarding.wizard.calendarQuestion']])('asks the calendar import as a question in the person\'s words with orbit_guided_flows %s', async (guidedFlows, title) => {
     mocks.guidedFlows = guidedFlows
     mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: false, hasSeenImportPrompt: true })
     render(<QueryClientProvider client={new QueryClient()}><AppLayout><p>Today content</p></AppLayout></QueryClientProvider>)
+    await waitForLazyContent()
     expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument()
     mocks.guidedFlows = false
   })
 
   describe.each(prompts)('$name prompt', (prompt) => {
-    function mountPrompt() {
+    async function mountPrompt() {
       mocks.profile = createMockProfile({
         hasCompletedOnboarding: true,
         hasImportedCalendar: prompt.name === 'Astra',
         hasSeenImportPrompt: prompt.name === 'calendar',
       })
       render(<QueryClientProvider client={new QueryClient()}><AppLayout><p>Today content</p></AppLayout></QueryClientProvider>)
+      await waitForLazyContent()
       return screen.getByRole('dialog', { name: prompt.title })
     }
 
     it('leaves the body outer inset to the sheet primitive', async () => {
-      const dialog = mountPrompt()
+      const dialog = await mountPrompt()
       const body = dialog.querySelector('[data-slot="sheet-body"]')!
       expect(body).toContainElement(screen.getByText(prompt.description))
       expect(screen.getByRole('button', { name: prompt.import }).closest('[data-slot="sheet-actions"]')).not.toBeNull()
@@ -163,7 +165,7 @@ describe('AppLayout import prompt dismissal', () => {
     })
 
     it.each(['later', 'import', 'close'] as const)('waits for dismissal before running %s', async (action) => {
-      const dialog = mountPrompt()
+      const dialog = await mountPrompt()
       const dismissal = holdDismissal(dialog)
       let pushedIntent: string | undefined
       mocks.router.push.mockImplementation(() => { pushedIntent = getCurrentRouteTransitionIntent() })
@@ -205,7 +207,7 @@ describe('AppLayout import prompt dismissal', () => {
     it.each(['later', 'import', 'close'] as const)('preserves account-change feedback after %s', async (action) => {
       const dismissAction = prompt.name === 'calendar' ? mocks.dismissCalendarImport : mocks.dismissImportPrompt
       dismissAction.mockRejectedValue({ code: ACCOUNT_CHANGED_ERROR_CODE })
-      const dismissal = holdDismissal(mountPrompt())
+      const dismissal = holdDismissal(await mountPrompt())
       fireEvent.click(screen.getByRole('button', { name: action === 'close' ? 'common.close' : prompt[action] }))
       await waitFor(() => expect(dismissal.readAnimations).toHaveBeenCalled())
       expect(mocks.showPersistentError).not.toHaveBeenCalled()

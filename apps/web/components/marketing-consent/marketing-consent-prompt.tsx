@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { MARKETING_CONSENT_MILESTONE_KEY, hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
 import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { LazyPromptSheet } from '@/components/ui/lazy-overlays'
 import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
@@ -100,7 +100,7 @@ export function MarketingConsentPrompt() {
   }
 
   return (
-    visible ? (<PromptSheet
+    visible ? (<LazyPromptSheet
       ref={sheetRef}
       onClose={() => setVisible(false)}
       title={t('marketingConsent.prompt.title')}
