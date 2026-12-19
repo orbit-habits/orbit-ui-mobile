@@ -15,6 +15,38 @@ export function getLegacyRedirects() {
   ]
 }
 
+const SHELL_ROUTE_GROUPS = ['(app)', '(onboarding)']
+const ROOT_LAYOUT_CHUNK = 'app/layout'
+
+export function isRouteGroupChunk(group: string, name: string | undefined) {
+  return name?.startsWith(`app/${group}/`) ?? false
+}
+
+// WHY: Webpack splits each entry on its own, so a module of a route group layout that a page also imports can ship in two chunks on `/`. Every page of the group loads its layout, so one chunk of the layout modules adds no module to a route. The root layout keeps its own modules. https://webpack.js.org/plugins/split-chunks-plugin/#splitchunkscachegroups
+export function isRouteGroupShellModule(group: string, chunkNames: readonly (string | undefined)[]) {
+  return chunkNames.includes(`app/${group}/layout`) && !chunkNames.includes(ROOT_LAYOUT_CHUNK)
+}
+
+type ChunkGraph = { getModuleChunks: (module: unknown) => Iterable<{ name?: string | null }> }
+type WebpackConfig = { optimization?: { splitChunks?: false | { cacheGroups?: Record<string, unknown> } } }
+
+export function splitRouteGroupShells<Config extends WebpackConfig>(config: Config, { isServer }: { isServer: boolean }) {
+  const splitChunks = config.optimization?.splitChunks
+  if (isServer || !splitChunks || !splitChunks.cacheGroups) return config
+  for (const group of SHELL_ROUTE_GROUPS) {
+    splitChunks.cacheGroups[`shell${group}`] = {
+      name: `${group.slice(1, -1)}-shell`,
+      chunks: (chunk: { name?: string | null }) => isRouteGroupChunk(group, chunk.name ?? undefined),
+      enforce: true,
+      priority: 20,
+      reuseExistingChunk: true,
+      test: (module: unknown, { chunkGraph }: { chunkGraph: ChunkGraph }) =>
+        isRouteGroupShellModule(group, Array.from(chunkGraph.getModuleChunks(module), (chunk) => chunk.name ?? undefined)),
+    }
+  }
+  return config
+}
+
 const nextConfig: NextConfig = {
   output: 'standalone',
   // WHY: Memo code adds script size. This mode compiles only a function that carries 'use memo'. https://react.dev/reference/react-compiler/compilationMode
@@ -26,6 +58,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@orbit/shared'],
   typescript: { ignoreBuildErrors: process.env.ORBIT_HERMETIC_BUILD === '1' },
   redirects: getLegacyRedirects,
+  webpack: splitRouteGroupShells,
   async headers() {
     return [
       {
