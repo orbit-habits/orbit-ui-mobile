@@ -23,10 +23,10 @@ describeConcurrentHabitWrites({
   getClient: () => client,
   getCelebration: () => useUIStore.getState().activeCelebration,
   act: async (action) => { await act(action) },
-  mount: async () => {
+  mount: async (view) => {
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
     const { result, unmount } = renderHook(() => ({
-      habits: useHabits(DAY_FILTERS, undefined, { completeDay: true }),
+      habits: useHabits(DAY_FILTERS, undefined, view ?? { completeDay: true }),
       log: useLogHabit(), skip: useSkipHabit(), bulkLog: useBulkLogHabits(), bulkSkip: useBulkSkipHabits(), remove: useDeleteHabit(),
       restore: useRestoreHabit(), update: useUpdateHabit(), create: useCreateHabit(), createSub: useCreateSubHabit(), bulkCreate: useBulkCreateHabits(),
       duplicate: useDuplicateHabit(), move: useMoveHabitParent(), bulkMove: useBulkMoveHabitParent(), reorder: useReorderHabits(), checklist: useUpdateChecklist(), bulkDelete: useBulkDeleteHabits(),

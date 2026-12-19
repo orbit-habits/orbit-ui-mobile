@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '../api'
 import { habitKeys, habitListQueryOptions, profileKeys } from '../query'
 import type { HabitScheduleItem, PaginatedResponse } from '../types/habit'
-import { buildChildrenIndex, createHabitVisibilityHelpers, normalizeHabits } from '../utils'
+import { buildChildrenIndex, createHabitVisibilityHelpers, habitViewQueryOptions, normalizeHabits } from '../utils'
 import { createMockHabitScheduleItem, createMockProfile } from './factories'
 
 const DAY = '2026-09-12'
@@ -42,8 +42,8 @@ export function bindOtherWrites(m: Record<OtherWrite, Mutation>): Record<OtherWr
 
 export interface HabitWritePlatform {
   getClient: () => QueryClient
-  /** Mounts the real hooks with `DAY_FILTERS` and returns one caller for each write. */
-  mount: () => Promise<Record<HabitWrite, (id: string) => Promise<unknown>> & { refetch: () => Promise<unknown>; unmount: () => void }>
+  /** Mounts the real hooks with `DAY_FILTERS` and returns one caller for each write. `view` holds the list options of a real screen. */
+  mount: (view?: ReturnType<typeof habitViewQueryOptions>) => Promise<Record<HabitWrite, (id: string) => Promise<unknown>> & { refetch: () => Promise<unknown>; unmount: () => void }>
   act: (action: () => Promise<void>) => Promise<void>
   getCelebration: () => unknown
 }
@@ -94,7 +94,7 @@ export function stubHabitServer(client: QueryClient, ids: string, delays: Record
   return { server, readList: () => client.getQueryData<HabitScheduleItem[]>(LIST_KEY) }
 }
 
-export async function startHabitWrites(platform: HabitWritePlatform, ids: string, delays: Record<string, number>, failing = '') {
+export async function startHabitWrites(platform: HabitWritePlatform, ids: string, delays: Record<string, number>, failing = '', view?: ReturnType<typeof habitViewQueryOptions>) {
   const rejected: unknown[] = []
   const client = platform.getClient()
   const { server } = stubHabitServer(client, ids, delays, failing)
@@ -106,7 +106,7 @@ export async function startHabitWrites(platform: HabitWritePlatform, ids: string
   }
   const seen = [readVisible()]
   client.getQueryCache().subscribe(() => { if (readVisible() !== seen.at(-1)) seen.push(readVisible()) })
-  const hooks = await platform.mount()
+  const hooks = await platform.mount(view)
   return {
     server, seen, rejected, hooks, readList: () => client.getQueryData(LIST_KEY),
     advance: (ms: number) => platform.act(async () => { await vi.advanceTimersByTimeAsync(ms) }),
@@ -185,12 +185,14 @@ export function describeConcurrentHabitWrites(platform: HabitWritePlatform, more
       hooks.unmount()
     })
     it('sends no list request for one log of a plain habit, and keeps the row with the server log id', async () => {
-      const { server, hooks, advance } = await startHabitWrites(platform, 'ab', { a: 150 })
+      const { server, hooks, advance } = await startHabitWrites(platform, 'ab', { a: 150 }, '', habitViewQueryOptions('today', DAY))
       const client = platform.getClient()
       client.setQueryData<HabitScheduleItem[]>(LIST_KEY, (items) => items?.map((item) => ({ ...item, checklistItems: [{ text: 'Stretch', isChecked: true }] })))
+      await advance(100)
+      expect(server.listReads).toBe(2)
       await platform.act(async () => { void hooks.log('a') })
       await advance(900)
-      expect(server.listReads).toBe(0)
+      expect(server.listReads).toBe(2)
       expect(client.getQueryData<HabitScheduleItem[]>(LIST_KEY)?.[0]).toMatchObject({
         isLoggedInRange: true, checklistItems: [{ text: 'Stretch', isChecked: false }], instances: [{ date: DAY, status: 'Completed', logId: 'log-a' }],
       })
