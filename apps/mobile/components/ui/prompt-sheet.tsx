@@ -42,7 +42,7 @@ export function PromptSheet({ title, sentence, sentenceError, orbitState = 'para
       <PromptContentHeightContext value={contentHeight}>
       <View testID="prompt-sheet" onLayout={(event) => setLayoutHeight(event.nativeEvent.layout.height)} style={contentStyle}>
         {inHeader ? null : <OrbitMascot size={size} state={orbitState} />}
-        <View style={[styles.copy, inHeader && styles.headerCopy]}>
+        <View style={[styles.copy, shortWindow && styles.shortCopy]}>
           <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" role="h1" fit="prose" align="center">{title}</Text>
           {sentenceError ? <Text role="body" tone="statusBadText" fit="prose" align="center" accessibilityRole="alert" accessibilityLiveRegion="polite">{sentenceError}</Text> : sentence ? <Text role="body" tone="fg2" fit="prose" align="center">{sentence}</Text> : null}
         </View>
@@ -55,10 +55,10 @@ export function PromptSheet({ title, sentence, sentenceError, orbitState = 'para
 
 const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: PANEL_MAX_WIDTH, alignSelf: 'center', alignItems: 'center', gap: 12 },
-  shortContent: { marginBottom: -16 },
-  headerContent: { gap: 8, marginTop: -PADDING.sheetTop, marginBottom: -24 },
+  shortContent: { gap: 8, marginTop: -PADDING.sheetTop, marginBottom: -16 },
+  headerContent: { marginBottom: -24 },
   copy: { alignItems: 'center', gap: 12 },
-  headerCopy: { gap: 8 },
+  shortCopy: { gap: 8 },
   headerOrbit: { position: 'absolute', top: PADDING.sheetHeaderTop, height: 48, alignItems: 'center', justifyContent: 'center' },
   stackItem: { width: '100%', maxWidth: PANEL_MAX_WIDTH },
 })
