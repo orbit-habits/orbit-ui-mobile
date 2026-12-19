@@ -65,11 +65,13 @@ describe('PromptSheet on Android', () => {
     tree.unmount()
   })
 
-  it.each([{ height: 667, size: 96, marginBottom: undefined }, { height: 624, size: 96, marginBottom: undefined }, { height: 623, size: 48, marginBottom: -16 }, { height: 568, size: 48, marginBottom: -16 }])('draws Orbit at $size in a window $height tall', ({ height, size, marginBottom }) => {
+  it.each([{ height: 667, size: 96, marginTop: undefined, marginBottom: undefined, gap: 12 }, { height: 624, size: 96, marginTop: undefined, marginBottom: undefined, gap: 12 }, { height: 623, size: 48, marginTop: -8, marginBottom: -16, gap: 8 }, { height: 568, size: 48, marginTop: -8, marginBottom: -16, gap: 8 }])('draws Orbit at $size with gaps of $gap in a window $height tall', ({ height, size, marginTop, marginBottom, gap }) => {
     const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 })
     const tree = renderNavigation(prompt(LOCALES[0]))
     expect(asProps(tree.hosts().find((node) => asProps(node)['data-orbit-state'] !== undefined)!).width).toBe(size)
-    expect(styleOf(tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!).marginBottom).toBe(marginBottom)
+    expect(styleOf(tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!)).toMatchObject({ gap })
+    const { marginTop: top, marginBottom: bottom } = styleOf(tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!)
+    expect([top, bottom]).toEqual([marginTop, marginBottom])
     tree.unmount()
     dimensions.mockRestore()
   })
