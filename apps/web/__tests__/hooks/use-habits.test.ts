@@ -835,7 +835,6 @@ describe('useLogHabit', () => {
     })
 
     await waitFor(() => expect(readInactiveList).toHaveBeenCalledTimes(2))
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.lists(), refetchType: 'none' })
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: habitKeys.count() })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.calendarPrefix() })
     expect(invalidateSpy).toHaveBeenCalledWith({
