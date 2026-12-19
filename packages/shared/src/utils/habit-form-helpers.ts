@@ -825,13 +825,14 @@ function buildCadenceUnderstandingSentence(
     : sentence
 }
 
+/** A default or saved schedule keeps the control. Only a schedule the person chose by hand hides it. */
 export function shouldShowHabitAstraFallback(
   title: string,
-  sentence: string | null,
+  scheduleChosen: boolean,
   action: unknown,
   proposal: HabitFormProposal,
 ): boolean {
-  return title.trim().length > 0 && sentence === null && typeof action === 'function' && !hasHabitFormProposal(proposal)
+  return title.trim().length > 0 && !scheduleChosen && typeof action === 'function' && !hasHabitFormProposal(proposal)
 }
 
 export function isHabitAstraLimitReached(used: number, allowance: number): boolean {
@@ -917,6 +918,7 @@ export interface HabitSetupApplicationTarget<Entry extends { value: string }> {
 /**
  * Applies one setup run in two steps: the schedule with its first answer, then the lists.
  * A list the person changed between the two keeps their value, their choice drops the proposed mark, and a stale run writes nothing.
+ * A time the form already holds stays, because the time field has no proposed mark.
  */
 export function createHabitSetupApplication<Entry extends { value: string }>(target: HabitSetupApplicationTarget<Entry>): { applySchedule: (answer: HabitSetupSuggestion) => void; finish: (answer: HabitSetupRunResult) => HabitFormProposal | null } {
   const filled = () => target.subHabits?.read().filter((entry) => entry.value.trim()) ?? []
@@ -926,7 +928,8 @@ export function createHabitSetupApplication<Entry extends { value: string }>(tar
   })
   const applyFirst = (answer: HabitSetupSuggestion) => {
     const ownership = target.getOwnership()
-    const setup = applySuggestionSchedule(buildHabitFormPatchFromSuggestion(answer), target.schedule, ownership)
+    const keepsHeldTime = target.schedule.form.getValues('dueTime') ? markHabitChoice(ownership, 'dueTime') : ownership
+    const setup = applySuggestionSchedule(buildHabitFormPatchFromSuggestion(answer), target.schedule, keepsHeldTime)
     return { setup, lists: readLists(), chose: ownership.chose }
   }
   let first: ReturnType<typeof applyFirst> | undefined

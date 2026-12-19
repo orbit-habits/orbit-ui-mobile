@@ -56,6 +56,15 @@ describe('createHabitSetupApplication', () => {
     expect(showInfo).toHaveBeenCalledWith('habits.form.aiSuggestEmpty')
   })
 
+  it('keeps a time the form already holds and proposes the rest', () => {
+    const { application, values } = setup()
+    values.dueTime = '08:00'
+    application.applySchedule({ ...schedule, emoji: '📚' })
+
+    expect(application.finish({ ...schedule, emoji: '📚' })?.setup).toBe(true)
+    expect([values.dueTime, values.emoji]).toEqual(['08:00', '📚'])
+  })
+
   it('keeps every field the person changed between the two answers', () => {
     const { application, values, person } = setup()
     application.applySchedule(schedule)

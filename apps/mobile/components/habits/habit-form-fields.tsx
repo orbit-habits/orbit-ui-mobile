@@ -204,6 +204,7 @@ export function HabitFormFields({
   const checklistItems = useWatch({ control: form.control, name: 'checklistItems' }) ?? []
   const [detailsOpen, setDetailsOpen] = useState(defaultExpanded)
   const [proposal, setProposal] = useState(EMPTY_HABIT_FORM_PROPOSAL)
+  const [scheduleChosen, setScheduleChosen] = useState(false)
   const rendersGranularSubHabits = typeof children === 'function'
   const subHabitChildren = renderSubHabitChildren(children, proposal.subHabitItems)
   const [latestOwnership] = useState(createOwnershipStore)
@@ -272,6 +273,7 @@ export function HabitFormFields({
         setOwnership(ownership) {
           if (isDisabled()) return
           latestOwnership.write(ownership)
+          setScheduleChosen(Boolean(ownership.chose?.cadence))
           onPhraseOwnershipChange?.(ownership)
         },
         updateProposal(update) { if (!isDisabled()) setProposal(update) },
@@ -365,7 +367,7 @@ export function HabitFormFields({
         {...astraFallbackCopy}
         isSuggesting={isSuggesting}
         atLimit={atMessageLimit}
-        visible={itemType !== 'task' && !formHelpers.isGeneral && shouldShowHabitAstraFallback(title, sentence, onSuggestSetup, proposal)}
+        visible={itemType !== 'task' && !formHelpers.isGeneral && shouldShowHabitAstraFallback(title, scheduleChosen, onSuggestSetup, proposal)}
       />
 
 

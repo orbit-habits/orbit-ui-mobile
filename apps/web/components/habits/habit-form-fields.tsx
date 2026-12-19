@@ -193,6 +193,7 @@ export function HabitFormFields({
   const [detailsPresented, setDetailsPresented] = useAccountScopedState(defaultExpanded)
   const descriptionFailure = formHelpers.backendFieldErrors.description
   const [proposal, setProposal] = useAccountScopedState(EMPTY_HABIT_FORM_PROPOSAL)
+  const [scheduleChosen, setScheduleChosen] = useAccountScopedState(false)
   const rendersGranularSubHabits = typeof children === 'function'
   const subHabitChildren = renderSubHabitChildren(children, proposal.subHabitItems)
   const [latestOwnership] = useState(createOwnershipStore)
@@ -247,6 +248,7 @@ export function HabitFormFields({
       getOwnership: latestOwnership.read,
       setOwnership: (ownership) => {
         latestOwnership.write(ownership)
+        setScheduleChosen(Boolean(ownership.chose?.cadence))
         onPhraseOwnershipChange?.(ownership)
       },
       updateProposal: (update) => setProposal(update),
@@ -261,7 +263,7 @@ export function HabitFormFields({
       ),
       toggleDay,
     },
-  }), [atMessageLimit, form, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange, onSuggestionContextChange, onSuggestSetup, latestOwnership, setFlexible, setGeneral, setOneTime, setProposal, setRecurring, setValue, toggleDay])
+  }), [atMessageLimit, form, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange, onSuggestionContextChange, onSuggestSetup, latestOwnership, setFlexible, setGeneral, setOneTime, setProposal, setRecurring, setScheduleChosen, setValue, toggleDay])
 
   useEffect(() => {
     const previous = lastLocallyReadPhraseRef.current
@@ -349,7 +351,7 @@ export function HabitFormFields({
       <HabitRepeatInterval visible={isFlexible || Boolean(frequencyUnit)} intervalWeeks={intervalWeeks} scheduleLocked={lockedGeneral === true} onIntervalWeeksChange={controller.setIntervalWeeks} labels={understandingLabels} />
 
       <AstraFallback
-        visible={itemType !== 'task' && !formHelpers.isGeneral && shouldShowHabitAstraFallback(title, sentence, onSuggestSetup, proposal)}
+        visible={itemType !== 'task' && !formHelpers.isGeneral && shouldShowHabitAstraFallback(title, scheduleChosen, onSuggestSetup, proposal)}
         atLimit={atMessageLimit}
         isSuggesting={isSuggesting}
         {...astraFallbackCopy}

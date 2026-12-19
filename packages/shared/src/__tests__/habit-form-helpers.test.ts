@@ -513,8 +513,11 @@ describe('habit form helpers', () => {
 
     expect(hasHabitFormProposal(EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
     expect(hasHabitFormProposal(proposal)).toBe(true)
-    expect(shouldShowHabitAstraFallback('Read', null, () => true, EMPTY_HABIT_FORM_PROPOSAL)).toBe(true)
-    expect(shouldShowHabitAstraFallback('Read', null, () => true, proposal)).toBe(false)
+    expect(shouldShowHabitAstraFallback('Read', false, () => true, EMPTY_HABIT_FORM_PROPOSAL)).toBe(true)
+    expect(shouldShowHabitAstraFallback('Read', false, () => true, proposal)).toBe(false)
+    expect(shouldShowHabitAstraFallback('Read', true, () => true, EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
+    expect(shouldShowHabitAstraFallback('  ', false, () => true, EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
+    expect(shouldShowHabitAstraFallback('Read', false, undefined, EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
     expect(isHabitAstraLimitReached(4, 5)).toBe(false)
     expect(isHabitAstraLimitReached(5, 5)).toBe(true)
     expect(formatHabitReminderLabel(0, translate)).toBe('habits.form.reminderAtTime')
