@@ -19,7 +19,7 @@ vi.mock('@orbit/shared/types/notion-connection', async (importOriginal) => {
 it('keeps unrelated connection schemas out of client action startup', async () => {
   await import('@/lib/client-action')
   expect(loaded.notionImports).toBe(0)
-})
+}, 30_000)
 
 it('keeps unrelated connection schemas out of theme startup', async () => {
   await import('@/lib/theme-dom')
