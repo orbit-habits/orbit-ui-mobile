@@ -37,7 +37,7 @@ export async function handleEmailRequest(request: IncomingMessage, response: Ser
 }
 
 // Request shapes copy orbit-api NotificationController.SubscribeRequest and UnsubscribeRequest, RemindersController.DoneRequest
-// and the GetPushSubscriptionsQuery item; INVALID_REMINDER_ACTION is CompleteReminderCommandHandler's only failure (#1861).
+// and the GetPushSubscriptionsQuery item; INVALID_REMINDER_ACTION is CompleteReminderCommandHandler's only failure.
 const subscribeSchema = z.object({ endpoint: z.string().min(1), p256dh: z.string(), auth: z.string(),
   apnsTopic: z.string().nullable().optional(), deviceId: z.uuid().optional() })
 const unsubscribeSchema = z.object({ endpoint: z.string().min(1) })

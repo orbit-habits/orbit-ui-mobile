@@ -28,10 +28,10 @@ static BOOL focusable(AXUIElementRef element, NSDictionary *node) {
 static BOOL interactive(NSDictionary *node, NSArray *children, NSArray *actions, BOOL webContent) {
     NSString *role = node[@"role"];
     BOOL empty = ![node[@"name"] length] && !children.count && ![node[@"focused"] boolValue] && ![node[@"focusable"] boolValue];
-    // WebKit live regions advertise AXPress without being controls (#1983).
+    // WebKit live regions advertise AXPress without being controls.
     if (webContent && [role isEqual:@"AXGroup"] && [node[@"AXSubrole"] isEqual:@"AXApplicationAlert"] &&
         ![node[@"focused"] boolValue] && ![node[@"focusable"] boolValue]) return NO;
-    // An empty, unfocusable group is structural even when AXPress is advertised (#1560).
+    // An empty, unfocusable group is structural even when AXPress is advertised.
     if (empty && [role isEqual:@"AXGroup"] && [node[@"AXSubrole"] isEqual:@"AXEmptyGroup"]) return NO;
     // AppKit separators are disabled blank menu items: https://developer.apple.com/documentation/appkit/nsmenuitem/isseparatoritem
     if (!webContent && empty && [role isEqual:@"AXMenuItem"] && [node[@"AXEnabled"] isEqual:@NO]) return NO;
@@ -60,7 +60,7 @@ static void walk(AXUIElementRef element, NSString *path, NSMutableArray *nodes, 
     NSArray *windowSubroles = @[@"AXCloseButton", @"AXFullScreenButton", @"AXMinimizeButton", @"AXZoomButton"];
     BOOL systemControl = ([role isEqual:@"AXButton"] && [windowSubroles containsObject:node[@"AXSubrole"]]) ||
         ([role isEqual:@"AXMenuBarItem"] && [node[@"AXSubrole"] isEqual:@"AXMenuExtra"]);
-    // Native system subroles convey purpose through their localized role descriptions; web controls still need labels (#1560).
+    // Native system subroles convey purpose through their localized role descriptions; web controls still need labels.
     if (!name.length && !webContent && systemControl) name = node[@"AXRoleDescription"];
     node[@"name"] = name ?: @"";
     node[@"focusable"] = @(focusable(element, node));
@@ -322,7 +322,7 @@ static NSDictionary *key(pid_t processId, NSString *name) {
     }
     // A key posted at the HID event tap gets its target process from the session's routing (CGEventTypes.h tap locations). On
     // hosted runners that routing lost whole keys while the shell was the focused application with a key window and a blinking
-    // caret (#1560), so the key enters the shell's own event stream (CGEvent.h CGEventPostToPid).
+    // caret, so the key enters the shell's own event stream (CGEvent.h CGEventPostToPid).
     for (NSNumber *pressed in @[@YES, @NO]) {
         CGEventRef event = CGEventCreateKeyboardEvent(NULL, code.unsignedShortValue, pressed.boolValue);
         CGEventSetFlags(event, [name isEqual:@"palette"] ? kCGEventFlagMaskCommand : 0);
@@ -333,7 +333,7 @@ static NSDictionary *key(pid_t processId, NSString *name) {
 }
 
 // CGEventPostToPid returns no delivery result, and a sender that exits at once can end before its key arrives. Thus one
-// sender reads a key name per line, posts it, and stays alive until its input closes (#2298).
+// sender reads a key name per line, posts it, and stays alive until its input closes.
 static int keyboard(pid_t processId) {
     char line[16];
     while (fgets(line, sizeof line, stdin)) {

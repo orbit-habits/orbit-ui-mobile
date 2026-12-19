@@ -40,7 +40,7 @@ export function assertAccessibleTree(tree, platform) {
   const byId = new Map(tree.nodes.map((node) => [node.id, node]))
   // UIA raw-only nodes are absent from both assistive views: https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-treeoverview
   // IsOffscreen identifies controls scrolled or collapsed out of view: https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.automationelementinformation.isoffscreen
-  // WebView2's automation provider is read-only; exclude only its native runtime root (#1560): https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2compositioncontroller2
+  // WebView2's automation provider is read-only; exclude only its native runtime root: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2compositioncontroller2
   const controls = tree.nodes.filter((node) => node.interactive && !(platform === 'win32' &&
     (node.IsOffscreen === true || node.IsControlElement === false && node.IsContentElement === false || isWebViewRuntimeRoot(node, byId))))
   if (!controls.length) throw new NativeTreePendingError('Native tree contains no interactive controls')
@@ -63,7 +63,7 @@ export function assertPaletteFocus(previous, current, tree) {
   const selectedName = current.results[current.selected]
   const inputFocused = focused.some((node) => ['Edit', 'ComboBox', 'AXTextField', 'AXComboBox'].includes(node.role) && node.name === current.inputName)
   const listbox = current.listId && tree.nodes.find((node) => node.role === 'List' && node.AutomationId === current.listId)
-  // Chromium exposes the active descendant as platform focus while DOM focus stays in the input (#1560).
+  // Chromium exposes the active descendant as platform focus while DOM focus stays in the input.
   const descendantFocused = listbox && current.activeDescendantId && focused.some((node) => node.role === 'ListItem' &&
     node.AutomationId === current.activeDescendantId && node.name === selectedName && node.selected && node.id.startsWith(`${listbox.id}/`))
   if (!inputFocused && !descendantFocused) {

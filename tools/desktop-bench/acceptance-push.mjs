@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { assertDoneDelivered, assertExpiredDone, visibleWindows } from './acceptance-contract.mjs'
 
 // Producers: orbit-api ReminderSchedulerService.Repeat.cs RecordRepeat, PushNotificationService.CreateWebPushPayload,
-// ApnsPushSender (CreatePayload, SendAsync, GetProviderToken), WnsPushSender and WnsEndpointPolicy (#1861).
+// ApnsPushSender (CreatePayload, SendAsync, GetProviderToken), WnsPushSender and WnsEndpointPolicy.
 export const repeatCategory = 'orbit-repeat-reminder'
 const wnsScope = 'https://wns.windows.com/.default'
 const credentialNames = {
@@ -367,7 +367,7 @@ export async function exercisePush(io) {
   const windows = io.platform === 'win32'
   // usernoted lists the Orbit topic as nonwaking, and APNs holds a push to a nonwaking topic until apsd next writes to the
   // courier. The registration's filter write is the last one before the Done click: pushes sent within 8.3 s of a filter
-  // write arrived in under 0.2 s, and pushes sent 13 to 25 s after one waited for the next write or never arrived (#1560).
+  // write arrived in under 0.2 s, and pushes sent 13 to 25 s after one waited for the next write or never arrived.
   // So macOS sends both reminders now, the expired one first, because Notification Center shows the newest one on top.
   // Windows sends only the Done reminder before the click, and the expired one after the Done proof.
   const sent = await sendReminders(io, deliver, windows ? ['done'] : ['expired', 'done'])
