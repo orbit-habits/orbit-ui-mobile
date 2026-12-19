@@ -53,15 +53,10 @@ const LIE_1_EXCEPTIONS = [
   "__tests__/stores/auth-store.test.ts",
 ]
 const LIE_2_EXCEPTIONS = [
-  "__tests__/components/otp-input.test.tsx",
   "__tests__/components/ui/navigation-source.test.ts",
-  "__tests__/lib/native-design-compatibility.test.ts",
   "__tests__/lib/orbit-widget.test.ts",
   "__tests__/lib/press-shape-contract.test.ts",
-  "__tests__/plugins/sdk-template.test.ts",
-  "__tests__/reanimated-event-flush-patch.test.ts",
   "__tests__/screens/login-keyboard-geometry.test.tsx",
-  "__tests__/scripts/configure-android-release-signing.test.ts",
   "__tests__/scripts/widget-header.test.ts",
 ]
 
