@@ -20,9 +20,10 @@ interface HabitCheckProps {
   slipped?: boolean
 }
 
-function SlipMark({ slipped, color }: Readonly<{ slipped: boolean; color: string }>) {
-  const Mark = slipped ? X : Plus
-  return <View testID={slipped ? 'habit-check-slip-logged' : 'habit-check-slip-open'}><Mark size={16} strokeWidth={2} color={color} /></View>
+function SlipMark({ slipped, tokens }: Readonly<{ slipped: boolean; tokens: ReturnType<typeof createTokensV2> }>) {
+  return <View testID={slipped ? 'habit-check-slip-logged' : 'habit-check-slip-open'}>
+    {slipped ? <X size={16} strokeWidth={2} color={tokens.statusBad} /> : <Plus size={16} strokeWidth={2} color={tokens.statusBad} />}
+  </View>
 }
 
 function useCompletionSettle(done: boolean, reduced: boolean) {
@@ -74,7 +75,7 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
         transition: toCssTransition(['background-color'], reduced ? motionDurations.instant : motionDurations.press),
         borderWidth: done ? 0 : 1, borderColor: color }, settleStyle]}>
       {done ? <CompletedCheck feedback={feedback} fill={tokens.bgHoverOpaque} color={tokens.bg} /> : null}
-      {slipped === undefined ? null : <SlipMark slipped={slipped} color={tokens.statusBad} />}
+      {slipped === undefined ? null : <SlipMark slipped={slipped} tokens={tokens} />}
       {!done && ratio > 0 ? <Svg width={28} height={28} style={{ position: 'absolute', top: -1, left: -1 }}>
         <Path d={HABIT_CHECK_PATH} fill="none" stroke={status === 'bad' ? tokens.statusBad : tokens.primary}
           strokeWidth={1} strokeDasharray={`${ratio * HABIT_CHECK_PERIMETER} ${HABIT_CHECK_PERIMETER}`} strokeLinecap="round" />

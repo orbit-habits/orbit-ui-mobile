@@ -16,8 +16,9 @@ interface HabitCheckProps {
 }
 
 function SlipMark({ slipped }: Readonly<{ slipped: boolean }>) {
-  const Mark = slipped ? X : Plus
-  return <Mark aria-hidden="true" data-habit-check-slip={slipped ? 'logged' : 'open'} className="relative" size={16} strokeWidth={2} color="var(--status-bad)" />
+  return slipped
+    ? <X aria-hidden="true" data-habit-check-slip="logged" className="relative" size={16} strokeWidth={2} color="var(--status-bad)" />
+    : <Plus aria-hidden="true" data-habit-check-slip="open" className="relative" size={16} strokeWidth={2} color="var(--status-bad)" />
 }
 
 function CheckProgressStroke({ ratio, bad }: Readonly<{ ratio: number; bad: boolean }>) {
