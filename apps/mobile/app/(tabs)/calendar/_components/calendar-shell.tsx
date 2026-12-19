@@ -3,6 +3,7 @@ import type { CalendarHeaderNavigationProps } from '@orbit/shared/utils/calendar
 import { useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions, type PressableProps } from 'react-native'
 import { InsetFocusPressable as Pressable } from '@/components/ui/inset-focus-pressable'
+import { PressFill } from '@/components/motion/press-fill'
 import { useTranslation } from 'react-i18next'
 import Svg, { Circle } from 'react-native-svg'
 import { ChevronDown, ChevronLeft, ChevronRight } from '@/components/ui/icons'
@@ -65,16 +66,18 @@ const jumpStyles = StyleSheet.create({
   action: { flexDirection: 'row' },
 })
 
-function CalendarTitleControl({ tokens, compact = false, insetPaint = false, ...props }: Readonly<Pick<PressableProps, 'children' | 'accessibilityLabel' | 'accessibilityState' | 'onPress'> & { tokens: Tokens; compact?: boolean; insetPaint?: boolean }>) {
+function CalendarTitleControl({ tokens, compact = false, insetPaint = false, children, ...props }: Readonly<Pick<PressableProps, 'accessibilityLabel' | 'accessibilityState' | 'onPress'> & { children: ReactNode; tokens: Tokens; compact?: boolean; insetPaint?: boolean }>) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const styles = createStyles(tokens)
+  const enabled = !props.accessibilityState?.disabled
+  const paint = (lit: boolean) => ({ backgroundColor: enabled && lit ? tokens.bgHover : 'transparent' })
   return <Pressable {...props} accessibilityRole="button" focusOffset={insetPaint ? -2 : -4} hitSlop={insetPaint ? { left: 8, right: 8, top: 0, bottom: 0 } : undefined}
     onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
     onFocus={(event) => { if (event.target === event.currentTarget) setFocused(true) }}
     onBlur={(event) => { if (event.target === event.currentTarget) setFocused(false) }}
     style={({ pressed }) => [styles.titleButton, compact && styles.monthTitleButton, insetPaint && styles.pickerButton, !insetPaint && !props.accessibilityState?.disabled && (pressed || hovered || focused) && styles.pressed]}>
-    {(state) => <>{insetPaint ? <View pointerEvents="none" accessible={false} data-press-fill="" style={[styles.pickerPaint, !props.accessibilityState?.disabled && (state.pressed || hovered || focused) && styles.pressed]} /> : null}{typeof props.children === 'function' ? props.children(state) : props.children}</>}
+    {insetPaint ? ({ press }) => <><PressFill press={press} pointerEvents="none" accessible={false} data-press-fill="" style={styles.pickerPaint} restStyle={paint(hovered || focused)} pressedStyle={paint(true)} />{children}</> : children}
   </Pressable>
 }
 

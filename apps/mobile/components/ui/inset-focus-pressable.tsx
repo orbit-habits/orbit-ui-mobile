@@ -69,10 +69,17 @@ export function SelectionRing({ shape, width, color, restColor = 'transparent', 
   )
 }
 
+// WHY: React Compiler takes no getter inside a component, so this stays outside one https://github.com/facebook/react/blob/main/compiler/packages/babel-plugin-react-compiler/src/HIR/BuildHIR.ts
+function renderAtRest(render: (state: InsetFocusPressState) => ReactNode, focused: boolean, press: SharedValue<boolean>) {
+  const reads = { pressed: false }
+  const still = render({ get pressed() { reads.pressed = true; return false }, focused, press })
+  return { still, readsPressed: reads.pressed }
+}
+
 /**
  * The press target with an inset focus ring. A function `style` runs once at rest and once pressed, and a shared press
- * value paints the keys that differ on the UI thread, so a press renders nothing. A function child still renders, and
- * reads `press` to paint without that render.
+ * value paints the keys that differ on the UI thread, so a press renders nothing. A function child that paints from
+ * `press` renders nothing either. One that reads `pressed` still renders on each press.
  */
 export function InsetFocusPressable({
   style,
@@ -103,10 +110,10 @@ export function InsetFocusPressable({
   const held = typeof style === 'function' ? StyleSheet.flatten<ViewStyle | undefined>(style({ pressed: true })) : shape
   const patches = usePressPatches({ ...shape }, { ...held })
   const pressStyle = useAnimatedStyle(() => ({ ...(press.value && !disabled ? patches.pressed : patches.rest) }))
-  const content = (state: PressableStateCallbackType) => <>
+  const content = (state: InsetFocusPressState) => <>
     {selectionRingWidth === undefined ? null : <SelectionRing shape={shape} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
       inset={focusShown ? focusRingInnerEdge(focusInset, focusOffset, Boolean(focusContrastColor)) : 0} reducedMotion={reducedMotion} />}
-    {typeof children === 'function' ? children({ ...state, focused, press }) : children}
+    {typeof children === 'function' ? children(state) : children}
     {focusShown ? <View
       pointerEvents="none"
       accessible={false}
@@ -129,6 +136,8 @@ export function InsetFocusPressable({
       ]}
     /> : null}
   </>
+  // WHY: Pressable keeps `pressed` in state for any function child, so it gets one only when the child reads that key https://swr.vercel.app/docs/advanced/performance#dependency-collection
+  const { still, readsPressed } = renderAtRest(content, focused, press)
   return (
     <AnimatedPressable
       {...props}
@@ -138,7 +147,7 @@ export function InsetFocusPressable({
       onPressOut={(event) => { press.value = false; onPressOut?.(event) }}
       style={[restingStyle, pressStyle]}
     >
-      {typeof children === 'function' ? content : content({ pressed: false })}
+      {readsPressed ? ({ pressed }: PressableStateCallbackType) => content({ pressed, focused, press }) : still}
     </AnimatedPressable>
   )
 }

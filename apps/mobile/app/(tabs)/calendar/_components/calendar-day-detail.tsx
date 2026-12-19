@@ -1,4 +1,5 @@
 import { PersonalText } from '@/components/ui/personal-text'
+import { PressFill } from '@/components/motion/press-fill'
 import { useOpenHabit } from '@/hooks/use-open-habit'
 import { useUIStore } from '@/stores/ui-store'
 import { Switch } from '@/components/ui/switch'
@@ -231,8 +232,8 @@ export function CalendarDayDetail({
                 />
               ) : (
               <Pressable disabled={Boolean(loadingLabel)} focusable={!loadingLabel} focusOffset={-6} accessibilityRole="button" accessibilityLabel={`${entry.title}, ${outcome.ringLabel}`} onPress={() => (onOpenHabit ?? ((id) => openHabit(id, selectedDate)))(entry.habitId)} style={styles.habitDisclosure}>
-                {({ pressed, focused }) => <>
-                <View pointerEvents="none" accessible={false} data-press-fill="" style={[styles.habitFill, { backgroundColor: pressed || focused ? tokens.bgHover : 'transparent' }]} />
+                {({ press, focused }) => <>
+                <PressFill press={press} pointerEvents="none" accessible={false} data-press-fill="" style={styles.habitFill} restStyle={{ backgroundColor: focused ? tokens.bgHover : 'transparent' }} pressedStyle={{ backgroundColor: tokens.bgHover }} />
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12 }}>
                   <HabitRowLeading habitTitle={entry.title} emoji={entry.emoji} emojiSize={22} wellSize={46} wellRadius={12} monogramColor={tokens.fg3} tokens={tokens} />
                   <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
