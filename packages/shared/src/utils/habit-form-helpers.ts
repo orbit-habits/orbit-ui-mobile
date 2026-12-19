@@ -904,7 +904,7 @@ export function buildHabitFormPatchFromSuggestion(
 
 export interface HabitSetupApplicationTarget<Entry extends { value: string }> {
   isCurrent: () => boolean
-  schedule: SuggestionScheduleTarget
+  schedule: SuggestionScheduleTarget & { form: { formState: { defaultValues?: { dueTime?: string } } } }
   getOwnership: () => HabitPhraseFormOwnership
   /** Only the create form holds sub-habits. */
   subHabits?: { read: () => readonly Entry[]; replace: (entries: Entry[]) => void; create: (title: string) => Entry }
@@ -918,7 +918,7 @@ export interface HabitSetupApplicationTarget<Entry extends { value: string }> {
 /**
  * Applies one setup run in two steps: the schedule with its first answer, then the lists.
  * A list the person changed between the two keeps their value, their choice drops the proposed mark, and a stale run writes nothing.
- * A time the form already holds stays, because the time field has no proposed mark.
+ * A time the person typed, picked or opened the form with stays, because the time field has no proposed mark.
  */
 export function createHabitSetupApplication<Entry extends { value: string }>(target: HabitSetupApplicationTarget<Entry>): { applySchedule: (answer: HabitSetupSuggestion) => void; finish: (answer: HabitSetupRunResult) => HabitFormProposal | null } {
   const filled = () => target.subHabits?.read().filter((entry) => entry.value.trim()) ?? []
@@ -928,7 +928,9 @@ export function createHabitSetupApplication<Entry extends { value: string }>(tar
   })
   const applyFirst = (answer: HabitSetupSuggestion) => {
     const ownership = target.getOwnership()
-    const keepsHeldTime = target.schedule.form.getValues('dueTime') ? markHabitChoice(ownership, 'dueTime') : ownership
+    const { form } = target.schedule
+    const held = form.getValues('dueTime')
+    const keepsHeldTime = held && (ownership.dueTime || held === form.formState.defaultValues?.dueTime) ? markHabitChoice(ownership, 'dueTime') : ownership
     const setup = applySuggestionSchedule(buildHabitFormPatchFromSuggestion(answer), target.schedule, keepsHeldTime)
     return { setup, lists: readLists(), chose: ownership.chose }
   }

@@ -13,6 +13,7 @@ type SuggestionField =
 
 export interface SuggestionForm {
   getValues(field: 'days'): HabitFormData['days']
+  getValues(field: 'dueTime'): HabitFormData['dueTime']
   getValues(field: 'checklistItems'): HabitFormData['checklistItems'] | undefined
   getValues(field: SuggestionField): HabitFormData[SuggestionField]
   setValue(

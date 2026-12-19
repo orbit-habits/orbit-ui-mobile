@@ -13,11 +13,12 @@ const lists = { ...schedule, subHabits: ['Open the book'], checklistItems: ['Boo
 function setup() {
   const values: Record<string, unknown> = { itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], checklistItems: [] }
   const person = { current: true, ownership: { cadence: false, dueTime: false } as HabitPhraseFormOwnership, subHabits: [] as { value: string }[] }
+  const opened: { dueTime?: string } = { dueTime: '' }
   const notices = { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }
-  const application = createHabitSetupApplication({
+  const create = () => createHabitSetupApplication({
     isCurrent: () => person.current,
     schedule: {
-      form: { getValues: (field: string) => values[field], setValue: (field: string, value: unknown) => { values[field] = value } } as unknown as SuggestionForm,
+      form: { getValues: (field: string) => values[field], setValue: (field: string, value: unknown) => { values[field] = value }, formState: { defaultValues: opened } } as unknown as SuggestionForm & { formState: { defaultValues: typeof opened } },
       isFlexible: false, isRecurring: true, isOneTime: false, setFlexible: vi.fn(), setRecurring: vi.fn(), setOneTime: vi.fn(),
     },
     getOwnership: () => person.ownership,
@@ -25,7 +26,7 @@ function setup() {
     translate: (key) => key,
     ...notices,
   })
-  return { application, values, person, ...notices }
+  return { application: create(), create, values, opened, person, ...notices }
 }
 
 describe('createHabitSetupApplication', () => {
@@ -56,9 +57,24 @@ describe('createHabitSetupApplication', () => {
     expect(showInfo).toHaveBeenCalledWith('habits.form.aiSuggestEmpty')
   })
 
-  it('keeps a time the form already holds and proposes the rest', () => {
-    const { application, values } = setup()
-    values.dueTime = '08:00'
+  it('replaces a time that an earlier answer wrote', () => {
+    const { application, create, values } = setup()
+    application.finish(schedule)
+    create().finish({ ...schedule, dueTime: '21:00' })
+    expect(values.dueTime).toBe('21:00')
+  })
+
+  it('keeps a time read from the typed phrase', () => {
+    const { application, values, person } = setup()
+    values.dueTime = '09:00'
+    person.ownership = { cadence: false, dueTime: true }
+    application.finish(schedule)
+    expect(values.dueTime).toBe('09:00')
+  })
+
+  it('keeps the time the form opened with and proposes the rest', () => {
+    const { application, values, opened } = setup()
+    values.dueTime = opened.dueTime = '08:00'
     application.applySchedule({ ...schedule, emoji: '📚' })
 
     expect(application.finish({ ...schedule, emoji: '📚' })?.setup).toBe(true)

@@ -92,6 +92,11 @@ it('shows no control in a sub-habit form', async () => {
   expect(control()).toBeNull()
 })
 
+it('shows no control in the edit form of a sub-habit', async () => {
+  await openEditForm({ ...daily, parentId: '11111111-1111-4111-8111-111111111111' })
+  expect(control()).toBeNull()
+})
+
 it.each([
   ['task', { title: 'Read', frequencyUnit: null, frequencyQuantity: null }],
   ['general habit', { title: 'Read', frequencyUnit: null, frequencyQuantity: null, isGeneral: true }],
