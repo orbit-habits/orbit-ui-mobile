@@ -37,7 +37,14 @@ function row(title: string) { return tree.root.findAllByType(ListRow).find((node
 function action(label: string) { return tree.root.findAllByType(PillButton).find((node: { props: { children: string } }) => node.props.children === label)! }
 function text() { return tree.root.findAllByType(Text).map((node: { props: { children: React.ReactNode } }) => node.props.children).flat().join(' ') }
 async function settle() { await TestRenderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) }) }
-async function openNotion() { await settle(); TestRenderer.act(() => row('Notion').props.onClick()); await settle() }
+const reading = () => clients.at(-1)!.isFetching()
+const writing = () => clients.at(-1)!.isMutating()
+async function settleUntilIdle(pending: () => number) {
+  await settle()
+  await vi.waitFor(() => expect(pending()).toBe(0), { timeout: 5000 })
+  await settle()
+}
+async function openNotion() { await settleUntilIdle(reading); TestRenderer.act(() => row('Notion').props.onClick()); await settleUntilIdle(reading) }
 beforeEach(() => {
   mocks.enabled = true; mocks.online = true; vi.clearAllMocks()
   mocks.api.mockImplementation((path: string, options?: { method?: string }) => {
@@ -91,8 +98,8 @@ it.each(['connect', 'choosePages', 'reconnect'] as const)('opens the %s URL afte
       onAuthorize={(ready) => controller.authorize.mutate(getAccountGeneration(), { onSuccess: (response) => ready(response.authorizeUrl) })} onOpenUrl={opened} />
   }
   const { sheetTestControls } = await import('@/__tests__/support/sheet-double')
-  mount(true, <Harness />); await settle(); sheetTestControls.defer(true)
-  TestRenderer.act(() => action(en.profile.connections[mode]).props.onClick()); await settle()
+  mount(true, <Harness />); await settleUntilIdle(reading); sheetTestControls.defer(true)
+  TestRenderer.act(() => action(en.profile.connections[mode]).props.onClick()); await settleUntilIdle(writing)
   expect(sheetTestControls.isDismissPending).toBe(true); expect(opened).not.toHaveBeenCalled()
   TestRenderer.act(() => sheetTestControls.completeDismissal())
   expect(closed).toHaveBeenCalledOnce()
