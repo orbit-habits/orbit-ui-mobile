@@ -67,7 +67,7 @@ describe('destination loading boundaries', () => {
       expect(screen.getByTestId('calendar-shell-header')).toBeInTheDocument()
       expect(header.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(header.closest('[inert]')).not.toBeNull()
-      expect(within(header).getByRole('radio', { name: ptBR.calendar.view.month, hidden: true })).toBeChecked()
+      expect(within(grid).getAllByTestId('month-grid-days')).toHaveLength(1)
     }
     if (id === 'progresso') expect(screen.getByRole('progressbar', { name: ptBR.progressScreen.loading })).toHaveAttribute('aria-busy', 'true')
     if (id === 'perfil') expect(within(screen.getByTestId('profile-settings-groups')).getByRole('progressbar', { name: ptBR.profile.loading })).toBeInTheDocument()
