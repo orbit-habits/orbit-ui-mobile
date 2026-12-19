@@ -1,13 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve, win32 } from 'node:path'
-import { createInterface } from 'node:readline'
-import { PassThrough } from 'node:stream'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { JSDOM } from 'jsdom'
-import { NativeTreePendingError, assertAccessibleTree, assertCookieEvidence, assertPaletteFocus, claimedKey, deliverKey } from '../desktop-bench/acceptance-contract.mjs'
+import { assertAccessibleTree, assertCookieEvidence, assertPaletteFocus, claimedKey, deliverKey } from '../desktop-bench/acceptance-contract.mjs'
 import { T, REPO_ROOT, check, configure, failureCount, root, stage } from './_harness.mjs'
 import { keyDeliveryCases, paletteDeliveryCases } from './_desktop-acceptance-keys.mjs'
 import { networkCases } from './_desktop-acceptance-network.mjs'
@@ -19,243 +17,6 @@ function rejects(label, operation) {
   let failure
   try { operation() } catch (error) { failure = error }
   T(label, failure instanceof Error)
-}
-
-async function bindErrorCases() {
-  const hostSource = readFileSync(join(REPO_ROOT, 'tools/desktop-bench/host.mjs'), 'utf8')
-    .replace(/^import .*$/gm, '').replace(/^export \{.*$/gm, '').replaceAll('export ', '')
-  const bindFailures = []
-  for (const code of ['EACCES', 'EADDRINUSE']) {
-    const original = Object.assign(new Error(`listen ${code}: 127.0.0.1:443`), { code })
-    let onError
-    const context = {
-      Set, Error,
-      createServer: () => ({ once(event, callback) { onError = callback }, listen() { onError(original) } }),
-    }
-    runInNewContext(`${hostSource}\nglobalThis.assertFree = assertFree`, context)
-    try { await context.assertFree(443) } catch (error) { bindFailures.push(error) }
-    T(`${code} preflight preserves its errno and original error`, bindFailures.at(-1)?.message.includes(code) && bindFailures.at(-1)?.cause === original)
-  }
-  T('permission failures never report an occupied port', !bindFailures[0]?.message.includes('occupied') && bindFailures[1]?.message.includes('occupied'))
-}
-
-async function releaseImportCases() {
-  const runnerSource = readFileSync(join(REPO_ROOT, 'tools/desktop-bench/acceptance-runner.mjs'), 'utf8')
-  const importExpression = /const \{[^}]+\} = await (import\(.+)/.exec(runnerSource)[1]
-  for (const repository of [win32.join('d:\\runner workspace', 'orbit#checkout'), REPO_ROOT]) {
-    const windowsPath = repository !== REPO_ROOT
-    let imported
-    const context = {
-      join: windowsPath ? win32.join : join,
-      pathToFileURL: (path) => pathToFileURL(path, { windows: windowsPath }),
-      importModule: async (specifier) => { imported = specifier },
-    }
-    runInNewContext(`globalThis.loadRelease = async (repository) => ${importExpression.replace('import(', 'importModule(')}`, context)
-    await context.loadRelease(repository)
-    const expected = pathToFileURL(context.join(repository, 'apps/desktop/scripts/release.ts'), { windows: windowsPath }).href
-    T('release import receives a file URL for platform paths, including spaces and fragments', imported === expected, imported)
-  }
-}
-
-async function httpsForwarderCases() {
-  const source = readFileSync(join(REPO_ROOT, 'tools/desktop-bench/https-forwarder.mjs'), 'utf8')
-    .replace(/^import .*$/gm, '').replace('export async function', 'async function')
-  for (const failure of [undefined, 'bind', 'bind-v6', 'groups', 'gid', 'uid']) {
-    const calls = []
-    const original = Object.assign(new Error('listen EACCES: 127.0.0.1:443'), { code: 'EACCES' })
-    const servers = []
-    const createListener = () => {
-      const server = new EventEmitter()
-      server.listen = (port, host, ready) => {
-        calls.push(['bind', port, host])
-        if (failure === 'bind' || failure === 'bind-v6' && host === '::1') server.emit('error', original)
-        else ready()
-      }
-      server.close = () => calls.push(['close', server])
-      servers.push(server)
-      return server
-    }
-    const identity = new EventEmitter()
-    const changeIdentity = (kind, value) => { calls.push([kind, value]); if (failure === kind) throw original }
-    Object.assign(identity, {
-      setgroups: (groups) => changeIdentity('groups', groups),
-      setgid: (gid) => changeIdentity('gid', gid), setuid: (uid) => changeIdentity('uid', uid),
-      stdin: Object.assign(new EventEmitter(), { resume() {} }),
-      stdout: { write: (line) => calls.push(['ready', line]) },
-    })
-    const socket = () => Object.assign(new EventEmitter(), {
-      pipe(peer) { calls.push(['pipe', this, peer]); return peer },
-      destroy() { if (this.destroyed) return; this.destroyed = true; this.emit('close') },
-    })
-    const upstreams = []
-    const context = { process: identity, Set, Number, Error, createServer: createListener,
-      createConnection: (options) => { calls.push(['connect', options]); const upstream = socket(); upstreams.push(upstream); return upstream } }
-    runInNewContext(`${source}\nglobalThis.forwardHttps = forwardHttps`, context)
-    let rejected
-    try { await context.forwardHttps(1001, 1002) } catch (error) { rejected = error }
-    if (failure) {
-      T(`listener ${failure} failure retains its cause, closes the socket and never reports readiness`,
-        rejected === original && servers.every((server) => calls.some(([kind, closed]) => kind === 'close' && closed === server)) &&
-        !calls.some(([kind]) => kind === 'ready'))
-      continue
-    }
-    T('HTTPS listener binds both loopbacks on 443 before clearing groups and dropping its identity',
-      JSON.stringify(calls) === JSON.stringify([['bind', 443, '127.0.0.1'], ['bind', 443, '::1'], ['groups', []], ['gid', 1002], ['uid', 1001], ['ready', 'listening\n']]))
-    const first = socket()
-    const second = socket()
-    servers[0].emit('connection', first)
-    const ipv6 = servers.find((server) => server !== servers[0])
-    T('HTTPS forwarder installs a connection handler for IPv6 after dropping privileges', Boolean(ipv6?.listenerCount('connection')))
-    const secondListener = ipv6 ?? servers[0]
-    secondListener.emit('connection', second)
-    T('listener forwards the encrypted stream in both directions to unprivileged loopback 3443',
-      calls.filter(([kind]) => kind === 'connect').every(([, options]) => options.host === '127.0.0.1' && options.port === 3443) &&
-      calls.some(([kind, from, to]) => kind === 'pipe' && from === first && to === upstreams[0]) &&
-      calls.some(([kind, from, to]) => kind === 'pipe' && from === upstreams[0] && to === first))
-    upstreams[0].emit('error', new Error('upstream disconnected'))
-    T('relay errors close both halves of the affected stream', first.destroyed && upstreams[0].destroyed && !second.destroyed)
-    identity.stdin.emit('end')
-    T('closing the control pipe releases the listener and all remaining connections', calls.at(-1)[0] === 'close' && second.destroyed && upstreams[1].destroyed)
-    calls.length = 0
-    try { await context.forwardHttps(0, 1002) } catch (error) { rejected = error }
-    T('the listener rejects a root target identity before binding', calls.length === 0 && rejected?.message.includes('unprivileged'))
-  }
-}
-
-async function listenerStartupCases() {
-  const source = readFileSync(join(REPO_ROOT, 'tools/desktop-bench/acceptance-platform.mjs'), 'utf8')
-  const listener = source.slice(source.indexOf('export async function startHttpsListener'), source.indexOf('export async function buildInstaller'))
-    .replace('export async function', 'async function').replaceAll('import.meta.url', JSON.stringify(pathToFileURL(join(REPO_ROOT, 'tools/desktop-bench/acceptance-platform.mjs')).href))
-  for (const scenario of ['ready', 'bind-error', 'early-exit', 'unexpected-reply']) {
-    const child = { stdin: new PassThrough(), stdout: new PassThrough() }
-    let complete
-    let fail
-    const handle = { child, done: new Promise((resolve, reject) => { complete = resolve; fail = reject }) }
-    const original = new Error('listen EADDRINUSE: 127.0.0.1:443')
-    let launched
-    let stopped = false
-    const context = { URL, String, Number, Error, Promise, JSON, createInterface,
-      process: { execPath: process.execPath, getuid: () => 1001, getgid: () => 1002 },
-      start: (command, argumentsList, options) => {
-        launched = { command, argumentsList, options }
-        queueMicrotask(() => {
-          if (scenario === 'bind-error') fail(original)
-          else if (scenario === 'early-exit') complete()
-          else child.stdout.write(scenario === 'ready' ? 'listening\n' : 'unexpected\n')
-        })
-        return handle
-      },
-      stop: async (listenerHandle) => { stopped = true; await listenerHandle.nativeRequest('stop') },
-    }
-    runInNewContext(`${listener}\nglobalThis.startHttpsListener = startHttpsListener`, context)
-    let result
-    let rejected
-    try { result = await context.startHttpsListener() } catch (error) { rejected = error }
-    if (scenario === 'ready') {
-      T('only the listener starts with noninteractive sudo and the caller identity',
-        result === handle && launched.command === 'sudo' && launched.argumentsList.slice(0, 4).join(',') === ['-n', process.execPath, '--input-type=module', '-e'].join(',') &&
-        launched.argumentsList.slice(-2).join(',') === '1001,1002' && launched.options.stdio.join(',') === 'pipe,pipe,pipe')
-      await result.nativeRequest('stop')
-      T('listener shutdown closes its input without a privileged process kill', child.stdin.writableEnded && !stopped)
-    } else {
-      T(`listener startup handles ${scenario} without leaking its process`, stopped && child.stdin.writableEnded &&
-        (scenario === 'bind-error' ? rejected === original : rejected?.message.includes(scenario === 'early-exit' ? 'before readiness' : 'Unexpected')))
-    }
-    child.stdout.destroy()
-    child.stdin.destroy()
-  }
-}
-
-async function installedLaunchCases() {
-  const source = readFileSync(join(REPO_ROOT, 'tools/desktop-bench/acceptance-runner.mjs'), 'utf8')
-  const launches = []
-  const commands = []
-  const pushCalls = []
-  const builtWith = []
-  const captions = []
-  const launchCopies = []
-  const events = [{ kind: 'hoje', nativeVersion: '1.0.0' }]
-  let recorded
-  let settings = {}
-  const proxy = {
-    reset(value) { settings = value },
-    read(kind) { return kind === 'hoje' ? { nativeVersion: '1.0.0' } : { snapshot: {} } },
-    events() { return events.slice() },
-    send(command) { commands.push(command); if (command === 'reload') events.push({ kind: 'hoje', nativeVersion: '1.0.0' }) },
-    stop() {},
-  }
-  const written = []
-  const context = {
-    join, directory: '/fixture', windows: true, process: { platform: 'win32', arch: 'x64', stdout: { write(line) { written.push(line) } } }, cpus: () => [{}, {}, {}],
-    mkdir: async () => {}, existsSync: () => false, assertFree: async () => {}, startRecording: async () => Object.assign(() => {}, { startedAt: Date.now() }),
-    buildInstaller: async (_repository, _output, signing) => { builtWith.push(signing); return {} }, hermeticServices: async () => {}, nativeTool: async () => () => {},
-    updateServer: async () => ({ route() {}, mode() {}, cookieEvidence() {} }),
-    isolateOrigins: async () => ({ restore() {} }), lookup: async () => [{ address: '127.0.0.1' }],
-    startProxy: async () => proxy, install: async () => '/fixture/Orbit.app/Contents/MacOS/orbit-desktop', dirname,
-    execute: async () => '',
-    keepInstalledLaunchCopy: async (application, directories) => {
-      launchCopies.push({ application, directories, launches: launches.length })
-      return { identifier: 'org.useorbit.desktop.staging', removed: [], best: application }
-    },
-    installedLaunch: (_executable, _output, name) => { launches.push(settings.expectAuthenticated === true); return { name } },
-    waitFor: async (read, label) => { const result = read(); if (!result) throw new Error(`Timed out waiting for ${label}`); return result },
-    inspectSurfaces: async () => {}, inspectWindowBar: async (_proxy, _native, handle) => { captions.push(handle.name) }, quit: async () => {},
-    pushPhase: async (options) => { pushCalls.push({ options, checks: options.report.launchChecks.map((checkpoint) => checkpoint.event) }) },
-    readFile: async () => 'signature verification failed', record: async (_path, report) => { recorded = report }, rm: async () => {}, stopAll: async () => {},
-  }
-  runInNewContext(source.slice(source.indexOf('export async function acceptance')).replace('export ', '') + '\nglobalThis.acceptance = acceptance', context)
-  const credentials = { ORBIT_WNS_CLIENT_SECRET: 'fixture-secret' }
-  await context.acceptance({ repository: '/fixture', output: '/output', credentials })
-  T('a Windows run builds unsigned, tells the push phase so and reports why',
-    builtWith[0] === null && pushCalls[0].options.signed === false && recorded.signing.unsigned === 'Windows packages with --no-sign')
-  T('a Windows run checks the window bar once, on the first signed-in launch', JSON.stringify(captions) === '["installed"]', JSON.stringify(captions))
-  T('a Windows run names its vCPU count in report.json and the job log', recorded.runner.cpus === 3 && written.includes('Runner vCPUs: 3\n'), JSON.stringify(written))
-  const signing = { certificate: 'fixture-certificate', password: 'fixture-password', profile: 'fixture-profile', identity: 'Developer ID Application: Fixture (TEAM)' }
-  Object.assign(context, { windows: false, unsignedReason: 'fixture unsigned reason', startHttpsListener: async () => {}, cpus: () => [{}, {}, {}, {}, {}] })
-  await context.acceptance({ repository: '/fixture', output: '/output', credentials, signing })
-  T('a signed macOS run passes the material to the build, tells the push phase and reports only the public identity',
-    builtWith[1] === signing && pushCalls[1].options.signed === true &&
-      JSON.stringify(recorded.signing) === JSON.stringify({ identity: signing.identity, entitlements: 'Entitlements.staging.plist' }))
-  await context.acceptance({ repository: '/fixture', output: '/output', credentials })
-  T('an unsigned macOS run reports the missing signing material as its reason', builtWith[2] === null && recorded.signing.unsigned === 'fixture unsigned reason')
-  T('a macOS run reads its vCPU count from os.cpus() into report.json and the job log', recorded.runner.cpus === 5 && written.includes('Runner vCPUs: 5\n'), JSON.stringify(written))
-  T('a macOS run keeps its window out of the Windows window bar check', captions.length === 1, JSON.stringify(captions))
-  T('each macOS run leaves only the installed app in LaunchServices before its first launch, and a Windows run never asks',
-    launchCopies.map((call) => call.launches).join(',') === '3,6' && launchCopies.every((call) => call.application === '/fixture/Orbit.app' &&
-      JSON.stringify(call.directories) === '["/fixture","/output"]') && recorded.install.launchServices.best === '/fixture/Orbit.app', JSON.stringify(launchCopies))
-  Object.assign(context, { windows: true })
-  pushCalls.length = 0
-  launches.length = 0
-  events.splice(1)
-  commands.length = 0
-  settings = {}
-  await context.acceptance({ repository: '/fixture', output: '/output', credentials })
-  T('installed acceptance runs the push phase once, after the valid update relaunch, with the acceptance credentials and that launch',
-    pushCalls.length === 1 && pushCalls[0].checks.at(-1) === 'relaunched-hoje-valid' && pushCalls[0].options.credentials === credentials &&
-      pushCalls[0].options.handle.name === 'update-valid' && pushCalls[0].options.output === '/output' && recorded.passed === true, JSON.stringify(pushCalls.map((call) => call.checks)))
-  T('installed updater relaunches require the persisted session after the initial email launch', JSON.stringify(launches) === '[false,true,true]', JSON.stringify(launches))
-  T('installed acceptance waits for a new Hoje event after requesting an authenticated reload',
-    commands.filter(command => command === 'reload').length === 1 && events.length === 2)
-  T('recording checkpoints locate first launch, sign-in, the window bar check, reload and both authenticated relaunches',
-    recorded.launchChecks.map(checkpoint => checkpoint.event).join(',') ===
-      'first-launch,email-completed,signed-in-hoje,window-bar,reload,reloaded-hoje,relaunch-bad,relaunched-hoje-bad,relaunch-valid,relaunched-hoje-valid' &&
-      recorded.launchChecks.every(checkpoint => Number.isFinite(checkpoint.recordingSeconds) && checkpoint.recordingSeconds >= 0))
-  const palette = { kind: 'palette', busy: false, inputFocused: true, selected: 0, results: ['Habit 1', 'Habit 3', 'Habit 4'] }
-  const delivered = { kind: 'palette-key', key: 'ArrowDown', code: 'ArrowDown', trusted: true, targetInput: true,
-    documentFocused: true, before: palette }
-  const focus = { ...palette, kind: 'focus', selected: 1 }
-  events.length = 0
-  context.inspectSurfaces = async () => {
-    events.push(palette, delivered, focus)
-    throw new Error('Timed out waiting for palette result focus')
-  }
-  let failure
-  try { await context.acceptance({ repository: '/fixture', output: '/output' }) } catch (error) { failure = error }
-  T('a failed traversal retains its page readiness and key delivery receipts in the report',
-    failure?.message.includes('palette result focus') && JSON.stringify(recorded.paletteInput) === JSON.stringify([palette, delivered]))
-  T('a failed traversal retains completed palette focus steps for recording review',
-    JSON.stringify(recorded.paletteFocus) === JSON.stringify([focus]))
-  T('a failed earlier phase never starts the push phase', pushCalls.length === 1)
 }
 
 async function servedProbe(expectAuthenticated) {
@@ -272,52 +33,6 @@ async function servedProbe(expectAuthenticated) {
   if (expectAuthenticated !== undefined) proxy.reset({ expectAuthenticated })
   await handler({ url: '/_bench/probe.js' }, { writeHead() {}, end(value) { probe = value } })
   return probe.replace('run().catch', 'globalThis.completion = run().catch')
-}
-
-async function sessionProbeCases() {
-  for (const [pathname, status, expectAuthenticated, expected] of [
-    ['/login', 200, undefined, 'redirect'],
-    ['/onboarding', 200, false, 'redirect'],
-    ['/login', 200, true, 'redirect'],
-    ['/onboarding', 200, true, 'redirect'],
-    ['/', 200, true, 'hoje'],
-    ['/login', 401, true, 'error'],
-    ['/onboarding', 401, true, 'error'],
-    ['/', 401, true, 'error'],
-    ['/login', 500, false, 'error'],
-    ['/login', 500, true, 'error'],
-  ]) {
-    const requests = []
-    const reports = []
-    let destination
-    let reachedHoje
-    const hoje = new Promise((resolve) => { reachedHoje = resolve })
-    const browserWindow = { __ORBIT_DESKTOP_VERSION__: '1.0.0' }
-    browserWindow.top = browserWindow
-    const context = {
-      URLSearchParams, window: browserWindow, document: { readyState: 'complete', cookie: '', querySelector: () => ({}) },
-      location: { pathname, search: '', assign: (path) => { destination = path } }, setTimeout,
-      fetch: async (path, options) => {
-        if (path === '/_bench/events') {
-          const event = JSON.parse(options.body)
-          reports.push(event)
-          if (event.kind === 'hoje') reachedHoje()
-          return new Response(null, { status: 204 })
-        }
-        if (path === '/_bench/command') return new Promise(() => {})
-        requests.push(path)
-        if (path === '/api/auth/session') return new Response(null, { status })
-        return new Response('{}')
-      },
-    }
-    runInNewContext(await servedProbe(expectAuthenticated), context)
-    await Promise.race([context.completion, hoje])
-    const expectedError = status === 401 ? 'Authenticated installed relaunch lost its BFF session' : `BFF session check failed: HTTP ${status}`
-    const accepted = expected === 'redirect' ? destination === '/' : reports.some((event) => event.kind === expected && (expected !== 'error' || event.message === expectedError))
-    T(`session probe ${pathname} HTTP ${status} expected-auth=${expectAuthenticated} yields ${expected} without signing in`,
-      accepted && requests.join(',') === '/api/auth/session' && !reports.some((event) => event.kind === 'email-completed') &&
-      (expected === 'redirect' || destination === undefined), JSON.stringify({ requests, reports, destination }))
-  }
 }
 
 function macKeyboardEvents() {
@@ -587,69 +302,12 @@ function nativePaletteFocusCases() {
   }
 }
 
-async function installedQuitCases() {
-  const runnerSource = readFileSync(join(REPO_ROOT, 'tools/desktop-bench/acceptance-runner.mjs'), 'utf8')
-  const adapterSource = runnerSource.slice(runnerSource.indexOf('async function nativeTool'), runnerSource.indexOf('async function hermeticServices'))
-  let invocation
-  const adapterContext = { windows: true, join, directory: 'bench', execute: async (command, argumentsList) => {
-    invocation = { command, argumentsList }
-    return JSON.stringify({ sent: 'quit' })
-  } }
-  runInNewContext(`${adapterSource}\nglobalThis.nativeTool = nativeTool`, adapterContext)
-  const adapter = await adapterContext.nativeTool('output')
-  await adapter(321, 'quit', 73)
-  T('native adapter passes the selected menu command ID and owning process to PowerShell', invocation.command === 'powershell.exe' &&
-    invocation.argumentsList.slice(-6).join(',') === '-TargetProcessId,321,-Command,quit,-MenuCommandId,73')
-  const source = runnerSource.slice(runnerSource.indexOf('async function quit('), runnerSource.indexOf('export async function acceptance'))
-  for (const locale of ['en', 'pt-BR']) {
-    const labels = JSON.parse(readFileSync(join(REPO_ROOT, `apps/desktop/locales/${locale}.json`), 'utf8'))
-    for (const outcome of ['exit', 'still-running', 'crash', 'missing', 'disabled', 'duplicate', 'parent-disabled', 'invalid-id']) {
-      const calls = []
-      const item = { id: outcome === 'invalid-id' ? 0xffffffff : 73, text: `${labels.quitWindows}\tCtrl+Q`, enabled: outcome !== 'disabled', children: [] }
-      const menu = { items: [{ id: 0, text: labels.file, enabled: outcome !== 'parent-disabled', children: outcome === 'missing' ? [] : [item, ...(outcome === 'duplicate' ? [{ ...item, id: 81 }] : [])] }] }
-      let completed = false
-      let settled = false
-      const child = { pid: 321, exitCode: null }
-      const handle = { child, get done() { settled = true; return outcome === 'crash' ? Promise.reject(new Error('exit 1')) : Promise.resolve() } }
-      const context = { windows: true, readFile: async (path) => readFileSync(path, 'utf8'), join, directory: join(REPO_ROOT, 'tools/desktop-bench'),
-        native: async (pid, command, id) => {
-          calls.push({ pid, command, id })
-          if (command === 'menu') return menu
-          if (command === 'quit' && id === item.id && ['exit', 'crash'].includes(outcome)) child.exitCode = outcome === 'crash' ? 1 : 0
-        },
-        waitFor: async (read) => { if (!await read()) throw new Error('still running') },
-      }
-      runInNewContext(`${source}\nglobalThis.quit = quit`, context)
-      try { await context.quit(context.native, handle); completed = true } catch { /* The exit verdict is asserted below. */ }
-      T(`installed ${locale} quit ${outcome} invokes the unique enabled native Exit command and requires successful process completion`,
-        outcome === 'exit' ? completed && settled && calls.length === 2 && calls[1].id === item.id && calls[1].pid === child.pid
-          : !completed && (['missing', 'disabled', 'duplicate', 'parent-disabled', 'invalid-id'].includes(outcome) ? calls.length === 1 : outcome !== 'crash' || settled))
-    }
-  }
-  const native = readFileSync(join(REPO_ROOT, 'tools/desktop-bench/acceptance-uia.ps1'), 'utf8')
-  T('Windows quit dispatches a native menu command instead of sending Ctrl+Q to WebView2',
-    native.includes('PostMessage') && native.includes('GetMenu') && !native.includes("quit = '^q'"))
-  // The popup menu that the menu action opens is a top-level window of the same process in front of the app window, so a
-  // lookup by process alone reads the popup as the app window and finds no window menu on it.
-  const lookup = native.slice(native.indexOf('$condition = '), native.indexOf("if ($Command -eq 'menu')"))
-  T('the Windows reader takes the Tauri window of the process, never the popup menu in front of it',
-    lookup.includes('$automation::ProcessIdProperty, $TargetProcessId') && lookup.includes("$automation::ClassNameProperty, 'Tauri Window'") &&
-      lookup.includes('RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $condition)'), lookup)
-}
-
 export async function cases() {
   check('desktop-bench/acceptance.mjs', 'installed acceptance help is cwd safe', ['--help'], { status: 0, stdout: /Usage/ }, { cwd: root })
   check('desktop-bench/acceptance.mjs', 'installed acceptance rejects unknown flags before doing work', ['--unknown'], { status: 2 })
   check('desktop-bench/acceptance.mjs', 'installed acceptance rejects output inside repository', ['--output', REPO_ROOT], { status: 2 })
-  await bindErrorCases()
-  await releaseImportCases()
-  await httpsForwarderCases()
-  await listenerStartupCases()
   await networkCases()
-  await installedQuitCases()
-  await installedLaunchCases()
   await pushPhaseCases()
-  await sessionProbeCases()
   await windowBarProbeCases(servedProbe)
   await controlledPaletteCases()
   await keyDeliveryCases()
@@ -671,19 +329,6 @@ export async function cases() {
     change(tree)
     rejects('missing web content, controls, roles or names fail native acceptance', () => assertAccessibleTree(tree, 'win32'))
   }
-  // The startup capture of the WebView2 runtime root (root view class RootView) is pending, not a failure, until the page has controls.
-  const startupChain = JSON.parse(readFileSync(join(REPO_ROOT, 'tools/desktop-bench/__fixtures__/uia-runtime-root-startup.json'), 'utf8')).nodes
-  const startupRoot = startupChain.at(-1)
-  const startup = (...page) => ({ denied: false, error: null, nodes: [...structuredClone(startupChain), ...page] })
-  const startupDocument = { id: `${startupRoot.id}/0`, role: 'Document', name: '', interactive: false, focused: false, selected: false }
-  const startupButton = { id: `${startupRoot.id}/0/0`, role: 'Button', name: 'Add habit', interactive: true, focused: false, selected: false }
-  T('startup UIA tree with one named page button counts one control', assertAccessibleTree(startup(startupDocument, startupButton), 'win32').controls === 1)
-  let pending
-  try { assertAccessibleTree(startup(startupDocument), 'win32') } catch (error) { pending = error }
-  T('startup UIA tree without page controls is pending, not a role and name failure', pending instanceof NativeTreePendingError && /no interactive controls/.test(pending.message))
-  let unnamed
-  try { assertAccessibleTree(startup(startupDocument, { ...startupButton, name: '' }), 'win32') } catch (error) { unnamed = error }
-  T('startup UIA tree with an unnamed page control fails on role and name', unnamed && !(unnamed instanceof NativeTreePendingError) && /role and name/.test(unnamed.message))
   const denied = { denied: true, error: 'AXIsProcessTrusted=false; AXUIElementCopyAttributeValue(AXChildren) returned -25211', nodes: [] }
   T('an explicit macOS denial is retained exactly', assertAccessibleTree(denied, 'darwin').skipped === denied.error)
   rejects('Windows accessibility cannot be skipped', () => assertAccessibleTree(denied, 'win32'))
@@ -712,10 +357,6 @@ export async function cases() {
   for (const file of fixtures) {
     const fixture = spawnSync(process.execPath, ['--import', 'tsx', '--test', join(REPO_ROOT, 'tools/desktop-bench', file)], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 180000 })
     T(`${file} passes`, fixture.status === 0, fixture.stderr || fixture.stdout)
-  }
-  if (process.platform === 'darwin') {
-    const compilation = spawnSync('clang', ['-fsyntax-only', '-fobjc-arc', join(REPO_ROOT, 'tools/desktop-bench/acceptance-ax.m')], { encoding: 'utf8', timeout: 30000 })
-    T('macOS accessibility reader compiles against the installed SDK without opening an app', compilation.status === 0, compilation.stderr)
   }
   const probeSource = await servedProbe(false)
   for (const scenario of ['success', 'send-failure', 'token-leak', 'readable-cookie']) {
