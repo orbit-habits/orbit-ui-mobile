@@ -33,6 +33,7 @@ vi.mock('react-native', async () => {
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: () => '/calendar',
+  useFocusEffect: () => {},
   useLocalSearchParams: () => ({}),
 }))
 

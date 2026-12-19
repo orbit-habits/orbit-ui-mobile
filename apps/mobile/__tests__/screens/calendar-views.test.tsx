@@ -150,6 +150,7 @@ vi.mock("expo-router", () => ({
   useRouter: () => ({ push: state.routerPush, replace: vi.fn(), setParams: state.routerSetParams }),
   useLocalSearchParams: () => state.routeParams,
   usePathname: () => "/calendar",
+  useFocusEffect: () => {},
 }));
 
 vi.mock('@/components/calendar-sync/calendar-import-content', () => ({

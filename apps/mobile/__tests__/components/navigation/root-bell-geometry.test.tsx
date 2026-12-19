@@ -21,7 +21,7 @@ import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
 const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), count: 0, restored: false }))
-vi.mock('expo-router', () => ({ useRouter: () => navigation, usePathname: () => '/', useLocalSearchParams: () => ({}) }))
+vi.mock('expo-router', () => ({ useRouter: () => navigation, usePathname: () => '/', useLocalSearchParams: () => ({}), useFocusEffect: () => {} }))
 vi.mock('react-native-safe-area-context', async () => ({
   SafeAreaView: (await import('react-native')).View,
   useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 }),
