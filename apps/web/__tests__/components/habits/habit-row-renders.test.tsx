@@ -78,11 +78,12 @@ describe('the habit rows that one log renders on Hoje with 20 habits', () => {
     const reads = apiCalls('GET', API.habits.list).length
 
     await clickRowCheck(logged)
-    await waitFor(() => expect(apiCalls('GET', API.habits.list).length).toBeGreaterThan(reads))
+    await waitFor(() => expect(apiCalls('POST', API.habits.log(logged))).toHaveLength(1))
     await waitForRowMotion()
     await settle(client)
 
     expect(statusOf(container, logged)).toBe('done')
+    expect(apiCalls('GET', API.habits.list)).toHaveLength(reads)
     expect(new Set(rowRenders)).toEqual(new Set(changed))
     expect(rowRenders.length).toBeLessThanOrEqual(3)
   })
