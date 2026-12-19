@@ -364,7 +364,7 @@ export function HabitFormFields({
         {...astraFallbackCopy}
         isSuggesting={isSuggesting}
         atLimit={atMessageLimit}
-        visible={itemType !== 'task' && !formHelpers.isGeneral && shouldShowHabitAstraFallback(title, sentence, onSuggestSetup, proposal)}
+        visible={itemType !== 'task' && !formHelpers.isGeneral && shouldShowHabitAstraFallback(title, Boolean(chose?.cadence), onSuggestSetup, proposal)}
       />
 
 

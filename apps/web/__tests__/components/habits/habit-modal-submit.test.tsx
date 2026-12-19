@@ -415,7 +415,7 @@ describe('submitted editor suggestion ownership', () => {
         expect(showSuccess).toHaveBeenCalledExactlyOnceWith('habits.form.aiSuggestApplied')
         if (callback === 'onSuggestSetup') {
           expect(currentForm.form.getValues('checklistItems')).toEqual([...selectedHabit.checklistItems, { text: 'Towel', isChecked: false }])
-          expect(currentForm.form.getValues('dueTime')).toBe('07:00')
+          expect(currentForm.form.getValues('dueTime')).toBe('08:00')
         }
       }
     })
