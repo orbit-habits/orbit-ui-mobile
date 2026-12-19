@@ -30,14 +30,7 @@ Blur the surface. The hierarchy and the section boundaries must still read, and 
 
 ### Scene-sentence test
 
-Describe the rendered screen in one sentence, as if you narrate a film scene. If it reads like every other SaaS app, the design is generic. The sentence must name the character of Orbit:
-
-- a near-black canvas with real air around everything;
-- quiet tonal panels;
-- one rationed accent for what is next, never for what is finished;
-- the orbital ring language that carries the identity.
-
-If only a description of decoration makes the sentence specific, the design has failed.
+Describe the rendered screen in one sentence as if narrating a film scene. If it reads like every other SaaS app, the design is generic. It must name Orbit's character: a near-black canvas with real air around everything, quiet tonal panels, one rationed accent reserved for what is next and never for what is finished, and the orbital ring language carrying the identity. If the only way to make the sentence specific is by describing decoration, the design has failed.
 
 ## Enforcement
 
@@ -45,13 +38,4 @@ The lint configs and the check scripts in `tools/` hold the mechanical rules. A 
 
 ### Reviewer judgment
 
-Judge these for each diff:
-
-- **Layout:** the 65ch measure, the 2x gap rhythm, concentric radii, optical alignment, "a card is not a layout primitive", one focal element for each view, the 4-option ceiling and blur restraint.
-- **Motion:** the frequency gate and the closed purpose list, the motion remediation order and the delight budget.
-- **States:** the loading, empty and error triad, the full nine-state set and the listing thresholds.
-- **Overlays:** the sizing and scroll-ownership rules, confirmation-dialog warrant and focus management.
-- **Copy:** copy naming, "say it once", the supporting-copy ban, error content and placement, and eyebrow rationing.
-- **Surfaces:** the habit-list treatment, the paywall shape and flow-shape parity.
-- **Access:** colour as the only signal, the 3:1 floor for non-text, and reduced transparency and reduced contrast.
-- **All three tests above.**
+Everything else, and specifically: the 65ch measure, the 2x gap rhythm, concentric radii, optical alignment, "a card is not a layout primitive", one focal element per view, the 4-option ceiling, blur restraint, the frequency gate and the closed purpose list, the motion remediation order, the delight budget, the loading/empty/error triad, the full nine-state set, the listing thresholds, the overlay sizing and scroll-ownership rules, copy naming, "say it once", the supporting-copy ban, error content and placement, confirmation-dialog warrant, eyebrow rationing, the habit-list treatment, the paywall shape, flow-shape parity, colour-as-only-signal, the 3:1 non-text floor, focus management in overlays, reduced-transparency and reduced-contrast handling, and all three shipping tests.
