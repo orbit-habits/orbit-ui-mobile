@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { requestHabitCreateNavigation } from './use-habit-create-navigation-guard'
 import { useRouter } from 'next/navigation'
-import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
+import { resetRouteTransitionIntent, setRouteTransitionIntent } from '@/lib/motion/route-intent'
 import { useShellStore } from '@/stores/shell-store'
 import { useUIStore } from '@/stores/ui-store'
 import { hasOpenModalFocusOwner, hasOpenOverlay } from '@/lib/overlay-stack'
@@ -45,6 +45,11 @@ export function useKeyboardShortcuts(enabled = true): void {
         if (view) {
           resetToday()
           scroller?.scrollTo({ top: 0, behavior: 'instant' })
+          if (window.location.pathname === path) {
+            resetRouteTransitionIntent()
+            window.history.replaceState(null, '', path)
+            return
+          }
         }
         setRouteTransitionIntent('instant')
         router.push(path)

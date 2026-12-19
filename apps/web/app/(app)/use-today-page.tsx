@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 import type { ActiveView } from '@orbit/shared/stores'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
@@ -40,7 +39,6 @@ export function useTodayPage(
   initialToday: string,
   initialHabits: TodayInitialHabits | null,
 ): TodayView {
-  const router = useRouter()
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
   const nav = useTodayNavigation(initialToday)
@@ -50,11 +48,11 @@ export function useTodayPage(
   const closeSearch = search.close
   const clearSelection = useUIStore((state) => state.clearSelection)
   const changeView = useCallback((nextView: ActiveView) => {
-    if (nextView !== 'today' && nav.pinnedDateStr) router.replace('/')
+    if (nextView !== 'today' && nav.pinnedDateStr) window.history.replaceState(null, '', '/')
     clearSelection()
     closeSearch()
     setActiveView(nextView)
-  }, [clearSelection, closeSearch, nav.pinnedDateStr, router, setActiveView])
+  }, [clearSelection, closeSearch, nav.pinnedDateStr, setActiveView])
   const data = useTodayHabitsData({
     activeView,
     searchQuery: search.query,

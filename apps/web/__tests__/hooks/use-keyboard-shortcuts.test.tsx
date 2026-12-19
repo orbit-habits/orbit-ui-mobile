@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, renderHook, fireEvent } from '@testing-library/react'
+import { readAppNavigationHistory, updateAppNavigationHistory } from '@/lib/app-navigation-history'
 
 const mockPush = vi.fn()
 const mockTogglePalette = vi.fn()
@@ -11,6 +12,8 @@ let paletteOpen = false
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }))
 
 vi.mock('@/stores/shell-store', () => ({
@@ -36,6 +39,7 @@ vi.mock('@/lib/overlay-stack', () => ({
   hasOpenModalFocusOwner: () => modalFocusOwnerOpen,
 }))
 
+import { NavigationHistoryTracker } from '@/components/navigation/navigation-history-tracker'
 import { useHabitCreateNavigationGuard } from '@/hooks/use-habit-create-navigation-guard'
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts'
 import {
@@ -58,6 +62,7 @@ beforeEach(() => {
   mockResetToday.mockClear()
   mockSetAstraConversationOpen.mockClear()
   resetRouteTransitionIntent()
+  window.history.replaceState(null, '', '/')
 })
 
 afterEach(() => vi.useRealTimers())
@@ -147,11 +152,35 @@ describe('useKeyboardShortcuts', () => {
   })
 
   it('resets Hoje with the g then t chord', () => {
+    window.history.replaceState(null, '', '/calendar')
     render(<Harness />)
     fireEvent.keyDown(document, { key: 'g' })
     fireEvent.keyDown(document, { key: 't' })
     expect(mockResetToday).toHaveBeenCalledOnce()
     expect(mockPush).toHaveBeenCalledWith('/')
+  })
+
+  it('resets the open Today with g then t and no router call', () => {
+    window.history.replaceState(null, '', '/?date=2026-12-01')
+    render(<Harness />)
+    fireEvent.keyDown(document, { key: 'g' })
+    fireEvent.keyDown(document, { key: 't' })
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/')
+    expect(mockPush).not.toHaveBeenCalled()
+    expect(getCurrentRouteTransitionIntent()).toBe('neutral')
+  })
+
+  it('replaces the picked day in the in-app history, so Back still leaves Today', () => {
+    window.history.replaceState(null, '', '/?date=2026-12-01')
+    const view = render(<><NavigationHistoryTracker /><Harness /></>)
+    updateAppNavigationHistory('/calendar', 'init')
+    updateAppNavigationHistory('/?date=2026-12-01', 'push')
+
+    fireEvent.keyDown(document, { key: 'g' })
+    fireEvent.keyDown(document, { key: 't' })
+    view.rerender(<><NavigationHistoryTracker /><Harness /></>)
+
+    expect(readAppNavigationHistory()).toEqual({ entries: ['/calendar', '/'], index: 1 })
   })
 
   it.each([['g', 'a'], ['G', 'A']])('opens the conversation with %s then %s without routing', (prefix, key) => {
