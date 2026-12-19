@@ -39,11 +39,10 @@ function compiledFunctions(file: string, options: object) {
 describe('React Compiler on web', () => {
   it('compiles each function on the Today path with the config that the production build resolves', async () => {
     const { reactCompiler } = await loadConfig(PHASE_PRODUCTION_BUILD, web)
-    expect(reactCompiler).toBeTruthy()
-    const options = typeof reactCompiler === 'object' ? reactCompiler : {}
+    expect(reactCompiler).toBe(true)
 
     const missing = Object.entries(TODAY_PATH).flatMap(([file, names]) => {
-      const compiled = compiledFunctions(file, options)
+      const compiled = compiledFunctions(file, {})
       return names.filter((name) => !compiled.includes(name)).map((name) => `${file}: ${name}`)
     })
 

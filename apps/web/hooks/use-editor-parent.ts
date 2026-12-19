@@ -9,6 +9,7 @@ import { useHabits } from './use-habit-queries'
 import { useConfig } from './use-config'
 
 export function useEditorParent(habit: NormalizedHabit | null, detail: HabitDetail | undefined, isGeneral: boolean, previousConstraint: boolean | null, t: (key: string, values?: Record<string, number>) => string) {
+  'use no memo' // WHY: React Compiler would cache a query cache read, so it would not see new data. https://react.dev/reference/react-compiler/directives/use-no-memo
   const [open, setOpen] = useState(false)
   const [requested, setRequested] = useState(false)
   const [chosen, setChosen] = useState<{ id: string | null; label: string; isGeneral: boolean | null } | undefined>(undefined)

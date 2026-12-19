@@ -20,6 +20,7 @@ interface SubscriptionPlansQueryOptions {
 }
 
 export function useSubscriptionPlans(options: SubscriptionPlansQueryOptions = {}) {
+  'use no memo' // WHY: React Compiler would cache the device time zone of the first render. https://react.dev/reference/react-compiler/directives/use-no-memo
   const accountId = useAccountId()
   const plansUrl = (() => {
     const timeZone = getClientTimeZone()
