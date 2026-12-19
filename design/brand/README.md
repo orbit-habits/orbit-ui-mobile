@@ -19,17 +19,17 @@ Olhando has no file. It is the Parado face with the eyes moved.
 
 The planet and the ring paint with `currentColor`. The moon paints with `var(--primary, currentColor)`, so a viewer that defines no `--primary` still draws the whole mark. The eyes paint with `var(--bg, #09090B)`, and the ring outline paints with `var(--orbit-surface, var(--bg, #09090B))`, so a viewer with no tokens still shows the face. No file carries a background rectangle.
 
-**Set `color` on whatever renders the mascot.** `DESIGN.md` puts the planet and the ring in `--fg-1`, so a component renders the file with `color: var(--fg-1)`. A standalone viewer that sets no `color` falls back to the browser default, which is black on white.
+**Set `color` on whatever renders the mascot.** `design/spec/identity.md` (`## Identity & anchor (locked)`) puts the planet and the ring in `--fg-1`, so a component renders the file with `color: var(--fg-1)`. A standalone viewer that sets no `color` falls back to the browser default, which is black on white.
 
 **Inline these files. Never load one through an image primitive.** `currentColor` and the custom properties resolve against the render tree the SVG participates in. An `<img src>`, a CSS `background-image` or a React Native `<Image source>` puts the file in its own document, where the surrounding `color` does not reach it. A surface that needs a flat file takes a baked raster instead.
 
 **There is no 24 grid variant of the rig.** The live mascot renders at 48, 96 and 128 and never below 40, because each eye needs at least 2px. From 16 to 24 the mark is the small static face. Export sizes stay 16, 48, 128 and 512.
 
-**The accent tints exactly one element.** `DESIGN.md` gives the accent four roles and this is the fourth: the moon carries it and nothing else does. A second tinted element is a violation, not a variation.
+**The accent tints exactly one element.** `design/spec/identity.md` (`## The accent: warm orange`) gives the accent four roles and this is the fourth: the moon carries it and nothing else does. A second tinted element is a violation, not a variation.
 
 **The raster pipeline reads two sources.** `tools/generate-brand-assets.mjs` draws every raster from `orbit-mascot.svg` and `orbit-mascot-small.svg`. The small static face serves each raster below 40px, and each raster that a platform draws below 40px. The macOS menu bar tray is one: it draws `tray.png` 18pt tall, so that file is the 24 face at 2x. The Windows tray is another: it draws its image at the small icon size of the display scale, so each `tray-windows-<size>.png` is the small face from 16 to 48px. The live rig serves the rest.
 
-**The lockup's 28 measures the MARK, not a 28 box.** `DESIGN.md:269` says so explicitly. The 1024
+**The lockup's 28 measures the MARK, not a 28 box.** `design/spec/identity.md` (`## Identity & anchor (locked)`) says so. The 1024
 art carries wide empty margin, so a literal 28 box draws ink about 8px tall beside a 15.4px cap
 height and the word swamps the mark. Sized on the ink it stands 15.04px and the pair reads as one
 lockup.

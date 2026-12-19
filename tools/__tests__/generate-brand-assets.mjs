@@ -169,7 +169,7 @@ export const cases = async () => {
     `${JSON.stringify(playIconMetadata)}; corner ${playIconCorner.join(",")}`,
   )
 
-  // DESIGN.md "The accent": the mark carries the accent on exactly one element, its moon, and a surface takes
+  // design/spec/identity.md, The accent: the mark carries the accent on exactly one element, its moon, and a surface takes
   // the accent file rather than tinting the monochrome one. Before this, every coloured raster was
   // flattened to one ink and the moon disappeared from the launcher, splash, PWA, OG and store art.
   const accentPixelCount = async (relativePath) => {

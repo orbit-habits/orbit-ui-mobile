@@ -45,6 +45,7 @@ Read the file of each surface that your change touches.
 
 | file | read it for |
 |---|---|
+| [identity.md](design/spec/identity.md) | any visual change: the mascot, Orbit's states and the accent |
 | [buttons-overlay.md](design/spec/buttons-overlay.md) | buttons, sheets and dialogs |
 | [primitives-kit.md](design/spec/primitives-kit.md) | any new or changed primitive |
 | [review.md](design/spec/review.md) | the working model, the three design tests and review judgment |
@@ -235,7 +236,7 @@ the same way as the other destination names, retaining its accessible name and t
 Hover, press, focus and active treatment match the sibling destination rows.
 The list gap is 8, so sibling feedback fills keep 8 apart. While the conversation is open, only the conversation row draws the current-position
 treatment: the `--primary-soft` label. Its small static face keeps the `--fg-1` planet and ring at rest and
-while open, because the moon is the face's one accent (Identity). The destination retains
+while open, because the moon is the face's one accent (`design/spec/identity.md`, `## Identity & anchor (locked)`). The destination retains
 `aria-current="page"` because the route stays unchanged, but draws no current-position treatment.
 
 **The way in must be visible.** In the compact shell, Hoje's conversation entry is Orbit itself: the live mascot at 48 on a solid `--bg-elev` circle with a 1px `--border-control` edge. The circle is the 60 by 60 press target, with 0.96 press feedback on the shared press tokens. A pointer hover paints the opaque `--bg-elev-hover` fill of that circle, and keyboard focus draws the standard 2px focus ring around it, on web and Android. With reduced motion it is still and keeps no scale. No neutral fill reaches 3:1 against what scrolls behind the entry, so the edge carries the 3:1 boundary in light and dark mode: `--border-control` measures 3.92 dark and 3.34 light against `--bg`. The circle has no glow, no gradient and no shadow. It sits in the create FAB's trailing column, directly above the create FAB and centred on it, with `ASTRA_BUTTON_GAP` (24px) between the two press targets, so the focus outline keeps the 8px interaction fill clearance from the create FAB's canvas ring. The create FAB shows on the first frame, before Hoje has loaded, so the entry does not move when Hoje settles. The create FAB hides only when Hoje settles with a load error or an empty list, or while a surface is open (selection, the create screen or a list surface). When the create FAB is hidden on purpose (another destination, a parent habit drill-in, or one of those cases), the entry takes the create FAB's own position. It never moves, never floats over content on its own, and it never covers the tab bar. It has no drag, no long-press move, no keyboard move and no stored position. On web, keyboard focus reaches it after the page and before the create FAB and the tab bar. Wide web mounts no entry button and keeps the sidebar row. Habit detail retains its mark-only composer entry. On a view that shows the conversation entry, the entry and every Orbit line on that view run the idle loop together on one shared clock (Orbit's motion).
@@ -761,62 +762,6 @@ Designing any of these is the defect, not the omission.
 - **The persistent reminder.** Perfil has no switch for an ongoing Android notification with the
   streak and today's progress, and no platform replaces it.
 
-## Identity & anchor (locked)
-
-Orbit is a **spacious, near-black habit tracker with exactly one accent**. Space is the primary hierarchy device. Where a surface step or a hairline would separate two things, use space first.
-
-Identity comes from two things and nothing else:
-
-1. **Orbit, the mascot.** Orbit is the logo, the app icon and the face of the AI.
-2. **Progress rings and rounded-square habit checks.**
-
-There is no second character and no separate AI glyph.
-
-**Orbit is a filled planet with two vertical pill eyes, one orbital ring and one moon.** The planet and the ring are `--fg-1`. The eyes are `--bg`. The ring passes behind the planet at the top and in front of it at the bottom. Where the ring crosses in front of the planet, it has an outline in the colour of the surface behind the mascot. That outline is clipped to the planet disc, so the ring ends stay clean. The app draws it as a cut-out of the planet, not as a paint, so it always shows the real surface behind the mascot: the canvas, a card, a sheet, a hover fill or a pill. No call site passes a surface colour. The moon has no outline. A filled planet is deliberately not the ProgressRing shape, so the logo cannot read as a completion percentage. **The moon carries `--primary`, and that is the only non-state use of the accent in the whole system.** Mood shows through the eyes only. Orbit has no mouth and no eyebrows. Orbit never shows a sad, angry or disappointed face.
-
-**`design/brand/README.md` is authoritative for the assets.** This section describes how Orbit is used, not how the files are built.
-
-**There is one mark.** The hollow ring mark and the separate AI glyph are retired. No surface draws them.
-
-**Sizes are enumerated.** The size is the drawn width. The height follows the 7:5 box. The live mascot renders at 48, 96 and 128. 48 is a flow step, the Orbit line on a destination root and a shell notice; Progresso is the one destination root that draws Orbit at 96, or 128 at 1024 and above, centred above its line. 96 is an empty state and a full-surface error in the compact shell. 128 is the same surfaces at 1024 and above, and the result dialog at every width. 96 is also the Orbit of the prompt sheet at every width, and 48 is its Orbit in a window less than 624 tall. A prompt sheet with extra content draws that 48 in its header row in a window 700 or less tall. The live face needs each eye at least 2px wide, so it never renders below 40. From 16 to 24 the mark is the small static face. Export sizes stay 16, 48, 128 and 512.
-
-**The small face read motion.** The live rig needs 40px or more, so the 16 to 24 face has its own motion, built in the same geometry module from its drawn paths (`orbitSmallFaceFrame`). While an Orbit read that its control started runs, the moon orbits the ring once per ring turn (900) and passes behind the planet, the ring tilts at most 5 degrees each side of rest on the idle loop's tilt period, and the eyes blink at once and then at the blink interval. The planet does not move. The drawn ring reaches the edges of the drawing box, so the ring tilts only as far as the box allows, and at the two ends of the ring the moon moves in toward the planet. The whole ring and the whole moon stay inside the box, the moon stays on the ring band, and the box never clips either. Each read starts at the drawn face, and the face returns to it when the read ends or fails. While the read motion runs, the control keeps its label, its size and its busy state, and draws no skeleton face. Under reduced motion or with `Orbit em movimento` off, the face stays still, and the control keeps its busy state and takes the still skeleton tone (`SkeletonFace`), as every other waiting control does.
-
-**One drawing per tier.** `OrbitMascot` draws the live rig at 48, 96 and 128, and the small static face at 16, 20 and 24, on web and Android. One geometry module in `packages/shared` owns the paths. Consumers centre the drawing in their row, chip, button or header, without local offsets. Hoje's completed-day state shows Orbit at 96 in the happy state. The Orbit line on Hoje, for the AI summary and for the proactive line, draws the live rig at 48. The streak notice shows Orbit at 48 in the happy state, still, because the figure owns the motion there.
-
-**The wordmark** is Space Grotesk 600 in natural case, `-0.02em`, `--fg-1`, carrying `translate="no"`. The mark of the lockup is the small static face. The horizontal lockup is a 28px mark, a 12px gap and a 22px wordmark. **The 28 measures the mark and the 12 separates ink from ink, never bounding boxes.** The 1024 art carries wide empty margin, so a literal 28 box draws ink about 8px tall beside a 15.4px cap height and the word swamps the mark; sized on the ink the mark stands 15.04px and the two read as one lockup. The lockup asset's viewBox is its ink, so clear space is the consumer's to add.
-
-It does **not** come from a background gradient, a glow, decorative background orbit arcs, a texture, or a glass material. Hierarchy is bought with space first, then size, weight, and contrast. A surface step or a hairline is the last resort.
-
-**Warmth has exactly one source: Orbit.** There is no warm palette, no texture and no illustration set. Orbit is one character in five states. It has no props, no costumes, no scenes and no second character. If a surface feels cold, the answer is space, type and Orbit's line.
-
-### Orbit's states
-
-Orbit shows one state at a time. The state is exposed as `data-orbit-state`.
-
-| State | Eyes | Fires when | Ends when |
-|---|---|---|---|
-| Parado | pills, with a blink | default | another state fires |
-| Olhando | pills, moved toward a control | a field has focus, the person types, or a pointer or keyboard focus is on an option | blur, or pointer exit |
-| Pensando | pills, raised | a model call runs, or a local read runs for more than 300ms | the answer arrives or fails |
-| Feliz | two upward arcs | something was created or finished: the result dialog, the four celebration triggers, the prompt sheet of a milestone, the completed day | the surface closes |
-| Descansando | two closed lines | the AI is unavailable on an AI surface: offline, or at the message limit | the AI returns |
-
-Priority when two apply: Descansando, Pensando, Feliz, Olhando, Parado.
-Orbit is never Descansando on a surface that still works without the AI. Orbit is never Feliz after a miss, on an error, on a destructive confirmation or on a paywall. After a miss Orbit is Parado.
-Orbit does not appear inside a destructive confirmation or a step-up.
-The eyes widen through the ring turn. That is not a state.
-
-The four celebration triggers are a streak milestone, a goal completing, a level up, and everything due today being done.
-
-**Quiet decoration is still decoration.** A softened glow, a 0.03-opacity texture, a "subtle" mesh gradient, and a barely-there blur are the same violation as the loud version.
-
-**"Design" means UX and accessibility, not appearance.** Do not read this document as a skin.
-
-**Finish it or delete it. Nothing stays at 60%.**
-
-**Wire names.** Old clients and the API read these names, and a person never sees them. They keep their spelling: `proactiveAstraEnabled`, `hasTriedAstra`, `/api/profile/proactive-astra`, `ASTRA_BLOCK_*`, the `setProactiveAstra` offline mutation, `IssuedAstraBlocks`, the `astra_*` flags, the `astra_proactive_item_*` events, `aggregate:astra_ai`, the `set_proactive_astra` MCP tool, and the design files `design/canvas/Orbit Astra Conversation.dc.html` and `design/canvas/Orbit Astra Ideas.md`.
-
 ## Tokens
 
 Canonical CSS lives in `apps/web/app/globals.css`; the mobile equivalent is `createTokensV2` in `apps/mobile/lib/theme.ts`; shared ramp data in `packages/shared/src/theme/`.
@@ -969,7 +914,7 @@ The hover step must preserve the 4.5 text floor.
 
 **`--status-frozen` is retired as a hue.** The old `#00D3F3` sits 12.0 degrees from the new accent, inside the 15-degree band where two hues read as one colour, so streak-freeze and done would have looked like the same state. **Frozen renders as a neutral chip plus the snowflake glyph, on a DAY and never on a habit.** This removes a colour from the system, and the no-colour-only rule already required the glyph.
 
-**`--status-done` is the second status neutralised, on the same precedent.** It was `var(--primary)`, so the brand colour and the completed state were one byte. Three rules in this document already forbade that: derivation rule 6's 15-degree separation, the accent note's "a static element rendered in the accent is as misleading as an interactive one rendered neutral", and "fill exactly one action per view", which a six-habit list with four done broke six times over. **Done renders with `--fg-1` fill and a check; habit rows use the rounded-square check.** The neutral status ranking is done `--fg-1`, frozen `--fg-2`, skip `--fg-3`, empty `--track-empty`, so all four neutral statuses can share one column and stay distinguishable.
+**`--status-done` is the second status neutralised, on the same precedent.** It was `var(--primary)`, so the brand colour and the completed state were one byte. Three rules already forbade that: derivation rule 6's 15-degree separation in this document, and two rules in `design/spec/identity.md` (`## The accent: warm orange`). Those two are the accent note's "a static element rendered in the accent is as misleading as an interactive one rendered neutral", and "fill exactly one action per view", which a six-habit list with four done broke six times over. **Done renders with `--fg-1` fill and a check; habit rows use the rounded-square check.** The neutral status ranking is done `--fg-1`, frozen `--fg-2`, skip `--fg-3`, empty `--track-empty`, so all four neutral statuses can share one column and stay distinguishable.
 
 ### Light mode (MANDATORY, ships with every surface)
 
@@ -1145,57 +1090,6 @@ one is a trap, not an authority, so the two never move apart.
 **Dark is not light reversed.** Reversal is the starting point. Vividness comes down, the dark end needs more separation than the light end, and every pair is remeasured, because contrast is not symmetric.
 
 **One switching mechanism.** A class (or the mobile mode value) is the switch, and `prefers-color-scheme` only sets the initial value. Never let a media query own some tokens and a class own others.
-
-### The accent: warm orange `#C4530F`, granted
-
-**Granted accent: warm orange `#C4530F`, hue 45.** Rose `#BF4D8A` is **retired**, and
-emerald is also excluded. There is one accent and no shortlist.
-
-The treatment is **a dark fill with white on it**, in both modes. `--primary` is the lightest value at
-which white still clears 4.5 on it, so `--fg-on-primary` is always `#FFFFFF`. The light-fill
-alternative, a bright fill carrying the canvas ink, was rendered and rejected by looking.
-
-**What choosing hue 45 cost, recorded because it is the kind of thing that gets re-litigated.** Warm
-orange has the tightest separation of any candidate considered: 20 degrees from `--status-bad` in dark
-mode. It only clears because `--status-done` was unbound from the accent, which removed the frequent
-adjacency of a done habit check beside an overdue chip. It also forced `--status-overdue` off `#B45B00` in
-light mode, because that value sat 9.8 degrees away. Both consequences are already applied above.
-
-**Emerald was discarded** because green binds the brand to a success verdict rather than to a state,
-and it places Orbit in the green-checkmark habit-tracker slot `BRAND.md` names as a positioning
-failure.
-
-**Four roles, four floors, and every candidate clears all four:**
-
-| token | role | floor |
-|---|---|---|
-| `--primary` | **fill and graphic only, and only for what is NEXT**: CTA background, FAB, progress toward an unfinished goal, level bar, active tab, active nav | `--fg-on-primary` on it >= 4.5 **and** it on canvas >= 3.0 |
-| `--primary-soft` | **accent text only**: an accent-coloured word, link, or numeral on the canvas | it on canvas >= 4.5 |
-| `--primary-text` | **rationed accent text on raised surfaces** | it on every reachable raised surface >= 4.5 |
-| `--fg-on-primary` | whatever sits on the fill | 4.5 on the fill |
-
-**One fill treatment: a dark fill with white on it.** `--primary` is the lightest value at which white still clears 4.5 on it, and `--fg-on-primary` is always `#FFFFFF`.
-
-Consequences that hold either way:
-
-- **`--primary` is never small text on the canvas.** Use `--primary-soft` for an accent word, even where the two resolve to the same byte.
-- **A selected state may carry the accent on its glyph and label**, because selection is a live position rather than a finished one. **Completion is not selection**: a done row never takes the accent.
-- A future accent change re-measures all four floors. It never eyeballs them.
-
-**Accent rationing.** The accent takes exactly **four roles**, and nothing outside them. The list is stated as roles rather than as components, because a component list reads as exhaustive and then silently contradicts the primitives table.
-
-| role | where it lands |
-|---|---|
-| **The next action** | the primary CTA, the FAB, an empty state's one filled action |
-| **Current position** | the active tab, active nav, a selected card or option including its tint and ring, a focused field's ring |
-| **Progress toward something unfinished** | a progress bar or ring that has not completed |
-| **Identity** | Orbit's moon, and only there |
-
-**It never marks completion.** A progress ring at 100% goes neutral and a done row is neutral. A streak total is normally a record rather than a next action; the Android home-screen widget is the explicit exception, where its one rationed accent use is the streak figure and `--primary-text` keeps that numeral legible on the raised card. It is **never** decorative on a card, a row, a border, a heading, a static badge or chip, or an icon that is not communicating state. **Fill exactly one action per view.** Put the colour on the background, not the label: a filled button reads as primary, accent-coloured text on a neutral button reads as a link.
-
-**One colour, one meaning, in both directions.** Treat two hues within 15 degrees as the same colour. A status hue inside that band of the accent must move or be retired. Equally, an interactive element rendered neutral is as misleading as a static element rendered in the accent.
-
-**Fixing a failing contrast ratio: move the OKLCH L channel only.** Chroma has negligible effect on contrast, so hold C and H and the colour stays recognisably itself. Remeasure after every change; never assume a fix landed.
 
 ### Derivation rules
 
@@ -1580,7 +1474,7 @@ The state changes first. Motion follows it, and motion never delays a press or a
 
 ### Orbit's motion
 
-**The idle loop** is a blink, a slow ring tilt and a moon orbit. It runs only at 48, 96 and 128. The planet does not move, scale or bob. The ring tilts at most 5 degrees each side of rest. The moon passes behind the planet. The loop draws at most 30 frames per second. A view has at most one live Orbit, except a view that shows the conversation entry: there the entry and every Orbit line run the loop together, and every other Orbit is still. An Orbit inside a button is still, except the conversation entry, an Orbit line on its view, and a small face whose Orbit read runs: that face plays the small face read motion (Identity), which runs on its own clock and takes no live slot.
+**The idle loop** is a blink, a slow ring tilt and a moon orbit. It runs only at 48, 96 and 128. The planet does not move, scale or bob. The ring tilts at most 5 degrees each side of rest. The moon passes behind the planet. The loop draws at most 30 frames per second. A view has at most one live Orbit, except a view that shows the conversation entry: there the entry and every Orbit line run the loop together, and every other Orbit is still. An Orbit inside a button is still, except the conversation entry, an Orbit line on its view, and a small face whose Orbit read runs: that face plays the small face read motion (`orbitSmallFaceFrame`), which runs on its own clock and takes no live slot.
 
 **The loop pauses** when Orbit is off screen, when the app or the tab is in the background, when an overlay covers it, and when `Orbit em movimento` is off. An overlay never covers the Orbit inside it: the top overlay may hold the one live Orbit of the view, as the result dialog does, and every Orbit under that overlay pauses. No live Orbit sits inside a conversation thread; a mascot there is still. An Orbit off screen gives the live slot to the next Orbit in view, on web through the viewport and on Android by measuring the mascot in the window. Each of these pauses applies to each Orbit on its own, so an Orbit line off screen stops while the entry runs. Every running Orbit reads one shared clock on one 30 frames per second grid, so the entry and an Orbit line draw the same pose, and an Orbit that comes back into view takes the current pose. Reduced motion keeps every Orbit still.
 
@@ -1678,7 +1572,7 @@ Android haptic. Milestone days show only their milestone panel; queue priority a
 A control that waits for its own request (a button, a check row, a checkbox) keeps its label, its glyph
 and its size, is disabled and `aria-busy`, and its face takes the skeleton treatment (`SkeletonFace`).
 Standalone mark-only Orbit actions keep their busy announcement. A control whose small Orbit starts an Orbit
-read takes no skeleton face while the read runs: the Orbit plays the small face read motion (Identity) and the
+read takes no skeleton face while the read runs: the Orbit plays the small face read motion (`orbitSmallFaceFrame`) and the
 control stays `aria-busy`. Under reduced motion or with `Orbit em movimento` off, that Orbit stays still and the control takes the still skeleton tone. The date field face has no control face, so it only stays still. That covers the form fill actions for emoji and tags, the ask action of the form, the
 offer actions of the conversation that send a request, the proactive action, the date field face and the suggest date retry of the reschedule card. In a guided flow, Orbit in Pensando is the running
 feedback, and the primary action waits as above. Composer send retains its upward arrow while a reply runs; the pending reply owns running feedback and a separate Stop reply control remains reachable. An idle action carries no looping status animation, including
