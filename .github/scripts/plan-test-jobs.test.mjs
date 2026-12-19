@@ -90,10 +90,6 @@ test("a pull request that changes any other path starts the tool tests", () => {
 
 // Each row is a real-tree read of a tool case module or a tool. A pull request that changes the input must run the case.
 const caseModuleInputs = {
-  "desktop-bench": [
-    "apps/desktop/src-tauri/src/main.rs", "apps/desktop/src-tauri/src/bench_viewport.rs", "apps/desktop/src-tauri/build.rs",
-    "apps/desktop/src-tauri/Cargo.toml", "apps/web/scripts/build-hermetic.mjs",
-  ],
   "desktop-acceptance": ["apps/desktop/locales/en.json", "apps/desktop/locales/pt-BR.json", "apps/web/scripts/build-hermetic.mjs"],
   "check-i18n-usage": ["apps/web/app/step-up/step-up-screen.tsx", "apps/mobile/app/step-up.tsx"],
   github: [".github/required-checks.json"],

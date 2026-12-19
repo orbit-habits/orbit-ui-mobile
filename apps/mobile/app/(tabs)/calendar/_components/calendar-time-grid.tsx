@@ -2,6 +2,7 @@ import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { useEffect, useMemo, useRef, useState } from "react";
 import { InsetFocusPressable } from "@/components/ui/inset-focus-pressable";
 import { MotionPressable } from "@/components/ui/motion-pressable";
+import { PressTonedText, PressTonedView } from '@/components/motion/press-toned';
 import {
   ScrollView,
   StyleSheet,
@@ -181,7 +182,7 @@ function TimedBlock({
             : tokens.bgWell,
       })}
     >
-      {({ pressed }) => <>
+      {({ press }) => <>
       <InsetHairlineRingOverlay testID="time-grid-event-ring" color={isFuture ? tokens.hairlineGhost : tokens.hairline} radius={radius.sm} />
       <PersonalText testID="time-grid-event-name" role="body" size="xs" leading="readable">{block.entry.title}</PersonalText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, width: '100%' }}>
@@ -189,7 +190,7 @@ function TimedBlock({
         <StatusRing status={outcome.status} size={24} label={t(outcome.labelKey)} />
         {outcome.status === 'bad' ? <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}><X size={16} color={tokens.statusBad} strokeWidth={1.5} /></View> : null}
       </View>
-      <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, color: pressed ? tokens.fg2 : tokens.fg3 }}>{displayTime(block.entry.dueTime!)}</Text>
+      <PressTonedText press={press} downColor={tokens.fg2} numberOfLines={1} style={{ flexShrink: 1, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, color: tokens.fg3 }}>{displayTime(block.entry.dueTime!)}</PressTonedText>
       </View>
       </>}
     </MotionPressable>
@@ -250,9 +251,9 @@ function ColumnHeader({
           onBlur={() => setFocused(false)}
           style={[styles.colHeader, { width: colWidth }]}
         >
-          {({ pressed }) => <>
-            <View testID="time-grid-col-header-fill" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-              style={[styles.colHeaderFill, { backgroundColor: hovered || pressed || focused ? tokens.bgHover : 'transparent' }]} />
+          {({ press }) => <>
+            <PressTonedView press={press} testID="time-grid-col-header-fill" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+              restStyle={{ backgroundColor: hovered || focused ? tokens.bgHover : 'transparent' }} pressedStyle={{ backgroundColor: tokens.bgHover }} style={styles.colHeaderFill} />
             <Text
               style={[
                 styles.colHeaderWeekday,

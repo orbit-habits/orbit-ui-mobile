@@ -204,7 +204,7 @@ describe("CalendarHeader month and year navigation (mobile)", () => {
     expect(useUIStore.getState().openOverlayIds).toHaveLength(1);
     const selectedMonth = tree.root.findAll((node) => node.type === "Pressable" && node.props.accessibilityLabel === "April" && node.props.accessibilityState?.selected === true);
     expect(selectedMonth).toHaveLength(1);
-    const selectedMonthStyle = StyleSheet.flatten(selectedMonth[0]!.props.style({ pressed: false }));
+    const selectedMonthStyle = pressableStyle(selectedMonth[0]!, false);
     expect(selectedMonthStyle.borderWidth).toBeUndefined();
     expect(selectedMonthStyle).toMatchObject({ padding: 8, outlineWidth: 2, outlineOffset: -2, outlineStyle: "solid", outlineColor: createTokensV2("purple", "dark").fg1 });
     pressByAccessibilityLabel(tree, "2026, common.selectYear");

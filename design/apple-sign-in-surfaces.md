@@ -51,7 +51,7 @@ images from the button endpoint that
 [Incorporating Sign in with Apple into other platforms](https://developer.apple.com/documentation/signinwithapple/incorporating-sign-in-with-apple-into-other-platforms)
 documents for apps "that don't have access to the Sign in with Apple JS framework".
 
-At large text, the Google pill and the Apple pills follow the large-text rule of `DESIGN.md`. The title wraps
+At large text, the Google pill and the Apple pills follow the large-text rule of `design/spec/buttons-overlay.md`. The title wraps
 inside a taller pill, and the pill keeps the 22 corner radius. The logo or mark stays at the top,
 on the first line of the title.
 

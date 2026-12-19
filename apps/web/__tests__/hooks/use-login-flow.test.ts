@@ -15,6 +15,8 @@ import { resolveSessionTokens } from '@/lib/auth-api'
 import { hydrateProfilePresentation } from '@/lib/profile-presentation'
 import { applyThemeTokensToDOM } from '@/lib/theme-dom'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase } from '@orbit/shared/utils'
+import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { jsonResponse, requestBodyFor, toUrlString, typeCode, type LoginFetch } from '../support/login-flow'
 
 vi.mock('@/lib/auth-api', () => ({
@@ -81,14 +83,6 @@ vi.mock('@/stores/auth-store', () => ({
 vi.mock('@/lib/profile-presentation', () => ({
   hydrateProfilePresentation: vi.fn().mockResolvedValue(null),
 }))
-
-vi.mock('@/stores/onboarding-draft-store', () => {
-  const useOnboardingDraftStore = Object.assign(
-    (selector: (state: { habits: unknown[] }) => unknown) => selector({ habits: [] }),
-    { persist: { rehydrate: vi.fn() } },
-  )
-  return { useOnboardingDraftStore }
-})
 
 const loginResponse = {
   token: 'access-token',
@@ -228,6 +222,25 @@ it('carries an anonymous onboarding push through the proxy and code login return
   expect(mocks.currentProactive).not.toHaveBeenCalled()
   client.clear()
   window.history.replaceState(null, '', '/')
+})
+
+describe('the saved plan on the sign-in step', () => {
+  afterEach(() => {
+    useOnboardingDraftStore.setState({ habits: [], onboardingLocallyDone: false })
+    mocks.search = ''
+  })
+
+  it.each([
+    { name: 'a reopen after onboarding ended here', search: '', habits: 1, locallyDone: true, shown: true },
+    { name: 'the arrival from onboarding', search: 'from=onboarding', habits: 1, locallyDone: false, shown: true },
+    { name: 'a skip that saved no habit', search: 'from=onboarding', habits: 0, locallyDone: true, shown: false },
+    { name: 'a plain sign-in with a draft', search: '', habits: 1, locallyDone: false, shown: false },
+  ])('$name shows the plan: $shown', ({ search, habits, locallyDone, shown }) => {
+    mocks.search = search
+    useOnboardingDraftStore.setState({ habits: Array.from({ length: habits }, () => buildOnboardingHabitInput({ sentence: 'Walk every day', locale: 'en', emoji: '', reminderEnabled: false, schedule: buildOnboardingScheduleFromPhrase('Walk every day', 'en') })), onboardingLocallyDone: locallyDone })
+    const { result } = renderHook(() => useLoginFlow())
+    expect(result.current.fromOnboarding).toBe(shown)
+  })
 })
 
 describe('useLoginFlow send-code step', () => {

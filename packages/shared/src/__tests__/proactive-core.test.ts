@@ -219,8 +219,8 @@ describe('shared proactive item', () => {
     const options = proactiveItemQueryOptions(controller, false)
     expect(await options.queryFn({ signal: new AbortController().signal })).toBeNull()
     expect(options).toMatchObject({ queryKey: proactiveKeys.current(), enabled: false, refetchInterval: 60_000, staleTime: 30_000 })
-    const result = proactiveItemQueryResult({ data: undefined, isError: false }, controller.openProactiveItem)
-    expect(result).toEqual({ data: undefined, isError: false, item: null, openItem: controller.openProactiveItem })
+    const result = proactiveItemQueryResult({ data: undefined }, controller.openProactiveItem)
+    expect(result).toEqual({ item: null, openItem: controller.openProactiveItem })
   })
 
   it('rejects a cancelled item response', async () => {

@@ -265,7 +265,7 @@ function DestinationShellContent({
           }
           resetRouteTransitionIntent()
           scroller?.scrollTo({ top: 0, behavior: 'instant' })
-          router.replace(route)
+          window.history.replaceState(null, '', route)
         })
         return
       }

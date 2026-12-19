@@ -1,4 +1,4 @@
-import { resolveHabitAccessibleStatus } from '@orbit/shared/utils'
+import { getHabitCheckLabelKeys } from '@orbit/shared/utils'
 import { InsetFocusPressable as Pressable } from '@/components/ui/inset-focus-pressable'
 import { View } from 'react-native'
 import { PressScale } from '@/components/motion/press-scale'
@@ -32,8 +32,8 @@ interface HabitRowTrailingProps {
   completionStatusUnavailable: boolean
 }
 
-function completionRingLabel(unavailable: boolean, status: string, action: string, title: string): string {
-  return unavailable ? `${action}: ${title}` : `${status}, ${action}: ${title}`
+function completionRingLabel(unavailable: boolean, status: string | undefined, action: string, title: string): string {
+  return unavailable || !status ? `${action}: ${title}` : `${status}, ${action}: ${title}`
 }
 
 function showParentRing(hasChildren: boolean, childrenTotal: number, unavailable: boolean): boolean {
@@ -46,8 +46,9 @@ function InteractiveParentRing({
 }: Readonly<HabitRowTrailingProps>) {
   const { t } = useTranslation()
   const [hovered, setHovered] = useState(false)
-  const statusName = t(`habits.statusDot.${resolveHabitAccessibleStatus(dotState, isDoneForRange)}` as const)
-  const toggleLabel = isDoneForRange ? t('habits.actions.unlog') : t('habits.logHabit')
+  const keys = getHabitCheckLabelKeys(habit.isBadHabit, dotState, isDoneForRange)
+  const statusName = keys.statusKey ? t(keys.statusKey) : undefined
+  const toggleLabel = t(keys.actionKey)
   const completionLabel = completionRingLabel(completionStatusUnavailable, statusName, toggleLabel, habit.title)
   return (
     <Pressable focusInset={(48 - 28) / 2} focusOffset={2} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPress={onToggleStatus} accessibilityRole="button" disabled={completionReadOnly}
@@ -58,9 +59,9 @@ function InteractiveParentRing({
         styles.parentRingButton,
         completionReadOnly ? { opacity: 0.4 } : null,
       ]}>
-      {({ pressed }) => <PressScale pressed={pressed} disabled={completionReadOnly}>
-        <HabitCheck status={dotState} progress={{ done: childrenDone, total: childrenTotal }}
-          feedback={(pressed || hovered) && !completionReadOnly} />
+      {({ press }) => <PressScale pressed={press} disabled={completionReadOnly}>
+        <HabitCheck status={dotState} slipped={habit.isBadHabit ? isDoneForRange : undefined} progress={{ done: childrenDone, total: childrenTotal }}
+          feedback={hovered && !completionReadOnly} press={press} pressDisabled={completionReadOnly} />
       </PressScale>}
     </Pressable>
   )
@@ -71,10 +72,11 @@ function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
   if (showParentRing(props.hasChildren, props.childrenTotal, props.completionStatusUnavailable)) {
     return <InteractiveParentRing {...props} />
   }
-  const statusName = t(`habits.statusDot.${resolveHabitAccessibleStatus(props.dotState, props.isDoneForRange)}` as const)
-  const toggleLabel = props.isDoneForRange ? t('habits.actions.unlog') : t('habits.logHabit')
+  const keys = getHabitCheckLabelKeys(props.habit.isBadHabit, props.dotState, props.isDoneForRange)
+  const statusName = keys.statusKey ? t(keys.statusKey) : undefined
+  const toggleLabel = t(keys.actionKey)
   const completionLabel = completionRingLabel(props.completionStatusUnavailable, statusName, toggleLabel, props.habit.title)
-  return <CheckCircle state={props.dotState} unavailable={props.completionStatusUnavailable}
+  return <CheckCircle state={props.dotState} slipped={props.habit.isBadHabit ? props.isDoneForRange : undefined} unavailable={props.completionStatusUnavailable}
     onToggle={props.onToggleStatus}
     disabled={props.completionReadOnly || (!props.canLog && !props.isDoneForRange)}
     accessibilityLabel={completionLabel}

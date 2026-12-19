@@ -1,4 +1,4 @@
-import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,writeOptimisticHabitLog } from '@orbit/shared/hooks'
+import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,settleHabitLogLists,writeOptimisticHabitLog } from '@orbit/shared/hooks'
 import { withAccountGuard,type HabitAccount } from './use-habit-mutation-shared'
 import type { UseMutationOptions } from '@tanstack/react-query'
 import { checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
@@ -328,12 +328,16 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
   const { queryClient, checkAllDoneCelebration } = context
   const callback: NonNullable<HabitLogOptions['onSettled']> = (data, error, { habitId }, context) => {
     if (context?.account.stillCurrent() === false) return
-    if (!error && !isQueuedResult(data)) invalidateDerivedHabitLogQueries(queryClient)
-    const today = !error && !isQueuedResult(data) ? context?.retryAllDoneDate : null
+    const logged = !error && !isQueuedResult(data)
+    if (logged) invalidateDerivedHabitLogQueries(queryClient)
+    const today = logged ? context?.retryAllDoneDate : null
     finalizeHabitMutation(queryClient, data, error, {
-      habitId, includeCount: false, includeLists: !today,
+      habitId, includeCount: false, includeLists: error !== null,
     })
-    if (!today) return
+    if (!today) {
+      if (logged) settleHabitLogLists(queryClient, habitId, context?.previousLists)
+      return
+    }
     void getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
       if (context?.account.stillCurrent() === false) return
       if (!habitsData) return

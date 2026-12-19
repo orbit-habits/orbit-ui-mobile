@@ -33,9 +33,11 @@ const platform: HabitWritePlatform = {
   getClient: () => queryClient,
   getCelebration: () => useUIStore.getState().activeCelebration,
   act: (action) => TestRenderer.act(action),
-  mount: async () => {
+  mount: async (view) => {
     function useWrites() {
-      return { habits: useHabits(DAY_FILTERS, { completeDay: true }), log: useLogHabit(), skip: useSkipHabit(), bulkLog: useBulkLogHabits(), bulkSkip: useBulkSkipHabits(), remove: useDeleteHabit(),
+      useHabits({}, { enabled: false }) // WHY: `HabitList` mounts these two disabled reads of its closed move dialog. https://tanstack.com/query/v5/docs/framework/react/guides/disabling-queries
+      useHabits({ isGeneral: true }, { enabled: false })
+      return { habits: useHabits(DAY_FILTERS, view ?? { completeDay: true }), log: useLogHabit(), skip: useSkipHabit(), bulkLog: useBulkLogHabits(), bulkSkip: useBulkSkipHabits(), remove: useDeleteHabit(),
         restore: useRestoreHabit(), update: useUpdateHabit(), create: useCreateHabit(), createSub: useCreateSubHabit(), bulkCreate: useBulkCreateHabits(),
         duplicate: useDuplicateHabit(), move: useMoveHabitParent(), bulkMove: useBulkMoveHabitParent(), reorder: useReorderHabits(), checklist: useUpdateChecklist(), bulkDelete: useBulkDeleteHabits() }
     }

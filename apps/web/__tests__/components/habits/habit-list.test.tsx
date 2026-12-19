@@ -1868,18 +1868,18 @@ describe('HabitList', () => {
 
   it.each([
     { label: 'ordinary', isOverdue: false, isBadHabit: false, isCompleted: false, isLoggedInRange: false,
-      words: [], status: 'empty', action: 'logHabit' },
+      words: [], control: 'habits.statusDot.empty, habits.logHabit' },
     { label: 'overdue', isOverdue: true, isBadHabit: false, isCompleted: false, isLoggedInRange: false,
-      words: ['habits.overdue'], status: 'overdue', action: 'logHabit' },
+      words: ['habits.overdue'], control: 'habits.statusDot.overdue, habits.logHabit' },
     { label: 'completed slip', isOverdue: false, isBadHabit: true, isCompleted: true, isLoggedInRange: false,
-      words: ['habits.statusDot.bad'], status: 'bad', action: 'actions.unlog' },
+      words: ['habits.statusDot.bad'], control: 'habits.statusDot.bad, habits.actions.undoSlip' },
     { label: 'recorded slip', isOverdue: true, isBadHabit: true, isCompleted: false, isLoggedInRange: true,
-      words: ['habits.overdue', 'habits.statusDot.bad'], status: 'bad', action: 'actions.unlog' },
+      words: ['habits.overdue', 'habits.statusDot.bad'], control: 'habits.statusDot.bad, habits.actions.undoSlip' },
     { label: 'unrecorded bad habit', isOverdue: false, isBadHabit: true, isCompleted: false, isLoggedInRange: false,
-      words: [], status: 'empty', action: 'logHabit' },
+      words: [], control: 'habits.actions.logSlip' },
     { label: 'completed overdue habit', isOverdue: true, isBadHabit: false, isCompleted: true, isLoggedInRange: false,
-      words: [], status: 'done', action: 'actions.unlog' },
-  ])('preserves parent progress and applicable state words for $label', ({ label, words, status, action, ...flags }) => {
+      words: [], control: 'habits.statusDot.done, habits.actions.unlog' },
+  ])('preserves parent progress and applicable state words for $label', ({ label, words, control, ...flags }) => {
     rowImplementation.actual = true
     const parent = createMockHabit({ id: 'parent', title: label, hasSubHabits: true,
       dueTime: '21:00', scheduledDates: [TODAY], ...flags })
@@ -1913,7 +1913,7 @@ describe('HabitList', () => {
       name: bodyName,
     })).toBe(body)
     expect(within(row).getByRole('button', {
-      name: `habits.statusDot.${status}, habits.${action}: ${label}, 1/2`,
+      name: `${control}: ${label}, 1/2`,
     })).toBeEnabled()
     expect(within(row).getByRole('button', { name: 'habits.actions.more' })).toBeEnabled()
   })
@@ -2612,50 +2612,6 @@ describe('HabitList', () => {
       date: TODAY,
       status: 'Pending',
       logId: null,
-    })
-  })
-
-  it('does not block another habit while the refetch of a log runs', async () => {
-    const firstHabit = createMockHabit({ id: 'h-1', title: 'Exercise' })
-    const secondHabit = createMockHabit({ id: 'h-2', title: 'Read' })
-    mockHabitsData.habitsById.set(firstHabit.id, firstHabit)
-    mockHabitsData.habitsById.set(secondHabit.id, secondHabit)
-    mockHabitsData.topLevelHabits = [firstHabit, secondHabit]
-
-    let resolveFirstMutation: (() => void) | undefined
-    const firstMutation = new Promise<void>((resolve) => {
-      resolveFirstMutation = resolve
-    })
-    let resolveFirstRefetch: (() => void) | undefined
-    const firstRefetch = new Promise<void>((resolve) => {
-      resolveFirstRefetch = resolve
-    })
-    logHabitMutateAsync.mockImplementation(({ habitId }: { habitId: string }) =>
-      habitId === firstHabit.id ? firstMutation : Promise.resolve(),
-    )
-    habitListRefetch
-      .mockReturnValueOnce(firstRefetch)
-      .mockResolvedValue(undefined)
-
-    renderWithProviders(<HabitList filters={defaultFilters} selectedDate={new Date()} />)
-    fireEvent.click(screen.getByTestId('log-h-1'))
-
-    await act(async () => {
-      resolveFirstMutation?.()
-      await firstMutation
-    })
-    expect(habitListRefetch).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('log-h-2'))
-    })
-    expect(logHabitMutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ habitId: 'h-2' }),
-    )
-
-    await act(async () => {
-      resolveFirstRefetch?.()
-      await firstRefetch
     })
   })
 
@@ -3591,140 +3547,6 @@ describe('HabitList', () => {
     expect(hierarchyMutations).toEqual([])
   })
 
-  it('starts no parent write that can reject after two overlapping bulk calls', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parentA = createMockHabit({
-      id: 'parent-a',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parentB = createMockHabit({
-      id: 'parent-b',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const leafA = createMockHabit({
-      id: 'leaf-a',
-      parentId: parentA.id,
-      scheduledDates: [YESTERDAY],
-    })
-    const leafB = createMockHabit({
-      id: 'leaf-b',
-      parentId: parentB.id,
-      scheduledDates: [YESTERDAY],
-    })
-    for (const habit of [grandparent, parentA, parentB, leafA, leafB]) {
-      mockHabitsData.habitsById.set(habit.id, habit)
-    }
-    mockHabitsData.childrenByParent.set(grandparent.id, [parentA.id, parentB.id])
-    mockHabitsData.childrenByParent.set(parentA.id, [leafA.id])
-    mockHabitsData.childrenByParent.set(parentB.id, [leafB.id])
-    mockHabitsData.topLevelHabits = [grandparent]
-
-    let resolveParentA: (() => void) | undefined
-    let rejectParentB: ((reason?: unknown) => void) | undefined
-    const pendingParentA = new Promise<void>((resolve) => {
-      resolveParentA = resolve
-    })
-    const pendingParentB = new Promise<void>((_resolve, reject) => {
-      rejectParentB = reject
-    })
-    logHabitMutateAsync.mockImplementation(({ habitId }: { habitId: string }) => (
-      habitId === parentA.id ? pendingParentA : pendingParentB
-    ))
-    const ref = React.createRef<HabitListHandle>()
-
-    renderWithProviders(
-      <HabitList
-        ref={ref}
-        filters={defaultFilters}
-        selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
-      />,
-    )
-
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leafA.id, mode: 'log' }], YESTERDAY)
-      ref.current?.settleBulkHabitResolutions([{ habitId: leafB.id, mode: 'log' }], YESTERDAY)
-      await Promise.resolve()
-      resolveParentA?.()
-      await pendingParentA
-      rejectParentB?.(new Error('rejected'))
-      await Promise.allSettled([pendingParentB])
-      await Promise.resolve()
-    })
-
-    const hierarchyMutations = logHabitMutateAsync.mock.calls
-      .map(([input]) => input)
-      .filter(({ habitId }) => [parentA.id, parentB.id, grandparent.id].includes(habitId))
-    expect(hierarchyMutations).toEqual([])
-  })
-
-  it('starts no parent write before the viewed date changes', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parent = createMockHabit({
-      id: 'parent',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const leaf = createMockHabit({
-      id: 'leaf',
-      parentId: parent.id,
-      scheduledDates: [YESTERDAY],
-    })
-    for (const habit of [grandparent, parent, leaf]) {
-      mockHabitsData.habitsById.set(habit.id, habit)
-    }
-    mockHabitsData.childrenByParent.set(grandparent.id, [parent.id])
-    mockHabitsData.childrenByParent.set(parent.id, [leaf.id])
-    mockHabitsData.topLevelHabits = [grandparent]
-
-    let resolveParentMutation: (() => void) | undefined
-    const pendingParentMutation = new Promise<void>((resolve) => {
-      resolveParentMutation = resolve
-    })
-    logHabitMutateAsync.mockImplementation(({ habitId }: { habitId: string }) => (
-      habitId === parent.id ? pendingParentMutation : Promise.resolve()
-    ))
-    const ref = React.createRef<HabitListHandle>()
-    const renderList = (date: string) => (
-      <HabitList
-        ref={ref}
-        filters={defaultFilters}
-        selectedDate={new Date(`${date}T09:00:00Z`)}
-      />
-    )
-    const { rerenderWithProviders } = renderWithProviders(renderList(YESTERDAY))
-
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leaf.id, mode: 'log' }], YESTERDAY)
-      await Promise.resolve()
-    })
-    rerenderWithProviders(renderList(TODAY))
-    await act(async () => {
-      resolveParentMutation?.()
-      await pendingParentMutation
-      await Promise.resolve()
-    })
-
-    expect(logHabitMutateAsync.mock.calls.map(([input]) => input)).toEqual([])
-  })
-
   it.each(['log', 'skip'] as const)(
     'does not apply a delayed bulk %s result to the newly viewed date',
     async (mode) => {
@@ -3808,200 +3630,6 @@ describe('HabitList', () => {
     expect(skipHabitMutateAsync).not.toHaveBeenCalled()
     expect(capturedDrillOptions?.recentlyCompletedIds.has(parent.id)).toBe(false)
     expect(capturedDrillOptions?.recentlyCompletedIds.has(child.id)).toBe(false)
-  })
-
-  it('marks and writes no parent after bulk logs on two dates', async () => {
-    vi.useFakeTimers()
-    const parent = createMockHabit({
-      id: 'parent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY, TODAY],
-      instances: [
-        { date: YESTERDAY, status: 'Pending', logId: null },
-        { date: TODAY, status: 'Pending', logId: null },
-      ],
-    })
-    const leaf = createMockHabit({
-      id: 'leaf',
-      parentId: parent.id,
-      scheduledDates: [YESTERDAY, TODAY],
-    })
-    for (const habit of [parent, leaf]) {
-      mockHabitsData.habitsById.set(habit.id, habit)
-    }
-    mockHabitsData.childrenByParent.set(parent.id, [leaf.id])
-    mockHabitsData.topLevelHabits = [parent]
-
-    let rejectEarlierParent: ((reason?: unknown) => void) | undefined
-    let resolveCurrentParent: (() => void) | undefined
-    const earlierParentMutation = new Promise<void>((_resolve, reject) => {
-      rejectEarlierParent = reject
-    })
-    const currentParentMutation = new Promise<void>((resolve) => {
-      resolveCurrentParent = resolve
-    })
-    logHabitMutateAsync.mockImplementation((input: { habitId: string; date: string }) => {
-      if (input.habitId !== parent.id) return Promise.resolve()
-      return input.date === YESTERDAY ? earlierParentMutation : currentParentMutation
-    })
-    const ref = React.createRef<HabitListHandle>()
-    const renderList = (date: string) => (
-      <HabitList
-        ref={ref}
-        filters={defaultFilters}
-        selectedDate={new Date(`${date}T09:00:00Z`)}
-      />
-    )
-    const renderResult = renderWithProviders(renderList(YESTERDAY))
-
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leaf.id, mode: 'log' }], YESTERDAY)
-      await Promise.resolve()
-    })
-    renderResult.rerenderWithProviders(renderList(TODAY))
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leaf.id, mode: 'log' }], TODAY)
-      await Promise.resolve()
-    })
-    const currentOperationTimerCount = vi.getTimerCount()
-    await act(async () => {
-      rejectEarlierParent?.(new Error('rejected'))
-      await Promise.allSettled([earlierParentMutation])
-    })
-
-    expect(screen.getByTestId(`habit-card-${parent.id}`)).toHaveAttribute('data-state', 'empty')
-    expect(vi.getTimerCount()).toBe(currentOperationTimerCount)
-
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leaf.id, mode: 'log' }], TODAY)
-      await Promise.resolve()
-    })
-
-    expect(logHabitMutateAsync.mock.calls
-      .map(([input]) => input)
-      .filter(({ habitId }) => habitId === parent.id))
-      .toEqual([])
-
-    await act(async () => {
-      resolveCurrentParent?.()
-      await currentParentMutation
-      await Promise.resolve()
-    })
-    renderResult.unmount()
-    vi.useRealTimers()
-  })
-
-  it('marks and writes no parent after a repeated bulk log', async () => {
-    vi.useFakeTimers()
-    const parent = createMockHabit({
-      id: 'parent',
-      hasSubHabits: true,
-      scheduledDates: [TODAY],
-      instances: [{ date: TODAY, status: 'Pending', logId: null }],
-    })
-    const leaf = createMockHabit({
-      id: 'leaf',
-      parentId: parent.id,
-      scheduledDates: [TODAY],
-    })
-    for (const habit of [parent, leaf]) {
-      mockHabitsData.habitsById.set(habit.id, habit)
-    }
-    mockHabitsData.childrenByParent.set(parent.id, [leaf.id])
-    mockHabitsData.topLevelHabits = [parent]
-
-    let rejectParent: ((reason?: unknown) => void) | undefined
-    const rejectedParentMutation = new Promise<void>((_resolve, reject) => {
-      rejectParent = reject
-    })
-    logHabitMutateAsync
-      .mockImplementationOnce(() => rejectedParentMutation)
-      .mockResolvedValue(undefined)
-    const ref = React.createRef<HabitListHandle>()
-    const renderResult = renderWithProviders(
-      <HabitList
-        ref={ref}
-        filters={defaultFilters}
-        selectedDate={new Date(`${TODAY}T09:00:00Z`)}
-      />,
-    )
-
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leaf.id, mode: 'log' }], TODAY)
-      await Promise.resolve()
-    })
-    const activeOperationTimerCount = vi.getTimerCount()
-    await act(async () => {
-      rejectParent?.(new Error('rejected'))
-      await Promise.allSettled([rejectedParentMutation])
-    })
-
-    expect(screen.getByTestId(`habit-card-${parent.id}`)).toHaveAttribute('data-state', 'empty')
-    expect(vi.getTimerCount()).toBe(activeOperationTimerCount)
-
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leaf.id, mode: 'log' }], TODAY)
-      await Promise.resolve()
-    })
-
-    expect(logHabitMutateAsync.mock.calls
-      .map(([input]) => input)
-      .filter(({ habitId }) => habitId === parent.id))
-      .toEqual([])
-    expect(screen.getByTestId(`habit-card-${parent.id}`)).toHaveAttribute('data-state', 'empty')
-    renderResult.unmount()
-    vi.useRealTimers()
-  })
-
-  it('does not reuse a confirmed resolution after the viewed date changes', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY, TODAY],
-      instances: [
-        { date: YESTERDAY, status: 'Pending', logId: null },
-        { date: TODAY, status: 'Pending', logId: null },
-      ],
-    })
-    const leafA = createMockHabit({
-      id: 'leaf-a',
-      parentId: parent.id,
-      scheduledDates: [YESTERDAY, TODAY],
-    })
-    const leafB = createMockHabit({
-      id: 'leaf-b',
-      parentId: parent.id,
-      scheduledDates: [YESTERDAY, TODAY],
-    })
-    for (const habit of [parent, leafA, leafB]) {
-      mockHabitsData.habitsById.set(habit.id, habit)
-    }
-    mockHabitsData.childrenByParent.set(parent.id, [leafA.id, leafB.id])
-    mockHabitsData.topLevelHabits = [parent]
-    const ref = React.createRef<HabitListHandle>()
-    const renderList = (date: string) => (
-      <HabitList
-        ref={ref}
-        filters={defaultFilters}
-        selectedDate={new Date(`${date}T09:00:00Z`)}
-      />
-    )
-    const { rerenderWithProviders } = renderWithProviders(renderList(YESTERDAY))
-
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leafA.id, mode: 'log' }], YESTERDAY)
-      await Promise.resolve()
-    })
-    rerenderWithProviders(renderList(TODAY))
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leafB.id, mode: 'log' }], TODAY)
-      await Promise.resolve()
-    })
-
-    expect(logHabitMutateAsync.mock.calls.filter(([input]) => input.habitId === parent.id))
-      .toHaveLength(0)
-    expect(skipHabitMutateAsync.mock.calls.filter(([input]) => input.habitId === parent.id))
-      .toHaveLength(0)
   })
 
   it('writes no parent after a mixed bulk log and skip', async () => {

@@ -40,6 +40,7 @@ import { stackFixture as StackRouter, tabFixture as TabRouter } from '@/test-sup
 
 
 import { expectSmallSheetActions } from '@/__tests__/support/sheet-slots'
+import { pressableStyle } from '@/__tests__/support/press-feedback'
 import { advanceAccountGeneration, advanceSessionEpoch } from '@/lib/session-epoch';
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ListRow } from '@/components/ui/list-row'
@@ -150,6 +151,7 @@ vi.mock("expo-router", () => ({
   useRouter: () => ({ push: state.routerPush, replace: vi.fn(), setParams: state.routerSetParams }),
   useLocalSearchParams: () => state.routeParams,
   usePathname: () => "/calendar",
+  useFocusEffect: () => {},
 }));
 
 vi.mock('@/components/calendar-sync/calendar-import-content', () => ({
@@ -578,6 +580,9 @@ describe("CalendarScreen views (mobile)", () => {
     }
   })
 
+  // WHY: each poll renders the whole screen, and on a loaded machine that passes the 1 s default of vi.waitFor https://vitest.dev/api/vi.html#vi-waitfor
+  const HELD_WAIT = { timeout: 10_000 }
+
   it.each(['month', 'range'] as const)('keeps the %s body mounted when the held profile resolves', async (view) => {
     const response = requestFixture(`${API.habits.calendarMonth}?dateFrom=2026-09-01&dateTo=2026-09-30`)
     expect(response.status).toBe(200)
@@ -596,7 +601,7 @@ describe("CalendarScreen views (mobile)", () => {
       await vi.waitFor(async () => {
         await TestRenderer.act(async () => {})
         expect(queryClient.getQueriesData({ queryKey: habitKeys.calendarPrefix() })[0]?.[1]).toEqual(response.body)
-      })
+      }, HELD_WAIT)
       expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('pending')
       const grid = findGrid()
       expect(grid).toBeDefined()
@@ -608,7 +613,7 @@ describe("CalendarScreen views (mobile)", () => {
         await TestRenderer.act(async () => {})
         expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('success')
         expect(findHost('calendar-day-skeleton')).toBeUndefined()
-      })
+      }, HELD_WAIT)
       expect.soft(findGrid() === grid).toBe(true)
       expect.soft(findHost('calendar-stats') === figures).toBe(true)
       if (daySlot) expect.soft(findHost('calendar-day-card-slot') === daySlot).toBe(true)
@@ -936,7 +941,7 @@ describe("CalendarScreen views (mobile)", () => {
         expect.soft(title.lines).toBe(1);
       }
       const titleControl = tree.root.findAll((node: TestNode) => node.type === 'Pressable' && node.props.accessibilityLabel?.endsWith(ptBR.calendar.period.goToCurrent.replace('{period}', '')))[0]!;
-      expect(StyleSheet.flatten(titleControl.props.style({ pressed: true })).borderRadius).toBe(12);
+      expect(pressableStyle(titleControl, true).borderRadius).toBe(12);
       const initial = pager.find((control) => control.labels.length)!.labels[0];
       for (const label of ['common.nextWeek', 'common.previousWeek']) {
         const control = tree.root.findAll((node: TestNode) => node.type === 'Pressable' && node.props.accessibilityLabel === label)[0]!;

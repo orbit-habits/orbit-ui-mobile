@@ -53,7 +53,21 @@ export function GestureDetector({ children, gesture, ...props }: Readonly<{
     : children
   return React.createElement('GestureDetector', { ...props, gesture }, child)
 }
-export const Pressable = createHostComponent('Pressable')
+// WHY: The installed Pressable keeps `pressed` in state for every press, whatever its style and children are https://github.com/software-mansion/react-native-gesture-handler/blob/v3.3.0/packages/react-native-gesture-handler/src/v3/components/PressableWithTouchable.tsx
+export function Pressable({ children, onPressIn, onPressOut, ...props }: Readonly<{
+  children?: React.ReactNode | ((state: { pressed: boolean }) => React.ReactNode)
+  onPressIn?: () => void
+  onPressOut?: () => void
+  [key: string]: unknown
+}>) {
+  const [pressed, setPressed] = React.useState(false)
+  return React.createElement('Pressable', {
+    ...props,
+    onPressIn: () => { setPressed(true); onPressIn?.() },
+    onPressOut: () => { setPressed(false); onPressOut?.() },
+  }, typeof children === 'function' ? children({ pressed }) : children)
+}
+export const Touchable = createHostComponent('Touchable')
 
 function createPanGestureBuilder() {
   const builder = {

@@ -5,6 +5,7 @@ import { CalendarViewRouter } from './_components/calendar-view-router'
 import { calendarImportInitialEventId } from '@orbit/shared/utils/calendar-sync'
 import { useMemo, useState, Suspense } from 'react'
 import { useTranslations } from 'next-intl'
+import { pickQueryFields } from '@orbit/shared/query'
 import { calendarMonthForDay, calendarImportTitleKey } from '@orbit/shared/utils'
 import { useCalendarData } from '@/hooks/use-calendar-data'
 import { useProfile } from '@/hooks/use-profile'
@@ -50,7 +51,9 @@ function CalendarPageState() {
       currentMonth={currentMonth}
       selectedDay={selectedDay}
       setSelectedDay={setSelectedDay}
-      monthQuery={{ ...monthQuery, isLoading: !profile || monthQuery.isLoading }}
+      monthQuery={pickQueryFields(monthQuery, ['dayMap', 'error', 'isFetching', 'refresh', 'loadingDayMap'], {
+        isLoading: !profile || monthQuery.isLoading,
+      })}
       view={view}
       setView={setView}
     />

@@ -1,7 +1,9 @@
 import { useState, type ComponentProps, type Ref } from 'react'
 import { ScrollView, StyleSheet, Text as NativeText, View, type TextProps, type TextStyle } from 'react-native'
-import type { AnimatedStyle } from 'react-native-reanimated'
-import { Text, typeStyle } from '@/components/ui/text'
+import { useAnimatedStyle, type AnimatedStyle, type SharedValue } from 'react-native-reanimated'
+import { Text, typeStyle, type TextTone } from '@/components/ui/text'
+import { createTokensV2 } from '@/lib/theme'
+import { useAppTheme } from '@/lib/use-app-theme'
 
 export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading' | 'underline'>
 
@@ -73,6 +75,16 @@ export function PersonalText({ children, lines: lineLimit = 2, expanded = false,
       ? <ScrollView key={index} horizontal><Text {...typography} pressTint={pressTint} leading={visible.leading} fit="user" {...props} accessible={false} legacyStyle={visible.style}>{line}</Text></ScrollView>
       : <Text {...typography} pressTint={pressTint} leading={visible.leading} fit="user" {...props} key={index} accessible={false} legacyStyle={visible.style}>{line}</Text>)}
   </View>
+}
+
+/** `PersonalText` that takes `downTone` while the shared press value is set, with no React render. */
+export function PressTonedPersonalText({ press, downTone, ...props }: Readonly<PersonalTextProps & { press: SharedValue<boolean>; tone: TextTone; downTone: TextTone }>) {
+  const { currentScheme, currentTheme } = useAppTheme()
+  const tokens = createTokensV2(currentScheme, currentTheme)
+  const rest = tokens[props.tone]
+  const down = tokens[downTone]
+  const tint = useAnimatedStyle(() => ({ color: press.value ? down : rest }))
+  return <PersonalText {...props} pressTint={tint} />
 }
 
 const styles = StyleSheet.create({

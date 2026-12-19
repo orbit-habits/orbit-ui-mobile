@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 import { PADDING, SPACING } from '@orbit/shared/theme'
+import { usePromptContentHeight, useSheetContentBudget } from '@/components/ui/sheet-content-budget'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
 import { usePrefersReducedMotion } from '@/lib/motion'
@@ -12,14 +13,20 @@ import { MILESTONE_SHARE_CARD_WIDTH } from './milestone-share-card'
 
 const PANEL_MAX_WIDTH = 420
 
-function MilestoneCardPreview({ children }: Readonly<{ children: ReactNode }>) {
+/** Scales the card to fit the column width and, in a prompt sheet, the height that the sheet leaves, so the sheet never scrolls. Only the preview shrinks: the card keeps its 360 width for the capture. */
+export function MilestoneCardPreview({ children }: Readonly<{ children: ReactNode }>) {
   const [frameWidth, setFrameWidth] = useState(0)
+  const [frameHeight, setFrameHeight] = useState<number | null>(null)
   const [cardHeight, setCardHeight] = useState(0)
-  const scale = frameWidth > 0 ? Math.min(1, frameWidth / MILESTONE_SHARE_CARD_WIDTH) : 1
+  const budget = useSheetContentBudget()
+  const contentHeight = usePromptContentHeight()
+  const heightLeft = budget != null && contentHeight != null && frameHeight != null ? Math.floor(budget - (contentHeight - frameHeight)) : Infinity
+  const fitsWidth = frameWidth > 0 ? frameWidth / MILESTONE_SHARE_CARD_WIDTH : 1
+  const scale = Math.max(0, Math.min(1, fitsWidth, cardHeight > 0 ? heightLeft / cardHeight : 1))
   return (
     <View
       testID="milestone-card-preview"
-      onLayout={(event) => setFrameWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) => { setFrameWidth(event.nativeEvent.layout.width); setFrameHeight(event.nativeEvent.layout.height) }}
       style={[styles.previewFrame, cardHeight > 0 ? { height: cardHeight * scale } : null]}
     >
       <View

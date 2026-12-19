@@ -81,7 +81,8 @@ const stageShells = () => {
     chmodSync(join(bin, name), 0o755)
   }
   let logs = 0
-  const call = (shell, command, log) => spawnSync(shell, [...SHELLS[shell], command], { cwd, input: "", timeout: 3000, env: { PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: cwd, GH_LOG: log } })
+  // The limit only ends a hung shell. It is long because `taskpolicy -b` runs at background priority, which passed 3 seconds on a loaded Mac.
+  const call = (shell, command, log) => spawnSync(shell, [...SHELLS[shell], command], { cwd, input: "", timeout: 30_000, env:{ PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: cwd, GH_LOG: log } })
   return {
     has: (shell, program) => call(shell, `command -v ${program}`, join(cwd, "unused")).status === 0,
     ran: (shell, command) => {
@@ -97,6 +98,7 @@ const oracleCases = () => {
   if (process.platform === "win32") return
   const { has, ran } = stageShells()
   same("worker-gh-hook-runs.mjs: the oracle sees a stub that runs, and sees that `echo` runs none", [ran("bash", MERGE), ran("bash", `echo ${MERGE}`)], [true, false])
+  T("worker-gh-hook-runs.mjs: the oracle waits for a command that a loaded host slows", ran("bash", `sleep 4; ${MERGE}`))
   for (const row of ROWS) {
     if (row.oracle === false || (row.on !== undefined && row.on !== process.platform)) continue
     for (const shell of row.shells ?? Object.keys(SHELLS)) {

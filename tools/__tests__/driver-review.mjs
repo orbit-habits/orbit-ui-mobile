@@ -149,6 +149,8 @@ const gateReviewCases = () => {
     args[args.indexOf("--system-prompt") + 1],
   ], ["-p", GATE_REVIEW_MODEL, "Read,Grep,Glob", true, GATE_REVIEW_PROMPT])
 
+  T(`${N}: GATE_REVIEW_PROMPT says that the worktree holds the merge with the base tip and that the diff shows only the change of the pull request`, GATE_REVIEW_PROMPT.includes("holds the merge of the pull request head with the current tip of its base branch") && GATE_REVIEW_PROMPT.includes("The diff shows only the change of the pull request"))
+
   const pass = parseGateReview(JSON.stringify({ verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }))
   same(`${N}: parseGateReview parses pass`, pass, { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." })
   const forcedRework = evaluateGateVerdict(pass, { ok: false, summary: "node tools/test-tools.mjs failed (exit 1)", output: "TypeError at line 9" })

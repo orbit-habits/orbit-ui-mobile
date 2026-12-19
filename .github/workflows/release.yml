@@ -10,7 +10,8 @@
 # Repository secret: SENTRY_AUTH_TOKEN uploads the web source maps with debug IDs during the image build.
 # The Render service needs a GHCR registry credential and runtime API_BASE.
 name: Release web
-run-name: Release web ${{ inputs.environment }} from ${{ inputs.branch }}
+# The title ends with the commit that the run builds when the dispatch names one. The driver reads that commit from the title, because the head of the run is the dispatch ref.
+run-name: Release web ${{ inputs.environment }} from ${{ inputs.branch }}${{ inputs.sha && format(' at {0}', inputs.sha) || '' }}
 
 on:
   workflow_dispatch:
@@ -192,9 +193,19 @@ jobs:
             docker buildx imagetools create --tag "$NODE_BASE" docker.io/library/node:22-bookworm-slim
             echo "Restored the missing ${NODE_BASE} from Docker Hub" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Build and push production image
-        if: inputs.environment == 'production'
-        id: build_production
+      # The shell case picks the variable prefix and the Play package of the environment.
+      - name: Choose the build variables
+        id: target
+        env:
+          RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          case "$RELEASE_ENVIRONMENT" in
+            production) echo "prefix=PRODUCTION" >> "$GITHUB_OUTPUT"; echo "package=org.useorbit.app" >> "$GITHUB_OUTPUT" ;;
+            staging) echo "prefix=STAGING" >> "$GITHUB_OUTPUT"; echo "package=org.useorbit.app.staging" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Unknown release environment"; exit 1 ;;
+          esac
+      - name: Build and push image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -208,48 +219,17 @@ jobs:
           build-args: |
             NODE_IMAGE=ghcr.io/${{ steps.owner.outputs.owner }}/orbit-node-base:22-bookworm-slim
             WEB_COMMIT_SHA=${{ steps.source.outputs.sha }}
-            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.PRODUCTION_NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
-            NEXT_PUBLIC_APPLE_CLIENT_ID=${{ vars.PRODUCTION_NEXT_PUBLIC_APPLE_CLIENT_ID }}
-            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars.PRODUCTION_NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
-            NEXT_PUBLIC_EVENT_API_BASE=${{ vars.PRODUCTION_NEXT_PUBLIC_EVENT_API_BASE }}
-            NEXT_PUBLIC_SITE_URL=${{ vars.PRODUCTION_NEXT_PUBLIC_SITE_URL }}
-            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PRODUCTION_NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
-            NEXT_PUBLIC_SENTRY_DSN=${{ vars.PRODUCTION_NEXT_PUBLIC_SENTRY_DSN }}
-            NEXT_PUBLIC_PLAY_PACKAGE_NAME=org.useorbit.app
-            NEXT_PUBLIC_SENTRY_ENVIRONMENT=production
-            NEXT_PUBLIC_POSTHOG_KEY=${{ vars.PRODUCTION_NEXT_PUBLIC_POSTHOG_KEY }}
-            NEXT_PUBLIC_UPLOAD_BUCKET_ORIGIN=https://orbit-uploads-production-713285551626.s3.us-east-2.amazonaws.com
-            SENTRY_ORG=orbit-ai-habit-tracker
-            SENTRY_PROJECT=orbit-web
-          secrets: |
-            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
-      - name: Build and push staging image
-        if: inputs.environment == 'staging'
-        id: build_staging
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: Dockerfile
-          platforms: linux/amd64
-          push: true
-          # The docker driver with the classic image store cannot attach attestations, so this push requests none.
-          provenance: false
-          tags: |
-            ghcr.io/${{ steps.owner.outputs.owner }}/orbit-web:${{ steps.source.outputs.sha }}
-          build-args: |
-            NODE_IMAGE=ghcr.io/${{ steps.owner.outputs.owner }}/orbit-node-base:22-bookworm-slim
-            WEB_COMMIT_SHA=${{ steps.source.outputs.sha }}
-            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.STAGING_NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
-            NEXT_PUBLIC_APPLE_CLIENT_ID=${{ vars.STAGING_NEXT_PUBLIC_APPLE_CLIENT_ID }}
-            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars.STAGING_NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
-            NEXT_PUBLIC_EVENT_API_BASE=${{ vars.STAGING_NEXT_PUBLIC_EVENT_API_BASE }}
-            NEXT_PUBLIC_SITE_URL=${{ vars.STAGING_NEXT_PUBLIC_SITE_URL }}
-            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.STAGING_NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
-            NEXT_PUBLIC_SENTRY_DSN=${{ vars.STAGING_NEXT_PUBLIC_SENTRY_DSN }}
-            NEXT_PUBLIC_PLAY_PACKAGE_NAME=org.useorbit.app.staging
-            NEXT_PUBLIC_SENTRY_ENVIRONMENT=staging
-            NEXT_PUBLIC_POSTHOG_KEY=${{ vars.STAGING_NEXT_PUBLIC_POSTHOG_KEY }}
-            NEXT_PUBLIC_UPLOAD_BUCKET_ORIGIN=https://orbit-uploads-staging-713285551626.s3.us-east-2.amazonaws.com
+            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars[format('{0}_NEXT_PUBLIC_GOOGLE_CLIENT_ID', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_APPLE_CLIENT_ID=${{ vars[format('{0}_NEXT_PUBLIC_APPLE_CLIENT_ID', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars[format('{0}_NEXT_PUBLIC_VAPID_PUBLIC_KEY', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_EVENT_API_BASE=${{ vars[format('{0}_NEXT_PUBLIC_EVENT_API_BASE', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_SITE_URL=${{ vars[format('{0}_NEXT_PUBLIC_SITE_URL', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars[format('{0}_NEXT_PUBLIC_TURNSTILE_SITE_KEY', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ vars[format('{0}_NEXT_PUBLIC_SENTRY_DSN', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_PLAY_PACKAGE_NAME=${{ steps.target.outputs.package }}
+            NEXT_PUBLIC_SENTRY_ENVIRONMENT=${{ inputs.environment }}
+            NEXT_PUBLIC_POSTHOG_KEY=${{ vars[format('{0}_NEXT_PUBLIC_POSTHOG_KEY', steps.target.outputs.prefix)] }}
+            NEXT_PUBLIC_UPLOAD_BUCKET_ORIGIN=https://orbit-uploads-${{ inputs.environment }}-713285551626.s3.us-east-2.amazonaws.com
             SENTRY_ORG=orbit-ai-habit-tracker
             SENTRY_PROJECT=orbit-web
           secrets: |
@@ -258,7 +238,7 @@ jobs:
         id: image
         env:
           IMAGE: ghcr.io/${{ steps.owner.outputs.owner }}/orbit-web
-          DIGEST: ${{ inputs.environment != 'staging' && steps.build_production.outputs.digest || steps.build_staging.outputs.digest }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           echo "Pushed ${IMAGE}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
@@ -386,32 +366,8 @@ jobs:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           set -euo pipefail
-          source "$GITHUB_WORKSPACE/.github/scripts/render-api.sh"
-          image_url="${IMAGE}@${DIGEST}"
-          if [ -z "$SERVICE_ID" ]; then
-            echo "::error::Missing ${SERVICE_VARIABLE} for ${image_url}" >&2
-            exit 1
-          fi
-          if [ -z "$RENDER_API_KEY" ]; then echo "::error::Missing production RENDER_API_KEY" >&2; exit 1; fi
-          if ! render_get "https://api.render.com/v1/services/${SERVICE_ID}" | jq -e '.serviceDetails.maxShutdownDelaySeconds == 300' > /dev/null; then
-            echo "::error::Production web requires serviceDetails.maxShutdownDelaySeconds = 300. Apply render_web_service.production_web in orbit-api infra/production.tf before releasing." >&2
-            exit 1
-          fi
-          deploy_id=$(render_deploy "$image_url")
-          echo "Requested web deploy ${deploy_id}"
-          for attempt in $(seq 1 60); do
-            sleep 10
-            status=$(render_get "https://api.render.com/v1/services/${SERVICE_ID}/deploys/${deploy_id}" | jq -er '.status')
-            echo "Deploy poll ${attempt}: ${status}"
-            case "$status" in
-              live) echo "Web deploy ${deploy_id} is live"; exit 0 ;;
-              build_failed|update_failed|pre_deploy_failed|deactivated|canceled) echo "Deploy failed: ${status}" >&2; exit 1 ;;
-              created|queued|build_in_progress|pre_deploy_in_progress|update_in_progress) ;;
-              *) echo "Unknown deploy status: ${status}" >&2; exit 1 ;;
-            esac
-          done
-          echo "Timed out waiting for web deploy ${deploy_id}" >&2
-          exit 1
+          source "$GITHUB_WORKSPACE/.github/scripts/release-deploy.sh"
+          deploy_web_image
       - name: Check web health
         id: health
         env:
@@ -454,8 +410,8 @@ jobs:
           SOURCE_REF: ${{ inputs.branch }}
         run: |
           set -euo pipefail
-          source "$GITHUB_WORKSPACE/.github/scripts/github-record.sh"
-          record_with_read_back web_deployment_once
+          source "$GITHUB_WORKSPACE/.github/scripts/release-deploy.sh"
+          record_web_deployment
 
   staging:
     if: inputs.environment == 'staging'
@@ -492,28 +448,13 @@ jobs:
           IMAGE: ${{ needs.build.outputs.image }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           SERVICE_ID: ${{ vars.RENDER_WEB_STAGING_SERVICE_ID }}
+          SERVICE_VARIABLE: RENDER_WEB_STAGING_SERVICE_ID
+          RELEASE_ENVIRONMENT: staging
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           set -euo pipefail
-          source "$GITHUB_WORKSPACE/.github/scripts/render-api.sh"
-          image_url="${IMAGE}@${DIGEST}"
-          if [ -z "$SERVICE_ID" ]; then echo "::error::Missing RENDER_WEB_STAGING_SERVICE_ID" >&2; exit 1; fi
-          if [ -z "$RENDER_API_KEY" ]; then echo "::error::Missing staging RENDER_API_KEY" >&2; exit 1; fi
-          deploy_id=$(render_deploy "$image_url")
-          echo "Requested staging deploy ${deploy_id}"
-          for attempt in $(seq 1 60); do
-            sleep 10
-            status=$(render_get "https://api.render.com/v1/services/${SERVICE_ID}/deploys/${deploy_id}" | jq -er '.status')
-            echo "Deploy poll ${attempt}: ${status}"
-            case "$status" in
-              live) echo "Staging deploy ${deploy_id} is live"; exit 0 ;;
-              build_failed|update_failed|pre_deploy_failed|deactivated|canceled) echo "Deploy failed: ${status}" >&2; exit 1 ;;
-              created|queued|build_in_progress|pre_deploy_in_progress|update_in_progress) ;;
-              *) echo "Unknown deploy status: ${status}" >&2; exit 1 ;;
-            esac
-          done
-          echo "Timed out waiting for staging deploy ${deploy_id}" >&2
-          exit 1
+          source "$GITHUB_WORKSPACE/.github/scripts/release-deploy.sh"
+          deploy_web_image
       - name: Check staging web health
         id: health
         env:
@@ -625,8 +566,8 @@ jobs:
           SOURCE_REF: ${{ inputs.branch }}
         run: |
           set -euo pipefail
-          source "$GITHUB_WORKSPACE/.github/scripts/github-record.sh"
-          record_with_read_back web_deployment_once
+          source "$GITHUB_WORKSPACE/.github/scripts/release-deploy.sh"
+          record_web_deployment
 
   smoke:
     name: Post-deploy smoke

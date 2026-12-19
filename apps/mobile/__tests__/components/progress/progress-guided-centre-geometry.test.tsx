@@ -2,6 +2,8 @@ import React from 'react'
 import { View } from 'react-native'
 import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
 import { createApiClientError } from '@orbit/shared/utils'
 import { progressStreakNow, progressStreakStates } from '@orbit/shared/__tests__/progress-streak-fixtures'
 import { deriveStreakFreezeState } from '@orbit/shared/utils/gamification-selectors'
@@ -38,11 +40,16 @@ const HEIGHT = 915
 const FLOW_HEADER_HEIGHT = 56
 const WIDTHS = [320, 360, 384, 412] as const
 let tree: GeometryTree
+let queryClient: QueryClient
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(progressStreakNow))
   state.streakError = false
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => Promise.resolve(new URL(input instanceof Request ? input.url : String(input)).pathname === API.habits.list
+    ? Response.json({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 0 })
+    : Response.json({ error: 'Not stubbed' }, { status: 404 })))
   const streak = progressStreakStates.find((entry) => entry.name === 'repair available')!.streak
   state.freeze = { ...deriveStreakFreezeState(streak, null, '2026-09-10'), streakInfo: streak }
   state.retrospectiveError = createApiClientError(400, { errorCode: 'NO_HABITS_FOR_PERIOD' }, 'Empty')
@@ -50,11 +57,13 @@ beforeEach(() => {
 afterEach(async () => {
   vi.useRealTimers()
   await act(() => tree.unmount())
+  queryClient.clear()
+  vi.unstubAllGlobals()
 })
 
 async function mount(width: number, screen?: 'streak') {
   __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
-  await act(() => { tree = create(<Shell412 safeAreaTop={false} notice={<></>} tabBar={<View testID="tab-bar" style={{ height: 80 }} />}><ProgressContent screen={screen} /></Shell412>) as GeometryTree })
+  await act(() => { tree = create(<Shell412 safeAreaTop={false} notice={<></>} tabBar={<View testID="tab-bar" style={{ height: 80 }} />}><QueryClientProvider client={queryClient}><ProgressContent screen={screen} /></QueryClientProvider></Shell412>) as GeometryTree })
 }
 
 function centreX(box: { left: number; width: number }) {

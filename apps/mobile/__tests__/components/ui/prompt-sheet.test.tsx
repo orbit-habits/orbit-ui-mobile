@@ -1,6 +1,6 @@
 import * as ReactNative from 'react-native'
 import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { PromptSheet } from '@/components/ui/prompt-sheet'
@@ -9,6 +9,10 @@ import { renderedText } from '../../support/react-test-renderer'
 import { press, renderNavigation } from './navigation-render'
 
 vi.unmock('@/components/ui/sheet')
+const safeArea = vi.hoisted(() => ({ top: 0, bottom: 0 }))
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ ...safeArea, left: 0, right: 0 }),
+}))
 vi.mock('@lodev09/react-native-true-sheet', async () => import('@/__tests__/support/native-sheet-double'))
 
 const LOCALES = [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const
@@ -23,6 +27,8 @@ function prompt(locale: (typeof LOCALES)[number], overrides: Partial<React.Compo
 }
 
 describe('PromptSheet on Android', () => {
+  afterEach(() => { Object.assign(safeArea, { top: 0, bottom: 0 }) })
+
   it.each(LOCALES)('shows a sentence error in the slot of the sentence, announced as an alert, in $locale', (locale) => {
     const copy = locale.messages.marketingConsent.prompt
     const announce = vi.spyOn(ReactNative.AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
@@ -59,11 +65,60 @@ describe('PromptSheet on Android', () => {
     tree.unmount()
   })
 
-  it.each([{ height: 667, size: 96, marginBottom: undefined }, { height: 600, size: 96, marginBottom: undefined }, { height: 599, size: 48, marginBottom: -16 }, { height: 568, size: 48, marginBottom: -16 }])('draws Orbit at $size in a window $height tall', ({ height, size, marginBottom }) => {
+  it.each([{ height: 667, size: 96, marginTop: undefined, marginBottom: undefined, gap: 12 }, { height: 624, size: 96, marginTop: undefined, marginBottom: undefined, gap: 12 }, { height: 623, size: 48, marginTop: -8, marginBottom: -16, gap: 8 }, { height: 568, size: 48, marginTop: -8, marginBottom: -16, gap: 8 }])('draws Orbit at $size with gaps of $gap in a window $height tall', ({ height, size, marginTop, marginBottom, gap }) => {
     const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 })
     const tree = renderNavigation(prompt(LOCALES[0]))
     expect(asProps(tree.hosts().find((node) => asProps(node)['data-orbit-state'] !== undefined)!).width).toBe(size)
-    expect(styleOf(tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!).marginBottom).toBe(marginBottom)
+    expect(styleOf(tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!)).toMatchObject({ gap })
+    const { marginTop: top, marginBottom: bottom } = styleOf(tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!)
+    expect([top, bottom]).toEqual([marginTop, marginBottom])
+    tree.unmount()
+    dimensions.mockRestore()
+  })
+
+  it.each([{ height: 568, header: true }, { height: 667, header: true }, { height: 700, header: true }, { height: 701, header: false }])('draws Orbit in the header row: $header, for a sheet with extra content in a window $height tall', ({ height, header }) => {
+    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 })
+    const tree = renderNavigation(prompt(LOCALES[0], { children: <Text testID="extra">Extra</Text> }))
+    const mascots = tree.hosts().filter((node) => asProps(node)['data-orbit-state'] !== undefined)
+    expect(mascots).toHaveLength(1)
+    expect(asProps(mascots[0]!).width).toBe(header ? 48 : 96)
+    const slot = tree.hosts().find((node) => node.props.testID === 'prompt-sheet-header-orbit')
+    expect(Boolean(slot)).toBe(header)
+    if (slot) {
+      expect(asProps(slot)).toMatchObject({ pointerEvents: 'none', accessible: false, importantForAccessibility: 'no-hide-descendants' })
+      expect(styleOf(slot)).toMatchObject({ position: 'absolute', height: 48, alignItems: 'center' })
+      expect(slot.findAll((node) => asProps(node)['data-orbit-state'] !== undefined && typeof node.type === 'string')).toHaveLength(1)
+    }
+    const content = tree.hosts().find((node) => node.props.testID === 'prompt-sheet')!
+    expect(content.findAll((node) => asProps(node)['data-orbit-state'] !== undefined && typeof node.type === 'string')).toHaveLength(header ? 0 : 1)
+    expect(styleOf(content).marginTop).toBe(header ? -8 : undefined)
+    expect(styleOf(content).marginBottom).toBe(header ? -24 : undefined)
+    const title = tree.hosts().find((node) => node.props.children === en.marketingConsent.prompt.title)!
+    const copy = content.findAll((node) => node !== content && typeof node.type === 'string' && node.props.style != null && styleOf(node).gap !== undefined && node.findAll((child) => child === title).length > 0)[0]!
+    expect([styleOf(content).gap, styleOf(copy).gap]).toEqual(header ? [8, 8] : [12, 12])
+    expect(tree.hosts().some((node) => node.props.accessibilityLabel === 'common.close')).toBe(true)
+    tree.unmount()
+    dimensions.mockRestore()
+  })
+
+  it.each([
+    { name: 'puts Orbit in the header row of a sheet with extra content when the insets leave 700 or less', height: 760, extra: true, size: 48, header: true },
+    { name: 'keeps the raw window height for a sheet with no extra content', height: 650, extra: false, size: 96, header: false },
+  ])('$name', ({ height, extra, size, header }) => {
+    Object.assign(safeArea, { top: 47, bottom: 34 })
+    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 })
+    const tree = renderNavigation(prompt(LOCALES[0], extra ? { children: <Text testID="extra">Extra</Text> } : {}))
+    expect(asProps(tree.hosts().find((node) => asProps(node)['data-orbit-state'] !== undefined)!).width).toBe(size)
+    expect(tree.hosts().some((node) => node.props.testID === 'prompt-sheet-header-orbit')).toBe(header)
+    tree.unmount()
+    dimensions.mockRestore()
+  })
+
+  it('keeps Orbit at 96 in the body of a sheet with no extra content at 667', () => {
+    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 1 })
+    const tree = renderNavigation(prompt(LOCALES[0]))
+    expect(asProps(tree.hosts().find((node) => asProps(node)['data-orbit-state'] !== undefined)!).width).toBe(96)
+    expect(tree.hosts().some((node) => node.props.testID === 'prompt-sheet-header-orbit')).toBe(false)
     tree.unmount()
     dimensions.mockRestore()
   })

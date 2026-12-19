@@ -58,6 +58,10 @@ export function WindowFigureLoading({ label }: Readonly<{ label: string }>) {
   )
 }
 
+export function SectionTitle({ title, tokens }: Readonly<{ title: string; tokens: AppTokensV2 }>) {
+  return <Text accessibilityRole="header" style={[progressStyles.sectionTitle, { color: tokens.fg1 }]}>{title}</Text>
+}
+
 export function WindowFrame({ children, title, tokens, statusText = '' }: Readonly<{
   children: ReactNode
   title: string
@@ -66,7 +70,7 @@ export function WindowFrame({ children, title, tokens, statusText = '' }: Readon
 }>) {
   return (
     <View testID="progress-window-section" style={progressStyles.windowSection}>
-      <Text accessibilityRole="header" style={[progressStyles.sectionTitle, { color: tokens.fg1 }]}>{title}</Text>
+      <SectionTitle title={title} tokens={tokens} />
       <Text accessibilityLiveRegion="polite" style={progressStyles.screenReaderTitle} testID="progress-window-status">{statusText}</Text>
       {children}
     </View>

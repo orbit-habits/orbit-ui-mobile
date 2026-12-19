@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useReducedMotion } from 'motion/react'
 import { useTranslations, useLocale } from 'next-intl'
+import { useShallow } from 'zustand/react/shallow'
 import { isValidEmail, isValidReferralCode, isValidVerificationCode,
   getNotificationDestination, deriveLoginEmailSubmission, recordLoginFailure, type LoginAttempts, type LoginCodeFailure } from '@orbit/shared/utils'
 import { LoginAttemptScope, readLoginEmailLink, isSafeAuthReturnUrl, type LoginAttempt, type LoginEmailLink } from '@orbit/shared/utils/login-attempt'
@@ -27,7 +28,7 @@ export function useLoginFlow(isAuthCallback = false) {
   const searchParams = useSearchParams()
   const t = useTranslations()
   const locale = useLocale()
-  const { setAuth, isAuthenticated: signedIn } = useAuthStore()
+  const { setAuth, isAuthenticated: signedIn } = useAuthStore(useShallow((state) => ({ setAuth: state.setAuth, isAuthenticated: state.isAuthenticated })))
   const { isOnline } = useOffline()
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
   const {
@@ -74,8 +75,9 @@ export function useLoginFlow(isAuthCallback = false) {
   const authStepMotion = resolveMotionPreset('route-replace', Boolean(prefersReducedMotion))
   const referralParam = searchParams.get('ref')
   const referralCode = isValidReferralCode(referralParam) ? referralParam : getCookieValue('referral_code')
-  const fromOnboarding = searchParams.get('from') === 'onboarding'
+  const onboardingLocallyDone = useOnboardingDraftStore((state) => state.onboardingLocallyDone)
   const pendingHabitCount = useOnboardingDraftStore((state) => state.habits.length)
+  const fromOnboarding = pendingHabitCount > 0 && (searchParams.get('from') === 'onboarding' || onboardingLocallyDone)
 
   useEffect(() => { void useOnboardingDraftStore.persist.rehydrate() }, [])
   const reportCheckState = useEffectEvent((state: TurnstileWidgetState) => checkState(state, pendingAutoCode.current !== null || linkAttempt.current?.submitted === false))

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { AccessibilityInfo, Easing, Platform } from 'react-native'
 import {
   motionDurations,
@@ -40,38 +40,27 @@ export async function getPrefersReducedMotion(): Promise<boolean> {
   return reducedMotionRequest
 }
 
-export function usePrefersReducedMotion(): boolean {
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(
-    hasLoadedReducedMotionPreference ? cachedReducedMotionPreference : true,
+function readReducedMotionSnapshot(): boolean {
+  return hasLoadedReducedMotionPreference ? cachedReducedMotionPreference : true
+}
+
+function subscribeToReducedMotion(onChange: () => void): () => void {
+  void getPrefersReducedMotion().then(onChange)
+
+  const subscription = AccessibilityInfo.addEventListener(
+    'reduceMotionChanged',
+    (nextValue) => {
+      cachedReducedMotionPreference = nextValue
+      hasLoadedReducedMotionPreference = true
+      onChange()
+    },
   )
 
-  useEffect(() => {
-    let active = true
+  return () => subscription.remove()
+}
 
-    void getPrefersReducedMotion().then((nextValue) => {
-      if (active) {
-        setPrefersReducedMotion(nextValue)
-      }
-    })
-
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (nextValue) => {
-        cachedReducedMotionPreference = nextValue
-        hasLoadedReducedMotionPreference = true
-        if (active) {
-          setPrefersReducedMotion(nextValue)
-        }
-      },
-    )
-
-    return () => {
-      active = false
-      subscription.remove()
-    }
-  }, [])
-
-  return prefersReducedMotion
+export function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeToReducedMotion, readReducedMotionSnapshot)
 }
 
 export function useResolvedMotionPreset(scenario: MotionScenario) {

@@ -202,8 +202,7 @@ describe('SupportScreen', () => {
     expect(reply()).toBeDefined()
     expect(text().props.numberOfLines).toBe(1)
     expect(text().props.ellipsizeMode).toBe('tail')
-    const resolveStyle = reply().props.style as (state: { pressed: boolean }) => Parameters<typeof StyleSheet.flatten>[0]
-    const style = StyleSheet.flatten<ViewStyle>(resolveStyle({ pressed: false }) as ViewStyle)
+    const style = controlStyle(reply())
     expect(style.minHeight).toBeGreaterThanOrEqual(48)
     expect(style.width).toBe('100%')
     expect(style.paddingHorizontal).toBe(16)

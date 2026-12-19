@@ -1,4 +1,4 @@
-import { getHabitChecklistProgress, getHabitRowTypeLabelKey, HABIT_ROW_META_TOKEN_GAP, stripInlineMarkdown, type HabitCardTranslationAdapter } from '@orbit/shared/utils'
+import { getHabitChecklistProgress, getHabitRowCleanDays, getHabitRowTypeLabelKey, HABIT_ROW_META_TOKEN_GAP, stripInlineMarkdown, type HabitCardTranslationAdapter } from '@orbit/shared/utils'
 import { PersonalText } from '@/components/ui/personal-text'
 import { ListChecks } from '@/components/ui/icons'
 import type { ReactNode } from 'react'
@@ -17,8 +17,10 @@ export type HabitRowMetaToken =
 
 export function buildHabitRowMetaTokens(habit: NormalizedHabit, meta: HabitRowMetaToken[], t: HabitCardTranslationAdapter): HabitRowMetaToken[] {
   const checklist = getHabitChecklistProgress(habit)
+  const cleanDays = getHabitRowCleanDays(habit)
   return [
     { kind: 'type', label: t(getHabitRowTypeLabelKey(habit)) },
+    ...(cleanDays === null ? [] : [t('habits.cleanDays', { count: cleanDays })]),
     ...meta,
     ...(checklist ? [{ kind: 'checklist' as const, ...checklist, label: `${t('habits.form.checklist')}, ${t('habits.rowProgress', checklist)}` }] : []),
   ]

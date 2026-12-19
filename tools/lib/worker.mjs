@@ -305,6 +305,9 @@ const coordinatorInvocation = ({ home, parentEnvironment, token, configDirectory
 /** The questions run keeps the `questions` skill on. */
 export const questionsInvocation = (options) => coordinatorInvocation(options, QUESTIONS_SKILLS)
 
+/** A staging proof runs on the worker model with the GitHub limits of a code worker that owns no pull request. It changes no file, so it has no `Stop` gate. */
+export const proofInvocation = ({ home, parentEnvironment, token, configDirectory = null }) => workerInvocation({ home, parentEnvironment, token, configDirectory, gate: null })
+
 /** The harness review keeps the `ticket` skill on. */
 export const harnessReviewInvocation = (options) => coordinatorInvocation(options, HARNESS_REVIEW_SKILLS)
 

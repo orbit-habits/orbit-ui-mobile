@@ -186,6 +186,67 @@ describe('TodayProvider', () => {
     expect(screen.getByTestId('today')).toHaveTextContent('2026-10-28')
   })
 
+  it('renders no consumer on three focus events of the same day, and each one after midnight', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-04-07T09:00:00Z'))
+    const rendered: string[] = []
+    function Consumer() {
+      rendered.push(useToday())
+      return null
+    }
+    render(<TodayProvider><Consumer /></TodayProvider>)
+    act(() => { vi.advanceTimersByTime(1) })
+    rendered.length = 0
+
+    for (let focus = 0; focus < 3; focus += 1) {
+      vi.setSystemTime(new Date(Date.now() + 1_000))
+      act(() => { globalThis.dispatchEvent(new Event('focus')) })
+    }
+    expect(rendered).toEqual([])
+
+    vi.setSystemTime(new Date('2026-04-08T09:00:00Z'))
+    act(() => { globalThis.dispatchEvent(new Event('focus')) })
+    expect(rendered).toEqual(['2026-04-08'])
+  })
+
+  it('updates a consumer of another time zone when only its day changes', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-04-07T02:59:00Z'))
+    const account: string[] = []
+    const other: string[] = []
+    function AccountConsumer() {
+      account.push(useToday())
+      return null
+    }
+    function OtherZoneConsumer() {
+      other.push(useToday('America/Sao_Paulo'))
+      return null
+    }
+    render(<TodayProvider><AccountConsumer /><OtherZoneConsumer /></TodayProvider>)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(other.at(-1)).toBe('2026-04-06')
+    account.length = 0
+    other.length = 0
+    vi.setSystemTime(new Date('2026-04-07T03:01:00Z'))
+    act(() => { globalThis.dispatchEvent(new Event('focus')) })
+
+    expect(other).toEqual(['2026-04-07'])
+    expect(account).toEqual([])
+  })
+
+  it('gives the day of the new account time zone when the profile changes it', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-11T10:30:00Z'))
+    const child = <TodayProbe />
+    const view = render(<TodayProvider>{child}</TodayProvider>)
+    expect(screen.getByTestId('today')).toHaveTextContent('2026-09-12')
+
+    profileState.timeZone = 'America/Sao_Paulo'
+    view.rerender(<TodayProvider>{child}</TodayProvider>)
+
+    expect(screen.getByTestId('today')).toHaveTextContent('2026-09-11')
+  })
+
   it('throws when useToday is read without a provider', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 

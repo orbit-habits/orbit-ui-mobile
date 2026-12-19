@@ -5,7 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { habitKeys, profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { stubApiFetch } from '@/__tests__/support/api-fetch'
+import '@/stores/auth-store'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
+import { useOnboardingSuggestion } from '@/hooks/use-onboarding-suggestion'
+
+vi.mock('@react-native-community/netinfo', () => ({
+  default: { addEventListener: () => () => {}, fetch: () => Promise.resolve({ isConnected: true, isInternetReachable: true }) },
+}))
 
 const validSuggestion = {
   emoji: '🏃',
@@ -48,10 +54,55 @@ describe('mobile useHabitSuggestion', () => {
     const requests = stubApiFetch(() => Response.json(validSuggestion))
     const { mutate, allowanceInvalidated } = await mount()
     const result = await mutate({ title: 'Run', language: 'en' })
-    expect(requests).toEqual([{ method: 'POST', path: API.habits.suggestSetup, body: { title: 'Run', language: 'en' } }])
+    expect(requests).toEqual([{ method: 'POST', path: API.habits.suggestSetup, body: { title: 'Run', language: 'en', stage: 'schedule' } }])
     expect(result.emoji).toBe('🏃')
     expect(result.frequencyUnit).toBe('Day')
     await vi.waitFor(() => expect(allowanceInvalidated()).toEqual([true, true, false]))
+  })
+
+  it('asks the schedule, then the lists, and gives the caller both', async () => {
+    const answers = [{ ...validSuggestion, subHabits: [], isComplete: false }, { ...validSuggestion, isComplete: true }]
+    const requests = stubApiFetch(() => Response.json(answers.shift()))
+    const { mutate } = await mount()
+    const onSchedule = vi.fn()
+
+    const result = await mutate({ title: 'Run', language: 'en', onSchedule })
+
+    expect(requests.map(({ body }) => body)).toEqual([
+      { title: 'Run', language: 'en', stage: 'schedule' },
+      { title: 'Run', language: 'en', stage: 'details' },
+    ])
+    expect(onSchedule).toHaveBeenCalledWith(expect.objectContaining({ subHabits: [] }))
+    expect(result.subHabits).toEqual(['Warm up'])
+  })
+
+  it.each([
+    ['answers a cached title', true],
+    ['comes from an API without stages', undefined],
+  ])('makes one call when the first answer %s', async (_case, isComplete) => {
+    const requests = stubApiFetch(() => Response.json({ ...validSuggestion, isComplete }))
+    const { mutate } = await mount()
+    const result = await mutate({ title: 'Run', language: 'en' })
+    expect(requests).toHaveLength(1)
+    expect(result.subHabits).toEqual(['Warm up'])
+  })
+
+  it('marks a failed lists call and refreshes the allowance that the first call used', async () => {
+    const answers = [Response.json({ ...validSuggestion, subHabits: [], isComplete: false }), Response.json({ error: 'failed' }, { status: 500 })]
+    const requests = stubApiFetch(() => answers.shift())
+    const { mutate, allowanceInvalidated } = await mount()
+    await expect(mutate({ title: 'Run' })).resolves.toMatchObject({ detailsFailed: true })
+    expect(requests).toHaveLength(2)
+    expect(allowanceInvalidated()).toEqual([true, true, false])
+  })
+
+  it('keeps the signed-in introduction at one call without a stage', async () => {
+    const requests = stubApiFetch(() => Response.json(validSuggestion))
+    let introduction!: ReturnType<typeof useOnboardingSuggestion>
+    function Harness() { introduction = useOnboardingSuggestion(true); return null }
+    await act(() => { tree = create(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>) })
+    await act(async () => { await introduction.mutateAsync({ title: 'Run', language: 'en' }) })
+    expect(requests.map(({ body }) => body)).toEqual([{ title: 'Run', language: 'en' }])
   })
 
   it('rejects an API refusal and leaves the allowance queries alone', async () => {

@@ -1,10 +1,21 @@
-import { Profiler } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { Profiler, type ReactElement } from 'react'
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { StyleSheet } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import { createMockHabit } from '@orbit/shared/__tests__/factories'
+import { QuestionBlockController } from '@orbit/shared/chat'
+import { questionBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
+import { CalendarHeader } from '@/app/(tabs)/calendar/_components/calendar-shell'
+import { PreviewItemTitle } from '@/components/chat/preview-item-title'
+import { QuestionControls } from '@/components/chat/question-controls'
+import { CheckCircle } from '@/components/habits/habit-row-check-circle'
+import { HabitRowTrailing } from '@/components/habits/habit-row-trailing'
 import { PressScale } from '@/components/motion/press-scale'
+import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { MotionPressable } from '@/components/ui/motion-pressable'
+import { PersonalTextDetails } from '@/components/ui/personal-text-details'
 import { PillButton } from '@/components/ui/pill-button'
+import { createTokensV2 } from '@/lib/theme'
 import { withTimingCalls } from '@/test-mocks/react-native-reanimated'
 
 const motionOverride = vi.hoisted(() => ({ pressDuration: 151, enter: [0.11, 0.22, 0.33, 0.44] as const }))
@@ -40,6 +51,7 @@ describe('motion pressable press timing', () => {
     const forms = [
       <MotionPressable key="static" onPress={vi.fn()} style={{ backgroundColor: 'red' }} />,
       <MotionPressable key="function" onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })} />,
+      <InsetFocusPressable key="inset function" onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })}><View /></InsetFocusPressable>,
     ]
     for (const element of forms) {
       let tree!: ReactTestRenderer
@@ -92,6 +104,69 @@ describe('motion pressable press timing', () => {
     await act(() => { tree.update(<PillButton loading onClick={vi.fn()}>Save</PillButton>) })
     expect(tree.root.findAllByType(PressScale)[0]!.props.restStyle).toMatchObject({ backgroundColor: 'transparent' })
     expect(StyleSheet.flatten(faceOf(tree).props.style)).toMatchObject({ backgroundColor: 'transparent' })
+    await act(() => tree.update(<></>))
+  })
+})
+
+const tokens = createTokensV2('orange', 'dark')
+const scale = questionBlockFixture.questions.find((question) => question.type === 'scale')!
+const hostsOf = (node: ReactTestInstance, type: string) => node.findAll((found) => String(found.type) === type)
+const styleOf = (node: ReactTestInstance) => StyleSheet.flatten(node.props.style) as { backgroundColor?: string; color?: string }
+const checkFill = (control: ReactTestInstance) => styleOf(hostsOf(control, 'AnimatedView').find((node) => node.props.testID === 'habit-check')!).backgroundColor
+const layerFill = (slot: string) => (control: ReactTestInstance) => styleOf(hostsOf(control, 'View').find((node) => node.props[slot] !== undefined)!).backgroundColor
+const textColor = (control: ReactTestInstance) => styleOf(hostsOf(control, 'Text').find((node) => node.props['data-fit'] === 'user')!).color
+
+const pressedControls: readonly Readonly<{
+  name: string
+  element: ReactElement
+  control: (props: Record<string, any>) => boolean
+  painted: (control: ReactTestInstance) => string | undefined
+  rest: string
+  down: string
+}>[] = [
+  { name: 'habit check circle', element: <CheckCircle state="empty" disabled={false} onToggle={vi.fn()} accessibilityLabel="Log habit" />,
+    control: (props) => props.accessibilityLabel === 'Log habit', painted: checkFill, rest: 'transparent', down: tokens.bgHover },
+  { name: 'parent habit ring', element: <HabitRowTrailing habit={createMockHabit({ title: 'Read' })} hasChildren childrenDone={1} childrenTotal={3} isDoneForRange={false} canLog
+    dotState="empty" hasMenuActions={false} actions={{}} tokens={tokens} onToggleStatus={vi.fn()} completionReadOnly={false} completionStatusUnavailable={false} />,
+    control: (props) => String(props.accessibilityLabel).endsWith('1/3'), painted: checkFill, rest: 'transparent', down: tokens.bgHover },
+  { name: 'proposed preview title', element: <PreviewItemTitle title="Read" proposed />,
+    control: (props) => props.accessibilityLabel === 'Read', painted: textColor, rest: tokens.fg3, down: tokens.fg2 },
+  { name: 'question scale option', element: <QuestionControls question={scale} answer={undefined} disabled={false} controller={new QuestionBlockController()} words={{ required: 'Required' } as never} />,
+    control: (props) => props.accessibilityLabel === '3', painted: layerFill('data-slot'), rest: 'transparent', down: tokens.bgHover },
+  { name: 'calendar month picker chevron', element: <CalendarHeader currentMonth={new Date(2025, 0, 1)} todayKey="2025-01-01" previousMonthLabel="Previous" nextMonthLabel="Next"
+    onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} tokens={tokens} />,
+    control: (props) => props.accessibilityState?.expanded === false, painted: layerFill('data-press-fill'), rest: 'transparent', down: tokens.bgHover },
+]
+
+describe('function child press paint', () => {
+  it.each(pressedControls)('paints the $name on press in and press out with no render', async ({ element, control, painted, rest, down }) => {
+    let tree!: ReactTestRenderer
+    let renders = 0
+    await act(() => { tree = create(<Profiler id="control" onRender={() => { renders += 1 }}>{element}</Profiler>) })
+    const host = () => hostsOf(tree.root, 'Pressable').find((node) => control(node.props))!
+    expect(painted(host())).toBe(rest)
+    const before = renders
+    await act(() => { (host().props.onPressIn as () => void)() })
+    expect(painted(host())).toBe(down)
+    await act(() => { (host().props.onPressOut as () => void)() })
+    expect(painted(host())).toBe(rest)
+    expect(renders - before).toBe(0)
+    await act(() => tree.update(<></>))
+  })
+
+  it('paints the clamped proposed text on press in with no render', async () => {
+    let tree!: ReactTestRenderer
+    let renders = 0
+    await act(() => { tree = create(<Profiler id="details" onRender={() => { renders += 1 }}><PersonalTextDetails proposed>Read two pages</PersonalTextDetails></Profiler>) })
+    const measured = hostsOf(tree.root, 'Text').find((node) => node.props.onTextLayout && !node.props['data-fit'])!
+    await act(() => { (measured.props.onTextLayout as (event: unknown) => void)({ nativeEvent: { lines: [{ text: 'Read ' }, { text: 'two ' }, { text: 'pages' }] } }) })
+    const host = () => hostsOf(tree.root, 'Pressable')[0]!
+    expect(textColor(host())).toBe(tokens.fg3)
+    const before = renders
+    await act(() => { (host().props.onPressIn as () => void)() })
+    expect(textColor(host())).toBe(tokens.fg2)
+    await act(() => { (host().props.onPressOut as () => void)() })
+    expect(renders - before).toBe(0)
     await act(() => tree.update(<></>))
   })
 })

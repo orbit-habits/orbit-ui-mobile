@@ -18,6 +18,7 @@ import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-are
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
+vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 vi.mock('@/components/progress/progress-content', () => ({ ProgressContent: () => React.createElement('ProgressContent') }))
 
 const safeArea = vi.hoisted(() => ({ top: 24, bottom: 24 }))

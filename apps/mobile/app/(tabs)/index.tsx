@@ -41,9 +41,9 @@ import { useProfile } from '@/hooks/use-profile'
 import { ErrorState } from '@/components/ui/error-state'
 
 import { Skeleton } from '@/components/ui/skeleton'
-import { getAccountId, useAccountId } from '@/lib/account-scope'
+import { useAccountId } from '@/lib/account-scope'
 import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
-import { readShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
+import { useShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 
 function getBoundaryMessageKey(
   boundary: ReturnType<typeof getTodayBoundary>,
@@ -124,7 +124,7 @@ function TodayScreenContent() {
   const closeSearch = search.close
   useOverlayBack(search.open, search.close)
   const actionDate = activeView === 'today' ? date.dateStr : date.today
-  const [showGeneralOnToday, setShowGeneralOnToday] = useState(false)
+  const showGeneralOnToday = useShowGeneralOnToday()
   const [editHabit, setEditHabit] = useState<NormalizedHabit | null>(null)
   const [editHabitOnSaved, setEditHabitOnSaved] = useState<(() => void | Promise<void>) | null>(null)
   const [allLoadedIds, setAllLoadedIds] = useState<Set<string> | null>(null)
@@ -210,23 +210,14 @@ function TodayScreenContent() {
 
   useFocusEffect(
     useCallback(() => {
-      let active = true
-      setShowGeneralOnToday(false)
-      readShowGeneralOnToday()
-        .then((saved) => {
-          if (active && getAccountId() === accountId) setShowGeneralOnToday(saved)
-        })
-        .catch(() => {
-          if (active && getAccountId() === accountId) setShowGeneralOnToday(false)
-        })
       setTodayFocused(true)
       return () => {
-        active = false
         clearSelection()
         setTodayFocused(false)
       }
-    }, [accountId, clearSelection]),
+    }, [clearSelection]),
   )
+  useEffect(() => clearSelection, [accountId, clearSelection])
 
   useLayoutEffect(() => {
     const hidden = isSelectMode || showCreateModal || editHabit !== null || listSurfaceOpen ||

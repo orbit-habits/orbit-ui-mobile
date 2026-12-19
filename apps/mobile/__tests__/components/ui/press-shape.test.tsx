@@ -209,7 +209,7 @@ describe('pressed hit area shapes', () => {
     withTree(<CheckRow label="Water" checked={false} onChange={() => {}} />, (tree) => {
       const control = findPressable(tree, 'Water')
       expect(pressedFill(control, true)).toMatchObject({ borderRadius: 12, overflow: 'hidden', backgroundColor: tokens.bgHover })
-      expect(pressedFill(control, false).backgroundColor).toBeUndefined()
+      expect(pressedFill(control, false).backgroundColor).toBe('transparent')
     })
   })
 

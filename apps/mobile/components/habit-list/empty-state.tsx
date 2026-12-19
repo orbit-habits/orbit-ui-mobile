@@ -7,9 +7,10 @@ import { SPACING, TOUCH_TARGET_MIN, WIDE_DESKTOP_BREAKPOINT } from '@orbit/share
 
 import { ActionRow } from '@/components/ui/action-row'
 import { type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { PillButton } from '@/components/ui/pill-button'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { HABIT_FREQUENCY_FILTER_OPTIONS } from '@orbit/shared/utils/habit-frequency-filter'
@@ -82,7 +83,8 @@ export function HabitListEmptyState({
     emptyActions = <IconButton label={actionLabel} onClick={onAction}><RefreshCw size={20} accessible={false} /></IconButton>
   } else if (actionLabel) {
     emptyActions = (
-      <Pressable
+      <MotionPressable
+        static
         onPress={onAction}
         accessibilityRole="button"
         accessibilityLabel={actionLabel}
@@ -96,7 +98,7 @@ export function HabitListEmptyState({
         >
           {actionLabel}
         </Text>
-      </Pressable>
+      </MotionPressable>
     )
   }
 

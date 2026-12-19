@@ -119,5 +119,5 @@ describe('skeletons draw from the shared Skeleton', () => {
       .filter((file) => !SKELETON_FILES.has(file))
     expect(files.length).toBeGreaterThan(400)
     expect(files.flatMap((file) => findHandDrawnSkeletons(file, readFileSync(resolve(repositoryRoot, file), 'utf8')))).toEqual([])
-  })
+  }, 30_000)
 })

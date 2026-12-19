@@ -21,14 +21,16 @@ const requestFailure = (error, step) => ({ unavailable: error?.status === 429, e
 const readHabits = async (api) => (await api('GET', 'eval/snapshot')).payload.habits
 
 // The saved rows of the account after the approval. The snapshot row of a habit holds no due time, so a record that the
-// approval created is read with its habit detail when the request names a field that only the detail holds.
+// approval created or updated is read with its habit detail when the request names a field that only the detail holds.
 async function readSaved(api, { expected, baseline }) {
   const habits = await readHabits(api)
-  const named = expected.changes.filter((change) => change.kind === 'create').flatMap((change) => Object.keys(change.fields ?? {}))
-  if (!named.some((field) => detailFields.includes(field))) return habits
+  const detailed = (kind) => expected.changes.some((change) => change.kind === kind
+    && Object.keys(change.fields ?? {}).some((field) => detailFields.includes(field)))
+  const [created, updated] = [detailed('create'), detailed('update')]
+  if (!created && !updated) return habits
   const saved = []
   for (const habit of habits) {
-    if (baseline.some((stored) => stored.id === habit.id)) { saved.push(habit); continue }
+    if (!(baseline.some((stored) => stored.id === habit.id) ? updated : created)) { saved.push(habit); continue }
     const { payload: detail } = await api('GET', `habits/${habit.id}`)
     if (detail?.id !== habit.id) throw new Error('The habit detail readback names another record.')
     saved.push({ ...detail, ...habit })

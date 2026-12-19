@@ -65,6 +65,6 @@ export function proactiveItemQueryOptions(controller: ProactiveItemController, i
   return { ...controller.currentProactiveOptions, enabled: isAuthenticated, refetchInterval: 60_000 }
 }
 
-export function proactiveItemQueryResult<T extends { data: ProactiveItem | null | undefined }>(query: T, openItem: (item: ProactiveItem) => void): T & { item: ProactiveItem | null; openItem: typeof openItem } {
-  return { ...query, item: query.data ?? null, openItem }
+export function proactiveItemQueryResult(query: { data: ProactiveItem | null | undefined }, openItem: (item: ProactiveItem) => void): { item: ProactiveItem | null; openItem: typeof openItem } {
+  return { item: query.data ?? null, openItem }
 }

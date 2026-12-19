@@ -10,6 +10,7 @@ import {
   notificationKeys,
   attachNotificationPolling,
   QUERY_STALE_TIMES,
+  pickQueryFields,
 } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
@@ -61,11 +62,10 @@ export function useNotifications() {
   const notifications = query.data?.items ?? []
   const unreadCount = query.data?.unreadCount ?? 0
 
-  return {
-    ...query,
+  return pickQueryFields(query, ['data', 'error', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch'], {
     notifications,
     unreadCount,
-  }
+  })
 }
 
 export function useMarkNotificationRead() {

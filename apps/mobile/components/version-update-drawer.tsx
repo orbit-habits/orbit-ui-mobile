@@ -6,6 +6,7 @@ import { Linking, Platform, StyleSheet, Text, View } from 'react-native'
 import { nativeBuildVersion } from 'expo-application'
 import { captureAndroidUpdateSheetShown } from '@/lib/posthog'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { captureException } from '@sentry/react-native'
 import { useTranslation } from 'react-i18next'
 import { Sheet } from '@/components/ui/sheet'
 import { useSheetPresence } from '@/components/ui/sheet-presence'
@@ -72,7 +73,9 @@ function useUpdateSnooze(offeredVersion: string | null) {
     setSnooze(next)
     setDismissedVersion(versionCode)
     const stored = Platform.OS === 'android' ? JSON.stringify(next) : String(next.until)
-    AsyncStorage.setItem(SNOOZE_STORAGE_KEY, stored).catch(() => {})
+    AsyncStorage.setItem(SNOOZE_STORAGE_KEY, stored).catch(() => {
+      // WHY: The snooze holds in memory, so a lost write only shows the sheet again after a restart: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
   }, [versionCode])
   return {
     snoozeLoaded,
@@ -176,7 +179,7 @@ export function VersionUpdateDrawer({ suppressed }: Readonly<{ suppressed: boole
 
   const handleIosUpdate = useCallback(() => {
     if (!iosStoreUrl) return
-    void Linking.openURL(iosStoreUrl).catch(() => {})
+    void Linking.openURL(iosStoreUrl).catch(captureException)
     dismissUpdate()
   }, [iosStoreUrl, dismissUpdate])
 

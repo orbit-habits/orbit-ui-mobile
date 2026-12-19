@@ -10,7 +10,6 @@ import {
   formatAPIDate,
   isHabitDoneForRange,
   isLoggedParentHabitRow,
-  resolveHabitAccessibleStatus,
   getHabitInlineDepthLimit,
   getHabitRowSelectionSpacerWidth,
   habitRowMetaNeedsSupportingLine,
@@ -34,6 +33,7 @@ import {
   buildHabitRowAccessibilityLabel,
   buildHabitRowMetaParts,
   resolveHabitRowDotState,
+  resolveHabitRowSpokenStatus,
 } from './habit-row-model'
 import { styles } from './habit-row-styles'
 import { useHabitRowActivation } from './use-habit-row-activation'
@@ -390,7 +390,7 @@ export const HabitRow = memo(function HabitRow({
 
   const knownRowAccessibilityLabel = buildHabitRowAccessibilityLabel({
     title: habit.title,
-    dotState: completionStatusUnavailable ? undefined : resolveHabitAccessibleStatus(dotState, isDoneForRange),
+    dotState: resolveHabitRowSpokenStatus(dotState, habit.isBadHabit, isDoneForRange, completionStatusUnavailable),
     metaParts,
     t,
   })

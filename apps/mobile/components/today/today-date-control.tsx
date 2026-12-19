@@ -5,7 +5,10 @@ import { useTranslation } from 'react-i18next'
 import { buildTodayHeaderMenuItems, selectTodayHeaderMenuItem, type TodayDateControlProps as SharedTodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import { useUIStore } from '@/stores/ui-store'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import Animated from 'react-native-reanimated'
+import { usePressColor, usePressValue } from '@/components/motion/press-value'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { MoreVertical, ChevronLeft, ChevronRight, Search } from '@/components/ui/icons'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
@@ -18,6 +21,28 @@ interface TodayDateControlProps extends SharedTodayDateControlProps {
   showDate?: boolean
   beforeDate?: ReactNode
   searchOpen?: boolean
+}
+
+const AnimatedText = Animated.createAnimatedComponent(Text)
+
+function TodayDateButton({ props, dayName }: Readonly<{ props: Readonly<TodayDateControlProps>; dayName: string }>) {
+  const { currentScheme, currentTheme } = useAppTheme()
+  const tokens = createTokensV2(currentScheme, currentTheme)
+  const [hovered, setHovered] = useState(false)
+  const press = usePressValue()
+  const restColor = hovered && !props.isTodaySelected ? tokens.fg2 : tokens.fg3
+  const numericTint = usePressColor(press.pressed, restColor, props.isTodaySelected ? tokens.fg3 : tokens.fg2)
+  const NumericDate = (numericTint ? AnimatedText : Text) as typeof AnimatedText
+  return <InsetFocusPressable accessibilityRole="button"
+    accessibilityLabel={`${props.dayName}, ${props.numericDate}${props.isTodaySelected ? '' : `, ${props.goToTodayLabel}`}`}
+    accessibilityState={{ disabled: props.isTodaySelected }}
+    onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
+    onPressIn={press.onPressIn} onPressOut={press.onPressOut}
+    onPress={() => { if (!props.isTodaySelected) props.onGoToToday() }}
+    style={({ pressed }) => [styles.dateText, (pressed || hovered) && !props.isTodaySelected && { backgroundColor: tokens.bgHover }]}>
+    <Text style={[styles.dayName, { color: tokens.fg1 }]}>{dayName}</Text>
+    <NumericDate style={[styles.numericDate, { color: restColor }, numericTint]}>{props.numericDate}</NumericDate>
+  </InsetFocusPressable>
 }
 
 function TodayHeaderActions(props: Readonly<TodayDateControlProps>) {
@@ -37,16 +62,16 @@ function TodayHeaderActions(props: Readonly<TodayDateControlProps>) {
 
     <View style={styles.spacer} />
     <View style={styles.actions}>
-      <Pressable accessibilityRole="button" accessibilityLabel={props.searchLabel} accessibilityState={{ expanded: props.searchOpen }} onPress={props.onSearch}
+      <MotionPressable static accessibilityRole="button" accessibilityLabel={props.searchLabel} accessibilityState={{ expanded: props.searchOpen }} onPress={props.onSearch}
         style={({ pressed }) => [styles.iconButton, pressed && { backgroundColor: tokens.bgHover }]}>
         <Search size={20} color={tokens.fg2} />
-      </Pressable>
+      </MotionPressable>
       <Menu.Trigger asChild>
-        <Pressable accessibilityRole="button" accessibilityLabel={props.moreLabel}
+        <MotionPressable static accessibilityRole="button" accessibilityLabel={props.moreLabel}
           accessibilityState={{ expanded: menuOpen }}
           style={({ pressed }) => [styles.iconButton, pressed && { backgroundColor: tokens.bgHover }]}>
           <MoreVertical size={20} strokeWidth={2} color={tokens.fg2} />
-        </Pressable>
+        </MotionPressable>
       </Menu.Trigger>
       <HeaderAppearanceActions />
     </View>
@@ -65,7 +90,6 @@ export function TodayDateControl(props: Readonly<TodayDateControlProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { width, fontScale } = useWindowDimensions()
-  const [dateHovered, setDateHovered] = useState(false)
   const header = <TodayHeaderActions {...props} />
   const hosted = useShellHeaderSlot(props.headerActive ?? true, header)
   const dayName = width / fontScale < 240 ? props.shortDayName ?? props.dayName : props.dayName
@@ -73,28 +97,18 @@ export function TodayDateControl(props: Readonly<TodayDateControlProps>) {
     {!hosted ? header : null}
     {props.beforeDate}
     {props.showDate !== false ? <View testID="today-date-row" style={styles.row}>
-      <Pressable accessibilityRole="button" accessibilityLabel={props.previousLabel} onPress={props.onGoToPreviousDay}
+      <MotionPressable static accessibilityRole="button" accessibilityLabel={props.previousLabel} onPress={props.onGoToPreviousDay}
         style={({ pressed }) => [styles.iconButton, pressed && { backgroundColor: tokens.bgHover }]}>
         <ChevronLeft size={20} strokeWidth={2} color={tokens.fg2} />
-      </Pressable>
+      </MotionPressable>
       <View style={styles.dateSlot}>
-        <InsetFocusPressable accessibilityRole="button"
-          accessibilityLabel={`${props.dayName}, ${props.numericDate}${props.isTodaySelected ? '' : `, ${props.goToTodayLabel}`}`}
-          accessibilityState={{ disabled: props.isTodaySelected }}
-          onHoverIn={() => setDateHovered(true)} onHoverOut={() => setDateHovered(false)}
-          onPress={() => { if (!props.isTodaySelected) props.onGoToToday() }}
-          style={({ pressed }) => [styles.dateText, (pressed || dateHovered) && !props.isTodaySelected && { backgroundColor: tokens.bgHover }]}>
-          {({ pressed }) => <>
-            <Text style={[styles.dayName, { color: tokens.fg1 }]}>{dayName}</Text>
-            <Text style={[styles.numericDate, { color: (pressed || dateHovered) && !props.isTodaySelected ? tokens.fg2 : tokens.fg3 }]}>{props.numericDate}</Text>
-          </>}
-        </InsetFocusPressable>
+        <TodayDateButton props={props} dayName={dayName} />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={props.nextLabel}
+      <MotionPressable static accessibilityRole="button" accessibilityLabel={props.nextLabel}
         accessibilityState={{ disabled: props.nextDisabled }} disabled={props.nextDisabled} onPress={props.onGoToNextDay}
         style={({ pressed }) => [styles.iconButton, pressed && !props.nextDisabled && { backgroundColor: tokens.bgHover }, props.nextDisabled && styles.disabled]}>
         <ChevronRight size={20} strokeWidth={2} color={tokens.fg2} />
-      </Pressable>
+      </MotionPressable>
     </View> : null}
   </>
 }

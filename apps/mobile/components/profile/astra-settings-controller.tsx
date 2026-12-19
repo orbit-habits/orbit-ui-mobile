@@ -4,6 +4,7 @@ import { habitKeys, connectionKeys } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { NOTION_CALLBACK_PATH, notionConnectionAccess, notionAuthorizationSchema, notionConnectionSchema, type NotionConnection } from '@orbit/shared/types/notion-connection'
+import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useConfig } from '@/hooks/use-config'
 import { useOffline } from '@/hooks/use-offline'
 import { apiClient } from '@/lib/api-client'
@@ -32,7 +33,7 @@ export function useAstraSettingsController(
   const proactiveAstraEnabled = Boolean(
     profile?.hasProAccess && profile.proactiveAstraEnabled,
   )
-  const aiSummaryMutation = useMutation({
+  const aiSummaryMutation = useAccountScopedMutation({
     mutationFn: (enabled: boolean) => performQueuedApiMutation({
       type: 'setAiSummary',
       scope: 'profile',
@@ -56,7 +57,7 @@ export function useAstraSettingsController(
     },
   })
   // react-doctor-disable-next-line query-mutation-missing-invalidation -- The optimistic profile cache update mirrors the stored boolean and rolls back on error. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
-  const proactiveMutation = useMutation({
+  const proactiveMutation = useAccountScopedMutation({
     mutationFn: (enabled: boolean) => performQueuedApiMutation({
       type: 'setProactiveAstra',
       scope: 'profile',

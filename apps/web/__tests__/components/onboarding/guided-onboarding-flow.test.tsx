@@ -477,16 +477,83 @@ describe('guided onboarding requests', () => {
     expect(emojiControl().querySelector('[data-emoji-well]')).not.toHaveAttribute('data-proposed')
   })
 
-  it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+  const heldAnswer = () => {
     mocks.suggestionAvailable = true
-    let release!: (value: unknown) => void
-    mocks.suggest.mockReturnValue(new Promise((resolve) => { release = resolve }))
+    let resolveRead!: (value: unknown) => void
+    let rejectRead!: (reason: Error) => void
+    mocks.suggest.mockReturnValue(new Promise((resolve, reject) => { resolveRead = resolve; rejectRead = reject }))
     useOnboardingDraftStore.setState({ introSeen: true })
+    return { release: (value: unknown) => act(async () => { resolveRead(value) }), reject: () => act(async () => { rejectRead(new Error('offline')) }) }
+  }
+  const walkAnswer = { emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: null, isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }
+
+  it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+    const { release } = heldAnswer()
     mount('en', en)
     await typePhrase(en, 'Read')
-    fireEvent.change(screen.getByLabelText(en.onboarding.flow.guided.what.question, { selector: 'textarea' }), { target: { value: 'Walk' } })
-    await act(async () => { release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }) })
+    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
+    press(en.onboarding.flow.back)
     expect(heading()).toBe(en.onboarding.flow.guided.what.question)
+    fireEvent.change(screen.getByLabelText(en.onboarding.flow.guided.what.question, { selector: 'textarea' }), { target: { value: 'Walk' } })
+    await release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] })
+    expect(heading()).toBe(en.onboarding.flow.guided.what.question)
+  })
+
+  it('moves on to the repeat question while Orbit reads and opens the summary when the answer arrives for an untouched person', async () => {
+    const { release } = heldAnswer()
+    mount('en', en)
+    await typePhrase(en, 'Walk')
+    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
+    expect(screen.getByRole('button', { name: en.onboarding.flow.guided.mode.flexible })).toBeEnabled()
+    await release(walkAnswer)
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+  })
+
+  it('stays on the repeat question without the reading status when the read fails, and takes the repeat the person chooses', async () => {
+    const { reject } = heldAnswer()
+    mount('en', en)
+    await typePhrase(en, 'Walk')
+    const status = () => document.querySelector('[data-question-flow] > [role="status"]')
+    expect(status()).toHaveTextContent(en.habits.flow.what.reading)
+    await reject()
+    expect(heading()).toBe(en.onboarding.flow.when.scheduleMode)
+    expect(status()).not.toHaveTextContent(en.habits.flow.what.reading)
+    press(en.onboarding.flow.guided.mode.oneTime)
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+  })
+
+  it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Orbit', async () => {
+    const { release } = heldAnswer()
+    mount('en', en)
+    await typePhrase(en, 'Walk')
+    press(en.onboarding.flow.guided.mode.flexible)
+    press(en.onboarding.flow.when.units.week)
+    press(en.onboarding.flow.when.quantityLess)
+    press(en.onboarding.flow.continue)
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    await release(walkAnswer)
+    const summary = screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    expect(summary).toHaveTextContent(en.onboarding.flow.guided.mode.flexible)
+    expect(within(summary).getByRole('button', { name: new RegExp(`^${en.onboarding.flow.guided.summary.unit}`) })).toHaveTextContent(en.onboarding.flow.when.units.week)
+    expect(within(summary).getByRole('button', { name: en.habits.form.emojiOpenPicker })).toHaveTextContent('🚶')
+    expect(summary).toHaveTextContent('2 times a week')
+    await act(async () => { press(en.onboarding.flow.create) })
+    expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ frequencyUnit: 'Week', frequencyQuantity: 2, isFlexible: true }))
+  })
+
+  it('shows the emoji of Orbit as proposed when the person chose a repeat while it read, and goes on to the reminder', async () => {
+    const { release } = heldAnswer()
+    mount('en', en)
+    await typePhrase(en, 'Walk')
+    press(en.onboarding.flow.guided.mode.oneTime)
+    expect(heading()).toBe(en.onboarding.flow.guided.summary.question)
+    await release(walkAnswer)
+    const emojiControl = within(screen.getByRole('group', { name: en.onboarding.flow.guided.summary.question })).getByRole('button', { name: en.habits.form.emojiOpenPicker })
+    expect(emojiControl).toHaveTextContent('🚶')
+    expect(emojiControl.querySelector('[data-emoji-well]')).toHaveAttribute('data-proposed')
+    await act(async () => { press(en.onboarding.flow.create) })
+    expect(screen.getByRole('button', { name: en.onboarding.flow.remind.continue })).toBeInTheDocument()
   })
 
   it('keeps the completion failure message on the reminder step', async () => {
@@ -555,4 +622,42 @@ it('renders the current onboarding with the flag off', () => {
   expect(document.querySelector('[data-question-flow]')).toBeNull()
   expect(screen.getByRole('heading', { name: en.onboarding.flow.what.title })).toBeInTheDocument()
   expect(screen.queryByText(en.onboarding.flow.guided.intro.talk.title)).toBeNull()
+})
+
+describe.each(locales.flatMap((entry) => [true, false].map((guided) => ({ ...entry, guided }))))('a new signed-out start with a habit in the device draft, $locale, guided $guided', ({ locale, messages, guided }) => {
+  const flow = messages.onboarding.flow
+  const firstQuestion = guided ? flow.guided.what.question : flow.what.title
+  let analytics: typeof import('@/lib/posthog')
+  let sent: string[]
+  beforeEach(async () => {
+    analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')
+    sent = []
+    analytics.setPreAccountRelay({ step: (event) => sent.push(event.name), finish: () => undefined, close: () => undefined })
+    mocks.completed.mockImplementation(analytics.captureGuidedFlowCompleted)
+  })
+  afterEach(() => { analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
+
+  it('opens the saved plan after a close on the reminder question, and the draft keeps one habit', async () => {
+    mocks.createHabit.mockImplementation((input: Parameters<OnboardingActions['createHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)), title: input.title }))
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount(locale, messages, { isLive: false, guided })
+    const field = guided ? screen.getByLabelText(firstQuestion, { selector: 'textarea' }) : screen.getByRole('textbox')
+    fireEvent.change(field, { target: { value: flow.what.starters.walk } })
+    await act(async () => { press(flow.continue) })
+    await act(async () => { press(flow.create) })
+    const [habit] = useOnboardingDraftStore.getState().habits
+    cleanup()
+    useOnboardingDraftStore.setState({ introSeen: false })
+
+    mount(locale, messages, { isLive: false, guided })
+    expect(screen.getByText(flow.done.signedOutTitle)).toBeInTheDocument()
+    expect(screen.getByText(habit!.title)).toBeInTheDocument()
+    expect(screen.queryByText(firstQuestion)).toBeNull()
+    expect(screen.queryByText(flow.guided.intro.talk.title)).toBeNull()
+    await act(async () => { press(flow.done.signIn) })
+    expect(mocks.finishOnboarding).toHaveBeenCalledOnce()
+    expect(useOnboardingDraftStore.getState().habits).toHaveLength(1)
+    expect(mocks.createHabit).toHaveBeenCalledOnce()
+    expect(sent, 'a resumed start runs no questions').not.toContain('guided_flow_completed')
+  })
 })

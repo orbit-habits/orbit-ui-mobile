@@ -1349,7 +1349,7 @@ describe('HabitDetailScreen', () => {
   })
 
   it.each([false, true])('renders detail while the unrelated list is pending and then rejected, legacy=%s', (legacy) => {
-    mocks.detail = legacy ? makeDetail() : makeEnrichedHabitDetail()
+    mocks.detail = legacy ? makeDetail() : { ...makeEnrichedHabitDetail(), isBadHabit: false }
     mocks.allHabits.clear()
     mocks.allHabitsLoading = true
     let tree: ReturnType<typeof TestRenderer.create>

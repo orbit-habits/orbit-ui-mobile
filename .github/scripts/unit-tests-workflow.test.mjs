@@ -281,6 +281,21 @@ test("the Checks limit holds the longest measured lint with half as much again",
     `Checks stops after ${workflow.jobs.checks["timeout-minutes"] * 60} s; a measured job needed more than ${unfinishedLintSeconds} s`)
 })
 
+test("each limit of a Checks or web shard job holds its longest measured time with half as much again", () => {
+  // WHY: A slow runner makes every step longer, so a limit without room cancels a job that passes. Each row names the run that set the time.
+  const measured = [
+    { job: "checks", step: null, seconds: 936, run: "50249620172" },
+    { job: "checks", step: "Run workspaces with coverage thresholds", seconds: 298, run: "50249518280" },
+    { job: "web-tests", step: null, seconds: 973, run: "50231959728" },
+    { job: "web-tests", step: "Run web shard with coverage", seconds: 884, run: "50231959728" },
+  ]
+  for (const { job, step, seconds, run } of measured) {
+    const owner = step === null ? workflow.jobs[job] : stepNamed(workflow.jobs[job].steps, step)
+    const limitSeconds = owner["timeout-minutes"] * 60
+    assert.ok(limitSeconds >= seconds * 1.5, `${job}${step === null ? "" : ` / ${step}`} stops after ${limitSeconds} s; run ${run} needed ${seconds} s`)
+  }
+})
+
 test("Unit Tests requires every jsdom and Chromium shard blob and timing report to be nonempty", () => {
   const step = stepNamed(unitSteps, "Verify every web report arrived")
   assert.equal(step.if, "needs.web-tests.result == 'success'")

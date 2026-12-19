@@ -6,12 +6,15 @@ import { readBodyChunks } from '../utils/body-reader'
 import { ChatTurnReconciliation } from '../chat/stream-turn'
 import { createChatStoreState,type ChatStoreState } from '../stores/chat-store'
 import { chatResponseSchema } from '../types/chat'
-import { profileKeys } from '../query/keys'
+import { habitKeys, profileKeys } from '../query/keys'
+import { BlockAnswerSubmission } from '../chat/block-answer-submission'
+import { choiceBlockFixture } from '../test-support/choice-fixtures'
 import {
 canRetryComposerSend,createComposerFailureHandlers,retryComposerSend,runComposerStream,settleComposerResponse,
 type ComposerAttempt,
 } from '../hooks/chat-send-stream-core'
-import { CHAT_STREAM_END_GRACE_MS } from '../chat/stream-constants'
+import { CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS, CHAT_STREAM_END_GRACE_MS } from '../chat/stream-constants'
+import '../hooks/chat-stream-execution-core'
 import { createChatThreadScroll } from '../hooks/chat-thread-scroll-core'
 import { createMockProfile } from './factories'
 import { makeAstraPlan } from '../test-support/astra-plan-fixtures'
@@ -100,6 +103,42 @@ describe('shared composer stream', () => {
     context.queryClient.clear()
   })
 
+  function sendSilentCardAnswer(context: ReturnType<typeof composerHarness>['context'], silenceMs: number) {
+    const finishedAt = Date.now() + silenceMs
+    const final = `data: ${JSON.stringify({ type: 'final', response: { aiMessage: 'Simplified', actions: [] } })}\n\n`
+    return runComposerStream({ ...context, createTransport: (_request, { resetController, armIdleTimer }) => async () => {
+      const { signal } = resetController()
+      armIdleTimer()
+      return { kind: 'stream', chunks: (async function* () {
+        yield 'data: {"type":"started"}\n\n'
+        await new Promise<void>((resolve, reject) => {
+          setTimeout(resolve, finishedAt - Date.now())
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        })
+        yield final
+      })() }
+    } }, { ...attemptedSend(), messageCost: 1, blockAnswer: { blockId: '22222222-2222-4222-8222-222222222222', selectedIds: [], freeText: 'Too much' } })
+  }
+
+  it('waits out a card answer that the server computes in silence past the chat idle timeout', async () => {
+    vi.useFakeTimers()
+    const { context } = composerHarness()
+    const pending = sendSilentCardAnswer(context, 150_000)
+    await vi.advanceTimersByTimeAsync(150_000)
+    expect(await pending).toEqual({ kind: 'final' })
+    expect(context.getChat().messages.map(message => message.content)).toEqual(['Simplified'])
+    context.queryClient.clear()
+  })
+
+  it('aborts a card answer that stays silent past the card limit on both sends', async () => {
+    vi.useFakeTimers()
+    const { context } = composerHarness()
+    const pending = sendSilentCardAnswer(context, CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS * 3)
+    await vi.advanceTimersByTimeAsync(CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS * 2)
+    expect(await pending).toMatchObject({ kind: 'failed', failure: { status: 408 } })
+    context.queryClient.clear()
+  })
+
   it('discards a late final response after account replacement', async () => {
     const { context, replaceAccount } = composerHarness()
     const result = await runComposerStream({ ...context, createTransport: () => async () => ({ kind: 'stream', chunks: (async function* () {
@@ -117,11 +156,22 @@ describe('shared composer stream', () => {
   it('retains a retryable turn when the transport fails before a terminal response', async () => {
     const { context } = composerHarness()
     const request = { ...attemptedSend(), messageCost: 1 as const }
-    const result = await runComposerStream({ ...context, createTransport: () => async () => { throw new Error('Unavailable') } }, request)
+    const thrown = new Error('Unavailable')
+    const result = await runComposerStream({ ...context, createTransport: () => async () => { throw thrown } }, request)
     expect(result).toMatchObject({ kind: 'failed', failure: { status: null } })
+    expect(result.kind === 'failed' && result.failure.cause).toBe(thrown)
     expect(request.turn?.payload).toBe('Read')
     expect(context.getChat().replyActive).toBe(false)
     expect(context.getChat().messages).toEqual([])
+    context.queryClient.clear()
+  })
+
+  it('names the unreadable field as the cause when no send returns a terminal event', async () => {
+    const { context } = composerHarness()
+    const result = await runComposerStream({ ...context, createTransport: () => async () => ({ kind: 'stream', chunks: (async function* () {
+      yield 'data: {"type":"final","response":{"actions":null}}\n\n'
+    })() }) }, { ...attemptedSend(), messageCost: 1 })
+    expect(result).toMatchObject({ kind: 'failed', failure: { status: null, cause: 'response.actions: invalid_type' } })
     context.queryClient.clear()
   })
 })
@@ -447,5 +497,50 @@ describe('shared composer stream over a real fetch', () => {
     expect(result).toEqual({ kind: 'cancelled' })
     expect(unhandled).toEqual([])
     harness.context.queryClient.clear()
+  })
+})
+
+describe('card answer send beside cached habit queries with no query function', () => {
+  const restored = habitKeys.list({ dateFrom: '2026-12-17', dateTo: '2026-12-17', completeDay: true, includeOverdue: false })
+  const blockId = choiceBlockFixture.blockId
+  const failed = { type: 'error', status: 500, error: 'Unavailable', code: 'AI_UNAVAILABLE' }
+  const final = { type: 'final', response: { aiMessage: 'Simplified', actions: [] } }
+
+  async function answerCard(event: object, { reconciliationPending }: { reconciliationPending: boolean }) {
+    const { context } = composerHarness()
+    context.queryClient.setQueryData(restored, [])
+    context.queryClient.setQueryData(habitKeys.listTotalCount({ dateFrom: '2026-12-17' }), 0)
+    context.addMessage({ id: 'card', role: 'ai', content: '', timestamp: new Date(), parts: [{ type: 'block', kind: 'choice', block: choiceBlockFixture }] })
+    if (reconciliationPending) context.turnReconciliation.observe({ kind: 'error', status: 500, error: 'Unavailable', code: null })
+    const open = vi.fn(async () => ({ kind: 'stream' as const, chunks: (async function* () { yield `data: ${JSON.stringify(event)}\n\n` })() }))
+    const reportFailure = vi.fn()
+    const result = await new BlockAnswerSubmission().send({ kind: 'choice', answer: { blockId, selectedIds: [], freeText: 'Fewer pages' }, labels: [] }, {
+      reportFailure, isOnline: true, atMessageLimit: false, locale: 'en', getChat: context.getChat, createMessageId: context.createMessageId,
+      conversation: { astraConversationOpen: true, setAstraConversationOpen: vi.fn() },
+      onAllowanceExceeded: vi.fn(), onDailyBudgetExceeded: vi.fn(), beginSend: vi.fn(), refreshProfile: vi.fn(async () => {}),
+      run: (request, onAccepted) => runComposerStream({ ...context, createTransport: (_request, _reply, accepted) => async () => { accepted?.(); return open() } }, request, onAccepted),
+      words: { answered: content => content, closed: 'closed', alreadyAnswered: 'already answered' },
+    })
+    const card = context.getChat().messages.find(message => message.id === 'card')
+    const stale = context.queryClient.getQueryState(restored)?.isInvalidated
+    context.queryClient.clear()
+    return { result, open, reportFailure, card, stale }
+  }
+
+  it('sends the answer once and settles the card when a reconciliation is pending', async () => {
+    const { result, open, reportFailure, card, stale } = await answerCard(final, { reconciliationPending: true })
+    expect(result).toEqual({ ok: true })
+    expect(open).toHaveBeenCalledOnce()
+    expect(reportFailure).not.toHaveBeenCalled()
+    expect(card?.blockAnswers?.[blockId]).toMatchObject({ answered: true, text: 'Fewer pages' })
+    expect(stale).toBe(true)
+  })
+
+  it('reports the status of a turn that the server ends with an error, not the refetch after it', async () => {
+    const { result, reportFailure } = await answerCard(failed, { reconciliationPending: false })
+    expect(result).toEqual({ ok: false, status: 500 })
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+      tags: expect.objectContaining({ status: '500', code: 'AI_UNAVAILABLE' }), extra: { cause: 'none' },
+    }))
   })
 })

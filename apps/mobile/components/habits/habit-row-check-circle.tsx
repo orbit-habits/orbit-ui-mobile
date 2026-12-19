@@ -12,6 +12,7 @@ interface CheckCircleProps {
   disabled: boolean
   accessibilityLabel: string
   accessibilityHint?: string
+  slipped?: boolean
 }
 
 export function CheckCircle({
@@ -21,6 +22,7 @@ export function CheckCircle({
   disabled,
   accessibilityLabel,
   accessibilityHint,
+  slipped,
 }: Readonly<CheckCircleProps>) {
   const [hovered, setHovered] = useState(false)
   return (
@@ -51,9 +53,9 @@ export function CheckCircle({
         opacity: disabled ? 0.4 : 1,
       }}
     >
-      {({ pressed }) => <PressScale pressed={pressed} disabled={disabled}>
-        <HabitCheck status={state} unavailable={unavailable} label={unavailable ? undefined : accessibilityLabel}
-          feedback={(pressed || hovered) && !disabled} />
+      {({ press }) => <PressScale pressed={press} disabled={disabled}>
+        <HabitCheck status={state} slipped={slipped} unavailable={unavailable} label={unavailable ? undefined : accessibilityLabel}
+          feedback={hovered && !disabled} press={press} pressDisabled={disabled} />
       </PressScale>}
     </Pressable>
   )

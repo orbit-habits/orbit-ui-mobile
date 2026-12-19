@@ -32,6 +32,16 @@ export const liveHold = (stateDir, now) => {
   }
 }
 
+/** The record of the live staging proof of the driver (`proof.json`), or null. It is live until it has an end or passes its `until`. */
+export const liveProof = (stateDir, now) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, "proof.json"), "utf8"))
+    return record.endedAt === null && Date.parse(record.until) > now ? record : null
+  } catch {
+    return null
+  }
+}
+
 /** The text that the train gives as the reason of a held step. */
 export const holdReason = (record) => `an eval run against ${record.target} holds the API release: run ${record.run} at ${String(record.commit).slice(0, 9)} since ${record.startedAt} until ${record.expiresAt}`
 
@@ -57,3 +67,19 @@ export const startEvalHold = ({ stateDir, run, commit, now = Date.now }) => {
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => { stop(); process.kill(process.pid, signal) })
   return { stop }
 }
+
+export const GATE_FILE = "eval-gate.json"
+
+const gateRecords = (stateDir) => {
+  try { return JSON.parse(readFileSync(join(stateDir, GATE_FILE), "utf8")) ?? {} } catch { return {} }
+}
+
+/** Records the verdict of a merged report of the Orbit AI core gate for the API commit that it gates: the last build that it measured. */
+export const recordGate = (stateDir, summary) => {
+  mkdirSync(stateDir, { recursive: true })
+  const commit = summary.laterApiCommits?.at(-1) ?? summary.apiCommit
+  writeFileSync(join(stateDir, GATE_FILE), `${JSON.stringify({ ...gateRecords(stateDir), [commit]: summary.status })}\n`)
+}
+
+/** True when the newest merged report of the core gate for this API commit passed. */
+export const gatePassed = (stateDir, commit) => gateRecords(stateDir)[commit] === "pass"

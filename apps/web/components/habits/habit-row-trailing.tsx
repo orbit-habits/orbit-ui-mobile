@@ -1,7 +1,7 @@
 'use client'
 
 import { SPACING } from '@orbit/shared/theme'
-import { resolveHabitAccessibleStatus } from '@orbit/shared/utils'
+import { getHabitCheckLabelKeys } from '@orbit/shared/utils'
 import { useId, useRef, useState } from 'react'
 import { MoreVertical } from '@/components/ui/icons'
 import { useTranslations } from 'next-intl'
@@ -67,8 +67,9 @@ function InteractiveParentRing({
 }: Readonly<HabitRowTrailingProps>) {
   const t = useTranslations()
   const reasonId = useId()
-  const statusLabel = availableStatusLabel(completionStatusUnavailable, t(`habits.statusDot.${resolveHabitAccessibleStatus(state, isDone)}`))
-  const toggleLabel = isDone ? t('habits.actions.unlog') : t('habits.logHabit')
+  const keys = getHabitCheckLabelKeys(habit.isBadHabit, state, isDone)
+  const statusLabel = availableStatusLabel(completionStatusUnavailable || !keys.statusKey, keys.statusKey ? t(keys.statusKey) : '')
+  const toggleLabel = t(keys.actionKey)
   const disabled = completionIsDisabled(completionReadOnly, canLog, isDone)
   return (
     <button type="button" data-habit-row-control="check"
@@ -79,7 +80,7 @@ function InteractiveParentRing({
       aria-describedby={completionReasonId(disabled, completionReason, reasonId)}
       title={disabled ? completionReason : undefined}
       className={`appearance-none border-0 bg-transparent flex min-h-[48px] w-[48px] items-center justify-center rounded-[20px] transition-transform duration-[var(--dur-press)] ease-[var(--ease-out)] ${disabled ? 'cursor-default opacity-40' : 'press-hit-layer cursor-pointer motion-safe:active:scale-[0.96]'}`}>
-      <HabitCheck status={state} progress={childProgress ?? { done: 0, total: 0 }} />
+      <HabitCheck status={state} progress={childProgress ?? { done: 0, total: 0 }} slipped={habit.isBadHabit ? isDone : undefined} />
       <CompletionReason id={reasonId} disabled={disabled} reason={completionReason} />
     </button>
   )
@@ -90,9 +91,10 @@ function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
   if (showParentRing(props.hasChildren, props.completionStatusUnavailable)) {
     return <InteractiveParentRing {...props} />
   }
-  const statusLabel = availableStatusLabel(props.completionStatusUnavailable, t(`habits.statusDot.${resolveHabitAccessibleStatus(props.state, props.isDone)}`))
-  const toggleLabel = props.isDone ? t('habits.actions.unlog') : t('habits.logHabit')
-  return <CheckCircle state={props.state} unavailable={props.completionStatusUnavailable}
+  const keys = getHabitCheckLabelKeys(props.habit.isBadHabit, props.state, props.isDone)
+  const statusLabel = availableStatusLabel(props.completionStatusUnavailable || !keys.statusKey, keys.statusKey ? t(keys.statusKey) : '')
+  const toggleLabel = t(keys.actionKey)
+  return <CheckCircle state={props.state} slipped={props.habit.isBadHabit ? props.isDone : undefined} unavailable={props.completionStatusUnavailable}
     onToggle={props.onToggleStatus}
     disabled={completionIsDisabled(props.completionReadOnly, props.canLog, props.isDone)}
     disabledReason={props.completionReason}

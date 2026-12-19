@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   params: {} as { missing?: string[] },
   wide: false,
   push: vi.fn(),
+  replace: vi.fn(),
   setPaletteOpen: vi.fn(),
   setShowCreateModal: vi.fn(),
   keyboardEnabled: vi.fn(),
@@ -60,7 +61,7 @@ vi.mock('@/components/ui/throttle-screen', () => ({ ThrottleScreen: () => null }
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
   useParams: () => mocks.params,
-  useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => () => mocks.push('/profile') }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => mocks.wide, useIsDesktop: () => mocks.wide }))
@@ -648,6 +649,20 @@ describe('DestinationShell', () => {
     view.rerender(shell())
 
     expect(scroller.scrollTop).toBe(300)
+  })
+
+  it.each([
+    ['the Hoje tab', () => fireEvent.click(screen.getByRole('link', { name: 'nav.today' }))],
+    ['the palette entry', () => act(() => mocks.commandViews.find((item) => item.id === 'hoje')!.onSelect())],
+    ['the g then t chord', () => { fireEvent.keyDown(document, { key: 'g' }); fireEvent.keyDown(document, { key: 't' }) }],
+  ])('drops the picked date with no router call through %s on the open Today', (_entry, select) => {
+    window.history.replaceState(null, '', '/?date=2026-12-01')
+    render(<DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>)
+
+    select()
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/')
+    expect(mocks.replace).not.toHaveBeenCalled()
   })
 
   it('keeps a later pushed flow after selecting the active destination', () => {

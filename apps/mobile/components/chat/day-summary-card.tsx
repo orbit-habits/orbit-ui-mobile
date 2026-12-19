@@ -32,7 +32,7 @@ function DaySummaryControl({ readOnly, disabled, label, onToggle, status, status
   statusLabel: string
 }>) {
   if (readOnly) return <View style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center' }}><HabitCheck status={status} label={statusLabel} /></View>
-  return <InsetFocusPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{ disabled: disabled }} onPress={onToggle} style={() => ({ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center', borderRadius: 999, overflow: 'hidden', backgroundColor: 'transparent' })}>{({ pressed }) => <HabitCheck status={status} label={statusLabel} feedback={pressed} />}</InsetFocusPressable>
+  return <InsetFocusPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{ disabled: disabled }} onPress={onToggle} style={() => ({ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center', borderRadius: 999, overflow: 'hidden', backgroundColor: 'transparent' })}>{({ press }) => <HabitCheck status={status} label={statusLabel} press={press} />}</InsetFocusPressable>
 }
 
 export function DaySummaryCard({ daySummary }: Readonly<{ daySummary: DaySummaryCardData }>) {

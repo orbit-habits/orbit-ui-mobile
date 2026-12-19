@@ -13,7 +13,7 @@ function submissionContext() {
     isOnline: true, atMessageLimit: false, locale: 'en',
     getChat: () => chat, createMessageId: () => 'answer-message',
     conversation: { astraConversationOpen: true, setAstraConversationOpen: vi.fn() },
-    onDailyBudgetExceeded: vi.fn(), onAllowanceExceeded: vi.fn(),
+    onDailyBudgetExceeded: vi.fn(), onAllowanceExceeded: vi.fn(), reportFailure: vi.fn(),
     beginSend: vi.fn(), refreshProfile: vi.fn(async () => {}),
     run: vi.fn(async (_request: unknown, accepted: () => void): Promise<ChatStreamResult> => { accepted(); return { kind: 'final' } }),
     words: { answered: (content: string) => `You chose ${content}`, closed: 'closed', alreadyAnswered: 'already answered' },
@@ -48,6 +48,37 @@ describe('shared block answer submission', () => {
     await submission.send(request, context)
     expect(context.run.mock.calls[1]?.[0]).toMatchObject({ messageCost: kind === 'choice' ? 1 : 0 })
     expect(context.refreshProfile).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { status: 500, code: 'AI_UNAVAILABLE', cause: undefined, tags: { status: '500', code: 'AI_UNAVAILABLE' }, extra: 'none' },
+    { status: 400, code: null, cause: undefined, tags: { status: '400', code: 'none' }, extra: 'none' },
+    { status: null, code: null, cause: 'response.actions.0.type: invalid_type', tags: { status: 'none', code: 'none' }, extra: 'response.actions.0.type: invalid_type' },
+  ])('reports a send that fails with status $status once, with no answer text', async ({ status, code, cause, tags, extra }) => {
+    const context = submissionContext()
+    context.run.mockResolvedValueOnce({ kind: 'failed', failure: { status, error: 'Reply failed', code, cause }, draftMessageId: null })
+    await new BlockAnswerSubmission().send(choice, context)
+    expect(context.reportFailure).toHaveBeenCalledExactlyOnceWith(new Error('Card answer send failed'),
+      { tags: { operation: 'chat_block_answer', block_kind: 'choice', ...tags }, extra: { cause: extra } })
+    expect(JSON.stringify(context.reportFailure.mock.calls)).not.toContain('After work')
+  })
+
+  it('reports a send that throws and passes the error on', async () => {
+    const context = submissionContext()
+    context.run.mockRejectedValueOnce(new TypeError('Network request failed'))
+    await expect(new BlockAnswerSubmission().send(choice, context)).rejects.toThrow('Network request failed')
+    expect(context.reportFailure).toHaveBeenCalledExactlyOnceWith(expect.any(Error),
+      expect.objectContaining({ extra: { cause: 'TypeError: Network request failed' } }))
+  })
+
+  it.each([404, 409, 410])('reports nothing for an answered or closed card with status %s, nor for a success', async status => {
+    const context = submissionContext()
+    context.run.mockResolvedValueOnce({ kind: 'failed', failure: { status, error: 'Gone', code: null }, draftMessageId: null })
+    const submission = new BlockAnswerSubmission()
+    await submission.send(choice, context)
+    await submission.send(choice, context)
+    expect(context.run).toHaveBeenCalledTimes(2)
+    expect(context.reportFailure).not.toHaveBeenCalled()
   })
 
   it('drops the prepared recovery request when the account changes', async () => {

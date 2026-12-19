@@ -11,7 +11,9 @@ import {
   validateSubHabits,
   validateTagSelection,
 } from '../validation/habit-form'
-import type { HabitChosenField } from './suggestion-ownership'
+import { markHabitChoice, releaseHabitChoice, type HabitChosenField } from './suggestion-ownership'
+import { applySuggestionChecklist, applySuggestionSchedule, selectSuggestedSubHabitTitles, type SuggestionScheduleTarget } from './apply-suggestion'
+import type { HabitSetupRunResult } from '../hooks/habit-setup-stages-core'
 
 export interface HabitFormTranslationAdapter {
   monday: string
@@ -296,6 +298,8 @@ export interface HabitUnderstandingProps {
   sentence: string | null
   consumed: readonly HabitPhraseToken[]
   proposed?: boolean
+  /** The emoji well takes its proposed mark apart from the schedule, so a field the person chose carries none. */
+  emojiSetupProposed?: boolean
   scheduleLocked?: boolean
   onValueChange: (value: string) => void
   onEmojiSelect: (emoji: string) => void
@@ -357,6 +361,27 @@ export interface HabitPhraseFormOwnership {
   chose?: Partial<Record<HabitChosenField, true>>
 }
 
+/** The form's one ownership record. The controller reads it with no render in between, and the proposed marks subscribe to it. */
+export function createHabitPhraseOwnershipStore(): {
+  read: () => HabitPhraseFormOwnership
+  write: (next: HabitPhraseFormOwnership) => void
+  subscribe: (listener: () => void) => () => void
+} {
+  let current: HabitPhraseFormOwnership = { cadence: false, dueTime: false }
+  const listeners = new Set<() => void>()
+  return {
+    read: () => current,
+    write: (next) => {
+      current = next
+      listeners.forEach((listener) => listener())
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  }
+}
+
 export function releaseHabitPhraseOwnership(
   ownership: HabitPhraseFormOwnership,
   field: keyof HabitPhraseFormOwnership,
@@ -415,6 +440,7 @@ export interface HabitFormController {
   resolveSetupProposal: () => void
   resolveSubHabitProposal: () => void
   releaseDueTime: () => void
+  releaseEmojiChoice: () => void
   reconcilePhraseOwnership: (read: HabitPhraseRead) => void
   readPhrase: (enabled: boolean, read: HabitPhraseRead) => void
   setDueTime: (dueTime: string) => void
@@ -449,11 +475,13 @@ export function createHabitFormController({
   const releaseOwnership = (field: keyof HabitPhraseFormOwnership) => {
     target.setOwnership(releaseHabitPhraseOwnership(target.getOwnership(), field))
   }
+  const choose = (field: 'cadence' | 'dueTime') => {
+    target.setOwnership(markHabitChoice(releaseHabitPhraseOwnership(target.getOwnership(), field), field))
+  }
   const setScheduleMode = (flexible: boolean): void => {
     if (lockedGeneral === true) return
-    onSuggestionContextChange?.()
     resolveSection('setup')
-    releaseOwnership('cadence')
+    choose('cadence')
     if (flexible) target.setFlexible()
     else target.setRecurring()
   }
@@ -462,7 +490,10 @@ export function createHabitFormController({
     askAstra: async (): Promise<void> => {
       const proposal = await requestHabitFormProposal(action, atLimit)
       if (!proposal) return
-      if (proposal.setup) target.setOwnership({ cadence: false, dueTime: false })
+      if (proposal.setup) {
+        const { chose } = target.getOwnership()
+        target.setOwnership({ cadence: false, dueTime: false, ...(chose && { chose }) })
+      }
       target.updateProposal(() => proposal)
     },
     clearProposal: (): void => target.updateProposal(() => EMPTY_HABIT_FORM_PROPOSAL),
@@ -470,17 +501,18 @@ export function createHabitFormController({
     resolveSetupProposal: (): void => resolveSection('setup'),
     resolveSubHabitProposal: (): void => resolveSection('subHabits'),
     releaseDueTime: (): void => releaseOwnership('dueTime'),
+    releaseEmojiChoice: (): void => target.setOwnership(releaseHabitChoice(target.getOwnership(), 'emoji')),
     reconcilePhraseOwnership: (read): void => {
       const ownership = target.getOwnership()
       target.setOwnership({ ...ownership, cadence: ownership.cadence && habitPhraseFormRepeats(read, readsBareInterval), dueTime: ownership.dueTime && read.dueTime !== null })
     },
     readPhrase: (enabled, read) => readOwnedHabitPhrase(enabled, read, lockedGeneral, target, readsBareInterval),
     setDueTime: (dueTime: string): void => {
-      releaseOwnership('dueTime')
+      choose('dueTime')
       target.setField('dueTime', dueTime)
     },
     clearDueTime: (): void => {
-      releaseOwnership('dueTime')
+      choose('dueTime')
       target.setField('dueTime', '')
       target.setField('dueEndTime', '')
     },
@@ -503,11 +535,12 @@ export function createHabitFormController({
     },
     setEmoji: (emoji: string): void => {
       resolveSection('setup')
+      target.setOwnership(markHabitChoice(target.getOwnership(), 'emoji'))
       target.setField('emoji', emoji)
     },
     toggleDay: (day: string, daily = false, selectedDays = []): void => {
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       if (!daily && selectedDays.length === 1 && selectedDays.includes(day)) {
         applyHabitQuantityCorrection(3, lockedGeneral, target)
         return
@@ -517,20 +550,19 @@ export function createHabitFormController({
     toggleMonthDay: (day, anchorDay, selectedMonthDays): void => {
       if (lockedGeneral === true) return
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       target.setField('monthDays', toggleHabitMonthDay(selectedMonthDays, day, anchorDay))
     },
     setQuantity: (quantity: number): void => {
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       applyHabitQuantityCorrection(quantity, lockedGeneral, target)
     },
     setScheduleMode,
     setRecurrence: (schedule): void => {
       if (lockedGeneral === true) return
-      onSuggestionContextChange?.()
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       if (schedule.flexible) target.setFlexible(false)
       else target.setRecurring(false)
       target.setField('frequencyUnit', schedule.unit)
@@ -548,7 +580,7 @@ export function createHabitFormController({
     },
     setIntervalWeeks: (intervalWeeks): void => {
       resolveSection('setup')
-      releaseOwnership('cadence')
+      choose('cadence')
       if (lockedGeneral === true) {
         target.setGeneral()
         return
@@ -609,7 +641,7 @@ export function applyHabitPhraseRead(
   if (!enabled) return ownership
   if (lockedGeneral === true) {
     target.setGeneral()
-    return { cadence: true, dueTime: true }
+    return { cadence: true, dueTime: true, ...(ownership.chose && { chose: ownership.chose }) }
   }
 
   const nextOwnership = { ...ownership }
@@ -887,6 +919,66 @@ export function buildHabitFormPatchFromSuggestion(
     dueTime: suggestion.dueTime,
     subHabitTitles: suggestion.subHabits,
     checklistItems,
+  }
+}
+
+export interface HabitSetupApplicationTarget<Entry extends { value: string }> {
+  isCurrent: () => boolean
+  schedule: SuggestionScheduleTarget
+  getOwnership: () => HabitPhraseFormOwnership
+  /** Only the create form holds sub-habits. */
+  subHabits?: { read: () => readonly Entry[]; replace: (entries: Entry[]) => void; create: (title: string) => Entry }
+  showLists?: () => void
+  translate: (key: string) => string
+  showError: (message: string) => void
+  showSuccess: (message: string) => void
+  showInfo: (message: string) => void
+}
+
+/**
+ * Applies one setup run in two steps: the schedule with its first answer, then the lists.
+ * A list the person changed between the two keeps their value, their choice drops the proposed mark, and a stale run writes nothing.
+ */
+export function createHabitSetupApplication<Entry extends { value: string }>(target: HabitSetupApplicationTarget<Entry>): { applySchedule: (answer: HabitSetupSuggestion) => void; finish: (answer: HabitSetupRunResult) => HabitFormProposal | null } {
+  const filled = () => target.subHabits?.read().filter((entry) => entry.value.trim()) ?? []
+  const readLists = () => ({
+    checklist: JSON.stringify(target.schedule.form.getValues('checklistItems') ?? []),
+    subHabits: JSON.stringify(filled().map((entry) => entry.value)),
+  })
+  const applyFirst = (answer: HabitSetupSuggestion) => {
+    const ownership = target.getOwnership()
+    const setup = applySuggestionSchedule(buildHabitFormPatchFromSuggestion(answer), target.schedule, ownership)
+    return { setup, lists: readLists(), chose: ownership.chose }
+  }
+  let first: ReturnType<typeof applyFirst> | undefined
+
+  return {
+    applySchedule: (answer: HabitSetupSuggestion): void => {
+      if (target.isCurrent()) first = applyFirst(answer)
+    },
+    finish: (answer: HabitSetupRunResult): HabitFormProposal | null => {
+      if (!target.isCurrent()) return null
+      const held = first ?? applyFirst(answer)
+      const patch = buildHabitFormPatchFromSuggestion(answer)
+      const lists = readLists()
+      const untouched = (list: keyof typeof lists) => lists[list] === '[]' || lists[list] === held.lists[list]
+      const checklistItems = untouched('checklist') ? applySuggestionChecklist(patch, target.schedule.form) : 0
+      const kept = filled()
+      const titles = target.subHabits && untouched('subHabits')
+        ? selectSuggestedSubHabitTitles(kept.map((entry) => entry.value), patch.subHabitTitles)
+        : []
+      if (titles.length > 0) target.subHabits?.replace([...kept, ...titles.map(target.subHabits.create)])
+      if (checklistItems > 0 || titles.length > 0) target.showLists?.()
+
+      const proposal: HabitFormProposal = {
+        setup: held.setup, checklist: checklistItems > 0, subHabits: titles.length > 0,
+        checklistItems, subHabitItems: titles.length,
+      }
+      if (answer.detailsFailed) target.showError(target.translate('habits.form.aiSuggestError'))
+      else if (hasHabitFormProposal(proposal)) target.showSuccess(target.translate('habits.form.aiSuggestApplied'))
+      else target.showInfo(target.translate('habits.form.aiSuggestEmpty'))
+      return { ...proposal, setup: held.setup && target.getOwnership().chose === held.chose }
+    },
   }
 }
 

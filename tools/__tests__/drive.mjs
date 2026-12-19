@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-import { marked, planPull, ticketIsFinished } from "../drive.mjs"
+import { checkoutGateMerge, marked, planPull, ticketIsFinished } from "../drive.mjs"
 import { readDriveConfig, workerEnvironment } from "../lib/config.mjs"
 import { GATE_TIMEOUT_SECONDS, readGate, recordFile } from "../lib/gate-commands.mjs"
 import { gate } from "../lib/worker-gate-hook.mjs"
@@ -824,6 +824,9 @@ const ciCases = (open, approved) => {
   const barrierSteps = stepsOf("Guard Migrations").filter((step) => step.conclusion === "failure").map((step) => step.name)
   same("lib/github.mjs: the recorded barrier failure is one failed step", barrierSteps, ["Require deployment barriers for schema contractions"])
   same("lib/github.mjs: a failed barrier step of Guard Migrations goes to the owner", classifyCheckFailure({ name: "Guard Migrations", failedSteps: barrierSteps }), "needs-owner")
+  const movedSteps = FIXTURE.movedBarrierJob.response.steps.filter((step) => step.conclusion === "failure").map((step) => step.name)
+  same("lib/github.mjs: the barrier failure of Unit Tests is one failed step", movedSteps, barrierSteps)
+  same("lib/github.mjs: a failed barrier step of Unit Tests goes to the owner", classifyCheckFailure({ name: FIXTURE.movedBarrierJob.response.name, failedSteps: movedSteps }), "needs-owner")
   same("lib/github.mjs: a failed Set up job step gets a rerun", classifyCheckFailure({ name: "Lint", failedSteps: ["Set up job"] }), "rerun")
   const checkoutTable = [
     ["the default name of a checkout step", ["Run actions/checkout@v7"], "rerun"],
@@ -835,7 +838,7 @@ const ciCases = (open, approved) => {
   for (const [label, failedSteps, verdict] of checkoutTable) same(`lib/github.mjs: ${label} gives ${verdict}`, classifyCheckFailure({ name: "Lint", failedSteps }), verdict)
   same("lib/github.mjs: any other failure is a fix order", classifyCheckFailure({ name: "Unit Tests", failedSteps: ["Run Domain Tests"] }), "ci-fix")
   same("lib/github.mjs: another step of Guard Migrations is a fix order", classifyCheckFailure({ name: "Guard Migrations", failedSteps: ["Fail on edits to applied migrations"] }), "ci-fix")
-  same("lib/github.mjs: the barrier step under another check name is a fix order", classifyCheckFailure({ name: "Unit Tests", failedSteps: barrierSteps }), "ci-fix")
+  same("lib/github.mjs: the barrier step under another check name is a fix order", classifyCheckFailure({ name: "Guards", failedSteps: barrierSteps }), "ci-fix")
   const workflowSteps = readFileSync(toolPath("../.github/workflows/test.yml"), "utf8").split(/^ {6}- /m)
   const gateSteps = workflowSteps.filter((step) => /\$\{\{ needs\.[\w-]+\.result \}\}/.test(step)).map((step) => /^name: (.+)$/m.exec(step)?.[1])
   T("lib/github.mjs: test.yml has steps that read the result of a needed job", gateSteps.length > 0)
@@ -1782,6 +1785,38 @@ const retargetSizeCases = async () => {
 }
 
 /** A real main checkout and its remote, so each git exit code of a queued push whose worktree is gone is the one git gives. */
+/** A ticket change reaches a `design-system` locked pull request before its lock report, because the change can take the locked path out. */
+const lockedChangeCases = async () => {
+  const BRANCH = "chore/ticket-7-30"
+  // The clock of `scenario`.
+  const NOW = Date.parse("2026-11-19T12:00:00Z")
+  const ago = (minutes) => -minutes * 60 * 1000
+  const launch = (kind, offset) => tickComment("launch", JSON.stringify({ kind, part: null, branch: BRANCH }), offset)
+  const built = launch("build", ago(90))
+  const note = tickComment(null, "<!-- orbit-decision -->\nRemove the lint rule.", ago(30))
+  const applied = tickComment("applied", JSON.stringify({ branch: BRANCH, through: new Date(NOW + ago(30)).toISOString() }), ago(10))
+  const spent = [built, note, launch("apply-comment", ago(20)), launch("apply-comment", ago(10))]
+  const replanned = tickComment("replan", JSON.stringify({ plan: "fresh", branch: BRANCH, count: 1 }), ago(5))
+  const run = async (comments, { open = {}, fields = {}, ...options } = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments, ...fields })], pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], ...open })] }, ...options })
+    await scene.run()
+    const orders = scene.launched.map((entry) => /## This order \((\S+?)\)/.exec(entry.order)?.[1])
+    const reports = only(scene.calls, "comment").filter((entry) => entry[2] === 30 && entry[3].startsWith(marked("needs-owner", ""))).length
+    return { scene, state: [orders, reports, only(scene.calls, "merge").length] }
+  }
+  const changed = await run([built, note])
+  same("drive: locked change: a newer decision note gives one apply-comment order and no lock report", changed.state, [["apply-comment"], 0, 0])
+  same("drive: locked change: green checks and an approval give no merge while the change is open", [changed.scene.launched[0]?.order.includes("Remove the lint rule."), only(changed.scene.calls, "merge").length], [true, 0])
+  same("drive: locked change: an applied change that leaves the locked path gives the lock report", (await run([built, note, launch("apply-comment", ago(20)), applied])).state, [[], 1, 0])
+  same("drive: locked change: a locked pull request with no ticket change gives the lock report", (await run([built])).state, [[], 1, 0])
+  same("drive: locked change: 2 apply-comment rounds that did not apply go to the re-plan", (await run(spent)).state, [["replan"], 0, 0])
+  const stuck = await run([...spent, replanned])
+  same("drive: locked change: after that re-plan the pull request closes and gets no second re-plan", [stuck.state, only(stuck.scene.calls, "closePull").length], [[[], 0, 0], 1])
+  same("drive: locked change: a cross-repository pull request keeps its report and gets no worker", (await run([built, note], { open: { crossRepository: true } })).state, [[], 1, 0])
+  const unnamed = await run([built, note], { fields: { labels: ["repo:ui", "Bug", "design-system"], body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" }, judgeLock: { verdict: "owner", question: "Name it?", recommendation: "Sim", reason: "Unsure." } })
+  same("drive: locked change: the change goes before the lock judge reads the head that it replaces", [unnamed.state, only(unnamed.scene.calls, "judgeLock").length], [[["apply-comment"], 0, 0], 0])
+}
+
 const missingWorktreePushCases = async () => {
   const run = (cwd, ...args) => {
     const result = spawnSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" })
@@ -2023,9 +2058,60 @@ const unmeetableWaitCases = async () => {
   same("drive: the replay moves the real item to owner-work and labels the ticket", [real.merged.body.split("\n").at(-1), real.live[0].labels.includes("owner-work")], [`Remaining: ${REAL_WAIT.replace("wait:", "owner-work:")}`, true])
 }
 
+/** A real repository where main deletes a line after the branch starts: the gate review checkout holds the merge that CI tests. */
+const gateMergeCases = async () => {
+  const name = "drive: checkoutGateMerge"
+  const repo = join(root, "drive-gate-merge")
+  const worktree = join(root, "drive-gate-merge-wt")
+  mkdirSync(repo, { recursive: true })
+  const run = (...args) => spawnSync("git", ["-C", repo, "-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" })
+  const ok = (...args) => {
+    const result = run(...args)
+    if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`)
+    return result.stdout.trim()
+  }
+  const commit = (file, text) => {
+    writeFileSync(join(repo, file), text)
+    ok("add", file)
+    ok("commit", "-q", "-m", file)
+    return ok("rev-parse", "HEAD")
+  }
+  ok("init", "-q", "--initial-branch=main")
+  commit("a.txt", "keep\nold-field\n")
+  ok("checkout", "-q", "-b", "fix/branch")
+  const head = commit("b.txt", "added\n")
+  ok("checkout", "-q", "main")
+  const baseTip = commit("a.txt", "keep\n")
+  ok("update-ref", "refs/remotes/origin/main", baseTip)
+  const read = (file) => { try { return readFileSync(join(worktree, file), "utf8") } catch { return null } }
+  const inTree = (...args) => spawnSync("git", ["-C", worktree, ...args], { encoding: "utf8" })
+
+  const first = await checkoutGateMerge({ repoPath: repo, worktree, listed: false, baseRef: "main", headSha: head })
+  same(`${name}: a new worktree holds the branch file and no line that main deleted`, [read("b.txt"), read("a.txt")], ["added\n", "keep\n"])
+  same(`${name}: the checkout is a detached merge commit of the head and the base tip`, [inTree("rev-parse", "HEAD").stdout.trim() === first, ok("rev-parse", `${first}^1`), ok("rev-parse", `${first}^2`), inTree("symbolic-ref", "-q", "HEAD").status], [true, head, baseTip, 1])
+  same(`${name}: the diff of the base and the head still shows only the change of the branch`, ok("diff", "--name-only", `${ok("merge-base", baseTip, head)}...${head}`), "b.txt")
+
+  // A second head on the listed worktree: the checkout moves to its merge, and an untracked file of the first review is gone.
+  ok("checkout", "-q", "-b", "fix/other", head)
+  const other = commit("c.txt", "other\n")
+  ok("checkout", "-q", "main")
+  writeFileSync(join(worktree, "stray.txt"), "left behind\n")
+  const second = await checkoutGateMerge({ repoPath: repo, worktree, listed: true, baseRef: "main", headSha: other })
+  same(`${name}: a second call on the listed worktree gives the merge of the other head`, [second !== first, read("c.txt"), read("b.txt"), read("a.txt"), read("stray.txt")], [true, "other\n", "added\n", "keep\n", null])
+
+  // A head that conflicts with its base throws an error that names the conflict.
+  ok("checkout", "-q", "-b", "fix/conflict", "main~1")
+  const clash = commit("a.txt", "keep\nconflicting\n")
+  ok("checkout", "-q", "main")
+  const failure = await thrown(() => checkoutGateMerge({ repoPath: repo, worktree, listed: true, baseRef: "main", headSha: clash }))
+  same(`${name}: a head that conflicts with its base throws and names the conflict`, [/CONFLICT \(content\): Merge conflict in a\.txt/.test(failure), failure.includes(clash), read("c.txt")], [true, true, "other\n"])
+}
+
 const driveUnit = async () => {
+  await gateMergeCases()
   await missingWorktreePushCases()
   await retargetSizeCases()
+  await lockedChangeCases()
   ticketIsFinishedCases()
   await partNeedsCases()
   await driverUnit()

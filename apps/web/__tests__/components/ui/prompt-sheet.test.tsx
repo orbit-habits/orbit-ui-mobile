@@ -85,17 +85,48 @@ describe('PromptSheet', () => {
     expect(document.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'feliz')
   })
 
-  it('draws Orbit at 48 in a window less than 600 tall, and at 96 from 600', async () => {
+  it('draws Orbit at 48 in a window less than 624 tall, and at 96 from 624', async () => {
     renderPrompt(LOCALES[0])
     await screen.findByRole('dialog')
     const mascot = () => document.querySelector('svg[data-asset="orbit-mascot"]')
     expect(mascot()).toHaveAttribute('width', '96')
     resizeWindow(568)
     expect(mascot()).toHaveAttribute('width', '48')
-    resizeWindow(600)
+    resizeWindow(624)
     expect(mascot()).toHaveAttribute('width', '96')
-    resizeWindow(599)
+    resizeWindow(623)
     expect(mascot()).toHaveAttribute('width', '48')
+  })
+
+  it('draws Orbit at 48 in the header row of a sheet with extra content in a window 700 or less tall, and at 96 in the body above 700', async () => {
+    renderPrompt(LOCALES[0], { children: <p data-testid="extra">Extra</p> })
+    const dialog = await screen.findByRole('dialog')
+    const mascots = () => dialog.querySelectorAll('svg[data-asset="orbit-mascot"]')
+    const header = dialog.querySelector('.orbit-sheet-header')!
+    const body = dialog.querySelector('[data-prompt-sheet]')!
+    resizeWindow(667)
+    expect(mascots()).toHaveLength(1)
+    expect(mascots()[0]).toHaveAttribute('width', '48')
+    expect(header).toContainElement(mascots()[0] as HTMLElement)
+    expect(body.querySelector('svg')).toBeNull()
+    expect(mascots()[0]!.parentElement).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('button', { name: en.common.close })).toBeInTheDocument()
+    resizeWindow(700)
+    expect(mascots()[0]).toHaveAttribute('width', '48')
+    expect(header).toContainElement(mascots()[0] as HTMLElement)
+    resizeWindow(701)
+    expect(mascots()).toHaveLength(1)
+    expect(mascots()[0]).toHaveAttribute('width', '96')
+    expect(body).toContainElement(mascots()[0] as HTMLElement)
+    expect(header).not.toContainElement(mascots()[0] as HTMLElement)
+  })
+
+  it('keeps Orbit in the body of a sheet with no extra content at 667', async () => {
+    renderPrompt(LOCALES[0])
+    const dialog = await screen.findByRole('dialog')
+    const mascot = dialog.querySelector('svg[data-asset="orbit-mascot"]')!
+    expect(mascot).toHaveAttribute('width', '96')
+    expect(dialog.querySelector('[data-prompt-sheet]')).toContainElement(mascot as HTMLElement)
   })
 
   it('keeps the close control in the header row', async () => {

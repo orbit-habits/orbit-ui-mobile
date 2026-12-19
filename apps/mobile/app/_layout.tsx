@@ -1,5 +1,5 @@
 import { useAppToastNavigation } from '@/hooks/use-app-toast-navigation'
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { BackHandler, Platform, StyleSheet, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { OverlayHost } from '@/components/ui/overlay-host'
@@ -80,8 +80,6 @@ import { AppErrorScreen } from '@/components/ui/app-error-boundary'
 import { FocusProvenanceView } from '@/components/ui/focus-provenance-view'
 import { ChatComposerProvider, ShellChatComposer, ShellChatConversation } from '@/components/chat/chat-composer-provider'
 import { useCurrentDate } from '@/app/(tabs)/use-today-date'
-import { getAccountId, useAccountId } from '@/lib/account-scope'
-import { readShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 import { useOffline } from '@/hooks/use-offline'
 import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
 import { captureError } from '@/lib/sentry'
@@ -114,21 +112,6 @@ function getCreateDate(activeView: string, pathname: string, date: string | stri
   return getComposerSelectedDate(date) ?? today
 }
 
-function useComposerGeneralPreference(pathname: string): boolean {
-  const accountId = useAccountId()
-  const [snapshot, setSnapshot] = useState({ accountId, value: false })
-  useEffect(() => {
-    let active = true
-    void readShowGeneralOnToday().then((value) => {
-      if (active && getAccountId() === accountId) setSnapshot({ accountId, value })
-    }).catch(() => {
-      if (active && getAccountId() === accountId) setSnapshot({ accountId, value: false })
-    })
-    return () => { active = false }
-  }, [accountId, pathname])
-  return snapshot.accountId === accountId && snapshot.value
-}
-
 function AccountAutomaticEffects({ profile }: Readonly<{ profile: ReturnType<typeof useProfile>['profile'] }>) {
   useTimezoneAutoSync(profile)
   useOnboardingFlush()
@@ -140,7 +123,6 @@ function RootLayoutNav() {
   const router = useRouter()
   const pathname = usePathname()
   useAppToastNavigation(pathname)
-  const includeGeneral = useComposerGeneralPreference(pathname)
   const { from, date } = useGlobalSearchParams<{ from?: string | string[]; date?: string | string[] }>()
   const linkingUrl = Linking.useLinkingURL()
   const segments = useSegments()
@@ -227,7 +209,9 @@ function RootLayoutNav() {
 
   useEffect(() => {
     if (!isAuthenticated) return
-    syncWidgetTheme(currentScheme).catch(() => {})
+    syncWidgetTheme(currentScheme).catch(() => {
+      // WHY: A failed sync leaves the old widget theme until the next theme change or app start: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
   }, [currentScheme, isAuthenticated])
 
   useEffect(() => {
@@ -258,7 +242,6 @@ function RootLayoutNav() {
       today={today}
       selectedDate={getComposerSelectedDate(date)}
       totalHabitCount={habitCountLoaded ? totalHabitCount : null}
-      includeGeneral={includeGeneral}
     >
       <StatusBar
         animated={!captureBuildEnabled}

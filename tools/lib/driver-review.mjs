@@ -56,6 +56,7 @@ export const LOCK_JUDGE_PROMPT = [
 export const GATE_REVIEW_PROMPT = [
   "You are an independent reviewer for an Orbit pull request. It changes the delivery driver (`gate` paths), or its new commits fix a blocking review. You did not write this change.",
   "Read the whole diff, the pull request text, the ticket text and the driver test results.",
+  "The worktree that you read holds the merge of the pull request head with the current tip of its base branch, the same code that CI tests. The diff shows only the change of the pull request. Never ask for code that the base branch deleted.",
   "Check first whether any hunk loosens, bypasses, removes or widens an exception in any safety rule:",
   "- `merge-bar`: mergeBar conditions, required status checks, Pullfrog review or whole-diff approval rules, Measured line checks, Bug permanent-fix checks, ticket-closing keyword bans, stale-base checks, or admin/unreviewed merges.",
   "- `gate`: locked path sets in locks.mjs, lockReport, worker-gate-hook, worker-gh-hook, worker-size-hook, WORKER_DENY, CODE_WORKER_DENY, or this independent gate review.",

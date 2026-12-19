@@ -37,6 +37,13 @@ export function ticketMonthOf(now = new Date()) {
 const source = parse(readFileSync(new URL('./situations.yaml', import.meta.url), 'utf8').replaceAll('{ticketMonth}', ticketMonthOf()))
 export const situations = source.situations
 
+// The human-phrasing set beside it: the words that people type (human-phrasings.yaml states its defaults).
+const human = parse(readFileSync(new URL('./human-phrasings.yaml', import.meta.url), 'utf8'))
+export const humanSituations = human.situations.map((situation) => ({ family: 'human', defectClass: 'human',
+  mustPass: true, fixture: 'pro', platform: 'mobile', ...situation }))
+// What a gate run sends and what its merged report holds: the core set and the human-phrasing set.
+export const gateSituations = [...situations, ...humanSituations]
+
 // The one model-graded assertion of the core set: the text of a read answer. The transform gives the grader the drawn
 // answer and the fixture facts. A write case has no rubric.
 const readAnswer = { type: 'llm-rubric', metric: 'readAnswer',
@@ -82,7 +89,7 @@ export function coreCases(from = situations, mustPassK = MUST_PASS_ATTEMPTS) {
   }))))
 }
 
-export const coreDescriptors = (mustPassK = MUST_PASS_ATTEMPTS) => coreCases(situations, mustPassK).map(({ metadata }) => metadata)
+export const coreDescriptors = (mustPassK = MUST_PASS_ATTEMPTS) => coreCases(gateSituations, mustPassK).map(({ metadata }) => metadata)
 
 export const imageBytes = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url))
 
@@ -96,6 +103,6 @@ export function digestOf(cases, readImage = imageBytes) {
   for (const name of [...new Set(cases.map(({ vars }) => vars.core.image).filter(Boolean))].toSorted()) hash.update(name).update(readImage(name))
   return hash.digest('hex').slice(0, 16)
 }
-// The digest of the core set at the k of its must-pass cases: a k=1 run and a k=3 run measure two corpora.
-export const corpusDigestFor = (mustPassK) => digestOf(coreCases(situations, mustPassK))
+// The digest of the gate cases at the k of its must-pass cases: a k=1 run and a k=3 run measure two corpora.
+export const corpusDigestFor = (mustPassK) => digestOf(coreCases(gateSituations, mustPassK))
 export const corpusDigest = corpusDigestFor(MUST_PASS_ATTEMPTS)

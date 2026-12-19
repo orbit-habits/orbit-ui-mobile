@@ -193,9 +193,11 @@ export const habitScheduleChildSchema: z.ZodType<ChildReminderFields & SearchSta
   flexibleTarget?: number | null
   flexibleCompleted?: number | null
   isLoggedInRange?: boolean
+  cleanDays?: number | null
   instances: HabitInstance[]
   searchMatches?: SearchMatchField[] | null
 }> = baseHabitFieldsSchema.extend({
+  cleanDays: z.number().int().nullable().optional(),
   ...childReminderFieldsSchema.shape,
   ...searchStateFieldsSchema.shape,
   createdAtUtc: z.string().optional(),
@@ -214,6 +216,7 @@ export const habitScheduleChildSchema: z.ZodType<ChildReminderFields & SearchSta
 export type HabitScheduleChild = z.infer<typeof habitScheduleChildSchema>
 
 export const habitScheduleItemSchema = baseHabitFieldsSchema.extend({
+  cleanDays: z.number().int().nullable().optional(),
   ...searchStateFieldsSchema.shape,
   createdAtUtc: z.string(),
   scheduledDates: z.array(z.string()),
@@ -315,6 +318,7 @@ export const habitDetailSchema = baseHabitFieldsSchema.extend({
 export type HabitDetail = z.infer<typeof habitDetailSchema>
 
 export const normalizedHabitSchema = baseHabitFieldsSchema.extend({
+  cleanDays: z.number().int().nullable().optional(),
   ...searchStateFieldsSchema.shape,
   createdAtUtc: z.string(),
   createdAtUtcIsInherited: z.boolean().optional(),
@@ -380,6 +384,7 @@ export type CreateHabitResponse = z.infer<typeof createHabitResponseSchema>
 export const habitSetupSuggestionRequestSchema = z.object({
   title: z.string(),
   language: z.string().optional(),
+  stage: z.enum(['schedule', 'details']).optional(),
 })
 
 export type HabitSetupSuggestionRequest = z.infer<typeof habitSetupSuggestionRequestSchema>
@@ -394,6 +399,7 @@ export const habitSetupSuggestionSchema = z.object({
   dueTime: z.string().nullable(),
   subHabits: z.array(z.string()),
   checklistItems: z.array(z.string()),
+  isComplete: z.boolean().optional(),
 })
 
 export type HabitSetupSuggestion = z.infer<typeof habitSetupSuggestionSchema>

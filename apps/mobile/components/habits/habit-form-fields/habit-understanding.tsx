@@ -54,6 +54,7 @@ export function HabitUnderstanding({
   sentence,
   consumed,
   proposed = false,
+  emojiSetupProposed = proposed,
   scheduleLocked = false,
   showSchedule = true,
   showCountCorrection = true,
@@ -81,7 +82,7 @@ export function HabitUnderstanding({
 
   const emojiControl = (
     <HabitEmojiSelector
-      proposed={emojiProposed || proposed}
+      proposed={emojiProposed || emojiSetupProposed}
       selectedEmoji={emoji}
       tokens={tokens}
       styles={formStyles}

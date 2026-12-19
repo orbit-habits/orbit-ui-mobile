@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard'
-import { controlStyle } from '@/__tests__/support/press-feedback'
+import { controlStyle, pressableStyle } from '@/__tests__/support/press-feedback'
 import { restoreConversationPage } from '@orbit/shared/chat/conversation-restore'
 import { COMPACT_FAILED_INDEXES, makeExecutedConversationPage, makeRevisedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, type StoredExecution } from '@orbit/shared/test-support/conversation-fixtures'
 import { makeOfferedPreview, makeOfferedTaskPreview, makeOfferedChildPreview } from '@orbit/shared/test-support/astra-offer-fixtures'
@@ -1164,8 +1164,8 @@ describe('PendingOperationCard (mobile)', () => {
     const remove = tree.root.findAllByType(Pressable).find((node: any) => node.props.accessibilityLabel === 'chat.operation.remove Run')
     const tokens = createTokensV2('purple', 'dark')
 
-    expect(StyleSheet.flatten(remove.props.style({ pressed: true }))).toMatchObject({ width: 48, height: 48, borderRadius: 999, overflow: 'hidden', backgroundColor: tokens.bgHover })
-    expect(StyleSheet.flatten(remove.props.style({ pressed: false })).backgroundColor).toBe('transparent')
+    expect(pressableStyle(remove, true)).toMatchObject({ width: 48, height: 48, borderRadius: 999, overflow: 'hidden', backgroundColor: tokens.bgHover })
+    expect(pressableStyle(remove, false).backgroundColor).toBe('transparent')
   })
 
   it('shows editor search only when more than eight items are available', () => {

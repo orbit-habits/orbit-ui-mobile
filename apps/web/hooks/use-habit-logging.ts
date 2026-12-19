@@ -1,6 +1,6 @@
 'use client'
 
-import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,writeOptimisticHabitLog } from '@orbit/shared/hooks'
+import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,settleHabitLogLists,writeOptimisticHabitLog } from '@orbit/shared/hooks'
 
 import type { UseMutationOptions } from '@tanstack/react-query'
 import type { LogHabitResponse } from '@orbit/shared/types/habit'
@@ -176,12 +176,12 @@ function createLogHabitOnSettled(context: ReturnType<typeof useLogHabitContext>)
   const callback: NonNullable<HabitLogOptions['onSettled']> = (_response, error, { habitId }, context) => {
     if (error) return
     invalidateDerivedHabitLogQueries(queryClient)
-    if (!context?.retryAllDoneDate) {
-      invalidateHabitDependents(queryClient, habitId)
+    invalidateHabitDependents(queryClient, habitId, false)
+    const today = context?.retryAllDoneDate
+    if (!today) {
+      settleHabitLogLists(queryClient, habitId, context?.previousLists)
       return
     }
-    const today = context.retryAllDoneDate
-    invalidateHabitDependents(queryClient, habitId, false)
     void getTodayHabitListAfterRefetch(queryClient, today).then((habitsData) => {
       if (!habitsData) return
       const normalized = normalizeHabits(habitsData)

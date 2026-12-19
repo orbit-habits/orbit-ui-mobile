@@ -73,7 +73,7 @@ describe('the first commit of a press, with 30 habits on Today', () => {
   it('commits at most once, renders the list once and no row when Hoje is pressed on Today', () => {
     act(() => { fireEvent.click(screen.getAllByRole('link', { name: 'nav.today' })[0]!) })
 
-    expect(next.router.replace).toHaveBeenCalledExactlyOnceWith('/')
+    expect(next.router.replace).not.toHaveBeenCalled()
     expect(commits.length).toBeLessThanOrEqual(1)
     expect(renders.counts).toEqual({ HabitList: 1 })
   })

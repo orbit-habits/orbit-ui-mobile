@@ -1,13 +1,15 @@
 import { forwardRef, useMemo, useState, type ForwardedRef, type ReactElement, type ReactNode } from 'react'
-import { useSharedValue } from 'react-native-reanimated'
+import { useSharedValue, type SharedValue } from 'react-native-reanimated'
 import { Pressable, StyleSheet, type ColorValue, type PressableProps, type PressableStateCallbackType, type StyleProp, type View, type ViewStyle } from 'react-native'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { PressScale } from '@/components/motion/press-scale'
+import { sameValue, usePressPatches } from '@/components/motion/press-patches'
 import { SelectionRing, focusRingInnerEdge } from './inset-focus-pressable'
 
 type MotionPressState = Readonly<{ pressed: boolean; focused: boolean }>
+type MotionRenderState = Readonly<{ focused: boolean; press: SharedValue<boolean> }>
 
 const FOCUS_OFFSET = -4
 
@@ -34,33 +36,11 @@ function splitPressStyle(style: StyleProp<ViewStyle>): Readonly<{ target: ViewSt
   return { target, face }
 }
 
-const REST_DEFAULTS: Readonly<Record<string, unknown>> = { backgroundColor: 'transparent', borderColor: 'transparent', opacity: 1 }
 const PRESS_OWNED_KEYS: ReadonlySet<string> = new Set(['transform', 'transition'])
 
-function sameValue(a: unknown, b: unknown): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b)
-}
-
-function usePressPatches(rest: ViewStyle, pressed: ViewStyle): Readonly<{ rest?: ViewStyle; pressed?: ViewStyle }> {
-  const restValues: Record<string, unknown> = { ...rest }
-  const pressedValues: Record<string, unknown> = { ...pressed }
-  const changed = [...new Set([...Object.keys(restValues), ...Object.keys(pressedValues)])]
-    .filter((key) => !PRESS_OWNED_KEYS.has(key) && !sameValue(restValues[key], pressedValues[key]))
-  const [patchKeys, setPatchKeys] = useState<ReadonlySet<string>>(() => new Set(changed))
-  const activeKeys = changed.some((key) => !patchKeys.has(key)) ? new Set([...patchKeys, ...changed]) : patchKeys
-  if (activeKeys !== patchKeys) setPatchKeys(activeKeys)
-  if (activeKeys.size === 0) return {}
-  const restPatch: Record<string, unknown> = {}
-  const pressedPatch: Record<string, unknown> = {}
-  for (const key of activeKeys) {
-    restPatch[key] = restValues[key] ?? REST_DEFAULTS[key]
-    pressedPatch[key] = pressedValues[key] ?? REST_DEFAULTS[key]
-  }
-  return { rest: restPatch, pressed: pressedPatch }
-}
-
+// WHY: a function child takes no `pressed`, because Pressable renders on each press for any function child, so it gets a plain one https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/Libraries/Components/Pressable/Pressable.js
 interface MotionPressableProps extends Omit<PressableProps, 'children' | 'style'> {
-  children?: ReactNode | ((state: MotionPressState) => ReactNode)
+  children?: ReactNode | ((state: MotionRenderState) => ReactNode)
   style?: StyleProp<ViewStyle> | ((state: MotionPressState) => StyleProp<ViewStyle>)
   static?: boolean
   focusInset?: boolean
@@ -77,7 +57,7 @@ function useMotionPressableElement(
   ref: ForwardedRef<View>,
   tokens: AppTokensV2,
 ): ReactElement {
-  const pressed = useSharedValue(false)
+  const press = useSharedValue(false)
   const [focused, setFocused] = useState(false)
   const reducedMotion = usePrefersReducedMotion()
   const selected = Boolean(props.accessibilityState?.selected || props.accessibilityState?.checked)
@@ -86,18 +66,11 @@ function useMotionPressableElement(
   const resting = splitPressStyle(typeof style === 'function' ? style({ pressed: false, focused }) : style)
   const held = typeof style === 'function' ? splitPressStyle(style({ pressed: true, focused })) : resting
   const { target, face } = resting
-  const patches = usePressPatches(face, held.face)
+  const patches = usePressPatches(face, held.face, PRESS_OWNED_KEYS)
   const focusStyle = focusShown ? { outlineWidth: 2, outlineOffset: focusOffset, outlineStyle: 'solid', outlineColor: focusColor ?? tokens.fg1 } as const : null
   const targetStyle = sameValue(target, held.target)
     ? [target, focusStyle]
     : ({ pressed: down }: PressableStateCallbackType) => [down ? held.target : target, focusStyle]
-  const content = (pressedByPressable: boolean) => (
-    <PressScale pressed={pressed} disabled={disabled} scaleEnabled={!isStatic} restStyle={patches.rest} pressedStyle={patches.pressed} style={[face, styles.face]}>
-      {selectionRingWidth === undefined ? null : <SelectionRing shape={face} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
-        inset={focusShown ? focusRingInnerEdge(0, focusOffset, false) : 0} reducedMotion={reducedMotion} />}
-      {typeof children === 'function' ? children({ pressed: pressedByPressable, focused }) : children}
-    </PressScale>
-  )
 
   return (
     <Pressable
@@ -105,11 +78,15 @@ function useMotionPressableElement(
       {...props}
       onFocus={(event) => { if (focusInset && event.target === event.currentTarget) setFocused(true); onFocus?.(event) }}
       onBlur={(event) => { if (focusInset && event.target === event.currentTarget) setFocused(false); onBlur?.(event) }}
-      onPressIn={(event) => { if (!disabled) pressed.value = true; onPressIn?.(event) }}
-      onPressOut={(event) => { pressed.value = false; onPressOut?.(event) }}
+      onPressIn={(event) => { if (!disabled) press.value = true; onPressIn?.(event) }}
+      onPressOut={(event) => { press.value = false; onPressOut?.(event) }}
       style={targetStyle}
     >
-      {typeof children === 'function' ? (state: PressableStateCallbackType) => content(state.pressed) : content(false)}
+      <PressScale pressed={press} disabled={disabled} scaleEnabled={!isStatic} restStyle={patches.rest} pressedStyle={patches.pressed} style={[face, styles.face]}>
+        {selectionRingWidth === undefined ? null : <SelectionRing shape={face} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
+          inset={focusShown ? focusRingInnerEdge(0, focusOffset, false) : 0} reducedMotion={reducedMotion} />}
+        {typeof children === 'function' ? children({ focused, press }) : children}
+      </PressScale>
     </Pressable>
   )
 }
