@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { entries as savedQueryCaches } from '@/test-mocks/expo-sqlite-kv-store'
 import { setAccountId } from '@/lib/account-scope'
 import { startAccountScopedSession } from '@/lib/account-scoped-state'
 import { createAuthReturnUrlAttempt } from '@/lib/auth-flow'
@@ -44,6 +45,7 @@ const harness = await vi.hoisted(async () => {
 })
 
 export const { secureStoreEntries, asyncStorageEntries, widgetState, posthogSdk, streamFetch, fetchMock, replaceMock, navigation } = harness
+export const queryCacheEntries = savedQueryCaches
 
 vi.mock('posthog-react-native', () => ({
   PostHog: class {
@@ -101,7 +103,7 @@ vi.mock('expo-router', async () => {
 export function installAuthSessionHarness(): void {
   vi.setSystemTime(PINNED_TEST_TIME)
   beforeEach(async () => {
-    vi.setSystemTime(PINNED_TEST_TIME); secureStoreEntries.clear(); asyncStorageEntries.clear(); widgetState.token = null
+    vi.setSystemTime(PINNED_TEST_TIME); secureStoreEntries.clear(); asyncStorageEntries.clear(); queryCacheEntries.clear(); widgetState.token = null
     vi.mocked(SecureStore.getItemAsync).mockReset().mockImplementation((key) => Promise.resolve(secureStoreEntries.get(key) ?? null))
     vi.mocked(SecureStore.setItemAsync).mockReset().mockImplementation((key, value) => { secureStoreEntries.set(key, value); return Promise.resolve() })
     vi.mocked(SecureStore.deleteItemAsync).mockReset().mockImplementation((key) => { secureStoreEntries.delete(key); return Promise.resolve() })

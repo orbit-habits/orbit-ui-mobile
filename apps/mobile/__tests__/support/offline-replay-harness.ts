@@ -1,5 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { vi } from 'vitest'
+import { entries as queryCacheEntries } from '@/test-mocks/expo-sqlite-kv-store'
 
 const ACCOUNT_ID = 'test-account'
 let database: DatabaseSync | null = null
@@ -75,6 +76,7 @@ function recordingFetch(input: string | URL | Request, init?: RequestInit): Prom
 
 export async function startOfflineReplayHarness() {
   storage.clear()
+  queryCacheEntries.clear()
   requests.length = 0
   scripted.length = 0
   handler = null
@@ -116,7 +118,7 @@ export async function startOfflineReplayHarness() {
     queuedTypes: () => queue.getAll().map((mutation) => mutation.type),
     resolveEntity: (entityType: 'habit' | 'tag', tempId: string, serverId: string) => state.resolveOfflineEntity(entityType, tempId, serverId),
     persistedEntities: (): Record<string, { status: string; tombstone: boolean }> => JSON.parse(storage.get('@orbit/offline-state') ?? '{"entities":{}}').entities,
-    persistedCacheKeys: (): unknown[] => (JSON.parse(storage.get(`@orbit/query-cache:${ACCOUNT_ID}`) ?? '{"entries":[]}').entries as { queryKey: unknown }[]).map((entry) => entry.queryKey),
+    persistedCacheKeys: (): unknown[] => (JSON.parse(queryCacheEntries.get(`@orbit/query-cache:${ACCOUNT_ID}`) ?? '{"entries":[]}').entries as { queryKey: unknown }[]).map((entry) => entry.queryKey),
     dispose: async () => {
       cancelScheduledFlush()
       queryClient.clear()
