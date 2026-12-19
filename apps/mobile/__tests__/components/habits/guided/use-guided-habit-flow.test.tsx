@@ -21,7 +21,10 @@ function act(callback: () => void): void {
 }
 
 async function settle(callback: () => void): Promise<void> {
-  await TestRenderer.act(async () => { callback() })
+  await TestRenderer.act(async () => {
+    callback()
+    await Promise.resolve()
+  })
 }
 
 function holdRead() {
