@@ -333,7 +333,6 @@ describe('ReviewMomentSheet (mobile)', () => {
     expect(hosts('reviewMoment.streakTitle').filter((node) => node.props.accessible === true)).toHaveLength(1)
     const close = hosts('common.close')
     expect(close).toHaveLength(1)
-    // The prompt's reservation and the real sheet's own registration.
     expect(useUIStore.getState().openOverlayIds).toHaveLength(2)
 
     await TestRenderer.act(async () => {
