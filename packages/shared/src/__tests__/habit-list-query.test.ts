@@ -1,5 +1,6 @@
 import { CancelledError, QueryClient, QueryObserver } from '@tanstack/query-core'
 import { afterEach, describe, expect, it } from 'vitest'
+import { habitListMutationKey } from '../query/habit-cache'
 import { habitListQueryOptions } from '../query/habit-list'
 import { habitKeys } from '../query/keys'
 import type { HabitsFilter, HabitScheduleItem, PaginatedResponse } from '../types/habit'
@@ -113,6 +114,26 @@ describe('habit list requests', () => {
     const fresh = await client.fetchQuery({ ...options, queryFn: async () => [createMockHabitScheduleItem({ id: 'fresh' })] })
     expect(fresh.map(habit => habit.id)).toEqual(['fresh'])
     expect(client.getQueryCache().hasListeners()).toBe(false)
+  })
+
+  it('leaves a day with no screen idle when a habit write refuses its read', async () => {
+    const client = createClient()
+    const key = habitKeys.list(day)
+    client.setQueryData(key, [])
+    let endWrite!: () => void
+    const write = client.getMutationCache().build(client, {
+      mutationKey: habitListMutationKey,
+      mutationFn: () => new Promise<void>(resolve => { endWrite = resolve }),
+    }).execute(undefined)
+    const options = habitListQueryOptions(day, {}, client, {
+      getAccountGeneration: () => 0,
+      readPage: async () => page([]),
+    })
+    await client.fetchQuery({ ...options, staleTime: 0 }).catch(() => undefined)
+    expect(client.getQueryState(key)?.fetchStatus).toBe('idle')
+    endWrite()
+    await write
+    await expect.poll(() => client.getQueryState(key)?.isInvalidated).toBe(true)
   })
 
   it('restarts an active request without cached rows on each invalidation', async () => {
