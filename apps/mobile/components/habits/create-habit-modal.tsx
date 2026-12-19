@@ -535,7 +535,7 @@ export function CreateHabitModal({
       const response = await suggestion.mutateAsync({ title, language: i18n.language, plan: 'schedule-only' })
       if (!isCurrent()) return null
       const patch = buildHabitFormPatchFromSuggestion(response)
-      const appliedEmoji = applyHabitEmojiSuggestion(patch.emoji, formHelpers.form.getValues('emoji'), (emoji) => {
+      const appliedEmoji = applyHabitEmojiSuggestion(phraseOwnershipRef.current.chose?.emoji ? null : patch.emoji, formHelpers.form.getValues('emoji'), (emoji) => {
         formHelpers.form.setValue('emoji', emoji, { shouldDirty: true })
       })
       if (appliedEmoji) showSuccess(t('habits.form.aiSuggestApplied'))
