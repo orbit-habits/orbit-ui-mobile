@@ -19,6 +19,7 @@ const moveDialog = () => screen.getByRole('dialog')
 const confirmMove = () => fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
 const pickDestination = async (name: RegExp) => { const radio = await screen.findByRole('radio', { name }); fireEvent.click(radio); return radio }
 const openMove = async (id: string) => { await clickRowMenuAction(id, 'habits.actions.moveUnder'); await waitForLazyContent() }
+const inventoryLoading = () => screen.findByRole('progressbar', { name: 'common.loading' })
 const moveStatus = () => moveDialog().querySelector('p[role="status"]')!
 const closeMove = async () => { fireEvent.click(screen.getByRole('button', { name: 'common.cancel' })); await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()) }
 
@@ -120,8 +121,11 @@ it('refuses a Move write that the held account no longer owns', async () => {
 it('keeps the captured Move source after the view and the selection change', async () => {
   server.habits = ['source', 'replacement', 'target'].map((id) => makeRoot(id)); acceptWrites()
   const { rerenderList } = await renderHabitList({ filters: todayFilters })
+  const release = holdListReads()
   await openMove('source')
+  expect(await inventoryLoading()).toBeInTheDocument()
   rerenderList({ view: 'all', selectedDate: new Date(TOMORROW), filters: { search: 'replacement', tagIds: ['other'], page: 4 }, isSelectMode: true, selectedHabitIds: new Set(['replacement']) })
+  await release()
   await pickDestination(/^target/)
   confirmMove()
   await waitFor(() => expect(moveCalls()).toHaveLength(1))
@@ -130,15 +134,18 @@ it('keeps the captured Move source after the view and the selection change', asy
 it('keeps a reopened Move intent for the second habit after the first closed', async () => {
   server.habits = ['source', 'replacement', 'target'].map((id) => makeRoot(id)); acceptWrites()
   await renderHabitList()
+  const release = holdListReads()
   await openMove('source')
+  expect(await inventoryLoading()).toBeInTheDocument()
   await closeMove()
   await openMove('replacement')
+  await release()
   await pickDestination(/^target/)
   confirmMove()
   await waitFor(() => expect(moveCalls()).toHaveLength(1))
   expect(moveCalls()).toEqual([{ path: '/api/habits/replacement/parent', body: { parentId: 'target' } }])
 })
-it('keeps the open Move operation across a list reload and sends one write', async () => {
+it.each(['ready', 'error'] as const)('keeps the open Move operation across a list reload that ends %s and sends one write', async (outcome) => {
   server.habits = ['source', 'target', ...Array.from({ length: 9 }, (_, index) => `other-${index}`)].map((id) => makeRoot(id))
   let release = () => {}
   acceptWrites((req) => req.method === 'PUT' && req.path.endsWith('/parent') ? new Promise<Response>((resolve) => { release = () => resolve(new Response(null, { status: 204 })) }) : undefined)
@@ -148,8 +155,12 @@ it('keeps the open Move operation across a list reload and sends one write', asy
   fireEvent.change(screen.getByRole('textbox', { name: 'habits.moveParent.searchQuestion' }), { target: { value: 'targ' } })
   confirmMove()
   await waitFor(() => expect(moveCalls()).toHaveLength(1))
+  const readsBefore = apiCalls('GET', API.habits.list).length
+  if (outcome === 'error') server.handleRead = (req) => req.path === API.habits.list ? Response.json({ error: 'rejected' }, { status: 429, headers: { 'Retry-After': '3600' } }) : undefined
   rerenderList({ filters: { dateFrom: TOMORROW } })
-  await settle(client).catch(() => undefined)
+  await waitFor(() => expect(apiCalls('GET', API.habits.list).length).toBeGreaterThan(readsBefore))
+  await waitFor(() => expect(client.isFetching()).toBe(0))
+  if (outcome === 'error') expect(await screen.findByText('habits.loadError')).toBeInTheDocument()
   expect(moveDialog()).toBeInTheDocument()
   expect(screen.getByRole('textbox', { name: 'habits.moveParent.searchQuestion' })).toHaveValue('targ')
   await act(async () => { release() })
@@ -186,13 +197,22 @@ function seedKeyboardList() {
   acceptWrites()
 }
 
-it('keeps ring, menu, body and disclosure activation from reordering', async () => {
+it.each(['{Enter}', ' '])('keeps ring, menu, body and disclosure activation with "%s" from reordering', async (key) => {
+  const user = userEvent.setup()
   seedKeyboardList()
   const { client, container } = await renderHabitList({ view: 'today', filters: todayFilters })
-  const body = bodies(container)[1]!
-  body.focus()
-  await userEvent.setup().keyboard('{Enter}')
-  fireEvent.click(within(container.querySelector<HTMLElement>('[data-habit-id="parent"]')!).getByRole('button', { name: 'common.collapse' }))
+  const press = async (element: HTMLElement) => { element.focus(); expect(element).toHaveFocus(); await user.keyboard(key) }
+  const inRow = (id: string, selector: string) => container.querySelector<HTMLElement>(`[data-habit-id="${id}"] ${selector}`.trim())!
+  await press(inRow('second', '[data-habit-row-control="menu"]'))
+  await waitForLazyContent()
+  expect(await screen.findByRole('menuitem', { name: 'habits.actions.moveUnder' })).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  await press(bodies(container)[1]!)
+  const disclosure = within(inRow('parent', '')).getByRole('button', { name: 'common.collapse' })
+  await press(disclosure)
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  await press(inRow('first', '[data-habit-row-control="check"]'))
+  await waitFor(() => expect(apiCalls('POST', '/api/habits/first/log')).toHaveLength(1))
   await settle(client)
   expect(reorderCalls()).toEqual([])
 })
