@@ -4,9 +4,11 @@ import { SPACING, TOUCH_TARGET_MIN, typeRoles } from '@orbit/shared/theme'
 import { MAX_BULK_OPERATION_SIZE } from '@orbit/shared/api'
 import { useTranslation } from 'react-i18next'
 import { StyleSheet, Text, View } from 'react-native'
-import { Pressable, type PressableProps } from 'react-native-gesture-handler'
+import Animated, { type SharedValue } from 'react-native-reanimated'
+import { Touchable, type TouchableProps } from 'react-native-gesture-handler'
+import { PressFill } from '@/components/motion/press-fill'
 import { PressScale } from '@/components/motion/press-scale'
-import { usePressValue } from '@/components/motion/press-value'
+import { usePressColor, usePressValue } from '@/components/motion/press-value'
 import { CheckCircle2, FastForward, ArrowsMove, Trash2, X } from '@/components/ui/icons'
 import { createTokensV2, radius } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -35,17 +37,39 @@ interface SelectionTrayProps {
   completionReason?: string
 }
 
-function TrayPressable({ disabled = false, onPressIn, onPressOut, ...props }: Readonly<PressableProps>) {
+// WHY: The gesture handler `Pressable` keeps `pressed` in state on every press, so this takes the `Touchable` under it https://github.com/software-mansion/react-native-gesture-handler/blob/v3.3.0/packages/react-native-gesture-handler/src/v3/components/PressableWithTouchable.tsx
+function TrayPressable({ disabled = false, children, ...props }: Readonly<Omit<TouchableProps, 'children' | 'onPressIn' | 'onPressOut'> & { children: (press: SharedValue<boolean>) => ReactNode }>) {
   const press = usePressValue()
   return (
     <PressScale pressed={press.pressed} disabled={Boolean(disabled)}>
-      <Pressable
-        {...props}
-        disabled={disabled}
-        onPressIn={(event) => { press.onPressIn(); onPressIn?.(event) }}
-        onPressOut={(event) => { press.onPressOut(); onPressOut?.(event) }}
-      />
+      <Touchable {...props} accessible disabled={disabled} onPressIn={press.onPressIn} onPressOut={press.onPressOut}>
+        {children(press.pressed)}
+      </Touchable>
     </PressScale>
+  )
+}
+
+function ActionFill({ press, rest, down }: Readonly<{ press: SharedValue<boolean>; rest: string; down: string }>) {
+  return <PressFill press={press} restStyle={{ backgroundColor: rest }} pressedStyle={{ backgroundColor: down }} pointerEvents="none" accessible={false} data-press-fill="" style={styles.actionFill} />
+}
+
+function SelectAllFace({ press, label }: Readonly<{ press: SharedValue<boolean>; label: string }>) {
+  const { currentScheme, currentTheme } = useAppTheme()
+  const tokens = createTokensV2(currentScheme, currentTheme)
+  const tint = usePressColor(press, tokens.fg2, tokens.fg1)
+  return (
+    <>
+      <PressFill
+        press={press}
+        restStyle={{ opacity: 0 }}
+        pressedStyle={{ opacity: 1 }}
+        testID="selection-all-fill"
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.selectAllFill, { backgroundColor: tokens.bgHoverOpaque }]}
+      />
+      <Animated.Text style={[styles.selectAllText, { color: tokens.fg2 }, tint]}>{label}</Animated.Text>
+    </>
   )
 }
 
@@ -74,13 +98,14 @@ function SelectionAction({
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(!disabled)}
       onBlur={() => setFocused(false)}
-      style={({ pressed }) => [
-        styles.actionBtn,
-        { backgroundColor: (pressed || hovered || focused) && !disabled ? pressedFill : 'transparent' },
-        disabled ? styles.disabled : null,
-      ]}
+      style={[styles.actionBtn, disabled ? styles.disabled : null]}
     >
-      {children}
+      {(press) => (
+        <>
+          <ActionFill press={press} rest={(hovered || focused) && !disabled ? pressedFill : 'transparent'} down={disabled ? 'transparent' : pressedFill} />
+          {children}
+        </>
+      )}
     </TrayPressable>
   )
 }
@@ -146,19 +171,7 @@ export function SelectionTray({
           onPress={allSelected ? onDeselectAll : onSelectAll}
           style={styles.selectAllBtn}
         >
-          {({ pressed }) => (
-            <>
-              <View
-                testID="selection-all-fill"
-                pointerEvents="none"
-                importantForAccessibility="no-hide-descendants"
-                style={[styles.selectAllFill, { backgroundColor: tokens.bgHoverOpaque, opacity: pressed ? 1 : 0 }]}
-              />
-              <Text style={[styles.selectAllText, { color: pressed ? tokens.fg1 : tokens.fg2 }]}>
-                {allSelected ? deselectAllLabel : selectAllLabel}
-              </Text>
-            </>
-          )}
+          {(press) => <SelectAllFace press={press} label={allSelected ? deselectAllLabel : selectAllLabel} />}
         </TrayPressable>
       </View>
       <View style={styles.actions}>
@@ -202,12 +215,14 @@ export function SelectionTray({
           accessibilityRole="button"
           accessibilityLabel={closeLabel}
           onPress={onClose}
-          style={({ pressed }) => [
-            styles.actionBtn,
-            { backgroundColor: pressed ? tokens.bgHoverOpaque : 'transparent' },
-          ]}
+          style={styles.actionBtn}
         >
-          <X size={20} color={tokens.fg2} strokeWidth={2} />
+          {(press) => (
+            <>
+              <ActionFill press={press} rest="transparent" down={tokens.bgHoverOpaque} />
+              <X size={20} color={tokens.fg2} strokeWidth={2} />
+            </>
+          )}
         </TrayPressable>
       </View>
       {skippableCount > 0 && skippableCount < count ? <Text style={[styles.moveLimit, { color: tokens.fg2 }]}>{t('habits.bulkBar.skipEligible', { count: skippableCount })}</Text> : null}
@@ -270,6 +285,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  actionFill: {
+    position: 'absolute',
+    inset: 0,
+    borderRadius: 999,
   },
   disabled: {
     opacity: 0.45,
