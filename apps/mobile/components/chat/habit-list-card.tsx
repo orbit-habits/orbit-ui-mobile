@@ -9,10 +9,12 @@ import { Pressable, Text, View } from 'react-native'
 import { useChatNavigation } from '@/hooks/use-chat-navigation'
 import { useTranslation } from 'react-i18next'
 import type { HabitListCard as HabitListCardData } from '@orbit/shared/types/chat'
+import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import { habitListOccurrenceFilters, habitListReadControl, habitListRowState } from '@orbit/shared/chat/habit-list-core'
 import { formatAPIDate } from '@orbit/shared/utils'
 import { BlockFrame, useReadActionScope } from './read-block-frame'
 import { HabitCheck } from '@/components/habits/habit-check'
+import { usePressValue } from '@/components/motion/press-value'
 
 import { useHabits } from '@/hooks/use-habit-queries'
 import { useLogHabit } from '@/hooks/use-habit-logging'
@@ -21,6 +23,16 @@ import { useAppTheme } from '@/lib/use-app-theme'
 
 const PAGE_SIZE = 20
 const useHabitBlockLog = createUseHabitBlockLog({ useState, useRef })
+
+function HabitListToggle({ label, disabled, onPress, status, statusLabel }: Readonly<{ label: string; disabled: boolean; onPress: () => void; status: HabitStatus; statusLabel: string }>) {
+  const press = usePressValue()
+  return (
+    <Pressable disabled={disabled} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut}
+      style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center' }}>
+      <HabitCheck status={status} label={statusLabel} press={press.pressed} pressDisabled={disabled} />
+    </Pressable>
+  )
+}
 
 export function HabitListCard({ habitList }: Readonly<{ habitList: HabitListCardData }>) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
@@ -45,12 +57,11 @@ export function HabitListCard({ habitList }: Readonly<{ habitList: HabitListCard
       label={t('chat.habitList.open', { name: item.title })}
       onOpen={() => navigate({ pathname: '/habits/[id]', params: { id: item.id, ...(habitList.date ? { date: habitList.date } : {}) } })}
       control={occurrence ? (
-        <Pressable disabled={unavailable} accessibilityRole="button" accessibilityLabel={t(logged ? 'chat.habitList.unlog' : 'chat.habitList.log', { name: item.title })} onPress={() => {
+        <HabitListToggle disabled={unavailable} label={t(logged ? 'chat.habitList.unlog' : 'chat.habitList.log', { name: item.title })}
+          status={skippedLabel ? 'empty' : control.status} statusLabel={skippedLabel ?? t(control.statusKey)} onPress={() => {
           if (unavailable || !habitListReadControl(occurrence, item.status, occurrenceDate, readScope).writeAllowed) return
           void log({ habitId: item.id, date: occurrenceDate, intent: logged ? 'unlog' : 'log' })
-        }} style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center' }}>
-          {({ pressed }) => <HabitCheck status={skippedLabel ? 'empty' : control.status} label={skippedLabel ?? t(control.statusKey)} feedback={pressed} />}
-        </Pressable>
+        }} />
       ) : <View style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center' }}><HabitCheck status={skippedLabel ? 'empty' : snapshotCheck.status} label={skippedLabel ?? t(snapshotCheck.statusKey)} /></View>} />
   })
 
