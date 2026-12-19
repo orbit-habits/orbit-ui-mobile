@@ -2907,7 +2907,9 @@ const ciCases = async () => {
   same("drive: a GitHub 504 gets one rerun", only(gateway.calls, "rerunFailed").length, 1)
   const barrier = await run(["Require deployment barriers for schema contractions"], [], "Guard Migrations", true)
   same("drive: a Guard Migrations barrier failure parks the ticket and starts no order", [barrier.launched.length, parkWrites(barrier)], [0, PARKED_ONCE])
-  const other = await run(["Unit tests"], [["actions/jobs/11/logs", "AssertionError: expected 1 to be 2\n"]], "Unit Tests", true)
+  const moved = await run(["Require deployment barriers for schema contractions"], [], "Unit Tests", true)
+  same("drive: a Unit Tests barrier failure parks the ticket and starts no order", [moved.launched.length, parkWrites(moved)], [0, PARKED_ONCE])
+  const other = await run(["Unit tests"],[["actions/jobs/11/logs", "AssertionError: expected 1 to be 2\n"]], "Unit Tests", true)
   T("drive: any other failure gives one ci-fix order with the failed lines", other.launched.length === 1 && /AssertionError/.test(orderText(other)) && only(other.calls, "rerunFailed").length === 0)
 
   const recorded = READS.failedJobLog

@@ -31,7 +31,8 @@ const MARKER = /^<!-- orbit-drive:([a-z-]+) -->/
 const GUARD_MARKER = /^<!-- deleted-test-guard:([0-9a-f]{40}) -->/
 const GUARD_AUTHOR = "github-actions"
 const SHA = /^[0-9a-f]{40}$/
-const BARRIER_CHECK = "Guard Migrations"
+/** orbit-api runs the barrier step in `Unit Tests`; its older pull requests and push runs report it as `Guard Migrations`. */
+const BARRIER_CHECKS = new Set(["Guard Migrations", "Unit Tests"])
 const BARRIER_STEP = "Require deployment barriers for schema contractions"
 const SETUP_STEP = "Set up job"
 /** The checks that read only the pull request, so a rerun at the same head, text and labels gives the same result. */
@@ -1265,7 +1266,7 @@ export const isDeterministicCheck = (name) => DETERMINISTIC_CHECKS.has(name)
  * otherwise a fix order. A deterministic check is never a rerun: its failure goes to a fix order.
  */
 export const classifyCheckFailure = ({ name, failedSteps }) => {
-  if (name === BARRIER_CHECK && failedSteps.includes(BARRIER_STEP)) return "needs-owner"
+  if (BARRIER_CHECKS.has(name) &&failedSteps.includes(BARRIER_STEP)) return "needs-owner"
   return failedSteps.some((step) => step === SETUP_STEP || CHECKOUT_STEP.test(step) || GATE_STEPS.has(step)) && !isDeterministicCheck(name) ? "rerun" : "ci-fix"
 }
 
