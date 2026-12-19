@@ -20,7 +20,9 @@ function symlink(targetPkg, intoPkg) {
   fs.mkdirSync(destDir, { recursive: true });
   try {
     fs.rmSync(dst, { recursive: true, force: true });
-  } catch {}
+  } catch {
+    // WHY: When the old path stays, symlinkSync below throws EEXIST: https://nodejs.org/api/fs.html#fssymlinksynctarget-path-type-callback
+  }
   fs.symlinkSync(src, dst, "junction");
 }
 

@@ -24,6 +24,8 @@ export function useReminderPermission(reminderEnabled: boolean, onToggleReminder
     showNotice: reminderEnabled && isSupported && permissionStatus !== 'granted' && (
       permissionStatus !== null || !permissionCanAskAgain || permissionNotGrantedAfterRequest
     ),
-    openSettings: () => { void Linking.openSettings().catch(() => undefined) },
+    openSettings: () => { void Linking.openSettings().catch(() => {
+      // WHY: The notice and its settings action stay on screen, so the user can try again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    }) },
   }
 }

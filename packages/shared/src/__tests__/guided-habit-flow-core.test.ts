@@ -128,6 +128,18 @@ describe('shared guided habit flow', () => {
     mounted.unmount()
   })
 
+  it('keeps the emoji the person picks while Orbit suggests one', async () => {
+    const read = deferredRead()
+    const mounted = mountFlow(read.readPhrase)
+    void act(() => mounted.flow.changeTitle('water the plants'))
+    await act(async () => { void mounted.flow.suggestEmoji() })
+    void act(() => mounted.flow.chooseEmoji('🎸'))
+    await act(async () => { read.arrive({ ...DAILY_AT_SEVEN, emoji: '🪴' }) })
+    expect(mounted.values.emoji).toBe('🎸')
+    expect(mounted.flow.proposals.emoji).toBe(false)
+    mounted.unmount()
+  })
+
   type ScheduleController = ReturnType<typeof mountFlow>['flow']['controller']
   it.each<[string, (controller: ScheduleController) => void, (mounted: ReturnType<typeof mountFlow>) => void]>([
     ['a repeat', (controller) => controller.setRecurrence({ unit: 'Week', quantity: 1, days: ['Monday'], monthDays: [], flexible: false, intervalWeeks: 1 }), ({ values }) => expect(values).toMatchObject({ frequencyUnit: 'Week', days: ['Monday'] })],

@@ -392,7 +392,8 @@ function usePushNotificationsController(): UsePushNotificationsReturn {
         return
       }
       await AsyncStorage.removeItem(disabledStorageKey)
-    } catch {
+    } catch (error) {
+      Sentry.captureException(error, { tags: { operation: 'push_disabled_preference_write' } })
     }
   }, [disabledStorageKey])
 

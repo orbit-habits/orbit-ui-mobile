@@ -7,20 +7,29 @@ export interface HabitSetupRunInput extends Pick<HabitSetupSuggestionRequest, 't
   onSchedule?: (schedule: HabitSetupSuggestion) => void
 }
 
+/** `detailsFailed` marks a run whose lists call failed, so it holds only the first answer. */
+export type HabitSetupRunResult = HabitSetupSuggestion & { detailsFailed?: true }
+
 /**
  * Asks for the schedule first, then for the lists. The two calls count as one message. An answer
  * without `isComplete: false` is the whole setup, which covers a cached title and an API that does
- * not know `stage`. The second answer gives only the lists, and its failure rejects the run.
+ * not know `stage`. The second answer gives only the lists. Its failure keeps the first one, unless `endsRun` refuses it.
  */
 export async function runHabitSetupStages(
   { plan = 'both-stages', onSchedule, ...request }: HabitSetupRunInput,
   ask: (request: HabitSetupSuggestionRequest) => Promise<HabitSetupSuggestion>,
-): Promise<HabitSetupSuggestion> {
+  endsRun: (error: unknown) => boolean = () => false,
+): Promise<HabitSetupRunResult> {
   if (plan === 'one-call') return ask(request)
   const schedule = await ask({ ...request, stage: 'schedule' })
   if (plan === 'schedule-only') return schedule
   onSchedule?.(schedule)
   if (schedule.isComplete !== false) return schedule
-  const { subHabits, checklistItems } = await ask({ ...request, stage: 'details' })
-  return { ...schedule, subHabits, checklistItems, isComplete: true }
+  try {
+    const { subHabits, checklistItems } = await ask({ ...request, stage: 'details' })
+    return { ...schedule, subHabits, checklistItems, isComplete: true }
+  } catch (error) {
+    if (endsRun(error)) throw error
+    return { ...schedule, detailsFailed: true }
+  }
 }

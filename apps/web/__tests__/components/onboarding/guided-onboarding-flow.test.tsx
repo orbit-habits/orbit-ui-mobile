@@ -623,3 +623,41 @@ it('renders the current onboarding with the flag off', () => {
   expect(screen.getByRole('heading', { name: en.onboarding.flow.what.title })).toBeInTheDocument()
   expect(screen.queryByText(en.onboarding.flow.guided.intro.talk.title)).toBeNull()
 })
+
+describe.each(locales.flatMap((entry) => [true, false].map((guided) => ({ ...entry, guided }))))('a new signed-out start with a habit in the device draft, $locale, guided $guided', ({ locale, messages, guided }) => {
+  const flow = messages.onboarding.flow
+  const firstQuestion = guided ? flow.guided.what.question : flow.what.title
+  let analytics: typeof import('@/lib/posthog')
+  let sent: string[]
+  beforeEach(async () => {
+    analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')
+    sent = []
+    analytics.setPreAccountRelay({ step: (event) => sent.push(event.name), finish: () => undefined, close: () => undefined })
+    mocks.completed.mockImplementation(analytics.captureGuidedFlowCompleted)
+  })
+  afterEach(() => { analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
+
+  it('opens the saved plan after a close on the reminder question, and the draft keeps one habit', async () => {
+    mocks.createHabit.mockImplementation((input: Parameters<OnboardingActions['createHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)), title: input.title }))
+    useOnboardingDraftStore.setState({ introSeen: true })
+    mount(locale, messages, { isLive: false, guided })
+    const field = guided ? screen.getByLabelText(firstQuestion, { selector: 'textarea' }) : screen.getByRole('textbox')
+    fireEvent.change(field, { target: { value: flow.what.starters.walk } })
+    await act(async () => { press(flow.continue) })
+    await act(async () => { press(flow.create) })
+    const [habit] = useOnboardingDraftStore.getState().habits
+    cleanup()
+    useOnboardingDraftStore.setState({ introSeen: false })
+
+    mount(locale, messages, { isLive: false, guided })
+    expect(screen.getByText(flow.done.signedOutTitle)).toBeInTheDocument()
+    expect(screen.getByText(habit!.title)).toBeInTheDocument()
+    expect(screen.queryByText(firstQuestion)).toBeNull()
+    expect(screen.queryByText(flow.guided.intro.talk.title)).toBeNull()
+    await act(async () => { press(flow.done.signIn) })
+    expect(mocks.finishOnboarding).toHaveBeenCalledOnce()
+    expect(useOnboardingDraftStore.getState().habits).toHaveLength(1)
+    expect(mocks.createHabit).toHaveBeenCalledOnce()
+    expect(sent, 'a resumed start runs no questions').not.toContain('guided_flow_completed')
+  })
+})
