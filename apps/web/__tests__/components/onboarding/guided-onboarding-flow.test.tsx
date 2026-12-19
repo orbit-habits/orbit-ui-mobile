@@ -627,6 +627,15 @@ it('renders the current onboarding with the flag off', () => {
 describe.each(locales.flatMap((entry) => [true, false].map((guided) => ({ ...entry, guided }))))('a new signed-out start with a habit in the device draft, $locale, guided $guided', ({ locale, messages, guided }) => {
   const flow = messages.onboarding.flow
   const firstQuestion = guided ? flow.guided.what.question : flow.what.title
+  let analytics: typeof import('@/lib/posthog')
+  let sent: string[]
+  beforeEach(async () => {
+    analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')
+    sent = []
+    analytics.setPreAccountRelay({ step: (event) => sent.push(event.name), finish: () => undefined, close: () => undefined })
+    mocks.completed.mockImplementation(analytics.captureGuidedFlowCompleted)
+  })
+  afterEach(() => { analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
 
   it('opens the saved plan after a close on the reminder question, and the draft keeps one habit', async () => {
     mocks.createHabit.mockImplementation((input: Parameters<OnboardingActions['createHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)), title: input.title }))
@@ -649,6 +658,6 @@ describe.each(locales.flatMap((entry) => [true, false].map((guided) => ({ ...ent
     expect(mocks.finishOnboarding).toHaveBeenCalledOnce()
     expect(useOnboardingDraftStore.getState().habits).toHaveLength(1)
     expect(mocks.createHabit).toHaveBeenCalledOnce()
-    expect(mocks.completed, 'a resumed start runs no questions').not.toHaveBeenCalled()
+    expect(sent, 'a resumed start runs no questions').not.toContain('guided_flow_completed')
   })
 })

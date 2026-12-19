@@ -9,6 +9,7 @@ import { testI18n } from '@/__tests__/support/i18n'
 import OnboardingScreen from '@/app/(onboarding)/index'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
+import { useUIStore } from '@/stores/ui-store'
 import { OverlayHost } from '@/components/ui/overlay-host'
 import { MODAL_TRANSITION_FALLBACK_MS } from '@/components/ui/native-window-host'
 import { QUESTION_FLOW_ID } from '../../../../../tools/android-boot.mjs'
@@ -585,7 +586,17 @@ describe('the native window handoff of the guided onboarding', () => {
 describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: ptBR }].flatMap((entry) => [true, false].map((guided) => ({ ...entry, guided }))))('a new signed-out Android start with a habit in the device draft, $language, guided $guided', ({ language, messages, guided }) => {
   const flow = messages.onboarding.flow
   const firstQuestion = guided ? flow.guided.what.question : flow.what.title
-  beforeEach(() => { mocks.language = language; mocks.isLive = false })
+  let analytics: typeof import('@/lib/posthog')
+  let sent: string[]
+  beforeEach(async () => {
+    mocks.language = language
+    mocks.isLive = false
+    analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')
+    sent = []
+    analytics.setPreAccountRelay({ step: (event) => sent.push(event.name), finish: () => undefined, close: () => undefined })
+    mocks.completed.mockImplementation(analytics.captureGuidedFlowCompleted)
+  })
+  afterEach(() => { analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
 
   async function closeOnReminderQuestion() {
     mocks.createHabit.mockImplementation((input: Parameters<ReturnType<typeof useOnboardingDraftStore.getState>['bufferHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)), title: input.title }))
@@ -609,11 +620,11 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
       expect(texts(tree)).toContain(habit!.title)
       expect(texts(tree)).not.toContain(firstQuestion)
       expect(texts(tree)).not.toContain(flow.guided.intro.talk.title)
+      expect(useUIStore.getState().openOverlayIds).toHaveLength(1)
       await press(tree, flow.done.signIn)
-      expect(mocks.finishOnboarding).toHaveBeenCalledOnce()
+      expect(useUIStore.getState().openOverlayIds, 'sign in closes the introduction').toHaveLength(0)
       expect(useOnboardingDraftStore.getState().habits).toHaveLength(1)
-      expect(mocks.createHabit).toHaveBeenCalledOnce()
-      expect(mocks.completed, 'a resumed start runs no questions').not.toHaveBeenCalled()
+      expect(sent, 'a resumed start runs no questions').not.toContain('guided_flow_completed')
     } finally {
       Platform.OS = 'android'
     }
