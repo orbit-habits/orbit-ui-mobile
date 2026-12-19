@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { createTokensV2 } from '@/lib/theme'
 import { Sheet } from '@/components/ui/sheet'
+import { controlStyle } from '@/__tests__/support/press-feedback'
 
 const motion = vi.hoisted(() => ({ reducedMotion: false }))
 
@@ -37,15 +38,12 @@ function closeControl(header: ReactTestRenderer): ReactTestInstance {
   return controls[0]!
 }
 
-function controlStyle(control: ReactTestInstance, pressed: boolean) {
-  const style = control.props.style as StyleProp<ViewStyle> | ((state: { pressed: boolean }) => StyleProp<ViewStyle>)
-  return StyleSheet.flatten(typeof style === 'function' ? style({ pressed }) : style)
-}
-
 function glyphLayer(control: ReactTestInstance) {
   const layers = control.findAll((node) => typeof node.type === 'string' && node.props['data-slot'] === 'press-scale')
-  expect(layers, 'a press scale layer holds the close glyph inside the control').toHaveLength(1)
-  return StyleSheet.flatten(layers[0]!.props.style as StyleProp<ViewStyle>)
+  expect(layers, 'the unscaled face of the control, then the press scale layer of the glyph').toHaveLength(2)
+  const [face, glyph] = layers.map((layer) => StyleSheet.flatten(layer.props.style as StyleProp<ViewStyle>))
+  expect(face).toMatchObject({ transform: [{ scale: 1 }] })
+  return glyph
 }
 
 describe('sheet close press scale', () => {
@@ -57,8 +55,8 @@ describe('sheet close press scale', () => {
       expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }] })
       await act(() => (closeControl(header).props.onPressIn as () => void)())
       expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 0.96 }] })
-      const pressed = controlStyle(closeControl(header), true)
-      expect(pressed.transform).toBeUndefined()
+      const pressed = controlStyle(closeControl(header))
+      expect(pressed.transform).toEqual([{ scale: 1 }])
       expect(pressed).toMatchObject({ backgroundColor: createTokensV2().bgHover, borderRadius: 999, overflow: 'hidden' })
       expect(Number(pressed.width)).toBeGreaterThanOrEqual(48)
       expect(Number(pressed.minHeight)).toBeGreaterThanOrEqual(48)
