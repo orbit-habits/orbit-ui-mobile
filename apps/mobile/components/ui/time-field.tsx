@@ -3,6 +3,7 @@ import { INTERACTION_FILL_CLEARANCE, SPACING, TOUCH_TARGET_MIN } from '@orbit/sh
 import { useEffect, useRef, useState } from 'react'
 import { InsetFocusPressable } from './inset-focus-pressable'
 import { PressScale } from '@/components/motion/press-scale'
+import { useSharedValue, useAnimatedStyle } from 'react-native-reanimated'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import {
   ScrollView,
@@ -60,8 +61,14 @@ interface TimeColumnProps {
   onSelect: (value: number | string) => void
 }
 
-function pressedOptionBackground(tokens: Tokens, selected: boolean, pressed: boolean) {
-  return selected || pressed ? tokens.bgHover : 'transparent'
+function useHeldByPressOrTouch() {
+  const held = useSharedValue(false)
+  const holders = useRef({ press: false, touch: false })
+  function hold(holder: 'press' | 'touch', down: boolean) {
+    holders.current[holder] = down
+    held.value = holders.current.press || holders.current.touch
+  }
+  return { held, hold }
 }
 
 function TimeOption({
@@ -77,15 +84,18 @@ function TimeOption({
   scrollGesture: NativeGesture
   tokens: Tokens
 }>) {
-  const [touchPressed, setTouchPressed] = useState(false)
+  const { held, hold } = useHeldByPressOrTouch()
+  const restFill = selected ? tokens.bgHover : 'transparent'
+  const heldFill = tokens.bgHover
+  const fillStyle = useAnimatedStyle(() => ({ backgroundColor: held.value ? heldFill : restFill }))
   const tapGesture = useTapGesture({
     maxDistance: 8,
     maxDuration: 2 ** 31 - 1,
     simultaneousWith: scrollGesture,
     runOnJS: true,
-    onBegin: () => setTouchPressed(true),
+    onBegin: () => hold('touch', true),
     onDeactivate: (event) => { if (!event.canceled && !selected) onSelect() },
-    onFinalize: () => setTouchPressed(false),
+    onFinalize: () => hold('touch', false),
   })
   return (
     <GestureDetector gesture={tapGesture}><RadioItem selected={selected} onSelect={onSelect}>
@@ -94,12 +104,11 @@ function TimeOption({
         accessibilityLabel={formattedValue}
         accessibilityRole="radio"
         accessibilityState={{ checked: selected }}
-        style={({ pressed }) => [
-          styles.option,
-          { backgroundColor: pressedOptionBackground(tokens, selected, pressed || touchPressed) },
-        ]}
+        onPressIn={() => hold('press', true)}
+        onPressOut={() => hold('press', false)}
+        style={[styles.option, fillStyle as ViewStyle]}
       >
-        {({ pressed }) => <PressScale pressed={pressed || touchPressed} disabled={false}>
+        <PressScale pressed={held} disabled={false}>
           <Text
             style={[
               styles.optionLabel,
@@ -108,7 +117,7 @@ function TimeOption({
           >
             {formattedValue}
           </Text>
-        </PressScale>}
+        </PressScale>
       </InsetFocusPressable>
     </RadioItem></GestureDetector>
   )

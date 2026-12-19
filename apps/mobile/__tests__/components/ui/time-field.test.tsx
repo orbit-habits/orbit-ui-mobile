@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { Profiler, useState } from 'react'
 import type { Time24 } from '@orbit/shared/contracts/forms'
 import { Pressable, StyleSheet, TextInput, View, type ViewStyle } from 'react-native'
 import Yoga, { type Node as YogaNode } from 'yoga-layout'
@@ -12,6 +12,7 @@ import {
 
 import { TimeField } from '@/components/ui/time-field'
 import { PillButton } from '@/components/ui/pill-button'
+import { GestureDetector } from 'react-native-gesture-handler'
 import { createTokensV2 } from '@/lib/theme'
 import { focusHost, withFocusProvenance } from '../../support/focus-provenance'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
@@ -216,13 +217,14 @@ describe('TimeField', () => {
     const tokens = createTokensV2('purple', 'dark')
 
     for (const option of [...selectedOptions, unselected]) {
-      expect(StyleSheet.flatten(option.props.style({ pressed: false }))).toMatchObject({ borderRadius: 12, overflow: 'hidden' })
-      expect(StyleSheet.flatten(option.props.style({ pressed: false })).borderWidth ?? 0).toBe(0)
+      const resting = pressableStyle(option.findByType(Pressable), false)
+      expect(resting).toMatchObject({ borderRadius: 12, overflow: 'hidden' })
+      expect(resting.borderWidth ?? 0).toBe(0)
     }
-    expect(StyleSheet.flatten(unselected.props.style({ pressed: true })).backgroundColor).toBe(tokens.bgHover)
+    expect(pressableStyle(unselected.findByType(Pressable), true).backgroundColor).toBe(tokens.bgHover)
     for (const selected of selectedOptions) {
       for (const pressed of [false, true]) {
-        expect(StyleSheet.flatten(selected.props.style({ pressed })).backgroundColor).toBe(tokens.bgHover)
+        expect(pressableStyle(selected.findByType(Pressable), pressed).backgroundColor).toBe(tokens.bgHover)
       }
       const label = selected.findAll((node: any) => node.type === 'Text')[0]
       expect(StyleSheet.flatten(label.props.style).color).toBe(tokens.fg1)
@@ -572,5 +574,54 @@ await Promise.resolve()
 
     expect(radioOption(tree, 'common.hours', '23').props.accessibilityState.checked).toBe(true)
     expect(radioOption(tree, 'common.hours', '00').props.accessibilityState.checked).toBe(false)
+  })
+})
+
+describe('TimeField option press', () => {
+  it.each(['touch', 'press'] as const)('renders nothing on a %s and lights the option without a render', async (source) => {
+    mockUses24HourClock = true
+    __resetTestHostConfig()
+    let renders = 0
+    let tree: any
+    await TestRenderer.act(async () => {
+      await Promise.resolve()
+      tree = TestRenderer.create(<Profiler id="time" onRender={() => { renders += 1 }}><TimeField value="21:00" onChange={vi.fn()} /></Profiler>)
+    })
+    await openPicker(tree)
+    const host = () => column(tree, 'common.hours').find((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === '07')
+    const gesture = () => tree.root.findAllByType(GestureDetector).find((detector: any) =>
+      detector.props.gesture.config.onBegin && detector.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === '07').length > 0
+    ).props.gesture.config
+    const paint = () => ({
+      fill: StyleSheet.flatten(host().props.style).backgroundColor,
+      scale: StyleSheet.flatten(host().find((node: any) => typeof node.type === 'string' && node.props['data-slot'] === 'press-scale').props.style).transform,
+    })
+    const rest = { fill: 'transparent', scale: [{ scale: 1 }] }
+    const held = { fill: createTokensV2('purple', 'dark').bgHover, scale: [{ scale: 0.96 }] }
+    expect(paint()).toEqual(rest)
+    const before = renders
+    TestRenderer.act(() => { if (source === 'touch') gesture().onBegin(); else host().props.onPressIn() })
+    expect(paint()).toEqual(held)
+    TestRenderer.act(() => { if (source === 'touch') gesture().onFinalize(); else host().props.onPressOut() })
+    expect(paint()).toEqual(rest)
+    expect(renders - before).toBe(0)
+    await TestRenderer.act(async () => { await Promise.resolve(); tree.unmount() })
+  })
+
+  it('keeps the option lit while the touch holds it after the native press lets go', async () => {
+    mockUses24HourClock = true
+    __resetTestHostConfig()
+    let tree: any
+    await TestRenderer.act(async () => { await Promise.resolve(); tree = TestRenderer.create(<TimeField value="21:00" onChange={vi.fn()} />) })
+    await openPicker(tree)
+    const host = () => column(tree, 'common.hours').find((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === '07')
+    const gesture = tree.root.findAllByType(GestureDetector).find((detector: any) =>
+      detector.props.gesture.config.onBegin && detector.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === '07').length > 0
+    ).props.gesture.config
+    TestRenderer.act(() => { gesture.onBegin(); host().props.onPressIn(); host().props.onPressOut() })
+    expect(StyleSheet.flatten(host().props.style).backgroundColor).toBe(createTokensV2('purple', 'dark').bgHover)
+    TestRenderer.act(() => gesture.onFinalize())
+    expect(StyleSheet.flatten(host().props.style).backgroundColor).toBe('transparent')
+    await TestRenderer.act(async () => { await Promise.resolve(); tree.unmount() })
   })
 })
