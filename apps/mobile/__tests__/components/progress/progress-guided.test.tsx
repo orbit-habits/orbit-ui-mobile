@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => {
   push: vi.fn(),
   captureEvent: vi.fn(),
   captureCompleted: vi.fn(),
-  habits: {} as Record<string, unknown>,
+  habits: {},
   habitFilters: vi.fn(),
   refetchHabits: vi.fn(),
   }
