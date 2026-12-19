@@ -70,7 +70,7 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
   useEffect(() => {
     if (!prefetchAroundToday || prefetchStamp === null) return
     for (const neighbour of adjacentHabitDayFilters(filters, prefetchAroundToday)) {
-      void queryClient.prefetchQuery(habitListQueryOptions(neighbour, { completeDay }, queryClient, habitListAdapters))
+      void queryClient.prefetchQuery({ ...habitListQueryOptions(neighbour, { completeDay }, queryClient, habitListAdapters), staleTime: 'static' })
     }
   }, [completeDay, filters, prefetchAroundToday, prefetchStamp, queryClient])
 
