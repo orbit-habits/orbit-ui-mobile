@@ -1,4 +1,6 @@
 import React from 'react'
+import { AccessibilityInfo } from 'react-native'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -9,6 +11,8 @@ import {
   type StepUpTimingRecord,
 } from '@orbit/shared/utils'
 import { API } from '@orbit/shared/api'
+import { createMockConfigResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { profileKeys } from '@orbit/shared/query'
 import StepUpScreen from '@/app/step-up'
 import { advanceAccountGeneration, advanceSessionEpoch } from '@/lib/session-epoch'
 import { expectPressPaint } from '@/__tests__/support/press-feedback'
@@ -18,6 +22,11 @@ import { applyPostHogGate } from '@/lib/posthog'
 import { clearAllTokens, setRefreshToken, setToken } from '@/lib/secure-store'
 import { bindStepUpStateToAccount, clearStepUpState, isStepUpVerified } from '@/lib/step-up-storage'
 import { useAuthStore } from '@/stores/auth-store'
+import { FlowShell } from '@/components/shell/flow-shell'
+import { fetchProfile } from '@/hooks/use-profile'
+import { setAccountId } from '@/lib/account-scope'
+import { apiClient } from '@/lib/api-client'
+import { configCache } from '@/lib/config-cache'
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 vi.setSystemTime(PINNED_TEST_TIME)
@@ -42,30 +51,19 @@ const mocks = vi.hoisted(() => ({
   server: vi.fn<(request: ApiRequest) => Response | Promise<Response>>(),
   operation: 'delete',
   profile: {
-    email: 'person@example.com',
     hasProAccess: false,
     planExpiresAt: null as string | null,
   },
   router: { replace: vi.fn() },
-  reducedMotion: false,
   guided: false,
 }))
 vi.hoisted(() => vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'posthog-test-key'))
 
-vi.mock('@/lib/motion', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/motion')>()), usePrefersReducedMotion: () => mocks.reducedMotion }))
-
+vi.unmock('@/hooks/use-flag')
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ operation: mocks.operation }),
   useRouter: () => mocks.router,
 }))
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, params?: Record<string, unknown>) =>
-      params ? `${key}:${JSON.stringify(params)}` : key,
-  }),
-}))
-vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.profile }) }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.guided }))
 vi.mock('posthog-react-native', () => ({
   PostHog: class {
     capture = (name: string, properties: unknown) => { mocks.events.push({ name, properties }) }
@@ -75,25 +73,32 @@ vi.mock('posthog-react-native', () => ({
     optOut = () => Promise.resolve()
   },
 }))
-vi.mock('@/hooks/use-date-format', () => ({
-  useDateFormat: () => ({ displayDate: (value: string) => `local:${value}`, displayDateNumeric: (value: string) => `numeric:${value}` }),
-}))
-vi.mock('@/components/shell/flow-shell', () => ({
-  FlowShell: ({ children, action }: Readonly<{ children: React.ReactNode; action?: React.ReactNode }>) =>
-    React.createElement(
-      'View',
-      null,
-      children,
-      React.createElement('View', { testID: 'shell-action' }, action),
-    ),
-}))
-
+const DELETION_AT = '2026-09-04T12:00:00Z'
+const DELETION_DATE = 'September 4, 2026'
+const DELETION_DATE_NUMERIC = '09/04/2026'
 const trees: TestTree[] = []
+const motionListeners = new Set<(reduced: boolean) => void>()
+let queryClient: QueryClient
 const storage = new Map<string, string>()
 const stepUpKey = (operation: StepUpOperation, accountId = 'user-1') => getStepUpStorageKey(operation, accountId)
 const storedRecord = (operation: StepUpOperation) => JSON.parse(storage.get(stepUpKey(operation))!) as StepUpTimingRecord
 let requests: ApiRequest[]
 const sent = () => requests.filter((request) => request.method === 'POST')
+
+function answerRead(path: string): Response {
+  if (path === API.profile.get) return Response.json(createMockProfile({ email: 'person@example.com', ...mocks.profile }))
+  if (path === API.config.get) return Response.json(createMockConfigResponse({ orbit_guided_flows: { enabled: mocks.guided, planRequirement: null } }))
+  throw new Error(`Unexpected read: ${path}`)
+}
+
+async function loadAccountReads() {
+  await queryClient.prefetchQuery({ queryKey: profileKeys.detail(), queryFn: fetchProfile })
+  await configCache.fetch(configCache.getSnapshot(), () => apiClient(API.config.get))
+}
+
+async function setReducedMotion(reduced: boolean) {
+  await TestRenderer.act(() => { for (const listener of motionListeners) listener(reduced) })
+}
 
 function flattenText(value: unknown): string {
   if (value == null) return ''
@@ -128,6 +133,7 @@ async function signIn() {
   await setRefreshToken('refresh-token')
   useAuthStore.setState({ user: { userId: 'user-1', name: 'Ada', email: 'session@example.com' }, sessionPhase: 'signed-in', isAuthenticated: true, isLoading: false, expiresAt: null })
   bindStepUpStateToAccount('user-1')
+  setAccountId('user-1')
 }
 
 async function settle() {
@@ -147,9 +153,10 @@ async function replaceAccount() {
 
 async function renderScreen(record: StepUpTimingRecord = liveRecord()) {
   for (const accountId of ['user-1', 'user-2']) storage.set(stepUpKey(record.operation, accountId), JSON.stringify(record))
+  await loadAccountReads()
   let tree: TestTree | undefined
   await TestRenderer.act(async () => {
-    tree = TestRenderer.create(<StepUpScreen />)
+    tree = TestRenderer.create(<QueryClientProvider client={queryClient}><StepUpScreen /></QueryClientProvider>)
     await Promise.resolve()
   })
   await settle()
@@ -219,28 +226,32 @@ async function expectSignOut(button: TestNode) {
 
 describe('mobile step up screen', () => {
   it.each([false, true])('paints the cancellation link while pressed (reduced motion: %s)', async (reducedMotion) => {
-    mocks.reducedMotion = reducedMotion
     const tree = await renderScreen()
+    await setReducedMotion(reducedMotion)
     const cancel = tree.root.findAll((node) => node.props.accessibilityRole === 'link' && node.props.accessibilityLabel === 'stepUp.cancel')[0]!
     expectPressPaint(cancel, { fill: createTokensV2('purple', 'dark').bgHover, borderRadius: 999, scale: reducedMotion ? 1 : 0.96 })
-    mocks.reducedMotion = false
+    await setReducedMotion(false)
   })
   beforeEach(async () => {
     vi.clearAllMocks()
     mocks.events.length = 0
     mocks.operation = 'delete'
     mocks.guided = false
-    mocks.profile.email = 'person@example.com'
     mocks.profile.hasProAccess = false
     mocks.profile.planExpiresAt = null
     storage.clear()
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((event: string, listener: (reduced: boolean) => void) => {
+      if (event === 'reduceMotionChanged') motionListeners.add(listener)
+      return { remove: () => { motionListeners.delete(listener) } }
+    }) as unknown as typeof AccessibilityInfo.addEventListener)
     vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key) => Promise.resolve(storage.get(key) ?? null))
     vi.spyOn(AsyncStorage, 'setItem').mockImplementation((key, value) => { storage.set(key, value); return Promise.resolve() })
     vi.spyOn(AsyncStorage, 'removeItem').mockImplementation((key) => { storage.delete(key); return Promise.resolve() })
     mocks.server.mockReset().mockImplementation((request) => Response.json(request.path === API.auth.confirmDeletion
-      ? { message: 'Account deactivated', scheduledDeletionAt: '2026-09-04T03:00:00Z' }
+      ? { message: 'Account deactivated', scheduledDeletionAt: DELETION_AT }
       : { message: 'Challenge accepted' }))
-    requests = stubApiFetch(mocks.server)
+    requests = stubApiFetch((request) => request.method === 'GET' ? answerRead(request.path) : mocks.server(request))
     clearStepUpState()
     await signIn()
     await applyPostHogGate(true)
@@ -252,12 +263,15 @@ describe('mobile step up screen', () => {
       await Promise.resolve()
     })
     clearStepUpState()
+    setAccountId(null)
+    queryClient.clear()
     await clearAllTokens()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
   const headings = (tree: TestTree) => tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'header').map((node) => flattenText(node.props.children))
+  const flowShells = (tree: TestTree) => tree.root.findAll((node) => node.type === FlowShell)
   const hostsWithTestId = (tree: TestTree, testID: string) => tree.root.findAll((node) => node.props.testID === testID && typeof node.type === 'string')
   const progressName = (tree: TestTree) => tree.root.findAll((node) => node.props.accessibilityRole === 'list' && typeof node.type === 'string')[0]?.props.accessibilityLabel
   const backArrow = (tree: TestTree, label: string) => tree.root.findAll((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function' && typeof node.type === 'string')[0]
@@ -272,7 +286,7 @@ describe('mobile step up screen', () => {
     expect(progressName(tree)).toBe('habits.flow.progress:{"position":3,"total":3}')
     expect(findText(tree.root, 'stepUp.body:{"email":"person@example.com"}').length).toBeGreaterThan(0)
     expect(findText(tree.root, 'stepUp.neverShare').length).toBeGreaterThan(0)
-    expect(hostsWithTestId(tree, 'shell-action')).toHaveLength(0)
+    expect(flowShells(tree)).toHaveLength(0)
     await TestRenderer.act(async () => { (backArrow(tree, 'common.back')!.props.onPress as () => void)(); await Promise.resolve() })
     expect(mocks.router.replace).toHaveBeenCalledWith('/profile/account')
   })
@@ -280,6 +294,7 @@ describe('mobile step up screen', () => {
   it('keeps the current layout with the flag off: the eyebrow, the title and the cancel link, with no flow frame', async () => {
     const tree = await renderScreen()
     expect(hostsWithTestId(tree, 'question-flow')).toHaveLength(0)
+    expect(flowShells(tree)).toHaveLength(1)
     expect(findText(tree.root, 'stepUp.eyebrow').length).toBeGreaterThan(0)
     expect(tree.root.findAll((node) => node.props.accessibilityRole === 'link' && node.props.accessibilityLabel === 'stepUp.cancel').length).toBeGreaterThan(0)
   })
@@ -336,7 +351,7 @@ describe('mobile step up screen', () => {
     const dialog = tree.root.findAll((node) => node.props.testID === 'result-dialog' && typeof node.type === 'string')[0]!
     expect(dialog.props.accessibilityLabel).toBe('result.title')
     expect(mocks.events.filter((event) => event.name === 'guided_flow_completed')).toEqual([{ name: 'guided_flow_completed', properties: { flow: 'delete_account', step_count: 3, used_ai_read: false } }])
-    expect(dialog.props.accessibilityHint).toBe(`result.account.${pro ? 'deletionScheduledPro' : 'deletionScheduled'}:{"date":"local:2026-09-04T03:00:00Z"}`)
+    expect(dialog.props.accessibilityHint).toBe(`result.account.${pro ? 'deletionScheduledPro' : 'deletionScheduled'}:{"date":"${DELETION_DATE}"}`)
     expect(dialog.findAll((node) => node.props.testID === 'orbit-mascot' && typeof node.type === 'string')[0]!.props['data-orbit-state' as never]).toBe('parado')
     await expectSignOut(findButton(dialog, 'stepUp.signOut'))
 
@@ -349,8 +364,8 @@ describe('mobile step up screen', () => {
     await TestRenderer.act(async () => { (modal.props.onRequestClose as () => void)(); await Promise.resolve() })
     expect(second.root.findAll((node) => node.props.testID === 'result-dialog')).toHaveLength(0)
     expect(second.root.findAll((node) => node.props.testID === 'question-flow-step-done' && typeof node.type === 'string')).toHaveLength(1)
-    expect(headings(second)).toEqual(['stepUp.successTitle:{"date":"numeric:2026-09-04T03:00:00Z"}'])
-    if (pro) expect(findText(second.root, 'stepUp.successPro:{"date":"local:2026-09-04T03:00:00Z"}').length).toBeGreaterThan(0)
+    expect(headings(second)).toEqual([`stepUp.successTitle:{"date":"${DELETION_DATE_NUMERIC}"}`])
+    if (pro) expect(findText(second.root, `stepUp.successPro:{"date":"${DELETION_DATE}"}`).length).toBeGreaterThan(0)
     await expectSignOut(findButton(second.root, 'stepUp.signOut'))
   })
 
@@ -402,11 +417,11 @@ describe('mobile step up screen', () => {
     const tree = await renderScreen()
     await enterCode(tree)
     await confirm(tree)
-    expect(findText(tree.root, 'local:2026-09-04T03:00:00Z').length).toBeGreaterThan(0)
+    expect(findText(tree.root, DELETION_DATE).length).toBeGreaterThan(0)
 
     await replaceAccount()
 
-    expect(findText(tree.root, 'local:2026-09-04T03:00:00Z')).toHaveLength(0)
+    expect(findText(tree.root, DELETION_DATE)).toHaveLength(0)
     expect(findButton(tree.root, 'stepUp.confirm').props.disabled).toBe(true)
   })
 
@@ -464,12 +479,12 @@ describe('mobile step up screen', () => {
       await confirm(tree)
 
       await replaceAccount()
-      await answerAndExpectRead(response, Response.json({ message: 'confirmed', scheduledDeletionAt: '2026-09-04T03:00:00Z' }))
+      await answerAndExpectRead(response, Response.json({ message: 'confirmed', scheduledDeletionAt: DELETION_AT }))
 
       expect(storage.has(stepUpKey(operation))).toBe(true)
       expect(isStepUpVerified(operation)).toBe(false)
       expect(mocks.router.replace).not.toHaveBeenCalled()
-      expect(findText(tree.root, 'local:2026-09-04T03:00:00Z')).toHaveLength(0)
+      expect(findText(tree.root, DELETION_DATE)).toHaveLength(0)
     },
   )
 
@@ -493,7 +508,7 @@ describe('mobile step up screen', () => {
 
       expect(isStepUpVerified(operation)).toBe(false)
       expect(mocks.router.replace).not.toHaveBeenCalled()
-      expect(findText(tree.root, 'local:2026-09-04T03:00:00Z')).toHaveLength(0)
+      expect(findText(tree.root, DELETION_DATE)).toHaveLength(0)
     },
   )
 
@@ -702,7 +717,7 @@ describe('mobile step up screen', () => {
     const tree = await renderScreen()
     await enterCode(tree)
     await confirm(tree)
-    expect(findText(tree.root, 'local:2026-09-04T03:00:00Z').length).toBeGreaterThan(0)
+    expect(findText(tree.root, DELETION_DATE).length).toBeGreaterThan(0)
 
     await expectSignOut(findButton(tree.root, 'stepUp.signOut'))
   })
@@ -713,7 +728,7 @@ describe('mobile step up screen', () => {
     const tree = await renderScreen()
     await enterCode(tree)
     await confirm(tree)
-    expect(findText(tree.root, 'local:2026-09-04T03:00:00Z').length).toBeGreaterThan(0)
+    expect(findText(tree.root, DELETION_DATE).length).toBeGreaterThan(0)
   })
 
   it('routes cancel to Profile', async () => {
