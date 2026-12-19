@@ -74,7 +74,7 @@ export function applyHabitLogSuccess(queryClient: QueryClient, response: LogHabi
       void queryClient.invalidateQueries({ queryKey: profileKeys.all })
     }
 
-    if (response.isFirstCompletionToday || response.xpEarned || response.newAchievementIds?.length) {
+    if (variables.intent === 'unlog' || response.isFirstCompletionToday || response.xpEarned || response.newAchievementIds?.length) {
       void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
     }
 

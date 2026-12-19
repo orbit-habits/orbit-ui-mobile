@@ -1,8 +1,8 @@
 import { buildCalendarDayMap } from '../utils/habits'
 import { formatAPIDate, parseAPIDate } from '../utils/dates'
 import type { CalendarDayEntry } from '../types/calendar'
-import type { QueryClient, QueryKey, RefetchOptions } from '@tanstack/query-core'
-import { replaceEqualDeep } from '@tanstack/query-core'
+import type { InvalidateQueryFilters, QueryClient, QueryKey, RefetchOptions } from '@tanstack/query-core'
+import { partialMatchKey, replaceEqualDeep } from '@tanstack/query-core'
 import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
 import { removeHabitDetailChild } from '../utils/habit-detail-flow'
@@ -345,28 +345,42 @@ export function deduplicateHabitList(items: HabitScheduleItem[]): HabitScheduleI
   return Array.from(new Map(items.map((item) => [item.id, item])).values())
 }
 
-export function invalidateHabitDependents(queryClient: QueryClient, habitId: string, includeLists = true): void {
+export type ShownQuery = NonNullable<InvalidateQueryFilters['predicate']>
+
+/** The query keys of each screen that stays mounted while another screen shows. */
+export const offScreenQueryKeys = new Set<readonly QueryKey[]>()
+
+/** The queries that a log reads at once. The shell holds the gamification profile and shows none of it, and `applyHabitLogSuccess` reads it when a log changes it. */
+export function showsAfterHabitLog(): ShownQuery {
+  const hidden = [gamificationKeys.profile(), ...[...offScreenQueryKeys].flat()]
+  return ({ queryKey }) => !hidden.some((prefix) => partialMatchKey(queryKey, prefix))
+}
+
+/** Invalidates one family. With `isShown`, every query of the family goes stale and only a mounted one that the screen shows reads now: https://tanstack.com/query/v5/docs/reference/QueryClient#queryclientinvalidatequeries */
+export function invalidateHabitFamily(queryClient: Pick<QueryClient, 'invalidateQueries'>, queryKey: QueryKey, isShown?: ShownQuery): Promise<void> {
+  if (!isShown) return queryClient.invalidateQueries({ queryKey })
+  void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
+  return queryClient.invalidateQueries({ queryKey, predicate: isShown })
+}
+
+export function invalidateHabitDependents(queryClient: QueryClient, habitId: string, includeLists = true, isShown?: ShownQuery): void {
   if (includeLists) void refetchHabitLists(queryClient)
   void queryClient.invalidateQueries({ queryKey: habitKeys.searches() })
   void queryClient.invalidateQueries({ queryKey: habitKeys.detail(habitId) })
   void queryClient.invalidateQueries({ queryKey: habitKeys.fullDetail(habitId) })
-  void queryClient.invalidateQueries({ queryKey: habitKeys.logs(habitId) })
-  void queryClient.invalidateQueries({ queryKey: habitKeys.metrics(habitId) })
-  void queryClient.invalidateQueries({ queryKey: habitKeys.calendarPrefix() })
   void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })
-  void queryClient.invalidateQueries({ queryKey: habitKeys.retrospectivePrefix() })
-  void queryClient.invalidateQueries({ queryKey: gamificationKeys.recapPrefix() })
+  for (const queryKey of [
+    habitKeys.logs(habitId),
+    habitKeys.metrics(habitId),
+    habitKeys.calendarPrefix(),
+    habitKeys.retrospectivePrefix(),
+    gamificationKeys.recapPrefix(),
+  ]) void invalidateHabitFamily(queryClient, queryKey, isShown)
 }
 
-export function invalidateDerivedHabitLogQueries(queryClient: QueryClient): void {
-  for (const queryKey of [
-    habitKeys.details(),
-    habitKeys.fullDetails(),
-    habitKeys.logsPrefix(),
-    habitKeys.metricsPrefix(),
-    profileKeys.all,
-    gamificationKeys.all,
-  ]) void queryClient.invalidateQueries({ queryKey })
+export function invalidateDerivedHabitLogQueries(queryClient: QueryClient, isShown?: ShownQuery): void {
+  for (const queryKey of [habitKeys.details(), habitKeys.fullDetails(), profileKeys.all]) void queryClient.invalidateQueries({ queryKey })
+  for (const queryKey of [habitKeys.logsPrefix(), habitKeys.metricsPrefix(), gamificationKeys.all]) void invalidateHabitFamily(queryClient, queryKey, isShown)
 }
 
 function isDatedCompletionApplied(habit: HabitTreeNode, date: string, intent: 'log' | 'unlog', optimisticLogId: string): boolean {
