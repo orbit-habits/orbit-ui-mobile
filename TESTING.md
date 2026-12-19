@@ -1197,22 +1197,19 @@ These keys are account selectors in `vars.credentialKey`, not preconfigured bear
 Before every attempt, the hook sends `POST /api/auth/refresh` with `api-version: 2.0`, atomically
 replaces that account's `refreshToken` in the same mode-600 file, then sets `process.env[credentialKey]`.
 A missing, rejected or malformed refresh clears the old bearer and stops before fixture or chat
-requests. A private `.refresh-failed` sibling marker records a failed or interrupted refresh
-submission. Credential validation, lock acquisition and health-wait
+requests. Each account object may also hold flat `email`, `code` and `smokeBypass` strings for unattended staging sign-in recovery after a lost refresh answer.
+A private `.refresh-failed` sibling marker records the account keys of failed or interrupted refresh
+submissions, and an empty marker marks every account in the file. Credential validation, lock acquisition and health-wait
 failures before submission affect only that attempt; they allow later healthy accounts to refresh, and
-earlier rotations stay in the file. A failed or uncertain submitted refresh blocks further refreshes from
-that file, even if an earlier attempt rotated successfully. Recover a fresh session,
+earlier rotations stay in the file. For an account without `email`, `code` and `smokeBypass`, a failed or uncertain submitted refresh blocks further refreshes from
+that file, even if an earlier attempt rotated successfully: recover a fresh session,
 replace the private file, and remove its markers before any permitted attempt. A quota or ceiling
-stop still ends the run. No token or server error body is logged. Concurrent callers in one
+stop still ends the run. No token, sign-in field or server error body is logged. Concurrent callers in one
 process share the same in-flight account refresh; different accounts queue their rotations against the shared file. A private lock rejects rotation by another process;
 run one serial job per file and account. A crash leaving a `.lock` file requires checking
-that the other process has stopped before removing that lock. If rotation succeeded remotely but
-local persistence failed, obtain a fresh session through the existing authentication flow.
+that the other process has stopped before removing that lock.
 Refresh submissions are never retried: transport failures, unreadable responses and HTTP 502, 503 or
-504 cannot prove that the single-use token was not consumed. These outcomes retain `.refresh-failed`
-and report `TRANSIENT_INFRASTRUCTURE` as unavailable case evidence without calling the chat provider.
-The eval credentials contain no unattended sign-in credential. Recover through the existing sign-in
-flow, replace the private credentials file and remove its markers before the gate's permitted rerun.
+504 cannot prove that the single-use token was not consumed. When an account holds `email`, `code` and `smokeBypass`, a failed or uncertain refresh or an account listed in `.refresh-failed` waits for fresh `/health` readiness and signs in again through `POST /api/auth/send-code` and `POST /api/auth/verify-code` with `X-Orbit-Smoke-Bypass` (at most 3 tries), writes the new `refreshToken` to the file, and clears only that account from `.refresh-failed`. If sign-in is not configured or fails all 3 tries, `.refresh-failed` retains the account and reports `TRANSIENT_INFRASTRUCTURE` as unavailable case evidence without calling the chat provider.
 Health probes remain safe to retry before submission.
 
 The hook calls `evals/astra/fixtures/reset.mjs` in process after refresh. The same executable can
