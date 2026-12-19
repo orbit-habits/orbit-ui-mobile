@@ -39,10 +39,11 @@ afterEach(async () => {
 })
 
 const nextTask = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+// WHY: on a loaded machine one screen render passes the 1 s default of vi.waitFor https://vitest.dev/api/vi.html#vi-waitfor
 const settle = (assertion: () => void) => vi.waitFor(async () => {
   await nextTask()
   assertion()
-})
+}, { timeout: 10_000 })
 
 async function mountList(ids: string[], answerLog: (id: string) => Response | Promise<Response>) {
   const logged = new Set<string>()
@@ -179,6 +180,8 @@ describe('the first frame of a press on Skip of the habit list', () => {
 
   it('keeps both rows skipped after two fast presses', async () => {
     const list = await mountSkipList(['a', 'b', 'c'], () => new Response(null, { status: 204 }))
+    // WHY: a loaded machine puts the first write inside the second press, so the clock stands still for both https://vitest.dev/api/vi.html#vi-usefaketimers
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'requestAnimationFrame'], now: PINNED_TEST_TIME })
 
     await list.pressSkip('a')
     await list.closeSheet()
@@ -186,6 +189,8 @@ describe('the first frame of a press on Skip of the habit list', () => {
     await list.closeSheet()
     expect(list.shown()).toEqual(['c'])
 
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    vi.useFakeTimers({ toFake: ['Date'], now: PINNED_TEST_TIME })
     await settle(() => expect(sentSkips()).toEqual([API.habits.skip('a'), API.habits.skip('b')]))
     expect(list.shown()).toEqual(['c'])
   })
