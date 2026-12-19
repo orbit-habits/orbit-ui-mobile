@@ -12,34 +12,59 @@ import {
   QUERY_CACHE_VERSION,
 } from '@/lib/query-client'
 
-const { getItemMock, setItemMock, removeItemMock } = vi.hoisted(() => ({
+const { store, previousStore, getItemMock, setItemMock, removeItemMock, previousGetMock, previousSetMock, previousRemoveMock } = vi.hoisted(() => ({
+  store: new Map<string, string>(),
+  previousStore: new Map<string, string>(),
   getItemMock: vi.fn(),
   setItemMock: vi.fn(),
   removeItemMock: vi.fn(),
+  previousGetMock: vi.fn(),
+  previousSetMock: vi.fn(),
+  previousRemoveMock: vi.fn(),
 }))
 
 const { captureExceptionMock } = vi.hoisted(() => ({ captureExceptionMock: vi.fn() }))
 
 vi.mock('@sentry/react-native', () => ({ captureException: captureExceptionMock }))
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: getItemMock,
-    setItem: setItemMock,
-    removeItem: removeItemMock,
-  },
+vi.mock('expo-sqlite/kv-store', () => ({
+  default: { getItem: getItemMock, setItem: setItemMock, removeItem: removeItemMock },
 }))
+
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: previousGetMock, setItem: previousSetMock, removeItem: previousRemoveMock },
+}))
+
+const CURSOR_WINDOW_BYTES = 2_097_152
+
+function installStores(): void {
+  store.clear()
+  previousStore.clear()
+  getItemMock.mockReset().mockImplementation((key: string) => Promise.resolve(store.get(key) ?? null))
+  setItemMock.mockReset().mockImplementation((key: string, value: string) => { store.set(key, value); return Promise.resolve() })
+  removeItemMock.mockReset().mockImplementation((key: string) => { store.delete(key); return Promise.resolve() })
+  previousGetMock.mockReset().mockImplementation((key: string) => {
+    const value = previousStore.get(key) ?? null
+    if (value !== null && Buffer.byteLength(value) > CURSOR_WINDOW_BYTES) return Promise.reject(new Error('Row too big to fit into CursorWindow'))
+    return Promise.resolve(value)
+  })
+  previousSetMock.mockReset().mockImplementation((key: string, value: string) => { previousStore.set(key, value); return Promise.resolve() })
+  previousRemoveMock.mockReset().mockImplementation((key: string) => { previousStore.delete(key); return Promise.resolve() })
+}
+
+function savedCache(...entries: [name: string, data: string, dataUpdatedAt?: number][]): string {
+  return JSON.stringify({
+    version: QUERY_CACHE_VERSION,
+    entries: entries.map(([name, data, dataUpdatedAt = 1]) => ({ queryKey: [name], state: { data, dataUpdatedAt } })),
+  })
+}
 
 describe('mobile query client', () => {
   beforeEach(async () => {
-    getItemMock.mockReset()
-    setItemMock.mockReset()
-    removeItemMock.mockReset()
+    installStores()
     queryClient.clear()
     await setQueryCacheScope(null)
-    getItemMock.mockReset()
-    setItemMock.mockReset()
-    removeItemMock.mockReset()
+    installStores()
     captureExceptionMock.mockReset()
   })
 
@@ -290,7 +315,8 @@ describe('mobile query client', () => {
     await clearPersistedQueryCache()
 
     expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache:user-1')
-    expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache')
+    expect(previousRemoveMock).toHaveBeenCalledWith('@orbit/query-cache:user-1')
+    expect(previousRemoveMock).toHaveBeenCalledWith('@orbit/query-cache')
   })
 
   it('reports storage and parse failures across scope switch, persist, clear and restore', async () => {
@@ -318,6 +344,136 @@ describe('mobile query client', () => {
       [clearFailure],
       [scopeFailure],
     ])
+  })
+
+  it('restores a saved cache over the 2 MB AsyncStorage row limit in full', async () => {
+    await setQueryCacheScope('user-1')
+    const names = ['a', 'b', 'c']
+    for (const name of names) queryClient.setQueryData([name], name.repeat(1_000_000), { updatedAt: 1 })
+    await persistQueryCache()
+    expect(Buffer.byteLength(store.get('@orbit/query-cache:user-1')!)).toBeGreaterThan(CURSOR_WINDOW_BYTES)
+    expect(previousSetMock).not.toHaveBeenCalled()
+
+    queryClient.clear()
+    await restoreQueryCache()
+
+    for (const name of names) expect(queryClient.getQueryData([name])).toBe(name.repeat(1_000_000))
+  })
+
+  it('moves a cache that an older build saved to the new store once', async () => {
+    await setQueryCacheScope('user-1')
+    const saved = savedCache(['habit', 'from-old-build'])
+    previousStore.set('@orbit/query-cache:user-1', saved)
+
+    await restoreQueryCache()
+    await restoreQueryCache()
+
+    expect(queryClient.getQueryData(['habit'])).toBe('from-old-build')
+    expect(store.get('@orbit/query-cache:user-1')).toBe(saved)
+    expect(previousStore.size).toBe(0)
+    expect(setItemMock).toHaveBeenCalledOnce()
+  })
+
+  it('deletes an old value that cannot be read and goes on with an empty cache', async () => {
+    await setQueryCacheScope('user-1')
+    previousStore.set('@orbit/query-cache:user-1', savedCache(['habit', 'x'.repeat(CURSOR_WINDOW_BYTES)]))
+
+    await restoreQueryCache()
+
+    expect(previousStore.size).toBe(0)
+    expect(store.size).toBe(0)
+    expect(queryClient.getQueryData(['habit'])).toBeUndefined()
+    expect(captureExceptionMock).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when neither store holds a cache', async () => {
+    await setQueryCacheScope('user-1')
+
+    await restoreQueryCache()
+
+    expect(setItemMock).not.toHaveBeenCalled()
+    expect(captureExceptionMock).not.toHaveBeenCalled()
+  })
+
+  it('takes the new store over an old key that is still there, and deletes the old key', async () => {
+    await setQueryCacheScope('user-1')
+    store.set('@orbit/query-cache:user-1', savedCache(['habit', 'newer']))
+    previousStore.set('@orbit/query-cache:user-1', savedCache(['habit', 'older', 2]))
+
+    await restoreQueryCache()
+
+    expect(queryClient.getQueryData(['habit'])).toBe('newer')
+    expect(previousStore.size).toBe(0)
+  })
+
+  it('keeps the old key and still restores it when the new store cannot be written', async () => {
+    await setQueryCacheScope('user-1')
+    previousStore.set('@orbit/query-cache:user-1', savedCache(['habit', 'from-old-build']))
+    const writeFailure = new Error('disk full')
+    setItemMock.mockRejectedValueOnce(writeFailure)
+
+    await restoreQueryCache()
+
+    expect(queryClient.getQueryData(['habit'])).toBe('from-old-build')
+    expect(previousStore.size).toBe(1)
+    expect(captureExceptionMock.mock.calls).toEqual([[writeFailure]])
+  })
+
+  it('leaves no cache in either store when a logout lands during the move', async () => {
+    await setQueryCacheScope('user-1')
+    const saved = savedCache(['habit', 'from-old-build'])
+    previousStore.set('@orbit/query-cache:user-1', saved)
+    let releaseRead: (value: string) => void = () => {}
+    previousGetMock.mockReturnValueOnce(new Promise<string>((resolve) => { releaseRead = resolve }))
+
+    const restoring = restoreQueryCache()
+    await clearPersistedQueryCache()
+    releaseRead(saved)
+    await restoring
+
+    expect(store.size).toBe(0)
+    expect(previousStore.size).toBe(0)
+    expect(queryClient.getQueryData(['habit'])).toBeUndefined()
+  })
+
+  it('drops an entry that is more than 30 days older than the newest entry of the save', async () => {
+    await setQueryCacheScope('user-1')
+    const day = 24 * 60 * 60 * 1000
+    const newest = 200 * day
+    for (const age of [0, 29, 30, 31]) queryClient.setQueryData([`age-${age}`], age, { updatedAt: newest - age * day })
+
+    await persistQueryCache()
+    queryClient.clear()
+    await restoreQueryCache()
+
+    expect(queryClient.getQueryCache().getAll().map((query) => query.queryKey[0])).toEqual(['age-0', 'age-29', 'age-30'])
+  })
+
+  it('keeps every entry of a cache that is 90 days old as a whole', async () => {
+    await setQueryCacheScope('user-1')
+    const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000
+    for (const offset of [0, 1000, 2000]) queryClient.setQueryData([`old-${offset}`], offset, { updatedAt: ninetyDaysAgo + offset })
+
+    await persistQueryCache()
+    queryClient.clear()
+    await restoreQueryCache()
+
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(3)
+  })
+
+  it('stops the date keys of 60 days of use at the last 31 days', async () => {
+    await setQueryCacheScope('user-1')
+    for (let day = 1; day <= 60; day += 1) {
+      queryClient.clear()
+      await restoreQueryCache()
+      const date = new Date(Date.UTC(2026, 0, day)).toISOString().slice(0, 10)
+      queryClient.setQueryData(habitKeys.list({ dateFrom: date, dateTo: date }), [], { updatedAt: Date.UTC(2026, 0, day) })
+      await persistQueryCache()
+    }
+    queryClient.clear()
+    await restoreQueryCache()
+
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(31)
   })
 })
 

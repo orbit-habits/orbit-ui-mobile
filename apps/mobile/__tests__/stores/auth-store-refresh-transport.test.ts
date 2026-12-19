@@ -1,4 +1,4 @@
-import { asyncStorageEntries, fetchMock, installAuthSessionHarness, navigation, widgetState } from '@/__tests__/support/auth-session-harness'
+import { asyncStorageEntries, queryCacheEntries, fetchMock, installAuthSessionHarness, navigation, widgetState } from '@/__tests__/support/auth-session-harness'
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import * as SecureStore from 'expo-secure-store'
@@ -314,7 +314,7 @@ describe('mobile auth store refresh transport and initialize paths', () => {
     expect(useUIStore.getState().activeView).toBe('all')
     queryClient.setQueryData(profileKeys.detail(), createMockProfile())
     await persistQueryCache()
-    expect(asyncStorageEntries.has('@orbit/query-cache:refreshed-user')).toBe(true)
+    expect(queryCacheEntries.has('@orbit/query-cache:refreshed-user')).toBe(true)
   })
 
   it('treats a token with an unparseable payload as expired', async () => {
@@ -371,7 +371,7 @@ describe('mobile auth store refresh transport and initialize paths', () => {
       expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, isLoading: false })
       expect(getAccountId()).toBe('user-1')
       await persistQueryCache()
-      expect(asyncStorageEntries.has('@orbit/query-cache:user-1')).toBe(true)
+      expect(queryCacheEntries.has('@orbit/query-cache:user-1')).toBe(true)
     } finally {
       finishWidget()
       await initialization
