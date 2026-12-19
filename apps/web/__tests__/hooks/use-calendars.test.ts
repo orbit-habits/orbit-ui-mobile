@@ -1,20 +1,18 @@
 import { useAuthStore } from '@/stores/auth-store'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => (await import('@/__tests__/support/server-api')).signedInCookies('account-a') }))
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import React from 'react'
 import { useCalendars, useSetSelectedCalendars } from '@/hooks/use-calendars'
+import { API } from '@orbit/shared/api'
 import { calendarKeys, profileKeys } from '@orbit/shared/query'
 import type { UserCalendar } from '@orbit/shared/types/calendar'
+import { stubUpstream, type UpstreamRequest } from '@/__tests__/support/server-api'
 
-const getUserCalendars = vi.fn()
-const setSelectedCalendars = vi.fn()
-
-vi.mock('@/lib/actions/calendar', () => ({
-  getUserCalendars: () => getUserCalendars(),
-  setSelectedCalendars: (calendarIds: string[]) => setSelectedCalendars(calendarIds),
-}))
+let requests: UpstreamRequest[]
+let respond: () => Response | Promise<Response>
 
 function createWrapper(queryClient?: QueryClient) {
   const client =
@@ -45,19 +43,27 @@ function buildCalendar(overrides: Partial<UserCalendar> = {}): UserCalendar {
   }
 }
 
+function holdResponse() {
+  let release!: (response: Response) => void
+  const response = new Promise<Response>((resolve) => { release = resolve })
+  respond = () => response
+  return release
+}
+
 beforeEach(() => {
+  respond = () => new Response(null, { status: 204 })
+  requests = stubUpstream(() => respond())
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Alex', email: 'alex@example.com' })
 })
 
-describe('useCalendars', () => {
-  beforeEach(() => {
-    getUserCalendars.mockReset()
-    setSelectedCalendars.mockReset()
-  })
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
+describe('useCalendars', () => {
   it('loads and parses the calendars from the action', async () => {
     const calendars = [buildCalendar(), buildCalendar({ id: 'cal-2', name: 'Work', primary: false })]
-    getUserCalendars.mockResolvedValueOnce(calendars)
+    respond = () => Response.json(calendars)
 
     const { Wrapper } = createWrapper()
     const { result } = renderHook(() => useCalendars(), { wrapper: Wrapper })
@@ -65,20 +71,18 @@ describe('useCalendars', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
 
     expect(result.current.data).toEqual(calendars)
-    expect(getUserCalendars).toHaveBeenCalledTimes(1)
+    expect(requests).toEqual([{ method: 'GET', path: API.calendar.calendars, body: null }])
   })
 
   it('does not fetch while disabled', () => {
-    const { Wrapper } = createWrapper()
+    const { Wrapper, client } = createWrapper()
     renderHook(() => useCalendars({ enabled: false }), { wrapper: Wrapper })
 
-    expect(getUserCalendars).not.toHaveBeenCalled()
+    expect(client.getQueryState(calendarKeys.calendars())).toMatchObject({ fetchStatus: 'idle', dataUpdateCount: 0 })
   })
 
   it('returns an empty list instead of an error when Google is not connected', async () => {
-    getUserCalendars.mockRejectedValueOnce(
-      new Error('Google Calendar connection expired. Please reconnect.'),
-    )
+    respond = () => Response.json({ error: 'Google Calendar connection expired. Please reconnect.' }, { status: 400 })
 
     const { Wrapper } = createWrapper()
     const { result } = renderHook(() => useCalendars(), { wrapper: Wrapper })
@@ -90,21 +94,17 @@ describe('useCalendars', () => {
   })
 
   it('still surfaces unrelated failures as errors', async () => {
-    getUserCalendars.mockRejectedValueOnce(new Error('network exploded'))
+    respond = () => Response.json({ error: 'network exploded' }, { status: 500 })
 
     const { Wrapper } = createWrapper()
     const { result } = renderHook(() => useCalendars(), { wrapper: Wrapper })
 
     await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error?.message).toBe('network exploded')
   })
 })
 
 describe('useSetSelectedCalendars', () => {
-  beforeEach(() => {
-    getUserCalendars.mockReset()
-    setSelectedCalendars.mockReset()
-  })
-
   it('sends the ids of every synced calendar after applying the toggle', async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -114,8 +114,6 @@ describe('useSetSelectedCalendars', () => {
       buildCalendar({ id: 'cal-2', isSynced: false }),
     ])
 
-    setSelectedCalendars.mockResolvedValueOnce(undefined)
-
     const { Wrapper } = createWrapper(client)
     const { result } = renderHook(() => useSetSelectedCalendars(), { wrapper: Wrapper })
 
@@ -123,7 +121,7 @@ describe('useSetSelectedCalendars', () => {
       await result.current.mutateAsync({ id: 'cal-2', isSynced: true })
     })
 
-    expect(setSelectedCalendars).toHaveBeenCalledWith(['cal-1', 'cal-2'])
+    expect(requests).toEqual([{ method: 'PUT', path: API.calendar.selectedCalendars, body: { calendarIds: ['cal-1', 'cal-2'] } }])
   })
 
   it('optimistically flips isSynced for the toggled calendar', async () => {
@@ -134,12 +132,7 @@ describe('useSetSelectedCalendars', () => {
       buildCalendar({ id: 'cal-1', isSynced: true }),
     ])
 
-    let resolveRequest: () => void = () => {}
-    setSelectedCalendars.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        resolveRequest = resolve
-      }),
-    )
+    const release = holdResponse()
 
     const { Wrapper } = createWrapper(client)
     const { result } = renderHook(() => useSetSelectedCalendars(), { wrapper: Wrapper })
@@ -153,9 +146,11 @@ describe('useSetSelectedCalendars', () => {
       expect(cached?.[0]?.isSynced).toBe(false)
     })
 
-    act(() => {
-      resolveRequest()
+    await waitFor(() => expect(requests).toHaveLength(1))
+    await act(async () => {
+      release(new Response(null, { status: 204 }))
     })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
   })
 
   it('rolls back the optimistic update when the request fails', async () => {
@@ -166,17 +161,13 @@ describe('useSetSelectedCalendars', () => {
       buildCalendar({ id: 'cal-1', isSynced: true }),
     ])
 
-    setSelectedCalendars.mockRejectedValueOnce(new Error('boom'))
+    respond = () => Response.json({ error: 'boom' }, { status: 500 })
 
     const { Wrapper } = createWrapper(client)
     const { result } = renderHook(() => useSetSelectedCalendars(), { wrapper: Wrapper })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync({ id: 'cal-1', isSynced: false })
-      } catch {
-        void 0
-      }
+      await expect(result.current.mutateAsync({ id: 'cal-1', isSynced: false })).rejects.toThrow('boom')
     })
 
     await waitFor(() => {
@@ -197,7 +188,6 @@ describe('useSetSelectedCalendars', () => {
     client.setQueryData(profileKeys.detail(), {})
     let reads = 0
     new QueryObserver(client, { queryKey: calendarKeys.syncSuggestions(), queryFn: () => { reads += 1; return new Promise<never>(() => {}) }, staleTime: Infinity }).subscribe(() => {})
-    setSelectedCalendars.mockResolvedValueOnce(undefined)
 
     const { Wrapper } = createWrapper(client)
     const { result } = renderHook(() => useSetSelectedCalendars(), { wrapper: Wrapper })
