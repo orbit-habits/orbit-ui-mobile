@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { gamificationKeys, referralKeys } from '@orbit/shared/query'
@@ -21,7 +21,7 @@ import {
   MilestoneShareCard,
   type MilestoneShareVariant,
 } from '@/components/milestone-share/milestone-share-card'
-import { MilestoneShareDialog } from '@/components/milestone-share/milestone-share-dialog'
+import { MilestoneCardPreview, MilestoneShareDialog } from '@/components/milestone-share/milestone-share-dialog'
 
 
 function resolveVariant(
@@ -165,18 +165,13 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
       sentenceError={hasError ? t('milestoneShare.shareError') : undefined}
       {...actionProps}
     >
-      <View style={styles.cardWrap}>
-        {card}
-      </View>
+      <MilestoneCardPreview>{card}</MilestoneCardPreview>
     </PromptSheet>
   )
 }
 
 function createStyles(tokens: ReturnType<typeof createTokensV2>) {
   return StyleSheet.create({
-    cardWrap: {
-      alignItems: 'center',
-    },
     errorText: {
       textAlign: 'center',
       fontFamily: 'Geist_400Regular',

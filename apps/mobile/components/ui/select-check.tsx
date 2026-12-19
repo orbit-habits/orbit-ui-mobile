@@ -3,12 +3,14 @@ import { useState } from 'react'
 import { InsetFocusPressable, SelectionRing } from '@/components/ui/inset-focus-pressable'
 import { ChevronDown } from '@/components/ui/icons'
 import { PersonalText } from '@/components/ui/personal-text'
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { StyleSheet, View, useWindowDimensions, type TextStyle } from 'react-native'
 import type { RadioRowProps } from '@orbit/shared/contracts/lists'
 import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { RadioItem } from '@/components/ui/radio-group'
+import { PressTonedText, PressTonedView, usePressTint } from '@/components/motion/press-toned'
+import type { SharedValue } from 'react-native-reanimated'
 
 const ROW_INDENTS = [SPACING.s16, SPACING.s24, SPACING.s32, SPACING.s48, SPACING.s64, SPACING.s96] as const
 
@@ -17,17 +19,18 @@ export function RadioGlyph({
   selected,
   size,
   tokens,
-  pressed = false,
-}: Readonly<{ selected: boolean; size: number; tokens: AppTokensV2; pressed?: boolean }>) {
+  press,
+}: Readonly<{ selected: boolean; size: number; tokens: AppTokensV2; press?: SharedValue<boolean> }>) {
   return (
-    <View
+    <PressTonedView
+      press={press}
+      restStyle={selected ? {} : { borderColor: tokens.trackEmpty }}
+      pressedStyle={selected ? {} : { borderColor: tokens.fg3 }}
       data-slot="list-row-trailing"
       style={[
         styles.glyph,
         { width: size, height: size },
-        selected
-          ? { backgroundColor: tokens.primary }
-          : { borderWidth: 2, borderColor: pressed ? tokens.fg3 : tokens.trackEmpty },
+        selected ? { backgroundColor: tokens.primary } : { borderWidth: 2 },
       ]}
     >
       {selected ? (
@@ -40,8 +43,15 @@ export function RadioGlyph({
           }}
         />
       ) : null}
-    </View>
+    </PressTonedView>
   )
+}
+
+function RadioTitle({ press, personal, proposed, expanded, tone, color, wrappingStyle, tokens, children }: Readonly<{ press: SharedValue<boolean> | undefined; personal: boolean; proposed: boolean; expanded: boolean; tone: 'fg1' | 'fg2' | 'fg3'; color: string; wrappingStyle: TextStyle | null; tokens: AppTokensV2; children: string }>) {
+  const tint = usePressTint(press, tokens[tone], proposed ? tokens.fg2 : tokens[tone])
+  return personal
+    ? <PersonalText data-slot="list-row-title" expanded={expanded} size="base" weight={400} leading="readable" tone={tone} pressTint={tint}>{children}</PersonalText>
+    : <PressTonedText press={press} downColor={proposed ? tokens.fg2 : undefined} data-slot="list-row-title" style={[styles.label, { color }, wrappingStyle]}>{children}</PressTonedText>
 }
 
 export function RadioRow({ label, selection, hideMeta, wrapLabel, textMode, description, selected = false, onSelect, onFocus, onBlur, leading, depth = 0, meta, tag, disabled = false, busy = false, reason, proposed = false }: Readonly<RadioRowProps>) {
@@ -54,28 +64,28 @@ export function RadioRow({ label, selection, hideMeta, wrapLabel, textMode, desc
   const wrappingStyle = wrapLabel ? { lineHeight: 22.4 } : null
   const controlMinHeight = wrapLabel ? 22.4 * fontScale : undefined
   const supportingReason = Boolean(blocked && textMode === 'personal' && reason)
-  const content = (pressed = false) => {
+  const content = (press?: SharedValue<boolean>) => {
     const labelColor = selection && !selected ? tokens.fg2 : tokens.fg1
-    const secondaryTone = pressed || (selected && !proposed) ? 'fg2' as const : 'fg3' as const
+    const secondaryTone = selected && !proposed ? 'fg2' as const : 'fg3' as const
     const secondaryColor = tokens[secondaryTone]
     const personalTone = proposed ? secondaryTone : 'fg1' as const
     const optionColor = proposed ? secondaryColor : labelColor
     const title = <>
         {leading ? <View data-slot="list-row-icon" style={styles.leading}>{leading}</View> : null}
         <View style={[styles.textBlock, radioTextBlockStyle(wrapLabel)]}>
-          {textMode === 'personal' ? <PersonalText data-slot="list-row-title" expanded={disabled ? disclosed : selected} size="base" weight={400} leading="readable" tone={personalTone}>{label}</PersonalText> : <Text data-slot="list-row-title" style={[styles.label, { color: optionColor }, wrappingStyle]}>{label}</Text>}
-          {description ? <Text style={[styles.description, { color: secondaryColor }]}>{description}</Text> : null}
-          {!supportingReason && blocked && reason ? <Text style={[styles.reason, { color: secondaryColor }]}>{reason}</Text> : null}
+          <RadioTitle press={press} personal={textMode === 'personal'} proposed={proposed} expanded={disabled ? disclosed : selected} tone={personalTone} color={optionColor} wrappingStyle={wrappingStyle} tokens={tokens}>{label}</RadioTitle>
+          {description ? <PressTonedText press={press} downColor={tokens.fg2} style={[styles.description, { color: secondaryColor }]}>{description}</PressTonedText> : null}
+          {!supportingReason && blocked && reason ? <PressTonedText press={press} downColor={tokens.fg2} style={[styles.reason, { color: secondaryColor }]}>{reason}</PressTonedText> : null}
         </View>
       </>
-    const metadata = <RadioRowMetadata meta={meta} hideMeta={hideMeta} tag={tag} secondaryColor={secondaryColor} supportingReason={supportingReason} />
+    const metadata = <RadioRowMetadata meta={meta} hideMeta={hideMeta} tag={tag} press={press} secondaryColor={secondaryColor} downColor={tokens.fg2} supportingReason={supportingReason} />
     const glyph = <View data-slot="radio-row-control" style={{ justifyContent: 'center', minHeight: controlMinHeight }}>
-      <RadioGlyph selected={selected} size={24} tokens={tokens} pressed={pressed} />
+      <RadioGlyph selected={selected} size={24} tokens={tokens} press={press} />
     </View>
     const children = supportingReason ? <View style={{ flex: 1, minWidth: 0, gap: SPACING.s8 }}>
       <View style={{ minHeight: 48, flexDirection: 'row', minWidth: 0, alignItems: 'flex-start', gap: SPACING.s12 }}>{title}{glyph}</View>
       {metadata}
-      <Text style={[styles.reason, { color: secondaryColor }]}>{reason}</Text>
+      <PressTonedText press={press} downColor={tokens.fg2} style={[styles.reason, { color: secondaryColor }]}>{reason}</PressTonedText>
     </View> : <>{title}{metadata}{glyph}</>
     return wrapLabel ? <View style={styles.wrappedContent}>{children}</View> : children
   }
@@ -107,15 +117,15 @@ export function RadioRow({ label, selection, hideMeta, wrapLabel, textMode, desc
         ...rowStyle,
         pressed && !blocked ? { backgroundColor: tokens.bgHover } : null,
       ]}
-    >{({ pressed }) => content(pressed)}</MotionPressable></RadioItem>
+    >{({ press }) => content(press)}</MotionPressable></RadioItem>
   )
 }
 
-function RadioRowMetadata({ meta, hideMeta, tag, secondaryColor, supportingReason }: Readonly<Pick<RadioRowProps, 'meta' | 'hideMeta' | 'tag'> & { secondaryColor: string; supportingReason: boolean }>) {
+function RadioRowMetadata({ meta, hideMeta, tag, press, secondaryColor, downColor, supportingReason }: Readonly<Pick<RadioRowProps, 'meta' | 'hideMeta' | 'tag'> & { press: SharedValue<boolean> | undefined; secondaryColor: string; downColor: string; supportingReason: boolean }>) {
   if ((!meta || hideMeta) && !tag) return null
   const metadata = <>
-    {meta && !hideMeta ? <Text style={[styles.meta, { color: secondaryColor }]}>{meta}</Text> : null}
-    {tag ? <Text style={[styles.tag, { color: secondaryColor }]}>{tag}</Text> : null}
+    {meta && !hideMeta ? <PressTonedText press={press} downColor={downColor} style={[styles.meta, { color: secondaryColor }]}>{meta}</PressTonedText> : null}
+    {tag ? <PressTonedText press={press} downColor={downColor} style={[styles.tag, { color: secondaryColor }]}>{tag}</PressTonedText> : null}
   </>
   return supportingReason ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', minWidth: 0, alignItems: 'center', gap: SPACING.s12 }}>{metadata}</View> : metadata
 }

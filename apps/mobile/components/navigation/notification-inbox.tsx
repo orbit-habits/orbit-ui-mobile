@@ -1,6 +1,6 @@
 import { ShellContent } from '@/components/shell/shell-content'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet } from 'react-native'
+import { ScrollView, StyleSheet } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 import type { NotificationItem } from '@orbit/shared/types/notification'
@@ -12,6 +12,7 @@ import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { PageHeader } from '@/components/ui/page-header'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { MoreVertical } from '@/components/ui/icons'
 import * as Menu from '@/components/ui/dropdown-menu'
@@ -42,11 +43,11 @@ export function NotificationInbox() {
     <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}><SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: tokens.bg }]}>
       <PageHeader title={t('notifications.title')} backLabel={t('common.back')}
         onBack={() => goBack('/')} action={inbox.visibleNotifications.length > 0 ? <Menu.Trigger asChild>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('notifications.options')}
+          <MotionPressable static accessibilityRole="button" accessibilityLabel={t('notifications.options')}
             accessibilityState={{ expanded: menuOpen }}
             style={({ pressed }) => [styles.options, pressed && { backgroundColor: tokens.bgHover }]}>
             <MoreVertical size={20} color={tokens.fg2} />
-          </Pressable>
+          </MotionPressable>
         </Menu.Trigger> : undefined} />
       <Menu.Content title={t('notifications.options')} shortTitle={t('common.options')}
         items={[

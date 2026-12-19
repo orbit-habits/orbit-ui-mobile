@@ -253,6 +253,7 @@ export {
   clearHabitFormProposalSection,
   createHabitFormController,
   createHabitFormSuggestionRevision,
+  createHabitSetupApplication,
   EMPTY_HABIT_FORM_PROPOSAL,
   applyHabitDayCorrection,
   applyHabitPhraseRead,
@@ -265,10 +266,10 @@ export {
   getHabitFormFlags,
   isHabitDailySchedule,
   habitFeaturePlan,
-  hasHabitFormProposal,
   isHabitAstraLimitReached,
   normalizeHabitFormData,
   toggleHabitDaySelection,
+  createHabitPhraseOwnershipStore,
   releaseHabitPhraseOwnership,
   requestHabitFormProposal,
   getHabitDisplayStartDate,
@@ -455,7 +456,7 @@ export {
   onboardingRunningStatusKey,
   onboardingViewAfterStep,
   onboardingModeDetailSteps,
-  onboardingScheduleFromSaved,
+  onboardingScheduleFromSaved, resumeOnboardingFromDraft,
   type OnboardingSavedHabit,
   onboardingStepAfterAnswer,
   onboardingSummaryValue,
@@ -894,15 +895,14 @@ export {
 } from './month-days'
 
 export { resolveHabitAccessibleStatus, buildHabitRowDateModel } from './habit-row-status'
+export { getHabitCheckLabelKeys, getHabitRowCleanDays, getHabitsToAvoid, resolveDetailCleanDays } from './habit-clean-days'
 
 export { proactiveActionLabelKey, getProactiveActionReason, getTodayAstraLine, getTodayAstraSlot } from './proactive'
 export { buildHabitViewFilters, type HabitViewFiltersInput } from './habit-view-filters'
 
-export { buildHabitDateBuckets, type HabitDateBucket } from './habit-list-progress'
+export { buildHabitDateBuckets, formatHabitDateBucketLabel, type HabitDateBucket } from './habit-list-progress'
 
 export { filterHabitViewRoots } from './habit-visibility'
-
-export { formatHabitDateBucketLabel } from './habit-list-progress'
 
 export { loadHabitListSchedule, mergeHabitListSchedule } from './habit-list-schedule'
 

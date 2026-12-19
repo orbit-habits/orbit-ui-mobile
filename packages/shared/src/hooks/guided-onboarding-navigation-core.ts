@@ -6,6 +6,8 @@ import type { StateHook } from './state-adapter'
 export interface GuidedOnboardingNavigationInput {
   step: number
   phraseReads: number
+  /** True once the proposal of Orbit fills the schedule the person did not touch. It moves the repeat question to the summary. */
+  proposed: boolean
   readIntroSeen: () => boolean
   readNeedsCadence: () => boolean
 }
@@ -20,7 +22,7 @@ export interface GuidedOnboardingNavigationState {
 
 /** The view of the guided onboarding. It follows each step change of `OnboardingFlow` and moves between the views inside a step. */
 export function createUseGuidedOnboardingNavigation({ useState }: { useState: StateHook }): (input: GuidedOnboardingNavigationInput) => GuidedOnboardingNavigationState {
-  return function useGuidedOnboardingNavigation({ step, phraseReads, readIntroSeen, readNeedsCadence }: GuidedOnboardingNavigationInput): GuidedOnboardingNavigationState {
+  return function useGuidedOnboardingNavigation({ step, phraseReads, proposed, readIntroSeen, readNeedsCadence }: GuidedOnboardingNavigationInput): GuidedOnboardingNavigationState {
     const [introRun] = useState(() => step === ONBOARDING_WHAT_STEP && !readIntroSeen())
     const [navigation, setNavigation] = useState<OnboardingGuidedNavigation>(() => ({ view: onboardingInitialView(step, introRun), direction: 1, cadencePath: [], editing: false, walking: false, pendingEdit: null }))
     const [trackedStep, setTrackedStep] = useState(step)
@@ -30,6 +32,11 @@ export function createUseGuidedOnboardingNavigation({ useState }: { useState: St
       setTrackedStep(step)
       setTrackedReads(phraseReads)
       setNavigation((current) => onboardingViewAfterStep(current, previous, step, readNeedsCadence()))
+    }
+    const [trackedProposed, setTrackedProposed] = useState(proposed)
+    if (trackedProposed !== proposed) {
+      setTrackedProposed(proposed)
+      if (proposed) setNavigation((current) => (current.view === 'mode' && !current.editing ? { ...current, view: 'summary', direction: 1, cadencePath: [] } : current))
     }
     const go = (view: OnboardingFlowView, direction: 1 | -1, patch: Partial<OnboardingGuidedNavigation> = {}) => setNavigation((current) => ({ ...current, ...patch, view, direction }))
     const backAction: GuidedOnboardingNavigationState['backAction'] = (target, onStepBack) => {

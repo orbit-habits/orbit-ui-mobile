@@ -40,7 +40,7 @@ export function assertAccessibleTree(tree, platform) {
   const byId = new Map(tree.nodes.map((node) => [node.id, node]))
   // UIA raw-only nodes are absent from both assistive views: https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-treeoverview
   // IsOffscreen identifies controls scrolled or collapsed out of view: https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.automationelementinformation.isoffscreen
-  // WebView2's automation provider is read-only; exclude only its native runtime root (#1560): https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2compositioncontroller2
+  // WebView2's automation provider is read-only; exclude only its native runtime root: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2compositioncontroller2
   const controls = tree.nodes.filter((node) => node.interactive && !(platform === 'win32' &&
     (node.IsOffscreen === true || node.IsControlElement === false && node.IsContentElement === false || isWebViewRuntimeRoot(node, byId))))
   if (!controls.length) throw new NativeTreePendingError('Native tree contains no interactive controls')
@@ -63,7 +63,7 @@ export function assertPaletteFocus(previous, current, tree) {
   const selectedName = current.results[current.selected]
   const inputFocused = focused.some((node) => ['Edit', 'ComboBox', 'AXTextField', 'AXComboBox'].includes(node.role) && node.name === current.inputName)
   const listbox = current.listId && tree.nodes.find((node) => node.role === 'List' && node.AutomationId === current.listId)
-  // Chromium exposes the active descendant as platform focus while DOM focus stays in the input (#1560).
+  // Chromium exposes the active descendant as platform focus while DOM focus stays in the input.
   const descendantFocused = listbox && current.activeDescendantId && focused.some((node) => node.role === 'ListItem' &&
     node.AutomationId === current.activeDescendantId && node.name === selectedName && node.selected && node.id.startsWith(`${listbox.id}/`))
   if (!inputFocused && !descendantFocused) {
@@ -124,20 +124,15 @@ export function assertExpiredDone({ logs, habitId, visible, signIn }) {
   return { logs: 0, windowVisible: true, route: signIn.route }
 }
 
-// WebKit gives a key that the macOS input method claimed keyCode 229 or a composition (#1560). The Astra and palette shortcut
-// handlers act on the key name alone, so a claimed Escape or Command+K counts as received. cmdk ignores a claimed Down, so the
-// Down step counts only an unclaimed one, and a claimed Down posts again.
+// The shortcut handlers read only the key name, so a claimed Escape or Command+K counts. cmdk ignores a claimed Down.
 export const claimedKey = (event) => event.keyCode === 229 || Boolean(event.composing)
 
-// The probe POSTs each receipt from its keydown capture listener, so 5 s bounds one loopback request (#2369).
+// The probe posts each receipt from its keydown listener, so 5 s is enough for one loopback request.
 export const keyReceiptWindow = 5000
-// On a 5 vCPU macOS runner one Down step lost 3 posts in a row (run 43456283933), so each key gets twice that: 30 s at most.
+// A runner can lose 3 posts in a row, so each key gets 6 posts.
 export const keyPosts = 6
 
-// A native key post can return without reaching WebKit, so only the page's keydown receipt proves delivery (#1560). A key
-// posts again only while the page has recorded no matching keydown, and a key that never arrives fails as OS delivery,
-// apart from the app check that follows. After a repost, a key from an earlier post can still arrive late, so a second
-// keydown fails before a toggle key (Command+K) or a second Down can mislead the app check.
+// Only a keydown receipt from the page proves delivery. A key posts again until one arrives, and a second keydown fails.
 export async function deliverKey({ name, post, events, matches, waitFor, now, record, log }) {
   const receipts = () => events().filter(matches)
   const before = receipts().length
@@ -160,10 +155,7 @@ export async function deliverKey({ name, post, events, matches, waitFor, now, re
       'report.json keyDelivery lists every other key the page recorded after each post')
   }
   if (attempts.length > 1) {
-    // The receipt may be the first post's key, delayed by up to (receipt time - first post start). With that same delay, the
-    // key of the last post, sent by its end, arrives by receipt time + (last post end - first post start); one more receipt
-    // window covers its loopback POST. Six posts of at most 7.5 s (5 s window plus a 2.5 s raise) make this guard at most
-    // 50 s, so one key takes at most about 100 s and five keys about 8.5 min, inside the 60 min job limit.
+    // An earlier post can arrive late, so wait for a second receipt for as long as the first one could have lagged.
     const until = now() + (posted.at(-1).end - posted[0].start) + keyReceiptWindow
     await waitFor(() => receipts().length > before + 1 || now() >= until, `late ${name} keydown`)
   }

@@ -3,7 +3,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { useHabitFormInteraction } from './habit-form-fields/habit-form-interaction'
 import { motionDurations, motionEasings, SPACING } from '@orbit/shared/theme'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Animated, { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
 import { useController, useWatch } from 'react-hook-form'
@@ -15,6 +15,7 @@ import {
   buildHabitUnderstandingLabels,
   buildHabitUnderstandingSentence,
   createHabitFormController,
+  createHabitPhraseOwnershipStore,
   EMPTY_HABIT_FORM_PROPOSAL,
   coalesceFormText,
   isHabitDailySchedule,
@@ -201,7 +202,9 @@ export function HabitFormFields({
   const [proposal, setProposal] = useState(EMPTY_HABIT_FORM_PROPOSAL)
   const rendersGranularSubHabits = typeof children === 'function'
   const subHabitChildren = renderSubHabitChildren(children, proposal.subHabitItems)
-  const [phraseOwnership, setPhraseOwnership] = useState({ cadence: false, dueTime: false })
+  const [latestOwnership] = useState(createHabitPhraseOwnershipStore)
+  const { chose } = useSyncExternalStore(latestOwnership.subscribe, latestOwnership.read, latestOwnership.read)
+  const scheduleProposed = proposal.setup && !chose?.cadence
   const lastLocallyReadPhraseRef = useRef<{ title: string; itemType: typeof itemType; general: boolean } | null>(null)
   const descriptionFailure = formHelpers.backendFieldErrors.description
 
@@ -263,10 +266,10 @@ export function HabitFormFields({
         setFlexible: guard(setFlexible),
         setGeneral: guard(setGeneral),
         toggleDay: guard(toggleDay),
-        getOwnership() { return phraseOwnership },
+        getOwnership: latestOwnership.read,
         setOwnership(ownership) {
           if (isDisabled()) return
-          setPhraseOwnership(ownership)
+          latestOwnership.write(ownership)
           onPhraseOwnershipChange?.(ownership)
         },
         updateProposal(update) { if (!isDisabled()) setProposal(update) },
@@ -277,7 +280,7 @@ export function HabitFormFields({
         },
       },
     }),
-    [atMessageLimit, guard, isDisabled, form, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange, onSuggestSetup, onSuggestionContextChange, phraseOwnership, setFlexible, setGeneral, setOneTime, setRecurring, setValue, toggleDay],
+    [atMessageLimit, guard, isDisabled, form, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange, onSuggestSetup, onSuggestionContextChange, latestOwnership, setFlexible, setGeneral, setOneTime, setRecurring, setValue, toggleDay],
   )
 
   useEffect(() => {
@@ -308,14 +311,15 @@ export function HabitFormFields({
         onQuantityChange={controller.setQuantity}
         onToggleDay={(day) => controller.toggleDay(day, daily, days)}
         onEmojiSelect={controller.setEmoji}
-        onSuggestEmoji={onSuggestEmoji}
+        onSuggestEmoji={onSuggestEmoji && (() => { controller.releaseEmojiChoice(); return onSuggestEmoji() })}
         canSuggestEmoji={emojiAvailability.canSuggest}
         isEmojiSuggesting={isEmojiSuggesting}
         emojiSuggestionHint={emojiAvailability.hint}
         emojiSuggestionError={emojiSuggestionError}
         isSuggestionDisabled={isSuggesting && !isEmojiSuggesting}
         onValueChange={controller.setTitle}
-        proposed={proposal.setup}
+        proposed={scheduleProposed}
+        emojiSetupProposed={proposal.setup && !chose?.emoji}
         scheduleLocked={lockedGeneral === true}
         consumed={localRead.consumed}
         sentence={sentence}
@@ -334,7 +338,7 @@ export function HabitFormFields({
 
             <HabitScheduleFields
               hidden={itemType === 'task'}
-              proposed={proposal.setup}
+              proposed={scheduleProposed}
               unit={frequencyUnit ?? null}
               quantity={watchedQuantity ?? null}
               flexible={isFlexible}
@@ -347,7 +351,7 @@ export function HabitFormFields({
               monthDays={monthDays}
               anchorDay={monthDayAnchor}
               quantity={frequencyQuantity}
-              proposed={proposal.setup}
+              proposed={scheduleProposed}
               disabled={disabled || lockedGeneral === true}
               onToggle={guard((day: number) => controller.toggleMonthDay(day, monthDayAnchor, monthDays))}
             />

@@ -1,6 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
+import { pickQueryFields } from '@orbit/shared/query'
 import { getNotificationInboxState } from '@orbit/shared/utils'
 import { useNotifications } from './use-notifications'
 import {
@@ -15,9 +16,8 @@ export function useNotificationInbox() {
     getPendingNotificationDeleteIdsSnapshot,
     getPendingNotificationDeleteIdsSnapshot,
   )
-  return {
-    ...query,
+  return pickQueryFields(query, ['data', 'error', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch', 'notifications', 'unreadCount'], {
     ...getNotificationInboxState(query.notifications, query.unreadCount, pendingDeleteIds),
     pendingDeleteIds,
-  }
+  })
 }

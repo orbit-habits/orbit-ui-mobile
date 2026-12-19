@@ -341,11 +341,11 @@ describe('HabitFormFields', () => {
     const formHelpers = createFormHelpers({ title: 'Run', frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })
     const view = renderForm(formHelpers)
     expect(screen.getByLabelText('habits.form.understood')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'habits.form.moreOften' }))
+    expect(formHelpers.setFlexible).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
     expect(formHelpers.setRecurring).toHaveBeenCalledOnce()
     expect(formHelpers.toggleDay).toHaveBeenCalledWith('Monday', false)
-    fireEvent.click(screen.getByRole('button', { name: 'habits.form.moreOften' }))
-    expect(formHelpers.setFlexible).toHaveBeenCalledOnce()
     view.unmount()
 
     const flexibleHelpers = createFormHelpers({ title: 'Run', frequencyQuantity: 3, isFlexible: true })

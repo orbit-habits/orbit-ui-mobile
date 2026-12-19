@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { Profiler, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { ScrollView, StyleSheet, TextInput, type StyleProp, type ViewStyle } from 'react-native'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
@@ -108,10 +108,10 @@ it('paints native select hover and focus on both trigger and option', async () =
 })
 
 function selectTrigger(tree: ReactTestRenderer) { return hosts(tree).find((node) => node.props.role === 'combobox')! }
-function triggerFill(tree: ReactTestRenderer) {
-  const tokens = createTokensV2('orange', 'dark')
-  return StyleSheet.flatten(selectTrigger(tree).findAll((node) => (node.type as unknown) === 'View' && node.props.pointerEvents === 'none' && StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).backgroundColor === tokens.bgHoverOpaque)[0]!.props.style as StyleProp<ViewStyle>)
+function triggerLayer(tree: ReactTestRenderer, slot: string) {
+  return selectTrigger(tree).findAll((node) => (node.type as unknown) === 'View' && node.props['data-slot'] === slot)[0]!
 }
+function triggerFill(tree: ReactTestRenderer) { return StyleSheet.flatten(triggerLayer(tree, 'press-fill').props.style as StyleProp<ViewStyle>) }
 
 it('draws the field trigger with the control border and layers the opaque hover fill over its field fill on every press', async () => {
   const tokens = createTokensV2('orange', 'dark')
@@ -120,7 +120,11 @@ it('draws the field trigger with the control border and layers the opaque hover 
   try {
     const paint = () => controlStyle(selectTrigger(tree))
     expect(paint()).toMatchObject({ backgroundColor: tokens.bgField, borderColor: tokens.borderControl, borderWidth: 1, overflow: 'hidden' })
-    const chevronColor = () => selectTrigger(tree).findAll((node) => node.props.size === 20 && typeof node.props.color === 'string')[0]!.props.color
+    const chevronColor = () => {
+      const shown = ['chevron-rest', 'chevron-held'].map((slot) => triggerLayer(tree, slot)).filter((layer) => StyleSheet.flatten(layer.props.style as StyleProp<ViewStyle>).opacity === 1)
+      expect(shown).toHaveLength(1)
+      return shown[0]!.findAll((node) => node.props.size === 20 && typeof node.props.color === 'string')[0]!.props.color
+    }
     expect(triggerFill(tree).opacity).toBe(0)
     expect(chevronColor()).toBe(tokens.fg3)
     await act(() => (selectTrigger(tree).props.onPressIn as () => void)())
@@ -140,5 +144,22 @@ it('keeps a disabled field trigger without a hover or press fill', async () => {
     await act(() => (selectTrigger(tree).props.onHoverIn as (() => void) | undefined)?.())
     await act(() => (selectTrigger(tree).props.onPressIn as () => void)())
     expect(triggerFill(tree).opacity).toBe(0)
+  } finally { await act(() => tree.update(<></>)) }
+})
+
+it('renders nothing on press in and press out of the trigger and of an option', async () => {
+  let renders = 0
+  let tree!: ReactTestRenderer
+  await act(() => { tree = create(<Profiler id="select" onRender={() => { renders += 1 }}><Example onChange={vi.fn()} /></Profiler>) })
+  const press = async (node: () => ReturnType<typeof hosts>[number], name: string) => {
+    const before = renders
+    await act(() => (node().props.onPressIn as () => void)())
+    await act(() => (node().props.onPressOut as () => void)())
+    expect(renders - before, `renders of the ${name}`).toBe(0)
+  }
+  try {
+    await press(() => selectTrigger(tree), 'trigger')
+    await act(() => (selectTrigger(tree).props.onPress as () => void)())
+    await press(() => hosts(tree).find((node) => node.props.role === 'option' && node.props.accessibilityLabel === 'Beta')!, 'option')
   } finally { await act(() => tree.update(<></>)) }
 })

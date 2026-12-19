@@ -4,6 +4,7 @@ import { createChatStoreState,type ChatStoreState } from '../stores/chat-store'
 import { createMockProfile } from './factories'
 
 const t = (key: string) => key
+const tWithParams = (key: string, params?: Record<string, unknown>) => params ? `${key}|${JSON.stringify(params)}` : key
 
 function composerInputs(): Parameters<typeof buildChatComposerProps>[0] {
   return { t, isOnline: true, isSending: false, queue: undefined, stopReply: { current: null },
@@ -106,14 +107,12 @@ describe('shared composer suggestions', () => {
     const chat = inputs.getChat()
     chat.setDraft('Keep my draft')
     chat.enqueuePrompt({ id: 'queued', content: 'Read', send: async () => true })
-    const { queue } = buildComposerSuggestions({ ...inputs, queuedPrompts: inputs.getChat().queuedPrompts, queuePaused: true })
+    const { queue } = buildComposerSuggestions({ ...inputs, t: tWithParams, queuedPrompts: inputs.getChat().queuedPrompts, queuePaused: true })
     expect(queue.items.map(item => item.id)).toEqual(['queued'])
     expect(queue.pausedReason).toBe('shell.composer.queue.paused')
     expect(queue.canSend).toBe(true)
-    expect(queue.removeLabel('Read')).toBe('shell.composer.queue.remove')
-    expect(inputs.t).toHaveBeenLastCalledWith('shell.composer.queue.remove', { message: 'Read' })
-    expect(queue.sendLabel('Read')).toBe('shell.composer.queue.send')
-    expect(inputs.t).toHaveBeenLastCalledWith('shell.composer.queue.send', { message: 'Read' })
+    expect(queue.removeLabel('Read')).toBe('shell.composer.queue.remove|{"message":"Read"}')
+    expect(queue.sendLabel('Read')).toBe('shell.composer.queue.send|{"message":"Read"}')
     queue.onSend('queued')
     expect(inputs.sendQueuedPrompt).toHaveBeenCalledExactlyOnceWith('queued')
     queue.onRemove('queued')

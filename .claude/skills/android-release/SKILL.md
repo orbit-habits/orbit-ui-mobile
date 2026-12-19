@@ -1,7 +1,7 @@
 ---
 name: android-release
 description: Dispatch the Android Release workflow that publishes Orbit to Google Play. Defaults to the open track, one patch above the newest Android or iOS version, then hands that version to /ios-release. Use to ship a mobile release or on /android-release. Not for a local APK.
-argument-hint: "[version] [--track internal|open|production] [--code N] [--clear-cache] [--validate-deps] [--message <text>] [--android-only <reason>]"
+argument-hint: "[version] [--track internal|open|production] [--code N] [--clear-cache] [--validate-deps] [--android-only <reason>]"
 effort: low
 ---
 
@@ -41,7 +41,7 @@ Each GitHub environment keeps its own records. The Android track selects the env
 
 ## Workflow inputs
 
-Read the inputs from `.github/workflows/android-release.yml`, never from memory. The inputs are `app_version`, `android_version_code`, `track`, `clear_cache`, `validate_expo_dependencies`, `message`, `platform_only_reason` and `source_sha`.
+Read the inputs from `.github/workflows/android-release.yml`, never from memory.
 
 - Track `internal` builds a commit of the selected branch as Orbit Staging against the staging API. It records in the `staging` environment.
 - Tracks `open` and `production` build a commit of `main` as Orbit against the production API. They record in the `production` environment.
@@ -76,7 +76,6 @@ Each value in `$ARGUMENTS` overrides its default:
 - `--code <n>` sets `android_version_code`.
 - `--clear-cache` sets `clear_cache=true`.
 - `--validate-deps` sets `validate_expo_dependencies=true`.
-- `--message <text>` sets `message`.
 - `--android-only <reason>` sets `platform_only_reason` and skips the iOS step.
 
 When a version has no code, derive the code from the last run and say so.
@@ -133,7 +132,6 @@ gh workflow run android-release.yml \
   -f track=<track> \
   -f clear_cache=<bool> \
   -f validate_expo_dependencies=<bool> \
-  -f message=<text> \
   -f platform_only_reason=<reason or empty> \
   -f source_sha=<build commit for main, empty for another ref>
 ```

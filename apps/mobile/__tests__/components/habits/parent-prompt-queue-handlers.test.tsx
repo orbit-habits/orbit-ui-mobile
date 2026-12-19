@@ -59,7 +59,7 @@ function queueInputs() {
       markRecentlyCompleted, clearRecentlyCompleted: vi.fn(),
       showError: vi.fn(), t: i18n.t,
       bulkLog: mutation, bulkSkip: mutation,
-      skipMutation: { ...mutation, mutateAsync: () => Promise.resolve({ skipId: 'skip', outcome: undefined }) }, logMutateAsync: mutation.mutateAsync, refetch: vi.fn(() => Promise.resolve(undefined)),
+      skipMutation: { ...mutation, mutateAsync: () => Promise.resolve({ skipId: 'skip', outcome: undefined }) }, logMutateAsync: mutation.mutateAsync,
     } as unknown as Parameters<typeof useParentPromptQueue>[0],
   }
 }
@@ -76,7 +76,7 @@ describeQueuedToggle({
       const habitsQuery = useHabits(DAY_FILTERS, { completeDay: true })
       const log = useLogHabit()
       queue = useParentPromptQueue({ ...inputs, selectedDateStr: QUEUED_TOGGLE_DAY, habitsById: habitsQuery.data?.habitsById ?? new Map(),
-        habitsQuery, refetch: habitsQuery.refetch, logMutateAsync: log.mutateAsync, showToggle: log.showToggle })
+        habitsQuery, logMutateAsync: log.mutateAsync, showToggle: log.showToggle })
       return null
     }
     await act(() => { tree = create(<QueryClientProvider client={queryClient}><Probe /></QueryClientProvider>) })

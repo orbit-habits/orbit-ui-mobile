@@ -46,13 +46,12 @@ import {
   extractBackendStatus,
   getFriendlyErrorMessage,
   getHabitDisplayStartDate,
-  hasHabitFormProposal,
   rebaseSelectedIds,
   describeEditDetailsError,
   resolveEditDetails,
-  applySuggestionChecklist,
-  applySuggestionSchedule,
+  createHabitSetupApplication,
 } from '@orbit/shared/utils'
+import type { HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildUpdateHabitRequest } from '@/lib/habit-request-builders'
 import { MAX_GOALS_PER_HABIT, habitFormSchema } from '@orbit/shared/validation'
@@ -144,6 +143,10 @@ function EditHabitDraft({
   const formHelpers = useHabitForm()
   const [suggestionRevision] = useState(createHabitFormSuggestionRevision)
   const [suggestionRequests] = useState(createSuggestionRequestCoordinator)
+  const phraseOwnershipRef = useRef<HabitPhraseFormOwnership>({ cadence: false, dueTime: false })
+  const handlePhraseOwnershipChange = useCallback((ownership: HabitPhraseFormOwnership) => {
+    phraseOwnershipRef.current = ownership
+  }, [])
   const watchedTitle = coalesceFormText(
     useWatch({
       control: formHelpers.form.control,
@@ -462,10 +465,10 @@ function EditHabitDraft({
       request, coalesceFormText(formHelpers.form.getValues('title')),
     )
     try {
-      const response = await suggestion.mutateAsync({ title, language: i18n.language })
+      const response = await suggestion.mutateAsync({ title, language: i18n.language, plan: 'schedule-only' })
       if (!isCurrent()) return null
       const patch = buildHabitFormPatchFromSuggestion(response)
-      const appliedEmoji = applyHabitEmojiSuggestion(patch.emoji, formHelpers.form.getValues('emoji'), (emoji) => {
+      const appliedEmoji = applyHabitEmojiSuggestion(phraseOwnershipRef.current.chose?.emoji ? null : patch.emoji, formHelpers.form.getValues('emoji'), (emoji) => {
         formHelpers.form.setValue('emoji', emoji, { shouldDirty: true })
       })
       if (appliedEmoji) showSuccess(t('habits.form.aiSuggestApplied'))
@@ -495,40 +498,14 @@ function EditHabitDraft({
     if (!request) return null
     const requestRevision = suggestionRevision.advance()
 
+    const isCurrent = () => suggestionRevision.isCurrent(requestRevision) && suggestionRequests.isCurrent(request, coalesceFormText(formHelpers.form.getValues('title')))
+    const application = createHabitSetupApplication({
+      isCurrent, schedule: formHelpers, getOwnership: () => phraseOwnershipRef.current, translate: (key) => t(key), showError, showSuccess, showInfo,
+    })
     try {
-      const response = await suggestion.mutateAsync({ title, language: i18n.language })
-      if (!suggestionRevision.isCurrent(requestRevision) || !suggestionRequests.isCurrent(
-        request,
-        coalesceFormText(formHelpers.form.getValues('title')),
-      )) return null
-      const patch = buildHabitFormPatchFromSuggestion(
-        response,
-      )
-
-      const appliedSetup = applySuggestionSchedule(patch, formHelpers)
-
-      const appliedChecklistItems = applySuggestionChecklist(patch, formHelpers.form)
-      const appliedChecklist = appliedChecklistItems > 0
-
-      const proposal = {
-        setup: appliedSetup,
-        checklist: appliedChecklist,
-        subHabits: false,
-        checklistItems: appliedChecklistItems,
-        subHabitItems: 0,
-      }
-      const appliedAnything = hasHabitFormProposal(proposal)
-      if (appliedAnything) {
-        showSuccess(t('habits.form.aiSuggestApplied'))
-      } else {
-        showInfo(t('habits.form.aiSuggestEmpty'))
-      }
-      return proposal
+      return application.finish(await suggestion.mutateAsync({ title, language: i18n.language, onSchedule: application.applySchedule }))
     } catch (error: unknown) {
-      if (!suggestionRevision.isCurrent(requestRevision) || !suggestionRequests.isCurrent(
-        request,
-        coalesceFormText(formHelpers.form.getValues('title')),
-      )) return null
+      if (!isCurrent()) return null
       showError(
         extractBackendErrorCode(error) === 'PAY_GATE'
           ? allowanceText('habits.form.aiSuggestLimitReached')
@@ -557,6 +534,7 @@ function EditHabitDraft({
     onSuggestionContextChange: suggestionRevision.advance,
     onSuggestSetup: handleSuggest,
     onSuggestEmoji: handleSuggestEmoji,
+    onPhraseOwnershipChange: handlePhraseOwnershipChange,
     isEmojiSuggesting,
     ...emojiFailureFields(visibleFailure),
     isSuggesting: suggestion.isPending,

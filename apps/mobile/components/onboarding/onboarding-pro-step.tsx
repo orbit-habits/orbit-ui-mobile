@@ -84,13 +84,17 @@ export function OnboardingProStep({ onFinish, ref, frame = inlineFrame }: Readon
 
   function exit(destination?: string) {
     if (finishing || (billing.isProcessing && plan === 'Free')) return
-    void finish(destination).catch(() => {})
+    void finish(destination).catch(() => {
+      // WHY: finish shows the completion error on this step before it throws it again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
   }
   useImperativeHandle(ref, () => ({ exit }))
   useEffect(() => {
     if (plan !== 'Pro' || paidExitStarted.current) return
     paidExitStarted.current = true
-    void finish().catch(() => {})
+    void finish().catch(() => {
+      // WHY: finish shows the completion error on this step before it throws it again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    })
   })
   async function checkout(interval: SubscriptionInterval) {
     if (!isOnline || billing.isProcessing || billing.isRestoring || finishing) return

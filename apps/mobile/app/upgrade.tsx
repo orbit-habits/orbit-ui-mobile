@@ -357,7 +357,9 @@ export default function UpgradeScreen() {
         checkoutError={checkoutError}
         isRestoring={playBilling.isRestoring}
         onRestore={() => { if (isOnline) void playBilling.restorePurchases() }}
-        onRetryPlans={() => { if (isOnline) { playBilling.retryProducts(); refetchPlans().catch(() => {}) } }}
+        onRetryPlans={() => { if (isOnline) { playBilling.retryProducts(); refetchPlans().catch(() => {
+          // WHY: refetch keeps a failure in the query state, and this screen shows that state: https://tanstack.com/query/latest/docs/framework/react/reference/useQuery
+        }) } }}
         t={t}
         tokens={tokens}
       />

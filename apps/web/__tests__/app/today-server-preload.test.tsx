@@ -362,7 +362,6 @@ describe('Today server preload', () => {
       children: [], linkedGoals: [],
     })
     let answerLog: ((value: { logId: string; isFirstCompletionToday: boolean; currentStreak: number }) => void) | undefined
-    let logSettled = false
     let habitListFetches = 0
     logHabitAction.mockImplementation(() => new Promise((resolve) => { answerLog = resolve }))
     const serverClient = createTestQueryClient()
@@ -391,7 +390,7 @@ describe('Today server preload', () => {
           return Promise.resolve({
             ok: true, status: 200,
             json: async () => ({
-              items: [logSettled ? { ...habit, isCompleted: true } : habit],
+              items: [habit],
               page: 1, pageSize: 50, totalCount: 1, totalPages: 1,
             }),
           } as Response)
@@ -402,9 +401,9 @@ describe('Today server preload', () => {
       expect(ring?.getAttribute('aria-label')).toContain(en.habits.statusDot.done)
       expect(habitListFetches).toBe(0)
 
-      logSettled = true
       await act(async () => { answerLog?.({ logId: 'log-1', isFirstCompletionToday: false, currentStreak: 1 }) })
-      await vi.waitFor(() => expect(habitListFetches).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(habitListFetches).toBe(0)
       expect(ring?.getAttribute('aria-label')).toContain(en.habits.statusDot.done)
     } finally {
       await act(async () => root?.unmount())

@@ -1,5 +1,6 @@
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { PressFill } from '@/components/ui/press-fill'
+import { PressSwap, PressTonedText } from '@/components/motion/press-toned'
 import { SelectionRing } from '@/components/ui/inset-focus-pressable'
 import { SPACING, TOUCH_TARGET_MIN, MONTH_GRID_TARGET_MIN } from '@orbit/shared/theme'
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
@@ -154,18 +155,20 @@ function DatePickerDay({ day, isSelected, isToday, isCurrentMonth, locale, disab
         day: 'numeric',
         year: 'numeric',
       })}
-    >{({ pressed, focused }) =>
+    >{({ press, focused }) =>
       <View style={[styles.dayCell, isSelected && styles.dayCellSelected]}>
         {isToday && !isSelected ? <SelectionRing shape={styles.dayCell} width={1} color={tokens.primary} shown={!focused} reducedMotion={reducedMotion} /> : null}
-        <Text
+        <PressTonedText
+          press={press}
+          downColor={!isCurrentMonth && !isSelected ? tokens.fg2 : undefined}
           style={[
             styles.dayText,
-            !isCurrentMonth && { color: pressed ? tokens.fg2 : tokens.fg3 },
+            !isCurrentMonth && { color: tokens.fg3 },
             isSelected && styles.dayTextSelected,
           ]}
         >
           {format(day, 'd')}
-        </Text>
+        </PressTonedText>
       </View>
     }</MotionPressable>
   )
@@ -357,6 +360,7 @@ export function DateField({
 
   const displayValue = value ? formatLocaleDate(value, locale) : ''
   const selectionLabel = displayValue ? t('common.selectedDate', { date: displayValue }) : t('common.selectDate')
+  const toned = !displayValue || appearance === 'proposed'
 
   return (
     <>
@@ -371,18 +375,17 @@ export function DateField({
         onPress={openPicker}
         accessibilityLabel={label ? `${label}, ${selectionLabel}` : selectionLabel}
         accessibilityRole="button"
-      >{({ pressed }) => <>
-        <PressFill pressed={pressed} color={tokens.bgHoverOpaque} />
-        <Text
-          style={[
-            styles.triggerText,
-            !displayValue || appearance === 'proposed' ? { color: pressed ? tokens.fg2 : tokens.fg3 } : null,
-          ]}
+      >{({ press }) => <>
+        <PressFill pressed={press} color={tokens.bgHoverOpaque} />
+        <PressTonedText
+          press={press}
+          downColor={toned ? tokens.fg2 : undefined}
+          style={[styles.triggerText, toned ? { color: tokens.fg3 } : null]}
           numberOfLines={fontScale > 1.3 ? undefined : 1}
         >
           {displayValue || placeholder || t('common.selectDate')}
-        </Text>
-        <Calendar size={20} strokeWidth={2} color={pressed ? tokens.fg2 : tokens.fg3} />
+        </PressTonedText>
+        <PressSwap press={press} rest={<Calendar size={20} strokeWidth={2} color={tokens.fg3} />} down={<Calendar size={20} strokeWidth={2} color={tokens.fg2} />} />
       </>}</MotionPressable>
 
       {isOpen ? (

@@ -63,7 +63,7 @@ describe('InsetFocusPressable', () => {
         style={({ pressed }) => ({ minHeight: 44, padding: 12, borderRadius: 999, opacity: pressed ? 0.8 : 1 })} />)
     })
     const host = () => tree!.root.findByType('Pressable')
-    const style = () => StyleSheet.flatten(host().props.style({ pressed: false }))
+    const style = () => StyleSheet.flatten(host().props.style)
     const resting = style()
     const target = {}
     const event = { nativeEvent: { target: 1 }, target, currentTarget: target }
@@ -100,5 +100,45 @@ describe('InsetFocusPressable', () => {
     TestRenderer.act(() => host().props.onFocus(event))
     expect(onFocus).toHaveBeenCalledWith(event)
     expect(StyleSheet.flatten(host().props.style).outlineWidth ?? 0).toBe(0)
+  })
+
+  it('paints the pressed fill on press in and clears it on press out, and still calls the caller handlers', () => {
+    const onPressIn = vi.fn()
+    const onPressOut = vi.fn()
+    let tree: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<InsetFocusPressable onPressIn={onPressIn} onPressOut={onPressOut}
+      style={({ pressed }) => [{ borderRadius: 12 }, pressed ? { backgroundColor: 'blue' } : null]} />) })
+    const host = () => tree!.root.findByType('Pressable')
+    const style = () => StyleSheet.flatten(host().props.style)
+    expect(style()).toMatchObject({ borderRadius: 12, backgroundColor: 'transparent' })
+    TestRenderer.act(() => host().props.onPressIn())
+    expect(style()).toMatchObject({ borderRadius: 12, backgroundColor: 'blue' })
+    TestRenderer.act(() => host().props.onPressOut())
+    expect(style()).toMatchObject({ borderRadius: 12, backgroundColor: 'transparent' })
+    expect(onPressIn).toHaveBeenCalledTimes(1)
+    expect(onPressOut).toHaveBeenCalledTimes(1)
+    TestRenderer.act(() => tree!.unmount())
+  })
+
+  it.each([{ disabled: true }, { accessibilityState: { disabled: true } }])('shows the rest look when pressed with %o', (blocked) => {
+    let tree: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<InsetFocusPressable {...blocked} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })} />) })
+    const host = () => tree!.root.findByType('Pressable')
+    TestRenderer.act(() => host().props.onPressIn())
+    expect(StyleSheet.flatten(host().props.style)).toMatchObject({ backgroundColor: 'red' })
+    TestRenderer.act(() => tree!.unmount())
+  })
+
+  it('hands a function child the shared press value that press in and press out write', () => {
+    let press: { value: boolean } | undefined
+    let tree: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<InsetFocusPressable>{(state) => { press = state.press; return null }}</InsetFocusPressable>) })
+    const host = () => tree!.root.findByType('Pressable')
+    expect(press?.value).toBe(false)
+    TestRenderer.act(() => host().props.onPressIn())
+    expect(press?.value).toBe(true)
+    TestRenderer.act(() => host().props.onPressOut())
+    expect(press?.value).toBe(false)
+    TestRenderer.act(() => tree!.unmount())
   })
 })

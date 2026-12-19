@@ -6,6 +6,7 @@ import { gamificationKeys, habitKeys, profileKeys, refetchHabitLists } from '@or
 import type { Profile } from '@orbit/shared/types/profile'
 import { formatAPIDateInTimeZone, millisecondsUntilNextDay } from '@orbit/shared/utils'
 import { isQueuedResult, performQueuedApiMutation } from '@/lib/queued-api-mutation'
+import { getAccountGeneration } from '@/lib/session-epoch'
 
 async function queueTimezoneSyncIfNeeded(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -16,6 +17,9 @@ async function queueTimezoneSyncIfNeeded(
   const detected = Intl.DateTimeFormat().resolvedOptions().timeZone
   if (!detected || detected === 'UTC' || current.timeZone != null) return
 
+  const accountGeneration = getAccountGeneration()
+  const isCurrent = () => getAccountGeneration() === accountGeneration
+
   try {
     const result = await performQueuedApiMutation({
       type: 'setTimeZone',
@@ -24,14 +28,16 @@ async function queueTimezoneSyncIfNeeded(
       method: 'PUT',
       payload: { timeZone: detected },
       dedupeKey: 'profile-timezone-auto',
+      isCurrent,
     })
-    if (isQueuedResult(result)) return
+    if (isQueuedResult(result) || !isCurrent()) return
     queryClient.setQueryData<Profile>(profileKeys.detail(), (old) =>
       old ? { ...old, timeZone: detected } : old,
     )
     void queryClient.invalidateQueries({ queryKey: gamificationKeys.all, refetchType: 'none' })
     void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
   } catch {
+    // WHY: The profile keeps no time zone after a failed save, so the next app foreground tries again: https://github.com/thomasluizon/orbit-tickets/issues/2704
   }
 }
 

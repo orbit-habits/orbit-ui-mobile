@@ -20,7 +20,17 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
+const sheetUnderTest = vi.hoisted(() => ({ real: false }))
+
+vi.mock('@/components/ui/sheet', async () => {
+  const double = await import('@/__tests__/support/sheet-double')
+  const real = await vi.importActual<typeof import('@/components/ui/sheet')>('@/components/ui/sheet')
+  return {
+    ...double,
+    Sheet: (props: React.ComponentProps<typeof real.Sheet>) => React.createElement(sheetUnderTest.real ? real.Sheet : double.Sheet, props),
+  }
+})
+vi.mock('@lodev09/react-native-true-sheet', async () => import('@/__tests__/support/native-sheet-double'))
 
 vi.mock('@/components/ui/pill-button', () => ({
   PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
@@ -81,6 +91,7 @@ describe('ReviewMomentSheet (mobile)', () => {
     vi.useFakeTimers()
     resetStores()
     reviewReminder.isEligible = true
+    sheetUnderTest.real = false
     reviewReminder.dismiss.mockClear()
     reviewReminder.requestReview.mockClear()
   })
@@ -310,6 +321,28 @@ describe('ReviewMomentSheet (mobile)', () => {
 
     expect(reviewReminder.dismiss).toHaveBeenCalledTimes(1)
     expect(findByType(tree, 'Sheet')).toHaveLength(0)
+  })
+
+  it('names the sheet by its title, and takes it away from its close control', async () => {
+    sheetUnderTest.real = true
+    const tree = await render()
+    await armReview('review-streak-7')
+    await settle()
+
+    const hosts = (label: string) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === label)
+    expect(hosts('reviewMoment.streakTitle').filter((node) => node.props.accessible === true)).toHaveLength(1)
+    const close = hosts('common.close')
+    expect(close).toHaveLength(1)
+    expect(useUIStore.getState().openOverlayIds).toHaveLength(2)
+
+    await TestRenderer.act(async () => {
+      ;(close[0]!.props.onPress as () => void)()
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+
+    expect(hosts('common.close')).toHaveLength(0)
+    expect(hosts('reviewMoment.streakTitle')).toHaveLength(0)
+    expect(useUIStore.getState().openOverlayIds).toEqual([])
   })
 
   it('requests the native review on the CTA without snoozing', async () => {

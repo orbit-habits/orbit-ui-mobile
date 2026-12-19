@@ -1,3 +1,4 @@
+import { Profiler } from 'react'
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import { Resvg } from '@resvg/resvg-js'
@@ -10,6 +11,7 @@ import * as Menu from '@/components/ui/dropdown-menu'
 import { Shell412 } from '@/components/shell/shell-412'
 import { TodayDateControl } from '@/components/today/today-date-control'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
+import { pressableStyle } from '@/__tests__/support/press-feedback'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -83,6 +85,12 @@ function button(renderer: ReturnType<typeof TestRenderer.create>, label: string)
   )
 }
 
+function group(node: { parent: any }) {
+  let parent = node.parent
+  while (parent && parent.type !== View) parent = parent.parent
+  return parent
+}
+
 describe('Today date control feedback (mobile)', () => {
   it.each([false, true])('returns through the centred label only when away from today, today=%s', (isTodaySelected) => {
     const onGoToToday = vi.fn()
@@ -95,7 +103,7 @@ describe('Today date control feedback (mobile)', () => {
     expect(label!.props.accessibilityState).toEqual({ disabled: isTodaySelected })
     expect(String(label!.props.accessibilityLabel)).toContain(props.dayName)
     if (!isTodaySelected) expect(label!.props.accessibilityLabel).toContain(props.goToTodayLabel)
-    const style = StyleSheet.flatten(label!.props.style({ pressed: false }))
+    const style = pressableStyle(label, false)
     expect(style.minHeight).toBeGreaterThanOrEqual(48)
     expect(style.minWidth).toBeGreaterThanOrEqual(48)
     TestRenderer.act(() => label!.props.onPress())
@@ -112,7 +120,7 @@ describe('Today date control feedback (mobile)', () => {
       (node: { props: Record<string, unknown> }) => String(node.props.accessibilityLabel).includes(props.numericDate),
     )!
     TestRenderer.act(() => date.props.onHoverIn())
-    expect(StyleSheet.flatten(date.props.style({ pressed: false })).backgroundColor).toBe(isTodaySelected ? undefined : 'rgba(250,250,250,0.13)')
+    expect(pressableStyle(date, false).backgroundColor ?? 'transparent').toBe(isTodaySelected ? 'transparent' : 'rgba(250,250,250,0.13)')
     TestRenderer.act(() => date.props.onFocus({ target: 1, currentTarget: 1 }))
     const indicators = () => date.findAllByType(View).filter((node: { props: Record<string, unknown> }) =>
       StyleSheet.flatten<ViewStyle | undefined>(node.props.style as ViewStyle | undefined)?.outlineWidth === 2)
@@ -181,16 +189,16 @@ describe('Today date control feedback (mobile)', () => {
     for (const label of ['Previous day', 'Next day', 'List options', 'Wednesday, 08/04/2026, Go to today']) {
       const control = button(renderer, label)
       if (!control) throw new Error(`${label} control did not render`)
-      const idle = StyleSheet.flatten(control.props.style({ pressed: false })) as Record<string, unknown>
-      const pressed = StyleSheet.flatten(control.props.style({ pressed: true })) as Record<string, unknown>
-      expect(idle.backgroundColor).toBeUndefined()
+      const idle = pressableStyle(control, false)
+      const pressed = pressableStyle(control, true)
+      expect(idle.backgroundColor ?? 'transparent').toBe('transparent')
       expect(pressed.backgroundColor).toBe('rgba(250,250,250,0.13)')
     }
 
     const today = button(renderer, 'Wednesday, 08/04/2026, Go to today')
     if (!today) throw new Error('Today control did not render')
     const next = button(renderer, 'Next day')
-    expect(next.parent.findAllByType(Pressable)).toContain(today)
+    expect(group(next).findAllByType(Pressable)).toContain(today)
     TestRenderer.act(() => today.props.onPress())
     expect(callbacks.onGoToToday).toHaveBeenCalledOnce()
   })
@@ -256,7 +264,7 @@ describe('Today date control feedback (mobile)', () => {
   it('uses display type and centred alignment for the date', () => {
     const renderer = renderControl()
     const date = renderer.root.find((node: { type: unknown; props: Record<string, unknown> }) => node.type === Pressable && node.props.accessibilityLabel === 'Wednesday, 08/04/2026, Go to today')
-    expect(StyleSheet.flatten(date.props.style({ pressed: false }))).toHaveProperty('alignItems', 'center')
+    expect(pressableStyle(date, false)).toHaveProperty('alignItems', 'center')
     const row = renderer.root.findByProps({ testID: 'today-date-row' })
     expect(StyleSheet.flatten(row.props.style).flexWrap).toBeUndefined()
     const day = date.findAllByType(Text)[0]
@@ -293,7 +301,7 @@ describe('Today date control feedback (mobile)', () => {
       }
       const header = renderer.root.find((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'today-header-actions')
       expect(StyleSheet.flatten(header.props.style)).toMatchObject({ minHeight: 72, paddingBottom: 24, gap: 8, flexWrap: 'wrap' })
-      const cluster = button(renderer, 'Search')!.parent
+      const cluster = group(button(renderer, 'Search'))
       expect(StyleSheet.flatten(cluster.props.style)).toMatchObject({ flexDirection: 'row', gap: 8, flexShrink: 0 })
       expect(3 * 48 + 2 * 8).toBeLessThanOrEqual(rowWidth)
     } finally {
@@ -309,8 +317,7 @@ describe('Today date control feedback (mobile)', () => {
     })
     const next = button(renderer, 'Next day')
     if (!next) throw new Error('Next day control did not render')
-    const pressed = StyleSheet.flatten(next.props.style({ pressed: true })) as Record<string, unknown>
-    expect(pressed.backgroundColor).toBeUndefined()
+    expect(pressableStyle(next, true).backgroundColor ?? 'transparent').toBe('transparent')
     expect(next.props.disabled).toBe(true)
   })
 })
@@ -322,8 +329,8 @@ it('separates the header actions from the grouped date arrows', () => {
   const renderer = renderControl()
   const previous = button(renderer, 'Previous day')!
   const search = button(renderer, 'Search')!
-  expect(previous.parent).not.toBe(search.parent)
-  expect(previous.parent.findAllByType(Pressable)).toHaveLength(3)
+  expect(group(previous)).not.toBe(group(search))
+  expect(group(previous).findAllByType(Pressable)).toHaveLength(3)
   expect(renderer.root.findAllByType(Pressable).filter((node: { props: Record<string, unknown> }) => node.props.accessibilityLabel === ptBr.notifications.bell)).toHaveLength(1)
 })
 
@@ -365,4 +372,24 @@ it.each([false, true])('keeps the open Portuguese menu labels inside 320 dp at 2
     TestRenderer.act(() => renderer.unmount())
     __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 })
   }
+})
+
+it('renders nothing on press in and press out of the previous day button and the other Today controls, and still lights the date', () => {
+  let renders = 0
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  TestRenderer.act(() => { renderer = TestRenderer.create(<Profiler id="today" onRender={() => { renders += 1 }}><TodayDateControl {...props} /></Profiler>) })
+  const host = (label: string) => renderer.root.find((node: { type: unknown; props: Record<string, unknown> }) =>
+    node.type === 'Pressable' && node.props.accessibilityLabel === label)
+  const numericColor = () => StyleSheet.flatten(host('Wednesday, 08/04/2026, Go to today').findAll((node: { type: unknown; props: Record<string, unknown> }) =>
+    typeof node.type === 'string' && node.props.children === props.numericDate)[0].props.style).color
+  const restColor = numericColor()
+  for (const label of ['Previous day', 'Next day', 'Search', 'List options', 'Wednesday, 08/04/2026, Go to today']) {
+    const before = renders
+    TestRenderer.act(() => host(label).props.onPressIn())
+    if (label.startsWith('Wednesday')) expect(numericColor()).not.toBe(restColor)
+    TestRenderer.act(() => host(label).props.onPressOut())
+    expect(renders - before, `renders of ${label}`).toBe(0)
+  }
+  expect(numericColor()).toBe(restColor)
+  TestRenderer.act(() => renderer.unmount())
 })

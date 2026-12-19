@@ -30,7 +30,7 @@ vi.mock('@/lib/motion', async (importOriginal) => ({
 
 function LoggingRow({ parent, selectMode = false, logged = 'none' }: Readonly<{ parent: boolean; selectMode?: boolean; logged?: 'none' | 'completed' | 'range' }>) {
   const initial = createMockHabit({ title: 'Coffee', isBadHabit: true, isCompleted: logged === 'completed', isLoggedInRange: logged === 'range',
-    dueDate: '2026-09-12', scheduledDates: ['2026-09-12'] })
+    dueDate: '2026-09-12', scheduledDates: ['2026-09-12'], cleanDays: 116 })
   const [habit, setHabit] = useState(initial)
   return <HabitRow habit={habit} selectedDate={new Date('2026-09-12T12:00:00')} today="2026-09-12" hasChildren={parent} isSelectMode={selectMode}
     childrenDone={parent ? 1 : 0} childrenTotal={parent ? 2 : 0}
@@ -41,8 +41,8 @@ function LoggingRow({ parent, selectMode = false, logged = 'none' }: Readonly<{ 
 describe.each(['en', 'pt-BR'] as const)('bad-habit status in %s', (language) => {
   it.each([false, true])('announces status and performs log then undo, parent=%s', (parent) => {
     locale.current = language
-    const pending = language === 'en' ? 'Not done, Log Habit: Coffee' : 'Não feito, Registrar hábito: Coffee'
-    const slipped = language === 'en' ? 'Slipped, Mark incomplete: Coffee' : 'Deslize, Marcar como não feito: Coffee'
+    const pending = language === 'en' ? 'Log slip: Coffee' : 'Registrar deslize: Coffee'
+    const slipped = language === 'en' ? 'Slipped, Undo slip: Coffee' : 'Deslize, Desfazer deslize: Coffee'
     const progress = parent ? ', 1/2' : ''
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<LoggingRow parent={parent} />) })
@@ -53,14 +53,17 @@ describe.each(['en', 'pt-BR'] as const)('bad-habit status in %s', (language) => 
     expect(button(slipped)).toBeUndefined()
     const body = () => tree.root.findAllByType('Pressable').find(
       (node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500)
-    expect(body().props.accessibilityLabel).toContain(language === 'en' ? 'Not done' : 'Não feito')
+    expect(body().props.accessibilityLabel).not.toContain(language === 'en' ? 'Not done' : 'Não feito')
+    expect(body().props.accessibilityLabel).toContain(translate('habits.cleanDays'))
+    expect(tree!.root.findAllByProps({ testID: 'habit-check-slip-open' }).length).toBeGreaterThan(0)
     if (!parent) expect(StyleSheet.flatten(tree!.root.findByProps({ testID: 'habit-check' }).props.style).borderColor)
       .toBe(createTokensV2('orange', 'dark').statusBad)
     TestRenderer.act(() => button(pending).props.onPress())
     expect(body().props.accessibilityLabel).toContain(language === 'en' ? 'Slipped' : 'Deslize')
+    expect(body().props.accessibilityLabel).not.toContain(translate('habits.cleanDays'))
+    expect(tree!.root.findAllByProps({ testID: 'habit-check-slip-logged' }).length).toBeGreaterThan(0)
     TestRenderer.act(() => button(slipped).props.onPress())
     expect(button(pending)).toBeDefined()
-    expect(body().props.accessibilityLabel).toContain(language === 'en' ? 'Not done' : 'Não feito')
     TestRenderer.act(() => tree.unmount())
   })
 

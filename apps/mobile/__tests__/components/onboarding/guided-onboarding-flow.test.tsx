@@ -1,12 +1,15 @@
 import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Platform } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
+import OnboardingScreen from '@/app/(onboarding)/index'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
+import { useUIStore } from '@/stores/ui-store'
 import { OverlayHost } from '@/components/ui/overlay-host'
 import { MODAL_TRANSITION_FALLBACK_MS } from '@/components/ui/native-window-host'
 import { QUESTION_FLOW_ID } from '../../../../../tools/android-boot.mjs'
@@ -35,10 +38,12 @@ vi.mock('@/hooks/use-push-notifications', () => ({
 }))
 vi.mock('@/lib/queued-api-mutation', () => ({ performQueuedApiMutation: vi.fn() }))
 vi.mock('@/lib/posthog', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/posthog')>()), captureGuidedFlowCompleted: mocks.completed, captureGuidedFlowEvent: mocks.event }))
-vi.mock('@/components/onboarding/onboarding-actions-context', () => ({
+vi.mock('@/components/onboarding/onboarding-actions-context', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/onboarding/onboarding-actions-context')>()),
   useOnboardingActions: () => ({ createHabit: mocks.createHabit, updateHabit: mocks.updateHabit, deferPushRegistration: vi.fn(), recordCompletion: () => Promise.resolve(), finishOnboarding: mocks.finishOnboarding }),
   useOnboardingIsLive: () => mocks.isLive,
 }))
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid', getRandomBytes: (n: number) => new Uint8Array(n), digestStringAsync: () => Promise.resolve(''), CryptoDigestAlgorithm: { SHA256: 'SHA-256' } }))
 vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: () => React.createElement('ProStep') }))
 vi.mock('@/components/shell/flow-shell', () => ({
   FlowShell: ({ header, action, notice, children }: { header: React.ReactNode; action: React.ReactNode; notice?: React.ReactNode; children: React.ReactNode }) => React.createElement('FlowShell', null, header, notice, children, action),
@@ -418,17 +423,84 @@ it('sends the suggestion the same body as the current flow', async () => {
   expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
 })
 
-it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+function holdAnswer() {
   mocks.suggestionAvailable = true
-  let release!: (value: unknown) => void
-  mocks.suggest.mockReturnValue(new Promise((resolve) => { release = resolve }))
+  let resolveRead!: (value: unknown) => void
+  let rejectRead!: (reason: Error) => void
+  mocks.suggest.mockReturnValue(new Promise((resolve, reject) => { resolveRead = resolve; rejectRead = reject }))
   useOnboardingDraftStore.setState({ introSeen: true })
+  return {
+    release: (value: unknown) => TestRenderer.act(async () => { resolveRead(value); await Promise.resolve() }),
+    reject: () => TestRenderer.act(async () => { rejectRead(new Error('offline')); await Promise.resolve() }),
+  }
+}
+const walkAnswer = { emoji: '🚶', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], dueTime: null, isFlexible: false, flexibleTarget: null, subHabits: [], checklistItems: [] }
+
+it('keeps the phrase step when the person edits the phrase while Orbit reads', async () => {
+  const { release } = holdAnswer()
   const tree = await mount()
   await typePhrase(tree, en, 'Read')
+  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  await press(tree, en.onboarding.flow.back)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.what.question)
   const field = hosts(tree).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === en.onboarding.flow.guided.what.question)!
   await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)('Walk') })
-  await TestRenderer.act(async () => { release({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }); await Promise.resolve() })
+  await release({ ...walkAnswer, emoji: '📖' })
   expect(heading(tree)).toBe(en.onboarding.flow.guided.what.question)
+})
+
+it('moves on to the repeat question while Orbit reads and opens the summary when the answer arrives for an untouched person', async () => {
+  const { release } = holdAnswer()
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  expect(hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.onboarding.flow.guided.mode.flexible)).toBeDefined()
+  await release(walkAnswer)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+})
+
+it('stays on the repeat question without the reading status when the read fails, and takes the repeat the person chooses', async () => {
+  const { reject } = holdAnswer()
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  expect(texts(tree)).toContain(en.habits.flow.what.reading)
+  await reject()
+  expect(heading(tree)).toBe(en.onboarding.flow.when.scheduleMode)
+  expect(texts(tree)).not.toContain(en.habits.flow.what.reading)
+  await press(tree, en.onboarding.flow.guided.mode.oneTime)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+})
+
+it('keeps a repeat the person chose while Orbit reads, and takes the emoji of Orbit', async () => {
+  const { release } = holdAnswer()
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  await press(tree, en.onboarding.flow.guided.mode.flexible)
+  await press(tree, en.onboarding.flow.when.units.week)
+  await press(tree, en.onboarding.flow.when.quantityLess)
+  await press(tree, en.onboarding.flow.continue)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  await release(walkAnswer)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  expect(texts(tree).some((text) => text.startsWith('2 times a week'))).toBe(true)
+  expect(texts(tree)).toContain(en.onboarding.flow.guided.mode.flexible)
+  expect(textOf(hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!)).toBe('🚶')
+  await press(tree, en.onboarding.flow.create)
+  expect(heading(tree)).not.toBe(en.onboarding.flow.guided.summary.question)
+})
+
+it('shows the emoji of Orbit as proposed when the person chose a repeat while it read, and goes on to the reminder', async () => {
+  const { release } = holdAnswer()
+  const tree = await mount()
+  await typePhrase(tree, en, 'Walk')
+  await press(tree, en.onboarding.flow.guided.mode.oneTime)
+  expect(heading(tree)).toBe(en.onboarding.flow.guided.summary.question)
+  await release(walkAnswer)
+  const emojiControl = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!
+  expect(textOf(emojiControl)).toBe('🚶')
+  expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
+  await press(tree, en.onboarding.flow.create)
+  expect(hosts(tree).some((node) => node.props.accessibilityRole === 'button' && textOf(node) === en.onboarding.flow.remind.continue)).toBe(true)
 })
 
 it('renders the current Android onboarding with the flag off', async () => {
@@ -508,4 +580,65 @@ describe('the native window handoff of the guided onboarding', () => {
     expect(texts(tree)).toContain(doneTitle)
     expect(stepsWindow(tree)).toHaveLength(0)
   })
+})
+
+describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: ptBR }].flatMap((entry) => [true, false].map((guided) => ({ ...entry, guided }))))('a new signed-out Android start with a habit in the device draft, $language, guided $guided', ({ language, messages, guided }) => {
+  const flow = messages.onboarding.flow
+  const firstQuestion = guided ? flow.guided.what.question : flow.what.title
+  let analytics: typeof import('@/lib/posthog')
+  let sent: string[]
+  beforeEach(async () => {
+    mocks.language = language
+    mocks.isLive = false
+    analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')
+    sent = []
+    analytics.setPreAccountRelay({ step: (event) => sent.push(event.name), finish: () => undefined, close: () => undefined })
+    mocks.completed.mockImplementation(analytics.captureGuidedFlowCompleted)
+  })
+  afterEach(() => { analytics.setPreAccountRelay(null); mocks.completed.mockReset() })
+
+  async function closeOnReminderQuestion() {
+    mocks.createHabit.mockImplementation((input: Parameters<ReturnType<typeof useOnboardingDraftStore.getState>['bufferHabit']>[0]) => Promise.resolve({ id: String(useOnboardingDraftStore.getState().bufferHabit(input)), title: input.title }))
+    useOnboardingDraftStore.setState({ introSeen: true })
+    const tree = await mount(guided)
+    const field = hosts(tree).find((node) => node.type === 'TextInput')!
+    await TestRenderer.act(() => { (field.props.onChangeText as (value: string) => void)(flow.what.starters.walk) })
+    await press(tree, flow.continue)
+    await press(tree, flow.create)
+    await TestRenderer.act(() => { for (const open of trees.splice(0)) open.unmount() })
+    useOnboardingDraftStore.setState({ introSeen: false })
+  }
+
+  it.each(['android', 'ios'] as const)('opens the saved plan on %s, and the draft keeps one habit', async (platform) => {
+    await closeOnReminderQuestion()
+    const [habit] = useOnboardingDraftStore.getState().habits
+    Platform.OS = platform
+    try {
+      const tree = await mount(guided)
+      expect(texts(tree)).toContain(flow.done.signedOutTitle)
+      expect(texts(tree)).toContain(habit!.title)
+      expect(texts(tree)).not.toContain(firstQuestion)
+      expect(texts(tree)).not.toContain(flow.guided.intro.talk.title)
+      expect(useUIStore.getState().openOverlayIds).toHaveLength(1)
+      await press(tree, flow.done.signIn)
+      expect(useUIStore.getState().openOverlayIds, 'sign in closes the introduction').toHaveLength(0)
+      expect(useOnboardingDraftStore.getState().habits).toHaveLength(1)
+      expect(sent, 'a resumed start runs no questions').not.toContain('guided_flow_completed')
+    } finally {
+      Platform.OS = 'android'
+    }
+  })
+})
+
+it('waits for the device draft to rehydrate before it picks the first step of the signed-out route', async () => {
+  mocks.isLive = false
+  const habit = buildOnboardingHabitInput({ sentence: 'Walk every day at 18:00', locale: 'en', emoji: '', reminderEnabled: false, schedule: buildOnboardingScheduleFromPhrase('Walk every day at 18:00', 'en') })
+  useOnboardingDraftStore.setState({ _hasHydrated: false })
+  let tree!: TestTree
+  await TestRenderer.act(() => { tree = TestRenderer.create(<QueryClientProvider client={new QueryClient()}><OverlayHost><OnboardingScreen /></OverlayHost></QueryClientProvider>) })
+  trees.push(tree)
+  expect(texts(tree)).toEqual([])
+  await TestRenderer.act(() => { useOnboardingDraftStore.setState({ habits: [habit], _hasHydrated: true }) })
+  expect(texts(tree)).toContain(en.onboarding.flow.done.signedOutTitle)
+  expect(texts(tree)).not.toContain(en.onboarding.flow.what.title)
 })

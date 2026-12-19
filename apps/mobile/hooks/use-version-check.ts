@@ -70,7 +70,7 @@ async function checkAndroidUpdate(inAppUpdates: SpInAppUpdates): Promise<NeedsUp
   })
 }
 
-function reportAndroidUpdateFailure(result: PromiseSettledResult<unknown>, operation: 'android_update_check' | 'android_update_install_status') {
+function reportAndroidUpdateFailure(result: PromiseSettledResult<unknown>, operation: 'android_update_check' | 'android_update_install_status' | 'android_update_start') {
   if (result.status === 'fulfilled') return null
   const classification = classifyAndroidUpdateError(result.reason)
   if (!classification.serviceUnavailable) {
@@ -210,7 +210,8 @@ export async function startAndroidUpdate(
     await inAppUpdates.startUpdate({
       updateType: options.immediate ? IAUUpdateKind.IMMEDIATE : IAUUpdateKind.FLEXIBLE,
     })
-  } catch {
+  } catch (error) {
+    reportAndroidUpdateFailure({ status: 'rejected', reason: error }, 'android_update_start')
   }
 }
 

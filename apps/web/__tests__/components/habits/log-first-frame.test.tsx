@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
-import { habitKeys } from '@orbit/shared/query'
+import { getTodayHabitList, habitKeys } from '@orbit/shared/query'
 import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { createMockHabit, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { apiCalls, clickRowMenuAction, holdSheetExit, renderHabitList, server, startHabitListApi, stopHabitListApi } from '@/__tests__/support/habit-list-api'
@@ -100,8 +100,7 @@ describe('the first frame of a press on Skip of the habit list', () => {
   async function mountList(ids: string[]) {
     server.habits = ids.map((id, position) => createMockHabitScheduleItem({ id, title: id, position, dueDate: '2026-09-12', scheduledDates: ['2026-09-12'] }))
     const { client } = await renderHabitList()
-    return () => [...new Set(client.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
-      .flatMap(([, habits]) => habits ?? []).filter((habit) => habit.scheduledDates.includes('2026-09-12')).map((habit) => habit.id))]
+    return () => (getTodayHabitList(client, '2026-09-12') ?? []).filter((habit) => habit.scheduledDates.includes('2026-09-12')).map((habit) => habit.id)
   }
 
   it('hides the row before the menu closes and before the request leaves, and keeps it hidden while the answer is held', async () => {

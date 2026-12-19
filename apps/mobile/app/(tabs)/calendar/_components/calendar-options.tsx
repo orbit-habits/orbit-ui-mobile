@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { MoreVertical } from '@/components/ui/icons'
 import { CheckRow } from '@/components/ui/check-row'
 import { ListRow } from '@/components/ui/list-row'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { DestinationHeaderRow, HeaderAppearanceActions } from '@/components/navigation/root-notification-header'
 import { useUIStore } from '@/stores/ui-store'
@@ -33,7 +34,7 @@ export function CalendarOptions({ tokens, onGoogleCalendar, guided = false }: Re
   }
   return <>
     <DestinationHeaderRow testID="calendar-shell-header">
-      <Pressable accessibilityRole="button" accessibilityLabel={t('calendar.options')} accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}><MoreVertical size={24} color={tokens.fg2} strokeWidth={2} /></Pressable>
+      <MotionPressable static accessibilityRole="button" accessibilityLabel={t('calendar.options')} accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}><MoreVertical size={24} color={tokens.fg2} strokeWidth={2} /></MotionPressable>
       <HeaderAppearanceActions />
     </DestinationHeaderRow>
     {menuOpen ? <Sheet ref={optionsSheetRef} open title={t('calendar.options')} onClose={() => setMenuOpen(false)}>

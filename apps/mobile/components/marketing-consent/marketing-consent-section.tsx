@@ -2,7 +2,6 @@ import { SPACING } from '@orbit/shared/theme'
 
 import { ActionRow } from '@/components/ui/action-row'
 import { useMemo, type ReactNode } from 'react'
-import { useMutation } from '@tanstack/react-query'
 import { Mail } from '@/components/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { StyleSheet, Text, View } from 'react-native'
@@ -12,6 +11,7 @@ import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
 import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { RowList } from '@/components/ui/row-list'
+import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import type { createTokensV2 } from '@/lib/theme'
@@ -92,7 +92,7 @@ export function MarketingConsentSection({
   const { profile, patchProfile, invalidate } = useProfile()
   const enabled = profile?.marketingEmailConsent === true
 
-  const mutation = useMutation({
+  const mutation = useAccountScopedMutation({
     mutationFn: (next: boolean) =>
       performQueuedApiMutation({
         type: 'setMarketingConsent',

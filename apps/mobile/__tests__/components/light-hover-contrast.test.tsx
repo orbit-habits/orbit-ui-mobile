@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
+import { controlStyle } from '@/__tests__/support/press-feedback'
 import { contrastOnSurface, controlContrast } from '@orbit/shared/__tests__/contrast'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { neutralColors } from '@orbit/shared/theme'
@@ -48,9 +49,7 @@ function isShownText(node: ReactTestInstance) {
 
 function pressedFill(control: ReactTestInstance): string {
   const painted = control.findAll((node) => String(node.type) === 'View' && (node.props['data-press-fill'] !== undefined || node.props['data-slot'] === 'list-row-fill'))[0] ?? control
-  const style = painted.props.style as StyleProp<ViewStyle> | ((state: { pressed: boolean }) => StyleProp<ViewStyle>)
-  const resolved = StyleSheet.flatten(typeof style === 'function' ? style({ pressed: true }) : style)
-  return resolved.backgroundColor as string
+  return controlStyle(painted, true).backgroundColor as string
 }
 
 describe('light hover text on Android', () => {

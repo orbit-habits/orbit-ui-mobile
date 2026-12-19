@@ -1,3 +1,4 @@
+import { captureException } from '@sentry/react-native'
 import { captureError } from '@/lib/sentry'
 import { canRetryComposerSend,retryComposerSend,type ComposerRetryDraft,createComposerFailureHandlers,runComposerStream,settleComposerResponse,CHAT_DRAFT_STORAGE_KEY } from '@orbit/shared/hooks'
 import { isChatReplyActive,prepareConversationSend,resolveChatRequestContext } from '@orbit/shared/chat'
@@ -155,6 +156,7 @@ export function useChatSendQueue(threadScroll: ChatSendQueueInputs['threadScroll
 
   const sendBlockAnswer = useCallback((request: BlockAnswerRequest): Promise<BlockAnswerResult> =>
     blockSubmission.send(request, {
+      reportFailure: captureException,
       isOnline, atMessageLimit, dailyBudgetReached, onAllowanceExceeded: handleAllowanceExceeded, onDailyBudgetExceeded: handleDailyBudgetExceeded, locale: i18n.language,
       getChat: useChatStore.getState, createMessageId: createChatMessageId,
       conversation: useUIStore.getState(), beginSend, run: runStreamingSend,

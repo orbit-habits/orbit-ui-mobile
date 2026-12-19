@@ -13,6 +13,7 @@ import { useFlag } from '@/hooks/use-flag'
 import { Slider } from '@/components/ui/slider'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { PressFill } from '@/components/motion/press-fill'
 import { usePrefersReducedMotion } from '@/lib/motion'
 
 const SCALE_FOCUS_OFFSET = -2
@@ -29,12 +30,11 @@ function QuestionScale({ question, answer, disabled, controller, words }: Questi
       {[1, 2, 3, 4, 5].map(number => <RadioItem key={number} selected={answer?.number === number} disabled={disabled} onSelect={() => controller.setAnswer(question, { number })}>
         <InsetFocusPressable accessibilityRole="radio" accessibilityLabel={String(number)} accessibilityState={{ checked: answer?.number === number, disabled }} disabled={disabled} focusable={!disabled} focusInset={INTERACTION_FILL_CLEARANCE / 2} focusOffset={SCALE_FOCUS_OFFSET}
           style={[styles.scaleOption, { width: optionWidth, opacity: disabled ? 0.6 : 1 }]}>
-          {({ pressed, focused }) => <View data-slot="question-scale-fill" style={[styles.scaleFill, {
-            backgroundColor: pressed || focused ? tokens.bgHover : answer?.number === number ? tokens.bgWell : 'transparent',
-          }]}>
+          {({ press, focused }) => <PressFill press={press} data-slot="question-scale-fill" style={styles.scaleFill}
+            restStyle={{ backgroundColor: focused ? tokens.bgHover : answer?.number === number ? tokens.bgWell : 'transparent' }} pressedStyle={{ backgroundColor: tokens.bgHover }}>
             <SelectionRing shape={styles.scaleFill} width={2} color={tokens.primary} shown={answer?.number === number} inset={focused ? focusRingInnerEdge(0, SCALE_FOCUS_OFFSET, false) : 0} reducedMotion={reducedMotion} />
             <Text style={{ color: tokens.fg1, fontSize: 16, lineHeight: 24, fontFamily: 'Geist_400Regular' }}>{number}</Text>
-          </View>}
+          </PressFill>}
         </InsetFocusPressable>
       </RadioItem>)}
     </RadioGroup>

@@ -5,13 +5,13 @@ and Android. The Progresso amendment in `DESIGN.md` and `design/canvas/README.md
 
 | Surface | Web owner | Android owner | Retained content and actions |
 |---|---|---|---|
-| Overview, `/progress` | `apps/web/app/(app)/progress/(overview)/page.tsx` | `apps/mobile/app/(tabs)/progress.tsx` | One neutral completion chart, completion rate, active days, best weekday, most consistent habit and its destination or full-name disclosure; three sub-menu rows; Avisos |
+| Overview, `/progress` | `apps/web/app/(app)/progress/(overview)/page.tsx` | `apps/mobile/app/(tabs)/progress.tsx` | One neutral completion chart, completion rate, active days, best weekday, most consistent habit and its destination or full-name disclosure; each habit to avoid with its clean days; three sub-menu rows; Avisos |
 | Sequência, `/progress/streak` | `apps/web/app/(app)/progress/streak/page.tsx` | `apps/mobile/app/progress/streak.tsx` | Current and longest streak, fourteen days, tier, frozen and covered-day notices, named legend, freeze bank and ceiling, monthly usage, next-freeze bar, protected dates, gap and repair confirmation, repair failures and capacity notice |
 | Metas, `/progress/goals` | `apps/web/app/(app)/progress/goals/page.tsx` | `apps/mobile/app/progress/goals.tsx` | Create sheet, status filter, clear filter, drag and accessible reordering, goal status and progress, inline detail, linked habits, history, editing, manual progress, completion, reopening, abandonment and deletion |
 | Conquistas, `/progress/achievements` | `apps/web/app/(app)/progress/achievements/page.tsx` | `apps/mobile/app/progress/achievements.tsx` | Level, title, XP and next-level bar, visible achievement categories, earned states and individual progress; social categories remain hidden |
 
 Each platform's `progress-content.tsx` routes the four screens. The overview lives in
-`progress-overview.tsx` and `progress-window.tsx`, Sequência in `progress-streak.tsx`, Conquistas in
+`progress-overview.tsx`, `progress-window.tsx` and `avoid-section.tsx`, Sequência in `progress-streak.tsx`, Conquistas in
 `progress-achievements.tsx`, and `progress-subscreen.tsx` frames the pushed details. The Metas
 functions live in the `goals/` folder beside it (web `app/(app)/progress/_components/goals/`,
 Android `components/progress/goals/`). With `orbit_guided_flows` on, the empty Metas list shows

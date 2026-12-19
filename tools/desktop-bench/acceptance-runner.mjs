@@ -6,7 +6,6 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { request as requestHttp } from 'node:http'
 import { createInterface } from 'node:readline'
-import { buildHermeticWeb } from './runner.mjs'
 import { readFixtures } from './build.mjs'
 import { startProxy } from './server.mjs'
 import { assertFree, delay, execute, start, stop, stopAll, waitFor, waitForHttp } from './host.mjs'
@@ -54,6 +53,14 @@ function keySender(executable, pid) {
   }
 }
 
+function buildHermeticWeb(repository, work, environment) {
+  return execute(process.execPath, ['--import', 'tsx', join(repository, 'apps/web/scripts/build-hermetic.mjs')], {
+    cwd: repository,
+    env: { ...environment, NODE_OPTIONS: `${environment.NODE_OPTIONS ? `${environment.NODE_OPTIONS} ` : ''}--max-old-space-size=4096` },
+    log: join(work, 'web-build.log'),
+  })
+}
+
 async function hermeticServices(repository, output) {
   const environment = { ...process.env, API_BASE: 'http://127.0.0.1:5099', NEXT_PUBLIC_EVENT_API_BASE: desktopOrigin, NEXT_PUBLIC_SITE_URL: desktopOrigin, HERMETIC_DESKTOP_ORIGIN: desktopOrigin, LAYOUT_PORT: '3400', NEXT_TELEMETRY_DISABLED: '1' }
   await buildHermeticWeb(repository, output, environment)
@@ -80,7 +87,7 @@ async function prepareUpdateManifest(repository, output, shell) {
   if (basename(shell.packagePath) !== name) throw new Error('Acceptance package must use its published artifact name')
   const bytes = await readFile(shell.packagePath)
   verifyArtifact(bytes, shell.signature, shell.publicKey, '2.0.0', name)
-  // WHY: The native validator requires every target; acceptance installs only its host package (#1964).
+  // WHY: The native validator requires every target; acceptance installs only its host package.
   for (const target of Object.keys(targets)) {
     const path = join(output, artifactName('staging', '2.0.0', target))
     if (path === shell.packagePath) continue
@@ -171,16 +178,16 @@ async function inspectSurfaces(proxy, native, handle, output, report) {
     return captured.tree
   }
   await dump('hoje')
-  proxy.send('astra')
-  await waitFor(() => proxy.read('astra'), 'Astra surface')
-  const astraTree = await dump('astra')
-  if (astraTree.denied) {
-    proxy.send('astra-close')
-    await waitFor(() => proxy.read('astra-closed'), 'Astra dismissal')
-  } else await dismissAstra(proxy, native, handle, output, report)
-  if (astraTree.denied) proxy.send('palette')
+  proxy.send('orbit')
+  await waitFor(() => proxy.read('orbit'), 'Orbit surface')
+  const orbitTree = await dump('orbit')
+  if (orbitTree.denied) {
+    proxy.send('orbit-close')
+    await waitFor(() => proxy.read('orbit-closed'), 'Orbit dismissal')
+  } else await dismissOrbit(proxy, native, handle, output, report)
+  if (orbitTree.denied) proxy.send('palette')
   else {
-    // The probe records palette keys from the Astra close on, so the Command+K that opens the palette has a receipt too.
+    // The probe records palette keys from the Orbit close on, so the Command+K that opens the palette has a receipt too.
     const modifier = process.platform === 'win32' ? 'ctrlKey' : 'metaKey'
     await pressKey(proxy, native, handle, report, 'palette', 'palette-key', (event) => event.key.toLowerCase() === 'k' && event[modifier])
     proxy.send('palette-ready')
@@ -199,19 +206,19 @@ function pressKey(proxy, native, handle, report, command, kind, matches) {
     matches, waitFor, now: () => Date.now(), record: report.keyDelivery ??= [], log: (line) => process.stdout.write(`${line}\n`) })
 }
 
-async function dismissAstra(proxy, native, handle, output, report) {
-  await pressKey(proxy, native, handle, report, 'escape', 'astra-key', (event) => event.key === 'Escape')
-  proxy.send('astra-closed')
+async function dismissOrbit(proxy, native, handle, output, report) {
+  await pressKey(proxy, native, handle, report, 'escape', 'orbit-key', (event) => event.key === 'Escape')
+  proxy.send('orbit-closed')
   try {
-    await waitFor(() => proxy.read('astra-closed'), 'Astra dismissal')
+    await waitFor(() => proxy.read('orbit-closed'), 'Orbit dismissal')
   } catch (error) {
-    // The Escape reached the page, so a timeout is the app's; the page's Astra keydowns show what it received.
-    report.astraKeys = proxy.events().filter((event) => event.kind === 'astra-key')
+    // The Escape reached the page, so a timeout is the app's; the page's Orbit keydowns show what it received.
+    report.orbitKeys = proxy.events().filter((event) => event.kind === 'orbit-key')
     let tree
     try { tree = await native(handle.child.pid, 'dump') } catch (dumpError) { tree = { denied: false, error: dumpError.message, nodes: [] } }
-    await record(join(output, 'trees', 'astra-after-escape.json'), tree)
-    const escapes = report.astraKeys.filter((event) => event.key === 'Escape').length
-    throw new Error(`${error.message}; the page received ${escapes} Escape keydown${escapes === 1 ? '' : 's'}; see trees/astra-after-escape.json`)
+    await record(join(output, 'trees', 'orbit-after-escape.json'), tree)
+    const escapes = report.orbitKeys.filter((event) => event.key === 'Escape').length
+    throw new Error(`${error.message}; the page received ${escapes} Escape keydown${escapes === 1 ? '' : 's'}; see trees/orbit-after-escape.json`)
   }
 }
 
@@ -231,7 +238,7 @@ async function traversePalette(proxy, native, handle, dump, previous, report) {
   report.paletteFocus = focus
 }
 
-// The DESIGN.md canvas tokens, which the Orbit window bar paints for each page mode (#2132).
+// The DESIGN.md canvas tokens, which the Orbit window bar paints for each page mode.
 const barCanvas = { light: [250, 250, 250], dark: [9, 9, 11] }
 const barActions = ['menu', 'minimize', 'maximize', 'close']
 
@@ -239,12 +246,7 @@ const barActions = ['menu', 'minimize', 'maximize', 'close']
 // lies wide, and the maximize square and the close cross take both directions.
 const glyphExtent = { menu: [0, 8], minimize: [8, 0], maximize: [8, 8], close: [8, 8] }
 
-// The longest time, in milliseconds, between the press on the bar and the window move loop. The bar is page content, so the
-// press crosses the page and the shell before the window follows the pointer, and pointer travel before the loop moves
-// nothing. Source: windowBar.actions.drag in the report.json of the desktop-installed-Windows-X64 artifact of eight Desktop
-// Acceptance runs, where the pointer left the press point in ten steps of 30 ms. The slowest run lost four steps (a 96 pixel
-// window travel for a 160 pixel pointer travel), so its loop started 120 to 150 ms after the press. The limit keeps about
-// seven times that for a loaded runner, and it fails a bar that stays still for more than one second under a moving pointer.
+// WHY: pointer travel before the window move loop moves nothing. Installed runs started the loop 120 to 150 ms after the press.
 const moveLoopLimit = 1000
 
 // An action area shows its glyph on the canvas, as the minimize and close areas do: most of its middle is canvas, and the
@@ -536,7 +538,7 @@ export async function acceptance({ repository, output, credentials = {}, signing
     const proxyPort = windows ? 443 : 3443
     for (const port of [proxyPort, 5099, 3401]) await assertFree(port)
     if (!windows) await startHttpsListener()
-    // The runner class decides how often a native key is lost (#2074), so every run names its vCPU count.
+    // The runner class decides how often a native key is lost, so every run names its vCPU count.
     report.runner = { cpus: cpus().length }
     process.stdout.write(`Runner vCPUs: ${report.runner.cpus}\n`)
     finishRecording = await startRecording(output)
@@ -548,7 +550,7 @@ export async function acceptance({ repository, output, credentials = {}, signing
     const native = await nativeTool(output)
     const updates = await updateServer(repository, output, shell, report)
     isolation = await isolateOrigins(output)
-    proxy = await startProxy({ probePath: join(directory, 'acceptance-probe.js'), port: proxyPort, upstreamPort: 3401, tls: isolation, route: updates.route, acceptance: true })
+    proxy = await startProxy({ probePath: join(directory, 'acceptance-probe.js'), port: proxyPort, upstreamPort: 3401, tls: isolation, route: updates.route })
     const executable = await install(shell.installer, output)
     report.install = { source: shell.installer, executable, target: shell.target, version: '1.0.0', optionalFeatures: [] }
     if (!windows) {

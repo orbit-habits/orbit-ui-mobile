@@ -25,6 +25,15 @@ export function pressFace(host: StyledHost): StyledHost | undefined {
   return undefined
 }
 
+/** The colour of the icon that a `PressSwap` shows now: the one layer at full opacity. */
+export function shownIconColor(control: PressControl): unknown {
+  const layers = control.findAll((node) => node.type === 'View' && (node.props['data-slot'] === 'press-rest' || node.props['data-slot'] === 'press-down'))
+  const shown = layers.filter((node) => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>).opacity === 1)
+  expect(shown).toHaveLength(1)
+  const icons = (shown[0] as unknown as PressControl).findAll((node) => typeof node.props.color === 'string')
+  return icons[0]?.props.color
+}
+
 /** A control's whole style: the target's box and, for a `MotionPressable`, the paint and the scale of its face. */
 export function controlStyle(host: StyledHost, pressed = false): Record<string, any> {
   const style = host.props.style as StyleProp<ViewStyle> | ((state: { pressed: boolean }) => StyleProp<ViewStyle>)

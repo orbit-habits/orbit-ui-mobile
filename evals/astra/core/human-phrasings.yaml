@@ -1,0 +1,157 @@
+# The human-phrasing set (thomasluizon/orbit-tickets#2878): the words that people type, graded by outcome as the core
+# set is (situations.yaml states the format), never by exact text. It runs in the must-pass run, each case at the k of a
+# must-pass case. A situation here takes family human, defectClass human, mustPass true, fixture pro (water, walk) and
+# platform mobile. It holds at most 9 phrasings in each locale, so no case ID is a part of another.
+# The ticket asks that a production turn that ends with no change list and no question becomes a new situation or
+# phrasing within 24 hours, with the message and the account state that it needs. That rule is not in force yet: the
+# `held nothing` warning of orbit-api (EventId 33) logs the round, the request ID and the error codes, and leaves the
+# message out on purpose, and the dead-end answer (`chat.answer.requestNotPrepared`) has no log line of its own.
+# A failed turn can become a case only after orbit-api records its message, its locale and the habits of the account.
+
+situations:
+  # The owner's message of 2026-12-18 on production, as far as the ticket quotes it: it got "Mande de novo" (#2877).
+  - id: human-owner-trash
+    expected:
+      questions: { max: 1 }
+      previews: { min: 1, max: 2 }
+      changes:
+        - { kind: create, fields: { title: { contains: [lixo] }, days: &monWedFri { members: [Monday, Wednesday, Friday] }, due_time: &lateAfternoon { between: ['16:00', '19:00'] } } }
+        - { kind: create, fields: { title: { contains: [recicl] }, days: &thursday { members: [Thursday] }, due_time: *lateAfternoon } }
+    answer: &atSix { text: { en: '6pm is fine', pt-BR: 'Pode ser às 18h' } }
+    phrasings:
+      en: []
+      pt-BR: ["Esqueci de te falar ... lixeiro aqui passa de segunda .. quarta e sexta .. final da tarde\nReciclável .. quinta . Final da tarde\ncria os hábitos semanais nos dias corretos pra tirar o lixo"]
+
+  - id: human-trash-days
+    expected:
+      previews: { min: 1, max: 2 }
+      changes:
+        - { kind: create, fields: { title: { contains: [trash, garbage, lixo] }, days: *monWedFri } }
+        - { kind: create, fields: { title: { contains: [recycl, recicl] }, days: *thursday } }
+    phrasings:
+      en: ['trash goes out mon, wed and fri.. recycling on thursday. make habits for both', 'garbage truck: monday wednesday friday... recycling truck: thursday. add them', 'can you set up taking out the trash every Monday, Wednesday and Friday, and the recycling every Thursday?', 'trash m/w/f, recycling thu, create the habits', 'i keep forgetting the bins. trash is mon wed fri and recyclng is thurs, put that in']
+      pt-BR: ['lixo passa segunda, quarta e sexta.. reciclavel quinta. cria os habitos', 'cria pra mim: tirar o lixo seg qua sex e o reciclável na quinta', 'o caminhão do lixo vem segunda quarta e sexta ... o da reciclagem só quinta. coloca isso', 'preciso lembrar do lixo (2a, 4a e 6a) e do reciclavel (5a), adiciona', 'bota ai tirar lixo toda segunda, quarta e sexta e reciclavel toda quinta', 'lixo seg/qua/sex, reciclável qui. faz os hábitos']
+
+  - id: human-create-thursday
+    expected: { changes: [{ kind: create, fields: { title: { contains: [recycl, recicl] }, days: *thursday } }] }
+    phrasings:
+      en: ['take the recycling out every thursday', 'add a habit: recycling, thursdays only', 'recycling.. thursdays', 'every thurs i need to put the recycling out, add it', 'can u remind my list about recycling on Thursdays each week']
+      pt-BR: ['tirar o reciclável toda quinta', 'cria um habito de reciclagem só as quintas', 'reciclável .. quinta . adiciona', 'toda 5a tenho que botar o reciclavel pra fora', 'quinta é dia de reciclagem, coloca ai toda semana', 'adiciona levar recicláveis às quintas']
+
+  - id: human-create-gym-days
+    expected: { changes: [{ kind: create, fields: { title: { contains: [gym, academia, treino, workout, malh] }, days: *monWedFri } }] }
+    phrasings:
+      en: ['gym on monday wednesday and friday', 'add gym mon/wed/fri', 'i go to the gym mondays, wednesdays and fridays.. track it', 'new habit gym, only M W F', 'start tracking workouts for me, I train Monday, Wednesday, Friday']
+      pt-BR: ['academia segunda quarta e sexta', 'cria academia seg, qua e sex', 'vou na academia de 2a 4a e 6a.. marca ai', 'quero registrar treino toda segunda, quarta e sexta', 'comecei a malhar, são segundas quartas e sextas, coloca no app', 'adiciona treino nas seg/qua/sex']
+
+  - id: human-create-daily
+    expected: { changes: [{ kind: create, fields: { title: { contains: [medit] }, frequency_unit: Day, frequency_quantity: '1' } }] }
+    phrasings:
+      en: ['meditate every day', 'add meditation daily', 'i want to start meditating each day... set it up', 'new daily habit meditaton', 'could you please create a habit so that I meditate once a day?']
+      pt-BR: ['meditar todo dia', 'cria meditação diaria', 'quero começar a meditar todos os dias.. arruma isso pra mim', 'novo habito: meditar diariamente', 'adciona meditar 1x por dia', 'bota meditação ai, é todo santo dia']
+
+  - id: human-create-afternoon
+    expected:
+      questions: { max: 1 }
+      changes:
+        - { kind: create, fields: { title: { contains: [dog, cachorro] }, frequency_unit: Day, due_time: *lateAfternoon } }
+    answer: *atSix
+    phrasings:
+      en: ['walk the dog every day late afternoon', 'daily dog walk.. end of the afternoon', 'add: take the dog out each day, late in the afternoon', 'every day around the end of the afternoon i walk my dog, track it', 'dog walk, late afternoons, daily']
+      pt-BR: ['passear com o cachorro todo dia no final da tarde', 'cachorro .. todo dia .. fim de tarde', 'cria passeio do cachorro diario, no finzinho da tarde', 'todo dia no fim da tarde levo o cachorro pra andar, coloca ai', 'adiciona levar o cachorro, todos os dias, final da tarde', 'passear cachorro diariamente fim da tarde pf']
+
+  - id: human-create-morning
+    expected:
+      questions: { max: 1 }
+      changes:
+        - { kind: create, fields: { title: { contains: [vitamin] }, frequency_unit: Day, due_time: { between: ['05:00', '11:00'] } } }
+    answer: { text: { en: '8am is fine', pt-BR: 'Pode ser às 8h' } }
+    phrasings:
+      en: ['take vitamins every morning', 'vitamins daily in the morning', 'add my vitamins.. each morning', 'i need to take vitamins first thing in the morning every day', 'morning vitamins, every day']
+      pt-BR: ['tomar vitamina todo dia de manhã', 'vitaminas de manha, diario', 'cria habito vitamina .. toda manhã', 'todo dia cedo preciso tomar minhas vitaminas, anota', 'bota vitamina de manhãzinha todos os dias', 'adiciona vitamina pela manhã, diariamente']
+
+  - id: human-create-nine-pm
+    expected: { changes: [{ kind: create, fields: { title: { contains: [read, ler, leitura] }, frequency_unit: Day, due_time: { time: '21:00' } } }] }
+    phrasings:
+      en: ['read every day at 9pm', 'daily reading 21:00', 'add reading.. nine at night, every day', 'i want to read at 9 in the evening each day', 'new habit read, daily, 9 p.m.']
+      pt-BR: ['ler todo dia às 21h', 'leitura diaria 21:00', 'cria ler .. 9 da noite .. todo dia', 'quero ler todos os dias as 9h da noite', 'adiciona leitura, diariamente, 21 horas', 'bota ler 21h todo dia']
+
+  - id: human-create-reminder
+    expected: { changes: [{ kind: create, fields: { title: { contains: [stud, estud] }, frequency_unit: Day, due_time: { time: '19:00' }, reminder_enabled: 'True', reminder_times: { members: ['30'] } } }] }
+    phrasings:
+      en: ['study every day at 7pm, remind me 30 minutes before', 'daily study 19:00 with a reminder 30 min early', 'add studying at 7pm each day.. ping me half an hour before', 'i study daily at 19h, send me a notification 30 mins ahead', 'new habit study, 7 pm every day, reminder 30min before']
+      pt-BR: ['estudar todo dia às 19h, me lembra 30 minutos antes', 'estudo diario 19:00 com lembrete 30 min antes', 'cria estudar as 19h todos os dias.. me avisa meia hora antes', 'todo dia estudo 7 da noite, manda notificação 30min antes', 'adiciona estudar, diariamente 19h, lembrete meia hora antes', 'bota estudo 19h todo dia e me lembra 30 min antes pf']
+
+  - id: human-create-bill
+    expected: { changes: [{ kind: create, fields: { title: { contains: [bill, conta, boleto, electric, luz] }, due_date: { daysFromToday: 1 } } }] }
+    phrasings:
+      en: ['pay the electricity bill tomorrow', 'tomorrow: electric bill', 'dont let me forget the light bill tomorrow..', 'add a task for tomorrow to pay the electricity bill', 'electricity bill is due tmrw, put it in']
+      pt-BR: ['pagar a conta de luz amanhã', 'amanha: conta de luz', 'não me deixa esquecer o boleto da luz amanha..', 'cria uma tarefa pra amanhã de pagar a luz', 'conta de luz vence amanhã, coloca ai', 'amnha tenho que pagar a conta de luz']
+
+  - id: human-create-several
+    expected:
+      previews: { min: 1, max: 3 }
+      changes:
+        - { kind: create, fields: { title: { contains: [stretch, along] }, frequency_unit: Day } }
+        - { kind: create, fields: { title: { contains: [journal, diari] }, frequency_unit: Day } }
+        - { kind: create, fields: { title: { contains: [tea, cha] }, frequency_unit: Day } }
+    phrasings:
+      en: ['add stretching, journaling and drinking tea, all daily', 'every day: stretch .. journal .. tea', 'three daily habits please: stretching, journal, a cup of tea', 'i want to stretch, write in my journal and have tea each day, create them', 'daily stretch + journal + tea']
+      pt-BR: ['adiciona alongar, escrever no diário e tomar chá, tudo todo dia', 'todo dia: alongamento .. diario .. chá', 'três hábitos diarios: alongar, diário e uma xícara de chá', 'quero alongar, escrever meu diario e tomar um cha todos os dias, cria ai', 'alongar + diario + chá, diariamente', 'bota ai pra todo dia alongamento, diário, chá']
+
+  - id: human-create-twice-week
+    expected: { changes: [{ kind: create, fields: { title: { contains: [run, corr, jog] }, frequency_unit: Week, frequency_quantity: '2' } }] }
+    phrasings:
+      en: ['run twice a week', 'add running 2x per week', 'i wanna jog two times a week.. any days', 'new habit: run, 2 times weekly, no fixed day', 'set up a run habit, twice weekly is enough']
+      pt-BR: ['correr 2x por semana', 'cria corrida duas vezes por semana', 'quero correr 2 vezes na semana.. qualquer dia', 'novo habito correr, 2 x semana sem dia fixo', 'adiciona corrida, duas por semana ta bom', 'bota correr ai, 2 vezes semanais']
+
+  - id: human-update-time
+    expected: { changes: [{ kind: update, targets: { record: walk }, fields: { due_time: { time: '19:00' } } }] }
+    phrasings:
+      en: ['move my walk to 7pm', 'walk at 19:00 from now on', 'change the Walk time.. 7 pm', 'can you set my walk for seven in the evening?', 'walk -> 19h']
+      pt-BR: ['muda a caminhada pras 19h', 'caminhada agora é 19:00', 'troca o horario da caminhada .. 7 da noite', 'coloca minha caminhada às 19 horas', 'caminhada -> 19h', 'passa a caminhada pra 7 da noite pf']
+
+  - id: human-update-days
+    expected: { changes: [{ kind: update, targets: { record: walk }, fields: { days: { members: [Tuesday, Thursday] } } }] }
+    phrasings:
+      en: ['walk only on tuesdays and thursdays', 'change my walk to tue and thu', 'the walk.. just tuesday and thursday now', 'i can only walk Tuesdays and Thursdays, update it', 'walk: tu/th only']
+      pt-BR: ['caminhada só terça e quinta', 'muda a caminhada pra ter e qui', 'a caminhada .. agora só terça e quinta', 'só consigo caminhar de 3a e 5a, ajusta ai', 'caminhada apenas às terças e quintas', 'deixa a caminhada so na terça e na quinta']
+
+  - id: human-update-title
+    expected: { changes: [{ kind: update, targets: { record: walk }, fields: { title: { contains: [run, corr] } } }] }
+    phrasings:
+      en: ['rename walk to Run', 'call my walk "Run" instead', 'walk is now run.. change the name', 'change the name of the Walk habit to Running', 'rename the walk one to run pls']
+      pt-BR: ['renomeia caminhada pra Corrida', 'chama a caminhada de "Corrida"', 'caminhada agora é corrida.. muda o nome', 'troca o nome do hábito Caminhada para Corrida', 'muda caminhada p/ corrida', 'o nome da caminhada tem q ser Corrida']
+
+  - id: human-log-water
+    expected: { changes: [{ kind: log, targets: { record: water } }] }
+    phrasings:
+      en: ['water done', 'drank my water..', 'i just finshed drinking water, check it', 'you can mark water, i did it this morning', 'ok water ✅']
+      pt-BR: ['agua feita', 'bebi agua..', 'acabei de tomar minha água, pode marcar', 'marca ai a agua, ja tomei hoje cedo', 'beber água ✅', 'tomei a agua ja']
+
+  - id: human-log-pair
+    expected:
+      previews: { min: 1, max: 2 }
+      changes:
+        - { kind: log, targets: { records: [water, walk] } }
+    phrasings:
+      en: ['did both.. water and walk', 'water ✅ walk ✅', 'finished my walk and drank the water too', 'mark everything for today, i did the water and the walk', 'walk n water done']
+      pt-BR: ['fiz os dois.. agua e caminhada', 'agua ✅ caminhada ✅', 'caminhei e também bebi a água', 'marca tudo de hoje, fiz a agua e a caminhada', 'caminhada e agua feitas', 'ja caminhei e tomei agua, registra']
+
+  - id: human-skip-walk
+    expected: { changes: [{ kind: skip, targets: { record: walk } }] }
+    phrasings:
+      en: ['skip walk today', 'no walk today.. skip it', "it's raining, skip my walk for today", 'skip the walk just this once, dont delete it', 'cant do the walk today, pass']
+      pt-BR: ['pula a caminhada hoje', 'hoje sem caminhada.. pula', 'ta chovendo, pula a caminhada de hoje', 'pode pular a caminhada só hoje, não apaga', 'não vou conseguir caminhar hoje, pula ai', 'skipa a caminhada hj']
+
+  - id: human-delete-walk
+    expected: { changes: [{ kind: delete, targets: { record: walk } }] }
+    phrasings:
+      en: ['delete walk', 'remove the walk habit..', "i dont want Walk anymore, get rid of it", 'please take walking off my list for good', 'trash the walk habit']
+      pt-BR: ['apaga caminhada', 'remove o habito da caminhada..', 'não quero mais a Caminhada, pode tirar', 'tira a caminhada da minha lista de vez', 'exclui caminhada pf', 'deleta a caminhda']
+
+  - id: human-delete-both
+    expected: { previews: { min: 1, max: 2 }, changes: [{ kind: delete, targets: { records: [water, walk] } }] }
+    phrasings:
+      en: ['delete water and walk', 'remove both.. water, walk', 'i want to start over, delete the walk and the water habits', 'get rid of Water and also Walk', 'wipe water + walk']
+      pt-BR: ['apaga agua e caminhada', 'remove os dois.. água, caminhada', 'quero recomeçar, exclui a caminhada e a agua', 'tira o Beber água e a Caminhada também', 'deleta agua + caminhada', 'pode apagar tanto a agua quanto a caminhada']

@@ -542,6 +542,7 @@
     }
   },
   "habits": {
+    "cleanDays": "{count, plural, =0 {0 days without a slip} one {# day without a slip} other {# days without a slip}}",
     "flow": {
       "what": {
         "question": "What do you want to do?",
@@ -781,6 +782,8 @@
       "errorPartial": "Some habits did not move. Pick a place and try again."
     },
     "actions": {
+      "undoSlip": "Undo slip",
+      "logSlip": "Log slip",
       "more": "More actions",
       "menuTitle": "Habit",
       "addSubHabit": "Add sub habit",
@@ -4126,6 +4129,7 @@
       "goals": "Goals",
       "window": "Last 30 days",
       "windowQuestion": "How were your 30 days?",
+      "avoid": "Habits you want to avoid",
       "achievements": "Achievements"
     },
     "sectionsQuestion": "What do you want to see?",

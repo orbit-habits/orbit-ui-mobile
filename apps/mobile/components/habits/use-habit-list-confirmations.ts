@@ -1,4 +1,5 @@
 import { useCallback,useState } from 'react'
+import { captureException } from '@sentry/react-native'
 import { getHabitDeleteConfirmation } from '@orbit/shared/hooks'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { useHabitListQueries } from './use-habit-list-state'
@@ -24,6 +25,7 @@ export function useHabitListConfirmations(queries: { queries: ConfirmationQuerie
     try {
       await deleteMutation.mutateAsync(habitToDelete.id)
     } catch {
+      // WHY: The delete mutation puts the habit back in the list on failure, which shows it to the user: https://github.com/thomasluizon/orbit-tickets/issues/2704
     } finally {
       setDeletePending(false)
     }
@@ -32,7 +34,8 @@ export function useHabitListConfirmations(queries: { queries: ConfirmationQuerie
     if (!habitToDuplicate) return
     try {
       await duplicateMutation.mutateAsync(habitToDuplicate.id)
-    } catch {
+    } catch (error) {
+      captureException(error)
     } finally {
       setHabitToDuplicate(null)
     }

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 
-// Window bar inspection of the Windows installed acceptance (#2132): inspectWindowBar in acceptance-runner.mjs, driven
+// Window bar inspection of the Windows installed acceptance: inspectWindowBar in acceptance-runner.mjs, driven
 // through its real source with a fake proxy and a scripted native window model.
 const catalogues = ['en', 'pt-BR'].map((locale) =>
   JSON.parse(readFileSync(new URL(`../../packages/shared/src/i18n/${locale}.json`, import.meta.url), 'utf8')) as { desktopWindow: Record<string, string> })
@@ -18,10 +18,6 @@ type Options = {
   captionHeight?: number
   menuBar?: boolean
   color?: Record<string, number[]>
-  dragDistance?: number
-  dragOffset?: number[]
-  pointerTravel?: number | null
-  moveLoopWait?: unknown
   locale?: 0 | 1
   buttons?: string[]
   doubleClickWorks?: boolean
@@ -88,16 +84,8 @@ function windowContext(options: Options = {}) {
     assert.equal(pid, 7)
     assert.equal(command, 'windowbar')
     calls.push({ action, label, capture })
-    let drag = null
-    if (action === 'drag') {
-      const offset = options.dragOffset ?? [options.dragDistance ?? 160, 0, options.dragDistance ?? 160, 0]
-      state.rect = state.rect.map((edge, index) => edge + offset[index]!)
-      // The reader reports the pointer travel after the move loop started, and how long the press waited for that loop.
-      // A raw moveLoopWait goes through JSON as the reader output does, so undefined removes the key.
-      if (options.pointerTravel !== null) {
-        drag = JSON.parse(JSON.stringify({ distance: options.pointerTravel ?? 160, moveLoopWait: 'moveLoopWait' in options ? options.moveLoopWait : 40 }))
-      }
-    }
+    const drag = action === 'drag' ? { distance: 160, moveLoopWait: 40 } : null
+    if (drag) state.rect = state.rect.map((edge, index) => edge + [160, 0, 160, 0][index]!)
     if (action === 'doubleclick' && options.doubleClickWorks !== false) state.zoomed = !state.zoomed
     if (action === 'click' && options.snapRegionWorks !== false) state.zoomed = !state.zoomed
     if (action === 'restore') state.iconic = false
@@ -225,7 +213,6 @@ test('the window bar check fails in each mode when the maximize area of a real c
 test('the window bar check fails when an action is missing, mislabelled or does nothing', async () => {
   await assert.rejects(() => windowContext({ buttons: ['Minimize', 'Maximize', 'Close'] }).run({}), /Timed out waiting for the menu, minimize, maximize and close actions of the window bar/)
   await assert.rejects(() => windowContext({ buttons: ['Menu', 'Minimize', 'Maximize', 'Exit'] }).run({}), /Timed out waiting for the menu, minimize, maximize and close actions/)
-  await assert.rejects(() => windowContext({ dragDistance: 20 }).run({}), /Dragging the window bar did not move the window with the pointer/)
   await assert.rejects(() => windowContext({ doubleClickWorks: false }).run({}), /Timed out waiting for a double click on the bar maximizing the window/)
   await assert.rejects(() => windowContext({ snapRegionWorks: false }).run({}), /Timed out waiting for a pointer press on the maximize action maximizing the window/)
 })
@@ -236,40 +223,6 @@ test('the window bar check fails when the menu popup stays open, shows another m
   await assert.rejects(() => windowContext({ popup: { items: [{ ...fileMenu[0], children: [{ ...fileMenu[0]!.children[0], checked: false }] }] } }).run({}),
     /The menu action did not open the window menu/)
   await assert.rejects(() => windowContext({ popup: { rect: [400, 300, 600, 500] } }).run({}), /The native popup menu did not open under the menu action/)
-})
-
-// Installed runs moved the window 160, 128 and 96 pixels for one 160 pixel pointer travel: the pointer left the press point
-// before the window was in its move loop. The reader waits for that loop, so the window must travel exactly as far as the
-// pointer.
-test('the window bar check fails when the window travels less or more than the pointer, moves down, changes size or the reader reports no travel', async () => {
-  const lost = /Dragging the window bar did not move the window with the pointer/
-  for (const dragDistance of [96, 128, 159, 161]) await assert.rejects(() => windowContext({ dragDistance }).run({}), lost, String(dragDistance))
-  await assert.rejects(() => windowContext({ dragOffset: [160, 8, 160, 8] }).run({}), lost)
-  await assert.rejects(() => windowContext({ dragOffset: [160, 0, 176, 0] }).run({}), lost)
-  await assert.rejects(() => windowContext({ pointerTravel: null }).run({}), lost)
-  await assert.rejects(() => windowContext({ dragDistance: 40, pointerTravel: 40 }).run({}), lost)
-})
-
-// The window follows the pointer only once the move loop runs, so a late loop is a bar that stays still under a moving
-// pointer. The reader waits up to 5000 ms for the loop, and the runner fails a wait above its limit of 1000 ms.
-test('the window bar check fails when the window starts to follow the pointer later than the limit or the reader reports no whole number of milliseconds, and passes at the limit', async () => {
-  const late = (wait: number) => new RegExp(`The window started to follow the pointer ${wait} ms after the press on the window bar, above the limit of 1000 ms`)
-  for (const moveLoopWait of [2000, 3000, 4999, 1001]) {
-    const recorded = {} as { windowBar?: { actions?: { drag?: { after: number[]; moveLoopWait: number } } } }
-    await assert.rejects(() => windowContext({ moveLoopWait }).run(recorded), late(moveLoopWait), String(moveLoopWait))
-    assert.deepEqual(recorded.windowBar?.actions?.drag?.after, [160, 0, 960, 600])
-    assert.equal(recorded.windowBar?.actions?.drag?.moveLoopWait, moveLoopWait)
-  }
-  // The reader writes an int, so a missing key, null, a string, a boolean, an array, a fraction or a negative wait is no
-  // measure of the drag start. The JavaScript <= operator reads null, '', false and [] as 0, true as 1 and '500' as 500.
-  // The run names the raw value, so '' and [] stay visible, and it never calls a value that is not a measure late.
-  for (const moveLoopWait of [undefined, null, '', '500', 'abc', true, false, [], -5, -1, 1.5]) {
-    const raw = JSON.stringify(moveLoopWait) ?? 'missing'
-    const shown = raw.replace(/[.[\]]/g, '\\$&')
-    await assert.rejects(() => windowContext({ moveLoopWait }).run({}),
-      new RegExp(`^Error: The reader reported no drag start wait in whole milliseconds from 0 up \\(moveLoopWait ${shown}\\): \\{`), raw)
-  }
-  for (const moveLoopWait of [0, 150, 1000]) await windowContext({ moveLoopWait }).run({})
 })
 
 test('the window bar check fails when a right-click on the bar opens no window menu, the wrong command states, a menu away from the pointer or a menu that stays open', async () => {

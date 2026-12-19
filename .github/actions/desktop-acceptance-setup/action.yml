@@ -1,5 +1,5 @@
 name: Prepare installed desktop acceptance
-description: Install dependencies and the native prerequisites; the producer tests run in Checks and in Desktop Acceptance Producers
+description: Install the dependencies and native prerequisites of the installed desktop acceptance
 runs:
   using: composite
   steps:

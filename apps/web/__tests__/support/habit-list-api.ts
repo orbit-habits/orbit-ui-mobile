@@ -1,9 +1,10 @@
 import React, { createRef } from 'react'
-import { expect, vi } from 'vitest'
+import { afterAll, expect, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within, type RenderResult } from '@testing-library/react'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { API, formatAPIDate, habitDetailSchema, type HabitDetail, type HabitScheduleChild, type HabitScheduleItem, type Profile } from '@orbit/shared'
 import { createMockConfigResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { motionDurations } from '@orbit/shared/theme'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { TodayProvider } from '@/app/(app)/today-provider'
@@ -97,6 +98,8 @@ export async function stopHabitListApi(): Promise<void> {
   useUIStore.setState(useUIStore.getInitialState()); useAuthStore.setState(useAuthStore.getInitialState())
   vi.unstubAllGlobals(); vi.useRealTimers()
 }
+// WHY: a skipped row shows again on a timer that outlives its unmount, and React reads `window` there after jsdom is gone. https://github.com/thomasluizon/orbit-tickets/issues/2767
+afterAll(() => new Promise<void>((resolve) => { setTimeout(resolve, motionDurations.fast) }))
 export async function settle(client: QueryClient): Promise<void> {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   await waitFor(() => expect(client.isFetching() + client.isMutating()).toBe(0))

@@ -174,6 +174,31 @@ describe('TabLayout tab switch motion', () => {
     expect(sceneFor('index').opacity.value).toBe(1)
   })
 
+  it('keeps the travel of a running switch when a route is pushed above the tabs', async () => {
+    await act(() => { tree = create(<TabLayout />) })
+    await switchTab(tree, '/calendar')
+    const entering = sceneFor('calendar')
+    entering.opacity.value = 0.5
+
+    await switchTab(tree, '/habits/habit-1')
+    await switchTab(tree, '/calendar')
+
+    expect(translateXOf(entering)).toBe(tabSwitch.shift * 0.5)
+    expect(entering.opacity.value).toBe(0.5)
+    expect(Animated.timing).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the first tab at once when the app opened on a route above the tabs', async () => {
+    state.pathname = '/habits/habit-1'
+    await act(() => { tree = create(<TabLayout />) })
+
+    await switchTab(tree, '/')
+
+    expect(Animated.timing).not.toHaveBeenCalled()
+    expect(sceneFor('index').opacity.value).toBe(1)
+    expect(translateXOf(sceneFor('index'))).toBe(0)
+  })
+
   it('switches at once under reduced motion and leaves the scenes settled', async () => {
     state.reducedMotion = true
     await act(() => { tree = create(<TabLayout />) })

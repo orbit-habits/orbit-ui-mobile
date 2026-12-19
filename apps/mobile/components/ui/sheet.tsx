@@ -2,12 +2,13 @@ import { PersonalText } from '@/components/ui/personal-text'
 import { ActionRow } from './action-row'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressValue } from '@/components/motion/press-value'
 import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import type { SheetProps } from '@orbit/shared/contracts/overlay'
 import { PADDING, SPACING, SHEET_BODY_INSETS, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { getPrefersReducedMotion, usePrefersReducedMotion } from '@/lib/motion'
 import { TrueSheet, type DidPresentEvent } from '@lodev09/react-native-true-sheet'
-import { AccessibilityInfo, Platform, Pressable as NativePressable, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
+import { AccessibilityInfo, Platform, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
 import { useOverlayFocus } from './focus-provenance-view'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -20,6 +21,7 @@ import { getModalError } from '@orbit/shared/stores'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { AppToast } from '@/components/ui/app-toast'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
+import { SheetContentBudgetContext } from '@/components/ui/sheet-content-budget'
 
 const MAX_HEIGHT_RATIO = 0.85
 const SCROLL_EDGE_PEEK = 24
@@ -115,6 +117,7 @@ export function Sheet({
   const [headerHeight, setHeaderHeight] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
   const { t } = useTranslation()
+  const closePress = usePressValue()
   const overlayId = useId()
   const sheetId = `sheet:${overlayId}`
   const registerOpenOverlay = useUIStore((state) => state.registerOpenOverlay)
@@ -188,7 +191,10 @@ export function Sheet({
   }, [onAttemptDismiss, onBackPress])
 
   const closeButton = onClose || onAttemptDismiss ? (
-    <NativePressable
+    <Pressable
+      static
+      onPressIn={closePress.onPressIn}
+      onPressOut={closePress.onPressOut}
       accessibilityLabel={t('common.close')}
       accessibilityRole="button"
       onPress={() => {
@@ -197,8 +203,8 @@ export function Sheet({
       }}
       style={({ pressed }) => [styles.close, pressed ? styles.pressed : null]}
     >
-      {({ pressed }) => <PressScale pressed={pressed} disabled={false}><X color={tokens.fg2} size={24} strokeWidth={2} /></PressScale>}
-    </NativePressable>
+      <PressScale pressed={closePress.pressed} disabled={false}><X color={tokens.fg2} size={24} strokeWidth={2} /></PressScale>
+    </Pressable>
   ) : null
   const header = renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory, onClose, onAttemptDismiss,
     styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle: toggleTitle,
@@ -212,6 +218,7 @@ export function Sheet({
   const reservedFooterHeight = footer ? footerHeight : 0
   const maxBodyHeight = Math.max(0, height * MAX_HEIGHT_RATIO - SCROLL_EDGE_PEEK - headerHeight - bottomInset)
   const maxScrollHeight = Math.max(0, maxBodyHeight - reservedFooterHeight)
+  const contentBudget = Math.max(0, maxScrollHeight - PADDING.sheetTop - PADDING.sheetBottom)
   const { recordPresentedTop, screenShift, virtualizedBodyRef } = useSheetScreenShift(bodyRef, headerHeight)
   const body = virtualizedBody ? (
     <View ref={virtualizedBodyRef} testID="sheet-virtualized-body" style={[bodyStyle, virtualizedBodyStyle(maxBodyHeight, Boolean(footer))]}>
@@ -278,7 +285,9 @@ export function Sheet({
         AccessibilityInfo.sendAccessibilityEvent(target, 'focus')
       }}
     >
-      {Platform.OS === 'android' ? <KeyboardAwareScreenShiftProvider value={screenShift}>{body}</KeyboardAwareScreenShiftProvider> : body}
+      <SheetContentBudgetContext value={contentBudget}>
+        {Platform.OS === 'android' ? <KeyboardAwareScreenShiftProvider value={screenShift}>{body}</KeyboardAwareScreenShiftProvider> : body}
+      </SheetContentBudgetContext>
     </TrueSheet>
     </OrbitOverlayLayer>
   )

@@ -61,15 +61,13 @@
         "$TURBO_ROOT$/apps/web/lib/desktop-window.ts",
         "$TURBO_ROOT$/apps/web/proxy.ts",
         "$TURBO_ROOT$/apps/web/tsconfig.json",
-        "$TURBO_ROOT$/apps/web/test-support/hermetic/mock-api/fixtures/chat-stream.ts",
         "$TURBO_ROOT$/apps/web/web-compatibility.json",
         "$TURBO_ROOT$/design/brand/orbit-mascot-small.svg",
         "$TURBO_ROOT$/design/brand/orbit-mascot.svg",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/packages/shared/{package,tsconfig}.json",
         "$TURBO_ROOT$/packages/shared/src/**",
-        "$TURBO_ROOT$/tools/desktop-bench/acceptance-window-bar.cs",
-        "$TURBO_ROOT$/tools/desktop-bench/probe.js"
+        "$TURBO_ROOT$/tools/desktop-bench/acceptance-window-bar.cs"
       ]
     },
     "@orbit/mobile#test": {

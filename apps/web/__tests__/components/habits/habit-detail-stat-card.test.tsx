@@ -6,16 +6,18 @@ import tailwind from '@tailwindcss/postcss'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { afterAll, beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { IntlMessageFormat } from 'intl-messageformat'
+import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
-import { habitMetricsSchema, type HabitDetail, type HabitMetrics } from '@orbit/shared/types/habit'
+import { habitMetricsSchema, type HabitDetail, type HabitMetrics, type NormalizedHabit } from '@orbit/shared/types/habit'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { StatTile } from '@/components/ui/stat-tile'
 
 vi.mock('next-intl', () => ({
   useLocale: () => mocks.language,
-  useTranslations: (namespace?: string) => (key: string) => translate(namespace ? `${namespace}.${key}` : key),
+  useTranslations: (namespace?: string) => (key: string, values?: Record<string, number>) => translate(namespace ? `${namespace}.${key}` : key, values),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }))
 vi.mock('@/app/(app)/today-provider', () => ({ useToday: () => '2026-08-29' }))
@@ -29,20 +31,22 @@ const mocks = vi.hoisted(() => ({
   loading: false,
   error: false,
   language: 'en',
+  habitsById: new Map<string, NormalizedHabit>(),
 }))
 
-function translate(key: string): string {
+function translate(key: string, values?: Record<string, number>): string {
   const catalog = mocks.language === 'pt-BR' ? ptBR : en
   const value = key.split('.').reduce<unknown>((branch, part) =>
     typeof branch === 'object' && branch !== null ? Reflect.get(branch, part) : undefined, catalog)
-  return typeof value === 'string' ? value : key
+  if (typeof value !== 'string') return key
+  return values ? String(new IntlMessageFormat(value, mocks.language).format(values)) : value
 }
 
 vi.mock('@/hooks/use-habit-queries', () => ({
   useHabitDetail: () => ({ data: mocks.detail, isLoading: false, isError: false }),
   useHabitLogs: () => ({ data: [] }),
   useHabitMetrics: () => ({ data: mocks.metrics, isLoading: mocks.loading, isError: mocks.error }),
-  useHabits: () => ({ data: { habitsById: new Map(), topLevelHabits: [] }, isLoading: false, isError: false }),
+  useHabits: () => ({ data: { habitsById: mocks.habitsById, topLevelHabits: [] }, isLoading: false, isError: false }),
 }))
 vi.mock('@/hooks/use-habits', () => ({
   useLogHabit: () => ({ mutateAsync: vi.fn() }),
@@ -89,6 +93,7 @@ beforeEach(() => {
   mocks.loading = false
   mocks.error = false
   mocks.language = 'en'
+  mocks.habitsById = new Map()
 })
 
 afterEach(() => { cleanup(); vi.mocked(StatTile).mockClear() })
@@ -159,6 +164,16 @@ describe('habit detail stat card', () => {
       `${translate('habits.detail.monthlyRate')}100%`,
     ])
     expect(screen.getByRole('button', { name: translate('habits.detail.fewerDetails') })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it.each(['en', 'pt-BR'])('shows the clean days of a habit to avoid at the top and in the card in %s', (language) => {
+    mocks.language = language
+    mocks.detail = { ...makeHabitDetail(), isBadHabit: true, children: [] }
+    mocks.habitsById = new Map([[mocks.detail.id, createMockHabit({ id: mocks.detail.id, isBadHabit: true, cleanDays: 10 })]])
+    const { container } = renderDetail()
+    expect(container.querySelector('[data-habit-detail-clean-days]')).toHaveTextContent(translate('habits.cleanDays', { count: 10 }))
+    const row = container.querySelector('[data-habit-detail-stat-row]')!
+    expect(`${row.querySelector('[data-habit-detail-stat-label]')!.textContent}${row.querySelector('[data-habit-detail-stat-value]')!.textContent}`).toBe(`${translate('habits.detail.daysFree')}10`)
   })
 
   it.each(['missing', 'empty', 'error'])('renders one no data line for %s metrics', (state) => {

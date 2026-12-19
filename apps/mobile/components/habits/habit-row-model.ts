@@ -1,4 +1,4 @@
-import { computeHabitRowNextDueHint, getHabitChecklistProgress, getHabitRowTypeLabelKey, type HabitCardTranslationAdapter } from '@orbit/shared/utils'
+import { computeHabitRowNextDueHint, getHabitChecklistProgress, getHabitRowCleanDays, getHabitRowTypeLabelKey, resolveHabitAccessibleStatus, type HabitCardTranslationAdapter } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import type { HabitRowMetaPart } from './habit-row-content'
@@ -13,6 +13,12 @@ export function resolveHabitRowDotState(
   if (isDoneForRange) return 'done'
   if (isOverdue) return 'overdue'
   return 'empty'
+}
+
+/** The status the row speaks. A habit to avoid with no slip has none, because nothing is left to do. */
+export function resolveHabitRowSpokenStatus(dotState: HabitStatus, isBadHabit: boolean, isDoneForRange: boolean, unavailable: boolean): HabitStatus | undefined {
+  if (unavailable || (isBadHabit && !isDoneForRange)) return undefined
+  return resolveHabitAccessibleStatus(dotState, isDoneForRange)
 }
 
 interface BuildHabitRowMetaPartsParams {
@@ -40,6 +46,8 @@ export function buildHabitRowMetaParts({
   locale,
 }: BuildHabitRowMetaPartsParams): HabitRowMetaPart[] {
   const metaParts: HabitRowMetaPart[] = [{ kind: 'type', label: t(getHabitRowTypeLabelKey(habit)) }]
+  const cleanDays = getHabitRowCleanDays(habit)
+  if (cleanDays !== null) metaParts.push(t('habits.cleanDays', { count: cleanDays }))
   if (childProgress && childProgress.total > 0) {
     metaParts.push(t('habits.rowProgress', childProgress))
   } else if (habit.dueTime) {

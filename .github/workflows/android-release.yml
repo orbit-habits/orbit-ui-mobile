@@ -38,10 +38,6 @@ on:
         required: false
         type: boolean
         default: false
-      message:
-        description: Optional note recorded in this run's log and summary
-        required: false
-        type: string
       platform_only_reason:
         description: Leave empty for a release that mirrors iOS. Name the Android-specific defect to release Android alone
         required: false
@@ -127,74 +123,6 @@ jobs:
             echo "::error::Open and production Android releases must run from main" >&2
             exit 1
           fi
-      # First step on purpose: every later step can fail, and when one does the
-      # log must still say what was being shipped and how to reproduce it. Run
-      # 29512207801 failed in an early guard and recorded nothing about the
-      # version, track, or branch it was building.
-      - name: Show release parameters
-        shell: bash
-        env:
-          APP_VERSION: ${{ inputs.app_version }}
-          ANDROID_VERSION_CODE: ${{ inputs.android_version_code }}
-          RELEASE_TRACK: ${{ inputs.track }}
-          CLEAR_CACHE: ${{ inputs.clear_cache }}
-          VALIDATE_EXPO_DEPENDENCIES: ${{ inputs.validate_expo_dependencies }}
-          BUILD_MESSAGE: ${{ inputs.message }}
-          PLATFORM_ONLY_REASON: ${{ inputs.platform_only_reason }}
-          SOURCE_INPUT: ${{ inputs.source_sha }}
-        run: |
-          set -euo pipefail
-
-          # Re-dispatching needs the branch, but reproducing a specific red run
-          # needs the commit: the branch will have moved on by then.
-          echo "app version:    ${APP_VERSION}"
-          echo "versionCode:    ${ANDROID_VERSION_CODE}"
-          echo "track:          ${RELEASE_TRACK}"
-          echo "branch:         ${GITHUB_REF_NAME}"
-          echo "commit:         ${SOURCE_INPUT:-${GITHUB_SHA}}"
-          echo "clear cache:    ${CLEAR_CACHE}"
-          echo "expo dep check: ${VALIDATE_EXPO_DEPENDENCIES}"
-          echo "message:        ${BUILD_MESSAGE:-<none>}"
-          echo "platform only:  ${PLATFORM_ONLY_REASON:-<no, iOS mirrors this version>}"
-          echo "triggered by:   ${GITHUB_ACTOR}"
-
-          RERUN_COMMAND=$(printf 'gh workflow run android-release.yml --repo %s --ref %s -f app_version=%s -f android_version_code=%s -f track=%s -f clear_cache=%s -f validate_expo_dependencies=%s' \
-            "${GITHUB_REPOSITORY}" "${GITHUB_REF_NAME}" "${APP_VERSION}" "${ANDROID_VERSION_CODE}" \
-            "${RELEASE_TRACK}" "${CLEAR_CACHE}" "${VALIDATE_EXPO_DEPENDENCIES}")
-          if [ -n "${BUILD_MESSAGE}" ]; then
-            RERUN_COMMAND="${RERUN_COMMAND} -f message=$(printf '%q' "${BUILD_MESSAGE}")"
-          fi
-          if [ -n "${PLATFORM_ONLY_REASON}" ]; then
-            RERUN_COMMAND="${RERUN_COMMAND} -f platform_only_reason=$(printf '%q' "${PLATFORM_ONLY_REASON}")"
-          fi
-          if [ -n "${SOURCE_INPUT}" ]; then
-            RERUN_COMMAND="${RERUN_COMMAND} -f source_sha=${SOURCE_INPUT}"
-          fi
-
-          echo "re-run:         ${RERUN_COMMAND}"
-
-          {
-            echo "### Release parameters"
-            echo
-            echo "| Parameter | Value |"
-            echo "| --- | --- |"
-            echo "| App version | \`${APP_VERSION}\` |"
-            echo "| versionCode | \`${ANDROID_VERSION_CODE}\` |"
-            echo "| Track | \`${RELEASE_TRACK}\` |"
-            echo "| Branch | \`${GITHUB_REF_NAME}\` |"
-            echo "| Commit | \`${SOURCE_INPUT:-${GITHUB_SHA}}\` |"
-            echo "| Clear cache | \`${CLEAR_CACHE}\` |"
-            echo "| Expo dep check | \`${VALIDATE_EXPO_DEPENDENCIES}\` |"
-            echo "| Platform only reason | ${PLATFORM_ONLY_REASON:-none, iOS mirrors this version} |"
-            echo "| Triggered by | \`${GITHUB_ACTOR}\` |"
-            echo
-            echo "Re-run this release with the same values:"
-            echo
-            echo '```bash'
-            echo "${RERUN_COMMAND}"
-            echo '```'
-          } >> "${GITHUB_STEP_SUMMARY}"
-
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.sha }}
@@ -419,49 +347,6 @@ jobs:
           set -euo pipefail
           node scripts/configure-android-release-signing.js
 
-      - name: Set up ccache for the native C++ builds
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # A package mirror outage must not fail the release, so the build runs without ccache.
-          if sudo apt-get update -qq && sudo apt-get install -y -qq ccache; then
-            ccache --set-config=max_size=2G
-            ccache --set-config=compiler_check=content
-            ccache --zero-stats
-            ccache --show-config | grep -E "max_size|compiler_check"
-            {
-              echo "CCACHE_AVAILABLE=true"
-              echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
-              echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
-            } >> "$GITHUB_ENV"
-          else
-            echo "::warning::ccache could not be installed, so the native C++ build runs without the compiler cache."
-          fi
-
-      # Keyed on the lockfile: a dependency change moves the native sources, and a
-      # stale entry should be missed rather than reused. run_id keeps each run's cache
-      # unique to write, with restore-keys falling back to the newest compatible one.
-      - name: Restore the ccache directory
-        id: compiler-cache
-        if: env.CCACHE_AVAILABLE == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ccache
-          key: ccache-android-release-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
-          restore-keys: |
-            ccache-android-release-${{ hashFiles('package-lock.json') }}-
-            ccache-android-release-
-
-      # The stamp follows the restore, so every restored object is older than it.
-      - name: Record the start of the compiler cache use
-        run: echo "COMPILER_CACHE_USED_SINCE=$(date +%s)" >> "$GITHUB_ENV"
-
-      # CMake initializes CMAKE_<LANG>_COMPILER_LAUNCHER from the environment variable
-      # of the same name, so routing the NDK compiles through ccache needs no change to
-      # the generated CMake files of every native module. The setup step exports the
-      # variables only when ccache installed, and CMake leaves an unset variable alone:
-      # https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_COMPILER_LAUNCHER.html
       - name: Build signed AAB with Gradle
         working-directory: apps/mobile/android
         shell: bash
@@ -478,52 +363,10 @@ jobs:
           if [ "${CLEAR_CACHE}" = "true" ]; then
             rm -rf "${HOME}/.gradle/caches"
             rm -rf .gradle
-            if [ "${CCACHE_AVAILABLE:-}" = "true" ]; then
-              ccache --clear
-            fi
           fi
 
           chmod +x gradlew
           ./gradlew --no-daemon --build-cache -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 bundleRelease
-
-          if [ "${CCACHE_AVAILABLE:-}" = "true" ]; then
-            echo "ccache statistics for this build:"
-            ccache --show-stats
-          fi
-
-      # ccache sets the time of each object that a compile reads or writes, and removes none under its size limit. The
-      # save step after it runs when the build passes, so the entry of each run holds only the objects of this build and
-      # does not grow from one release to the next.
-      # The step names the saved directory, and the save is the next step. It removes each path that is not in the
-      # layout of ccache 4.9.1 and 4.14.2: the 16 object directories, their one-character subdirectories, the stats
-      # and CACHEDIR.TAG files, and the object files. The save runs only when this step passes, so no saved entry
-      # holds a log, a lock, a configuration file or a file that another step writes.
-      # A ccache problem must not fail the release. With continue-on-error, a failed step has the outcome failure and the
-      # conclusion success, and the save reads the outcome, so it still skips. Source: steps context in
-      # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context
-      - name: Keep only the objects that this build used
-        id: evict
-        if: env.CCACHE_AVAILABLE == 'true' && steps.compiler-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          ccache --dir ~/.cache/ccache --evict-older-than "$(($(date +%s) - COMPILER_CACHE_USED_SINCE))s"
-          cd ~/.cache/ccache
-          directory='^[0-9a-f](/[0-9a-f]){0,3}$'
-          file='^[0-9a-f]/(CACHEDIR\.TAG|stats|[0-9a-f]/stats|[0-9a-f](/[0-9a-f]){0,2}/([0-9a-v]{29,31}([MR]|[0-9]W)|[0-9a-f]{36,38}(_[0-9a-f]{2})?))$'
-          find . -mindepth 1 -depth -print0 | while IFS= read -r -d '' entry; do
-            layout=$file
-            if [[ -d $entry ]]; then layout=$directory; fi
-            if [[ -L $entry || ! ( -d $entry || -f $entry ) || ! ${entry#./} =~ $layout ]]; then rm -rf "$entry"; fi
-          done
-
-      # A rerun attempt has the same run id, so it finds its own key and saves nothing.
-      - name: Save the ccache directory
-        if: steps.evict.outcome == 'success'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ccache
-          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
 
       - name: Verify AAB signing certificate matches the upload keystore
         working-directory: apps/mobile/android
@@ -565,32 +408,8 @@ jobs:
             exit 1
           fi
 
-      - name: Verify Android widget is bundled in release manifest
-        working-directory: apps/mobile/android
-        shell: bash
-        run: |
-          set -euo pipefail
-          AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
-          if [ ! -f "${AAB_PATH}" ]; then
-            echo "AAB not found at ${AAB_PATH}" >&2
-            exit 1
-          fi
-          MANIFEST_CANDIDATES=(
-            "app/build/intermediates/packaged_manifests/release/processReleaseManifestForPackage/AndroidManifest.xml"
-            "app/build/intermediates/bundle_manifest/release/processApplicationManifestReleaseForBundle/AndroidManifest.xml"
-            "app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
-            "app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"
-          )
-          for MANIFEST in "${MANIFEST_CANDIDATES[@]}"; do
-            if [ -f "${MANIFEST}" ] && grep -q "OrbitWidgetProvider" "${MANIFEST}"; then
-              echo "Widget receiver present in release manifest: ${MANIFEST}"
-              exit 0
-            fi
-          done
-          echo "OrbitWidgetProvider receiver is missing from the release manifest artifacts." >&2
-          exit 1
-
-      - name: Verify advertising permissions are absent from release manifest
+      # Every candidate is a manifest that the release build writes. One of them must hold the widget receiver, and none may hold an advertising permission.
+      - name: Verify the release manifest holds the widget and no advertising permission
         working-directory: apps/mobile/android
         shell: bash
         run: |
@@ -602,17 +421,22 @@ jobs:
             "app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"
           )
           found_manifest=false
+          found_widget=false
           for MANIFEST in "${MANIFEST_CANDIDATES[@]}"; do
-            if [ -f "${MANIFEST}" ]; then
-              found_manifest=true
-              if grep -Eq 'com\.google\.android\.gms\.permission\.AD_ID|android\.permission\.ACCESS_ADSERVICES_' "${MANIFEST}"; then
-                echo "Advertising permission present in release manifest: ${MANIFEST}" >&2
-                exit 1
-              fi
+            [ -f "${MANIFEST}" ] || continue
+            found_manifest=true
+            if grep -Eq 'com\.google\.android\.gms\.permission\.AD_ID|android\.permission\.ACCESS_ADSERVICES_' "${MANIFEST}"; then
+              echo "Advertising permission present in release manifest: ${MANIFEST}" >&2
+              exit 1
             fi
+            if grep -q "OrbitWidgetProvider" "${MANIFEST}"; then found_widget=true; fi
           done
           if [ "${found_manifest}" = false ]; then
             echo "Release manifest artifact was not found." >&2
+            exit 1
+          fi
+          if [ "${found_widget}" = false ]; then
+            echo "OrbitWidgetProvider receiver is missing from the release manifest artifacts." >&2
             exit 1
           fi
 
@@ -630,29 +454,12 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-      # upload-google-play's validateTracks falls back to ['production'] when it
-      # receives no track, so a PLAY_TRACK that failed to reach it -- a reordered or
-      # skipped resolve step, a GITHUB_ENV that did not carry -- would publish to real
-      # users instead of failing. Refuse to upload rather than let that default stand.
-      - name: Assert the Google Play track resolved
-        shell: bash
-        env:
-          RESOLVED_PLAY_TRACK: ${{ env.PLAY_TRACK }}
-          RESOLVED_PLAY_PACKAGE_NAME: ${{ env.PLAY_PACKAGE_NAME }}
+      # upload-google-play falls back to the production track when it gets no track, so an empty PLAY_TRACK would
+      # publish to production. Refuse to upload instead.
+      - name: Require the Google Play track and package
         run: |
-          set -euo pipefail
-
-          if [ -z "${RESOLVED_PLAY_TRACK}" ]; then
-            echo "::error::PLAY_TRACK is empty. upload-google-play defaults to the production track when no track is supplied, so this would publish to production."
-            exit 1
-          fi
-
-          if [ -z "${RESOLVED_PLAY_PACKAGE_NAME}" ]; then
-            echo "::error::PLAY_PACKAGE_NAME is empty. The upload requires the package from the Expo app config."
-            exit 1
-          fi
-
-          echo "Uploading ${RESOLVED_PLAY_PACKAGE_NAME} to the Google Play ${RESOLVED_PLAY_TRACK} track."
+          test -n "$PLAY_TRACK"
+          test -n "$PLAY_PACKAGE_NAME"
 
       # Uploads straight to the Play Developer API. eas-cli submit routed the AAB
       # through Expo's GCS bucket and sent the Play service account key to Expo's
@@ -682,68 +489,22 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
         run: |
           set -euo pipefail
-
-          response_file=$(mktemp)
-          trap 'rm -f "$response_file"' EXIT
-
-          api_request() {
-            local path="$1" method="${2:-GET}" payload="${3:-}" http_status
-            local arguments=(--silent --show-error --max-time 30 --output "$response_file"
-              --write-out '%{http_code}' --header @-
-              --header 'Accept: application/vnd.github+json' --header 'Content-Type: application/json' --request "$method")
-            if [[ "$method" == POST ]]; then arguments+=(--data-binary "$payload"); fi
-            if ! http_status=$(curl "${arguments[@]}" "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/${path}" <<< "Authorization: Bearer ${GH_TOKEN}"); then
-              return 1
-            fi
-            if [[ "$http_status" == 2?? ]]; then
-              jq -e 'type == "object" or type == "array"' "$response_file" > /dev/null && return 0
-              echo 'GitHub returned an empty or invalid JSON response' >&2
-              return 1
-            fi
-            cat "$response_file" >&2
-            echo "GitHub API returned HTTP ${http_status}" >&2
-            if [[ "$http_status" == 4?? && "$http_status" != 429 ]]; then
-              if [[ "$http_status" != 403 ]] || ! grep -Eqi 'rate limit|abuse detection' "$response_file"; then
-                return 2
-              fi
-            fi
+          retry() {
+            local attempt
+            for attempt in 1 2 3; do
+              if "$@"; then return 0; fi
+              sleep "$((attempt * 2))"
+            done
             return 1
           }
-
-          find_upload() {
-            local page=1 count
-            deployment_id=''
-            while :; do
-              if api_request "deployments?sha=${SOURCE_SHA}&task=android-release&per_page=100&page=${page}"; then :; else return "$?"; fi
-              jq -e 'type == "array"' "$response_file" > /dev/null || return 1
-              deployment_id=$(jq -r --arg environment "$DEPLOYMENT_ENVIRONMENT" \
-                --arg version "$APP_VERSION" --arg code "$ANDROID_VERSION_CODE" --arg track "$RELEASE_TRACK" \
-                '[.[] | select(.environment == $environment and .payload.app_version == $version and
-                  .payload.android_version_code == $code and .payload.track == $track)] |
-                if length == 0 then "" else first.id |
-                  if type == "number" then . else error("Android deployment has an unexpected ID") end end' "$response_file") || return 1
-              if [[ -n "$deployment_id" ]]; then break; fi
-              count=$(jq 'length' "$response_file")
-              if (( count < 100 )); then break; fi
-              page=$((page + 1))
-            done
+          create_deployment() {
+            deployment_id=$(gh api --method POST "repos/${GITHUB_REPOSITORY}/deployments" --input "$RUNNER_TEMP/deployment.json" --jq '.id | select(type == "number")')
           }
-
-          read_statuses() { api_request "deployments/${deployment_id}/statuses?per_page=100"; }
-          holds_success() { jq -e 'any(.[]; .state == "success")' "$response_file" > /dev/null; }
-
-          # GitHub can apply a write and lose its response, so each write first reads for its effect.
-          record_upload() {
-            find_upload || return "$?"
-            if [[ -z "$deployment_id" ]]; then
-              if api_request deployments POST "$deployment_payload"; then :; else return "$?"; fi
-              deployment_id=$(jq -er '.id | select(type == "number")' "$response_file") || return 1
-            fi
-            read_statuses || return "$?"
-            holds_success || api_request "deployments/${deployment_id}/statuses" POST "$status_payload"
+          mark_success() {
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/deployments/${deployment_id}/statuses" \
+              -f state=success -f log_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" -F auto_inactive=false > /dev/null
           }
-
-          deployment_payload=$(jq -n \
+          jq -n \
             --arg sha "${SOURCE_SHA}" \
             --arg environment "${DEPLOYMENT_ENVIRONMENT}" \
             --arg version "${APP_VERSION}" \
@@ -754,34 +515,9 @@ jobs:
               description: ("Android " + $version + " (" + $code + ") to " + $track),
               auto_merge: false, required_contexts: [],
               payload: {app_version: $version, android_version_code: $code,
-                track: $track, api_base: $api_base}}')
-          status_payload=$(jq -n \
-            --arg log_url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            '{state: "success", log_url: $log_url, auto_inactive: false}')
-
-          for attempt in 1 2 3; do
-            if record_upload; then break; else result=$?; fi
-            if (( result == 2 )); then exit "$result"; fi
-            sleep "$((attempt * 2))"
-            # The last write can be the one whose response was lost.
-            if (( attempt == 3 )); then
-              find_upload && [[ -n "$deployment_id" ]] && read_statuses && holds_success || exit "$result"
-            fi
-          done
-
+                track: $track, api_base: $api_base}}' > "$RUNNER_TEMP/deployment.json"
+          deployment_id=''
+          retry create_deployment
+          retry mark_success
           echo "Android deployment ${deployment_id}: ${DEPLOYMENT_ENVIRONMENT}, ${APP_VERSION} (${ANDROID_VERSION_CODE}), ${SOURCE_SHA}"
           echo "| GitHub deployment | \`${deployment_id}\` |" >> "${GITHUB_STEP_SUMMARY}"
-
-      # The build materializes the Firebase config, the decoded upload keystore and
-      # the keystore passwords into the checkout, so they are removed whatever the
-      # outcome rather than left for a later step to pick up.
-      - name: Remove the release secrets from the checkout
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          rm -f apps/mobile/google-services.json
-          rm -f apps/mobile/expo-public-config.json
-          rm -f apps/mobile/android/keystore.properties
-          rm -f apps/mobile/android/app/upload-keystore.jks

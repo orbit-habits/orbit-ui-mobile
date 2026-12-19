@@ -1,6 +1,7 @@
 import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import type { StatusRingProps } from '@orbit/shared/contracts/lists'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { ProgressRing } from '@/components/ui/progress-ring'
 import { StatusRing } from '@/components/ui/status-ring'
 import { createTokensV2 } from '@/lib/theme'
@@ -21,7 +22,8 @@ export function HabitLogButton({ label, logged, completed = logged, onPress, sta
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   return (
-    <Pressable
+    <MotionPressable
+      static
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={disabled ? disabledReason : undefined}
@@ -37,7 +39,7 @@ export function HabitLogButton({ label, logged, completed = logged, onPress, sta
           <ProgressRing value={progress} size={30} label="" />
         )}
       </View>
-    </Pressable>
+    </MotionPressable>
   )
 }
 

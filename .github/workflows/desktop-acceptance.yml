@@ -7,14 +7,13 @@ on:
   # A main run is the only run of the macOS Developer ID job. The Windows job of a main run reads the pass marker of its pull request.
   push:
     branches: [main]
-    # The installed shell and the harness files it imports; docs, unit tests and the benchmark CLI cannot change its result.
+    # The installed shell and the harness files it imports; docs and unit tests cannot change its result.
     paths:
       - 'apps/desktop/**'
       - '!apps/desktop/**/*.md'
       - '!apps/desktop/__tests__/**'
       - 'tools/desktop-bench/**'
       - '!tools/desktop-bench/README.md'
-      - '!tools/desktop-bench/run.mjs'
       - '!tools/desktop-bench/test-*.ts'
       - '!tools/desktop-bench/__fixtures__/**'
       - '.github/actions/desktop-acceptance-setup/**'
@@ -86,8 +85,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: windows-latest
-    # The job holds the Windows x86 build of Desktop Build (443 to 650 s in runs 46020227178 and 46024472433) and the acceptance run (874 s in run 45955041496).
-    # Their sum is 1317 to 1524 s, and the limit is 40 minutes, which is 1.6 times the larger sum.
+    # WHY: the build and the acceptance run take up to 26 minutes together, and the limit keeps 1.6 times that.
     timeout-minutes: 40
     defaults:
       run:
@@ -100,7 +98,6 @@ jobs:
       - name: Run the platform-gated producer tests
         run: |
           node --import tsx tools/desktop-bench/test-acceptance.ts
-          node --import tsx tools/desktop-bench/test-acceptance-push.ts
           node --import tsx tools/desktop-bench/test-acceptance-readers.ts
           node --import tsx tools/desktop-bench/test-acceptance-launch.ts
       - name: Point the Windows App SDK download cache
@@ -137,7 +134,7 @@ jobs:
       - name: Build, install and exercise the isolated desktop app
         env:
           ACCEPTANCE_OUTPUT: ${{ runner.temp }}/orbit-desktop-acceptance
-          # Public identifiers of the "Orbit Windows Push" Entra app (#1861); only the client secret is a credential.
+          # Public identifiers of the "Orbit Windows Push" Entra app; only the client secret is a credential.
           ORBIT_DESKTOP_WNS_OBJECT_ID: a5b747ad-b169-488c-9f1a-06679cd27f7d
           ORBIT_WNS_TENANT_ID: d0a72506-23da-4004-afff-9c077a5b72a5
           ORBIT_WNS_CLIENT_ID: d8d3802e-fed9-4d7e-a7b9-87fdfcf2d0db

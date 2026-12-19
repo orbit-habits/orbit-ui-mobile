@@ -9,7 +9,6 @@
   "__tests__/hooks/use-calendar-auto-sync.test.ts": { "local/no-cache-or-translator-spy": { "count": 5 } },
   "__tests__/hooks/use-calendars.test.ts": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-checklist-templates.test.tsx": { "local/no-cache-or-translator-spy": { "count": 7 } },
-  "__tests__/hooks/use-date-interpretation.test.tsx": { "local/no-cache-or-translator-spy": { "count": 5 } },
   "__tests__/hooks/use-habits.test.ts": { "local/no-cache-or-translator-spy": { "count": 36 } },
   "__tests__/hooks/use-notifications.test.ts": { "local/no-cache-or-translator-spy": { "count": 19 } },
   "__tests__/hooks/use-onboarding-flush.test.tsx": { "local/no-cache-or-translator-spy": { "count": 10 } },

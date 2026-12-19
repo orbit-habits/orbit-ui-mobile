@@ -3,10 +3,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
-import { HOLD_FILE } from "../lib/eval-hold.mjs"
+import { load } from "js-yaml"
+
+import { HOLD_FILE, recordGate } from "../lib/eval-hold.mjs"
 import { appStoreBuildNumber, CADENCE_MS, dispatchArguments, healthUrl, manualStepsOf, nextAction, readTrainState, realPorts, releaseTick, requestTrain, RETRY_MS, needsTerraformFirst, trainSummary, TRAIN_FILE } from "../lib/release-train.mjs"
 import { scenario } from "./_drive-tick.mjs"
-import { T, root, same } from "./_harness.mjs"
+import { T, root, same, toolPath } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("./release-train-fixture.json", import.meta.url), "utf8"))
 const START = Date.parse("2026-11-25T12:00:00Z")
@@ -139,7 +141,7 @@ const fullTrainCases = async () => {
   const w = world()
   const most = await w.drain()
   same("release-train: one train releases API, web, landing, then mobile, staging then production, with no owner input",
-    w.events.filter((event) => !event.startsWith("plan") && !event.startsWith("wake")).map((event) => event.replace(/ --repo \S+/g, "").replace(/ --ref main/g, "").replace(/ -f /g, " ").replace(/branch=main /, "").replace(/ source_sha=\w+/, "").replace(/sha=\w+/, "").replace(/message=release train \S+/, "").trim()),
+    w.events.filter((event) => !event.startsWith("plan") && !event.startsWith("wake")).map((event) => event.replace(/ --repo \S+/g, "").replace(/ --ref main/g, "").replace(/ -f /g, " ").replace(/branch=main /, "").replace(/ source_sha=\w+/, "").replace(/sha=\w+/, "").trim()),
     [
       "dispatch release.yml environment=staging",
       "verify thomasluizon/orbit-api release https://api-staging.useorbit.org",
@@ -160,6 +162,10 @@ const fullTrainCases = async () => {
       "verify thomasluizon/orbit-ui-mobile android",
       "dispatch ios-release.yml variant=production app_version=1.5.0 build_number=9",
     ])
+  // GitHub refuses a dispatch with an input that the workflow does not declare (HTTP 422), so each -f name must be a declared input.
+  const declared = Object.keys(load(readFileSync(toolPath("../.github/workflows/android-release.yml"), "utf8")).on.workflow_dispatch.inputs)
+  const sent = w.events.filter((event) => event.startsWith("dispatch") && event.includes(" android-release.yml ")).flatMap((event) => [...event.matchAll(/ -f (\w+)=/g)].map((match) => match[1]))
+  T("release-train: every input that the train sends to android-release.yml is declared there", sent.length > 0 && sent.every((name) => declared.includes(name)), `sent ${[...new Set(sent)]}, declared ${declared}`)
   const { train } = w.state()
   same("release-train: the train completes and every step is verified", [train.status, train.steps.map((step) => step.state)], ["complete", Array(10).fill("verified")])
   same("release-train: staging and production of the mobile release share the version and the commit", [train.mobile.appVersion, train.mobile.sha, train.steps.filter((step) => step.kind !== "release").map((step) => step.plannedSha)], ["1.5.0", NEW.android, Array(4).fill(NEW.android)])
@@ -231,6 +237,7 @@ const failureCases = async () => {
   same("release-train: a landing release with no successful GitHub Deployment stops the train", [extra.state().train.stoppedAt, extra.state().train.steps.find((step) => step.id === "android-staging").state], ["landing-staging", "pending"])
 
   const bigApi = world({ files: { api: null } })
+  recordGate(bigApi.stateDir, { apiCommit: NEW.api, status: "pass" })
   await bigApi.drain()
   same("release-train: an API compare with an incomplete file list still releases the API, because release.yml checks migrations from git", [bigApi.state().train.steps.filter((step) => step.state === "held").map((step) => step.id), bigApi.state().train.status, releaseDispatches(bigApi.events).filter((entry) => entry.startsWith("orbit-api")), releaseDispatches(bigApi.events).length], [[], "complete", ["orbit-api staging", "orbit-api production"], 6])
   const bigUi = world({ files: { ui: null } })
@@ -452,8 +459,9 @@ const evalHoldCases = async () => {
   const midway = world()
   await midway.tick()
   hold(midway)
+  writeFileSync(join(midway.stateDir, "proof.json"), JSON.stringify({ ticket: 7, startedAt: new Date(midway.clock.now).toISOString(), endedAt: null, until: new Date(midway.clock.now + HOUR).toISOString() }))
   await midway.drain()
-  same("release-train: a hold that starts after the API staging dispatch lets that run finish and holds the API production step",
+  same("release-train: a hold that starts after the API staging dispatch lets that run finish and holds the API production step, also while a proof is live",
     [midway.state().train.steps.filter((step) => step.service === "api").map((step) => `${step.id} ${step.state}`), releaseDispatches(midway.events).filter((entry) => entry.startsWith("orbit-api"))], [["api-staging verified", "api-production held"], ["orbit-api staging"]])
 
   const ended = world()
@@ -464,6 +472,65 @@ const evalHoldCases = async () => {
   await ended.drain()
   same("release-train: after the hold ends the next train plans the API again at once, inside the cadence",
     [ended.state().train.id !== first, releaseDispatches(ended.events).filter((entry) => entry.startsWith("orbit-api"))], [true, ["orbit-api staging", "orbit-api production"]])
+}
+
+/** The staging proof of the driver holds every service that still owes its staging release. */
+const proofHoldCases = async () => {
+  const w = world()
+  const record = (world, endedAt) => writeFileSync(join(world.stateDir, "proof.json"), JSON.stringify({ ticket: 7, startedAt: new Date(START).toISOString(), endedAt, until: new Date(START + HOUR).toISOString() }))
+  record(w, null)
+  await w.drain()
+  const held = w.state().train.steps.filter((step) => step.state === "held")
+  same("release-train: a live staging proof holds every release step of the API, web and landing, and dispatches none",
+    [held.map((step) => step.id), held[0]?.reason.includes("ticket #7"), releaseDispatches(w.events)], [["api-staging", "api-production", "web-staging", "web-production", "landing-staging", "landing-production"], true, []])
+  const waiting = w.state().train.id
+  for (let count = 0; count < 3; count++) await w.tick()
+  same("release-train: while the proof stays live the train plans no new train", w.state().train.id, waiting)
+  record(w, new Date(w.clock.now).toISOString())
+  await w.drain()
+  same("release-train: after the proof ends the next train releases what it held, inside the cadence", releaseDispatches(w.events).length, 6)
+
+  const dead = world()
+  record(dead, null)
+  dead.clock.now += HOUR
+  await dead.drain()
+  same("release-train: a proof record past its until holds nothing, so a run that died never holds for ever", releaseDispatches(dead.events).length, 6)
+
+  const late = world({ plan: planOf({ api: { needs: false }, landing: { needs: false }, android: { needs: false } }) })
+  await late.tick()
+  await late.tick()
+  record(late, null)
+  await late.drain()
+  same("release-train: a proof that starts after the web staging release lets web production dispatch", releaseDispatches(late.events), ["orbit-ui-mobile staging", "orbit-ui-mobile production"])
+}
+
+/** An API release that changes the AI reaches production only at a commit whose merged core gate report passed. */
+const gateCases = async () => {
+  const changed = { api: ["src/Orbit.Application/Chat/Tools/Implementations/CreateHabitTool.cs"] }
+  const older = sha("9")
+  const apiOnly = { web: { needs: false }, landing: { needs: false }, android: { needs: false }, api: { commits: [{ sha: older, message: "older" }, { sha: NEW.api, message: "newer" }] } }
+  const release = async (reports) => {
+    const w = world({ plan: planOf(apiOnly), files: changed })
+    for (const report of reports) recordGate(w.stateDir, report)
+    await w.drain()
+    return { w, steps: w.state().train.steps.map((step) => [step.state, step.plannedSha]) }
+  }
+  const none = await release([])
+  same("release-train: with no gate report, an AI change reaches staging and production is held with one ticket",
+    [none.steps, releaseDispatches(none.w.events), none.w.tickets.holds.length, /Orbit AI core gate/.test(none.w.tickets.holds[0]?.title)],
+    [[["verified", NEW.api], ["held", NEW.api]], ["orbit-api staging"], 1, true])
+  const failed = await release([{ apiCommit: NEW.api, status: "fail" }, { apiCommit: older, status: "incomplete" }])
+  same("release-train: a failed or incomplete gate report holds production", failed.steps.map(([state]) => state), ["verified", "held"])
+  const passed = await release([{ apiCommit: NEW.api, status: "pass" }])
+  same("release-train: a passing report of the planned commit releases it to production", passed.steps, [["verified", NEW.api], ["verified", NEW.api]])
+  const unknown = world({ files: { api: null } })
+  await unknown.drain()
+  same("release-train: an API compare with an incomplete file list needs a gate report, because it can carry an AI change",
+    unknown.state().train.steps.filter((step) => step.state === "held").map((step) => step.id), ["api-production"])
+  const moved = await release([{ apiCommit: sha("8"), laterApiCommits: [older], status: "pass" }])
+  same("release-train: after main moved, the gated commit goes to staging and then production",
+    [moved.steps, moved.w.events.filter((event) => event.startsWith("dispatch")).every((event) => event.endsWith(`sha=${older}`))],
+    [[["verified", older], ["verified", older]], true])
 }
 
 const holdCases = async () => {
@@ -1140,6 +1207,8 @@ export const cases = async () => {
   await scopeCases()
   await holdCases()
   await evalHoldCases()
+  await proofHoldCases()
+  await gateCases()
   await refusalCases()
   await lostRunCases()
   await noGreenCases()

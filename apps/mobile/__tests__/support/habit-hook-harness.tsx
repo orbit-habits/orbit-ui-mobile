@@ -11,6 +11,7 @@ import { cancelScheduledFlush } from '@/lib/offline-mutations'
 import { clear as clearOfflineQueue } from '@/lib/offline-queue'
 import { setCachedConnectivity } from '@/lib/offline-runtime'
 import { clearOfflineState } from '@/lib/offline-state'
+import { queryClient as appQueryClient } from '@/lib/query-client'
 import { clearAllTokens, setToken } from '@/lib/secure-store'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useAppToastStore } from '@/stores/app-toast-store'
@@ -82,6 +83,7 @@ function HookProbe<T>({ useHook, onRender }: Readonly<{ useHook: () => T; onRend
 export function setOnline(online: boolean): void {
   boundary.online = online
   setCachedConnectivity(online)
+  onlineManager.setOnline(online)
 }
 
 export function makeHabit(overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem {
@@ -111,24 +113,24 @@ export function installHabitHookHarness() {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(PINNED_TEST_TIME)
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } })
+    const { networkMode } = appQueryClient.getDefaultOptions().mutations ?? {}
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, networkMode } } })
     requests.length = 0
     routes.clear()
     routes.set(`GET ${API.profile.get}`, () => Response.json(createMockProfile({ timeZone: 'UTC' })))
     routes.set(`GET ${API.habits.widget}`, () => Response.json([]))
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-      if (!boundary.online) return Promise.reject(new TypeError('Network request failed'))
       const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
       const method = (init?.method ?? 'GET').toUpperCase()
       const body = typeof init?.body === 'string' && init.body.length > 0 ? (JSON.parse(init.body) as unknown) : null
       const recorded: RecordedRequest = { method, path: url.pathname, search: url.search, body, headers: new Headers(init?.headers) }
       requests.push(recorded)
+      if (!boundary.online) return Promise.reject(new TypeError('Network request failed'))
       const handler = routes.get(`${method} ${url.pathname}`)
       return handler ? Promise.resolve(handler(recorded)) : Promise.reject(new Error(`Unexpected request: ${method} ${url.pathname}`))
     })
     boundary.storage.clear()
     boundary.uuid = boundary.defaultUuid
-    onlineManager.setOnline(true)
     setOnline(true)
     advanceAccountGeneration()
     setAccountId('user-1')
@@ -148,7 +150,6 @@ export function installHabitHookHarness() {
     clearOfflineQueue()
     client.clear()
     await clearAllTokens()
-    onlineManager.setOnline(true)
     setOnline(true)
     vi.unstubAllGlobals()
     vi.useRealTimers()
