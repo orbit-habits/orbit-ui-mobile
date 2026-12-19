@@ -5,10 +5,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { habitKeys, profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { stubApiFetch } from '@/__tests__/support/api-fetch'
+import '@/stores/auth-store'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
 import { useOnboardingSuggestion } from '@/hooks/use-onboarding-suggestion'
 
-vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
+vi.mock('@react-native-community/netinfo', () => ({ default: { addEventListener: () => () => {}, fetch: () => Promise.resolve({ isConnected: true, isInternetReachable: true }) } }))
 
 const validSuggestion = {
   emoji: '🏃',
