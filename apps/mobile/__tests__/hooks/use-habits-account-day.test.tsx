@@ -101,6 +101,32 @@ describe('mobile habit hooks retrospective refresh and queued parent batches', (
 
     expect(getAll()).toEqual([expect.objectContaining({ parentPromptContinuation, payload: { items } })])
   })
+
+  it.each(['log', 'skip', 'delete'] as const)('restores the cached list when a bulk %s mutation fails after its optimistic write', async (operation) => {
+    const list = [makeHabit({ id: 'habit-1', dueDate: '2026-09-12' })]
+    const cachedList = () => harness.queryClient.getQueryData(habitKeys.list({}))
+    harness.queryClient.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: 'UTC' }))
+    harness.queryClient.setQueryData(habitKeys.list({}), list)
+    const held = createGate()
+    const answer = () => held.promise.then(() => reply(bulkLogResponse))
+    harness.setRoute(`POST ${API.habits.bulkLog}`, answer)
+    harness.setRoute(`POST ${API.habits.bulkSkip}`, answer)
+    harness.setRoute(`DELETE ${API.habits.bulk}`, answer)
+    const failure = new Error('Mutation failed')
+    harness.queryClient.getMutationCache().config.onSuccess = () => { throw failure }
+    const hook = await harness.renderHook(() => ({ log: useBulkLogHabits(), skip: useBulkSkipHabits(), delete: useBulkDeleteHabits() }))
+    let pending!: Promise<unknown>
+
+    await act(() => {
+      pending = (operation === 'delete' ? hook.current.delete.mutateAsync(['habit-1']) : hook.current[operation].mutateAsync([{ habitId: 'habit-1' }]))
+        .catch((error: unknown) => error)
+    })
+    await vi.waitFor(() => expect(writes()).toHaveLength(1))
+    expect(cachedList()).not.toEqual(list)
+    await act(async () => { held.release(); expect(await pending).toBe(failure) })
+
+    expect(cachedList()).toEqual(list)
+  })
 })
 
 describe('mobile habit hooks account day of a queued log', () => {
