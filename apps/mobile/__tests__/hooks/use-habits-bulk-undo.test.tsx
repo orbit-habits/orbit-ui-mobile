@@ -20,7 +20,11 @@ const listIds = () => (harness.queryClient.getQueryData<HabitScheduleItem[]>(hab
 const deleteResults = (outcomes: Record<string, 'Success' | 'Failed'>) => Response.json({
   results: Object.entries(outcomes).map(([habitId, status], index) => ({ index, status, habitId, error: status === 'Failed' ? 'Delete failed' : null })),
 })
-const restoreResults = (habitIds: string[]) => Response.json({ results: habitIds.map((habitId, index) => ({ index, status: 'Success', habitId })) })
+const restoreResults = (habitIds: string[], goneIds: string[] = []) => Response.json({
+  results: habitIds.map((habitId, index) => goneIds.includes(habitId)
+    ? { index, status: 'Failed', habitId, error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }
+    : { index, status: 'Success', habitId }),
+})
 const sentTo = (route: string) => harness.requests.filter((request) => `${request.method} ${request.path}` === route)
 const undoToast = () => useAppToastStore.getState().currentToast?.toast
 
@@ -41,7 +45,7 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
   it('offers Undo for successful bulk deletes and restores only those habits', async () => {
     seedHabitList([makeHabit({ id: 'habit-1' }), makeHabit({ id: 'habit-2' }), makeHabit({ id: 'habit-3' })], 3)
     harness.setRoute(bulkRoute, () => deleteResults({ 'habit-1': 'Success', 'habit-2': 'Failed', 'habit-3': 'Success' }))
-    harness.setRoute(restoreRoute, () => restoreResults(['habit-1', 'habit-3']))
+    harness.setRoute(restoreRoute, () => restoreResults(['habit-1', 'habit-3'], ['habit-3']))
     const hook = await harness.renderHook(() => useBulkDeleteHabits())
 
     await act(async () => { await hook.current.mutateAsync(['habit-1', 'habit-2', 'habit-3']) })
@@ -51,6 +55,7 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
     await act(() => { useAppToastStore.getState().triggerAction() })
     await vi.waitFor(() => expect(sentTo(restoreRoute)).toHaveLength(1))
     expect(sentTo(restoreRoute)[0]!.body).toEqual({ habitIds: ['habit-1', 'habit-3'] })
+    await vi.waitFor(() => expect(undoToast()?.message).toBe('undo.habitsRestoredPartial:{"restored":1,"gone":1}'))
   })
 
   it('does not offer Undo when no bulk delete succeeds', async () => {
@@ -68,7 +73,7 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
   it('restores a selected parent once when its child is also selected', async () => {
     seedHabitList([parentWithChild()], 2)
     harness.setRoute(bulkRoute, () => deleteResults({ parent: 'Success', child: 'Success' }))
-    harness.setRoute(restoreRoute, () => restoreResults(['parent']))
+    harness.setRoute(restoreRoute, () => restoreResults(['parent'], ['parent']))
     const hook = await harness.renderHook(() => useBulkDeleteHabits())
 
     await act(async () => { await hook.current.mutateAsync(['parent', 'child']) })
@@ -76,6 +81,7 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
 
     await vi.waitFor(() => expect(sentTo(restoreRoute)).toHaveLength(1))
     expect(sentTo(restoreRoute)[0]!.body).toEqual({ habitIds: ['parent'] })
+    await vi.waitFor(() => expect(undoToast()?.message).toBe('undo.restoreFailed'))
   })
 
   it('cancels a queued offline bulk delete before Undo restores locally', async () => {
@@ -100,7 +106,7 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
     setOnline(false)
     serveReplayPrecheckDetails(['habit-1'])
     harness.setRoute(bulkRoute, () => Response.json({ error: 'Delete failed' }, { status: 500 }))
-    harness.setRoute(restoreRoute, () => restoreResults(['habit-1']))
+    harness.setRoute(restoreRoute, () => restoreResults(['habit-1'], ['habit-1']))
     const hook = await harness.renderHook(() => useBulkDeleteHabits())
     await act(async () => { await hook.current.mutateAsync(['habit-1']) })
     expect(listIds()).toEqual([])
@@ -116,6 +122,7 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
     await vi.waitFor(() => expect(sentTo(restoreRoute)).toHaveLength(1))
     expect(sentTo(restoreRoute)[0]!.body).toEqual({ habitIds: ['habit-1'] })
     expect(getAll()).toEqual([])
+    await vi.waitFor(() => expect(undoToast()?.message).toBe('undo.restoreFailed'))
   })
 
   it.each(['success', 'not-found'] as const)(
