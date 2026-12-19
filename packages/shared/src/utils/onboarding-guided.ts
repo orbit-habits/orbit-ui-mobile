@@ -1,7 +1,8 @@
 import type { FrequencyUnit } from '../types/habit'
+import type { ApplyOnboardingHabit } from '../types/onboarding'
 import type { FlowValueFormat } from './habit-flow'
 import { formatWeekdaySchedule } from './weekday-schedule'
-import { getOnboardingScheduleMode, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
+import { getOnboardingScheduleMode, isOnboardingHabitDueToday, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
 
 /** The three intro screens, in order: who Orbit is, what it does with the words, and the restart after a miss. */
 export const ONBOARDING_INTRO_SCREENS = ['talk', 'routine', 'restart'] as const
@@ -101,6 +102,16 @@ export function onboardingScheduleFromSaved(saved: OnboardingSavedHabit): Onboar
     isFlexible: saved.isFlexible ?? false,
     dueTime: saved.dueTime ?? '',
   }
+}
+
+/**
+ * What a new signed-out start draws for a habit the device draft already holds: the done step of that habit, never the
+ * first question again. Null with an empty draft. https://developer.apple.com/design/human-interface-guidelines/onboarding
+ */
+export function resumeOnboardingFromDraft(habit: ApplyOnboardingHabit | undefined, today: Date, timeZone: string | null): { title: string; emoji: string; general: boolean; dueToday: boolean } | null {
+  if (!habit) return null
+  const schedule = onboardingScheduleFromSaved(habit)
+  return { title: habit.title, emoji: habit.emoji ?? '', general: schedule.isGeneral, dueToday: isOnboardingHabitDueToday(schedule, today, timeZone) }
 }
 
 /** The summary value of the repeat mode. */

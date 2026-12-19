@@ -7,6 +7,7 @@ import {
   buildOnboardingScheduleFromPhrase,
   describeOnboardingCadence,
   onboardingScheduleFromSaved,
+  resumeOnboardingFromDraft,
   onboardingGuidedPosition,
   onboardingModeDetailSteps,
   onboardingStepAfterAnswer,
@@ -177,5 +178,21 @@ describe('guided onboarding views and back targets', () => {
     expect(onboardingRunningStatusKey({ ...idle, suggestionPending: true, creating: true })).toBe('habits.flow.what.reading')
     expect(onboardingRunningStatusKey({ ...idle, creating: true })).toBe('onboarding.flow.guided.creating')
     expect(onboardingRunningStatusKey({ ...idle, reminderDecision: 'declining' })).toBe('onboarding.flow.guided.remind.pending')
+  })
+})
+
+describe('resumeOnboardingFromDraft', () => {
+  const monday = new Date('2026-12-21T12:00:00Z')
+
+  it('has nothing to resume with an empty draft', () => {
+    expect(resumeOnboardingFromDraft(undefined, monday, 'UTC')).toBeNull()
+  })
+
+  it.each([
+    { habit: { title: 'Walk', emoji: '🚶', frequencyUnit: 'Day' as const, frequencyQuantity: 1 }, resumed: { title: 'Walk', emoji: '🚶', general: false, dueToday: true } },
+    { habit: { title: 'Walk', frequencyUnit: 'Day' as const, frequencyQuantity: 1, days: ['Tuesday'] }, resumed: { title: 'Walk', emoji: '', general: false, dueToday: false } },
+    { habit: { title: 'Tidy', emoji: null, isGeneral: true }, resumed: { title: 'Tidy', emoji: '', general: true, dueToday: false } },
+  ])('draws the done step of the saved habit $habit.title, due today $resumed.dueToday', ({ habit, resumed }) => {
+    expect(resumeOnboardingFromDraft(habit, monday, 'UTC')).toEqual(resumed)
   })
 })

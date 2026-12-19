@@ -456,6 +456,7 @@ export {
   onboardingViewAfterStep,
   onboardingModeDetailSteps,
   onboardingScheduleFromSaved,
+  resumeOnboardingFromDraft,
   type OnboardingSavedHabit,
   onboardingStepAfterAnswer,
   onboardingSummaryValue,
