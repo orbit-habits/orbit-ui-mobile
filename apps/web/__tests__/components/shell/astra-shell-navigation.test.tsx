@@ -153,7 +153,7 @@ it.each([
   expect(useUIStore.getState().astraConversationOpen).toBe(false)
   expect(screen.queryByRole('dialog', { name: 'Orbit' })).toBeNull()
   if (role === 'link') expect(control).toHaveAttribute('href', pathname)
-  if (pathname === '/') expect(navigation.replace).toHaveBeenCalledWith(pathname)
+  expect(navigation.replace).not.toHaveBeenCalled()
   if (pathname !== '/') expect(navigation.push).toHaveBeenCalledWith(pathname)
   expect(navigation.pushedIntents).toEqual(pushedIntents)
   view.rerender(<App />)

@@ -9777,7 +9777,36 @@ const runnerSwitchCases = async () => {
   same("drive: the line of a window of 3 days 1 hour on day 3 is 72/73 of the cap, so the stub day keeps only its own share", [stub.line.toFixed(3), stub.slots], ["0.986", 3])
 }
 
+/** A `proof:` item on the last Remaining line is met only by the passed proof record of that merge. No tick here launches a proof run. */
+const proofItemCases = async () => {
+  const item = "Remaining: proof: run the owner-water cases, expect 36 of 36"
+  const record = (kind, line, text) => comment(kind, `${line}\n\n${text}`, -30 * 1000)
+  const passedFor = (number) => record("owner-work-done", `Proof passed for #${number}`, "Measured: 36 of 36 on staging")
+  const merged = mergedPull(7, "", "").number
+  const run = async (comments, remaining = item) => {
+    const tickets = [ticket(7, { body: "Do the work.\n\n## Best approach\n\nMeasure: 36 of 36 owner-water cases on staging\n", comments })]
+    const scene = scenario({ tickets, routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", remaining)])] })
+    await scene.run()
+    const labels = only(scene.calls, "editLabels").flatMap((entry) => entry[3].add ?? [])
+    return { scene, state: [only(scene.calls, "closeTicket").length, scene.launched.length, labels] }
+  }
+
+  const passed = await run([passedFor(merged)])
+  same("drive: a passed proof record closes the ticket, and the close comment carries its Measured line",
+    [passed.state, commentsOf(passed.scene.calls, 7)], [[1, 0, []], [marked("close", `Closed by the driver: #${merged} merged, and the staging proof passed.\n\nMeasured: 36 of 36 on staging`)]])
+  const failed = await run([record("proof-failed", `Proof failed for #${merged}`, "34 of 36 passed")])
+  same("drive: a failed proof record lets a build take the work", failed.state, [0, 1, []])
+  for (const [label, comments] of [["no record", []], ["the passed record of another pull request", [passedFor(merged + 1)]]]) {
+    const open = await run(comments)
+    same(`drive: an open proof item with ${label} stops the ticket until the driver runs the proof`,
+      [open.state, open.scene.messages.some((line) => line.endsWith("ticket#7 wait (the driver runs the staging proof on the Remaining line)"))], [[0, 0, []], true])
+  }
+  const rest = await run([passedFor(merged)], `${item}; owner-work: run the Android emulator check`)
+  same("drive: a passed proof leaves the other items of the line, so the ticket gets owner-work and no close", rest.state, [0, 0, ["owner-work"]])
+}
+
 export const driverUnit = async () => {
+  await proofItemCases()
   await diffBarCases()
   await permanentFixCases()
   await redCases()

@@ -35,6 +35,7 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 - PERF-4 React Compiler stays on in web and mobile. Web compiles only a function whose body starts with `'use memo'`, so a new component on the Today path carries it. Check: the two react-compiler config tests.
 - PERF-7 A web `loading.tsx` imports skeleton modules and layout primitives, never screen code. `/` loads the loading boundary of each linked route. Check: the script budget of `/` in `apps/web/perf/config.json` and `apps/web/__tests__/app/progress-loading-imports.test.ts`.
 - PERF-8 A return to the app renders a day reader only when its day changes. The clock is a `useSyncExternalStore` source and the day string is its snapshot. Check: `apps/web/__tests__/app/today-provider.test.tsx` and `apps/mobile/__tests__/app/today-date-return.test.tsx`.
+- PERF-9 A web control that resets the open page changes the URL with `window.history.replaceState`, never `router.push` or `router.replace`, which run the server page again. Check: `apps/web/__tests__/components/shell/destination-shell.test.tsx` and `apps/web/__tests__/hooks/use-keyboard-shortcuts.test.tsx`.
 - PERF-10 A mounted mobile tab reads its stale data when it gets focus: the screen of the tab passes the query keys it shows to `useRefreshOnFocus`. Check: `apps/mobile/__tests__/screens/tab-focus-refresh.test.tsx`.
 
 ## Tests
