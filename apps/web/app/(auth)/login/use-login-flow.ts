@@ -75,8 +75,9 @@ export function useLoginFlow(isAuthCallback = false) {
   const authStepMotion = resolveMotionPreset('route-replace', Boolean(prefersReducedMotion))
   const referralParam = searchParams.get('ref')
   const referralCode = isValidReferralCode(referralParam) ? referralParam : getCookieValue('referral_code')
-  const fromOnboarding = searchParams.get('from') === 'onboarding'
+  const onboardingLocallyDone = useOnboardingDraftStore((state) => state.onboardingLocallyDone)
   const pendingHabitCount = useOnboardingDraftStore((state) => state.habits.length)
+  const fromOnboarding = pendingHabitCount > 0 && (searchParams.get('from') === 'onboarding' || onboardingLocallyDone)
 
   useEffect(() => { void useOnboardingDraftStore.persist.rehydrate() }, [])
   const reportCheckState = useEffectEvent((state: TurnstileWidgetState) => checkState(state, pendingAutoCode.current !== null || linkAttempt.current?.submitted === false))
