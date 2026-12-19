@@ -2803,7 +2803,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
   const parked = (reason) => ({ type: "park", repoKey, ticket, reason })
   const park = (reason) => [...actions, parked(reason)]
   const waitingOnOwner = pull.labels.includes(OWNER) || Boolean(ticket?.labels.includes(OWNER)) || heldByReport(env, pull, ticket) || gateReviewOf(pull)?.verdict === "owner"
-  // A `design-system` lock or a cross-repository pull request goes to the owner before any order. An in-repository `gate` lock runs the independent driver review pass first.
+  // A `design-system` lock or a cross-repository pull request goes to the owner before any order, except the order of an unapplied ticket change. An in-repository `gate` lock runs the independent driver review pass first.
   const { lockContext, locked, ownerLocked: nonGateLocked, unnamedOnly, hold } = pullLocksOf(env, { repoKey, ticket, states: states ?? (state ? [state] : []), pull })
   const holdAction = () => ({ type: "needs-owner", hold: true, ticket, pull, ...hold })
   const capContext = { cwd: env.config.repos[repoKey], base: pull.baseSha, head: pull.headSha }
@@ -2819,22 +2819,6 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const first = !waitsForMain && !requested && !runBusy && passesOf(pull).length === 0 && locked.length === 0 && replanned === undefined && !needsRetarget && pullOverCap(pull, capContext).length === 0
     return [first ? request(reviewNeed({ pull, ticket, now, runs, limits }).request) : { type: "none", reason: "a worker runs on the branch" }]
   }
-  if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
-  if (nonGateLocked.length > 0 && !unnamedOnly) {
-    const lock = lockOf(hold.reason)
-    if (lock !== null && lockDeclined(env, ticket, pull, hold.reason)) return [...actions, { type: "park", reason: declinedLockReason(lock) }]
-    return [...actions, holdAction()]
-  }
-  if (pull.crossRepository === true) {
-    if (ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} is a cross-repository pull request and no open ticket tracks it`)
-    return [...actions, holdAction()]
-  }
-  // The size and file caps decide only before the first review pass. A reviewed pull request stays open, and its review fixes push over them. The chromium deletion cap always applies.
-  const reviewed = passesOf(pull).length > 0
-  // A fix that the driver refused to push for its size leaves the pull request at its old head, so the queue entry holds the cap reasons.
-  const queuedCap = readPushes(env).find((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.overCap)?.overCap ?? []
-  const cap = [...new Set(capAfterReview([...pullOverCap(pull, capContext), ...queuedCap], reviewed))]
-  const gateLocked = locked.find((entry) => entry.label === GATE_LABEL) ?? null
   const reviewRuns = await reviewRunsOf(env, mem, repoKey)
   // A park closes every open pull request of the ticket, so a park on the reviews waits for a live run of any of them.
   const verdictDue = () => verdictDueNow(env, mem, repoKey, reviewRuns, ticket === null ? [pull] : state.pulls.filter((other) => other.tracks === ticket.number))
@@ -2863,6 +2847,36 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
     return [...actions, await ladderEnd(env, mem, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls, reviewRuns })]
   }
+  // A newer ticket change comes before every review, order and merge of the head, so the pull request never merges an older ticket.
+  const applyChange = (change) => {
+    const queued = readPushes(env).some((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.gate === "gate green" && Date.parse(entry.applies) >= Date.parse(change.through))
+    if (queued) return [...actions, { type: "none", reason: "the commits that apply the ticket change wait for their push" }]
+    // The pull requests of one ticket apply a change one at a time. The launch step keeps one such order of a tick.
+    if (running.workers.some(({ record }) => record.kind === "apply-comment" && record.ticketNumber === ticket.number)) return [...actions, { type: "none", reason: "another pull request of the ticket applies the change" }]
+    const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
+    return orderOrWait({ type: "order", kind: "apply-comment", repoKey, pull, ticket, part, change, failure: { changes: change.items } })
+  }
+  const closeStuck = () => [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
+  const change = ticket === null ? null : changeOf(ticket, pull.headRef)
+  if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
+  // A ticket change can take the locked path out, so it reaches the branch before the lock report and the lock judge. A fork gets no worker.
+  // A re-plan that left the branch ends the apply rounds, so the pull request closes and the ladder starts no second re-plan.
+  if (nonGateLocked.length > 0 && !pull.crossRepository && change !== null) return replanned === undefined ? applyChange(change) : closeStuck()
+  if (nonGateLocked.length > 0 && !unnamedOnly) {
+    const lock = lockOf(hold.reason)
+    if (lock !== null && lockDeclined(env, ticket, pull, hold.reason)) return [...actions, { type: "park", reason: declinedLockReason(lock) }]
+    return [...actions, holdAction()]
+  }
+  if (pull.crossRepository === true) {
+    if (ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} is a cross-repository pull request and no open ticket tracks it`)
+    return [...actions, holdAction()]
+  }
+  // The size and file caps decide only before the first review pass. A reviewed pull request stays open, and its review fixes push over them. The chromium deletion cap always applies.
+  const reviewed = passesOf(pull).length > 0
+  // A fix that the driver refused to push for its size leaves the pull request at its old head, so the queue entry holds the cap reasons.
+  const queuedCap = readPushes(env).find((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.overCap)?.overCap ?? []
+  const cap = [...new Set(capAfterReview([...pullOverCap(pull, capContext), ...queuedCap], reviewed))]
+  const gateLocked = locked.find((entry) => entry.label === GATE_LABEL) ?? null
   // Nothing reads or merges the head before it takes main. A park and a lock report came before this.
   if (waitsForMain) {
     if (ticket?.labels.includes(OWNER_WORK)) return [...actions, { type: "none", reason: `the ticket carries ${OWNER_WORK}` }]
@@ -2886,7 +2900,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
       return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: lockBlockingFindings(dropped) } })
     }
   }
-  if (replanned !== undefined) return [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
+  if (replanned !== undefined) return closeStuck()
   const splitOverCap = async (overCap) => {
     if (waitingOnOwner) return [...actions, { type: "none", reason: "carries needs:owner" }]
     if (ticket === null) return park(`${item} is over the size cap (${overCap.join(", ")}) and no open ticket tracks it`)
@@ -2913,16 +2927,6 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const [, update, asking] = plain
     return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain.flatMap((action) => (action.type === "merge" ? [{ ...action, settle: true }, { ...update, unlessMerged: true }, { ...asking, unlessMerged: true }] : [action]))] : plain
   }
-  // A newer ticket change comes before every review, order and merge of the head, so the pull request never merges an older ticket.
-  const applyChange = (change) => {
-    const queued = readPushes(env).some((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.gate === "gate green" && Date.parse(entry.applies) >= Date.parse(change.through))
-    if (queued) return [...actions, { type: "none", reason: "the commits that apply the ticket change wait for their push" }]
-    // The pull requests of one ticket apply a change one at a time. The launch step keeps one such order of a tick.
-    if (running.workers.some(({ record }) => record.kind === "apply-comment" && record.ticketNumber === ticket.number)) return [...actions, { type: "none", reason: "another pull request of the ticket applies the change" }]
-    const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
-    return orderOrWait({ type: "order", kind: "apply-comment", repoKey, pull, ticket, part, change, failure: { changes: change.items } })
-  }
-  const change = ticket === null ? null : changeOf(ticket, pull.headRef)
   if (change !== null) return applyChange(change)
   // The plan of the gate review of this head, or null when it passed. `findings` are the BLOCKING findings that the head must settle.
   const gateStep = (lockedPaths, findings) => {
