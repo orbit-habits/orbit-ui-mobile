@@ -10,7 +10,7 @@ import {
   useRunCalendarSyncNow,
   useSetCalendarAutoSync,
 } from '@/hooks/use-calendar-auto-sync'
-import { calendarKeys } from '@orbit/shared/query'
+import { calendarKeys, notificationKeys } from '@orbit/shared/query'
 import { advanceAccountGeneration, getAccountGeneration } from '@/lib/session-epoch'
 import type {
   CalendarAutoSyncState,
@@ -227,10 +227,7 @@ describe('useSetCalendarAutoSync', () => {
     const { result } = renderHook(() => useSetCalendarAutoSync(), { wrapper: Wrapper })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync({ enabled: true })
-      } catch {
-      }
+      await expect(result.current.mutateAsync({ enabled: true })).rejects.toThrow('boom')
     })
 
     await waitFor(() => {
@@ -270,8 +267,8 @@ describe('useSetCalendarAutoSync', () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     })
-    let finishCancellation!: () => void
-    vi.spyOn(client, 'cancelQueries').mockReturnValueOnce(new Promise<void>((resolve) => {
+    let finishCancellation: (() => void) | undefined
+    vi.spyOn(client, 'cancelQueries').mockImplementationOnce(() => new Promise<void>((resolve) => {
       finishCancellation = resolve
     }))
     const { Wrapper } = createWrapper(client)
@@ -279,9 +276,9 @@ describe('useSetCalendarAutoSync', () => {
 
     let toggle!: Promise<void>
     act(() => { toggle = result.current.mutateAsync({ enabled: true }) })
-    await waitFor(() => expect(client.cancelQueries).toHaveBeenCalledOnce())
+    await waitFor(() => expect(finishCancellation).toBeDefined())
     act(() => advanceAccountGeneration())
-    await act(async () => { finishCancellation(); await toggle })
+    await act(async () => { finishCancellation!(); await toggle })
 
     expect(mockFetch).not.toHaveBeenCalled()
   })
@@ -309,7 +306,7 @@ describe('useSetCalendarAutoSync', () => {
 
     await act(async () => {
       finishFirst({ ok: succeeds, status: succeeds ? 204 : 500, json: () => Promise.resolve({ error: 'old failure' }) })
-      await first.catch(() => undefined)
+      await expect(first.then(() => 'sent', (error: Error) => error.message)).resolves.toBe(succeeds ? 'sent' : 'old failure')
     })
     expect(result.current.isPending).toBe(true)
     await act(async () => {
@@ -368,10 +365,7 @@ describe('useDismissCalendarSuggestion', () => {
     const { result } = renderHook(() => useDismissCalendarSuggestion(), { wrapper: Wrapper })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync({ id: 'sugg-1' })
-      } catch {
-      }
+      await expect(result.current.mutateAsync({ id: 'sugg-1' })).rejects.toThrow('Request failed with status 500')
     })
 
     await waitFor(() => {
@@ -413,8 +407,8 @@ describe('useDismissCalendarSuggestion', () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     })
-    let finishCancellation!: () => void
-    vi.spyOn(client, 'cancelQueries').mockReturnValueOnce(new Promise<void>((resolve) => {
+    let finishCancellation: (() => void) | undefined
+    vi.spyOn(client, 'cancelQueries').mockImplementationOnce(() => new Promise<void>((resolve) => {
       finishCancellation = resolve
     }))
     const { Wrapper } = createWrapper(client)
@@ -422,9 +416,9 @@ describe('useDismissCalendarSuggestion', () => {
 
     let dismiss!: Promise<void>
     act(() => { dismiss = result.current.mutateAsync({ id: 'sugg-1' }) })
-    await waitFor(() => expect(client.cancelQueries).toHaveBeenCalledOnce())
+    await waitFor(() => expect(finishCancellation).toBeDefined())
     act(() => advanceAccountGeneration())
-    await act(async () => { finishCancellation(); await dismiss })
+    await act(async () => { finishCancellation!(); await dismiss })
 
     expect(mockFetch).not.toHaveBeenCalled()
   })
@@ -492,7 +486,6 @@ describe('remaining calendar mutations', () => {
 
   it('retires a pending manual sync and ignores its late cache invalidation', async () => {
     const { Wrapper, client } = createWrapper()
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
     let finishFirst!: (response: unknown) => void
     mockFetch.mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve }))
     const { result } = renderHook(() => useRunCalendarSyncNow(), { wrapper: Wrapper })
@@ -501,11 +494,13 @@ describe('remaining calendar mutations', () => {
     await waitFor(() => expect(result.current.isPending).toBe(true))
     act(() => advanceAccountGeneration())
     expect(result.current.isPending).toBe(false)
+    client.setQueryData(calendarKeys.syncSuggestions(), sampleSuggestions)
+    client.setQueryData(notificationKeys.lists(), [])
     await act(async () => {
       finishFirst({ ok: true, status: 200, json: () => Promise.resolve({ newSuggestions: 1, reconciledHabits: 0, status: 'Idle' }) })
       await first
     })
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(client.getQueryCache().getAll().filter((query) => query.state.isInvalidated)).toEqual([])
   })
 
   it('retires a pending suggestion dismissal before the next account dismisses', async () => {
