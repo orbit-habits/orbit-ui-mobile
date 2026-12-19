@@ -17,7 +17,6 @@ interface HabitCheckProps {
   label?: string
   unavailable?: boolean
   feedback?: boolean
-  /** The shared press value of the control around the check. It paints the pressed look with no React render, unless `pressDisabled`. */
   press?: SharedValue<boolean>
   pressDisabled?: boolean
   progress?: { done: number; total: number }
@@ -53,11 +52,14 @@ function useCompletionSettle(done: boolean, reduced: boolean) {
   return settleStyle
 }
 
-/** The fill of the check while a press value drives it: the same change and timing as the CSS transition without one. */
-function usePressedFill(press: SharedValue<boolean> | undefined, disabled: boolean, rest: string, down: string, duration: number) {
-  return useAnimatedStyle((): { backgroundColor?: string } => press
+function useCheckFill(done: boolean, feedback: boolean, press: SharedValue<boolean> | undefined, disabled: boolean, reduced: boolean, tokens: ReturnType<typeof createTokensV2>) {
+  const rest = done ? tokens.fg1 : feedback ? tokens.bgHover : 'transparent'
+  const down = done ? tokens.fg1 : tokens.bgHover
+  const duration = reduced ? motionDurations.instant : motionDurations.press
+  const animated = useAnimatedStyle((): { backgroundColor?: string } => press
     ? { backgroundColor: withTiming(press.value && !disabled ? down : rest, { duration, easing: Easing.bezier(...motionEasings.standard) }) }
     : {})
+  return [{ backgroundColor: rest, transition: press ? undefined : toCssTransition(['background-color'], duration) }, animated] as const
 }
 
 export function HabitCheck({ status, label, unavailable = false, feedback = false, press, pressDisabled = false, progress, slipped }: Readonly<HabitCheckProps>) {
@@ -68,9 +70,7 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
   const done = status === 'done' || (status !== 'bad' && progress !== undefined && ratio === 1)
   const settleStyle = useCompletionSettle(done, reduced)
   const accessibilityRole = label ? 'image' : undefined
-  const fill = done ? tokens.fg1 : feedback ? tokens.bgHover : 'transparent'
-  const duration = reduced ? motionDurations.instant : motionDurations.press
-  const pressedFill = usePressedFill(press, pressDisabled, fill, done ? tokens.fg1 : tokens.bgHover, duration)
+  const [fill, pressedFill] = useCheckFill(done, feedback, press, pressDisabled, reduced, tokens)
   if (unavailable) return (
     <View testID="unavailable-status-dot"
       accessibilityRole={accessibilityRole} accessibilityLabel={label}
@@ -84,8 +84,7 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
     <Animated.View testID="habit-check"
       accessibilityRole={accessibilityRole} accessibilityLabel={label}
       style={[{ width: 28, height: 28, borderRadius: 12, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: fill,
-        transition: press ? undefined : toCssTransition(['background-color'], duration),
+        ...fill,
         borderWidth: done ? 0 : 1, borderColor: color }, settleStyle, pressedFill]}>
       {done ? <CompletedCheck feedback={feedback} press={pressDisabled ? undefined : press} fill={tokens.bgHoverOpaque} color={tokens.bg} /> : null}
       {slipped === undefined ? null : <SlipMark slipped={slipped} tokens={tokens} />}

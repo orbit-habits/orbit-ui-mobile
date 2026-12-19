@@ -130,8 +130,8 @@ export function InsetFocusPressable({
     /> : null}
   </>
   // WHY: Pressable keeps `pressed` in state for any function child, so it gets one only when the child reads that key https://swr.vercel.app/docs/advanced/performance#dependency-collection
-  let readsPressed = false
-  const still = content({ get pressed() { readsPressed = true; return false }, focused, press })
+  const reads = { pressed: false }
+  const still = content({ get pressed() { reads.pressed = true; return false }, focused, press })
   return (
     <AnimatedPressable
       {...props}
@@ -141,7 +141,7 @@ export function InsetFocusPressable({
       onPressOut={(event) => { press.value = false; onPressOut?.(event) }}
       style={[restingStyle, pressStyle]}
     >
-      {readsPressed ? ({ pressed }: PressableStateCallbackType) => content({ pressed, focused, press }) : still}
+      {reads.pressed ? ({ pressed }: PressableStateCallbackType) => content({ pressed, focused, press }) : still}
     </AnimatedPressable>
   )
 }
