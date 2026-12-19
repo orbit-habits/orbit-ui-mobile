@@ -92,6 +92,17 @@ describe('mobile guided habit flow against a late answer of Orbit', () => {
     expect(values().emoji).toBe('🪴')
   })
 
+  it('keeps a task as a task when the person chose the repeat that the proposal would set', async () => {
+    const arrive = holdRead()
+    const { flow, values, say } = mount()
+    act(() => { flow().controller.setRecurrence({ unit: 'Week', quantity: 1, days: ['Monday'], monthDays: [], flexible: false, intervalWeeks: 1 }) })
+    say('water the plants tomorrow')
+    say('water the plants')
+    await settle(() => { void flow().leavePhrase() })
+    await arrive()
+    expect(values()).toMatchObject({ itemType: 'task', emoji: '🪴' })
+  })
+
   it('proposes no time over one the person chose, then typed over and deleted in the name', async () => {
     const arrive = holdRead()
     const { flow, values, say } = mount()
