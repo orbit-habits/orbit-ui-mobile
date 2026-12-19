@@ -9843,7 +9843,7 @@ const proofCases = async () => {
   let down = true; two.scene.env.fetchJson = async (url, { headers }) => { if (!down) return { body: { commit: HEAD, headers } }; down = false; throw new Error("staging answers 503") }
   await two.scene.run()
   await two.scene.run()
-  const whileFirst = [two.runs().length, two.scene.mem.proofAsked.has(7)]
+  const whileFirst = [two.runs().length, two.scene.messages.some((line) => line.includes("ticket#7 proof-wait (staging does not serve its merge yet: staging answers 503)")) && JSON.parse(readFileSync(join(two.scene.env.stateDir, "release-train.json"), "utf8")).requested]
   await two.end()
   await two.scene.run()
   same("drive: a second proof waits while one runs, and a failed health read of one ticket starts its wait clock and stops no other proof", [whileFirst, two.runs().map((options) => /ticket #(\d+)/.exec(options.order)[1])], [[1, true], ["8", "7"]])
