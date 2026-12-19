@@ -8,6 +8,7 @@ import {
   PICKER_PREVIEW_OUTPUTS,
   buildWidgetPreviewSvgs,
 } from '../../scripts/generate-widget-preview'
+import { WIDGET_STATUS_MARKS } from '../support/widget-status-marks'
 
 const widgetRoot = resolve(
   process.cwd(),
@@ -1269,6 +1270,21 @@ describe('Android widget habit rows', () => {
     expect(overdue).toContain('android:strokeColor="@color/widget_overdue"')
     expect(pending).toContain('<vector')
     expect(pending).toContain('android:strokeColor="@color/widget_track_empty"')
+
+    const { check, triangle, stem, dot, overdueStrokeWidth, ringRadius: ring, ringStrokeWidth } = WIDGET_STATUS_MARKS
+    const pathData = (vector: string) => [...vector.matchAll(/android:pathData="([^"]+)"/g)].map((match) => match[1])
+    const strokeWidths = (vector: string) => [...vector.matchAll(/android:strokeWidth="([^"]+)"/g)].map((match) => Number(match[1]))
+    const [apex, right, left] = triangle
+    const diameter = dot.radius * 2
+    expect(pathData(done)).toEqual([`M10,0A10,10 0,1 0,10 20A10,10 0,1 0,10 0ZM${check.join('L')}Z`])
+    expect(pathData(overdue)).toEqual([
+      `M${apex.join()}L${right.join()}H${left[0]}Z`,
+      `M${stem.join('L')}`,
+      `M${dot.x},${dot.y}m-${dot.radius},0a1,1 0,1 0,${diameter} 0a1,1 0,1 0,-${diameter} 0`,
+    ])
+    expect(strokeWidths(overdue)).toEqual([overdueStrokeWidth, overdueStrokeWidth])
+    expect(pathData(pending)).toEqual([`M10,${10 - ring}A${ring},${ring} 0,1 0,10 ${10 + ring}A${ring},${ring} 0,1 0,10 ${10 - ring}Z`])
+    expect(strokeWidths(pending)).toEqual([ringStrokeWidth])
   })
 
   it('ships localized checklist and deeper-tree labels with the complete row vocabulary', () => {

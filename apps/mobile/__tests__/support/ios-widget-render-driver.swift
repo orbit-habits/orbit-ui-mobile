@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+@testable import OrbitWidgetExtension
 
 // Renders OrbitWidgetView of the extension for one state and size, and reports the drawn pixels of the side insets.
 @main
@@ -27,7 +28,24 @@ struct WidgetRenderDriver {
     for y in 49..<min(h, 49 + 48) {
       for x in Array(0..<12) + Array((w - 12)..<w) where data[(y * w + x) * 4 + 3] > 16 { drawn += 1 }
     }
-    let result: [String: Any] = ["width": w, "height": h, "insetPixels": drawn]
+    var skeletonRows: [[String: Any]] = []
+    if w == 336 && h == 288 {
+      for row in 0..<5 {
+        let rowTop = 48 + row * 48, cy = rowTop + 24, mark = (cy * w + 22) * 4
+        var barEnd = 41, barHeight = 0, trailing = 0
+        for x in 42..<w where data[(cy * w + x) * 4 + 3] > 128 { barEnd = x }
+        let barWidth = max(0, barEnd - 42 + 1)
+        for y in rowTop..<(rowTop + 48) where data[(y * w + 60) * 4 + 3] > 128 { barHeight += 1 }
+        for y in (rowTop + 1)..<(rowTop + 48) {
+          for x in min(w, 42 + barWidth + 2)..<w where data[(y * w + x) * 4 + 3] > 16 { trailing += 1 }
+        }
+        skeletonRows.append(["markHex": String(format: "#%02X%02X%02X", data[mark], data[mark + 1], data[mark + 2]),
+          "gapAlpha": Int(data[(cy * w + 37) * 4 + 3]), "barWidth": barWidth, "barHeight": barHeight, "trailingPixels": trailing])
+      }
+    }
+    let fit3 = widgetRowFit(height: 192, rowCount: 3), fit5 = widgetRowFit(height: 192, rowCount: 5)
+    let result: [String: Any] = ["width": w, "height": h, "insetPixels": drawn, "skeletonRows": skeletonRows,
+      "fitExact": [fit3.visible, fit3.hidden], "fitOverflow": [fit5.visible, fit5.hidden]]
     FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: result))
   }
 }
