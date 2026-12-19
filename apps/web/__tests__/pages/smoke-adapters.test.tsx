@@ -69,12 +69,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => mocks.router, useSearchParams: () => mocks.searchParams,
 }))
 vi.mock('next/link', () => ({ default: ({ children, ...props }: { children: ReactNode; href: string }) => <a {...props}>{children}</a> }))
-vi.mock('next/dynamic', () => ({ default: () => () => null }))
-vi.mock('@/components/ui/lazy-overlays', async () => ({
-  LazyPromptSheet: (await import('@/components/ui/prompt-sheet')).PromptSheet,
-  LazyTrialExpiredModal: (await import('@/components/ui/trial-expired-modal')).TrialExpiredModal,
-  LazyCelebrationPanel: (await import('@/components/gamification/celebration-panel')).CelebrationPanel,
-}))
 vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/lib/account-event-connection', () => ({ AccountEventConnection: () => null }))
 vi.mock('@/app/(app)/today-provider', () => ({ TodayProvider: ({ children }: { children: ReactNode }) => children, useToday: () => formatAPIDate(new Date()) }))
@@ -505,8 +499,9 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
 
   it('dismisses the real trial and subsequent calendar prompt before navigation', async () => {
     mocks.expired = true
-    mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: false, hasSeenImportPrompt: true })
+    mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: false, hasSeenImportPrompt: true, isTrialActive: false, trialEndsAt: '2026-01-01T00:00:00Z' })
     mount(<AppLayout><h1>Today</h1></AppLayout>, locale)
+    await waitForLazyContent()
     await screen.findByRole('dialog')
     await expectAppNavigation(new SmokeDomPage() as unknown as Page)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -531,8 +526,9 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     const view = mount(<AppLayout><h1>Today</h1></AppLayout>, locale)
     await expectAppNavigation(page as unknown as Page)
     mocks.expired = true
-    mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: false, hasSeenImportPrompt: true })
+    mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: false, hasSeenImportPrompt: true, isTrialActive: false, trialEndsAt: '2026-01-01T00:00:00Z' })
     view.rerender(<AppLayout><h1>Today</h1></AppLayout>)
+    await waitForLazyContent()
     await screen.findByRole('dialog')
     await page.getByRole('link', { name: (locale === 'en' ? en : ptBR).nav.today, exact: true }).click()
     expect(screen.queryByRole('dialog')).toBeNull()

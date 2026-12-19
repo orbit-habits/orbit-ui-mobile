@@ -1,54 +1,85 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
-import { TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
+import { buildAccountScopedStorageKey, TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
+import type { Profile } from '@orbit/shared/types/profile'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
+import { holdAccount } from '@/__tests__/support/account-change'
 import { LazyCelebrationPanel, LazyTrialExpiredModal } from '@/components/ui/lazy-overlays'
+import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 
-vi.mock('@/components/ui/trial-expired-modal', () => ({ TrialExpiredModal: () => <p>Trial modal</p> }))
-vi.mock('@/components/gamification/celebration-panel', () => ({ CelebrationPanel: () => <p>Celebration panel</p> }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }))
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 
-const free = createMockProfile({ plan: 'free', isTrialActive: false, trialEndsAt: null })
-const expired = createMockProfile({ plan: 'free', isTrialActive: false, trialEndsAt: '2026-01-01T00:00:00Z' })
+const active = createMockProfile({ plan: 'free', isTrialActive: false, trialEndsAt: null, language: 'en' })
+const expired = createMockProfile({ plan: 'free', isTrialActive: false, trialEndsAt: '2026-01-01T00:00:00Z', language: 'en' })
+const scopedKey = buildAccountScopedStorageKey(TRIAL_EXPIRED_SEEN_KEY, 'user-1')
+const fetchMock = vi.fn<(input: string) => Promise<Response>>()
+
+async function mountTrialGate(profile: Profile) {
+  fetchMock.mockImplementation(async () => Response.json(profile))
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <LazyTrialExpiredModal profile={profile} />
+    </QueryClientProvider>,
+  )
+  await waitForLazyContent()
+}
 
 beforeEach(() => {
   localStorage.clear()
-  useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] })
+  fetchMock.mockReset()
+  vi.stubGlobal('fetch', fetchMock)
+  holdAccount('user-1')
+  useUIStore.setState(useUIStore.getInitialState())
 })
 
-afterEach(() => { cleanup() })
+afterEach(() => {
+  cleanup()
+  useAuthStore.setState(useAuthStore.getInitialState())
+  vi.unstubAllGlobals()
+})
 
 describe('LazyTrialExpiredModal', () => {
-  it('mounts the modal only when the trial expired', async () => {
-    const view = render(<LazyTrialExpiredModal profile={free} />)
-    await waitForLazyContent()
-    expect(screen.queryByText('Trial modal')).toBeNull()
-
-    view.rerender(<LazyTrialExpiredModal profile={expired} />)
-    await waitForLazyContent()
-    expect(screen.getByText('Trial modal')).toBeInTheDocument()
+  // WHY: This case runs first, because the notice loads its code once and then mounts at once. https://react.dev/reference/react/lazy
+  it('shows the trial notice to an account whose trial ended, ahead of a prompt that comes while it loads', async () => {
+    const loaded = mountTrialGate(expired)
+    expect(useUIStore.getState().tryReservePromptOverlay('later-prompt')).toBe(false)
+    await loaded
+    expect(await screen.findByRole('dialog', { name: 'trial.expired.heading' })).toBeInTheDocument()
   })
 
-  it('mounts the modal for the old seen flag, so it can move the flag to the account', async () => {
+  // WHY: The modal reads the profile when it mounts, so no request shows that the gate left its code unloaded. https://github.com/thomasluizon/orbit-tickets/issues/2374
+  it('does not mount the notice for an account that already saw it', async () => {
+    localStorage.setItem(scopedKey, '1')
+    await mountTrialGate(expired)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('moves the old seen flag to the account while the trial is active', async () => {
     localStorage.setItem(TRIAL_EXPIRED_SEEN_KEY, '1')
-    render(<LazyTrialExpiredModal profile={free} />)
-    await waitForLazyContent()
-    expect(screen.getByText('Trial modal')).toBeInTheDocument()
+    await mountTrialGate(active)
+    await waitFor(() => expect(localStorage.getItem(scopedKey)).toBe('1'))
+    expect(localStorage.getItem(TRIAL_EXPIRED_SEEN_KEY)).toBeNull()
   })
 })
 
 describe('LazyCelebrationPanel', () => {
-  it('mounts the panel at the first celebration and keeps it mounted after the celebration ends', async () => {
-    render(<LazyCelebrationPanel />)
+  it('returns the focus to the element that had it after the celebration closes', async () => {
+    render(<><button type="button">Origin</button><LazyCelebrationPanel /></>)
+    const origin = screen.getByRole('button', { name: 'Origin' })
+    act(() => { origin.focus() })
+    act(() => { useUIStore.getState().enqueueCelebration('streak', { streak: 7 }) })
     await waitForLazyContent()
-    expect(screen.queryByText('Celebration panel')).toBeNull()
-
-    act(() => { useUIStore.getState().enqueueCelebration('all-done', { count: 1 }) })
     await waitForLazyContent()
-    expect(screen.getByText('Celebration panel')).toBeInTheDocument()
+    const close = screen.getAllByRole('button').find((button) => button !== origin)!
 
-    act(() => { useUIStore.setState({ activeCelebration: null, queuedCelebrations: [] }) })
-    expect(screen.getByText('Celebration panel')).toBeInTheDocument()
+    act(() => { close.focus() })
+    fireEvent.click(close)
+
+    await waitFor(() => expect(origin).toHaveFocus())
+    expect(useUIStore.getState().activeCelebration).toBeNull()
   })
 })
