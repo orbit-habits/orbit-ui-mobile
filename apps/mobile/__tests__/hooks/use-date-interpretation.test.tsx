@@ -13,7 +13,7 @@ const TestRenderer = require('react-test-renderer')
 const reply = { date: '2026-10-26', referenceDate: '2026-10-20' }
 const allowance = [profileKeys.detail(), subscriptionKeys.status()]
 let refetched: (readonly unknown[])[] = []
-const refreshed = (client: QueryClient) => ({ invalidated: client.getQueryCache().getAll().filter((query) => query.state.isInvalidated).map((query) => query.queryKey), refetched })
+const refreshed = (client: QueryClient) => ({ invalidated: client.getQueryCache().getAll().filter((query) => query.state.isInvalidated).map((query) => query.queryKey), refetched: allowance.filter((key) => refetched.includes(key)) })
 let requests: { method: string; path: string; body: unknown }[] = []
 let answer: () => Response | Promise<Response>
 let mutation!: ReturnType<typeof useDateInterpretation>

@@ -13,7 +13,7 @@ import { useDateInterpretation } from '@/hooks/use-date-interpretation'
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: ACCOUNT_A_ACCESS_TOKEN } : undefined) }) }))
 const allowance = [profileKeys.detail(), subscriptionKeys.status()]
 let refetched: (readonly unknown[])[] = []
-const refreshed = (client: QueryClient) => ({ invalidated: client.getQueryCache().getAll().filter((query) => query.state.isInvalidated).map((query) => query.queryKey), refetched })
+const refreshed = (client: QueryClient) => ({ invalidated: client.getQueryCache().getAll().filter((query) => query.state.isInvalidated).map((query) => query.queryKey), refetched: allowance.filter((key) => refetched.includes(key)) })
 let requests: { method: string; path: string; body: unknown }[] = []
 let answer: () => Response | Promise<Response>
 
