@@ -381,7 +381,7 @@ describe('a selected control keeps its selection ring under keyboard focus', () 
       await page.setContent(`<style>${stylesheet} html { font-size:32px; } body { margin:0; padding:16px; }</style>${render(<SegmentedControl label="Schedule" options={choices} value="fixed" onChange={() => {}} fullWidth={fullWidth} />).container.innerHTML}`)
       await loadAppFonts(page)
       await mountMeasuredSegmentedControls(page)
-      // WHY: DESIGN.md:1213 requires a Menu when whole words do not fit. https://github.com/thomasluizon/orbit-tickets/issues/1792
+      // WHY: DESIGN.md "Bans" requires a Menu when whole words do not fit. https://github.com/thomasluizon/orbit-tickets/issues/1792
       expect(await page.getByRole('radiogroup').count()).toBe(0)
       const trigger = page.getByRole('button', { name: `Schedule: ${words.fixedMode}` })
       expect(await trigger.textContent()).toBe(words.fixedMode)

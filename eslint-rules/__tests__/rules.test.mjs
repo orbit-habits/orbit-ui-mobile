@@ -56,7 +56,7 @@ ruleTester.run('no-decorative-glow', rule('no-decorative-glow'), {
     '<PillButton glow={false}>Save</PillButton>',
     'const ring = "shadow-[inset_0_0_0_1.5px_var(--primary)]"',
     '<div className="shadow-sm" />',
-    // The sanctioned shadows are pure greyscale occlusion (DESIGN.md:177), so a
+    // The sanctioned shadows are pure greyscale occlusion (DESIGN.md "Shape, shadow, motion, icons"), so a
     // hue is what separates a shadow from a glow - not which token produced it.
     'const shadow = { boxShadow: "0 1px 2px rgba(0,0,0,0.2)" }',
     'const sh2 = { boxShadow: "0 4px 16px rgba(0,0,0,.28)" }',
