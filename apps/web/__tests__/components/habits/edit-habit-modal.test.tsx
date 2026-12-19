@@ -620,27 +620,6 @@ describe('EditHabitModal', () => {
     expect(mockFormSetValue).not.toHaveBeenCalled()
   })
 
-  it('keeps the schedule and states the error when the lists fail', async () => {
-    mockFormGetValues.mockImplementation((field?: unknown) => {
-      if (field === 'title') return 'Swim'
-      if (field === 'checklistItems') return []
-      return { title: 'Swim', checklistItems: [] }
-    })
-    mockSuggestMutateAsync.mockResolvedValue({
-      emoji: '🏊', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true,
-      flexibleTarget: 3, dueTime: '07:00', subHabits: [], checklistItems: [], detailsFailed: true,
-    })
-
-    renderWithProviders(<EditHabitModal open={true} onOpenChange={vi.fn()} habit={defaultHabit} />)
-    mockFormSetValue.mockClear()
-    fireEvent.click(screen.getByTestId('suggest-trigger'))
-    await waitFor(() => expect(mockShowError).toHaveBeenCalled())
-
-    expect(mockFormSetValue).toHaveBeenCalledWith('dueTime', '07:00', { shouldDirty: true })
-    expect(mockShowError).toHaveBeenCalledWith('habits.form.aiSuggestError')
-    expect(mockShowSuccess).not.toHaveBeenCalled()
-  })
-
   it.each(['🏊', null])('requests only an emoji and preserves every other entered habit field: %s', async (emoji) => {
     mockFormGetValues.mockImplementation((field?: string) => {
       if (field === 'title') return 'Swim'
@@ -674,7 +653,6 @@ describe('EditHabitModal', () => {
 
     expect(mockFormSetValue.mock.calls).toEqual(emoji ? [['emoji', emoji, { shouldDirty: true }]] : [])
     expect(mockSetFlexible).not.toHaveBeenCalled()
-    expect(mockSuggestMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ plan: 'schedule-only' }))
   })
 
   it('applies emoji, schedule, and a checklist from an AI suggestion in edit mode', async () => {

@@ -9,6 +9,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
+import { useOnboardingSuggestion } from '@/hooks/use-onboarding-suggestion'
 import { extractBackendErrorCode } from '@orbit/shared/utils'
 import type { HabitSetupSuggestion } from '@orbit/shared/types/habit'
 
@@ -87,6 +88,13 @@ describe('useHabitSuggestion', () => {
     ])
     expect(onSchedule).toHaveBeenCalledWith(expect.objectContaining({ subHabits: [] }))
     expect(suggestion.subHabits).toEqual(['Warm up'])
+  })
+
+  it('keeps the signed-in introduction at one call without a stage', async () => {
+    const requests = stubUpstream(() => Response.json(makeSuggestion()))
+    const { result } = renderHook(() => useOnboardingSuggestion(true), { wrapper: createWrapper(createClient()) })
+    await result.current.mutateAsync({ title: 'Run', language: 'en' })
+    expect(requests.map(({ body }) => body)).toEqual([{ title: 'Run', language: 'en' }])
   })
 
   it.each(allowanceRefusals)('refreshes the $period allowance after a producer refusal in $locale for habits and onboarding', async ({ body }) => {

@@ -6,6 +6,9 @@ import { API } from '@orbit/shared/api'
 import { habitKeys, profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { stubApiFetch } from '@/__tests__/support/api-fetch'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
+import { useOnboardingSuggestion } from '@/hooks/use-onboarding-suggestion'
+
+vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 
 const validSuggestion = {
   emoji: '🏃',
@@ -68,6 +71,15 @@ describe('mobile useHabitSuggestion', () => {
     ])
     expect(onSchedule).toHaveBeenCalledWith(expect.objectContaining({ subHabits: [] }))
     expect(result.subHabits).toEqual(['Warm up'])
+  })
+
+  it('keeps the signed-in introduction at one call without a stage', async () => {
+    const requests = stubApiFetch(() => Response.json(validSuggestion))
+    let introduction!: ReturnType<typeof useOnboardingSuggestion>
+    function Harness() { introduction = useOnboardingSuggestion(true); return null }
+    await act(() => { tree = create(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>) })
+    await act(async () => { await introduction.mutateAsync({ title: 'Run', language: 'en' }) })
+    expect(requests.map(({ body }) => body)).toEqual([{ title: 'Run', language: 'en' }])
   })
 
   it('rejects an API refusal and leaves the allowance queries alone', async () => {

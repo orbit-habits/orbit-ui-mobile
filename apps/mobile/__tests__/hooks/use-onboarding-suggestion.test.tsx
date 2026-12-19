@@ -44,7 +44,6 @@ describe('native onboarding suggestion adapter', () => {
     await mount(true)
     await expect(hook.mutateAsync({ title: 'Read', language: 'en' })).resolves.toEqual(suggestion)
     expect(mocks.authorized).toHaveBeenCalledOnce()
-    expect(mocks.authorized).toHaveBeenCalledWith({ title: 'Read', language: 'en', plan: 'one-call' })
     expect(mocks.api).not.toHaveBeenCalled()
   })
 
