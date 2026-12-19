@@ -47,11 +47,14 @@ describe('measured prompt sheet in Chromium', () => {
         'referral.prompt.streakTitle', 'referral.prompt.levelTitle', 'milestoneShare.title', 'reviewMoment.streakTitle', 'reviewMoment.levelTitle'].map((key) => t(key, value));
       const consent = messages.marketingConsent.prompt;
       const longestReward = [t('referral.reward.proDays', { proDays: 30 }), t('referral.reward.discount', { discountPercent: 20 }), t('referral.reward.neutral')].sort((a, b) => b.length - a.length)[0];
+      const longest = (lines) => lines.sort((a, b) => b.length - a.length)[0];
+      const reviewSentences = ['appStore', 'googlePlay'].flatMap((store) => ['reviewMoment.streakBody', 'reviewMoment.levelBody'].map((key) => t(key, { ...value, store })));
       const sheets = {
         calendar: { title: copy.calendarQuestion, sentence: copy.calendarDescription, primaryLabel: copy.calendarButton, secondaryLabel: messages.common.later },
         import: { title: copy.importTitle, sentence: copy.importDescription, primaryLabel: copy.importButton, secondaryLabel: copy.importNotNow },
         consent: { title: consent.title, sentence: consent.body, primaryLabel: consent.accept, secondaryLabel: consent.decline },
         referral: { orbitState: 'feliz', title: t('referral.prompt.levelTitle', value), sentence: longestReward, primaryLabel: t('referral.prompt.cta'), secondaryLabel: t('referral.prompt.later') },
+        review: { orbitState: 'feliz', title: longest([t('reviewMoment.streakTitle', value), t('reviewMoment.levelTitle', value)]), sentence: longest(reviewSentences), primaryLabel: t('reviewMoment.cta'), secondaryLabel: t('reviewMoment.notNow') },
       };
       const queryClient = new QueryClient();
       queryClient.setQueryData(referralKeys.all, { code: 'ORBIT234' });
@@ -76,7 +79,12 @@ describe('measured prompt sheet in Chromium', () => {
     return page
   }
 
-  it.each((['calendar', 'import', 'consent', 'referral'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].flatMap(([width, height]) => (['en', 'pt-BR'] as const).map((locale) => ({ sheet, width: width!, height: height!, locale })))))('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width in $locale', async ({ sheet, width, height, locale }) => {
+  const offerRows = [
+    ...(['calendar', 'import', 'consent', 'referral', 'review'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].map(([width, height]) => ({ sheet, width: width!, height: height! }))),
+    ...[623, 624].map((height) => ({ sheet: 'referral' as const, width: 320, height })),
+  ].flatMap((row) => (['en', 'pt-BR'] as const).map((locale) => ({ ...row, locale })))
+
+  it.each(offerRows)('holds one centre line, the close control at the end edge, each title and button label on one line and no scroll in the $sheet sheet at $width by $height in $locale', async ({ sheet, width, height, locale }) => {
     const page = await openSheet({ sheet, width, height, locale })
     try {
       await page.locator('[data-prompt-sheet]').waitFor()
@@ -112,12 +120,14 @@ describe('measured prompt sheet in Chromium', () => {
           buttonLabels,
           closeInset: dialog.getBoundingClientRect().right - close.right,
           hidden: body.scrollHeight - body.clientHeight,
+          toButtons: dialog.querySelector('footer button')!.getBoundingClientRect().top - prompt.getBoundingClientRect().bottom,
           wrapped: titlesThatWrap(),
         }
       })
       for (const centre of measured.column) expect(Math.abs(centre - measured.axis)).toBeLessThanOrEqual(1)
       expect(measured.column.length).toBeGreaterThanOrEqual(4)
-      expect(measured.orbit).toBe(height < 600 ? 48 : 96)
+      expect(measured.orbit).toBe(height < 624 ? 48 : 96)
+      expect(Math.abs(measured.toButtons - (height < 624 ? 24 : 40))).toBeLessThanOrEqual(1)
       expect(measured.buttonLabels).toHaveLength(2)
       expect(measured.buttonLabels.filter((label) => label.lines !== 1 || label.cut)).toEqual([])
       expect(measured.closeInset).toBe(24)

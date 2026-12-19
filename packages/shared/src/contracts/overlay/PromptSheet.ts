@@ -1,7 +1,7 @@
 import { SHORT_PHONE_HEIGHT } from '../../theme/breakpoints'
 
 /** A window shorter than this draws the Orbit of the prompt sheet at 48, so that the sheet fits with no scroll. */
-export const PROMPT_SHEET_SHORT_WINDOW_HEIGHT = 600
+export const PROMPT_SHEET_SHORT_WINDOW_HEIGHT = 624
 
 /** True when a window of this height draws the Orbit of the prompt sheet at 48. */
 export function isShortPromptWindow(windowHeight: number): boolean {
@@ -15,7 +15,7 @@ export interface PromptOrbitPlacement {
   inHeader: boolean
 }
 
-/** The placement from the two window facts: under 600 tall, and 700 or less tall. A sheet with extra content moves Orbit, at 48, into the header row in a window 700 or less tall. */
+/** The placement from the two window facts: under 624 tall, and 700 or less tall. A sheet with extra content moves Orbit, at 48, into the header row in a window 700 or less tall. */
 export function promptSheetOrbitFor(underShortWindow: boolean, atShortPhone: boolean, hasExtraContent: boolean): PromptOrbitPlacement {
   const inHeader = hasExtraContent && atShortPhone
   return { size: inHeader || underShortWindow ? 48 : 96, inHeader }
