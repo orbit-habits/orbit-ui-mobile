@@ -38,7 +38,7 @@ function splitPressStyle(style: StyleProp<ViewStyle>): Readonly<{ target: ViewSt
 
 const PRESS_OWNED_KEYS: ReadonlySet<string> = new Set(['transform', 'transition'])
 
-/** A function child takes no `pressed`: React Native `Pressable` renders on each press for any function child, so it gets a plain one. */
+// WHY: a function child takes no `pressed`, because Pressable renders on each press for any function child, so it gets a plain one https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/Libraries/Components/Pressable/Pressable.js
 interface MotionPressableProps extends Omit<PressableProps, 'children' | 'style'> {
   children?: ReactNode | ((state: MotionRenderState) => ReactNode)
   style?: StyleProp<ViewStyle> | ((state: MotionPressState) => StyleProp<ViewStyle>)
