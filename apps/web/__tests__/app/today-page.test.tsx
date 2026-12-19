@@ -1,7 +1,7 @@
 import React from 'react'
 import { act, fireEvent, within, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import en from '@orbit/shared/i18n/en.json'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
@@ -190,6 +190,8 @@ function createMotionView(
 }
 
 describe('Hoje date control', () => {
+  beforeAll(() => import('@/components/ui/dropdown-menu-content'), 60_000)
+
   it('announces whether inline search is open and offers its closing action', () => {
     function SearchHeader() {
       const search = useHabitViewSearch('all')
