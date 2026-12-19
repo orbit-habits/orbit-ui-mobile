@@ -323,6 +323,14 @@ describe('offline queue join on replay', () => {
 })
 
 describe('queue storage of the join fields', () => {
+  it('queues changes in seed order whatever order the test built them in', async () => {
+    const second = log('habit-2')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const first = log('habit-1')
+    harness.seed(first, second)
+    expect(harness.queued().map((mutation) => mutation.targetEntityId)).toEqual(['habit-1', 'habit-2'])
+  })
+
   it('persists the log intent and the join key, and clears the join key on update', async () => {
     const { update, updateMany } = await import('@/lib/offline-queue')
     const mutation = log('habit-1', 'unlog')
