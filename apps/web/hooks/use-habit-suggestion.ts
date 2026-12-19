@@ -7,6 +7,7 @@ import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { habitSetupSuggestionSchema, type HabitSetupSuggestion } from '@orbit/shared/types/habit'
 import { runHabitSetupStages, type HabitSetupRunInput } from '@orbit/shared/hooks'
 import { suggestHabitSetup } from '@/lib/actions/habits'
+import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 
 /**
@@ -32,7 +33,7 @@ export function useHabitSuggestion() {
       }
       try {
         return await runHabitSetupStages({ ...data, onSchedule }, async (request) =>
-          habitSetupSuggestionSchema.parse(await suggestHabitSetup(request, intendedAccountId)))
+          habitSetupSuggestionSchema.parse(await suggestHabitSetup(request, intendedAccountId)), reportsAccountChanged)
       } catch (error) {
         if (firstAnswer.charged) refreshAllowance()
         throw error

@@ -12,6 +12,8 @@ import {
   validateTagSelection,
 } from '../validation/habit-form'
 import { markHabitChoice, releaseHabitChoice, type HabitChosenField } from './suggestion-ownership'
+import { applySuggestionChecklist, applySuggestionSchedule, selectSuggestedSubHabitTitles, type SuggestionScheduleTarget } from './apply-suggestion'
+import type { HabitSetupRunResult } from '../hooks/habit-setup-stages-core'
 
 export interface HabitFormTranslationAdapter {
   monday: string
@@ -896,6 +898,66 @@ export function buildHabitFormPatchFromSuggestion(
     dueTime: suggestion.dueTime,
     subHabitTitles: suggestion.subHabits,
     checklistItems,
+  }
+}
+
+export interface HabitSetupApplicationTarget<Entry extends { value: string }> {
+  isCurrent: () => boolean
+  schedule: SuggestionScheduleTarget
+  getOwnership: () => HabitPhraseFormOwnership
+  /** Only the create form holds sub-habits. */
+  subHabits?: { read: () => readonly Entry[]; replace: (entries: Entry[]) => void; create: (title: string) => Entry }
+  showLists?: () => void
+  translate: (key: string) => string
+  showError: (message: string) => void
+  showSuccess: (message: string) => void
+  showInfo: (message: string) => void
+}
+
+/**
+ * Applies one setup run in two steps: the schedule with its first answer, then the lists.
+ * A list the person changed between the two keeps their value, their choice drops the proposed mark, and a stale run writes nothing.
+ */
+export function createHabitSetupApplication<Entry extends { value: string }>(target: HabitSetupApplicationTarget<Entry>): { applySchedule: (answer: HabitSetupSuggestion) => void; finish: (answer: HabitSetupRunResult) => HabitFormProposal | null } {
+  const filled = () => target.subHabits?.read().filter((entry) => entry.value.trim()) ?? []
+  const readLists = () => ({
+    checklist: JSON.stringify(target.schedule.form.getValues('checklistItems') ?? []),
+    subHabits: JSON.stringify(filled().map((entry) => entry.value)),
+  })
+  const applyFirst = (answer: HabitSetupSuggestion) => {
+    const ownership = target.getOwnership()
+    const setup = applySuggestionSchedule(buildHabitFormPatchFromSuggestion(answer), target.schedule, ownership)
+    return { setup, lists: readLists(), chose: ownership.chose }
+  }
+  let first: ReturnType<typeof applyFirst> | undefined
+
+  return {
+    applySchedule: (answer: HabitSetupSuggestion): void => {
+      if (target.isCurrent()) first = applyFirst(answer)
+    },
+    finish: (answer: HabitSetupRunResult): HabitFormProposal | null => {
+      if (!target.isCurrent()) return null
+      const held = first ?? applyFirst(answer)
+      const patch = buildHabitFormPatchFromSuggestion(answer)
+      const lists = readLists()
+      const untouched = (list: keyof typeof lists) => lists[list] === '[]' || lists[list] === held.lists[list]
+      const checklistItems = untouched('checklist') ? applySuggestionChecklist(patch, target.schedule.form) : 0
+      const kept = filled()
+      const titles = target.subHabits && untouched('subHabits')
+        ? selectSuggestedSubHabitTitles(kept.map((entry) => entry.value), patch.subHabitTitles)
+        : []
+      if (titles.length > 0) target.subHabits?.replace([...kept, ...titles.map(target.subHabits.create)])
+      if (checklistItems > 0 || titles.length > 0) target.showLists?.()
+
+      const proposal: HabitFormProposal = {
+        setup: held.setup, checklist: checklistItems > 0, subHabits: titles.length > 0,
+        checklistItems, subHabitItems: titles.length,
+      }
+      if (answer.detailsFailed) target.showError(target.translate('habits.form.aiSuggestError'))
+      else if (hasHabitFormProposal(proposal)) target.showSuccess(target.translate('habits.form.aiSuggestApplied'))
+      else target.showInfo(target.translate('habits.form.aiSuggestEmpty'))
+      return { ...proposal, setup: held.setup && target.getOwnership().chose === held.chose }
+    },
   }
 }
 

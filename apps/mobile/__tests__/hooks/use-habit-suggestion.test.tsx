@@ -87,11 +87,11 @@ describe('mobile useHabitSuggestion', () => {
     expect(result.subHabits).toEqual(['Warm up'])
   })
 
-  it('rejects when the lists call fails and still refreshes the allowance that the first call used', async () => {
+  it('marks a failed lists call and refreshes the allowance that the first call used', async () => {
     const answers = [Response.json({ ...validSuggestion, subHabits: [], isComplete: false }), Response.json({ error: 'failed' }, { status: 500 })]
     const requests = stubApiFetch(() => answers.shift())
     const { mutate, allowanceInvalidated } = await mount()
-    await expect(mutate({ title: 'Run' })).rejects.toMatchObject({ status: 500 })
+    await expect(mutate({ title: 'Run' })).resolves.toMatchObject({ detailsFailed: true })
     expect(requests).toHaveLength(2)
     expect(allowanceInvalidated()).toEqual([true, true, false])
   })

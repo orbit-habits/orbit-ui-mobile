@@ -101,14 +101,14 @@ describe('useHabitSuggestion', () => {
     expect(suggestion.subHabits).toEqual(['Warm up'])
   })
 
-  it('rejects when the lists call fails and still refreshes the allowance that the first call used', async () => {
+  it('marks a failed lists call and refreshes the allowance that the first call used', async () => {
     const answers = [Response.json(makeSuggestion({ subHabits: [], isComplete: false })), Response.json({ error: 'failed' }, { status: 500 })]
     const requests = stubUpstream(() => answers.shift()!)
     const queryClient = createClient()
     queryClient.setQueryData(subscriptionKeys.status(), {})
     queryClient.setQueryData(profileKeys.detail(), {})
     const { result } = renderHook(() => useHabitSuggestion(), { wrapper: createWrapper(queryClient) })
-    await expect(result.current.mutateAsync({ title: 'Run', language: 'en' })).rejects.toBeTruthy()
+    await expect(result.current.mutateAsync({ title: 'Run', language: 'en' })).resolves.toMatchObject({ detailsFailed: true })
     expect(requests).toHaveLength(2)
     expect(queryClient.getQueryState(subscriptionKeys.status())?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(profileKeys.detail())?.isInvalidated).toBe(true)
