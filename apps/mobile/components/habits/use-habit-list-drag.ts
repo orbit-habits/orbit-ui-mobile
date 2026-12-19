@@ -89,6 +89,7 @@ export function useHabitListDrag(collapse: HabitListDragInputs['collapse'], item
           await reorderHabitsMutation.mutateAsync({ positions })
         }
       } catch {
+        // WHY: The reorder mutation puts the old order back on failure, which shows it to the user: https://github.com/thomasluizon/orbit-tickets/issues/2704
       } finally {
         restoreCollapsedStateAfterDrag()
       }

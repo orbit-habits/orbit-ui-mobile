@@ -11,7 +11,9 @@ import {
 import { accountStorageKey } from '@/lib/account-storage-key'
 
 function writeSeen(seen: GoalSeenProgress) {
-  AsyncStorage.setItem(accountStorageKey(GOAL_SEEN_PROGRESS_STORAGE_KEY), JSON.stringify(seen)).catch(() => undefined)
+  AsyncStorage.setItem(accountStorageKey(GOAL_SEEN_PROGRESS_STORAGE_KEY), JSON.stringify(seen)).catch(() => {
+    // WHY: A lost write only changes where the ring sweep starts on the next visit: https://github.com/thomasluizon/orbit-tickets/issues/2704
+  })
 }
 
 /**

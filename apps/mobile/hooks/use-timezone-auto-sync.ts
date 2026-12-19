@@ -37,6 +37,7 @@ async function queueTimezoneSyncIfNeeded(
     void queryClient.invalidateQueries({ queryKey: gamificationKeys.all, refetchType: 'none' })
     void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
   } catch {
+    // WHY: The profile keeps no time zone after a failed save, so the next app foreground tries again: https://github.com/thomasluizon/orbit-tickets/issues/2704
   }
 }
 

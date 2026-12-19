@@ -1,8 +1,9 @@
 import { Profiler } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { StyleSheet } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { PressScale } from '@/components/motion/press-scale'
+import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { PillButton } from '@/components/ui/pill-button'
 import { withTimingCalls } from '@/test-mocks/react-native-reanimated'
@@ -40,6 +41,7 @@ describe('motion pressable press timing', () => {
     const forms = [
       <MotionPressable key="static" onPress={vi.fn()} style={{ backgroundColor: 'red' }} />,
       <MotionPressable key="function" onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })} />,
+      <InsetFocusPressable key="inset function" onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })}><View /></InsetFocusPressable>,
     ]
     for (const element of forms) {
       let tree!: ReactTestRenderer

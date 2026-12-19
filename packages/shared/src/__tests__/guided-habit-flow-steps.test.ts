@@ -454,7 +454,7 @@ describe('the steps of the shared guided habit flow', () => {
     run(() => mounted.flow.answerReminder(false))
     run(() => mounted.flow.open('time'))
     run(() => mounted.flow.answerTime('14:00'))
-    expect(mounted.ownership).toHaveBeenLastCalledWith({ cadence: true, dueTime: false })
+    expect(mounted.ownership).toHaveBeenLastCalledWith({ cadence: true, dueTime: false, chose: { dueTime: true } })
     expect(mounted.values.dueTime).toBe('14:00')
     mounted.unmount()
   })

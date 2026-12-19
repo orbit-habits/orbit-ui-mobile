@@ -81,7 +81,7 @@ describe('guided habit flow before the account time zone is known', () => {
     mounted.loadProfile()
     await act(async () => { arrive() })
     expect(mounted.values).toMatchObject({ itemType: 'task', dueDate: '2026-11-30' })
-    expect(applySchedule).toHaveBeenCalledWith(expect.objectContaining({ mode: 'oneTime' }))
+    expect(applySchedule).toHaveBeenCalledWith(expect.objectContaining({ mode: 'oneTime' }), expect.objectContaining({ cadence: false }))
     expect(mounted.flow.current.step).toBe('time')
   })
 
