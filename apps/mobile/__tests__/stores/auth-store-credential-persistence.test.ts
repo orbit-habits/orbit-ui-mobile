@@ -193,10 +193,10 @@ describe('mobile auth store credential persistence and refresh responses', () =>
       { userId: 'user-1', email: attempt.email, name: 'User' }, attempt.epoch,
       () => scope.owns(attempt, getSessionGeneration().epoch), committed)
     await hold.entered
-    expect(committed).not.toHaveBeenCalled()
-    expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'establishing', isAuthenticated: false })
-
-    hold.release()
+    try {
+      expect(committed).not.toHaveBeenCalled()
+      expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'establishing', isAuthenticated: false })
+    } finally { hold.release() }
     expect((await login)?.()).toBe(true)
     expect(committed).toHaveBeenCalledExactlyOnceWith(generation.epoch + 1)
     expect(secureStoreEntries.get('auth_token')).toBe(token)
@@ -220,11 +220,12 @@ describe('mobile auth store credential persistence and refresh responses', () =>
       { userId: 'cancelled', email: attempt.email, name: 'Cancelled' }, attempt.epoch,
       () => scope.owns(attempt, getSessionGeneration().epoch))
     await hold.entered
-    expect(useAuthStore.getState().sessionPhase).toBe('establishing')
-    scope.invalidate()
-
-    hold.release()
+    try {
+      expect(useAuthStore.getState().sessionPhase).toBe('establishing')
+      scope.invalidate()
+    } finally { hold.release() }
     expect(await login).toBeNull()
+    expect(hold.writes.filter((write) => write.includes('cancelled'))).toEqual(cancelledWrites[boundary])
     expect(secureStoreEntries.get('auth_token')).toBe(priorToken)
     expect(secureStoreEntries.get('refresh_token')).toBe(priorToken)
     expect(widgetState.token).toBe(priorToken)
@@ -259,11 +260,13 @@ describe('mobile auth store credential persistence and refresh responses', () =>
     const cacheClear = holdAsyncStorageRemove('@orbit/query-cache')
     const login = useAuthStore.getState().login('access-token', 'refresh-token', sessionUser)
     await cacheClear.entered
-    expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'establishing', isAuthenticated: false })
-
-    const generation = getSessionGeneration()
-    await expect(clearSessionAndResetAuth({ authority: 'observed-credential', ...generation })).resolves.toBe(true)
-    cacheClear.release()
+    try {
+      expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'establishing', isAuthenticated: false })
+      asyncStorageEntries.set('@orbit/query-cache', 'persisted-cache')
+      const generation = getSessionGeneration()
+      await expect(clearSessionAndResetAuth({ authority: 'observed-credential', ...generation })).resolves.toBe(true)
+      expect(asyncStorageEntries.has('@orbit/query-cache')).toBe(false)
+    } finally { cacheClear.release() }
 
     await expect(login).resolves.toBeNull()
     expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'signed-out', isAuthenticated: false, user: null, expiresAt: null })
@@ -278,9 +281,9 @@ describe('mobile auth store credential persistence and refresh responses', () =>
 
     const checkAuth = useAuthStore.getState().checkAuth()
     await cacheScope.entered
-    expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'establishing', isAuthenticated: false })
-
-    cacheScope.release()
+    try {
+      expect(useAuthStore.getState()).toMatchObject({ sessionPhase: 'establishing', isAuthenticated: false })
+    } finally { cacheScope.release() }
     await expect(checkAuth).resolves.toBe(true)
     expect(secureStoreEntries.get('auth_token')).toBe(rotatedToken)
     expect(secureStoreEntries.get('refresh_token')).toBe('next-refresh')
@@ -331,11 +334,11 @@ describe('mobile auth store credential persistence and refresh responses', () =>
     serve(API.auth.refresh, () => Response.json({ error: 'Unauthorized' }, { status: 401 }))
 
     await useAuthStore.getState().initialize()
-    await profileResponse.entered
-    seedAccountContent()
-    expectSessionKeptUntilProfileAnswers()
-
-    profileResponse.release()
+    try {
+      await profileResponse.entered
+      seedAccountContent()
+      expectSessionKeptUntilProfileAnswers()
+    } finally { profileResponse.release() }
     await whenProfileHydrated()
 
     expectSessionCleared()
