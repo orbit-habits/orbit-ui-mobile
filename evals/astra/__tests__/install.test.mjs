@@ -21,7 +21,7 @@ it('the documented clean install loads the harness and runs promptfoo past befor
   })
   try {
     const paths = run('git', ['ls-files', '-z', 'package.json', 'package-lock.json', '.npmrc',
-      'apps/*/package.json', 'eslint-rules/package.json', 'packages', 'evals/astra'], repository).split('\0').filter(Boolean)
+      'apps/*/package.json', 'eslint-rules/package.json', 'packages', 'evals/astra', 'tools/lib/eval-hold.mjs'], repository).split('\0').filter(Boolean)
     for (const path of paths) {
       mkdirSync(dirname(join(directory, path)), { recursive: true })
       cpSync(join(repository, path), join(directory, path))

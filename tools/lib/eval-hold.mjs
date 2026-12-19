@@ -20,6 +20,23 @@ export const driveStateDir = (checkout) => {
   return join(result.stdout.trim(), "orbit-drive")
 }
 
+export const CLAUDE_ROWS_FILE = "claude-rows.json"
+/** The driver writes its rows on each tick. An older file no longer says which row has room. */
+export const CLAUDE_ROWS_TTL_MS = 30 * 60 * 1000
+
+/** Writes the Claude rows that have room, the first one to use first. A run outside the driver reads it with `rowWithRoom`. */
+export const writeClaudeRows = (stateDir, rows, now) => writeFileSync(join(stateDir, CLAUDE_ROWS_FILE), `${JSON.stringify({ writtenAt: now, rows })}\n`)
+
+/** The first listed row (`{ name, configDirectory }`, null for the default config), or null when the list is empty, too old or unreadable. */
+export const rowWithRoom = (stateDir, now = Date.now()) => {
+  try {
+    const saved = JSON.parse(readFileSync(join(stateDir, CLAUDE_ROWS_FILE), "utf8"))
+    return now - saved.writtenAt <= CLAUDE_ROWS_TTL_MS ? saved.rows[0] ?? null : null
+  } catch {
+    return null
+  }
+}
+
 const holdFile = (stateDir) => join(stateDir, HOLD_FILE)
 
 /** The record of a live hold, or null when there is none, it expired, or the file is unreadable. */

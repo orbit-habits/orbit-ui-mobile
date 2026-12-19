@@ -15,6 +15,7 @@ import { basename, delimiter, dirname, join, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { readAccountTable } from "./lib/accounts.mjs"
+import { writeClaudeRows } from "./lib/eval-hold.mjs"
 import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { addedLines, ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
@@ -6444,6 +6445,20 @@ export const runRowsOf = (mem, paces, skip = new Set()) => [...mem.rows.filter((
   .filter((row) => row.runner === "claude" && paces[row.name] && paces[row.name].state !== "absent" && paces[row.name].stopped === false && !paces[row.name].overLine && !skip.has(row.name))
   .map((row) => row.name)
 
+/**
+ * Writes the claude rows that a run outside the driver can use, such as the grader of an eval, in the order of a worker launch: the most free slots first, the first
+ * one in table order on a tie. A row is listed while it has a slot (Workers above 0, under the line of its day) and no stop. A grade
+ * is one short call and takes no slot, so a row with every slot taken stays listed, last.
+ */
+const publishClaudeRows = (env, mem, paces) => {
+  if (env.dryRun) return
+  const marked = new Set((env.claudeRows ?? []).filter((row) => row.marked).map((row) => row.name))
+  const rows = mem.rows.filter((row) => row.runner === "claude" && paces[row.name]?.slots > 0 && !paces[row.name].stopped && !marked.has(row.name))
+    .sort((left, right) => paces[right.name].free - paces[left.name].free)
+    .map((row) => ({ name: row.name, configDirectory: claudeHomeOf(env.home, row.name, row) }))
+  writeClaudeRows(env.stateDir, rows, env.now())
+}
+
 /** Sets the rows that the judge and review calls of this tick read. A row that a call marked earlier in this tick stays marked. */
 const armClaudeRows = (env, mem, paces) => {
   const marked = new Set((env.claudeRows ?? []).filter((row) => row.marked).map((row) => row.name))
@@ -7145,7 +7160,7 @@ const runTick = async (env, mem) => {
   const markPhase = (name) => { const now = env.clock(); phases.push({ name, ms: now - phaseAt }); phaseAt = now }
   env.lines = []
   env.reads = new Map()
-  // The notices that wait from an earlier tick go out before any login read, so they use the row main alone.
+  // The rows of the earlier tick are stale. Until this tick sets its own, no claude call runs, also not on the row main.
   env.claudeRows = null
   await ensureGeminiCheck(env, mem)
   // A change of the table applies on the next tick, with no restart.
@@ -7218,6 +7233,7 @@ const runTick = async (env, mem) => {
   const free = Object.fromEntries(names.map((name) => [name, paces[name].free]))
   // The probes can change a pace, so the rows are set again. A row that a call marked in this tick stays marked.
   armClaudeRows(env, mem, paces)
+  publishClaudeRows(env, mem, paces)
   // A live finding run holds one slot of the row that it started on.
   const findingRow = mem.findingRow ?? declared
   if (findingRow !== null && findingRow in free && runLive(env, mem, FINDING_RUN)) free[findingRow] = Math.max(0, free[findingRow] - 1)
@@ -7675,10 +7691,10 @@ const nextRoomOf = (env, rows) => {
 /**
  * Runs one `claude -p` call (a judge, a lock judge, a gate review or a notice rewrite) on the first row of `env.claudeRows` that has room.
  * A call that a usage limit stops marks its row for the rest of the tick and runs again on the next row. With no row left the call
- * logs one hold line that names the next reset and throws. Every call logs its row. Outside a tick the call runs on the row `main`.
+ * logs one hold line that names the next reset and throws. Every call logs its row. With no rows yet no call runs, also not on `main`.
  */
 export const askClaude = async (env, { label, args, input, cwd, timeoutMs, maxBuffer = undefined }) => {
-  const rows = env.claudeRows ?? [{ name: MAIN, configDirectory: null, room: true, until: null }]
+  const rows = env.claudeRows ?? []
   for (const row of rows) {
     if (!row.room) continue
     const environment = row.configDirectory === null ? workerEnvironment(process.env) : workerApi.workerAccountEnvironment(process.env, row.configDirectory)
@@ -7768,7 +7784,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     reviewGatePull: async ({ item, repoKey, pull, ticket, lockedPaths, findings }) => {
       if (pull.crossRepository) throw new Error(`Refusing to run gate review on cross-repository pull request ${item}`)
-      // The review outlives its tick, and the start of the next tick clears `env.claudeRows`: without the rows, the call takes the main row also at its limit.
+      // The review outlives its tick, and the start of the next tick clears `env.claudeRows`: without the rows, the call finds no row.
       const rows = env.claudeRows
       const repoPath = config.repos[repoKey]
       const worktree = join(dirname(repoPath), "orbit-worktrees", repoKey, "gate-review")
