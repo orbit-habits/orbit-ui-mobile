@@ -1,6 +1,8 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createApiClientError } from '@orbit/shared/utils'
@@ -49,7 +51,6 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 vi.mock('@/components/navigation/root-notification-header', () => ({ RootNotificationHeader: () => React.createElement('RootNotificationHeader') }))
 vi.mock('@/components/share/share-card-entry-button', () => ({ ShareCardEntryButton: () => React.createElement('ShareEntry') }))
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: mocks.captureEvent, captureGuidedFlowCompleted: mocks.captureCompleted }))
-vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-retrospective', () => ({ useProgressRetrospective: () => ({ refetch: mocks.refetch, ...mocks.retrospective }) }))
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ profile: { timeZone: 'UTC', canViewGamification: mocks.canView, currentStreak: 4, longestStreak: 9 }, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -90,10 +91,11 @@ function setStreak(name: string, overrides: Partial<StreakInfo> = {}) {
 }
 
 let tree: ReactTestRenderer | null = null
+let queryClient: QueryClient
 
 async function renderIn(locale: Locale, screen?: 'streak' | 'achievements') {
   await testI18n.changeLanguage(locale)
-  await renderer.act(() => { tree = renderer.create(<ProgressContent screen={screen} />) })
+  await renderer.act(() => { tree = renderer.create(<QueryClientProvider client={queryClient}><ProgressContent screen={screen} /></QueryClientProvider>) })
   return tree!
 }
 
@@ -126,6 +128,10 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(progressStreakNow))
   mocks.flag = true
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => Promise.resolve(new URL(input instanceof Request ? input.url : String(input)).pathname === API.habits.list
+    ? Response.json({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 0 })
+    : Response.json({ error: 'Not stubbed' }, { status: 404 })))
   mocks.reducedMotion = false
   reanimatedTestState.reducedMotion = false
   mocks.canView = true
@@ -142,6 +148,8 @@ afterEach(async () => {
   vi.useRealTimers()
   if (tree) await renderer.act(() => { tree!.unmount() })
   tree = null
+  queryClient.clear()
+  vi.unstubAllGlobals()
   await testI18n.changeLanguage('en')
 })
 
@@ -469,7 +477,7 @@ describe('Sequência repair flow (Android)', () => {
     const message = status === 429 ? copy.repairRateLimited : copy.repairError
     const root = await openRepair(locale)
     mocks.repair = { isPending: false, isError: true, error: createApiClientError(status, { errorCode: 'X' }, 'Error') }
-    await renderer.act(() => { root.update(<ProgressContent screen="streak" />) })
+    await renderer.act(() => { root.update(<QueryClientProvider client={queryClient}><ProgressContent screen="streak" /></QueryClientProvider>) })
     const flow = byTestId(root, 'streak-repair-flow')[0]!
     expect(flow.findAll((node) => node.props.accessibilityRole === 'alert').map((node) => renderedText(node.props.children))).toContain(message)
     expect(byTestId(root, 'result-dialog')).toHaveLength(0)
@@ -478,7 +486,7 @@ describe('Sequência repair flow (Android)', () => {
   it('marks the chosen answer while the request runs and draws no spinner', async () => {
     const root = await openRepair()
     mocks.repair = { isPending: true, isError: false, error: null }
-    await renderer.act(() => { root.update(<ProgressContent screen="streak" />) })
+    await renderer.act(() => { root.update(<QueryClientProvider client={queryClient}><ProgressContent screen="streak" /></QueryClientProvider>) })
     const option = pressable(root, en.progressScreen.streak.repairFlow.repair)
     expect(option.props.accessibilityState).toMatchObject({ selected: true })
     await press(option)

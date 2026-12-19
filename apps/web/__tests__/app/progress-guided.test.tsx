@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { NextIntlClientProvider } from 'next-intl'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createApiClientError } from '@orbit/shared/utils'
@@ -32,7 +34,6 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/progress', useRouter: (
 vi.mock('@/components/navigation/root-notification-header', () => ({ RootNotificationHeader: () => <header data-root-notification-header="" /> }))
 vi.mock('@/components/share/share-card-entry-button', () => ({ ShareCardEntryButton: () => <button type="button">share</button> }))
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: mocks.captureEvent, captureGuidedFlowCompleted: mocks.captureCompleted }))
-vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isError: false, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-retrospective', () => ({ useProgressRetrospective: () => ({ refetch: mocks.refetch, ...mocks.retrospective }) }))
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ profile: { timeZone: 'UTC', canViewGamification: mocks.canView, currentStreak: 4, longestStreak: 9 }, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -78,8 +79,12 @@ function stubMedia(matching: readonly string[]) {
   }))
 }
 
+let queryClient: QueryClient
+let requests: string[] = []
+const withQueries = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+
 function renderIn(locale: keyof typeof catalogs, node: ReactNode) {
-  return render(<NextIntlClientProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">{node}</NextIntlClientProvider>)
+  return render(<NextIntlClientProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">{node}</NextIntlClientProvider>, { wrapper: withQueries })
 }
 
 function orbitLine(container: HTMLElement) {
@@ -94,6 +99,13 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(progressStreakNow))
   stubMedia([])
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  requests = []
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+    const path = new URL(input instanceof Request ? input.url : String(input), 'http://localhost').pathname
+    requests.push(path)
+    return Promise.resolve(path === API.habits.list ? Response.json({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 0 }) : Response.json({ error: 'Not stubbed' }, { status: 404 }))
+  })
   mocks.flag = true
   mocks.canView = true
   mocks.gamificationLoading = false
@@ -107,7 +119,7 @@ beforeEach(() => {
   useUIStore.setState({ progressFiguresSeen: null })
   useUIPreferencesReadiness.setState({ ready: true })
 })
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { queryClient.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('Progresso root with orbit_guided_flows on', () => {
   it.each(['en', 'pt-BR'] as const)('draws one live Orbit at 96 above the line, then the question headings, in %s', (locale) => {
@@ -211,7 +223,6 @@ describe('Progresso root route fallback', () => {
 
 describe('Progresso root bar selection', () => {
   it('changes the line to the pressed day, moves the readout and starts no request', () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const { container } = renderIn('en', <ProgressContent />)
     const bars = screen.getAllByRole('radio')
     const readout = container.querySelector('[data-slot="bar-chart-readout"]')!
@@ -221,7 +232,7 @@ describe('Progresso root bar selection', () => {
     expect(rootMascots(container)[0]).toHaveAttribute('data-orbit-state', 'olhando')
     fireEvent.click(bars[1]!)
     expect(orbitLine(container)).toHaveTextContent('Wednesday, September 9: 2 of 2.')
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(requests.filter((path) => path !== API.habits.list)).toEqual([])
     expect(mocks.refetch).not.toHaveBeenCalled()
   })
 

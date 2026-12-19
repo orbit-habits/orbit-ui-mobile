@@ -2,7 +2,9 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
-import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
+import { API } from '@orbit/shared/api'
+import { createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
+import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { testI18n } from '@/__tests__/support/i18n'
@@ -11,30 +13,33 @@ import { ProgressContent } from '@/components/progress/progress-content'
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
 
-const view = vi.hoisted(() => ({ guided: false, push: vi.fn() }))
+const view = vi.hoisted(() => ({ push: vi.fn() }))
 
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => view.guided }))
 vi.mock('react-i18next', async (original) => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({ t: testI18n.t.bind(testI18n), i18n: testI18n }),
 }))
 vi.mock('expo-router', () => ({ usePathname: () => '/progress', useRouter: () => ({ push: view.push }) }))
-vi.mock('@/components/navigation/root-notification-header', () => ({ RootNotificationHeader: () => null }))
-vi.mock('@/hooks/use-retrospective', () => ({ useProgressRetrospective: () => ({ isLoading: true, isError: false, error: null, refetch: vi.fn() }) }))
 
 const catalogs = { en, 'pt-BR': ptBR } as const
 const sugar = createMockHabitScheduleItem({ id: 'sugar', title: 'Sugar', isBadHabit: true, cleanDays: 10 })
 const api = { items: [sugar], status: 200, requests: [] as string[] }
+const BODIES: Record<string, () => unknown> = {
+  [API.profile.get]: () => createMockProfile(),
+  [API.notifications.list]: () => ({ items: [], unreadCount: 0 }),
+  [API.habits.retrospective]: () => ({ period: 'month', metrics: createMockRetrospectiveMetrics(), narrative: { highlights: '', missed: '', trends: '', suggestion: '' }, fromCache: false }),
+}
 let queryClient: QueryClient
 let tree: ReactTestRenderer
 
 beforeEach(() => {
-  view.guided = false
   view.push.mockReset()
   Object.assign(api, { items: [sugar], status: 200, requests: [] })
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
+    const body = BODIES[url.pathname]
+    if (url.pathname !== API.habits.list) return Promise.resolve(body ? Response.json(body()) : Response.json({ error: 'Not stubbed' }, { status: 404 }))
     api.requests.push(url.pathname + url.search)
     return Promise.resolve(api.status === 200
       ? Response.json({ items: api.items, page: 1, pageSize: 200, totalCount: api.items.length, totalPages: 1 })
@@ -67,9 +72,10 @@ const press = (name: string) => renderer.act(() => { (pressable(name)!.props.onP
 
 describe('Progresso root habits to avoid (Android)', () => {
   it.each([['en', true, '10 days without a slip'], ['pt-BR', false, '10 dias sem deslize']] as const)('lists each one with its clean days and its route in %s, guided %s', async (locale, guided, value) => {
-    view.guided = guided
+    if (guided) enableTestFlags('orbit_guided_flows')
     await renderIn(locale)
     expect(texts()).toContain(catalogs[locale].progressScreen.sections.avoid)
+    expect([...new Set(hosts().map((node) => node.props.testID).filter((id) => id === 'progress-top-habit' || id === 'progress-avoid'))]).toEqual(['progress-top-habit', 'progress-avoid'])
     await press(`Sugar, ${value}`)
     expect(view.push).toHaveBeenCalledWith({ pathname: '/habits/[id]', params: { id: 'sugar' } })
     expect(api.requests).toEqual(['/api/habits?pageSize=200'])
