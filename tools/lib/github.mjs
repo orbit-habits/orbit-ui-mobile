@@ -365,8 +365,14 @@ const lf = (text) => String(text ?? "").replace(/\r\n/g, "\n")
 /** The value of the `Class:` line of a ticket body, or null. */
 export const classOf = (body) => CLASS_NAME_LINE.exec(lf(body))?.[1] ?? null
 
-/** The paths in a text: each word with a slash, with its backticks, its line number and its end mark removed. A link is no path. */
-const pathsIn = (text) => [...new Set(text.split(/[\s`,;"'<>]+/)
+/** A word with each `{a,b}` group written out, as bash brace expansion does: one word for each name. A group with no comma stays. */
+const expandBraces = (word) => {
+  const group = /^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/.exec(word)
+  return group ? group[2].split(",").flatMap((name) => expandBraces(`${group[1]}${name}${group[3]}`)) : [word]
+}
+
+/** The paths in a text: each word with a slash, with its brace groups written out and its backticks, its line number and its end mark removed. A link is no path. A comma inside a brace group splits no word. */
+const pathsIn = (text) => [...new Set(text.split(/(?:[\s`;"'<>]|,(?![^\s`{}]*\}))+/).flatMap(expandBraces)
   .map((word) => word.replace(/^[([]+/, "").replace(/(?::\d+)*[).:]*$/, "").replace(/^\.\//, ""))
   .filter((word) => word.includes("/") && !/^[a-z]+:\/\//.test(word) && !word.startsWith("/")))]
 
