@@ -298,6 +298,22 @@ describe('held list refetch', () => {
     expect(read).toHaveBeenCalledTimes(2)
     expect(client.getQueryState(habitKeys.detail('habit-1'))?.status).toBe('success')
   })
+
+  it.each([
+    {}, { queryKey: habitKeys.all }, { refetchType: 'all' as const }, { queryKey: habitKeys.all, refetchType: 'all' as const },
+  ])('marks a list with no query function stale and leaves it healthy, with filters %j', async (filters) => {
+    const client = new QueryClient()
+    const restored = habitKeys.list({ dateFrom: '2026-12-17', dateTo: '2026-12-17', completeDay: true, includeOverdue: false })
+    const inactive = habitKeys.list({ dateFrom: '2026-12-18' })
+    const read = vi.fn(async () => [])
+    await client.prefetchQuery({ queryKey: inactive, queryFn: read })
+    client.setQueryData(restored, [])
+
+    await refetchHabitLists(client, filters)
+
+    expect(client.getQueryState(restored)).toMatchObject({ status: 'success', isInvalidated: true, error: null })
+    expect(read).toHaveBeenCalledTimes(filters.refetchType === 'all' ? 2 : 1)
+  })
 })
 
 describe('habit mutation settlement', () => {

@@ -5,10 +5,11 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring
 import { useFlag } from '@/hooks/use-flag'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import type { CheckRowProps } from '@orbit/shared/contracts/forms'
-import { Pressable as NativePressable, StyleSheet, View, useWindowDimensions, type PressableProps, type PressableStateCallbackType, type TextStyle, type ViewStyle } from 'react-native'
+import { Pressable as NativePressable, StyleSheet, View, useWindowDimensions, type PressableProps, type TextStyle, type ViewStyle } from 'react-native'
 import type { AnimatedStyle, SharedValue } from 'react-native-reanimated'
 import { InsetFocusPressable as Pressable } from './inset-focus-pressable'
 import { Checkbox } from './checkbox'
+import { PressFill } from '@/components/motion/press-fill'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressColor, usePressValue } from '@/components/motion/press-value'
 import { Check, CheckCircle, Circle } from './icons'
@@ -213,17 +214,17 @@ function PersonalLeading({ leading, children }: Readonly<{ leading: CheckRowProp
   </View>
 }
 
-type PersonalControlState = PressableStateCallbackType & Readonly<{ press: SharedValue<boolean> }>
+type PersonalControlState = Readonly<{ press: SharedValue<boolean> }>
 
 function PersonalControl({ tokens, fillStyle, containContent = false, children, ...props }: Readonly<Omit<PressableProps, 'children'> & { children?: React.ReactNode | ((state: PersonalControlState) => React.ReactNode); tokens: ReturnType<typeof createTokensV2>; fillStyle: ViewStyle; containContent?: boolean }>) {
   const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
   const press = usePressValue()
+  const fill = (down: boolean) => ({ backgroundColor: !props.disabled && (down || focused || hovered) ? tokens.bgHover : 'transparent' })
+  const content = typeof children === 'function' ? children({ press: press.pressed }) : children
   return <NativePressable {...props} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPressIn={press.onPressIn} onPressOut={press.onPressOut}>
-    {(native) => { const state = { ...native, press: press.pressed }; return <>
-      <View pointerEvents="none" accessible={false} data-press-fill="" style={[fillStyle, { backgroundColor: !props.disabled && (state.pressed || focused || hovered) ? tokens.bgHover : 'transparent', outlineWidth: !props.disabled && focused ? 2 : 0, outlineOffset: -2, outlineStyle: 'solid', outlineColor: tokens.fg1 }]}>{containContent ? <PressScale pressed={press.pressed} disabled={Boolean(props.disabled || props.accessibilityState?.disabled)}>{typeof children === 'function' ? children(state) : children}</PressScale> : null}</View>
-      {containContent ? null : typeof children === 'function' ? children(state) : children}
-    </> }}
+    <PressFill press={press.pressed} restStyle={fill(false)} pressedStyle={fill(true)} pointerEvents="none" accessible={false} data-press-fill="" style={[fillStyle, { outlineWidth: !props.disabled && focused ? 2 : 0, outlineOffset: -2, outlineStyle: 'solid', outlineColor: tokens.fg1 }]}>{containContent ? <PressScale pressed={press.pressed} disabled={Boolean(props.disabled || props.accessibilityState?.disabled)}>{content}</PressScale> : null}</PressFill>
+    {containContent ? null : content}
   </NativePressable>
 }
 

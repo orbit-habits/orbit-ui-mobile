@@ -1,7 +1,7 @@
 import { buildCalendarDayMap } from '../utils/habits'
 import { formatAPIDate, parseAPIDate } from '../utils/dates'
 import type { CalendarDayEntry } from '../types/calendar'
-import type { InvalidateQueryFilters, QueryClient, QueryKey } from '@tanstack/query-core'
+import type { InvalidateQueryFilters, QueryClient, QueryKey, RefetchOptions } from '@tanstack/query-core'
 import { partialMatchKey, replaceEqualDeep } from '@tanstack/query-core'
 import type { HabitDetail, HabitDetailChild, HabitFullDetail, HabitScheduleItem, HabitsFilter, NormalizedHabit } from '../types/habit'
 import { buildChildrenIndex, normalizeHabits } from '../utils/habit-normalization'
@@ -14,7 +14,7 @@ import { gamificationKeys, habitKeys, profileKeys } from './keys'
 /** The mutation key of every write that changes a habit list. */
 export const habitListMutationKey = ['habits', 'list-write'] as const
 
-export type HabitListClient = Pick<QueryClient, 'invalidateQueries' | 'isMutating' | 'getMutationCache'>
+export type HabitListClient = Pick<QueryClient, 'invalidateQueries' | 'refetchQueries' | 'isMutating' | 'getMutationCache'>
 
 interface HabitListRefetchFilters {
   queryKey?: typeof habitKeys.all | ReturnType<typeof habitKeys.lists>
@@ -32,9 +32,28 @@ function toHeld({ queryKey, refetchType }: HabitListRefetchFilters): HeldListRef
   return { everyHabitQuery: queryKey !== undefined, replaceInFlight: refetchType === 'all' }
 }
 
+/**
+ * Marks each matched query stale and refetches each one that can fetch, with or without an observer. A restore or
+ * `setQueryData` writes a query with no query function, and a forced fetch of it rejects with `Missing queryFn`:
+ * https://tanstack.com/query/latest/docs/reference/QueryClient#queryclientrefetchqueries
+ */
+export function refetchFetchableQueries(
+  queryClient: Pick<QueryClient, 'invalidateQueries' | 'refetchQueries'>,
+  queryKey: QueryKey,
+  options?: RefetchOptions,
+): Promise<void> {
+  void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
+  return queryClient.refetchQueries(
+    { queryKey, predicate: (query) => query.options.queryFn !== undefined || query.getObserversCount() > 0 },
+    options,
+  )
+}
+
 function refetchNow(queryClient: HabitListClient, { everyHabitQuery, replaceInFlight }: HeldListRefetch): Promise<void> {
   if (everyHabitQuery && !replaceInFlight) return queryClient.invalidateQueries({ queryKey: habitKeys.all })
-  const lists = queryClient.invalidateQueries({ queryKey: habitKeys.lists(), ...(replaceInFlight && { refetchType: 'all' as const }) })
+  const lists = replaceInFlight
+    ? refetchFetchableQueries(queryClient, habitKeys.lists())
+    : queryClient.invalidateQueries({ queryKey: habitKeys.lists() })
   if (!everyHabitQuery) return lists
   const others = queryClient.invalidateQueries({ queryKey: habitKeys.all, predicate: ({ queryKey }) => queryKey[1] !== 'list' })
   return Promise.all([lists, others]).then(() => undefined)

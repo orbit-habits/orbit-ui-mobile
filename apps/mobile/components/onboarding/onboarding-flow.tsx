@@ -1,7 +1,7 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { SPACING } from '@orbit/shared/theme'
 import { useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
-import { I18nManager, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { I18nManager, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { FrequencyUnit } from '@orbit/shared/types/habit'
@@ -49,6 +49,7 @@ import { ErrorState } from '@/components/ui/error-state'
 import { ActionRow } from '@/components/ui/action-row'
 import { ArrowLeft, RefreshCw } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
+import { MotionPressable } from '@/components/ui/motion-pressable'
 import { useGuidedStepsHandoff } from './use-guided-steps-handoff'
 import { NativeDialog } from '@/components/ui/native-dialog'
 import { useOnboardingSuggestion } from '@/hooks/use-onboarding-suggestion'
@@ -156,12 +157,12 @@ function FlowHeader({ step, onBack, onSkip }: Readonly<{ step: number; onBack?: 
   const displayStep = getOnboardingDisplayStep(step)
   return <View style={styles.header}>
     <View style={styles.headerStart}>
-      {onBack && (step === ONBOARDING_WHEN_STEP || step === ONBOARDING_REMIND_STEP) ? <Pressable accessibilityRole="button" accessibilityLabel={t('onboarding.flow.back')} onPress={onBack}
+      {onBack && (step === ONBOARDING_WHEN_STEP || step === ONBOARDING_REMIND_STEP) ? <MotionPressable static accessibilityRole="button" accessibilityLabel={t('onboarding.flow.back')} onPress={onBack}
         style={({ pressed }) => [styles.back, pressed ? { backgroundColor: tokens.bgHover } : null]}>
         <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [{ translateX: I18nManager.isRTL ? -1 : 1 }, { scaleX: I18nManager.isRTL ? -1 : 1 }] }}>
           <ArrowLeft size={20} color={tokens.fg1} accessible={false} />
         </View>
-      </Pressable> : null}
+      </MotionPressable> : null}
       <Text style={[styles.counter, { color: tokens.fg3 }]}>Orbit · <Text style={{ color: tokens.fg1 }}>{String(displayStep).padStart(2, '0')}</Text> / {String(getOnboardingDisplayTotal()).padStart(2, '0')}</Text><Text accessibilityLiveRegion="polite" style={styles.srOnly}>{t('onboarding.flow.step', { current: displayStep, total: getOnboardingDisplayTotal() })}</Text></View>
     <View style={{ flex: 1, minWidth: 0 }}><ActionRow>
       {onSkip ? <PillButton variant="ghost" size="sm" onClick={onSkip}>{t('onboarding.flow.skip')}</PillButton> : null}

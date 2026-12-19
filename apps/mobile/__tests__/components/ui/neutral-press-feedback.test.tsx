@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ReactElement } from 'react'
 import { StyleSheet, type StyleProp, type ViewStyle, type TextStyle, View, Pressable } from 'react-native'
-import { Pressable as GesturePressable } from 'react-native-gesture-handler'
+import { Touchable as GestureTouchable } from 'react-native-gesture-handler'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { SelectionTray } from '@/components/habits/selection-tray'
@@ -33,7 +32,7 @@ function renderedTree(element: React.ReactElement) {
 }
 
 function renderedButtons(element: React.ReactElement) {
-  return renderedTree(element).root.findAll((node) => node.type === Pressable || node.type === GesturePressable)
+  return renderedTree(element).root.findAll((node) => node.type === Pressable || node.type === GestureTouchable)
 }
 
 function pressScaleLayer(button: import('react-test-renderer').ReactTestInstance) {
@@ -43,11 +42,13 @@ function pressScaleLayer(button: import('react-test-renderer').ReactTestInstance
 }
 
 function resolvedStyle(button: import('react-test-renderer').ReactTestInstance, pressed: boolean) {
-  const resolved = pressableStyle(button, pressed)
-  if (typeof button.props.children !== 'function') return resolved
-  const content = button.props.children({ pressed }) as ReactElement<{ children: [ReactElement<{ style: StyleProp<ViewStyle> }>, ReactElement] }>
-  const fill = StyleSheet.flatten(content.props.children[0].props.style)
-  return { ...resolved, backgroundColor: fill.opacity ? fill.backgroundColor : 'transparent' }
+  if (button.type !== GestureTouchable) return pressableStyle(button, pressed)
+  if (pressed) void renderer.act(() => { (button.props.onPressIn as () => void)() })
+  const layer = button.findAll((node) => node.type === View && (node.props['data-press-fill'] !== undefined || node.props.testID === 'selection-all-fill'))[0]!
+  const fill = StyleSheet.flatten(layer.props.style as StyleProp<ViewStyle>)
+  const style = { ...StyleSheet.flatten(button.props.style as StyleProp<ViewStyle>), backgroundColor: fill.opacity === 0 ? 'transparent' : fill.backgroundColor }
+  if (pressed) void renderer.act(() => { (button.props.onPressOut as () => void)() })
+  return style
 }
 
 describe('neutral press feedback on Android', () => {
@@ -80,16 +81,19 @@ describe('neutral press feedback on Android', () => {
     state.mode = mode
     const tokens = createTokensV2('orange', mode)
     for (const allSelected of [false, true]) {
-      const button = renderedTree(selectionTray(allSelected, false)).root.findAll((node) => node.type === GesturePressable && typeof node.props.children === 'function')[0]!
-      const child = button.props.children as (state: { pressed: boolean }) => ReactElement<{ children: [ReactElement, ReactElement<{ style: StyleProp<TextStyle>; children: string }>] }>
-      expect(child({ pressed: false }).props.children[1].props.children).toBe(allSelected ? 'Deselect all' : 'Select all')
-      const rest = StyleSheet.flatten(child({ pressed: false }).props.children[1].props.style)
-      const pressed = StyleSheet.flatten(child({ pressed: true }).props.children[1].props.style)
+      const button = renderedTree(selectionTray(allSelected, false)).root.findAll((node) => node.type === GestureTouchable && node.props.accessibilityLabel === undefined)[0]!
+      const label = () => button.findAll((node) => String(node.type) === 'AnimatedText')[0]!
+      const labelStyle = () => StyleSheet.flatten(label().props.style as StyleProp<TextStyle>)
+      expect(label().props.children).toBe(allSelected ? 'Deselect all' : 'Select all')
+      const rest = labelStyle()
+      void renderer.act(() => { (button.props.onPressIn as () => void)() })
+      const pressed = labelStyle()
+      void renderer.act(() => { (button.props.onPressOut as () => void)() })
       expect(resolvedStyle(button, true).borderRadius).toBe(999)
       expect(rest.color).toBe(tokens.fg2)
       expect(pressed.color).toBe(tokens.fg1)
       expect(contrastOnSurface(String(pressed.color), [tokens.bg, tokens.bgSheet, tokens.bgHoverOpaque])).toBeGreaterThanOrEqual(4.5)
-      expect(StyleSheet.flatten(child({ pressed: false }).props.children[1].props.style)).toEqual(rest)
+      expect(labelStyle()).toEqual(rest)
     }
   })
 
@@ -98,7 +102,7 @@ describe('neutral press feedback on Android', () => {
     for (const button of renderedButtons(<>{selectionTray(allSelected, false)}<PillButton variant="ghost" accessibleName="Ghost">Ghost</PillButton></>)) {
       const pressed = resolvedStyle(button, true)
       expect(pressed).toMatchObject({ backgroundColor: button.props.accessibilityLabel === 'Ghost' ? createTokensV2('orange', state.mode).bgHover : createTokensV2('orange', state.mode).bgHoverOpaque })
-      if (button.type === GesturePressable) {
+      if (button.type === GestureTouchable) {
         void renderer.act(() => { (button.props.onPressIn as () => void)() })
         expect(pressScaleLayer(button)?.transform).toEqual([{ scale: 0.96 }])
         void renderer.act(() => { (button.props.onPressOut as () => void)() })

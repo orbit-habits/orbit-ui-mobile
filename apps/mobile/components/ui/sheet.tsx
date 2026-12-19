@@ -2,12 +2,13 @@ import { PersonalText } from '@/components/ui/personal-text'
 import { ActionRow } from './action-row'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
 import { PressScale } from '@/components/motion/press-scale'
+import { usePressValue } from '@/components/motion/press-value'
 import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import type { SheetProps } from '@orbit/shared/contracts/overlay'
 import { PADDING, SPACING, SHEET_BODY_INSETS, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { getPrefersReducedMotion, usePrefersReducedMotion } from '@/lib/motion'
 import { TrueSheet, type DidPresentEvent } from '@lodev09/react-native-true-sheet'
-import { AccessibilityInfo, Platform, Pressable as NativePressable, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
+import { AccessibilityInfo, Platform, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
 import { useOverlayFocus } from './focus-provenance-view'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -116,6 +117,7 @@ export function Sheet({
   const [headerHeight, setHeaderHeight] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
   const { t } = useTranslation()
+  const closePress = usePressValue()
   const overlayId = useId()
   const sheetId = `sheet:${overlayId}`
   const registerOpenOverlay = useUIStore((state) => state.registerOpenOverlay)
@@ -189,7 +191,10 @@ export function Sheet({
   }, [onAttemptDismiss, onBackPress])
 
   const closeButton = onClose || onAttemptDismiss ? (
-    <NativePressable
+    <Pressable
+      static
+      onPressIn={closePress.onPressIn}
+      onPressOut={closePress.onPressOut}
       accessibilityLabel={t('common.close')}
       accessibilityRole="button"
       onPress={() => {
@@ -198,8 +203,8 @@ export function Sheet({
       }}
       style={({ pressed }) => [styles.close, pressed ? styles.pressed : null]}
     >
-      {({ pressed }) => <PressScale pressed={pressed} disabled={false}><X color={tokens.fg2} size={24} strokeWidth={2} /></PressScale>}
-    </NativePressable>
+      <PressScale pressed={closePress.pressed} disabled={false}><X color={tokens.fg2} size={24} strokeWidth={2} /></PressScale>
+    </Pressable>
   ) : null
   const header = renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory, onClose, onAttemptDismiss,
     styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle: toggleTitle,

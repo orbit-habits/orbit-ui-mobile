@@ -823,6 +823,8 @@ describe('useLogHabit', () => {
     })
 
     const queryClient = createQueryClient()
+    const readInactiveList = vi.fn(async () => [])
+    await queryClient.prefetchQuery({ queryKey: habitKeys.list({}), queryFn: readInactiveList })
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
     const { result } = renderHook(() => useLogHabit(), {
       wrapper: createWrapper(queryClient),
@@ -832,7 +834,7 @@ describe('useLogHabit', () => {
       await result.current.mutateAsync({ habitId: 'h-1', intent: 'log' })
     })
 
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.lists(), refetchType: 'all' })
+    await waitFor(() => expect(readInactiveList).toHaveBeenCalledTimes(2))
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: habitKeys.count() })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: habitKeys.calendarPrefix(), refetchType: 'none' })
     expect(invalidateSpy).toHaveBeenCalledWith({
