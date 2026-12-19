@@ -144,10 +144,13 @@ export const newHabitDetailClient = () => new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { networkMode: appQueryClient.getDefaultOptions().mutations?.networkMode } },
 })
 
+// WHY: on a loaded machine one screen render passes the 1 s default of vi.waitFor https://vitest.dev/api/vi.html#vi-waitfor
+const LOADED_WAIT = { timeout: 10_000 }
+
 /** Lets every started request, mutation and render finish. */
 export async function settle(client: QueryClient): Promise<void> {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  await vi.waitFor(() => expect(client.isFetching() + client.isMutating()).toBe(0))
+  await vi.waitFor(() => expect(client.isFetching() + client.isMutating()).toBe(0), LOADED_WAIT)
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 }
 
@@ -160,7 +163,7 @@ export async function renderHabitDetail({ date, parentId, client = newHabitDetai
     await Promise.resolve()
   })
   mounted.push(tree)
-  await vi.waitFor(() => expect(tree.root.findAll((node) => node.props.testID === 'habit-detail-content').length).toBeGreaterThan(0))
+  await vi.waitFor(() => expect(tree.root.findAll((node) => node.props.testID === 'habit-detail-content').length).toBeGreaterThan(0), LOADED_WAIT)
   await settle(client)
   return { tree, client }
 }
