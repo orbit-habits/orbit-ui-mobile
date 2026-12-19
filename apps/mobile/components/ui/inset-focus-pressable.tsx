@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode, type Ref } from 'react'
-import { Pressable, StyleSheet, View, type ColorValue, type PressableProps, type PressableStateCallbackType, type ViewStyle } from 'react-native'
+import { Pressable, StyleSheet, View, type ColorValue, type PressableProps, type ViewStyle } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { createTokensV2 } from '@/lib/theme'
@@ -12,7 +12,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 const RESTING_RING_WIDTH = 1
 const FOCUS_CONTRAST_WIDTH = 4
 
-type InsetFocusPressState = PressableStateCallbackType & Readonly<{ focused: boolean; press: SharedValue<boolean> }>
+type InsetFocusPressState = Readonly<{ focused: boolean; press: SharedValue<boolean> }>
 
 export interface InsetFocusPressableProps extends Omit<PressableProps, 'children'> {
   children?: ReactNode | ((state: InsetFocusPressState) => ReactNode)
@@ -69,17 +69,10 @@ export function SelectionRing({ shape, width, color, restColor = 'transparent', 
   )
 }
 
-// WHY: React Compiler takes no getter inside a component, so this stays outside one https://github.com/facebook/react/blob/main/compiler/packages/babel-plugin-react-compiler/src/HIR/BuildHIR.ts
-function renderAtRest(render: (state: InsetFocusPressState) => ReactNode, focused: boolean, press: SharedValue<boolean>) {
-  const reads = { pressed: false }
-  const still = render({ get pressed() { reads.pressed = true; return false }, focused, press })
-  return { still, readsPressed: reads.pressed }
-}
-
 /**
  * The press target with an inset focus ring. A function `style` runs once at rest and once pressed, and a shared press
- * value paints the keys that differ on the UI thread, so a press renders nothing. A function child that paints from
- * `press` renders nothing either. One that reads `pressed` still renders on each press.
+ * value paints the keys that differ on the UI thread, so a press renders nothing. A function child paints from `press`,
+ * and `Pressable` gets it already called, because `Pressable` renders on each press for any function child.
  */
 export function InsetFocusPressable({
   style,
@@ -110,10 +103,10 @@ export function InsetFocusPressable({
   const held = typeof style === 'function' ? StyleSheet.flatten<ViewStyle | undefined>(style({ pressed: true })) : shape
   const patches = usePressPatches({ ...shape }, { ...held })
   const pressStyle = useAnimatedStyle(() => ({ ...(press.value && !disabled ? patches.pressed : patches.rest) }))
-  const content = (state: InsetFocusPressState) => <>
+  const content = <>
     {selectionRingWidth === undefined ? null : <SelectionRing shape={shape} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
       inset={focusShown ? focusRingInnerEdge(focusInset, focusOffset, Boolean(focusContrastColor)) : 0} reducedMotion={reducedMotion} />}
-    {typeof children === 'function' ? children(state) : children}
+    {typeof children === 'function' ? children({ focused, press }) : children}
     {focusShown ? <View
       pointerEvents="none"
       accessible={false}
@@ -136,8 +129,6 @@ export function InsetFocusPressable({
       ]}
     /> : null}
   </>
-  // WHY: Pressable keeps `pressed` in state for any function child, so it gets one only when the child reads that key https://swr.vercel.app/docs/advanced/performance#dependency-collection
-  const { still, readsPressed } = renderAtRest(content, focused, press)
   return (
     <AnimatedPressable
       {...props}
@@ -147,7 +138,7 @@ export function InsetFocusPressable({
       onPressOut={(event) => { press.value = false; onPressOut?.(event) }}
       style={[restingStyle, pressStyle]}
     >
-      {readsPressed ? ({ pressed }: PressableStateCallbackType) => content({ pressed, focused, press }) : still}
+      {content}
     </AnimatedPressable>
   )
 }

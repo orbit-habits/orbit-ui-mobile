@@ -47,11 +47,12 @@ describe('motion pressable press timing', () => {
     await act(() => tree.update(<></>))
   })
 
-  it('renders nothing on press in and press out, for a static style and for a style function', async () => {
+  it('renders nothing on press in and press out, for a static style, a style function and a function child', async () => {
     const forms = [
       <MotionPressable key="static" onPress={vi.fn()} style={{ backgroundColor: 'red' }} />,
       <MotionPressable key="function" onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })} />,
       <InsetFocusPressable key="inset function" onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed ? 'blue' : 'red' })}><View /></InsetFocusPressable>,
+      <InsetFocusPressable key="inset function child" onPress={vi.fn()}>{() => <View />}</InsetFocusPressable>,
     ]
     for (const element of forms) {
       let tree!: ReactTestRenderer
