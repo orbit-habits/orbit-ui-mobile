@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { buildHabitViewFilters, habitViewQueryOptions } from '@orbit/shared/utils'
 import { habitKeys, invalidateAccountEvent, resetAccountQueries } from '@orbit/shared/query'
+import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useHabits } from '@/hooks/use-habit-queries'
 import { invalidateHabitInventoryQueries } from '@/hooks/use-habit-mutation-shared'
@@ -70,6 +71,25 @@ describe('Today day cache', () => {
     expect(requests.read.mock.calls.filter(([url]) => String(url).includes(`dateFrom=${neighbour}`))).toHaveLength(readsBefore)
     renderDay(today)
     expect(tree?.root.findAllByType('output')[0]!.props.children).toContain(`${today} habit 0`)
+  })
+
+  it.each(['2026-09-11', '2026-09-13'])('reads the stale neighbour %s when it opens, not when Today changes', async neighbour => {
+    const readsOf = (date: string) => requests.read.mock.calls.filter(([url]) => String(url).includes(`dateFrom=${date}`)).length
+    renderDay(today)
+    await advance(3_010)
+    await advance(3_010)
+    expect([readsOf('2026-09-11'), readsOf('2026-09-13')]).toEqual([1, 1])
+    await act(() => client.invalidateQueries({ queryKey: habitKeys.lists(), refetchType: 'none' }))
+    await advance(1_000)
+    const [todayKey, items] = client.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
+      .find(([, data]) => data?.[0]?.id === `${today}-0`)!
+    void act(() => { client.setQueryData(todayKey, [{ ...items![0]!, title: 'Changed habit' }, ...items!.slice(1)]) })
+    await advance(3_010)
+    expect(tree?.root.findAllByType('output')[0]!.props.children).toContain('Changed habit')
+    expect([readsOf('2026-09-11'), readsOf('2026-09-13')]).toEqual([1, 1])
+    renderDay(neighbour)
+    await advance(3_010)
+    expect(readsOf(neighbour)).toBe(2)
   })
 
   it('warms every page for a 450-habit day before publishing the neighbour', async () => {

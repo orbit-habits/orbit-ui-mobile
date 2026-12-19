@@ -59,6 +59,8 @@ export function habitListQueryOptions(
       /** https://tkdodo.eu/blog/concurrent-optimistic-updates-in-react-query: a read that starts beside a habit write answers without it, so the last write to end makes the read. */
       if (query.state.data !== undefined && countHabitListWrites(queryClient) > 0) {
         void refetchHabitLists(queryClient)
+        /** WHY: a silent cancel keeps `fetching` until another read replaces it, and a day with no screen gets none. https://tanstack.com/query/v5/docs/reference/QueryClient#queryclientcancelqueries */
+        if (query.getObserversCount() === 0) void queryClient.cancelQueries({ queryKey, exact: true })
         throw new CancelledError({ silent: true })
       }
       /** https://github.com/thomasluizon/orbit-tickets/issues/1985: a new read consumes the prior invalidation so another write can invalidate it. */
