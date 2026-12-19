@@ -125,6 +125,29 @@ describe('mobile habit hooks bulk delete Undo and lost replay response', () => {
     await vi.waitFor(() => expect(undoToast()?.message).toBe('undo.restoreFailed'))
   })
 
+  it('restores on the server only after the queued bulk delete that Undo interrupts has replayed', async () => {
+    seedHabitList([makeHabit({ id: 'habit-1' }), makeHabit({ id: 'habit-2' })], 2)
+    setOnline(false)
+    serveReplayPrecheckDetails(['habit-1', 'habit-2'])
+    const replay = createGate()
+    harness.setRoute(bulkRoute, () => replay.promise.then(() => deleteResults({ 'habit-1': 'Success', 'habit-2': 'Success' })))
+    harness.setRoute(restoreRoute, () => restoreResults(['habit-1', 'habit-2'], ['habit-2']))
+    const hook = await harness.renderHook(() => useBulkDeleteHabits())
+    await act(async () => { await hook.current.mutateAsync(['habit-1', 'habit-2']) })
+
+    setOnline(true)
+    let flush!: Promise<unknown>
+    await act(() => { flush = flushQueuedMutations() })
+    await vi.waitFor(() => expect(sentTo(bulkRoute)).toHaveLength(1))
+    await act(() => { useAppToastStore.getState().triggerAction() })
+    expect(sentTo(restoreRoute)).toEqual([])
+
+    await act(async () => { replay.release(); await flush })
+    await vi.waitFor(() => expect(sentTo(restoreRoute)).toHaveLength(1))
+    expect(sentTo(restoreRoute)[0]!.body).toEqual({ habitIds: ['habit-1', 'habit-2'] })
+    await vi.waitFor(() => expect(undoToast()?.message).toBe('undo.habitsRestoredPartial:{"restored":1,"gone":1}'))
+  })
+
   it.each(['success', 'not-found'] as const)(
     'reconciles a dropped bulk delete after the final replay response is lost and restore returns %s',
     async (restoreOutcome) => {

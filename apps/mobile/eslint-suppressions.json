@@ -6,7 +6,6 @@
   "__tests__/components/throttle-screen.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/offline-bulk-delete.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-checklist-templates.test.tsx": { "local/no-cache-or-translator-spy": { "count": 7 } },
-  "__tests__/hooks/use-habits.test.ts": { "local/no-cache-or-translator-spy": { "count": 36 } },
   "__tests__/hooks/use-notifications.test.ts": { "local/no-cache-or-translator-spy": { "count": 19 } },
   "__tests__/hooks/use-onboarding-flush.test.tsx": { "local/no-cache-or-translator-spy": { "count": 10 } },
   "__tests__/hooks/use-play-billing.test.tsx": { "local/no-cache-or-translator-spy": { "count": 7 } },
