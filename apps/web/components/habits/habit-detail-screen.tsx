@@ -12,6 +12,7 @@ import { computeHabitRowNextDueHint, getHabitTypeLabelKey, getHabitRowTypeLabelK
 import { DescriptionCopyButton } from './description-copy-button'
 
 import { PersonalText } from '@/components/ui/personal-text'
+import { Text } from '@/components/ui/text'
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
 
 import { INTERACTION_FILL_CLEARANCE, MONTH_GRID_TARGET_MIN, SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
@@ -218,7 +219,7 @@ function HabitHeader({ habit, cleanDays, completed, logged, overdue, progress, s
         <div className="flex min-w-0 w-full flex-col gap-2">
           <h1 aria-label={habit.title} ref={headingRef} tabIndex={-1} className="orbit-focus-inset min-w-0 max-w-full font-display text-[22px] font-medium leading-[1.4] tracking-[-0.02em] sm:text-[28px] text-[var(--fg-1)]"><PersonalText unclamped>{habit.title}</PersonalText></h1>
           <p data-habit-detail-type="" className="font-mono text-xs leading-[1.4] text-[var(--fg-3)]">{typeTranslation(getHabitRowTypeLabelKey(habit))}</p>
-          {cleanDays === null ? null : <p data-habit-detail-clean-days="" className="font-display text-[20px] font-medium tabular-nums text-[var(--fg-1)]">{typeTranslation('habits.cleanDays', { count: cleanDays })}</p>}
+          {cleanDays === null ? null : <Text data-habit-detail-clean-days="" role="h2" fit="label">{typeTranslation('habits.cleanDays', { count: cleanDays })}</Text>}
           {summary ? <p className="truncate font-mono text-xs tabular-nums text-[var(--fg-3)]">{summary}</p> : null}
         </div>
       </div>

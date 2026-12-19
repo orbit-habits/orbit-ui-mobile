@@ -4,6 +4,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { DescriptionCopyButton } from './description-copy-button'
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
+import { Text as AppText } from '@/components/ui/text'
 import { ActionRow } from '@/components/ui/action-row'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Linking, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from 'react-native'
@@ -225,7 +226,7 @@ function Header({ habit, cleanDays, summary, completed, logged, overdue, progres
         <View style={styles.headerCopy}>
           <Text accessibilityRole="header" selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{habit.title}</Text>
           <Text testID="habit-detail-type" style={[styles.summary, { color: tokens.fg3 }]}>{t(getHabitRowTypeLabelKey(habit))}</Text>
-          {cleanDays === null ? null : <Text testID="habit-detail-clean-days" style={[styles.cleanDays, { color: tokens.fg1 }]}>{t('habits.cleanDays', { count: cleanDays })}</Text>}
+          {cleanDays === null ? null : <AppText testID="habit-detail-clean-days" role="h2" fit="label">{t('habits.cleanDays', { count: cleanDays })}</AppText>}
           {summary ? <Text numberOfLines={1} style={[styles.summary, { color: tokens.fg3 }]}>{summary}</Text> : null}
         </View>
       </View>
@@ -679,7 +680,6 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerSpacer: { flex: 1 },
   headerCopy: { width: '100%', minWidth: 0, gap: 8 },
-  cleanDays: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 20, lineHeight: 26, fontVariant: ['tabular-nums'] },
   muted: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
   sectionTitle: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 24 },
   sectionHeader: { gap: 8 },
