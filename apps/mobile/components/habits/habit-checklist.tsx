@@ -4,6 +4,7 @@ import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { useHabitFormInteraction } from './habit-form-fields/habit-form-interaction'
 import { InsetFocusPressable as Pressable } from '@/components/ui/inset-focus-pressable'
 import { MotionPressable } from '@/components/ui/motion-pressable'
+import { PressSwap } from '@/components/motion/press-toned'
 import { useState, useCallback, useMemo } from 'react'
 import {
   View,
@@ -450,7 +451,7 @@ export function HabitChecklist({
               ]}
               onPress={onReset}
             >
-              {({ pressed }) => <RotateCcw size={16} color={pressed ? tokens.fg2 : tokens.primary} strokeWidth={2} />}
+              {({ press }) => <PressSwap press={press} rest={<RotateCcw size={16} color={tokens.primary} strokeWidth={2} />} down={<RotateCcw size={16} color={tokens.fg2} strokeWidth={2} />} />}
             </MotionPressable>
           )}
 

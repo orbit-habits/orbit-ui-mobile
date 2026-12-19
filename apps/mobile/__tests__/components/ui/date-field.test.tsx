@@ -4,9 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { DateField } from '@/components/ui/date-field'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { __getFocusedNativeTag } from '@/test-mocks/react-native'
-import { Calendar } from '@/components/ui/icons'
 import { createTokensV2, radius } from '@/lib/theme'
-import { controlStyle, expectPressPaint, pressFace } from '@/__tests__/support/press-feedback'
+import { controlStyle, expectPressPaint, pressFace, shownIconColor } from '@/__tests__/support/press-feedback'
 
 vi.unmock('@/components/ui/date-field')
 
@@ -72,7 +71,7 @@ describe('DateField (mobile)', () => {
     const trigger = tree.root.findByType('Pressable')
     expectPressPaint(trigger, { fill: tokens.bgHoverOpaque, restFill: tokens.bgField, overlay: true, borderRadius: radius.md, scale: reducedMotion ? 1 : 0.96 })
     expectPressScale(trigger, reducedMotion ? 1 : 0.96)
-    const icon = () => trigger.findAll((node: { props: { size?: number; color?: unknown } }) => node.props.size === 20 && typeof node.props.color === 'string')[0].props.color
+    const icon = () => shownIconColor(trigger)
     expect(icon()).toBe(tokens.fg3)
     TestRenderer.act(() => trigger.props.onPressIn())
     expect(icon()).toBe(tokens.fg2)
@@ -141,7 +140,7 @@ describe('DateField (mobile)', () => {
     const triggerStyle = controlStyle(trigger)
 
     expect(triggerStyle.backgroundColor).toBe(tokens.bgField)
-    expect(tree.root.findByType(Calendar).props.color).toBe(tokens.fg3)
+    expect(shownIconColor(trigger)).toBe(tokens.fg3)
   })
 
   it('gives every day control a 44 by 44 target around its 36px circle', () => {
