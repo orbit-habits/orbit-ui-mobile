@@ -114,6 +114,13 @@ describe('useHabitSuggestion', () => {
     expect(queryClient.getQueryState(profileKeys.detail())?.isInvalidated).toBe(true)
   })
 
+  it('rejects an account-changed refusal of the lists call, so the account reset runs', async () => {
+    const answers = [Response.json(makeSuggestion({ subHabits: [], isComplete: false })), Response.json({ errorCode: 'ACCOUNT_CHANGED' }, { status: 409 })]
+    stubUpstream(() => answers.shift()!)
+    const { result } = renderHook(() => useHabitSuggestion(), { wrapper: createWrapper(createClient()) })
+    await expect(result.current.mutateAsync({ title: 'Run', language: 'en' })).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED' })
+  })
+
   it('keeps the signed-in introduction at one call without a stage', async () => {
     const requests = stubUpstream(() => Response.json(makeSuggestion()))
     const { result } = renderHook(() => useOnboardingSuggestion(true), { wrapper: createWrapper(createClient()) })
