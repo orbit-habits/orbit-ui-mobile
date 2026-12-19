@@ -52,6 +52,7 @@ describe('shared block answer submission', () => {
 
   it.each([
     { status: 500, code: 'AI_UNAVAILABLE', cause: undefined, tags: { status: '500', code: 'AI_UNAVAILABLE' }, extra: 'none' },
+    { status: 400, code: null, cause: undefined, tags: { status: '400', code: 'none' }, extra: 'none' },
     { status: null, code: null, cause: 'response.actions.0.type: invalid_type', tags: { status: 'none', code: 'none' }, extra: 'response.actions.0.type: invalid_type' },
   ])('reports a send that fails with status $status once, with no answer text', async ({ status, code, cause, tags, extra }) => {
     const context = submissionContext()
