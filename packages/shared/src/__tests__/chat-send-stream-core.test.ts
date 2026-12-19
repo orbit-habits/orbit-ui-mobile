@@ -6,7 +6,9 @@ import { readBodyChunks } from '../utils/body-reader'
 import { ChatTurnReconciliation } from '../chat/stream-turn'
 import { createChatStoreState,type ChatStoreState } from '../stores/chat-store'
 import { chatResponseSchema } from '../types/chat'
-import { profileKeys } from '../query/keys'
+import { habitKeys, profileKeys } from '../query/keys'
+import { BlockAnswerSubmission } from '../chat/block-answer-submission'
+import { choiceBlockFixture } from '../test-support/choice-fixtures'
 import {
 canRetryComposerSend,createComposerFailureHandlers,retryComposerSend,runComposerStream,settleComposerResponse,
 type ComposerAttempt,
@@ -495,5 +497,50 @@ describe('shared composer stream over a real fetch', () => {
     expect(result).toEqual({ kind: 'cancelled' })
     expect(unhandled).toEqual([])
     harness.context.queryClient.clear()
+  })
+})
+
+describe('card answer send beside cached habit queries with no query function', () => {
+  const restored = habitKeys.list({ dateFrom: '2026-12-17', dateTo: '2026-12-17', completeDay: true, includeOverdue: false })
+  const blockId = choiceBlockFixture.blockId
+  const failed = { type: 'error', status: 500, error: 'Unavailable', code: 'AI_UNAVAILABLE' }
+  const final = { type: 'final', response: { aiMessage: 'Simplified', actions: [] } }
+
+  async function answerCard(event: object, { reconciliationPending }: { reconciliationPending: boolean }) {
+    const { context } = composerHarness()
+    context.queryClient.setQueryData(restored, [])
+    context.queryClient.setQueryData(habitKeys.listTotalCount({ dateFrom: '2026-12-17' }), 0)
+    context.addMessage({ id: 'card', role: 'ai', content: '', timestamp: new Date(), parts: [{ type: 'block', kind: 'choice', block: choiceBlockFixture }] })
+    if (reconciliationPending) context.turnReconciliation.observe({ kind: 'error', status: 500, error: 'Unavailable', code: null })
+    const open = vi.fn(async () => ({ kind: 'stream' as const, chunks: (async function* () { yield `data: ${JSON.stringify(event)}\n\n` })() }))
+    const reportFailure = vi.fn()
+    const result = await new BlockAnswerSubmission().send({ kind: 'choice', answer: { blockId, selectedIds: [], freeText: 'Fewer pages' }, labels: [] }, {
+      reportFailure, isOnline: true, atMessageLimit: false, locale: 'en', getChat: context.getChat, createMessageId: context.createMessageId,
+      conversation: { astraConversationOpen: true, setAstraConversationOpen: vi.fn() },
+      onAllowanceExceeded: vi.fn(), onDailyBudgetExceeded: vi.fn(), beginSend: vi.fn(), refreshProfile: vi.fn(async () => {}),
+      run: (request, onAccepted) => runComposerStream({ ...context, createTransport: (_request, _reply, accepted) => async () => { accepted?.(); return open() } }, request, onAccepted),
+      words: { answered: content => content, closed: 'closed', alreadyAnswered: 'already answered' },
+    })
+    const card = context.getChat().messages.find(message => message.id === 'card')
+    const stale = context.queryClient.getQueryState(restored)?.isInvalidated
+    context.queryClient.clear()
+    return { result, open, reportFailure, card, stale }
+  }
+
+  it('sends the answer once and settles the card when a reconciliation is pending', async () => {
+    const { result, open, reportFailure, card, stale } = await answerCard(final, { reconciliationPending: true })
+    expect(result).toEqual({ ok: true })
+    expect(open).toHaveBeenCalledOnce()
+    expect(reportFailure).not.toHaveBeenCalled()
+    expect(card?.blockAnswers?.[blockId]).toMatchObject({ answered: true, text: 'Fewer pages' })
+    expect(stale).toBe(true)
+  })
+
+  it('reports the status of a turn that the server ends with an error, not the refetch after it', async () => {
+    const { result, reportFailure } = await answerCard(failed, { reconciliationPending: false })
+    expect(result).toEqual({ ok: false, status: 500 })
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+      tags: expect.objectContaining({ status: '500', code: 'AI_UNAVAILABLE' }), extra: { cause: 'none' },
+    }))
   })
 })
