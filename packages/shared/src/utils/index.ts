@@ -266,7 +266,6 @@ export {
   getHabitFormFlags,
   isHabitDailySchedule,
   habitFeaturePlan,
-  hasHabitFormProposal,
   isHabitAstraLimitReached,
   normalizeHabitFormData,
   toggleHabitDaySelection,
