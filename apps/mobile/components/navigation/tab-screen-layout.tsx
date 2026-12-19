@@ -3,6 +3,8 @@ import { usePathname } from 'expo-router'
 import { Freeze } from 'react-freeze'
 import { SHELL_ROOT_PATHS } from '@orbit/shared/utils'
 import { orbitScreenLayout } from '@/components/navigation/orbit-screen-layout'
+import { useRootScrollReselect } from '@/components/shell/root-scroll-context'
+import { useUIStore } from '@/stores/ui-store'
 import { TAB_SWITCH_DURATION, getTabRoutePath } from '@/lib/tab-scene-motion'
 
 /**
@@ -29,7 +31,19 @@ function FreezeWhileAnotherTabShows({ path, children }: Readonly<{ path: string;
     }
   }, [selected])
 
-  return <Freeze freeze={!selected && faded}>{children}</Freeze>
+  const frozen = !selected && faded
+  const scrollToTop = useRootScrollReselect()
+
+  // WHY: a frozen Hoje has no list ref, so a Hoje tap scrolls it again after React attaches it https://react.dev/reference/react/Suspense#caveats
+  useEffect(() => {
+    if (path !== '/' || !frozen) return undefined
+    const version = useUIStore.getState().todayResetVersion
+    return () => {
+      if (useUIStore.getState().todayResetVersion !== version) scrollToTop?.('hoje')
+    }
+  }, [frozen, path, scrollToTop])
+
+  return <Freeze freeze={frozen}>{children}</Freeze>
 }
 
 export function tabScreenLayout({ route, children }: Readonly<{ route: { name: string }; children: ReactNode }>): ReactElement {
