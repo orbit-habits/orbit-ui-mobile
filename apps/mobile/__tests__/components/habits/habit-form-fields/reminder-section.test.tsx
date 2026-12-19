@@ -1,4 +1,4 @@
-import { controlStyle , expectPressFill } from '@/__tests__/support/press-feedback'
+import { controlStyle , expectPressFill, pressableStyle } from '@/__tests__/support/press-feedback'
 import React from "react";
 import { RepeatReminderSection } from "@/components/habits/habit-form-fields/repeat-reminder-section";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -132,20 +132,19 @@ describe("ReminderSection", () => {
     const liveText = control.findAll((node) => node.type === "Text" && node.props.accessibilityLiveRegion === "polite");
     expect(liveText).toHaveLength(1);
     expect(liveText[0]!.props.children).toBe(control.props.accessibilityLabel);
-    const styles = control.props.style as (state: { pressed: boolean }) => ViewStyle[];
-    const resting = StyleSheet.flatten(styles({ pressed: false }));
-    const pressed = StyleSheet.flatten(styles({ pressed: true }));
+    const resting = pressableStyle(control, false);
+    const pressed = pressableStyle(control, true);
     expect(resting.minHeight).toBe(48);
     expect(pressed.backgroundColor).toBe(tokens.bgHover);
     expect(pressed.paddingHorizontal).toBeGreaterThanOrEqual(8);
     expect(pressed.paddingVertical).toBeGreaterThanOrEqual(4);
     TestRenderer.act(() => (control.props.onHoverIn as () => void)());
-    const hovered = StyleSheet.flatten((control.props.style as typeof styles)({ pressed: false }));
+    const hovered = pressableStyle(control, false);
     expect(hovered).toMatchObject({ backgroundColor: tokens.bgHover, paddingHorizontal: 8, paddingVertical: 8 });
     TestRenderer.act(() => (control.props.onHoverOut as () => void)());
-    TestRenderer.act(() => (control.props.onFocus as () => void)());
-    expect(StyleSheet.flatten((control.props.style as typeof styles)({ pressed: false }))).toMatchObject({ outlineWidth: 2, outlineColor: tokens.fg1 });
-    TestRenderer.act(() => (control.props.onBlur as () => void)());
+    TestRenderer.act(() => (control.props.onFocus as (event: object) => void)({}));
+    expect(StyleSheet.flatten(control.findAll((node) => node.type === "View").at(-1)!.props.style as ViewStyle)).toMatchObject({ outlineWidth: 2, outlineOffset: -4, outlineColor: tokens.fg1 });
+    TestRenderer.act(() => (control.props.onBlur as (event: object) => void)({}));
     expect(tree.root.findAll((node) => node.type === "Text" && node.props.children === "common.openSettings")).toHaveLength(0);
   });
 

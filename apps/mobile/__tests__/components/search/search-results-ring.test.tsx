@@ -19,7 +19,7 @@ describe('search rows (mobile)', () => {
     let tree!: ReactTestRenderer
     await act(() => { tree = create(<SearchResult habit={habit} query="Read" onOpen={vi.fn()} />) })
     const row = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.testID === 'search-result-row')[0]!
-    expectInsetHairlineRing((row.props.style as (state: { pressed: boolean }) => StyleProp<ViewStyle>)({ pressed: false }), hairlineGhost)
+    expectInsetHairlineRing(row.props.style as StyleProp<ViewStyle>, hairlineGhost)
     const measured = measureProfileRow((tree as unknown as { toJSON: () => MeasuredHost }).toJSON(), 412, 1)
     const frame = measured.boxes.find((box) => box.testID === 'search-result-row')!
     const title = measured.texts.find((text) => text.label === 'Read')!
