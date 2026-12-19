@@ -10,8 +10,6 @@ import { median } from './measurements.mjs'
 const require = createRequire(import.meta.url)
 export const benchmarkViewport = Object.freeze([900, 600])
 
-// The workflow's electron-builder cache key names this exact version, because the version pins every toolset archive name and
-// checksum (.github/workflows/desktop-benchmark.yml).
 export const electronBuilderVersion = '26.18.0'
 
 export function electronInstallArguments(electron, version) {

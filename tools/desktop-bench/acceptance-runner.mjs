@@ -6,7 +6,6 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { request as requestHttp } from 'node:http'
 import { createInterface } from 'node:readline'
-import { buildHermeticWeb } from './runner.mjs'
 import { readFixtures } from './build.mjs'
 import { startProxy } from './server.mjs'
 import { assertFree, delay, execute, start, stop, stopAll, waitFor, waitForHttp } from './host.mjs'
@@ -52,6 +51,14 @@ function keySender(executable, pid) {
     }
     return JSON.parse(reply.value)
   }
+}
+
+function buildHermeticWeb(repository, work, environment) {
+  return execute(process.execPath, ['--import', 'tsx', join(repository, 'apps/web/scripts/build-hermetic.mjs')], {
+    cwd: repository,
+    env: { ...environment, NODE_OPTIONS: `${environment.NODE_OPTIONS ? `${environment.NODE_OPTIONS} ` : ''}--max-old-space-size=4096` },
+    log: join(work, 'web-build.log'),
+  })
 }
 
 async function hermeticServices(repository, output) {
@@ -548,7 +555,7 @@ export async function acceptance({ repository, output, credentials = {}, signing
     const native = await nativeTool(output)
     const updates = await updateServer(repository, output, shell, report)
     isolation = await isolateOrigins(output)
-    proxy = await startProxy({ probePath: join(directory, 'acceptance-probe.js'), port: proxyPort, upstreamPort: 3401, tls: isolation, route: updates.route, acceptance: true })
+    proxy = await startProxy({ probePath: join(directory, 'acceptance-probe.js'), port: proxyPort, upstreamPort: 3401, tls: isolation, route: updates.route })
     const executable = await install(shell.installer, output)
     report.install = { source: shell.installer, executable, target: shell.target, version: '1.0.0', optionalFeatures: [] }
     if (!windows) {
