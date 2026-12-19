@@ -5724,8 +5724,12 @@ const remainingParts = (line) => {
   return items
 }
 
-/** The items of a Remaining line, trimmed. */
-const remainingItems = (line) => remainingParts(line).map((item) => item.trim()).filter(Boolean)
+/** The items of a Remaining line, trimmed. A `none` item beside other items adds nothing, so the other items alone come back. */
+const remainingItems = (line) => {
+  const items = remainingParts(line).map((item) => item.trim()).filter(Boolean)
+  const others = items.filter((item) => item !== "none")
+  return others.length > 0 ? others : items
+}
 
 const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-${pullNumber}`
 const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
