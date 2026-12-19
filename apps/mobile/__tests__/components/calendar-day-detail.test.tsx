@@ -692,7 +692,7 @@ describe('CalendarDayDetail (mobile)', () => {
 
     await TestRenderer.act(async () => {
       rejectChange?.(new Error('write failed'))
-      await pendingChange.catch(() => {})
+      await expect(pendingChange).rejects.toThrow('write failed')
     })
 
     let rejectedRow = nodes(tree, CheckRow)[0]
@@ -737,7 +737,7 @@ describe('CalendarDayDetail (mobile)', () => {
 
     await TestRenderer.act(async () => {
       rejectChange?.(new Error('write failed'))
-      await pendingChange.catch(() => {})
+      await expect(pendingChange).rejects.toThrow('write failed')
     })
 
     const rejectedRow = nodes(tree, CheckRow)[0]
@@ -775,7 +775,7 @@ describe('CalendarDayDetail (mobile)', () => {
 
     await TestRenderer.act(async () => {
       rejectChange?.(new Error('write failed'))
-      await pendingChange.catch(() => {})
+      await expect(pendingChange).rejects.toThrow('write failed')
     })
 
     row = nodes(tree, CheckRow)[0]
