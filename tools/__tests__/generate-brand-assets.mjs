@@ -169,7 +169,7 @@ export const cases = async () => {
     `${JSON.stringify(playIconMetadata)}; corner ${playIconCorner.join(",")}`,
   )
 
-  // DESIGN.md:261: the mark carries the accent on exactly one element, its moon, and a surface takes
+  // DESIGN.md "The accent": the mark carries the accent on exactly one element, its moon, and a surface takes
   // the accent file rather than tinting the monochrome one. Before this, every coloured raster was
   // flattened to one ink and the moon disappeared from the launcher, splash, PWA, OG and store art.
   const accentPixelCount = async (relativePath) => {
@@ -202,7 +202,7 @@ export const cases = async () => {
 
   // The three that must stay monochrome, each for a stated reason: the Android monochrome layer is
   // one flat colour by platform rule, the notification icon is a white silhouette by platform rule,
-  // and DESIGN.md:267 says the 16 redraw is "monochrome --fg-1 with no accent".
+  // and the 16 redraw is monochrome --fg-1 with no accent.
   for (const relativePath of [
     "apps/mobile/assets/adaptive-icon-monochrome.png",
     "apps/mobile/assets/notification-icon.png",
