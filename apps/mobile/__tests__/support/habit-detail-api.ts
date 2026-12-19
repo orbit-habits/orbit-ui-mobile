@@ -1,7 +1,7 @@
 import React from 'react'
 import { expect, vi } from 'vitest'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { createMockConfigResponse, createMockProfile, createMockRescheduleSuggestion } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
@@ -59,6 +59,7 @@ export let server: ReturnType<typeof initialServer>
 
 export function setOnline(online: boolean): void {
   device.online = online
+  onlineManager.setOnline(online)
 }
 
 export const writeRequests = () => requests.filter((request) => request.method !== 'GET')
@@ -101,10 +102,10 @@ function respond(method: string, url: URL): Response | null {
 
 function stubFetch(): void {
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!device.online) return Promise.reject(new TypeError('Network request failed'))
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
     const method = (init?.method ?? 'GET').toUpperCase()
     requests.push({ method, path: url.pathname, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
+    if (!device.online) return Promise.reject(new TypeError('Network request failed'))
     const response = respond(method, url)
     if (response) return Promise.resolve(response)
     unexpectedRequests.push(`${method} ${url.pathname}`)
@@ -119,7 +120,7 @@ export async function startHabitDetailApi(now: string): Promise<void> {
   server = initialServer()
   requests.length = 0
   unexpectedRequests.length = 0
-  device.online = true
+  setOnline(true)
   stubFetch()
   await setToken('access-token')
   useAuthStore.setState({ user: { userId: 'user-1', name: 'Ada', email: 'ada@example.com' }, sessionPhase: 'signed-in', isAuthenticated: true, isLoading: false, expiresAt: null })
@@ -139,7 +140,9 @@ export async function stopHabitDetailApi(): Promise<void> {
   vi.useRealTimers()
 }
 
-export const newHabitDetailClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+export const newHabitDetailClient = () => new QueryClient({
+  defaultOptions: { queries: { retry: false }, mutations: { networkMode: appQueryClient.getDefaultOptions().mutations?.networkMode } },
+})
 
 /** Lets every started request, mutation and render finish. */
 export async function settle(client: QueryClient): Promise<void> {
