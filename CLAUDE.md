@@ -43,7 +43,7 @@ The web cookie is httpOnly, sameSite strict and secure. Mobile tokens live in Se
 ## Docs
 
 - `BRAND.md` before copy, brand or positioning work.
-- `DESIGN.md` before frontend work.
+- The `DESIGN.md` core before frontend work, then the `design/spec/` files of your surface.
 - `TESTING.md` for the test catalog.
 - `FEATURES.md` for the feature inventory.
 - `.claude/skills/release/reference.md` for release facts.
