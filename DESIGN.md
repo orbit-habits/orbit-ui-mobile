@@ -5,8 +5,6 @@
 > - Scales: type, spacing (enumerated, gated by `local/spacing-scale`), radius, motion. Ships light AND dark, **two variants, not twelve**; mobile-first 412px shell.
 > - Tokens live in `apps/web/app/globals.css` + `apps/mobile/lib/theme.ts` + `packages/shared/src/theme/`; the shared padding contract names screen, card, section, row and sheet roles on the spacing scale.
 > - **Read `## Information architecture` FIRST.** It says what each surface IS, and it decides whether a surface should exist before any other section decides how it looks.
-> - Sections (exact `##` names, so this line is greppable): Information architecture · Identity & anchor · Tokens · Type roles · Layout & spacing · Primitives kit · Surface rules · Habit list · Listing · States · Voice · Desktop density & orientation · Sub-screen navigation · Motion · Accessibility · Special surfaces · External component sources · Bans · Working model · Enforcement.
-> - Read the whole doc before shaping, reviewing, or theming any surface. `## Enforcement` says which rules are gate-backed and which are reviewer judgment.
 
 # Orbit Design System
 
@@ -48,6 +46,8 @@ Read the file of each surface that your change touches.
 | file | read it for |
 |---|---|
 | [buttons-overlay.md](design/spec/buttons-overlay.md) | buttons, sheets and dialogs |
+| [primitives-kit.md](design/spec/primitives-kit.md) | any new or changed primitive |
+| [review.md](design/spec/review.md) | the working model, the three design tests and review judgment |
 
 ## Information architecture
 
@@ -1338,80 +1338,6 @@ of the content-column centre. Both labels stay whole on one line at the default 
 date keeps mono 12 with tabular numerals. Large text follows the wrapping rule in **Voice** without
 clipping or overlap. This placement applies on Android and web, including the wide content column.
 
-## Primitives kit
-
-Web in `apps/web/components/`, mobile mirror in `apps/mobile/components/`: same name, same props, same behaviour.
-
-**Headless behaviour, Orbit visuals.** A primitive's behaviour comes from Radix Primitives on web and rn-primitives on Android; its look comes from Orbit tokens. Reimplementing focus, dismissal or keyboard handling where a headless primitive exists is a defect. Migrated twins expose the same applicable parts: `Root`, `Trigger`, `Portal`, `Content`, `Item`, with the same props and behaviour.
-
-**Expose component state as `data-*` attributes** so styling and tests hook onto state rather than class names. A boolean attribute is present or absent, never `"false"`. An enumerated attribute carries a string value.
-
-| Primitive | Key specs | Web | Mobile |
-|---|---|---|---|
-| NavHeader | Object views: minimum height 56px, start-aligned sentence-case Geist Mono 12/500 title with no tracking, back chevron 24/2.0, right slot help / close / share | `ui/app-bar.tsx` | `ui/app-bar.tsx` |
-| PageHeader | Pushed pages: 8px row gap, 8px top and bottom padding, 8px start and 16px end padding, hairline below; ghost back button 48px with arrow-left 20; start-aligned sentence-case title at `--fs-lg`/500 on one line, never truncated. Avisos adds an options button (`dots-vertical`) at the trailing end of the first row; its menu holds 'mark all read' and 'clear all' (with a confirmation). Avisos shows no bell, because it is the destination. Drawn in Orbit Busca, Sobre, Pro, Assinatura and Avisos. | `ui/page-header.tsx` | `ui/page-header.tsx` |
-| Pager | caller-controlled segments and back/forward controls, unavailable handlers disable controls, closing action replaces forward | `ui/pager.tsx` | `ui/pager.tsx` |
-| SegmentedControl | 2 to 4 views of one subject, selected neutral surface with current-position ring, caller words, whole-control and option disabled states. In the compact shell it is the last line of its screen header group (never above the header), spans the content column, centred; segments grow from their own label width and share the remaining width equally, with 8px inline padding and 14px labels at the default text size. The Bans rule applies: a set of options never wraps onto a second line. Labels stay whole on one line at default text size; above font scale 1.3 or web text zoom 130%, words may move to another line inside taller segments, without clipping or truncation. Measure the real labels at the current width and text size. If any segment cannot contain its longest word, fold the entire selector into one selected-label trigger with the existing chevron and Menu. The menu lists every option vertically at full width, marks the selected option and retains the same selection callback and disabled states. Resizing, text size and locale changes remeasure and restore the segments when they fit. This preserves the last header line and disclosure pattern in `design/canvas/Orbit Calendario.dc.html`, under the Bans authority over the shared drawing primitive. Enforced by `segmented-control-labels.test.ts` (every call site and both locales) and mobile `segmented-control-geometry.test.tsx`, web `calendar-header-controls-geometry.test.tsx`, web `calendar-header-tracks-geometry.test.tsx` and web `plan-selection-geometry.test.tsx` | `ui/segmented-control.tsx` | `ui/segmented-control.tsx` |
-| SectionTitle | Geist Sans 20/500 -0.01em, optional mono uppercase eyebrow, fixed scale spacing, no action slot | `ui/section-label.tsx` | `ui/section-label.tsx` |
-| ListRow | minimum height `--row-h-compact` (52) for one line or `--row-h` (68) for two lines; rows grow at larger text sizes; icon 24/1.5 in a 28px slot, title Geist Sans 17/400 on one line, desc 14 fg-3 on one line or absent, value fg-3 + trailing chevron 24 fg-3; when title and value do not fit one line at 320, the value moves to the supporting line; in one group every row has an icon or none does; **draws no rule of its own**; 16 inline inset and one trailing edge for every body part, 12 block padding; in a padded column the content shares the column edge and the transparent hit area reaches 16 beyond it, while paint stops 4 inside that reach; danger icon = status-bad and danger title = status-bad-text | `ui/list-row.tsx` | `ui/list-row.tsx` |
-| SettingsGroup | the only owner of row separation: a hairline *between* adjacent rows, never after the last | `ui/settings-group.tsx` | `ui/settings-group.tsx` |
-| Switch | a labelled switch renders as a ListRow whose whole body toggles it; 48x28 pill, 22px thumb, on = primary / off = `--track-empty` | `ui/switch.tsx` | `ui/switch.tsx` |
-| Radio/RadioRow | 24px, selected = primary fill + 9px dot, else inset 2px `--track-empty` ring | `ui/select-check.tsx` | `ui/select-check.tsx` |
-| Badge | **radius 8 chip, never a pill**, Geist Mono 12/500 +0.06em sentence case, `text-box` trimmed; variants solid / outline. The solid badge uses `--bg-well` fill with `--fg-1` text meeting 4.5:1 contrast in both themes. | `ui/badge.tsx` | same |
-| IconButton | one 48px round ghost target, borderless neutral hover and press fill, localized accessible name and web tooltip; universal actions, including Orbit block refresh and paging | `ui/icon-button.tsx` | `ui/icon-button.tsx` |
-| PillButton | pill CTA, radius 999, 5 variants x 2 sizes off shared `BUTTON_SIZES`. Full canon in [Buttons](design/spec/buttons-overlay.md) | `ui/pill-button.tsx` | `ui/pill-button.tsx` |
-| StatTile | radius 20, `--bg-card` + inset hairline ring, padding 16 in the compact shell, value Space Grotesk 22/600 tabular on one line, label 14/20 fg-2 on one line, never clamped and never broken inside a word. A row holds only as many tiles as keep every label on one line at 320 in pt-BR, at most 3. A long value (a weekday, a habit name) uses its short form or becomes a list row. A plain figure row with no tile chrome is preferred where the figures are not separable objects | `ui/stat-tile.tsx` | same |
-| TierCard (composed) | radius 20, selected = `--primary-dim` tint + inset 1.5px primary ring; price Space Grotesk 22/600 | `upgrade/plan-selection.tsx` | same |
-| InfoCard | radius 20, borderless tonal aside, **one tone**: `--bg-elev` with an fg-3 icon. There is no accent variant, because a static informational card is not one of the four accent roles | `ui/info-card.tsx` | same |
-| Input | min-height 54, radius 12, `--bg-field` + inset `--border-control`, **visible persistent label** 14/500 fg-2, single line or multiline | `ui/input.tsx` | `ui/input.tsx` |
-| OtpInput | 6 boxes over one real input, radius 12, `--bg-field`, active inset 2px primary, Geist Mono 26/500, `type="text" inputmode="numeric"`, `autocomplete="one-time-code"`, `spellcheck="false"`. Paste of a whole code MUST work | `ui/otp-input.tsx` | `ui/otp-input.tsx` |
-| Checkbox | 24px neutral completion box, error ring, distinct disabled and loading states, button or paint-only span | `ui/checkbox.tsx` | `ui/checkbox.tsx` |
-| CheckRow | whole-row checkbox hit target, required label, error replaces description, trailing mono value | `ui/check-row.tsx` | `ui/check-row.tsx` |
-| TimeField | min-height 54, radius 12, 24-hour wire value with `h23` or `h12` presentation | `ui/time-field.tsx` | `ui/time-field.tsx` |
-| DateRow | formatted immutable date and optional reason, with no control role, focus or chevron | `ui/date-row.tsx` | `ui/date-row.tsx` |
-| Composer | The composer has no collapse control (#2108; owner: "remove this feature, remove that arrow, so the prompt suggestions look complete"), and shell clearance follows its actual height. A growing pill, minimum height 56 (`--touch-comfy`): a mark-only Orbit entry button at the leading edge inside (habit detail at every width), one input, an attach `+` icon button, and one filled upward send arrow at the trailing edge, available for queuing while a reply runs. Trailing controls have adjacent 48px targets with one equal gap of the shared fill clearance (`INTERACTION_FILL_CLEARANCE`). The field retains usable input width and the row wraps when its named controls need more room (#1607). Photo, document and voice open from the `+` Menu, which follows the Menu width rule. The input grows to 5 lines, then scrolls inside. Recording shows one row: a live waveform of the voice level, the timer at the end and a visible stop; transcribing shows the status word inside the pill in one row; attachments show as a tray inside the container; at limit and offline show the reason and recovery above the pill; retry takes the send position. The top rule stays. State exposed without class hooks | `shell/composer.tsx` | `shell/composer.tsx` |
-| Overlay | see [Overlay](design/spec/buttons-overlay.md) | `ui/sheet.tsx` | `ui/sheet.tsx` |
-| Toast | brief confirmation and undo only; stable live region; timed confirmation uses a 5000ms minimum; action toasts dismiss after the standard duration, manually, or on destination change; done uses `--status-done`; actionable errors and sync failures stay in a persistent surface | `ui/toast.tsx` | `ui/app-toast.tsx` |
-| Skeleton | one accessible busy unit shaped as habit row / settings row / stat tile / grid; opacity pulse only | `ui/skeleton.tsx` | same |
-| TabBar | caller-owned items and words, one current position, top hairline on opaque canvas, 80 tall above the gesture inset: a 56x32 indicator that carries the press and hover fill around icon 24 (active filled primary / inactive outline fg-3 1.5), 4 of space, label 12/500 on a 16 line, one line (active primary-soft / inactive fg-3), growing to the shared measured 1.25 font-scale cap; four destinations stay on one row from width 320; above the cap a long press shows the icon and full-size label centred on screen until release, without navigating, following [Apple’s large content viewer guidance](https://developer.apple.com/documentation/uikit/uilargecontentviewerinteraction); keyboard focus above the cap shows the same viewer until blur or Escape on web, keeping focus on the tab; accessible names always keep the full label, the block centred with 14 above and below; navigation only; a tap on the active item scrolls it to the top; create belongs to the shell | `navigation/bottom-tab-bar.tsx` | `navigation/bottom-tab-bar.tsx` |
-| EmptyState | required title, one action; `OrbitMascot` at 96 in the compact shell and 128 at 1024 and above. An optional disclosure follows the action inside the same 24px stack and symmetric padding (#1896) | `ui/empty-state.tsx` | same |
-| OptionCard | the quick option of a one-question flow. Minimum height 56, radius 20, label centred, up to 4 words on one line; a selected option takes the current-position ring in `--primary`, and focus keeps the `--fg-1` ring | `ui/option-card.tsx` | `ui/option-card.tsx` |
-| ErrorState | one caller-owned message and one optional text action; no code, severity or detail slot. A full-surface error (`fullSurface`, the load failure of a destination or a pushed screen) draws `OrbitMascot` in Parado above the message, at 96 in the compact shell and 128 at 1024 and above; an error inside a section, a sheet, a toast or a destructive confirmation draws none | `ui/error-state.tsx` | same |
-| CapacityNotice | neutral limit message, optional explanatory body and one action; never `--status-bad`. Where the AI is the missing part on an AI surface (offline or at a limit), Orbit rests (Descansando) at 48 beside the message; a boundary on a surface that works without the AI draws no mascot | `ui/capacity-notice.tsx` | same |
-| Slider | Radix and rn-primitives single thumb; 4px `--fg-3` track, `--primary` fill and 24px thumb inside a 48px target; radius 999, one 2px focus ring, standard hover duration; arrows, web Home and End, touch drag and native accessibility adjustments share decimal steps measured from min | `ui/slider.tsx` | `ui/slider.tsx` |
-| QuestionScale | radio group of five equal options from 1 to 5, minimum height 48, radius 12, `--bg-well` selection and `--bg-hover` interaction, `--fg-1` numerals and `--fg-3` end labels beneath; no initial selection, one focus ring, growing text rows | `chat/question-controls.tsx` | `chat/question-controls.tsx` |
-| ProgressBar | 8px pill track `--track-empty`, primary fill | `ui/progress-bar.tsx` | same |
-| ProgressRing | thin band, primary sweep on a `--track-empty` track | right rail / Today | same |
-| BarChart | 96px neutral bars; each full column is its target, as DayCell uses its full column, with height at least shared `TOUCH_TARGET_MIN`, adjacent edges and no overlap or horizontal scroll; one radio group with a roving web tab stop, tap/click, arrows and Home/End; today selected on open, selected bar `--fg-1` and all others `--fg-2`; short weekday/date and done count directly above the selection, clamped inside the chart; zero and unscheduled days retain a 4px stub, unscheduled readout names that state; first/last dates below and figure rows retained | `ui/bar-chart.tsx` | `ui/bar-chart.tsx` |
-| DayStrip | compact horizontal history, habit and account scopes, caller-owned labels and words; done and active are neutral, frozen uses a neutral snowflake, missed is outlined, not scheduled is a well, and only today uses primary | `dates/day-strip.tsx` | `dates/day-strip.tsx` |
-| DayCell | full-column month-grid target, minimum height 44px, tabular day number, read-only by default; `scheduled={0}` derives not scheduled, counts derive none, partial, or full, partial uses the exact fraction, full is neutral, and only today or selected uses primary position treatment; keyboard focus on any day replaces that treatment with one inset 2px `--fg-1` ring (`tokens.fg1` on mobile) and a `--bg` band (`tokens.bg` on mobile) directly inside it, so the ring differs from the selection ring, the today ring and a light outcome disc; forced colours keep the system `Highlight` outline. On mobile the disc is 34px at the default text size and grows with the system font scale up to its column width, and every mark, ring, placeholder and read-only numeral of the grid uses that size; the numeral stops growing only when the column has no more room, and font scaling stays on | `dates/day-cell.tsx` | `dates/day-cell.tsx` |
-| MonthGrid | semantic month group with caller-owned weekday labels, column count derived from those labels, and no header when the label list is empty | `dates/month-grid.tsx` | `dates/month-grid.tsx` |
-| EventRow | read-only timed or all-day event row with required title and optional source; time and all-day label are mutually exclusive | `dates/event-row.tsx` | `dates/event-row.tsx` |
-| TimeGrid | Google Calendar week pattern: names at 12 with up to two lines and word-boundary ellipsis, status rings and time beneath when space permits; per-day any-time chips at 28 inside distinct 48 targets, first chip plus +N from three items, full names in disclosure; natural short weekdays and a single 24 today date disc; header and lane pinned only while together they occupy at most half the hour viewport, otherwise scrolling with the hours, aligned gutter, horizontal column scrolling, one hour scroller opening with now in its upper third or at the earlier of 07:00 and the first timed block for another week | `calendar/calendar-time-grid.tsx` | `app/(tabs)/calendar/_components/calendar-time-grid.tsx` |
-| HabitRow | each row owns a radius 20 body, current `--bg-card` surface fill and inset 1px `--hairline` border; 46px emoji well radius 12 `--bg-well`, name Geist Sans 17/500, meta 12 fg-3; trailing 28px rounded-square check, radius 12, inside its existing 48px target. Empty has a 1px `--status-empty` border; done uses `--status-done` fill and the canvas-colour check; overdue and bad retain their status colours, read-only stays dimmed and not tappable, parent progress follows the same rounded-square perimeter. **Never frozen and never skipped**, see the habit list rules. Per-row overflow menu. Owner standard: “esse e o novo padrao dos habitos”, [landing Figma rows](https://www.figma.com/design/aLwwyaY3Dtw1NVesAWsNO7?node-id=7-72), nodes `7:72` and `7:84` | `habits/habit-row.tsx` | `habits/habit-row.tsx` |
-| BlockFrame | the container every generative block inherits: five states, header count from `items.length`, one pinned action row, block scoped polite live region, no entrance animation | `ui/block-frame.tsx` | `ui/block-frame.tsx` |
-| Proposed | the tenth state wrapper: `--fg-3` inside an inset dashed hairline, radius 12 field / 8 row / 20 block, never the accent | `ui/proposed.tsx` | `ui/proposed.tsx` |
-
-Segmented view tracks retain 8px between full-segment fills, 8px segment inline padding and
-48px minimum targets. Their well has no inline padding and keeps 4px block padding. The paired
-`ui/segmented-control.tsx` owners measure those same insets; Android paints its 2px position ring
-as an absolute overlay so it consumes no label width. The four Portuguese calendar labels leave
-at least 8px spare in a 288px frame before spare width is shared among segments. Unit geometry
-cases compute that budget from the real labels, padding, gap and `getSegmentedControlLayout`.
-
-**`OptionCard` states.**
-
-| State | Shows |
-|---|---|
-| default | `--bg-card` |
-| hover | `--bg-hover`, 240ms |
-| focus | inset 2px `--fg-1` |
-| active | scale 0.96 and `--bg-hover` |
-| disabled | dimmed, with the reason in text beside it |
-| loading | none; a choice is local |
-| error | inline under the free field, in `--status-bad-text`; the text stays |
-| empty | the free field is empty; its action shows the hint on submit |
-
 ## Surface rules
 
 Hoje starts with its habit-view switch. In the Hoje view, its single Orbit slot follows the switch,
@@ -2049,100 +1975,9 @@ The same test governs any future external component, from any source. Nothing en
 - **No inline link inside a sentence as a row's only action.** The row is the action.
 - **No rendered text below 12.**
 
-## Working model
+## Repeat reminder surfaces
 
-1. **Context** - state the screen's job in one sentence.
-2. **Anchor** - already chosen: **spacious, near-black, one rationed accent, warmth in the mark**. Do not re-pick the anchor. The accent HUE is the one open question and is settled at grant 1.
-3. **Focal element** - name the one element that wins this view, and how. Demote everything else deliberately.
-4. **Differentiator** - name the one memorable move for this screen. It must come from the identity carriers, never from added decoration.
-5. **System** - use the tokens above. No new colours, families, radii, or spacing values.
-6. **Implementation** - outline structure, then build. Then run the three tests below.
-
-**When reviewing, slow the interface down.** Replay motion at 10% speed and walk every state: hover, focus, active, loading, empty. What feels off at 10% is what is subtly wrong at full speed.
-
-### AI-slop test
-
-Before shipping, scan for the tells and delete what you find:
-
-- decoration used as hierarchy: any glow, gradient wash, gradient border, gradient text, mesh, texture, bloom, or "quiet" background effect;
-- **a glass or Liquid Glass material, or a frosted panel used as a look;**
-- **a sparkle icon used as an AI or default marker;**
-- **a pill used as a CTA outside `PillButton`, or any pill in a hero;**
-- **a default component-library theme, or a default white accent on a marketing surface;**
-- cards in cards, and cards used where spacing would have grouped;
-- a coloured side-stripe border on a row or callout;
-- connector or tree lines in a hierarchy;
-- grey text on coloured backgrounds; rounded-square icon tiles above headings;
-- an oversized centred H1 outside a hero context (the step question of a one-question flow is a hero context);
-- the hero-metric template used as decoration, or any invented precise-looking number;
-- a whole-section fade-and-rise scroll reveal, or any page-load choreography;
-- an animation whose purpose you cannot name from the closed list;
-- a heading and the intro beneath it saying the same thing;
-- **a descriptive subtitle beneath a heading, label, card, or settings row that restates it;**
-- an eyebrow that enumerates rather than labels.
-
-### Squint test
-
-Blur the surface. Hierarchy and section boundaries must still read, and nothing may jump out harshly. This catches the failure the slop test does not: flatness, and harsh lines.
-
-### Scene-sentence test
-
-Describe the rendered screen in one sentence as if narrating a film scene. If it reads like every other SaaS app, the design is generic. It must name Orbit's character: a near-black canvas with real air around everything, quiet tonal panels, one rationed accent reserved for what is next and never for what is finished, and the orbital ring language carrying the identity. If the only way to make the sentence specific is by describing decoration, the design has failed.
-
-## Enforcement
-
-**Prose is not enforcement.** The rules above split three ways.
-
-The accent bytes and spacing scale are settled. The gate status table below records their enforcement.
-
-**For `local/*`, a rule ships at `error` over the changed files; no PR raises a count.** There is no suppression baseline and no `warn` tier.
-
-### Gate-backed
-
-| rule (section) | mechanism | status |
-|---|---|---|
-| The accent split and its three floors (Tokens) | accent-AA token test: white on `--primary` >= 4.5; `--primary` on canvas >= 3.0; `--primary-soft` on canvas >= 4.5; **and `--status-done` is not `--primary`** | **re-baseline now: grant 1 landed** |
-| Byte-exact token acceptance | shared unit test on `createTokensV2` plus the resolved web CSS | re-baseline to the two variants |
-| No decorative glow (Bans) | `local/no-decorative-glow` | **flip to `error`**, unblocked |
-| No gradient wash / gradient text (Bans) | `local/no-raw-gradient` + `local/no-gradient-text` | **flip to `error`** |
-| No coloured side-stripe (Bans) | `local/no-side-stripe-border` | keep |
-| No bounce or elastic easing (Motion) | `local/no-overshoot-easing` | keep |
-| No `space-x-*` / `space-y-*` (Spacing) | `local/no-space-x-y` | **wire on mobile** |
-| Off-scale spacing (Spacing) | `local/spacing-scale` | **re-enumerate to the chosen scale**, unblocked |
-| No arbitrary z-index (Stacking) | `local/no-arbitrary-zindex` | keep. `app-overlay.tsx:235` was the standing violation, removed with that component in R1 |
-| Focus outline never removed bare (A11y) | `local/require-focus-replacement` | **wire on mobile** |
-| Never disable zoom (A11y) | `local/no-user-scalable-no` | keep, web only |
-| `<div onClick>`, positive `tabIndex` (A11y) | `jsx-a11y` rules at `error` | keep |
-| Image alt text (A11y) | `jsx-a11y/alt-text` + `local/no-placeholder-alt` | keep |
-| Dialog / Overlay accessible name (A11y) | `local/require-dialog-title` | keep |
-| No `will-change` in a static class (Motion) | `local/will-change-discipline` | **wire on mobile** |
-| Raw font feature / axis tags (Type) | `local/no-raw-font-feature-tag` | keep |
-| No `calc()` percentage widths (Layout) | `local/no-calc-percentage-width` | keep, web only |
-| AnimatePresence `exit` + stable keys (Motion) | `local/animate-presence-exit`, `local/animate-presence-stable-key` | keep |
-| No em dash or en dash | `tools/check-dashes.mjs` | shipping |
-| Banned-word set (Voice) | `tools/check-copy.mjs --check` | **extend to the 25 enumerated entries, with the scope column** |
-| No UPPERCASE typed into a string | `tools/check-copy.mjs --check` | shipping |
-| No full-bleed pill CTA (Buttons) | `local/no-fullbleed-button` | shipping, web only |
-| Universal actions use icons (Buttons) | `local/no-text-icon-action` | shipping, both apps |
-| Control labels stay within 1 to 2 words (Buttons, Copy) | `local/max-button-words` | shipping, both apps |
-| Icons only through the barrel | `no-restricted-imports` | shipping |
-| No gorhom sheet (Overlay) | `local/no-gorhom-sheet` | keep |
-| No `oklch()` in a shared token or mobile style (Tokens) | **new rule** | unblocked |
-| No sparkle icon as an AI marker (Bans) | **new rule** | unblocked |
-| Off-grid icon size (Icons) | `local/icon-size-grid` | shipping, both apps |
-| Pill radius on a static element (Shape) | `local/no-pill-radius-on-static` | shipping, both apps |
-
-### Reviewer-judgment (the `design-reviewer` agent enforces these per diff)
-
-Everything else, and specifically: the 65ch measure, the 2x gap rhythm, concentric radii, optical alignment, "a card is not a layout primitive", one focal element per view, the 4-option ceiling, blur restraint, the frequency gate and the closed purpose list, the motion remediation order, the delight budget, the loading/empty/error triad, the full nine-state set, the listing thresholds, the overlay sizing and scroll-ownership rules, copy naming, "say it once", the supporting-copy ban, error content and placement, confirmation-dialog warrant, eyebrow rationing, the habit-list treatment, the paywall shape, flow-shape parity, colour-as-only-signal, the 3:1 non-text floor, focus management in overlays, reduced-transparency and reduced-contrast handling, and all three shipping tests.
-
-### Not enforceable here
-
-`prefers-reduced-transparency` / `prefers-contrast` handling, the 200% zoom layout, the 320px reflow, keyboard traps, and screen-reader semantics need the **live rendered DOM**. They belong to the proposed a11y baseline-diff CI gate, keyed on the matrix above.
-
-### Repeat reminder surfaces
-
-The habit reminder sheet offers Repeat every for every task and habit schedule (#1922). It replaces relative and fixed-clock reminders. Existing Select, TimeField and ListRow
+The habit reminder sheet offers Repeat every for every task and habit schedule. It replaces relative and fixed-clock reminders. Existing Select, TimeField and ListRow
 controls own interval, start time and optional active hours, including an overnight window. All day
 is the default. Cadence changes retain the repeat choice in that draft. The timing sheet closes with Done;
 Create or Save on the form owns persistence. No repeat-specific token is introduced.
