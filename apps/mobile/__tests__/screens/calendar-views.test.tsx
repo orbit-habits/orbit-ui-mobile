@@ -40,6 +40,7 @@ import { stackFixture as StackRouter, tabFixture as TabRouter } from '@/test-sup
 
 
 import { expectSmallSheetActions } from '@/__tests__/support/sheet-slots'
+import { pressableStyle } from '@/__tests__/support/press-feedback'
 import { advanceAccountGeneration, advanceSessionEpoch } from '@/lib/session-epoch';
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ListRow } from '@/components/ui/list-row'
@@ -940,7 +941,7 @@ describe("CalendarScreen views (mobile)", () => {
         expect.soft(title.lines).toBe(1);
       }
       const titleControl = tree.root.findAll((node: TestNode) => node.type === 'Pressable' && node.props.accessibilityLabel?.endsWith(ptBR.calendar.period.goToCurrent.replace('{period}', '')))[0]!;
-      expect(StyleSheet.flatten(titleControl.props.style({ pressed: true })).borderRadius).toBe(12);
+      expect(pressableStyle(titleControl, true).borderRadius).toBe(12);
       const initial = pager.find((control) => control.labels.length)!.labels[0];
       for (const label of ['common.nextWeek', 'common.previousWeek']) {
         const control = tree.root.findAll((node: TestNode) => node.type === 'Pressable' && node.props.accessibilityLabel === label)[0]!;
