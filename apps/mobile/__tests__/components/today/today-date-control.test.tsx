@@ -1,3 +1,4 @@
+import { Profiler } from 'react'
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import { Resvg } from '@resvg/resvg-js'
@@ -82,6 +83,12 @@ function button(renderer: ReturnType<typeof TestRenderer.create>, label: string)
     (candidate: { props: Record<string, unknown> }) =>
       candidate.props.accessibilityLabel === label || candidate.props.children === label,
   )
+}
+
+function group(node: { parent: any }) {
+  let parent = node.parent
+  while (parent && parent.type !== View) parent = parent.parent
+  return parent
 }
 
 describe('Today date control feedback (mobile)', () => {
@@ -191,7 +198,7 @@ describe('Today date control feedback (mobile)', () => {
     const today = button(renderer, 'Wednesday, 08/04/2026, Go to today')
     if (!today) throw new Error('Today control did not render')
     const next = button(renderer, 'Next day')
-    expect(next.parent.findAllByType(Pressable)).toContain(today)
+    expect(group(next).findAllByType(Pressable)).toContain(today)
     TestRenderer.act(() => today.props.onPress())
     expect(callbacks.onGoToToday).toHaveBeenCalledOnce()
   })
@@ -294,7 +301,7 @@ describe('Today date control feedback (mobile)', () => {
       }
       const header = renderer.root.find((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'today-header-actions')
       expect(StyleSheet.flatten(header.props.style)).toMatchObject({ minHeight: 72, paddingBottom: 24, gap: 8, flexWrap: 'wrap' })
-      const cluster = button(renderer, 'Search')!.parent
+      const cluster = group(button(renderer, 'Search'))
       expect(StyleSheet.flatten(cluster.props.style)).toMatchObject({ flexDirection: 'row', gap: 8, flexShrink: 0 })
       expect(3 * 48 + 2 * 8).toBeLessThanOrEqual(rowWidth)
     } finally {
@@ -310,8 +317,7 @@ describe('Today date control feedback (mobile)', () => {
     })
     const next = button(renderer, 'Next day')
     if (!next) throw new Error('Next day control did not render')
-    const pressed = StyleSheet.flatten(next.props.style({ pressed: true })) as Record<string, unknown>
-    expect(pressed.backgroundColor).toBeUndefined()
+    expect(pressableStyle(next, true).backgroundColor ?? 'transparent').toBe('transparent')
     expect(next.props.disabled).toBe(true)
   })
 })
@@ -323,8 +329,8 @@ it('separates the header actions from the grouped date arrows', () => {
   const renderer = renderControl()
   const previous = button(renderer, 'Previous day')!
   const search = button(renderer, 'Search')!
-  expect(previous.parent).not.toBe(search.parent)
-  expect(previous.parent.findAllByType(Pressable)).toHaveLength(3)
+  expect(group(previous)).not.toBe(group(search))
+  expect(group(previous).findAllByType(Pressable)).toHaveLength(3)
   expect(renderer.root.findAllByType(Pressable).filter((node: { props: Record<string, unknown> }) => node.props.accessibilityLabel === ptBr.notifications.bell)).toHaveLength(1)
 })
 
@@ -366,4 +372,24 @@ it.each([false, true])('keeps the open Portuguese menu labels inside 320 dp at 2
     TestRenderer.act(() => renderer.unmount())
     __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 })
   }
+})
+
+it('renders nothing on press in and press out of the previous day button and the other Today controls, and still lights the date', () => {
+  let renders = 0
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  TestRenderer.act(() => { renderer = TestRenderer.create(<Profiler id="today" onRender={() => { renders += 1 }}><TodayDateControl {...props} /></Profiler>) })
+  const host = (label: string) => renderer.root.find((node: { type: unknown; props: Record<string, unknown> }) =>
+    node.type === 'Pressable' && node.props.accessibilityLabel === label)
+  const numericColor = () => StyleSheet.flatten(host('Wednesday, 08/04/2026, Go to today').findAll((node: { type: unknown; props: Record<string, unknown> }) =>
+    typeof node.type === 'string' && node.props.children === props.numericDate)[0].props.style).color
+  const restColor = numericColor()
+  for (const label of ['Previous day', 'Next day', 'Search', 'List options', 'Wednesday, 08/04/2026, Go to today']) {
+    const before = renders
+    TestRenderer.act(() => host(label).props.onPressIn())
+    if (label.startsWith('Wednesday')) expect(numericColor()).not.toBe(restColor)
+    TestRenderer.act(() => host(label).props.onPressOut())
+    expect(renders - before, `renders of ${label}`).toBe(0)
+  }
+  expect(numericColor()).toBe(restColor)
+  TestRenderer.act(() => renderer.unmount())
 })
