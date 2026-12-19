@@ -4,6 +4,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { DescriptionCopyButton } from './description-copy-button'
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
+import { Text as AppText } from '@/components/ui/text'
 import { ActionRow } from '@/components/ui/action-row'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Linking, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from 'react-native'
@@ -44,6 +45,7 @@ import {
   isHabitCompletedOnDate,
   isHabitSlipping,
   mergeHabitDetailWithScopedHabit,
+  resolveDetailCleanDays,
   normalizeDrillDetailChild,
   parseAPIDate,
   shouldShowHabitMetrics,
@@ -146,12 +148,12 @@ function disclosureLabel(open: boolean) {
   return open ? 'habits.detail.fewerDetails' : 'habits.detail.moreDetails'
 }
 
-function Metrics({ visible, loading, error, metrics, isBadHabit, tokens }: Readonly<{ visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean; tokens: ReturnType<typeof createTokensV2> }>) {
+function Metrics({ visible, loading, error, metrics, isBadHabit, cleanDays, tokens }: Readonly<{ visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean; cleanDays: number | null; tokens: ReturnType<typeof createTokensV2> }>) {
   const { t } = useTranslation()
   if (!visible) return null
   if (!loading && (error || !metrics || (metrics.totalCompletions === 0 && !isBadHabit))) return <Text accessibilityLiveRegion="polite" style={[styles.muted, { color: tokens.fg3, textAlign: 'center', paddingVertical: SPACING.s16 }]}>{t('habits.detail.noDataYet')}</Text>
   const values = [
-    { label: t(isBadHabit ? 'habits.detail.daysFree' : 'habits.detail.currentStreak'), value: String(metrics?.currentStreak ?? '') },
+    { label: t(isBadHabit ? 'habits.detail.daysFree' : 'habits.detail.currentStreak'), value: String(cleanDays ?? metrics?.currentStreak ?? '') },
     { label: t('habits.detail.longestStreak'), value: String(metrics?.longestStreak ?? '') },
     { label: t('habits.detail.monthlyRate'), value: metrics ? `${Math.round(metrics.monthlyCompletionRate)}%` : '' },
   ]
@@ -207,7 +209,7 @@ function HabitDescription({ description, tokens }: Readonly<{ description: strin
   </View>
 }
 
-function Header({ habit, summary, completed, logged, overdue, progress, tokens, onEdit, onLog, completionDisabled, completionReason }: Readonly<{ habit: NormalizedHabit; summary: string; completed: boolean; logged: boolean; overdue: boolean; progress?: number; tokens: ReturnType<typeof createTokensV2>; onEdit: () => void; onLog: () => void; completionDisabled: boolean; completionReason?: string }>) {
+function Header({ habit, cleanDays, summary, completed, logged, overdue, progress, tokens, onEdit, onLog, completionDisabled, completionReason }: Readonly<{ habit: NormalizedHabit; cleanDays: number | null; summary: string; completed: boolean; logged: boolean; overdue: boolean; progress?: number; tokens: ReturnType<typeof createTokensV2>; onEdit: () => void; onLog: () => void; completionDisabled: boolean; completionReason?: string }>) {
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const titleType = responsiveTypeStyle('habitTitle', width)
@@ -224,6 +226,7 @@ function Header({ habit, summary, completed, logged, overdue, progress, tokens, 
         <View style={styles.headerCopy}>
           <Text accessibilityRole="header" selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{habit.title}</Text>
           <Text testID="habit-detail-type" style={[styles.summary, { color: tokens.fg3 }]}>{t(getHabitRowTypeLabelKey(habit))}</Text>
+          {cleanDays === null ? null : <AppText testID="habit-detail-clean-days" role="h2" fit="label">{t('habits.cleanDays', { count: cleanDays })}</AppText>}
           {summary ? <Text numberOfLines={1} style={[styles.summary, { color: tokens.fg3 }]}>{summary}</Text> : null}
         </View>
       </View>
@@ -461,7 +464,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     includeOverdue: true,
     includeGeneral: true,
   }, { completeDay: true })
-  const cachedHabitsQuery = useHabits({}, { enabled: needsHabitDetailListFallback(detailQuery.data) })
+  const cachedHabitsQuery = useHabits({}, { enabled: needsHabitDetailListFallback(detailQuery.data, todayHabitsQuery.data?.habitsById) })
   const logHabit = useLogHabit()
   const updateChecklist = useUpdateChecklist()
   const deleteHabit = useDeleteHabit()
@@ -494,6 +497,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const strip = habit ? buildHabitStripModel(habit, logs, today, language, profile.weekStartDay) : null
   const slipping = habit ? isHabitSlipping(habit, metricsQuery.data ?? null, logs, today, profile.timeZone) : false
   const overdue = todayHabitsQuery.data?.habitsById.get(habitId)?.isOverdue === true
+  const cleanDays = resolveDetailCleanDays(habit, todayHabitsQuery.data?.habitsById.get(habitId), logs, todayStr)
   const hasPro = profile.hasProAccess
   const rescue = useHabitRescue({ habitId, isBadHabit: habit?.isBadHabit === true, slipping, overdue, hasPro, locale: language })
   const dueTime = displayTime(habit?.dueTime)
@@ -618,7 +622,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     <FlowShell nav={false} mode="detail" header={appBar}>
       <View testID="habit-detail-content" style={styles.content}>
       <View>
-        <Header habit={habit} summary={headerSummary} completed={completed} logged={logged} overdue={habitsQuery.data?.habitsById.get(habitId)?.isOverdue ?? habit.isOverdue} progress={headerProgress} tokens={tokens} onEdit={() => setEditOpen(true)} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} completionDisabled={completionDisabled} completionReason={completionReason} />
+        <Header habit={habit} cleanDays={cleanDays} summary={headerSummary} completed={completed} logged={logged} overdue={habitsQuery.data?.habitsById.get(habitId)?.isOverdue ?? habit.isOverdue} progress={headerProgress} tokens={tokens} onEdit={() => setEditOpen(true)} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} completionDisabled={completionDisabled} completionReason={completionReason} />
         <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} tokens={tokens} />
         <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} tokens={tokens} />
         <HabitDueDate habit={habit} language={language} />
@@ -637,7 +641,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
       <FocusedRescheduleBlock key={habit.id} habit={habit} rescue={rescue} hasPro={hasPro} locale={language} today={today} tokens={tokens} scheduleEditing={editOpen} returnFocus={focusStrip} onAccepted={resultHost.rescheduled} />
       <HabitDetailReviewRow habit={habit} />
       <View style={{ gap: 12 }}><ListRow placement="column" icon={disclosureIcon(detailsOpen)} title={t(disclosureLabel(detailsOpen))} expanded={detailsOpen} controls="habit-detail-fields" chevron={false} onClick={() => setDetailsOpen((value) => !value)} /><View nativeID="habit-detail-fields" style={{ gap: 24, display: detailsOpen ? 'flex' : 'none' }}>
-      <Metrics visible={shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} tokens={tokens} />
+      <Metrics visible={shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} tokens={tokens} />
       <ReminderReadout habit={habit} tokens={tokens} />
       <History habit={habit} logs={logsQuery.data} today={today} locale={language} weekStartsOn={profile.weekStartDay} tokens={tokens} />
         <HabitDetailFields key={habit.id} habit={habit} summary={summary} />

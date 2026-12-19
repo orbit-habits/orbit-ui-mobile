@@ -1868,18 +1868,18 @@ describe('HabitList', () => {
 
   it.each([
     { label: 'ordinary', isOverdue: false, isBadHabit: false, isCompleted: false, isLoggedInRange: false,
-      words: [], status: 'empty', action: 'logHabit' },
+      words: [], control: 'habits.statusDot.empty, habits.logHabit' },
     { label: 'overdue', isOverdue: true, isBadHabit: false, isCompleted: false, isLoggedInRange: false,
-      words: ['habits.overdue'], status: 'overdue', action: 'logHabit' },
+      words: ['habits.overdue'], control: 'habits.statusDot.overdue, habits.logHabit' },
     { label: 'completed slip', isOverdue: false, isBadHabit: true, isCompleted: true, isLoggedInRange: false,
-      words: ['habits.statusDot.bad'], status: 'bad', action: 'actions.unlog' },
+      words: ['habits.statusDot.bad'], control: 'habits.statusDot.bad, habits.actions.undoSlip' },
     { label: 'recorded slip', isOverdue: true, isBadHabit: true, isCompleted: false, isLoggedInRange: true,
-      words: ['habits.overdue', 'habits.statusDot.bad'], status: 'bad', action: 'actions.unlog' },
+      words: ['habits.overdue', 'habits.statusDot.bad'], control: 'habits.statusDot.bad, habits.actions.undoSlip' },
     { label: 'unrecorded bad habit', isOverdue: false, isBadHabit: true, isCompleted: false, isLoggedInRange: false,
-      words: [], status: 'empty', action: 'logHabit' },
+      words: [], control: 'habits.actions.logSlip' },
     { label: 'completed overdue habit', isOverdue: true, isBadHabit: false, isCompleted: true, isLoggedInRange: false,
-      words: [], status: 'done', action: 'actions.unlog' },
-  ])('preserves parent progress and applicable state words for $label', ({ label, words, status, action, ...flags }) => {
+      words: [], control: 'habits.statusDot.done, habits.actions.unlog' },
+  ])('preserves parent progress and applicable state words for $label', ({ label, words, control, ...flags }) => {
     rowImplementation.actual = true
     const parent = createMockHabit({ id: 'parent', title: label, hasSubHabits: true,
       dueTime: '21:00', scheduledDates: [TODAY], ...flags })
@@ -1913,7 +1913,7 @@ describe('HabitList', () => {
       name: bodyName,
     })).toBe(body)
     expect(within(row).getByRole('button', {
-      name: `habits.statusDot.${status}, habits.${action}: ${label}, 1/2`,
+      name: `${control}: ${label}, 1/2`,
     })).toBeEnabled()
     expect(within(row).getByRole('button', { name: 'habits.actions.more' })).toBeEnabled()
   })

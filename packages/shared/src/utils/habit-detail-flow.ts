@@ -630,8 +630,10 @@ function getHabitListEnrichmentSource(
   return listHabit ?? scopedHabit
 }
 
-export function needsHabitDetailListFallback(detail: HabitDetail | null | undefined): boolean {
-  return detail != null && (detail.tags == null || detail.linkedGoals == null || detail.slipAlertEnabled == null)
+/** Only a list read carries cleanDays, and a habit to avoid that is not due today is absent from the list of today. */
+export function needsHabitDetailListFallback(detail: HabitDetail | null | undefined, todayHabits?: ReadonlyMap<string, unknown>): boolean {
+  const lacksCleanDays = detail?.isBadHabit === true && todayHabits?.has(detail.id) === false
+  return detail != null && (lacksCleanDays || detail.tags == null || detail.linkedGoals == null || detail.slipAlertEnabled == null)
 }
 
 export function hasAuthoritativeHabitRelationshipState(

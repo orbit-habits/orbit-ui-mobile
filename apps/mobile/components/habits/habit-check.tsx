@@ -6,7 +6,7 @@ import { motionDurations, motionSprings, resolveMotionPreset } from '@orbit/shar
 import { toCssTransition, usePrefersReducedMotion } from '@/lib/motion'
 import { StyleSheet, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { Check } from '@/components/ui/icons'
+import { Check, Plus, X } from '@/components/ui/icons'
 import { useListBulk, useListScope } from '@/components/motion/list-scope'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -17,6 +17,13 @@ interface HabitCheckProps {
   unavailable?: boolean
   feedback?: boolean
   progress?: { done: number; total: number }
+  slipped?: boolean
+}
+
+function SlipMark({ slipped, tokens }: Readonly<{ slipped: boolean; tokens: ReturnType<typeof createTokensV2> }>) {
+  return <View testID={slipped ? 'habit-check-slip-logged' : 'habit-check-slip-open'}>
+    {slipped ? <X size={16} strokeWidth={2} color={tokens.statusBad} /> : <Plus size={16} strokeWidth={2} color={tokens.statusBad} />}
+  </View>
 }
 
 function useCompletionSettle(done: boolean, reduced: boolean) {
@@ -42,7 +49,7 @@ function useCompletionSettle(done: boolean, reduced: boolean) {
   return settleStyle
 }
 
-export function HabitCheck({ status, label, unavailable = false, feedback = false, progress }: Readonly<HabitCheckProps>) {
+export function HabitCheck({ status, label, unavailable = false, feedback = false, progress, slipped }: Readonly<HabitCheckProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const reduced = usePrefersReducedMotion()
@@ -68,6 +75,7 @@ export function HabitCheck({ status, label, unavailable = false, feedback = fals
         transition: toCssTransition(['background-color'], reduced ? motionDurations.instant : motionDurations.press),
         borderWidth: done ? 0 : 1, borderColor: color }, settleStyle]}>
       {done ? <CompletedCheck feedback={feedback} fill={tokens.bgHoverOpaque} color={tokens.bg} /> : null}
+      {slipped === undefined ? null : <SlipMark slipped={slipped} tokens={tokens} />}
       {!done && ratio > 0 ? <Svg width={28} height={28} style={{ position: 'absolute', top: -1, left: -1 }}>
         <Path d={HABIT_CHECK_PATH} fill="none" stroke={status === 'bad' ? tokens.statusBad : tokens.primary}
           strokeWidth={1} strokeDasharray={`${ratio * HABIT_CHECK_PERIMETER} ${HABIT_CHECK_PERIMETER}`} strokeLinecap="round" />

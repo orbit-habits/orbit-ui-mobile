@@ -12,6 +12,7 @@ import { computeHabitRowNextDueHint, getHabitTypeLabelKey, getHabitRowTypeLabelK
 import { DescriptionCopyButton } from './description-copy-button'
 
 import { PersonalText } from '@/components/ui/personal-text'
+import { Text } from '@/components/ui/text'
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
 
 import { INTERACTION_FILL_CLEARANCE, MONTH_GRID_TARGET_MIN, SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
@@ -52,6 +53,7 @@ import {
   isHabitCompletedOnDate,
   isHabitSlipping,
   mergeHabitDetailWithScopedHabit,
+  resolveDetailCleanDays,
   normalizeDrillDetailChild,
   parseAPIDate,
   shouldShowHabitMetrics,
@@ -181,8 +183,9 @@ function HabitDescription({ description }: Readonly<{ description: string }>) {
   </section>
 }
 
-function HabitHeader({ habit, completed, logged, overdue, progress, summary, onEdit, onLog, completionDisabled, completionReason }: Readonly<{
+function HabitHeader({ habit, cleanDays, completed, logged, overdue, progress, summary, onEdit, onLog, completionDisabled, completionReason }: Readonly<{
   habit: NormalizedHabit
+  cleanDays: number | null
   completed: boolean
   logged: boolean
   overdue: boolean
@@ -216,6 +219,7 @@ function HabitHeader({ habit, completed, logged, overdue, progress, summary, onE
         <div className="flex min-w-0 w-full flex-col gap-2">
           <h1 aria-label={habit.title} ref={headingRef} tabIndex={-1} className="orbit-focus-inset min-w-0 max-w-full font-display text-[22px] font-medium leading-[1.4] tracking-[-0.02em] sm:text-[28px] text-[var(--fg-1)]"><PersonalText unclamped>{habit.title}</PersonalText></h1>
           <p data-habit-detail-type="" className="font-mono text-xs leading-[1.4] text-[var(--fg-3)]">{typeTranslation(getHabitRowTypeLabelKey(habit))}</p>
+          {cleanDays === null ? null : <Text data-habit-detail-clean-days="" role="h2" fit="label">{typeTranslation('habits.cleanDays', { count: cleanDays })}</Text>}
           {summary ? <p className="truncate font-mono text-xs tabular-nums text-[var(--fg-3)]">{summary}</p> : null}
         </div>
       </div>
@@ -304,13 +308,13 @@ function disclosureLabel(open: boolean) {
   return open ? 'habits.detail.fewerDetails' : 'habits.detail.moreDetails'
 }
 
-function MetricsSection({ visible, loading, error, metrics, isBadHabit }: Readonly<{ visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean }>) {
+function MetricsSection({ visible, loading, error, metrics, isBadHabit, cleanDays }: Readonly<{ visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean; cleanDays: number | null }>) {
   const t = useTranslations('habits.detail')
   const common = useTranslations('common')
   if (!visible) return null
   if (!loading && (error || !metrics || (metrics.totalCompletions === 0 && !isBadHabit))) return <p role="status" className="py-4 text-center text-sm text-[var(--fg-3)]">{t('noDataYet')}</p>
   const values = [
-    { label: t(isBadHabit ? 'daysFree' : 'currentStreak'), value: String(metrics?.currentStreak ?? '') },
+    { label: t(isBadHabit ? 'daysFree' : 'currentStreak'), value: String(cleanDays ?? metrics?.currentStreak ?? '') },
     { label: t('longestStreak'), value: String(metrics?.longestStreak ?? '') },
     { label: t('monthlyRate'), value: metrics ? `${Math.round(metrics.monthlyCompletionRate)}%` : '' },
   ]
@@ -507,7 +511,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     includeOverdue: true,
     includeGeneral: true,
   }, undefined, { completeDay: true })
-  const cachedHabitsQuery = useHabits({}, undefined, { enabled: needsHabitDetailListFallback(detailQuery.data) })
+  const cachedHabitsQuery = useHabits({}, undefined, { enabled: needsHabitDetailListFallback(detailQuery.data, todayHabitsQuery.data?.habitsById) })
   const logHabit = useLogHabit()
   const updateChecklist = useUpdateChecklist()
   const deleteHabit = useDeleteHabit()
@@ -539,6 +543,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const strip = habit ? buildHabitStripModel(habit, logs, today, locale, profile.weekStartDay) : null
   const slipping = habit ? isHabitSlipping(habit, metricsQuery.data ?? null, logs, today, profile.timeZone) : false
   const overdue = todayHabitsQuery.data?.habitsById.get(habitId)?.isOverdue === true
+  const cleanDays = resolveDetailCleanDays(habit, todayHabitsQuery.data?.habitsById.get(habitId), logs, todayStr)
   const hasProAccess = profile.hasProAccess
   const language = profile.language ?? locale
   const rescue = useHabitRescue({ habitId, isBadHabit: habit?.isBadHabit === true, slipping, overdue, hasProAccess, locale: language })
@@ -666,7 +671,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   return (
     <HabitDetailFrame header={<HabitDetailNavigation parentId={parentId} onBack={goBack} />}>
       <div>
-        <HabitHeader habit={habit} completed={completed} logged={logged} overdue={habitsQuery.data?.habitsById.get(habitId)?.isOverdue ?? habit.isOverdue} progress={headerProgress} summary={headerSummary} onEdit={() => setEditOpen(true)} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} completionDisabled={completionDisabled} completionReason={completionReason} />
+        <HabitHeader habit={habit} cleanDays={cleanDays} completed={completed} logged={logged} overdue={habitsQuery.data?.habitsById.get(habitId)?.isOverdue ?? habit.isOverdue} progress={headerProgress} summary={headerSummary} onEdit={() => setEditOpen(true)} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} completionDisabled={completionDisabled} completionReason={completionReason} />
         <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} />
         <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} />
         <HabitDueDate habit={habit} language={language} />
@@ -684,7 +689,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
       <RescheduleBlock key={habit.id} habit={habit} rescue={rescue} hasProAccess={hasProAccess} locale={language} today={today} scheduleEditing={editOpen} returnFocus={() => stripRef.current?.focus()} onAccepted={resultHost.rescheduled} />
       <HabitDetailReviewRow habit={habit} />
       <section className="flex flex-col gap-3"><ListRow placement="column" icon={detailsOpen ? 'chevron-down' : 'chevron-right'} title={t(disclosureLabel(detailsOpen))} expanded={detailsOpen} controls="habit-detail-fields" chevron={false} onClick={() => setDetailsOpen((value) => !value)} /><div hidden={!detailsOpen} id="habit-detail-fields" className="flex flex-col gap-6">
-      <MetricsSection visible={shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} />
+      <MetricsSection visible={shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
       <ReminderReadout habit={habit} />
       <HistorySection habit={habit} logs={logsQuery.data} today={today} locale={language} weekStartsOn={profile.weekStartDay} />
         <HabitDetailFields key={habit.id} habit={habit} summary={summary} />

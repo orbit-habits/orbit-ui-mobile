@@ -542,6 +542,7 @@
     }
   },
   "habits": {
+    "cleanDays": "{count, plural, =0 {0 dias sem deslize} one {# dia sem deslize} other {# dias sem deslize}}",
     "flow": {
       "what": {
         "question": "O que você quer fazer?",
@@ -781,6 +782,8 @@
       "errorPartial": "Alguns hábitos não foram movidos. Escolha um lugar e tente de novo."
     },
     "actions": {
+      "undoSlip": "Desfazer deslize",
+      "logSlip": "Registrar deslize",
       "more": "Mais ações",
       "menuTitle": "Hábito",
       "addSubHabit": "Adicionar sub-hábito",

@@ -20,7 +20,7 @@ afterEach(cleanup)
 
 function LoggingRow({ parent, selectMode = false, logged = 'none' }: Readonly<{ parent: boolean; selectMode?: boolean; logged?: 'none' | 'completed' | 'range' }>) {
   const initial = createMockHabit({ title: 'Coffee', isBadHabit: true, isCompleted: logged === 'completed', isLoggedInRange: logged === 'range',
-    dueDate: '2026-09-12', scheduledDates: ['2026-09-12'] })
+    dueDate: '2026-09-12', scheduledDates: ['2026-09-12'], cleanDays: 116 })
   const [habit, setHabit] = useState(initial)
   return <HabitRow habit={habit} state="bad" hasChildren={parent} selectMode={selectMode}
     childProgress={parent ? { done: 1, total: 2 } : undefined}
@@ -31,14 +31,18 @@ function LoggingRow({ parent, selectMode = false, logged = 'none' }: Readonly<{ 
 describe.each(['en', 'pt-BR'] as const)('bad-habit status in %s', (language) => {
   it.each([false, true])('announces status and performs log then undo, parent=%s', (parent) => {
     locale.current = language
-    const pending = language === 'en' ? 'Not done, Log Habit: Coffee' : 'Não feito, Registrar hábito: Coffee'
-    const slipped = language === 'en' ? 'Slipped, Mark incomplete: Coffee' : 'Deslize, Marcar como não feito: Coffee'
+    const pending = language === 'en' ? 'Log slip: Coffee' : 'Registrar deslize: Coffee'
+    const slipped = language === 'en' ? 'Slipped, Undo slip: Coffee' : 'Deslize, Desfazer deslize: Coffee'
     const progress = parent ? ', 1/2' : ''
     const { container } = render(<LoggingRow parent={parent} />)
     const log = screen.getByRole('button', { name: pending + progress })
     expect(screen.queryByRole('button', { name: slipped + progress })).toBeNull()
     if (!parent) expect(container.querySelector('[data-status="bad"]')).toBeInTheDocument()
+    expect(container.querySelector('[data-habit-check-slip="open"]')).toBeInTheDocument()
+    expect(screen.getByText(translate('habits.cleanDays'))).toBeInTheDocument()
     fireEvent.click(log)
+    expect(screen.queryByText(translate('habits.cleanDays'))).toBeNull()
+    expect(container.querySelector('[data-habit-check-slip="logged"]')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: slipped + progress }))
     expect(screen.getByRole('button', { name: pending + progress })).toBeInTheDocument()
   })
@@ -61,8 +65,8 @@ describe.each(['en', 'pt-BR'] as const)('bad-habit detail child status in %s', (
       dueDate: '2026-09-12', scheduledDates: ['2026-09-12'] })
     const { habit, completed, canLog } = buildHabitDetailChildDateModel(scopedChild, scopedChild, '2026-09-12', '2026-09-12')
     const expected = logged
-      ? (language === 'en' ? 'Slipped, Mark incomplete: Coffee' : 'Deslize, Marcar como não feito: Coffee')
-      : (language === 'en' ? 'Not done, Log Habit: Coffee' : 'Não feito, Registrar hábito: Coffee')
+      ? (language === 'en' ? 'Slipped, Undo slip: Coffee' : 'Deslize, Desfazer deslize: Coffee')
+      : (language === 'en' ? 'Log slip: Coffee' : 'Registrar deslize: Coffee')
     const { container } = render(<HabitRow habit={habit} child depth={1} state={completed ? 'done' : 'empty'} canLog={canLog} />)
     expect(screen.getByRole('button', { name: expected })).toBeInTheDocument()
     expect(container.querySelector('[role="img"][data-status="bad"]')).toBeInTheDocument()
