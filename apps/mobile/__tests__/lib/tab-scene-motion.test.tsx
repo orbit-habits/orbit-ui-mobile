@@ -58,7 +58,7 @@ describe('TabLayout renders for each tab switch', () => {
 
       await act(() => router.go(pathname))
 
-      expect({ pathname, renders: router.layoutRenders, commits }).toEqual({ pathname, renders: 1, commits: 1 })
+      expect({ renders: router.layoutRenders, commits }, pathname).toEqual({ renders: 1, commits: 1 })
     }
   })
 })
