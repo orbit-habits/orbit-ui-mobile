@@ -21,12 +21,14 @@ import {
   applyHabitEmojiSuggestion,
   buildHabitFormPatchFromSuggestion,
   createHabitFormController,
+  releaseHabitPhraseOwnership,
   type HabitFormController,
   type HabitFormSuggestionPatch,
   type HabitPhraseFormOwnership,
 } from '../utils/habit-form-helpers'
 import { habitPhraseRepeats, readTypedHabitPhrase, type HabitPhraseRead, type HabitPhraseSpan } from '../utils/habit-phrase-parser'
 import { resolveSupportedLocale } from '../utils/locale-format'
+import { markHabitChoice } from '../utils/suggestion-ownership'
 import type { habitFormSchema } from '../validation'
 import type { StateHook, StateSetter } from './state-adapter'
 
@@ -188,6 +190,7 @@ interface FlowAnswerInput {
   startRepeat: () => void
   releasePhraseDate: () => void
   touched: { current: HabitFlowAnswers }
+  choose: (field: 'cadence' | 'dueTime') => void
 }
 
 function missedRead(): null {
@@ -249,7 +252,11 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         toggleDay: helpers.toggleDay,
       },
     }), [deliberateType, form, helpers, readAnswers, switches, frequencyUnit, isFlexible, lockedGeneral, onPhraseOwnershipChange, onReminderEnabledChange, onSlipAlertEnabledChange])
-    return { controller, ownership, ownPhraseDate }
+    const choose = useCallback((field: 'cadence' | 'dueTime') => {
+      ownership.current = markHabitChoice(releaseHabitPhraseOwnership(ownership.current, field), field)
+      onPhraseOwnershipChange?.(ownership.current)
+    }, [onPhraseOwnershipChange])
+    return { controller, ownership, ownPhraseDate, choose }
   }
 
   function useLatestState<State>(initial: State): [State, StateSetter<State>, () => State] {
@@ -380,7 +387,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     return { current, position: habitFlowPosition(current, steps), advance, back, open, replace }
   }
 
-  function useFlowAnswers({ options, controller, deliberateType, step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, touched }: FlowAnswerInput) {
+  function useFlowAnswers({ options, controller, deliberateType, step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, touched, choose }: FlowAnswerInput) {
     const { form, mode, locale, timeZone, isOnline, atOrbitLimit, interpretDate } = options
     const dateRead = useRef(0)
     const [interpretingDate, setInterpretingDate] = useState(false)
@@ -399,11 +406,13 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     }, [advance, readAnswers, releasePhraseDate, setAnswers, stepsAfter])
     const answerWhen = useCallback((choice: HabitWhenChoice) => {
       if (today === null && choice !== 'noDate') return
+      choose('cadence')
       answerHabitWhen(port, choice, today ?? '')
       setProposals((value) => ({ ...value, schedule: false }))
       answerStep('when')
-    }, [answerStep, port, today])
+    }, [answerStep, choose, port, today])
     const chooseDate = useCallback((date: string) => {
+      choose('cadence')
       port.chooseItemType('task')
       port.setOneTime()
       port.setField('datePhrase', '')
@@ -411,7 +420,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       port.setField('dueDate', date)
       setProposals((value) => ({ ...value, schedule: false }))
       answerStep('when')
-    }, [answerStep, port])
+    }, [answerStep, choose, port])
     const readWords = useCallback((text: string) => today === null ? null : readHabitWhenWords(text, {
       referenceDate: today, locale, timeZone, language: supportedLocale, allowPast: mode === 'edit', itemType: form.getValues().itemType, deliberateType,
     }), [deliberateType, form, locale, mode, supportedLocale, timeZone, today])
@@ -465,11 +474,11 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       answerStep('when')
     }, [answerStep, setProposals])
     const answerTime = useCallback((time: string | null) => {
-      controller.releaseDueTime()
+      choose('dueTime')
       answerHabitTime(port, time, formHoldsTimelessReminder(form.getValues()))
       setProposals((value) => ({ ...value, time: false }))
       answerStep('time')
-    }, [answerStep, controller, form, port])
+    }, [answerStep, choose, form, port])
     const answerReminder = useCallback((remind: boolean) => {
       answerHabitReminder(port, remind)
       advance()
@@ -589,7 +598,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const [proposals, setProposals, readProposals] = useLatestState<GuidedHabitProposals>(NO_PROPOSALS)
     const [deliberateType, setDeliberateType] = useState<DeliberateType>(null)
     const switches = useModeSwitches(form, helpers, setAnswers, readProposals)
-    const { controller, ownership, ownPhraseDate } = useFormController(options, switches, deliberateType, readAnswers)
+    const { controller, ownership, ownPhraseDate, choose } = useFormController(options, switches, deliberateType, readAnswers)
     const isGeneral = helpers.isGeneral
     const supportedLocale = resolveSupportedLocale(locale)
     const localRead = useMemo(() => readTypedHabitPhrase(watched.title, supportedLocale, deliberateType, isGeneral), [deliberateType, isGeneral, supportedLocale, watched.title])
@@ -668,7 +677,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       }
       if (repeatAwaitsStart.current) startRepeat()
     }, [holdPhraseDate, localRead, readAnswers, setProposals, startRepeat, typedDate]))
-    const { answerWhen, keepProposedWhen, chooseDate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerReminder } = useFlowAnswers({ options, controller, deliberateType, step: current.step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, touched })
+    const { answerWhen, keepProposedWhen, chooseDate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerReminder } = useFlowAnswers({ options, controller, deliberateType, step: current.step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, touched, choose })
     const markTypeDeliberate = useCallback((type: 'task' | 'habit') => {
       if (form.getValues().itemType !== type) setProposals((value) => (value.schedule ? { ...value, schedule: false } : value))
       setDeliberateType(type)

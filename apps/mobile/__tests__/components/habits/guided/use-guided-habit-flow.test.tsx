@@ -141,4 +141,30 @@ describe('mobile guided habit flow against a late answer of Orbit', () => {
     expect(flow().proposals.time).toBe(false)
     expect(values().emoji).toBe('🪴')
   })
+
+  it('proposes no time over one the person answered on the Time step, then typed over and deleted in the name', async () => {
+    const arrive = holdRead()
+    const { flow, values, say } = mount()
+    act(() => { flow().answerTime('08:00') })
+    say('water the plants at 9')
+    say('water the plants')
+    await settle(() => { void flow().leavePhrase() })
+    await arrive(flow)
+    expect(values().dueTime).toBe('')
+    expect(flow().proposals.time).toBe(false)
+  })
+
+  it.each([
+    ['Today', (flow: ReturnType<typeof useGuidedHabitFlow>) => flow.answerWhen('today')],
+    ['a picked date', (flow: ReturnType<typeof useGuidedHabitFlow>) => flow.chooseDate('2027-01-05')],
+  ])('keeps a task as a task when the person answered %s on the When step, then typed a repeat in the name and deleted it', async (_, answer) => {
+    const arrive = holdRead()
+    const { flow, values, say } = mount()
+    act(() => { answer(flow()) })
+    say('water the plants every day')
+    say('water the plants')
+    await settle(() => { void flow().leavePhrase() })
+    await arrive(flow)
+    expect(values()).toMatchObject({ itemType: 'task', emoji: '🪴' })
+  })
 })
