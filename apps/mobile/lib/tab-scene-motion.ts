@@ -4,7 +4,12 @@ import { resolveMotionPreset } from '@orbit/shared/theme'
 import { SHELL_ROOT_PATHS, resolveTabSwitchDirection } from '@orbit/shared/utils'
 import { toAnimatedEasing } from '@/lib/motion'
 
-function getTabRoutePath(routeName: string): string {
+const { enterDuration, exitDuration } = resolveMotionPreset('tab-switch')
+
+/** How long a tab switch runs, so a leaving tab is out of sight after it. */
+export const TAB_SWITCH_DURATION = Math.max(enterDuration, exitDuration)
+
+export function getTabRoutePath(routeName: string): string {
   return routeName === 'index' ? '/' : `/${routeName}`
 }
 
