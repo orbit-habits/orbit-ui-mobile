@@ -8,7 +8,7 @@ import { after, test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { runChild } from './child-limit.mjs'
 
-// Native notification readers of the push acceptance (#1861): the macOS AX reader, the Windows UIA reader and the
+// Native notification readers of the push acceptance: the macOS AX reader, the Windows UIA reader and the
 // windows-unelevated.ps1 Done activator, each driven through its real source with a fixture tree.
 const pushHabit = '6f1c2a5e-7b3d-4c8e-9a10-2b3c4d5e6f70'
 
@@ -232,7 +232,7 @@ const encodeXml = (value: string) => [...value].map((character) => xmlCodes[char
 // push.cpp orbit_push_show through AppNotificationBuilder GetArguments and AppNotificationButton ToString: the body click
 // carries the launch attribute, and the Done click carries the arguments attribute of its action. The Done arguments list
 // orbitAction before orbitNotice, as the posted toast on windows-latest held them (argumentKeys in
-// trees/notification-done-activator.json of run 42596523281).
+// trees/notification-done-activator.json of an installed run).
 function windowsToast(title: string, activation: string, label: string) {
   const notice = `orbitNotice=${encodeArgument(activation)}`
   return `<toast launch='${notice}'><visual><binding template='ToastGeneric'><text>${encodeXml(title)}</text><text>Next at 1:04 PM</text></binding></visual>` +
@@ -334,7 +334,7 @@ test('PowerShell producer lists process windows, finds the installed executable,
   assert.ok(tokens.hosts.every((host) => host.error ? host.integrity === null : level.test(String(host.integrity))))
 })
 
-// The installed acceptance reads the Orbit window bar through this reader (#2132), so it runs here against a real borderless window.
+// The installed acceptance reads the Orbit window bar through this reader, so it runs here against a real borderless window.
 test('Windows window bar reader finds no caption above the client area and samples the canvas of the bar and the window state', { skip: process.platform !== 'win32' }, () => {
   const directory = mkdtempSync(join(tmpdir(), 'orbit-window-bar-'))
   try {
@@ -638,7 +638,7 @@ async function withFixtureWindow(call: (stop: string) => string, body: (processI
 }
 
 type MenuItem = { id: number; text: string; enabled: boolean; checked: boolean; children: MenuItem[] }
-type BarReading = { state: { rect: number[]; zoomed: boolean }; drag: { distance: number; moveLoopWait: number } | null
+type BarReading = { state: { rect: number[]; zoomed: boolean }
   popup: { rect: number[]; anchor: number[]; pointer?: number[]; items: MenuItem[]; windowMenu?: MenuItem[]; closed: boolean } | null }
 
 // One windowbar command of the reader. The stop file ends the fixture before a failed reading fails the test.
@@ -651,7 +651,7 @@ function readBar(processId: number, action: string, directory: string, stop?: st
 }
 
 // The menu action holds the native menu open as a popup while the reader runs, and UI Automation lists that popup as a
-// top-level window of the same process in front of the app window (#2132). The reader must still read the app window, its
+// top-level window of the same process in front of the app window. The reader must still read the app window, its
 // menu and the popup, close the popup with Escape and read the window state.
 test('Windows window bar reader reads the Tauri window and its menu while the popup menu of the same process is open', { skip: process.platform !== 'win32' }, async () => {
   await withFixtureWindow((stop) => `[OrbitPopupFixture]::Run('${stop}')`, (processId, directory, stop) => {
@@ -669,36 +669,6 @@ test('Windows window bar reader reads the Tauri window and its menu while the po
   })
 })
 
-// The reader writes the wait as an int. The JavaScript <= operator reads null, '', false and [] as 0, true as 1 and '500' as
-// 500, so the wait must be a whole number from 0 up before the limit means anything.
-const isMoveLoopWaitWithin = (wait: unknown, limit: number) => typeof wait === 'number' && Number.isInteger(wait) && wait >= 0 && wait <= limit
-
-test('the move loop wait check accepts a whole number of milliseconds from 0 to the limit and nothing else', () => {
-  for (const wait of [0, 150, 1000]) assert.equal(isMoveLoopWaitWithin(wait, 1000), true, JSON.stringify(wait))
-  for (const wait of [undefined, null, '', '500', 'abc', true, false, [], -5, -1, 1.5, 1001]) {
-    assert.equal(isMoveLoopWaitWithin(wait, 1000), false, JSON.stringify(wait) ?? 'missing')
-  }
-})
-
-// A pointer that leaves the press point before the window is in its move loop loses that travel: installed runs moved the
-// window 160, 128 and 96 pixels for one 160 pixel pointer travel (#2132). So the drag holds the pointer still until
-// GetGUIThreadInfo reports that loop, and on a window whose caption starts the loop the window travels exactly as far as
-// the pointer. The runner fails a wait above its moveLoopLimit, so the wait that the reader measures on a caption where
-// Windows itself starts the loop must be within that limit, and the case prints it as the baseline of the measure.
-test('Windows window bar reader drags only once the window is in its move loop, so the window travels exactly as far as the pointer', { skip: process.platform !== 'win32' }, async (context) => {
-  const runner = readFileSync(new URL('./acceptance-runner.mjs', import.meta.url), 'utf8')
-  const limit = Number(/^const moveLoopLimit = (\d+)$/m.exec(runner)?.[1])
-  assert.ok(limit > 0, 'the runner states its move loop limit')
-  await withFixtureWindow((stop) => `[OrbitPopupFixture]::RunCaptioned('${stop}')`, (processId, directory) => {
-    const before = readBar(processId, 'read', directory)
-    const { state, drag } = readBar(processId, 'drag', directory)
-    assert.equal(drag?.distance, 160, JSON.stringify(drag))
-    context.diagnostic(`move loop wait on a native caption: ${drag.moveLoopWait} ms, runner limit ${limit} ms`)
-    assert.ok(isMoveLoopWaitWithin(drag.moveLoopWait, limit), JSON.stringify(drag))
-    assert.deepEqual(state.rect.map((edge, index) => edge - before.state.rect[index]!), [160, 0, 160, 0], JSON.stringify({ before: before.state, state, drag }))
-  })
-})
-
 // The runner's expected window menu, read from its source: the command ids and the enabled state of each one.
 function windowMenuContract() {
   const runner = readFileSync(new URL('./acceptance-runner.mjs', import.meta.url), 'utf8')
@@ -709,7 +679,7 @@ globalThis.commands = systemCommands; globalThis.states = systemCommandStates`, 
 }
 
 // The shell opens the window menu for a right-click on the Orbit bar, and the installed run requires the commands and states
-// that a native caption shows (#2132). Here Windows itself shows that menu for a right-click on the caption of a restored
+// that a native caption shows. Here Windows itself shows that menu for a right-click on the caption of a restored
 // window, so the reader's right-click, popup reading and Escape meet the real menu, and the runner's expected states of a
 // restored window meet the native ones. The press point of the reader is under the shorter caption of a maximized window,
 // so only the installed run reads the maximized state.

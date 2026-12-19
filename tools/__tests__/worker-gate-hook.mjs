@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { workerSettings } from "../lib/worker.mjs"
+import { GATE_TIMEOUT_SECONDS } from "../lib/gate-commands.mjs"
 import { MOBILE_COMMAND_FILES, VITEST_BUDGET_MS, gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 const dir =join(root, "gate-hook")
@@ -31,8 +32,51 @@ const helperCases = () => {
   const listed = Object.fromEntries(Object.entries(resultOf(byProject) ?? {}).map(([project, paths]) => [project, paths.map((path) => basename(path))]))
   same("worker-gate-hook: one helper call lists the related test files of each project by its name", [byProject.status, listed.jsdom, listed.chromium], [0, ["jsdom.test.mjs"], ["chromium.test.mjs"]])
 }
+const quiet = (run) => { const keep = console.error; const logged = []; console.error = (message) => logged.push(message); try { return [run(), logged] } finally { console.error = keep } }
+/** A web workspace with real Vitest and one test in each of the `jsdom` and `chromium` projects, so the gate lists, starts and stops real commands. */
+const chromiumLimitCases = () => {
+  const top = join(root, "gate-hook-limit")
+  const put = (path, body) => { mkdirSync(dirname(join(top, path)), { recursive: true }); writeFileSync(join(top, path), body) }
+  const commit = (message) => { for (const args of [["add", "-A"], ["commit", "-q", "-m", message]]) spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: top }) }
+  const slow = (milliseconds) => `test("slow", () => new Promise((done) => setTimeout(done, ${milliseconds})), ${milliseconds * 2})\n`
+  const browserTest = (body) => put("apps/web/chromium.test.mjs", `import { expect, test } from "vitest"\nimport "./used.mjs"\n${body}`)
+  const projects = ["jsdom", "chromium"].map((name) => ({ test: { name, include: [`${name}.test.mjs`] } }))
+  put(".gitignore", "node_modules\n")
+  put("apps/web/package.json", "{}")
+  put("apps/web/vitest.config.mjs", `export default ${JSON.stringify({ test: { projects } })}\n`)
+  put("apps/web/vitest/shard-timings.json", JSON.stringify({ durationMsByFile: { chromium: {} } }))
+  put("apps/web/used.mjs", "export default 1\n")
+  browserTest(slow(60000))
+  mkdirSync(join(top, "tools", "lib", "deleted-test-guard"), { recursive: true })
+  copyFileSync(toolPath("lib/deleted-test-guard/vitest-helper.mjs"), join(top, "tools", "lib", "deleted-test-guard", "vitest-helper.mjs"))
+  spawnSync("git", ["init", "-q", "--initial-branch=main"], { cwd: top })
+  commit("base")
+  spawnSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], { cwd: top })
+  symlinkSync(join(REPO_ROOT, "node_modules"), join(top, "node_modules"), "junction")
+  put("apps/web/used.mjs", "export default 2\n")
+  commit("work")
+  const record = () => JSON.parse(readFileSync(join(top, ".git", "orbit-gate.json"), "utf8"))
+  const isBrowser = ({ args }) => args.includes("--project=chromium")
+  const stubbed = (name, browser) => quiet(() => [gate({ cwd: top, run: name, execute: (where, entry) => ({ command: text(entry), ok: true, tail: "", ...(isBrowser(entry) ? browser : {}) }) })?.decision ?? null, record().green])
+  const [stopped, stoppedLog] = stubbed("stub-limit", { ok: false, timedOut: true, tail: "spawnSync npx ETIMEDOUT" })
+  same("worker-gate-hook: a chromium command that ends with ETIMEDOUT records green and writes to stderr that CI runs the tests", [stopped, stoppedLog.length, /CI runs those tests.*--project=chromium/s.test(stoppedLog[0])], [[null, true], 1, true])
+  same("worker-gate-hook: a chromium command that exits 1 records red", stubbed("stub-exit", { ok: false, timedOut: false })[0], ["block", false])
+  const [spent] = quiet(() => { let calls = 0; return [gate({ cwd: top, run: "spent", clock: () => (calls++ < 2 ? 0 : 2000000), execute: (where, entry) => ({ command: text(entry), ok: true, tail: "" }) }), record().green] })
+  same("worker-gate-hook: a chromium command with no time left in the hook does not run and records green", spent, [null, true])
+  // The clock gives the chromium command, the last one, only `limitMs` of the hook time, so the real command reaches a real limit.
+  const real = (name, limitMs) => { let calls = 0; return quiet(() => [gate({ cwd: top, run: name, clock: () => (calls++ < 2 ? 0 : GATE_TIMEOUT_SECONDS * 1000 - 30000 - limitMs) })?.reason ?? "", record().green]) }
+  const [[, cut], cutLog] = real("real-limit", 10000)
+  T("worker-gate-hook: a real chromium command that passes its limit records green", cut === true && cutLog.length === 1 && cutLog[0].includes("--project=chromium"), JSON.stringify([cut, cutLog]))
+  browserTest(`test("broken", () => expect(1).toBe(2))\n${slow(300000)}`)
+  commit("broken")
+  const [[reason, green], brokenLog] = real("real-fail", 180000)
+  T("worker-gate-hook: a real chromium assertion failure stops the command before a slow test and records red", green === false && brokenLog.length === 0 && reason.includes("--bail=1") && reason.includes("AssertionError"), JSON.stringify([reason, green, brokenLog]))
+  const order = gateCommands(top, ["apps/web/used.mjs", "tools/lib/x.mjs"], () => true, (program, args, options) => (put("tools/check-dashes.mjs", ""), spawnSync(program, args, options))).map(text)
+  T("worker-gate-hook: the chromium command is the last one, so its limit takes no time from another command", order.length === 3 && order[2].includes("--project=chromium") && order[1].startsWith("node tools/check-dashes.mjs"), JSON.stringify(order))
+}
 export const cases = () => {
   helperCases()
+  chromiumLimitCases()
   write("apps/web/package.json", JSON.stringify({ scripts: { "type-check": "x", lint: "x" } }))
   for (const path of ["tools/lib/alpha.mjs", "tools/__tests__/alpha.mjs", "tools/test-tools.mjs", "tools/check-dashes.mjs", "eslint-rules/package.json"]) write(path, "")
   write("tools/__tests__/skills.mjs", 'export const named = ["SKILL.md", "../replay-scripts.json"]\n')
@@ -74,7 +118,7 @@ export const cases = () => {
   const helper = (top, chromium = [], jsdom = []) => ({ status: 0, stdout: `noise\n@@RESULT@@${JSON.stringify(Object.fromEntries(Object.entries({ jsdom, chromium }).map(([project, files]) => [project, files.map((file) => join(realpathSync(join(top, "apps/web")), file))])))}\n` })
   const related = (top, path, spawn) => gateCommands(top, [path], () => true, spawn).map(text)
   const rest = "npx vitest related --run --passWithNoTests --project=!chromium a.tsx"
-  const browser = "npx vitest related --run --passWithNoTests --project=chromium a.tsx"
+  const browser = "npx vitest related --run --passWithNoTests --project=chromium --bail=1 a.tsx"
   // The fake answers the `chromium` list with `names` and the list of the other projects with `others`.
   const lists = (names, others = []) => () => helper(split, names, others)
   const files = (...names) => lists(names)
@@ -90,7 +134,6 @@ export const cases = () => {
   const shards = (commands) => commands.filter((entry) => entry.includes("--shard=")).length
   same("worker-gate-hook: a set of three shards keeps the two that fit the test budget", shards(planned([], [a, b, c, fresh])), 2)
   same("worker-gate-hook: chromium tests that fit their own budget but pass the shared test budget are left to CI", planned(["__tests__/long.test.tsx"], [b, c]), [shard(1, 2, b, c), shard(2, 2, b, c)])
-  const quiet = (run) => { const keep = console.error; const logged = []; console.error = (message) => logged.push(message); try { return [run(), logged] } finally { console.error = keep } }
   const [missing, missingLog] = quiet(() => related(split, "apps/web/a.tsx", () => ({ status: 1, stdout: "", stderr: "Error: Cannot find package 'vitest'" })))
   same("worker-gate-hook: a list that exits 1 with a missing vitest skips chromium and logs the error", [missing, missingLog.length, missingLog[0].includes("Cannot find package 'vitest'")], [[rest], 1, true])
   const [lost, lostLog] = quiet(() => related(split, "apps/web/a.tsx", () => ({ status: null, stdout: null, error: new Error("ETIMEDOUT") })))

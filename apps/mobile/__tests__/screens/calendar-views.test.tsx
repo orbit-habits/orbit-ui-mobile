@@ -150,6 +150,7 @@ vi.mock("expo-router", () => ({
   useRouter: () => ({ push: state.routerPush, replace: vi.fn(), setParams: state.routerSetParams }),
   useLocalSearchParams: () => state.routeParams,
   usePathname: () => "/calendar",
+  useFocusEffect: () => {},
 }));
 
 vi.mock('@/components/calendar-sync/calendar-import-content', () => ({
@@ -578,6 +579,9 @@ describe("CalendarScreen views (mobile)", () => {
     }
   })
 
+  // WHY: each poll renders the whole screen, and on a loaded machine that passes the 1 s default of vi.waitFor https://vitest.dev/api/vi.html#vi-waitfor
+  const HELD_WAIT = { timeout: 10_000 }
+
   it.each(['month', 'range'] as const)('keeps the %s body mounted when the held profile resolves', async (view) => {
     const response = requestFixture(`${API.habits.calendarMonth}?dateFrom=2026-09-01&dateTo=2026-09-30`)
     expect(response.status).toBe(200)
@@ -596,7 +600,7 @@ describe("CalendarScreen views (mobile)", () => {
       await vi.waitFor(async () => {
         await TestRenderer.act(async () => {})
         expect(queryClient.getQueriesData({ queryKey: habitKeys.calendarPrefix() })[0]?.[1]).toEqual(response.body)
-      })
+      }, HELD_WAIT)
       expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('pending')
       const grid = findGrid()
       expect(grid).toBeDefined()
@@ -608,7 +612,7 @@ describe("CalendarScreen views (mobile)", () => {
         await TestRenderer.act(async () => {})
         expect(queryClient.getQueryState(profileKeys.detail())?.status).toBe('success')
         expect(findHost('calendar-day-skeleton')).toBeUndefined()
-      })
+      }, HELD_WAIT)
       expect.soft(findGrid() === grid).toBe(true)
       expect.soft(findHost('calendar-stats') === figures).toBe(true)
       if (daySlot) expect.soft(findHost('calendar-day-card-slot') === daySlot).toBe(true)

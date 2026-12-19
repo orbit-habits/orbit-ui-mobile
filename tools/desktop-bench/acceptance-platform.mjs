@@ -114,12 +114,8 @@ export async function install(installer, output) {
 
 const lsregister = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 
-// usernoted starts a notification response at the copy LaunchServices finds for the bundle identifier, a lookup that "uses various
-// heuristics in case multiple apps have the same bundle ID" (NSWorkspace.h). In run 42704572115 it started the build copy, so every
-// harness copy leaves LaunchServices and the disk; lsregister -u exits 1 for a vanished path, so only present copies are unregistered.
-// sudo ditto does not register the installed copy, and the lookup finds an unregistered copy only through Spotlight (lsregister
-// answers -10814 "from spotlight"), so in run 42799395483 it found none: lsregister -f registers it before the ranking is read.
-// Bundle paths are macOS paths on every host that runs this check.
+// A notification click can start any copy with the same bundle identifier, so only the installed copy stays.
+// sudo ditto does not register that copy, so lsregister -f registers it. Bundle paths are macOS paths on every host.
 export async function keepInstalledLaunchCopy(application, harnessDirectories, host) {
   const identifier = (await host.execute('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', posix.join(application, 'Contents/Info.plist')])).trim()
   const others = (await host.bundles(identifier)).copies.filter((path) => path !== application)
@@ -259,14 +255,9 @@ export async function activateUnelevated({ executable, output, name, title, labe
 }
 
 const apsctl = '/System/Library/PrivateFrameworks/ApplePushService.framework/apsctl'
-// The image keychain gives every runner one apsd identity: the courier rolls that token and apsd drops the reminder as "a
-// completely unknown token". Without a keychain apsd creates one ("created keychain") and gets a new public token.
+// All runner images share one apsd identity and its token gets rejected. Without this keychain apsd makes a new one.
 const apsdKeychain = '/Library/Keychains/apsd.keychain'
-// The macos-latest image leaves com.apple.apsd and com.apple.notificationcenterui.agent unloaded: `launchctl print` finds
-// neither service, apsctl answers "Connection invalid" and usernoted cannot reach Notification Center. Then no
-// authorization alert shows and no APNs token arrives. Hosted probes loaded both through launchd, as a login does, and a
-// Developer ID signed app then got its authorization answer and an 80-byte APNs token. An `open -b` start of Notification
-// Center showed no alert, because launchd vends no service for it.
+// The macos-latest image leaves both push agents unloaded, so no alert shows and no APNs token arrives.
 const pushServices = [
   { domain: 'system', label: 'com.apple.apsd', plist: '/System/Library/LaunchDaemons/com.apple.apsd.plist', freshKeychain: apsdKeychain },
   { domain: 'gui', label: 'com.apple.notificationcenterui.agent', plist: '/System/Library/LaunchAgents/com.apple.notificationcenterui.plist' },

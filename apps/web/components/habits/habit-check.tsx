@@ -3,7 +3,7 @@ import { animate } from 'motion/react'
 import { motionSprings, resolveMotionPreset } from '@orbit/shared/theme'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import { HABIT_CHECK_PATH, HABIT_CHECK_PERIMETER, habitCheckProgress } from '@orbit/shared/utils/habit-row-status'
-import { Check } from '@/components/ui/icons'
+import { Check, Plus, X } from '@/components/ui/icons'
 import { useListBulk, useListScope } from '@/components/motion/list-motion'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 
@@ -12,6 +12,13 @@ interface HabitCheckProps {
   label?: string
   unavailable?: boolean
   progress?: { done: number; total: number }
+  slipped?: boolean
+}
+
+function SlipMark({ slipped }: Readonly<{ slipped: boolean }>) {
+  return slipped
+    ? <X aria-hidden="true" data-habit-check-slip="logged" className="relative" size={16} strokeWidth={2} color="var(--status-bad)" />
+    : <Plus aria-hidden="true" data-habit-check-slip="open" className="relative" size={16} strokeWidth={2} color="var(--status-bad)" />
 }
 
 function CheckProgressStroke({ ratio, bad }: Readonly<{ ratio: number; bad: boolean }>) {
@@ -34,7 +41,7 @@ function useCompletionSettle(done: boolean): number | null {
   return logged && !reduced ? resolveMotionPreset('success-feedback').scaleFrom : null
 }
 
-export function HabitCheck({ status, label, unavailable = false, progress }: Readonly<HabitCheckProps>) {
+export function HabitCheck({ status, label, unavailable = false, progress, slipped }: Readonly<HabitCheckProps>) {
   const ratio = habitCheckProgress(progress)
   const done = status === 'done' || (status !== 'bad' && progress !== undefined && ratio === 1)
   const settleFrom = useCompletionSettle(done)
@@ -70,6 +77,7 @@ export function HabitCheck({ status, label, unavailable = false, progress }: Rea
       {done ? <span data-habit-check-feedback="" aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit]" /> : null}
       {done ? <Check aria-hidden="true" className="relative" size={16} strokeWidth={2.5} color="var(--bg)" /> : null}
       {!done && ratio > 0 ? <CheckProgressStroke ratio={ratio} bad={status === 'bad'} /> : null}
+      {slipped === undefined ? null : <SlipMark slipped={slipped} />}
     </span>
   )
 }

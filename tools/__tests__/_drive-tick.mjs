@@ -857,7 +857,7 @@ const ticketCheckCases = async () => {
   lifePulls.ui.push(partPull(31, 2, ["apps/web/eslint.config.mjs"], greenChecks()))
   lifeScene.calls.length = 0
   await lifeScene.run()
-  same("drive: ticket check: a granted ui#30 does not open ui#31 of the same driver-filed ticket", [only(lifeScene.calls, "merge").length, commentsOf(lifeScene.calls, 7).some((text) => text.includes("ui#31 cannot merge") && text.includes("`design-system`"))], [0, true])
+  same("drive: ticket check: a granted ui#30 does not open ui#31 of the same driver-filed ticket", [only(lifeScene.calls, "merge").length, commentsOf(lifeScene.calls, 31).some((text) => text.includes("ui#31 cannot merge") && text.includes("`design-system`"))], [0, true])
 
   const widenBoard = grantBoard()
   const widenPulls = { ui: [partPull(30, 1, ["apps/mobile/eslint.config.js"], pendingChecks())] }
@@ -871,7 +871,7 @@ const ticketCheckCases = async () => {
   widenScene.calls.length = 0
   await widenScene.run()
   const widenReq2 = widenScene.hq.lines.findLast((line) => line.kind === "request")
-  same("drive: ticket check: a new locked path pushed to ui#30 outside grant.paths gives lock:design-system and asks Ecliptic again", [only(widenScene.calls, "merge").length, commentsOf(widenScene.calls, 7).some((text) => text.includes("ui#30 cannot merge") && text.includes("eslint-rules/x.cjs")), widenReq2.id !== widenReq1.id], [0, true, true])
+  same("drive: ticket check: a new locked path pushed to ui#30 outside grant.paths gives lock:design-system and asks Ecliptic again", [only(widenScene.calls, "merge").length, commentsOf(widenScene.calls, 30).some((text) => text.includes("ui#30 cannot merge") && text.includes("eslint-rules/x.cjs")), widenReq2.id !== widenReq1.id], [0, true, true])
   decideHq(widenScene, widenReq2.id, "no")
   widenScene.calls.length = 0
   await widenScene.run()
@@ -5573,7 +5573,7 @@ const formerNameCases = async () => {
   const rule = () => ({ ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })], api: [], landing: [] })
   const unlabelled = scenario({ tickets: [ticket(7)], pulls: rule() })
   await unlabelled.run()
-  const lockReport7 = needsOwnerComments(unlabelled.calls, 7)[0].split("\n").slice(1).join("\n")
+  const lockReport7 = needsOwnerComments(unlabelled.calls, 30)[0].split("\n").slice(1).join("\n")
   const refused = scenario({ tickets: [ticket(7, { comments: [comment("needs-owner", lockReport7, -30 * MINUTE), comment("owner-answer", `Decided in Ecliptic: no. Question: ${reportOf(lockReport7, "").question}`, -20 * MINUTE)] })], pulls: rule(), ...MOVED })
   await refused.run()
   same("drive: a no of projectOwner on a lock parks the pull request and asks no second time", [only(refused.calls, "editLabels").map((entry) => entry[3].add), needsOwnerComments(refused.calls, 7).length], [[["parked"]], 0])
@@ -7990,7 +7990,8 @@ const releaseCases = async () => {
   const held = scenario({ releasePorts: fakePorts([], { terraform: true }) })
   await held.release()
   const created = only(held.calls, "createTicket")
-  same("drive: a held API step files one harness Bug ticket that names the step, with no needs:owner comment and no needs:owner label", [created.length, created[0]?.[1].labels, created[0]?.[1].body.includes("api-staging"), only(held.calls, "comment").length], [1, BUG_LABELS, true, 0])
+  same("drive: a held API step files one harness Bug ticket that names the step, with owner-work so no build starts on it, and no needs:owner label", [created.length, created[0]?.[1].labels, created[0]?.[1].body.includes("api-staging")], [1, [...BUG_LABELS, "owner-work"], true])
+  same("drive: a held release step writes the one notice record of its ticket, so the owner gets no second owner-work message", only(held.calls, "comment").map((entry) => entry[3].split("\n")[0]), ["<!-- orbit-drive:notice -->"])
   same("drive: a held release step looks for an open ticket by the harness label", only(held.calls, "gh").filter((entry) => entry[1].startsWith("issue list")).map((entry) => entry[1].includes("--label harness") && !entry[1].includes(OWNER_LABEL)), [true])
   await held.release()
   same("drive: the next release tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
@@ -8206,12 +8207,12 @@ const noticeCases = async () => {
   const lockHash = "94a9539649966538"
   const lockFiles = ["tools/__tests__/_drive-tick.mjs", "tools/__tests__/order.mjs", "tools/drive.mjs", "tools/lib/order.mjs"]
   const lockText = `ui#2770 cannot merge: it changes ${lockFiles.join(", ")} (needs the \`gate\` label).\n<!-- orbit-drive-key:${lockHash} -->`
-  const lockScene = (decision, extraComments = []) => {
+  const lockScene = (decision) => {
     const board = [ticket(lockTicket, {
       title: "Start no build for a ticket that only waits on a release or a scheduled run",
       body: "Class: remaining-wait-on-run-is-buildable\n\n## Permanent fix\n\n`tools/__tests__/_drive-tick.mjs`\n",
       labels: ["Bug", "repo:ui", "parity:no", "harness", OWNER_LABEL],
-      comments: [{ id: "IC_lock", url: "https://example.test/IC_lock", author: "thomasluizon", body: marked("needs-owner", lockText), createdAt: lockAt, kind: "needs-owner" }, ...extraComments],
+      comments: [{ id: "IC_lock", url: "https://example.test/IC_lock", author: "thomasluizon", body: marked("needs-owner", lockText), createdAt: lockAt, kind: "needs-owner" }],
     })]
     const scene = scenario({
       tickets: board,
@@ -8220,10 +8221,7 @@ const noticeCases = async () => {
     })
     scene.env.now = () => Date.parse("2026-11-30T22:37:21Z")
     keepWrites(scene, board)
-    const id = extraComments.length === 0
-      ? questionId(2416, lockHash, lockAt)
-      : questionId(2416, reportOf(extraComments.at(-1).body.split("\n").slice(1).join("\n"), extraComments.at(-1).createdAt, "owner-question").hash, extraComments.at(-1).createdAt)
-    scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id, decision, note: null, via: "ecliptic" })
+    scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: questionId(2416, lockHash, lockAt), decision, note: null, via: "ecliptic" })
     return { scene, board }
   }
   const manyLocked = Array.from({ length: 12 }, (_, index) => `eslint-rules/locked-${index}.cjs`)
@@ -8234,7 +8232,7 @@ const noticeCases = async () => {
   })
   keepWrites(manyLock, manyLockBoard)
   await manyLock.run()
-  same("drive: the lock reason for 12 locked paths names all 12", manyLocked.map((path) => [...manyLock.messages, ...commentsOf(manyLock.calls, lockTicket)].some((text) => text.includes(path))), manyLocked.map(() => true))
+  same("drive: the lock reason for 12 locked paths names all 12", manyLocked.map((path) => commentsOf(manyLock.calls, 2770).some((text) => text.includes(path))), manyLocked.map(() => true))
   const simLock = lockScene("yes")
   await simLock.scene.run()
   same("drive: a Sim decision on the recorded gate lock state adds gate, removes needs:owner, merges at the bar and posts 0 new needs-owner comments", [
@@ -8244,13 +8242,6 @@ const noticeCases = async () => {
     commentsOf(simLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
     only(simLock.scene.calls, "merge").map((entry) => [entry[1], entry[2]]),
   ], [true, false, true, 0, [["ui", 2770]]])
-
-  const queuedLock = lockScene("yes", [{ id: "IC_q", url: "https://example.test/IC_q", author: "thomasluizon", body: marked("owner-question", "May the driver change its own code for ui#2770?"), createdAt: "2026-11-30T22:31:40Z", kind: "owner-question" }])
-  await queuedLock.scene.run()
-  same("drive: a Sim decision after an owner-question on an unanswered lock report still adds gate and posts 0 new needs-owner comments", [
-    queuedLock.board[0].labels.includes("gate"),
-    commentsOf(queuedLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
-  ], [true, 0])
 
   const olderWorkerScene = (workerDecision, lockDecision = null) => {
     const workerAt = "2026-11-30T22:20:00Z"
@@ -8957,13 +8948,13 @@ const replanCases = async () => {
   const wideningOverCap = scenario({ tickets: wideningTickets, pulls: wideningPulls, judgeLock: { verdict: "name", paths: ["eslint-rules/x.cjs"], reason: "Rule.", source: "Body" } })
   keepWrites(wideningOverCap, wideningTickets, wideningPulls)
   await wideningOverCap.run()
-  same("drive: an over-cap pull request with an unsealed or widening locked path goes to needs:owner with no replan and no auto-close", [
+  same("drive: an over-cap pull request with an unsealed or widening locked path goes to the owner with no replan and no auto-close", [
+    needsOwnerComments(lockedOverCap.calls, 30).length > 0,
     lockedOverCapTickets[0].labels.includes(OWNER_LABEL),
-    needsOwnerComments(lockedOverCap.calls, 7).length,
     wideningTickets[0].labels.includes(OWNER_LABEL),
     ...noReplanOrClose(lockedOverCap),
     ...noReplanOrClose(wideningOverCap),
-  ], [true, 1, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  ], [true, false, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 
   const forkLockedTickets = [ticket(7, { comments: [replanRecord(1, branch, "split")] })]
   const forkLocked = scenario({ tickets: forkLockedTickets, pulls: { ui: [pull(30, { crossRepository: true, files: ["tools/drive.mjs"], diffFiles: [diffFile("tools/drive.mjs", 59000)] })] } })
@@ -8974,9 +8965,9 @@ const replanCases = async () => {
   keepWrites(forkPlain, forkPlainTickets)
   await forkPlain.run()
   await forkPlain.run()
-  same("drive: an over-cap fork pull request on locked or unlocked paths goes to needs:owner with no replan, no close-stuck and no branch deletion", [
-    forkLockedTickets[0].labels.includes(OWNER_LABEL),
-    forkPlainTickets[0].labels.includes(OWNER_LABEL),
+  same("drive: an over-cap fork pull request on locked or unlocked paths goes to the owner with no replan, no close-stuck and no branch deletion", [
+    needsOwnerComments(forkLocked.calls, 30).length > 0,
+    needsOwnerComments(forkPlain.calls, 30).length > 0,
     only(forkLocked.calls, "reviewGatePull").length,
     ...noReplanOrClose(forkLocked),
     ...noReplanOrClose(forkPlain),
@@ -9268,13 +9259,13 @@ const lockCases = async () => {
     await entry.run()
     return entry
   }
-  const reports = (entry) => needsOwnerComments(entry.calls, 7)
+  const reports = (entry) => needsOwnerComments(entry.calls, 30)
   const labelled = (entry) => only(entry.calls, "editLabels").map((call) => call[3].add?.[0])
   const rule = await settled([], ["eslint-rules/x.cjs"])
-  same("drive: a rule file with no design-system label on the ticket goes to needs:owner and does not merge", [only(rule.calls, "merge").length, reports(rule).length, labelled(rule), rule.launched.length], [0, 1, ["needs:owner"], 0])
+  same("drive: a rule file with no design-system label on the ticket holds its pull request with no label and does not merge", [only(rule.calls, "merge").length, reports(rule).length, labelled(rule), rule.launched.length], [0, 1, [], 0])
   T("drive: the report of a locked path names the path and the label", /eslint-rules\/x\.cjs/.test(reports(rule)[0] ?? "") && /design-system/.test(reports(rule)[0] ?? ""), reports(rule).join(" | "))
   const red = await settled([], ["eslint-rules/x.cjs"], { checks: [check("Unit Tests", "FAILURE"), ...lint] })
-  same("drive: a locked path with a red check goes to needs:owner and gets no ci-fix order", [reports(red).length, red.launched.length], [1, 0])
+  same("drive: a locked path with a red check holds its pull request and gets no ci-fix order", [reports(red).length, red.launched.length], [1, 0])
   const open = await settled(["design-system"], ["eslint-rules/x.cjs"])
   same("drive: the design-system label on the ticket lets a rule file merge", [only(open.calls, "merge").length, reports(open).length], [1, 0])
   const driver = await settled([], ["tools/lib/worker.mjs"])
@@ -9300,11 +9291,11 @@ const lockCases = async () => {
   same("drive: a locked path with no open ticket parks the pull request with no merge and no order", [only(orphan.calls, "merge").length, orphan.launched.length, commentsOf(orphan.calls, 30).some((text) => text.includes("changes a locked path and no open ticket tracks it"))], [0, 0, true])
   const lintScript = (value) => JSON.stringify({ scripts: { lint: value } })
   const changed = await settled([], ["apps/web/package.json"], { gitRoutes: [[`show ${BASE}:apps/web/package.json`, lintScript("eslint .")], [`show ${HEAD}:apps/web/package.json`, lintScript("echo skip")]] })
-  same("drive: a package.json whose scripts.lint changed goes to needs:owner", [only(changed.calls, "merge").length, reports(changed).length], [0, 1])
+  same("drive: a package.json whose scripts.lint changed holds its pull request", [only(changed.calls, "merge").length, reports(changed).length], [0, 1])
   const config = (include) => `{\n  // the sources\n  "include": ${JSON.stringify(include)},\n}`
   const tsRoutes = (before, after) => [[`show ${BASE}:apps/web/tsconfig.json`, config(before)], [`show ${HEAD}:apps/web/tsconfig.json`, config(after)]]
   const widened = await settled([], ["apps/web/tsconfig.json"], { gitRoutes: tsRoutes(["src"], ["src", "e2e"]) })
-  same("drive: a tsconfig whose include changed goes to needs:owner", [only(widened.calls, "merge").length, reports(widened).length], [0, 1])
+  same("drive: a tsconfig whose include changed holds its pull request", [only(widened.calls, "merge").length, reports(widened).length], [0, 1])
   const kept = await settled([], ["apps/web/tsconfig.json"], { gitRoutes: tsRoutes(["src"], ["src"]) })
   same("drive: a tsconfig whose include and exclude are the same merges", [only(kept.calls, "merge").length, reports(kept).length], [1, 0])
   const workflow = (sha, run = "npm test") => `jobs:\n  checks:\n    steps:\n      - uses: SonarSource/sonarqube-scan-action@${sha}\n      - run: ${run}\n`
@@ -9314,7 +9305,7 @@ const lockCases = async () => {
   const gateAndPin = await settled([], ["tools/lib/worker.mjs", ".github/workflows/test.yml"], { gitRoutes: ciRoutes(workflow("2".repeat(40))) })
   same("drive: a gate review names each open CI lock change in its summary", [only(gateAndPin.calls, "reviewGatePull").length, commentsOf(gateAndPin.calls, 30).some((text) => text.includes("open CI lock: .github/workflows/test.yml: pin SonarSource/sonarqube-scan-action at jobs.checks.steps[0].uses"))], [1, true])
   const ran = await settled([], [".github/workflows/test.yml"], { gitRoutes: ciRoutes(workflow("2".repeat(40), "npm test || true")) })
-  same("drive: a test.yml diff that also changes a run text goes to needs:owner", [only(ran.calls, "merge").length, reports(ran).length], [0, 1])
+  same("drive: a test.yml diff that also changes a run text holds its pull request", [only(ran.calls, "merge").length, reports(ran).length], [0, 1])
   const unnamed = await settled(["design-system", "Bug"], ["eslint-rules/x.cjs"], { body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" })
   same("drive: a Bug ticket with the label does not open a locked path that its permanent fix leaves out", [only(unnamed.calls, "merge").length, reports(unnamed).length], [0, 1])
   // The lock judge settles a Bug ticket whose Permanent fix leaves a locked path out. A missing label never reaches it.
@@ -9447,7 +9438,7 @@ const lockCases = async () => {
     useless.entry.launched.length,
   ], [1, 0, false, 0, 0])
   const unlabelled = await judged({ verdict: "name", paths: [SUPPORT], reason: "x", source: "y" }, [NAMED_TEST, SUPPORT], { labels: ["Bug"] })
-  same("drive: lock judge: a missing design-system label goes to the owner and never reaches the judge", [only(unlabelled.entry.calls, "judgeLock").length, unlabelled.tickets[0].labels.includes("needs:owner"), only(unlabelled.entry.calls, "merge").length], [0, true, 0])
+  same("drive: lock judge: a missing design-system label goes to the owner and never reaches the judge", [only(unlabelled.entry.calls, "judgeLock").length, commentsOf(unlabelled.entry.calls, 30).some((text) => text.startsWith(marked("needs-owner", ""))), only(unlabelled.entry.calls, "merge").length], [0, true, 0])
 
   const manyRules = Array.from({ length: 6 }, (_, index) => `eslint-rules/unnamed-${index}.cjs`)
   const exhausted = await judged({ verdict: "owner", question: "Name it?", recommendation: "Sim", reason: "Unsure." }, ["eslint-rules/y.cjs", ...manyRules], { runs: 0, body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" })
@@ -9477,7 +9468,7 @@ const lockCases = async () => {
   await mainGraph.run()
   const mainShows = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "show" && call[2] === "origin/main:tools/drive.mjs").length
   const mainGreps = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "grep").length
-  same("drive: readLock reads the sets of origin/main once per repository in a tick, runs gate-review on graph paths and locks spec paths", [only(mainGraph.calls, "reviewGatePull").map((call) => call[2]), only(mainGraph.calls, "merge").map((call) => call[2]), needsOwnerComments(mainGraph.calls, 7).length, needsOwnerComments(mainGraph.calls, 8).length, mainShows, mainGreps], [[["tools/lib/extra.mjs"]], [30], 0, 1, 1, 1])
+  same("drive: readLock reads the sets of origin/main once per repository in a tick, runs gate-review on graph paths and locks spec paths", [only(mainGraph.calls, "reviewGatePull").map((call) => call[2]), only(mainGraph.calls, "merge").map((call) => call[2]), needsOwnerComments(mainGraph.calls, 30).length, needsOwnerComments(mainGraph.calls, 31).length, mainShows, mainGreps], [[["tools/lib/extra.mjs"]], [30], 0, 1, 1, 1])
   const unreadMain = scenario({
     tickets: [ticket(7), ticket(8)],
     pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), ...lint] }), pull(31, { tracks: 8, body: `Tracks ${REPOSITORY}#8\n\nRemaining: none`, headRef: "chore/ticket-8", headSha: NEXT_HEAD, commits: [{ sha: NEXT_HEAD, parents: 1 }], reviews: [review("APPROVED", NEXT_HEAD)], files: ["apps/web/ok.ts"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] },
@@ -9485,7 +9476,7 @@ const lockCases = async () => {
   const baseGit = unreadMain.env.git
   unreadMain.env.git = async (cwd, args) => ((args[0] === "show" || args[0] === "grep") && args.some((word) => String(word).startsWith("origin/main")) ? { status: 128, stderr: "missing main", stdout: "" } : baseGit(cwd, args))
   await unreadMain.run()
-  same("drive: a failed read of origin/main keeps the fixed lock lists and lets an ordinary path merge", [only(unreadMain.calls, "merge").map((call) => call[2]), needsOwnerComments(unreadMain.calls, 7).length, needsOwnerComments(unreadMain.calls, 8).length], [[31], 1, 0])
+  same("drive: a failed read of origin/main keeps the fixed lock lists and lets an ordinary path merge", [only(unreadMain.calls, "merge").map((call) => call[2]), needsOwnerComments(unreadMain.calls, 30).length, needsOwnerComments(unreadMain.calls, 31).length], [[31], 1, 0])
 }
 
 const CHECKS_FILE = ".github/required-checks.json"
@@ -9779,6 +9770,127 @@ const runnerSwitchCases = async () => {
   same("drive: the line of a window of 3 days 1 hour on day 3 is 72/73 of the cap, so the stub day keeps only its own share", [stub.line.toFixed(3), stub.slots], ["0.986", 3])
 }
 
+/** A lock holds its pull request only: the report, the link of the question and the answer stay on that pull request. */
+const pullHoldCases = async () => {
+  const locked = (number = 30, extra = {}) => pull(number, { headRef: `chore/ticket-7-part-${number - 29}`, files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })], ...extra })
+  const held = async ({ pulls = [locked()], ticks = 1, prepare = () => {}, ...extra } = {}) => {
+    const tickets = [ticket(7, extra)]
+    const state = { ui: pulls, api: [], landing: [] }
+    const scene = runningScene({ tickets, pulls: state })
+    keepWrites(scene, tickets, state)
+    // A comment of this driver has the time of the tick that writes it, so an answer and a later report keep their order.
+    const write = scene.env.github.comment
+    let now = NOW
+    scene.env.now = () => now
+    scene.env.github.comment = async (key, number, body) => {
+      await write(key, number, body)
+      const found = key === "tickets" ? tickets.find((entry) => entry.number === number) : state[key].find((entry) => entry.number === number)
+      if (found) found.comments.at(-1).createdAt = new Date(now).toISOString()
+    }
+    const run = async (count = 1) => { for (let index = 0; index < count; index += 1) { now += MINUTE; await tick(scene.env, scene.mem) } }
+    prepare(scene)
+    await run(ticks)
+    return { scene, run, tickets, pulls: state.ui }
+  }
+  const parts = [partComment(1, 4, "Paths: eslint-rules/"), partComment(2, 4, "Paths: apps/web/"), partComment(3, 4, "Needs: Part 1\nPaths: apps/mobile/"), partComment(4, 4, "Paths: packages/")]
+  const other = await held({ comments: parts, ticks: 3 })
+  same("drive: pull hold: while Part 1 waits for its seal, Parts 2 and 4 launch and Part 3 that needs Part 1 waits", other.scene.launched.map((entry) => entry.worktree.split("/").at(-1)), ["chore-ticket-7-part-2", "chore-ticket-7-part-4"])
+
+  const questions = (entry) => entry.scene.hq.lines.filter((line) => line.kind === "request")
+  const closes = (entry) => only(entry.scene.calls, "close").map((call) => call[1].id)
+  const asked = (entry) => JSON.parse(readFileSync(join(entry.scene.env.stateDir, "notices.json"), "utf8")).asked.map((waiting) => waiting.id)
+  const decide = (entry, line, decision) => entry.scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: line.id, decision, note: null, via: "ecliptic" })
+  const reports = (entry, number = 30) => needsOwnerComments(entry.scene.calls, number).length
+  const answers = (entry, number = 30) => commentsOf(entry.scene.calls, number).filter((text) => text.startsWith(marked("owner-answer", "")))
+  const merges = (entry) => only(entry.scene.calls, "merge").map((call) => call[2])
+  const labelsAdded = (entry) => only(entry.scene.calls, "editLabels").map((call) => [call[1], call[2], call[3].add])
+
+  const one = await held({ ticks: 3 })
+  same("drive: pull hold: one report and one question stay on the pull request, with no label, no ticket comment and no merge", [reports(one), questions(one).length, labelsAdded(one), commentsOf(one.scene.calls, 7), merges(one), questions(one)[0]?.text.includes("/ui/pull/30")], [1, 1, [], [], [], true])
+  decide(one, questions(one)[0], "yes")
+  await one.run()
+  same("drive: pull hold: a Sim answers on the pull request, adds only the lock label to the ticket, keeps the ticket body and merges", [answers(one).length, labelsAdded(one), only(one.scene.calls, "updateBody"), merges(one), asked(one)], [1, [["tickets", 7, ["design-system"]]], [], [30], []])
+
+  // A driver ticket takes one grant for each pull request, so the Sim of one leaves the other locked.
+  const two = await held({ body: "Filed by: driver\n\nDo the work.", pulls: [locked(30), locked(31)] })
+  const [first, second] = questions(two)
+  decide(two, first, "yes")
+  await two.run()
+  same("drive: pull hold: a Sim on one of two locked pull requests leaves the question of the other open, with the same id", [merges(two), asked(two), questions(two).length], [[30], [second.id], 2])
+
+  const workerQuestion = () => ({ labels: ["repo:ui", "Improvement", OWNER_LABEL], comments: [comment("needs-owner", "chore/ticket-7: NEEDS_DECISION: Raise the price?")] })
+  for (const [label, pick, ticketHeld] of [["ticket", "Raise the price?", false], ["lock", "design-system", true]]) {
+    const both = await held(workerQuestion())
+    const [answered, left] = questions(both).sort((a, b) => Number(b.text.includes(pick)) - Number(a.text.includes(pick)))
+    decide(both, answered, "yes")
+    await both.run()
+    same(`drive: pull hold: an answer to the ${label} question leaves the other question open`, [questions(both).length, asked(both), both.tickets[0].labels.includes(OWNER_LABEL), closes(both)], [2, [left.id], ticketHeld, []])
+  }
+
+  const lost = await held({ prepare: (scene) => {
+    const record = scene.env.record
+    let refused = false
+    scene.env.record = async (entry) => {
+      if (refused) return record(entry)
+      refused = true
+      throw new Error("HTTP 502")
+    }
+  }, ticks: 3 })
+  same("drive: pull hold: a first ask that fails gives one open question and one comment two ticks later", [questions(lost).length, asked(lost).length, reports(lost)], [1, 1, 1])
+
+  const no = await held()
+  decide(no, questions(no)[0], "no")
+  await no.run(3)
+  same("drive: pull hold: a Não parks only the pull request and asks no second time", [no.pulls[0].labels, no.tickets[0].labels.includes("parked"), questions(no).length, asked(no)], [["parked"], false, 1, []])
+
+  const blind = await held()
+  decide(blind, questions(blind)[0], "yes")
+  const read = blind.scene.env.github.readRepositoryState
+  blind.scene.env.github.readRepositoryState = async (key, options) => { if (key === "ui") throw new Error("HTTP 504"); return read(key, options) }
+  blind.scene.calls.length = 0
+  await blind.run()
+  same("drive: pull hold: while the repository is unread the question stays open and nothing is written", [asked(blind).length, only(blind.scene.calls, "comment"), labelsAdded(blind), closes(blind)], [1, [], [], []])
+
+  for (const [label, change] of [["the locked path goes away", (scene) => { scene.pulls[0].files = ["apps/web/a.ts"] }], ["the seal comes by hand", (scene) => { scene.tickets[0].labels.push("design-system") }]]) {
+    const ended = await held({ pulls: [locked(30, { checks: [check("Unit Tests", null, { status: "IN_PROGRESS" })] })] })
+    const before = questions(ended)[0].id
+    change(ended)
+    await ended.run()
+    const closed = [closes(ended), asked(ended), answers(ended).map((text) => text.includes("The hold ended: no lock holds"))]
+    ended.pulls[0].files = ["eslint-rules/x.cjs"]
+    ended.tickets[0].labels = ["repo:ui", "Improvement"]
+    await ended.run()
+    same(`drive: pull hold: when ${label} the question closes, and a lock that comes back asks with a new id`, [closed, asked(ended).length, asked(ended).includes(before), reports(ended)], [[[before], [], [true]], 1, false, 2])
+  }
+
+  const moved = await held()
+  moved.pulls[0].files = ["eslint-rules/y.cjs"]
+  await moved.run(2)
+  same("drive: pull hold: other locked paths end the hold and give a new report and question, once, though the answer and the report share a time", [closes(moved), asked(moved).length, reports(moved), answers(moved).map((text) => text.includes("the locked paths changed"))], [[questions(moved)[0].id], 1, 2, [true]])
+  moved.pulls[0].files = ["apps/web/a.ts"]
+  await moved.run()
+  same("drive: pull hold: the report that shares its time with an answer still gets its end", answers(moved).map((text) => text.includes("no lock holds")), [false, true])
+
+  const parked = await held({ comments: [partComment(1, 2, "Needs: Part 2"), partComment(2, 2, "Needs: Part 1")] })
+  same("drive: pull hold: a ticket that parks leaves its held pull request open", [parked.tickets[0].labels.includes("parked"), only(parked.scene.calls, "closePull")], [true, []])
+
+  const tied = await held()
+  tied.pulls[0].files = ["eslint-rules/y.cjs"]
+  tied.tickets[0].comments.push(partComment(1, 2, "Needs: Part 2"), partComment(2, 2, "Needs: Part 1"))
+  await tied.run()
+  same("drive: pull hold: a ticket that parks in the tick of a new report leaves its held pull request open", [tied.tickets[0].labels.includes("parked"), reports(tied), only(tied.scene.calls, "closePull")], [true, 2, []])
+
+  for (const [label, decision] of [["with no answer", null], ["with an answer", "yes"]]) {
+    const gone = await held()
+    const [question] = questions(gone)
+    if (decision !== null) decide(gone, question, decision)
+    gone.pulls.length = 0
+    gone.scene.calls.length = 0
+    await gone.run()
+    same(`drive: pull hold: a closed pull request ${label} settles its question with no write on GitHub`, [asked(gone), closes(gone), commentsOf(gone.scene.calls, 30), only(gone.scene.calls, "updateBody")], [[], decision === null ? [question.id] : [], [], []])
+  }
+}
+
 /** A `proof:` item on the last Remaining line is met only by the passed proof record of that merge. No tick here launches a proof run. */
 const proofItemCases = async () => {
   const item = "Remaining: proof: run the owner-water cases, expect 36 of 36"
@@ -9916,6 +10028,7 @@ export const driverUnit = async () => {
   await permanentFixCases()
   await redCases()
   await lockCases()
+  await pullHoldCases()
   await measuredCases()
   await waitRemainingCases()
   await requiredChecksDriftCases()
@@ -10483,11 +10596,11 @@ const judgeAndGateReviewCases = async () => {
   })
   keepWrites(forkPull, forkTickets)
   await forkPull.run()
-  same("drive: gate-review: a cross-repository pull request touching gate paths never runs gate-review and holds on needs:owner", [
+  same("drive: gate-review: a cross-repository pull request touching gate paths never runs gate-review and holds its pull request", [
     only(forkPull.calls, "reviewGatePull").length,
     only(forkPull.calls, "merge").length,
-    forkTickets[0].labels.includes("needs:owner"),
-  ], [0, 0, true])
+    needsOwnerComments(forkPull.calls, 9).length,
+  ], [0, 0, 1])
 
   // 5b. A structural ticket refusal holds on needs:owner once and never calls judgeReport or loops across ticks.
   const brokenPartTickets = [ticket(8, { comments: [comment(null, "Part 1: missing total", -10 * MINUTE)] })]

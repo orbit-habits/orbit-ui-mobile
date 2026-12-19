@@ -53,6 +53,7 @@ import {
   applySuggestionChecklist,
   applySuggestionSchedule,
 } from '@orbit/shared/utils'
+import type { HabitPhraseFormOwnership } from '@orbit/shared/utils'
 import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildUpdateHabitRequest } from '@/lib/habit-request-builders'
 import { MAX_GOALS_PER_HABIT, habitFormSchema } from '@orbit/shared/validation'
@@ -144,6 +145,10 @@ function EditHabitDraft({
   const formHelpers = useHabitForm()
   const [suggestionRevision] = useState(createHabitFormSuggestionRevision)
   const [suggestionRequests] = useState(createSuggestionRequestCoordinator)
+  const phraseOwnershipRef = useRef<HabitPhraseFormOwnership>({ cadence: false, dueTime: false })
+  const handlePhraseOwnershipChange = useCallback((ownership: HabitPhraseFormOwnership) => {
+    phraseOwnershipRef.current = ownership
+  }, [])
   const watchedTitle = coalesceFormText(
     useWatch({
       control: formHelpers.form.control,
@@ -462,10 +467,10 @@ function EditHabitDraft({
       request, coalesceFormText(formHelpers.form.getValues('title')),
     )
     try {
-      const response = await suggestion.mutateAsync({ title, language: i18n.language })
+      const response = await suggestion.mutateAsync({ title, language: i18n.language, plan: 'schedule-only' })
       if (!isCurrent()) return null
       const patch = buildHabitFormPatchFromSuggestion(response)
-      const appliedEmoji = applyHabitEmojiSuggestion(patch.emoji, formHelpers.form.getValues('emoji'), (emoji) => {
+      const appliedEmoji = applyHabitEmojiSuggestion(phraseOwnershipRef.current.chose?.emoji ? null : patch.emoji, formHelpers.form.getValues('emoji'), (emoji) => {
         formHelpers.form.setValue('emoji', emoji, { shouldDirty: true })
       })
       if (appliedEmoji) showSuccess(t('habits.form.aiSuggestApplied'))
@@ -505,7 +510,7 @@ function EditHabitDraft({
         response,
       )
 
-      const appliedSetup = applySuggestionSchedule(patch, formHelpers)
+      const appliedSetup = applySuggestionSchedule(patch, formHelpers, phraseOwnershipRef.current)
 
       const appliedChecklistItems = applySuggestionChecklist(patch, formHelpers.form)
       const appliedChecklist = appliedChecklistItems > 0
@@ -557,6 +562,7 @@ function EditHabitDraft({
     onSuggestionContextChange: suggestionRevision.advance,
     onSuggestSetup: handleSuggest,
     onSuggestEmoji: handleSuggestEmoji,
+    onPhraseOwnershipChange: handlePhraseOwnershipChange,
     isEmojiSuggesting,
     ...emojiFailureFields(visibleFailure),
     isSuggesting: suggestion.isPending,

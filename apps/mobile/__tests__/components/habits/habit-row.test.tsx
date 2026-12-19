@@ -217,13 +217,16 @@ describe('HabitRow canonical content (mobile)', () => {
       (node: { props: Record<string, unknown> }) => node.props.delayLongPress === 500,
     )
     const supplementaryWords = state === 'bad' && flags.isOverdue ? ['habits.overdue'] : []
+    const logged = flags.isCompleted || flags.isLoggedInRange
+    const status = flags.isBadHabit && !logged ? [] : [`habits.statusDot.${state}`]
+    const action = flags.isBadHabit ? (logged ? 'actions.undoSlip' : 'actions.logSlip') : (logged ? 'actions.unlog' : 'logHabit')
     expect(body.props.accessibilityLabel).toBe(
-      [label, 'habits.form.typeHabit', `habits.statusDot.${state}`, 'habits.rowProgress', ...supplementaryWords].join(', '),
+      [label, 'habits.form.typeHabit', ...status, 'habits.rowProgress', ...supplementaryWords].join(', '),
     )
     expect(body.props.accessibilityHint).toBeUndefined()
     expect(tree!.root.findAllByType('Pressable').some(
       (node: { props: Record<string, unknown> }) =>
-        node.props.accessibilityLabel === `habits.statusDot.${state}, habits.${flags.isCompleted || flags.isLoggedInRange ? 'actions.unlog' : 'logHabit'}: ${label}, 1/2`,
+        node.props.accessibilityLabel === [...status, `habits.${action}: ${label}`, '1/2'].join(', '),
     )).toBe(true)
     TestRenderer.act(() => tree.unmount())
   })

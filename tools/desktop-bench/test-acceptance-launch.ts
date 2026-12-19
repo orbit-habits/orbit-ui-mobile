@@ -115,7 +115,7 @@ test('the Windows launcher refuses a failed launch, a missing launch, a nonzero 
 
 // windows-unelevated.ps1 activate mode prints the High context, the client pid, the confirmed header, the activator
 // registration and the argument keys; the Medium client appends its token and the Activate HRESULT to the status file. The
-// argument keys follow trees/notification-done-activator.json of run 42596523281.
+// argument keys follow trees/notification-done-activator.json of an installed run.
 const activateStarted = { harness: high, client: 5150, header: 'C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\NotificationActivationCallback.h',
   registration: { appId: '{0F8FAD5B-D9CB-469F-A165-70867728950E}', clsid: '{7D1B6A3C-5E2F-4A80-9C11-2B3C4D5E6F71}',
     server: '"C:\\Orbit\\orbit-desktop.exe" ----AppNotificationActivated:' }, argumentKeys: ['orbitAction', 'orbitNotice'] }
@@ -195,7 +195,7 @@ test('the Windows launcher compiles its native types only in the High start and 
 })
 
 // A process holds its current directory open without delete sharing, so a Medium process that starts in the output keeps the
-// caller from removing that output: in producer run 43780904422, rmdir failed with EBUSY after the launcher's exit code was set.
+// caller from removing that output: in a producer run, rmdir failed with EBUSY after the launcher's exit code was set.
 test('the Windows launcher starts its Medium processes outside the output it writes', () => {
   const lines = readFileSync(launcherScript, 'utf8').split(/\r?\n/)
   const start = lines.findIndex((line) => line.startsWith('function Start-MediumMode('))
@@ -407,7 +407,7 @@ const buildApp = '/work/orbit/apps/desktop/src-tauri/target/aarch64-apple-darwin
 const lsregister = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 
 test('a notification Done can start only the installed copy, because the build copy leaves LaunchServices before the push phase', async () => {
-  // usernoted started the build copy for the expired-session Done of run 42704572115, which LaunchServices ranked first.
+  // usernoted started the build copy for the expired-session Done of one run, which LaunchServices ranked first.
   const { host, calls } = launchServices([buildApp, installedApp])
   assert.deepEqual(await keepInstalledLaunchCopy(installedApp, ['/work/orbit', '/work/_temp/output'], host),
     { identifier: 'org.useorbit.desktop.staging', removed: [buildApp], best: installedApp })
@@ -422,7 +422,7 @@ test('a notification Done can start only the installed copy, because the build c
 })
 
 test('the launch copy check registers the installed copy, because sudo ditto leaves it to Spotlight, which a runner may not index', async () => {
-  // In run 42799395483 LaunchServices listed only the build copy, so after its removal the lookup returned no copy at all.
+  // In one run LaunchServices listed only the build copy, so after its removal the lookup returned no copy at all.
   const { host, calls } = launchServices([buildApp])
   assert.deepEqual(await keepInstalledLaunchCopy(installedApp, ['/work/orbit', '/work/_temp/output'], host),
     { identifier: 'org.useorbit.desktop.staging', removed: [buildApp], best: installedApp })

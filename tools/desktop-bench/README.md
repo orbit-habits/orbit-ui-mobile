@@ -13,15 +13,14 @@ The Windows job builds with `--no-sign`. A push to `main` or a workflow dispatch
 macOS in the separate `installed-signed` job. That job takes the `desktop-staging` environment with
 `deployment: false`, and the Windows job takes no environment. A pull request runs the Windows job only,
 and a recorded pass for the same inputs skips it. The Windows job also runs the Windows x86 package build,
-`npm run test -w @orbit/desktop`, `cargo test --locked` and the four platform-gated producer test files before the
+`npm run test -w @orbit/desktop`, `cargo test --locked` and the three platform-gated producer test files before the
 acceptance run. The macOS VM job runs no producer regression. `Checks` runs every producer test file (`test-acceptance*.ts`,
-`test-child-limit.ts`) on `ubuntu-latest`, where the cases gated on `process.platform` skip, and fails when
-a file that imports `node:test` is not started there. `test-acceptance-support.ts` holds no test case: it
-gives `test-acceptance.ts` and `test-acceptance-keys.ts` one inspection context on the real runner source.
-`desktop-acceptance-producers.yml` runs each file with such a gate on `macos-latest` for each push to
+`test-child-limit.ts`) on `ubuntu-latest`, where the cases gated on `process.platform` skip.
+`test-acceptance-support.ts` holds no test case: it gives `test-acceptance.ts` and
+`test-acceptance-keys.ts` one inspection context on the real runner source.
+`desktop-acceptance-producers.yml` runs every producer test file on `macos-latest` for each push to
 `main`, beside the VM jobs. It also starts when a push changes only a producer test or a
-fixture, which the VM jobs skip. `node tools/test-tools.mjs --only desktop-acceptance` fails when a
-gated file is missing from that job or from the Windows job, or a gated platform has no runner. Both VM jobs restore the Rust compile cache that `Desktop Build` saves on `main`. A pull request never
+fixture, which the VM jobs skip. Both VM jobs restore the Rust compile cache that `Desktop Build` saves on `main`. A pull request never
 saves it. The signed build follows `desktop-release.yml`:
 
 - `tauri build --no-bundle` compiles the shell without signing credentials.
@@ -98,9 +97,8 @@ right-clicks the same empty part of the bar (`mouse_event` right down and up), r
 and closes it with Escape, once with the window restored and once maximized. The runner requires the
 six window commands (`SC_RESTORE`, `SC_MOVE`, `SC_SIZE`, `SC_MINIMIZE`, `SC_MAXIMIZE`, `SC_CLOSE`)
 with the enabled states of that window state, the popup within 8 pixels of the pointer, and the
-popup closed. `test-acceptance-readers.ts` runs the `drag` and `systemmenu` actions on a Windows
-runner against a restored window with a native caption, where Windows itself runs the move loop and
-shows the window menu. The runner presses the maximize
+popup closed. `test-acceptance-readers.ts` runs the `systemmenu` action on a Windows
+runner against a restored window with a native caption, where Windows itself shows the window menu. The runner presses the maximize
 action twice with the pointer (the `click` action: `SetCursorPos` and `mouse_event` at the middle of the
 action, where the snap region of `caption.cpp` takes the press) and requires the window to maximize and
 then to restore, double clicks the bar twice, and invokes minimize and restores the window. UI
@@ -257,7 +255,7 @@ Each run keeps the platform evidence that the notification readers use, also whe
 On macOS, APNs answers HTTP 200 when it accepts a push, not when the device receives it. usernoted lists
 the shell's topic as nonwaking, and APNs holds a push to a nonwaking topic until apsd next writes to the
 courier. The registration's filter write is the last write before the Done click. In the hosted runs
-that `#1560` names, a push sent at most 8.3 seconds after a filter write arrived in less than 0.2
+behind this order, a push sent at most 8.3 seconds after a filter write arrived in less than 0.2
 seconds. A push sent 13 to 25 seconds after a filter write waited for the next write, or never arrived.
 Thus the macOS phase sends the expired reminder and then the done reminder right after the main window
 hides. Notification Center shows the newest notification on top, so the done reminder goes last.

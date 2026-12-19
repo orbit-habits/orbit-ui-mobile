@@ -1,9 +1,6 @@
 import { spawnSync } from 'node:child_process'
 
-// The harness tests run their native producers as child processes. The slowest passing child in the 30 Desktop Installed
-// Acceptance runs 42592767083 to 42792519121 was one cold powershell.exe start: 9965 ms, against a median of 3558 ms in 37
-// Windows runs of "PowerShell producer writes finite JSON for every rectangle component". The old fixed 10 s limit killed that
-// child in 2 of those runs, so a child gets three times the slowest measured pass.
+// Three times the slowest passing harness child, a cold powershell.exe start of about 10 s.
 export const childLimit = 30000
 
 export function runChild(command, argumentsList, options = {}) {

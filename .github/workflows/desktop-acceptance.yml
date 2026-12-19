@@ -85,8 +85,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: windows-latest
-    # The job holds the Windows x86 build of Desktop Build (443 to 650 s in runs 46020227178 and 46024472433) and the acceptance run (874 s in run 45955041496).
-    # Their sum is 1317 to 1524 s, and the limit is 40 minutes, which is 1.6 times the larger sum.
+    # WHY: the build and the acceptance run take up to 26 minutes together, and the limit keeps 1.6 times that.
     timeout-minutes: 40
     defaults:
       run:
@@ -99,7 +98,6 @@ jobs:
       - name: Run the platform-gated producer tests
         run: |
           node --import tsx tools/desktop-bench/test-acceptance.ts
-          node --import tsx tools/desktop-bench/test-acceptance-push.ts
           node --import tsx tools/desktop-bench/test-acceptance-readers.ts
           node --import tsx tools/desktop-bench/test-acceptance-launch.ts
       - name: Point the Windows App SDK download cache

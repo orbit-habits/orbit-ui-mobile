@@ -3,17 +3,22 @@ import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
 import { RootNotificationHeader } from '@/components/navigation/root-notification-header'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { profileKeys } from '@orbit/shared/query'
 import { ScrollView, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
 import { useProfile } from '@/hooks/use-profile'
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { createProfileStyles } from './profile/_components/profile-styles'
 import { ProfileSettingsContent } from './profile/_components/profile-settings-content'
 
+const SHOWN_QUERY_KEYS = [profileKeys.all]
+
 export default function ProfileScreen() {
+  useRefreshOnFocus(SHOWN_QUERY_KEYS)
   const scrollRef = useRef<ScrollView>(null)
   useRootScrollToTop('perfil', useCallback(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), []))
   const contentFrameStyle = useContentFrameStyle()

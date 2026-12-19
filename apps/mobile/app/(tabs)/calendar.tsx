@@ -19,13 +19,15 @@ import { ScreenReaderHeading } from '@/components/ui/screen-reader-heading'
 
 import { useTranslation } from "react-i18next"
 
-import { pickQueryFields } from '@orbit/shared/query'
+import { calendarKeys, habitKeys, pickQueryFields, profileKeys } from '@orbit/shared/query'
 
 import { calendarMonthForDay, calendarImportTitleKey } from "@orbit/shared/utils"
 
 import type { CalendarDayEntry } from "@orbit/shared/types/calendar"
 
 import { useCalendarData } from '@/hooks/use-calendar-data'
+
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus'
 
 import { useProfile } from "@/hooks/use-profile"
 
@@ -54,8 +56,10 @@ function CalendarImportActions({ state, onImport, t }: {
 }
 
 const EMPTY_LIST: readonly CalendarDayEntry[] = []
+const SHOWN_QUERY_KEYS = [profileKeys.all, habitKeys.calendarPrefix(), calendarKeys.all]
 
 export default function CalendarScreen() {
+  useRefreshOnFocus(SHOWN_QUERY_KEYS)
   const { profile, error: profileError, refetch: refetchProfile } = useProfile()
   const navigation = useCalendarNavigation()
   const { selectedDay, setSelectedDay, view, setView } = navigation

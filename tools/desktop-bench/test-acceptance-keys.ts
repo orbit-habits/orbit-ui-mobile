@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { button, inspectionContext } from './test-acceptance-support'
 
-// Native key delivery on the runner path (#2074): the real inspectSurfaces posts each key until the page records it.
+// Native key delivery on the runner path: the real inspectSurfaces posts each key until the page records it.
 // Each scenario replays one review finding on the runner path with a fake clock: the page records a keydown only at its arrival time.
 for (const scenario of ['claimed-escape', 'late-palette', 'palette-without-modifier']) {
   test(`a claimed Escape is never posted again, a late Command+K with its repost fails as OS delivery, and an undelivered post keeps every palette key (${scenario})`, async () => {
