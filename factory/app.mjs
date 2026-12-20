@@ -193,8 +193,12 @@ async function launchApi(target) {
   await until("The API", () => answers(`http://localhost:${ports.api}/health`), 120, log)
 }
 
+/** The API accepts a few sign-ins for each minute. Tests that run again and again pass that number, so each run starts from zero. */
+export const forgetSignIns = ({ database }) => psql(`DELETE FROM "DistributedRateLimitBuckets" WHERE "PolicyName" LIKE 'auth%'`, database)
+
 /** Puts both test accounts of a platform back to a person who finished the first steps and has no data. */
 async function freshAccounts({ ports }, platform) {
+  forgetSignIns(ports)
   const call = async (method, path, body, token) => {
     const response = await fetch(`http://localhost:${ports.api}/api/${path}`, {
       method,
@@ -401,6 +405,7 @@ const openFresh = {
 
 /** Runs Playwright flows on the web app of the slot. With no file it runs all of them. */
 function webFlow({ ports, ui, state }, files) {
+  forgetSignIns(ports)
   const web = join(ui, "apps", "web")
   const result = spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", ...files.map((file) => relative(web, file))], {
     cwd: web,
