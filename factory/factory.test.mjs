@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, codexWeek, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
-import { commandsOf, relatedTests, removeMetroTypes } from "./check.mjs"
+import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { flowsOf, needsFlow, testFilter } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, handOver, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
@@ -171,6 +171,28 @@ test("the check runs only what the change reaches", () => {
   assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
   assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
+})
+
+test("each CI machine runs one part of the check, and one shard of each test run", () => {
+  const commands = [
+    { name: "types", args: [] },
+    { name: "lint apps/web", args: ["--", "a.tsx"] },
+    { name: "tests apps/web", args: ["run"] },
+    { name: "tests apps/mobile", args: ["run"] },
+    { name: "product rules", args: [] },
+  ]
+  assert.deepEqual(partOf(commands), commands)
+  assert.deepEqual(partOf(commands, { only: "^tests apps/web$", shard: "2/3" }), [{ name: "tests apps/web", args: ["run", "--shard=2/3"] }])
+  assert.deepEqual(partOf(commands, { only: "^(lint |product rules$)", shard: "1/3" }).map(({ name, args }) => [name, args.length]), [["lint apps/web", 2], ["product rules", 0]])
+})
+
+test("the parts of CI together run every command of the check", () => {
+  const parts = [...readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows", "ci.yml"), "utf8").matchAll(/only: "([^"]+)"/g)].map(([, only]) => only)
+  const kinds = [...new Set(parts)].map((only) => new RegExp(only))
+  const paths = { ui: ["apps/web/a.tsx", "apps/mobile/a.tsx", "packages/shared/src/a.ts", "factory/a.mjs"] }
+  const names = commandsOf(paths, { ui: "/ui", api: "/api", landing: "/landing" }).map(({ name }) => name)
+  assert.ok(names.length >= 8)
+  for (const name of names) assert.equal(kinds.filter((kind) => kind.test(name)).length, 1, name)
 })
 
 test("the type check runs without the files that Metro writes, and only when git ignores them", () => {

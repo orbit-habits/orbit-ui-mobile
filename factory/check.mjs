@@ -66,6 +66,22 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
   return commands
 }
 
+/**
+ * One part of the check, for one CI machine: the commands whose name matches `only`, and one shard of each test run.
+ * A CI machine has 2 cores, so one machine for all the parts runs over its time limit. https://vitest.dev/guide/improving-performance#sharding
+ */
+export function partOf(commands, { only, shard } = {}) {
+  return commands
+    .filter(({ name }) => !only || new RegExp(only).test(name))
+    .map((command) => (shard && command.name.startsWith("tests ") ? { ...command, args: [...command.args, `--shard=${shard}`] } : command))
+}
+
+const report = (result) => {
+  const { name, ok, seconds, output } = result
+  console.log(ok ? `ok   ${name} (${seconds} s)` : `FAIL ${name} (${seconds} s)\n${output.slice(-5000)}`)
+  return result
+}
+
 const runOne = ({ name, cwd, program, args }) =>
   new Promise((done) => {
     const started = Date.now()
@@ -83,13 +99,14 @@ const runOne = ({ name, cwd, program, args }) =>
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const roots = { ui, api: resolve(process.env.ORBIT_API ?? join(ui, "..", "api")), landing: join(ui, "..", "landing") }
   const paths = Object.fromEntries(Object.entries(roots).map(([name, root]) => [name, existsSync(root) ? changedPaths(root) : []]))
-  const commands = commandsOf(paths, roots)
+  const option = (flag) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined)
+  const only = option("--only")
+  const commands = partOf(commandsOf(paths, roots), { only, shard: option("--shard") })
   const results = await inTurn(() => {
     if (commands.some(({ name }) => name === "types")) removeMetroTypes(ui)
-    return Promise.all(commands.map(runOne))
+    return Promise.all(commands.map((command) => runOne(command).then(report)))
   })
-  for (const { name, ok, seconds, output } of results) console.log(ok ? `ok   ${name} (${seconds} s)` : `FAIL ${name} (${seconds} s)\n${output.slice(-5000)}`)
   const passed = results.every(({ ok }) => ok)
-  if (passed) savePass(resolve(ui, ".."), "check")
+  if (passed && !only) savePass(resolve(ui, ".."), "check")
   process.exit(passed ? 0 : 1)
 }
