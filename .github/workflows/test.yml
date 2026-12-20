@@ -27,6 +27,8 @@ jobs:
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
         id: npm-cache
+      - name: Use the npm version of the repository, because another one reads the overrides in its own way
+        run: npm install --global "$(node -p "require('./package.json').packageManager")" --no-audit --no-fund
       - run: npm ci --prefer-offline --no-audit --fund=false
       - uses: actions/cache/save@v6
         if: steps.npm-cache.outputs.cache-hit != 'true'

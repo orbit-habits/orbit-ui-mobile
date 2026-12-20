@@ -54,9 +54,9 @@ describe('iOS build and release boundaries', () => {
     expect(resolve(entry)).toBe(resolve('index.js'))
   })
 
-  it('compiles native mobile pull requests on macOS without signing, bundling or launching a simulator', () => {
+  it('compiles the native mobile app of main on macOS without signing, bundling or launching a simulator', () => {
     const workflow = readWorkflow<'compile'>('ios-build')
-    const paths = workflow.on.pull_request?.paths ?? []
+    const paths = workflow.on.push?.paths ?? []
     for (const input of ['package-lock.json', 'apps/mobile/app.config.js', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/__tests__/lib/ios-widget-native.test.ts', 'apps/mobile/__tests__/lib/ios-widget-render.test.ts']) {
       expect(paths).toContain(input)
     }
@@ -86,7 +86,6 @@ describe('iOS build and release boundaries', () => {
     const key = workflow.jobs.plan.steps.find((step) => step.id === 'key')?.run ?? ''
     const vitestRun = workflow.jobs.compile.steps.find((step) => step.run?.includes('vitest run'))?.run ?? ''
     for (const file of darwinTests) {
-      expect(workflow.on.pull_request?.paths).toContain(`apps/mobile/${file}`)
       expect(workflow.on.push?.paths).toContain(`apps/mobile/${file}`)
       expect(key).toContain(`'apps/mobile/${file}'`)
       expect(vitestRun).toContain(file)
@@ -140,7 +139,6 @@ describe('iOS build and release boundaries', () => {
     expect(steps[saveIndex]?.if).toBe(`\${{ github.ref == 'refs/heads/main' && steps.${cache.id}.outputs.cache-hit != 'true' }}`)
     expect(steps[saveIndex]?.with).toEqual({ path: cache.with?.path, key: `\${{ steps.${cache.id}.outputs.cache-primary-key }}` })
     expect(workflow.on.push?.branches).toEqual(['main'])
-    expect(workflow.on.push?.paths).toEqual(workflow.on.pull_request?.paths)
   })
 
   it('keeps credentialed TestFlight publishing manual', () => {

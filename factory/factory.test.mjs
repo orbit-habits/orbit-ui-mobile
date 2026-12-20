@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { agentEnvironment, commandOf, readEvents } from "./agent.mjs"
+import { agentEnvironment, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
 import { commandsOf } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
@@ -61,6 +61,14 @@ test("a met limit rests the account until the reset that the engine names", () =
   assert.equal(limited.restUntil, 50_000)
   const codex = readEvents("codex", [JSON.stringify({ type: "turn.failed", error: { message: "You've hit your usage limit." } })], 0)
   assert.equal(codex.restUntil, 30 * 60 * 1000)
+})
+
+test("a lost network or a busy model server does not end the work", () => {
+  assert.equal(isLost("API Error: Can't reach the API server \u2014 check your internet or DNS (ENOTFOUND)"), true)
+  assert.equal(isLost("API Error: 529 overloaded_error"), true)
+  assert.equal(isLost("API Error: 400 the prompt is too long"), false)
+  assert.equal(isLost("stopped after 240 minutes"), false)
+  assert.equal(isLost(null), false)
 })
 
 test("both engines resume a session", () => {

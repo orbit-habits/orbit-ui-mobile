@@ -6,6 +6,7 @@ import { spawn } from "node:child_process"
 import { createWriteStream, mkdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
+import { OFFLINE } from "./shared.mjs"
 
 const home = (path) => path.replace(/^~/, homedir())
 
@@ -58,6 +59,10 @@ export function agentEnvironment(base, extra) {
 
 const LIMIT_TEXT = /(usage|rate|weekly|session|5-hour) limit|limit (reached|resets)|out of (credits|usage)|too many requests/i
 const REST_MS = 30 * 60 * 1000
+const LOST = new RegExp(`${OFFLINE.source}|API Error: (5\\d\\d|Connection)|overloaded|stream disconnected`, "i")
+
+/** A lost network or a busy model server ended the run. The session and the files are whole, so the agent can go on. */
+export const isLost = (failed) => failed !== null && LOST.test(failed)
 
 /** Reads the JSON lines of either engine into { session, text, failed, restUntil }. */
 export function readEvents(engine, lines, now = Date.now()) {
@@ -98,7 +103,7 @@ export function stopAgents() {
 }
 
 /** Runs one agent to its end and writes its full event log to `log`. */
-export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes }) {
+export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes, onSession = () => {} }) {
   const command = commandOf({ ...account, model, effort, cwd, session })
   mkdirSync(dirname(log), { recursive: true })
   return new Promise((done) => {
@@ -106,6 +111,7 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
     let rest = ""
     let errors = ""
     let late = false
+    let known = null
     const file = createWriteStream(log, { flags: "a" })
     const child = spawn(command.program, command.args, {
       cwd,
@@ -123,6 +129,9 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
       const parts = (rest + chunk).split("\n")
       rest = parts.pop()
       lines.push(...parts)
+      if (known !== null) return
+      known = readEvents(account.engine, parts).session
+      if (known !== null) onSession(known)
     })
     child.stderr.on("data", (chunk) => {
       errors = (errors + chunk).slice(-4000)
