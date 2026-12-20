@@ -166,7 +166,7 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
     <FlowLookProvider look={lookControls}>
       <View testID="question-flow" style={styles.root} accessibilityElementsHidden={false}>
         <FlowHeader props={props} wide={wide} />
-        <KeyboardAwareScrollView testID="question-flow-scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle(keyboardOpen, short)} showsVerticalScrollIndicator={false}>
+        <KeyboardAwareScrollView testID="question-flow-scroll" avoidKeyboard={false} keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle(keyboardOpen, short)} showsVerticalScrollIndicator={false}>
           <Animated.View key={stepKey} testID={`question-flow-step-${stepKey}`} style={[styles.block, short ? styles.blockShort : null, travel]}>
             <FlowOrbitGroup props={props} mascotRef={mascotRef} look={shownLook} color={tokens.fg2} />
             <Text ref={headingRef} accessibilityRole="header" accessibilityHint={line ?? undefined} style={[styles.question, { color: tokens.fg1 }]} textBreakStrategy="balanced">{question}</Text>

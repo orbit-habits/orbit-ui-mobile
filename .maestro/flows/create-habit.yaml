@@ -9,16 +9,13 @@ appId: org.useorbit.app
 - tapOn:
     id: "input-control"
 - inputText: Read ten pages
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - hideKeyboard
-      - waitForAnimationToEnd
+- waitForAnimationToEnd
 - tapOn: "Continue|Continuar"
 - extendedWaitUntil:
     visible: "Every day|Todo dia"
     timeout: 45000
+# The keyboard closes with the text field, and the step settles into the whole screen.
+- waitForAnimationToEnd
 - tapOn: "Every day|Todo dia"
 - extendedWaitUntil:
     visible: "No set time|Sem hora"
@@ -37,3 +34,24 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Read ten pages"
     timeout: 20000
+# The edit flow opens over the screen, in its own window. Continue stays above the keyboard there too.
+- tapOn: "Read ten pages"
+- extendedWaitUntil:
+    visible: "Edit habit|Editar hábito"
+    timeout: 20000
+- tapOn: "Edit habit|Editar hábito"
+- extendedWaitUntil:
+    visible: "(Name|Nome), Read ten pages"
+    timeout: 20000
+- tapOn: "(Name|Nome), Read ten pages"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 10000
+- waitForAnimationToEnd
+- inputText: " tonight"
+- waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "(Name|Nome), Read ten pages tonight"
+    timeout: 10000
