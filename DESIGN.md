@@ -1470,6 +1470,8 @@ Motion preserves spatial consistency during navigation and prevents jarring over
 
 The state changes first. Motion follows it, and motion never delays a press or a mutation.
 
+**The create screen on Android** enters with the platform `fade_from_bottom`, not the route push. The platform slide starts too slowly to show the screen at once. iOS and web keep the route push. A habit check that turns done takes its fill at once, with no colour fade. The completion scale still plays.
+
 **The recording waveform** is feedback to the person's voice. The stop control ends it, so it meets the 5 second pause rule. Under reduced motion, each bar still follows the level with no tween, and the row does not scroll.
 
 ### Orbit's motion

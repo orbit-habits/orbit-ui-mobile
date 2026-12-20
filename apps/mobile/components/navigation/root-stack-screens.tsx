@@ -71,7 +71,11 @@ export function RootStackScreens() {
         <Stack.Screen name="profile/ai" />
         <Stack.Screen name="auth-callback/notion" options={{ animation: 'none', gestureEnabled: false }} />
         <Stack.Screen name="profile/notifications" />
-        <Stack.Screen name="habits/new" />
+        {/* WHY: the Android slide starts slowly and showed the create screen about 200 ms after the press; this one starts fast https://web.dev/articles/rail */}
+        <Stack.Screen
+          name="habits/new"
+          options={Platform.OS === 'android' && !captureBuildEnabled && !reducedMotion ? { animation: 'fade_from_bottom' } : undefined}
+        />
         <Stack.Screen name="upgrade" options={{ animation: captureBuildEnabled || reducedMotion ? 'none' : 'slide_from_bottom' }} />
         <Stack.Screen name="step-up" options={{ animation: captureBuildEnabled || reducedMotion ? 'none' : 'slide_from_bottom' }} />
         <Stack.Screen name="search" />

@@ -6,7 +6,7 @@ import { HabitCheck } from '@/components/habits/habit-check'
 import { ListScope } from '@/components/motion/list-scope'
 import { triggerHaptic } from '@/lib/haptics'
 import { sharedValues, springState, withSpringCalls, withTimingCalls } from '../../../test-mocks/react-native-reanimated'
-import { motionSprings, orbitalMotion } from '@orbit/shared/theme'
+import { motionDurations, motionSprings, orbitalMotion } from '@orbit/shared/theme'
 import { controlStyle } from '@/__tests__/support/press-feedback'
 
 const preference = vi.hoisted(() => ({ reduced: false }))
@@ -52,6 +52,19 @@ describe('interaction motion', () => {
     TestRenderer.act(() => { tree = TestRenderer.create(<CheckCircle {...props} state="empty" />) })
     TestRenderer.act(() => tree!.update(<CheckCircle {...props} state="done" />))
     expect(withTimingCalls.some((call) => typeof call.value === 'number' && call.value > 1)).toBe(false)
+    TestRenderer.act(() => tree!.unmount())
+  })
+
+  it('paints the fill of a done check with no colour fade, so the tick shows on its first frame', () => {
+    preference.reduced = false
+    let tree: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<HabitCheck status="empty" label="Check" press={{ value: false } as never} />) })
+    withTimingCalls.length = 0
+    TestRenderer.act(() => tree!.update(<HabitCheck status="done" label="Check" press={{ value: false } as never} />))
+    const style = StyleSheet.flatten(tree!.root.findByProps({ testID: 'habit-check' }).props.style) as { backgroundColor: string }
+    expect(style.backgroundColor).not.toBe('transparent')
+    expect(withTimingCalls.map((call) => (call.config as { duration: number }).duration)).toEqual(withTimingCalls.map(() => motionDurations.instant))
+    expect(withTimingCalls.length).toBeGreaterThan(0)
     TestRenderer.act(() => tree!.unmount())
   })
 

@@ -377,7 +377,7 @@ describe('Wrapped root shell', () => {
     const screen = tree.root.findAll((node) => node.props.name === 'habits/new')[0]
     const stack = tree.root.findAll((node) => node.type === Stack)[0]
     expect(screen).toBeDefined()
-    expect(screen?.props.options).toBeUndefined()
+    expect(screen?.props.options).toEqual(reducedMotion ? undefined : { animation: 'fade_from_bottom' })
     expect(stack?.props.screenOptions).toMatchObject({ animation: reducedMotion ? 'none' : 'slide_from_right' })
     expect(findByTestId(tree, 'shell-tab-bar')).toHaveLength(0)
     expect(findByTestId(tree, 'composer-idle')).toHaveLength(0)
