@@ -32,6 +32,29 @@ export const PostApiAdminMarketingBroadcastBody = zod.object({
 export const PostApiAdminMarketingBroadcastResponse = zod.void()
 
 
+export const GetApiAdminFailedTurnsQueryParams = zod.object({
+  "after": zod.iso.datetime({"offset":true}).optional()
+})
+
+export const GetApiAdminFailedTurnsHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const GetApiAdminFailedTurnsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "createdAtUtc": zod.iso.datetime({"offset":true}),
+  "message": zod.string(),
+  "locale": zod.string().nullable(),
+  "errorCodes": zod.array(zod.string()),
+  "apiCommit": zod.string().nullable(),
+  "requestId": zod.string().nullable(),
+  "habits": zod.unknown()
+})),
+  "hasMore": zod.boolean()
+})
+
+
 export const GetApiAdminFeatureFlagsHeader = zod.object({
   "api-version": zod.string().optional()
 })
@@ -1004,6 +1027,27 @@ export const DeleteApiApiKeysIdHeader = zod.object({
 export const DeleteApiApiKeysIdResponse = zod.void()
 
 
+export const DeleteApiApiKeysBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const DeleteApiApiKeysBulkBody = zod.object({
+  "ids": zod.array(zod.uuid())
+})
+
+export const deleteApiApiKeysBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const DeleteApiApiKeysBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', deleteApiApiKeysBulkResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.string(),
+  "keyId": zod.uuid(),
+  "error": zod.string().nullish()
+}))
+})
+
+
 export const PostApiAuthAppleNativeHeader = zod.object({
   "api-version": zod.string().optional()
 })
@@ -1390,6 +1434,27 @@ export const PutApiCalendarAutoSyncSuggestionsIdDismissHeader = zod.object({
 export const PutApiCalendarAutoSyncSuggestionsIdDismissResponse = zod.void()
 
 
+export const PutApiCalendarAutoSyncSuggestionsDismissHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PutApiCalendarAutoSyncSuggestionsDismissBody = zod.object({
+  "suggestionIds": zod.array(zod.uuid())
+})
+
+export const putApiCalendarAutoSyncSuggestionsDismissResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PutApiCalendarAutoSyncSuggestionsDismissResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', putApiCalendarAutoSyncSuggestionsDismissResponseResultsItemIndexRegExpTwo)]),
+  "suggestionId": zod.uuid(),
+  "status": zod.string(),
+  "error": zod.string().nullish()
+}))
+})
+
+
 export const PostApiCalendarAutoSyncRunHeader = zod.object({
   "api-version": zod.string().optional()
 })
@@ -1473,6 +1538,27 @@ export const DeleteApiChatConversationsConversationIdHeader = zod.object({
 })
 
 export const DeleteApiChatConversationsConversationIdResponse = zod.void()
+
+
+export const DeleteApiChatConversationsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const DeleteApiChatConversationsBulkBody = zod.object({
+  "ids": zod.array(zod.uuid())
+})
+
+export const deleteApiChatConversationsBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const DeleteApiChatConversationsBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', deleteApiChatConversationsBulkResponseResultsItemIndexRegExpTwo)]),
+  "conversationId": zod.uuid(),
+  "status": zod.string(),
+  "error": zod.string().nullish()
+}))
+})
 
 
 export const PostApiChatReadsRefreshHeader = zod.object({
@@ -2250,7 +2336,8 @@ export const PostApiChatReadsRefreshResponse = zod.object({
   "entityId": zod.uuid().nullish(),
   "date": zod.iso.date().nullish()
 })]).optional()
-})]).optional()
+})]).optional(),
+  "habitTitle": zod.string().nullish()
 }),zod.object({
   "metric": zod.string(),
   "unit": zod.string(),
@@ -4635,6 +4722,7 @@ export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemChildren
 
 export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemChildrenItemRepeatReminderTwoIntervalMinutesRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemChildrenItemMonthDaysItemRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemChildrenItemCleanDaysRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemFlexibleTargetRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemFlexibleCompletedRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemInstancesItemStatusTwoMin = -2147483648;
@@ -4647,6 +4735,7 @@ export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemRelative
 
 export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemRepeatReminderTwoIntervalMinutesRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemMonthDaysItemRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemCleanDaysRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const postApiChatHabitMonthRefreshResponseBlockCalendarLogsItemValueRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const postApiChatHabitMonthRefreshResponseBlockLanguageDefault = `en`;
 export const postApiChatHabitMonthRefreshResponseBlockSurfaceIdDefault = `calendar`;
@@ -4770,7 +4859,8 @@ export const PostApiChatHabitMonthRefreshResponse = zod.object({
   "nextReminderAtUtc": zod.iso.datetime({"offset":true}).nullish(),
   "completedOn": zod.iso.date().nullish(),
   "isSkippedOnDate": zod.boolean().nullish(),
-  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemChildrenItemMonthDaysItemRegExpTwo)])).nullish()
+  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemChildrenItemMonthDaysItemRegExpTwo)])).nullish(),
+  "cleanDays": zod.union([zod.int(),zod.stringFormat('int32', postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemChildrenItemCleanDaysRegExpTwo)]).nullish()
 })),
   "hasSubHabits": zod.boolean(),
   "flexibleTarget": zod.union([zod.int(),zod.stringFormat('int32', postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemFlexibleTargetRegExpTwo)]).nullable(),
@@ -4805,7 +4895,8 @@ export const PostApiChatHabitMonthRefreshResponse = zod.object({
   "nextReminderAtUtc": zod.iso.datetime({"offset":true}).nullish(),
   "completedOn": zod.iso.date().nullish(),
   "isSkippedOnDate": zod.boolean().nullish(),
-  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemMonthDaysItemRegExpTwo)])).nullish()
+  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemMonthDaysItemRegExpTwo)])).nullish(),
+  "cleanDays": zod.union([zod.int(),zod.stringFormat('int32', postApiChatHabitMonthRefreshResponseBlockCalendarHabitsItemCleanDaysRegExpTwo)]).nullish()
 })),
   "logs": zod.record(zod.string(), zod.array(zod.object({
   "id": zod.uuid(),
@@ -5490,6 +5581,22 @@ export const PostApiChecklistTemplatesBody = zod.object({
 export const PostApiChecklistTemplatesResponse = zod.void()
 
 
+export const PutApiChecklistTemplatesIdParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const PutApiChecklistTemplatesIdHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PutApiChecklistTemplatesIdBody = zod.object({
+  "name": zod.string().nullish(),
+  "items": zod.array(zod.string()).nullish()
+})
+
+export const PutApiChecklistTemplatesIdResponse = zod.void()
+
+
 export const DeleteApiChecklistTemplatesIdParams = zod.object({
   "id": zod.uuid()
 })
@@ -5499,6 +5606,78 @@ export const DeleteApiChecklistTemplatesIdHeader = zod.object({
 })
 
 export const DeleteApiChecklistTemplatesIdResponse = zod.void()
+
+
+export const PostApiChecklistTemplatesBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiChecklistTemplatesBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "name": zod.string(),
+  "items": zod.array(zod.string())
+}))
+})
+
+export const postApiChecklistTemplatesBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PostApiChecklistTemplatesBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', postApiChecklistTemplatesBulkResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.string(),
+  "templateId": zod.uuid().nullish(),
+  "error": zod.string().nullish()
+}))
+})
+
+
+export const PutApiChecklistTemplatesBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PutApiChecklistTemplatesBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().nullish(),
+  "items": zod.array(zod.string()).nullish()
+}))
+})
+
+export const putApiChecklistTemplatesBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PutApiChecklistTemplatesBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', putApiChecklistTemplatesBulkResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.string(),
+  "templateId": zod.uuid().nullish(),
+  "error": zod.string().nullish()
+}))
+})
+
+
+export const DeleteApiChecklistTemplatesBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const DeleteApiChecklistTemplatesBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid()
+}))
+})
+
+export const deleteApiChecklistTemplatesBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const DeleteApiChecklistTemplatesBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', deleteApiChecklistTemplatesBulkResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.string(),
+  "templateId": zod.uuid().nullish(),
+  "error": zod.string().nullish()
+}))
+})
 
 
 export const GetApiConfigHeader = zod.object({
@@ -5908,6 +6087,82 @@ export const PutApiGoalsGoalIdHabitsBody = zod.object({
 export const PutApiGoalsGoalIdHabitsResponse = zod.void()
 
 
+export const PostApiGoalsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const postApiGoalsBulkBodyItemsItemTargetValueRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
+export const postApiGoalsBulkBodyItemsItemTypeDefault = 0;
+
+export const PostApiGoalsBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "title": zod.string(),
+  "description": zod.string().nullable(),
+  "targetValue": zod.union([zod.number(),zod.stringFormat('double', postApiGoalsBulkBodyItemsItemTargetValueRegExpTwo)]),
+  "unit": zod.string(),
+  "deadline": zod.iso.date().nullish(),
+  "type": zod.int().default(postApiGoalsBulkBodyItemsItemTypeDefault),
+  "habitIds": zod.array(zod.uuid()).nullish()
+}))
+})
+
+export const PostApiGoalsBulkResponse = zod.unknown()
+
+
+export const PutApiGoalsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const putApiGoalsBulkBodyItemsItemTargetValueRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
+export const putApiGoalsBulkBodyItemsItemCurrentValueRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
+export const putApiGoalsBulkBodyItemsItemClearDescriptionDefault = false;
+export const putApiGoalsBulkBodyItemsItemClearDeadlineDefault = false;
+
+export const PutApiGoalsBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().nullish(),
+  "description": zod.string().nullish(),
+  "targetValue": zod.union([zod.number(),zod.stringFormat('double', putApiGoalsBulkBodyItemsItemTargetValueRegExpTwo)]).nullish(),
+  "unit": zod.string().nullish(),
+  "deadline": zod.iso.date().nullish(),
+  "currentValue": zod.union([zod.number(),zod.stringFormat('double', putApiGoalsBulkBodyItemsItemCurrentValueRegExpTwo)]).nullish(),
+  "note": zod.string().nullish(),
+  "status": zod.union([zod.null(),zod.int()]).optional(),
+  "clearDescription": zod.boolean().default(putApiGoalsBulkBodyItemsItemClearDescriptionDefault),
+  "clearDeadline": zod.boolean().default(putApiGoalsBulkBodyItemsItemClearDeadlineDefault)
+}))
+})
+
+export const PutApiGoalsBulkResponse = zod.unknown()
+
+
+export const DeleteApiGoalsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const DeleteApiGoalsBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid()
+}))
+})
+
+export const DeleteApiGoalsBulkResponse = zod.unknown()
+
+
+export const PostApiGoalsBulkRestoreHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiGoalsBulkRestoreBody = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid()
+}))
+})
+
+export const PostApiGoalsBulkRestoreResponse = zod.unknown()
+
+
 export const GetApiGoalsIdDetailParams = zod.object({
   "id": zod.uuid()
 })
@@ -6042,6 +6297,7 @@ export const getApiHabitsResponseItemsItemChildrenItemRelativeRemindersItemWhenT
 
 export const getApiHabitsResponseItemsItemChildrenItemRepeatReminderTwoIntervalMinutesRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsResponseItemsItemChildrenItemMonthDaysItemRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getApiHabitsResponseItemsItemChildrenItemCleanDaysRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsResponseItemsItemFlexibleTargetRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsResponseItemsItemFlexibleCompletedRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsResponseItemsItemInstancesItemStatusTwoMin = -2147483648;
@@ -6054,6 +6310,7 @@ export const getApiHabitsResponseItemsItemRelativeRemindersItemWhenTwoTwoMax = 2
 
 export const getApiHabitsResponseItemsItemRepeatReminderTwoIntervalMinutesRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsResponseItemsItemMonthDaysItemRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getApiHabitsResponseItemsItemCleanDaysRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsResponsePageRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsResponsePageSizeRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsResponseTotalCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
@@ -6169,7 +6426,8 @@ export const GetApiHabitsResponse = zod.object({
   "nextReminderAtUtc": zod.iso.datetime({"offset":true}).nullish(),
   "completedOn": zod.iso.date().nullish(),
   "isSkippedOnDate": zod.boolean().nullish(),
-  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponseItemsItemChildrenItemMonthDaysItemRegExpTwo)])).nullish()
+  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponseItemsItemChildrenItemMonthDaysItemRegExpTwo)])).nullish(),
+  "cleanDays": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponseItemsItemChildrenItemCleanDaysRegExpTwo)]).nullish()
 })),
   "hasSubHabits": zod.boolean(),
   "flexibleTarget": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponseItemsItemFlexibleTargetRegExpTwo)]).nullable(),
@@ -6204,7 +6462,8 @@ export const GetApiHabitsResponse = zod.object({
   "nextReminderAtUtc": zod.iso.datetime({"offset":true}).nullish(),
   "completedOn": zod.iso.date().nullish(),
   "isSkippedOnDate": zod.boolean().nullish(),
-  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponseItemsItemMonthDaysItemRegExpTwo)])).nullish()
+  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponseItemsItemMonthDaysItemRegExpTwo)])).nullish(),
+  "cleanDays": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponseItemsItemCleanDaysRegExpTwo)]).nullish()
 })),
   "page": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponsePageRegExpTwo)]),
   "pageSize": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsResponsePageSizeRegExpTwo)]),
@@ -6338,6 +6597,7 @@ export const getApiHabitsCalendarMonthResponseHabitsItemChildrenItemRelativeRemi
 
 export const getApiHabitsCalendarMonthResponseHabitsItemChildrenItemRepeatReminderTwoIntervalMinutesRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsCalendarMonthResponseHabitsItemChildrenItemMonthDaysItemRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getApiHabitsCalendarMonthResponseHabitsItemChildrenItemCleanDaysRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsCalendarMonthResponseHabitsItemFlexibleTargetRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsCalendarMonthResponseHabitsItemFlexibleCompletedRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsCalendarMonthResponseHabitsItemInstancesItemStatusTwoMin = -2147483648;
@@ -6350,6 +6610,7 @@ export const getApiHabitsCalendarMonthResponseHabitsItemRelativeRemindersItemWhe
 
 export const getApiHabitsCalendarMonthResponseHabitsItemRepeatReminderTwoIntervalMinutesRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsCalendarMonthResponseHabitsItemMonthDaysItemRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getApiHabitsCalendarMonthResponseHabitsItemCleanDaysRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiHabitsCalendarMonthResponseLogsItemValueRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 
 
@@ -6462,7 +6723,8 @@ export const GetApiHabitsCalendarMonthResponse = zod.object({
   "nextReminderAtUtc": zod.iso.datetime({"offset":true}).nullish(),
   "completedOn": zod.iso.date().nullish(),
   "isSkippedOnDate": zod.boolean().nullish(),
-  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsCalendarMonthResponseHabitsItemChildrenItemMonthDaysItemRegExpTwo)])).nullish()
+  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsCalendarMonthResponseHabitsItemChildrenItemMonthDaysItemRegExpTwo)])).nullish(),
+  "cleanDays": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsCalendarMonthResponseHabitsItemChildrenItemCleanDaysRegExpTwo)]).nullish()
 })),
   "hasSubHabits": zod.boolean(),
   "flexibleTarget": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsCalendarMonthResponseHabitsItemFlexibleTargetRegExpTwo)]).nullable(),
@@ -6497,7 +6759,8 @@ export const GetApiHabitsCalendarMonthResponse = zod.object({
   "nextReminderAtUtc": zod.iso.datetime({"offset":true}).nullish(),
   "completedOn": zod.iso.date().nullish(),
   "isSkippedOnDate": zod.boolean().nullish(),
-  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsCalendarMonthResponseHabitsItemMonthDaysItemRegExpTwo)])).nullish()
+  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsCalendarMonthResponseHabitsItemMonthDaysItemRegExpTwo)])).nullish(),
+  "cleanDays": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsCalendarMonthResponseHabitsItemCleanDaysRegExpTwo)]).nullish()
 })),
   "logs": zod.record(zod.string(), zod.array(zod.object({
   "id": zod.uuid(),
@@ -7082,7 +7345,8 @@ export const postApiHabitsSuggestSetupBodyLanguageDefault = `en`;
 
 export const PostApiHabitsSuggestSetupBody = zod.object({
   "title": zod.string(),
-  "language": zod.string().default(postApiHabitsSuggestSetupBodyLanguageDefault)
+  "language": zod.string().default(postApiHabitsSuggestSetupBodyLanguageDefault),
+  "stage": zod.string().nullish()
 })
 
 export const PostApiHabitsSuggestSetupResponse = zod.unknown()
@@ -7217,6 +7481,29 @@ export const PostApiHabitsIdRestoreHeader = zod.object({
 export const PostApiHabitsIdRestoreResponse = zod.void()
 
 
+export const PostApiHabitsBulkRestoreHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiHabitsBulkRestoreBody = zod.object({
+  "habitIds": zod.array(zod.uuid())
+})
+
+export const postApiHabitsBulkRestoreResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PostApiHabitsBulkRestoreResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', postApiHabitsBulkRestoreResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.int(),
+  "habitId": zod.uuid(),
+  "error": zod.string().nullish(),
+  "errorCode": zod.string().nullish(),
+  "cascadedHabitIds": zod.array(zod.uuid()).nullish()
+}))
+})
+
+
 export const GetApiHabitsIdLogsParams = zod.object({
   "id": zod.uuid()
 })
@@ -7274,6 +7561,7 @@ export const postApiHabitsBulkBodyHabitsItemRelativeRemindersItemWhenTwoTwoMax =
 export const postApiHabitsBulkBodyHabitsItemRelativeRemindersItemWhenTwoThreeRegExp = new RegExp('^(?:same_day|day_before|[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:(?:[+]?0*(?:[0-9]{1,9}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])|-0*(?:(?:[0-9]{1,9}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])|2147483648))|(?:[Ss][Aa][Mm][Ee][Dd][Aa][Yy]|[Dd][Aa][Yy][Bb][Ee][Ff][Oo][Rr][Ee])(?:[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*,[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[Ss][Aa][Mm][Ee][Dd][Aa][Yy]|[Dd][Aa][Yy][Bb][Ee][Ff][Oo][Rr][Ee]))*(?:[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*,)?)[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)(?![\\s\\S])');
 export const postApiHabitsBulkBodyHabitsItemRepeatReminderTwoIntervalMinutesRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const postApiHabitsBulkBodyHabitsItemMonthDaysItemRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiHabitsBulkBodyHabitsItemSlipAlertEnabledDefault = false;
 export const postApiHabitsBulkBodyFromSyncReviewDefault = false;
 
 export const PostApiHabitsBulkBody = zod.object({
@@ -7316,7 +7604,9 @@ export const PostApiHabitsBulkBody = zod.object({
   "activeEnd": zod.iso.time({}).nullish(),
   "startAtUtc": zod.iso.datetime({"offset":true}).nullish()
 })]).optional(),
-  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', postApiHabitsBulkBodyHabitsItemMonthDaysItemRegExpTwo)])).nullish()
+  "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', postApiHabitsBulkBodyHabitsItemMonthDaysItemRegExpTwo)])).nullish(),
+  "startDate": zod.iso.date().nullish(),
+  "slipAlertEnabled": zod.boolean().default(postApiHabitsBulkBodyHabitsItemSlipAlertEnabledDefault)
 })),
   "fromSyncReview": zod.boolean().default(postApiHabitsBulkBodyFromSyncReviewDefault)
 })
@@ -7333,6 +7623,51 @@ export const DeleteApiHabitsBulkBody = zod.object({
 })
 
 export const DeleteApiHabitsBulkResponse = zod.unknown()
+
+
+export const PutApiHabitsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const putApiHabitsBulkBodyRequireAllDefault = false;
+
+export const PutApiHabitsBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "habitId": zod.uuid(),
+  "updates": zod.unknown(),
+  "tagIds": zod.array(zod.uuid()).nullish(),
+  "goalIds": zod.array(zod.uuid()).nullish(),
+  "parentHabitId": zod.uuid().nullish(),
+  "clearParent": zod.boolean().nullish()
+})),
+  "requireAll": zod.boolean().default(putApiHabitsBulkBodyRequireAllDefault)
+})
+
+export const putApiHabitsBulkResponseAppliedCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const putApiHabitsBulkResponseTotalMatchedRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const putApiHabitsBulkResponseSkippedCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const putApiHabitsBulkResponseUnchangedCountDefaultOne = 0;
+export const putApiHabitsBulkResponseUnchangedCountDefaultTwo = 0;
+export const putApiHabitsBulkResponseUnchangedCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const putApiHabitsBulkResponseUnchangedCountDefault = 0;
+export const putApiHabitsBulkResponseItemsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PutApiHabitsBulkResponse = zod.object({
+  "appliedCount": zod.union([zod.int(),zod.stringFormat('int32', putApiHabitsBulkResponseAppliedCountRegExpTwo)]),
+  "totalMatched": zod.union([zod.int(),zod.stringFormat('int32', putApiHabitsBulkResponseTotalMatchedRegExpTwo)]),
+  "skippedCount": zod.union([zod.int(),zod.stringFormat('int32', putApiHabitsBulkResponseSkippedCountRegExpTwo)]),
+  "partial": zod.boolean(),
+  "unchangedCount": zod.union([zod.int().default(putApiHabitsBulkResponseUnchangedCountDefaultOne),zod.stringFormat('int32', putApiHabitsBulkResponseUnchangedCountRegExpTwo).default(putApiHabitsBulkResponseUnchangedCountDefaultTwo)]).optional(),
+  "items": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', putApiHabitsBulkResponseItemsItemIndexRegExpTwo)]),
+  "habitId": zod.uuid(),
+  "status": zod.int(),
+  "error": zod.string().nullish(),
+  "errorCode": zod.string().nullish(),
+  "field": zod.string().nullish()
+})).nullish()
+})
 
 
 export const PostApiHabitsBulkParentHeader = zod.object({
@@ -7388,6 +7723,56 @@ export const PostApiHabitsBulkLogResponse = zod.object({
 })
 
 
+export const PostApiHabitsBulkUnlogHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiHabitsBulkUnlogBody = zod.object({
+  "items": zod.array(zod.object({
+  "habitId": zod.uuid(),
+  "date": zod.iso.date().nullish()
+}))
+})
+
+export const postApiHabitsBulkUnlogResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PostApiHabitsBulkUnlogResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', postApiHabitsBulkUnlogResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.int(),
+  "habitId": zod.uuid(),
+  "error": zod.string().nullish(),
+  "errorCode": zod.string().nullish()
+}))
+})
+
+
+export const PostApiHabitsBulkSkipUndoHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiHabitsBulkSkipUndoBody = zod.object({
+  "items": zod.array(zod.object({
+  "habitId": zod.uuid(),
+  "skipId": zod.uuid()
+}))
+})
+
+export const postApiHabitsBulkSkipUndoResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PostApiHabitsBulkSkipUndoResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', postApiHabitsBulkSkipUndoResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.int(),
+  "habitId": zod.uuid(),
+  "error": zod.string().nullish(),
+  "errorCode": zod.string().nullish()
+}))
+})
+
+
 export const PostApiHabitsBulkSkipHeader = zod.object({
   "api-version": zod.string().optional()
 })
@@ -7395,7 +7780,8 @@ export const PostApiHabitsBulkSkipHeader = zod.object({
 export const PostApiHabitsBulkSkipBody = zod.object({
   "items": zod.array(zod.object({
   "habitId": zod.uuid(),
-  "date": zod.iso.date().nullish()
+  "date": zod.iso.date().nullish(),
+  "skipId": zod.uuid().nullish()
 }))
 })
 
@@ -7600,6 +7986,27 @@ export const PutApiNotificationsIdReadHeader = zod.object({
 export const PutApiNotificationsIdReadResponse = zod.void()
 
 
+export const PutApiNotificationsReadHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PutApiNotificationsReadBody = zod.object({
+  "notification_ids": zod.array(zod.uuid())
+})
+
+export const putApiNotificationsReadResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PutApiNotificationsReadResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', putApiNotificationsReadResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.int(),
+  "notificationId": zod.uuid(),
+  "error": zod.string().nullish()
+}))
+})
+
+
 export const PutApiNotificationsReadAllHeader = zod.object({
   "api-version": zod.string().optional()
 })
@@ -7616,6 +8023,27 @@ export const DeleteApiNotificationsIdHeader = zod.object({
 })
 
 export const DeleteApiNotificationsIdResponse = zod.void()
+
+
+export const DeleteApiNotificationsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const DeleteApiNotificationsBulkBody = zod.object({
+  "notification_ids": zod.array(zod.uuid())
+})
+
+export const deleteApiNotificationsBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const DeleteApiNotificationsBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', deleteApiNotificationsBulkResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.int(),
+  "notificationId": zod.uuid(),
+  "error": zod.string().nullish()
+}))
+})
 
 
 export const DeleteApiNotificationsAllHeader = zod.object({
@@ -7930,7 +8358,7 @@ export const postApiOnboardingSuggestSetupResponseDaysItemTwoMin = -2147483648;
 export const postApiOnboardingSuggestSetupResponseDaysItemTwoMax = 2147483647;
 
 export const postApiOnboardingSuggestSetupResponseFlexibleTargetRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
-
+export const postApiOnboardingSuggestSetupResponseIsCompleteDefault = true;
 
 export const PostApiOnboardingSuggestSetupResponse = zod.object({
   "emoji": zod.string().nullable(),
@@ -7941,7 +8369,8 @@ export const PostApiOnboardingSuggestSetupResponse = zod.object({
   "flexibleTarget": zod.union([zod.int(),zod.stringFormat('int32', postApiOnboardingSuggestSetupResponseFlexibleTargetRegExpTwo)]).nullable(),
   "dueTime": zod.string().nullable(),
   "subHabits": zod.array(zod.string()),
-  "checklistItems": zod.array(zod.string())
+  "checklistItems": zod.array(zod.string()),
+  "isComplete": zod.boolean().default(postApiOnboardingSuggestSetupResponseIsCompleteDefault)
 })
 
 
@@ -8828,24 +9257,6 @@ export const GetApiSyncV2ChangesResponse = zod.object({
 })
 
 
-export const PostApiSyncBatchHeader = zod.object({
-  "api-version": zod.string().optional()
-})
-
-export const PostApiSyncBatchBody = zod.object({
-  "mutations": zod.array(zod.object({
-  "entity": zod.string(),
-  "action": zod.string(),
-  "id": zod.uuid().nullable(),
-  "data": zod.looseObject({
-
-}).nullable()
-}))
-})
-
-export const PostApiSyncBatchResponse = zod.unknown()
-
-
 export const GetApiTagsHeader = zod.object({
   "api-version": zod.string().optional()
 })
@@ -8901,6 +9312,109 @@ export const PostApiTagsIdRestoreHeader = zod.object({
 })
 
 export const PostApiTagsIdRestoreResponse = zod.void()
+
+
+export const PostApiTagsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiTagsBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "name": zod.string(),
+  "color": zod.string()
+}))
+})
+
+export const postApiTagsBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiTagsBulkResponseSucceededCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PostApiTagsBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', postApiTagsBulkResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.string(),
+  "tagId": zod.uuid().nullish(),
+  "error": zod.string().nullish()
+})),
+  "succeededCount": zod.union([zod.int(),zod.stringFormat('int32', postApiTagsBulkResponseSucceededCountRegExpTwo)]).optional()
+})
+
+
+export const PutApiTagsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PutApiTagsBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "color": zod.string()
+}))
+})
+
+export const putApiTagsBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const putApiTagsBulkResponseSucceededCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PutApiTagsBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', putApiTagsBulkResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.string(),
+  "tagId": zod.uuid().nullish(),
+  "error": zod.string().nullish()
+})),
+  "succeededCount": zod.union([zod.int(),zod.stringFormat('int32', putApiTagsBulkResponseSucceededCountRegExpTwo)]).optional()
+})
+
+
+export const DeleteApiTagsBulkHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const DeleteApiTagsBulkBody = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid()
+}))
+})
+
+export const deleteApiTagsBulkResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const deleteApiTagsBulkResponseSucceededCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const DeleteApiTagsBulkResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', deleteApiTagsBulkResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.string(),
+  "tagId": zod.uuid().nullish(),
+  "error": zod.string().nullish()
+})),
+  "succeededCount": zod.union([zod.int(),zod.stringFormat('int32', deleteApiTagsBulkResponseSucceededCountRegExpTwo)]).optional()
+})
+
+
+export const PostApiTagsBulkRestoreHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiTagsBulkRestoreBody = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid()
+}))
+})
+
+export const postApiTagsBulkRestoreResponseResultsItemIndexRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiTagsBulkRestoreResponseSucceededCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const PostApiTagsBulkRestoreResponse = zod.object({
+  "results": zod.array(zod.object({
+  "index": zod.union([zod.int(),zod.stringFormat('int32', postApiTagsBulkRestoreResponseResultsItemIndexRegExpTwo)]),
+  "status": zod.string(),
+  "tagId": zod.uuid().nullish(),
+  "error": zod.string().nullish()
+})),
+  "succeededCount": zod.union([zod.int(),zod.stringFormat('int32', postApiTagsBulkRestoreResponseSucceededCountRegExpTwo)]).optional()
+})
 
 
 export const PutApiTagsHabitIdAssignParams = zod.object({
