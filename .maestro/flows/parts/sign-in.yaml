@@ -49,8 +49,9 @@ appId: org.useorbit.app
       - tapOn:
           text: "Don.t Allow|Não Permitir"
           optional: true
+# Maestro counts a timeout from the last input, so this one also covers the wait for Today. On a busy Mac the sheet opens after it.
 - extendedWaitUntil:
     visible: "Maybe later|Talvez depois"
-    timeout: 20000
+    timeout: 60000
 - tapOn: "Maybe later|Talvez depois"
 - waitForAnimationToEnd
