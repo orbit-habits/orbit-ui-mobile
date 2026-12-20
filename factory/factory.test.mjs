@@ -19,6 +19,11 @@ test("a ticket that a launch ticket waits for goes first", () => {
   assert.deepEqual(queue.map(({ number }) => number), [4, 1])
 })
 
+test("work that already began goes to its end, also when a blocker came later", () => {
+  const tickets = [ticket(1, ["priority:first"]), ticket(2, [], "Blocked by #1"), ticket(3, [], "Blocked by #1"), ticket(4, ["needs:owner"])]
+  assert.deepEqual(queueOf(tickets, new Set(), (number) => number === 2 || number === 4).map(({ number }) => number), [2, 1])
+})
+
 test("the queue leaves a ticket that waits for the owner or for an open blocker", () => {
   const queue = queueOf([ticket(1, ["needs:owner"]), ticket(3, [], "Blocked by: #4"), ticket(4), ticket(5, [], "Blocked by: #99")], new Set([4]))
   assert.deepEqual(queue.map(({ number }) => number), [5])

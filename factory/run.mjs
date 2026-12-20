@@ -36,8 +36,11 @@ const DAY = 86_400_000
 
 const labels = (ticket) => ticket.labels.map((label) => label.name)
 
-/** The tickets that a run may take now, the most urgent first. A ticket that an urgent ticket waits for is as urgent. */
-export function queueOf(tickets, busy = new Set()) {
+/**
+ * The tickets that a run may take now, the most urgent first. A ticket that an urgent ticket waits for is as urgent.
+ * Work that already began goes to its end before anything new, also when a blocker came later.
+ */
+export function queueOf(tickets, busy = new Set(), begun = () => false) {
   const open = new Set(tickets.map((ticket) => ticket.number))
   const urgent = new Set()
   const hurry = (ticket) => {
@@ -50,8 +53,8 @@ export function queueOf(tickets, busy = new Set()) {
   return tickets
     .filter((ticket) => !busy.has(ticket.number))
     .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log"))
-    .filter((ticket) => !blockersOf(ticket).some((number) => open.has(number)))
-    .sort((a, b) => rank(a) - rank(b) || a.number - b.number)
+    .filter((ticket) => begun(ticket.number) || !blockersOf(ticket).some((number) => open.has(number)))
+    .sort((a, b) => begun(b.number) - begun(a.number) || rank(a) - rank(b) || a.number - b.number)
 }
 
 /** The tickets that must close first: the links of GitHub, and the `Blocked by #<n>` lines of the text. */
@@ -591,8 +594,8 @@ async function main(only) {
       say(`cannot read the tickets: ${error.message.slice(0, 200)}`)
       return []
     })
-    const wanted = queueOf(tickets, new Set([...active.keys(), ...[...finished].filter(([, until]) => only !== null || until > Date.now()).map(([number]) => number)])).filter((ticket) => only === null || only.includes(ticket.number))
-    const queue = [...wanted.filter(({ number }) => isBegun(number)), ...wanted.filter(({ number }) => !isBegun(number))]
+    const resting = [...finished].filter(([, until]) => only !== null || until > Date.now()).map(([number]) => number)
+    const queue = queueOf(tickets, new Set([...active.keys(), ...resting]), isBegun).filter((ticket) => only === null || only.includes(ticket.number))
     if (only === null) {
       await watchMain().catch((error) => say(`cannot read main: ${error.message.slice(0, 200)}`))
       const last = readJson(VERSION, { at: 0 }).at
