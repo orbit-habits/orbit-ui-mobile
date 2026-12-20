@@ -74,6 +74,7 @@ ruleTester.run('no-source-text-test', rule('no-source-text-test'), {
   valid: [
     'import { readFileSync } from "node:fs"; readFileSync("fixture.json")',
     'import { readFileSync } from "node:fs"; readFileSync(join(root, "data/seed.json"), "utf8")',
+    'import { readFileSync } from "node:fs"; readFileSync("Info.plist")',
     {
       code: 'import { readFileSync } from "node:fs"; readFileSync(join(root, "app/page.tsx"), "utf8")',
       filename: 'apps/web/__tests__/guards/ban.test.ts',
@@ -120,5 +121,20 @@ ruleTester.run('no-source-text-test', rule('no-source-text-test'), {
       code: 'import { readFileSync as read } from "node:fs"; read("x.tsx")',
       errors: [{ messageId: 'sourceText' }],
     },
+    ...[
+      'android/Provider.kt',
+      'android/settings.gradle.kts',
+      'android/Provider.java',
+      'ios/Widget.swift',
+      'android/build.gradle',
+      'android/res/values/strings.xml',
+      'src-tauri/src/main.rs',
+      'ios/Widget.m',
+      'ios/Widget.mm',
+      'ios/Widget.h',
+    ].map((path) => ({
+      code: `import { readFileSync } from "node:fs"; readFileSync(join(root, "${path}"), "utf8")`,
+      errors: [{ messageId: 'sourceText' }],
+    })),
   ],
 })

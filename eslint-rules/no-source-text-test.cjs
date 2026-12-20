@@ -2,7 +2,25 @@
 
 const READ_FUNCTIONS = new Set(["readFileSync", "readFile"])
 const FS_MODULES = new Set(["fs", "node:fs", "fs/promises", "node:fs/promises"])
-const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css"]
+const SOURCE_EXTENSIONS = [
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".css",
+  ".kt",
+  ".kts",
+  ".java",
+  ".swift",
+  ".gradle",
+  ".xml",
+  ".rs",
+  ".m",
+  ".mm",
+  ".h",
+]
 const GUARDS_SEGMENT = "/__tests__/guards/"
 
 const endsWithSourceExtension = (text) => SOURCE_EXTENSIONS.some((extension) => text.endsWith(extension))
