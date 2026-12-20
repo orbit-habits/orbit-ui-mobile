@@ -9183,22 +9183,33 @@ const redCases = async () => {
 const measuredCases = async () => {
   const best = (measure) => `Do the work.\n\n## Best approach\n\nPrecedent: none: searched rive.app\nMeasure: ${measure}\n\n## Every place\n\nSearch: \`grep -rn x tools\`\n`
   const REAL = best("frame time, under 8 ms, on the owner phone")
-  const settled = async ({ body = REAL, pullBody = "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", comments = [] }) => {
-    const entry = scenario({ tickets: [ticket(7, { body })], pulls: { ui: [pull(30, { body: pullBody, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments] })], api: [], landing: [] } })
+  const settled = async ({ body = REAL, pullBody = "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", comments = [], routes = [], gitRoutes = [], repoKey = "ui", pullExtra = {} }) => {
+    const headSha = pullExtra.headSha ?? HEAD
+    const entry = scenario({
+      tickets: [ticket(7, { body, labels: [`repo:${repoKey}`, "Improvement"], repoKey })],
+      routes,
+      gitRoutes,
+      pulls: { ui: [], api: [], landing: [], [repoKey]: [pull(30, { headSha, commits: [{ sha: headSha, parents: 1 }], reviews: [review("APPROVED", headSha)], body: pullBody, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments], ...pullExtra })] },
+    })
     await entry.run()
     return entry
   }
   const notes = (entry) => commentsOf(entry.calls, 30).filter((text) => text.startsWith(marked("measured", "")))
+  const runReadsOf = (entry) => only(entry.calls, "gh").map(([, text]) => text).filter((text) => /\/actions\/runs\/\d+$/.test(text))
+  const runJson = (head_sha, head_branch = "fix/other", event = "pull_request") => JSON.stringify({ head_sha, head_branch, event })
+  const bodyWith = (line, remaining = "none") => `Tracks thomasluizon/orbit-tickets#7\n\n${line}\n\nRemaining: ${remaining}`
   const LINE = "Measured: 6.1 ms per frame on a Pixel 7"
 
   const missing = await settled({})
   same("drive: measured: a last pull request with no Measured line stays open", only(missing.calls, "merge").length, 0)
-  same("drive: measured: the one comment names the missing line", [notes(missing).length, /Measured: <value> on <where>/.test(notes(missing)[0] ?? "")], [1, true])
+  same("drive: measured: the one comment names the missing line and which runs a line may cite", [notes(missing).length, /Measured: <value> on <where>/.test(notes(missing)[0] ?? ""), notes(missing)[0]?.includes("a run of the head, or a run of `main` that is not a pull request run")], [1, true, true])
   same("drive: measured: the hold starts one body-fix order that asks for the line or an open item", [missing.launched.length, /## This order \(body-fix\)/.test(orderText(missing)), orderText(missing).includes("Add a line `Measured: <value> on <where>`"), orderText(missing).includes("an `owner-work:` item")], [1, true, true, true])
   const again = await settled({ comments: [comment("measured", "A last pull request needs a line Measured: <value> on <where>.")] })
   same("drive: measured: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
-  const given = await settled({ pullBody: `Tracks thomasluizon/orbit-tickets#7\n\n${LINE}\n\nRemaining: none` })
-  same("drive: measured: a Measured line merges with no comment", [only(given.calls, "merge").length, notes(given).length], [1, 0])
+  const given = await settled({ pullBody: bodyWith(LINE) })
+  same("drive: measured: a Measured line with no run cited merges with no comment and no run read", [only(given.calls, "merge").length, notes(given).length, runReadsOf(given).length], [1, 0, 0])
+  const shaOnly = await settled({ pullBody: bodyWith("Measured: 6.1 ms per frame on a Pixel 7 at `230248b7`") })
+  same("drive: measured: a Measured line with only a commit sha merges with no run read", [only(shaOnly.calls, "merge").length, runReadsOf(shaOnly).length], [1, 0])
   const kept = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: owner-work: count the open pull requests of the list after the first ticks, target 0, and record Measured: <n> on orbit-api" })
   same("drive: measured: an owner-work Remaining item that keeps the measure open merges with no Measured request", [only(kept.calls, "merge").length, notes(kept).length, kept.launched.length], [1, 0, 0])
   const bare = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nMeasured: 6.1 ms\n\nRemaining: none" })
@@ -9209,6 +9220,113 @@ const measuredCases = async () => {
   same("drive: measured: an older ticket with no section merges with no comment", [only(unmeasured.calls, "merge").length, notes(unmeasured).length], [1, 0])
   const earlier = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: part 2" })
   same("drive: measured: a pull request that is not the last one merges with no comment", [only(earlier.calls, "merge").length, notes(earlier).length], [1, 0])
+
+  // 1. The ui#3320 line before its fix: run of another branch -> no merge, one comment, one body-fix order, cached across ticks.
+  const UI3320_HEAD = "7ef4c05d4b9fce0349b53a25ff49648e049e8c9b"
+  const UI3320_RUN_SHA = "230248b778009f739f2fc11dfbd1b147aa201a7a"
+  const UI3320_LINE = "Measured: 0 failing tests with every lazy component import delayed by 1500 ms, on the 3 Web unit (jsdom n/3) jobs and the 16 Web unit (chromium n/16) jobs of run 49047472588 at `230248b7`"
+  const ui3320Tickets = [ticket(7, { body: REAL })]
+  const ui3320Pulls = { ui: [pull(30, { headSha: UI3320_HEAD, commits: [{ sha: "0ecbb581bb5cf01963607d55becff3a96ea334c3", parents: 1 }, { sha: UI3320_HEAD, parents: 1 }], comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), comment("request", `${PLAIN} whole diff`, -8 * MINUTE)], reviews: [review("APPROVED", UI3320_HEAD, -10 * MINUTE), review("APPROVED", UI3320_HEAD, -5 * MINUTE, { body: "Whole diff: no blocking finding" })], body: bodyWith(UI3320_LINE) })], api: [], landing: [] }
+  const ui3320 = scenario({ tickets: ui3320Tickets, pulls: ui3320Pulls, routes: [["repos/thomasluizon/ui/actions/runs/49047472588", runJson(UI3320_RUN_SHA, "fix/ticket-2553-part-4")], ["repos/thomasluizon/ui/actions/runs/49047472589", runJson(UI3320_RUN_SHA, "fix/ticket-2553-part-4")]] })
+  keepWrites(ui3320, ui3320Tickets, ui3320Pulls)
+  await ui3320.run()
+  same("drive: measured: the ui#3320 stale run line does not merge, posts one comment and starts one body-fix order", [
+    only(ui3320.calls, "merge").length, notes(ui3320).length, ui3320.launched.length, /## This order \(body-fix\)/.test(orderText(ui3320)),
+    notes(ui3320)[0]?.includes("49047472588"), notes(ui3320)[0]?.includes(UI3320_RUN_SHA), notes(ui3320)[0]?.includes(UI3320_HEAD),
+    notes(ui3320)[0]?.includes(`gh run list --commit ${UI3320_HEAD}`), notes(ui3320)[0]?.includes("`owner-work:`"), notes(ui3320)[0]?.includes("`wait:`"),
+    notes(ui3320)[0]?.includes("Never keep a number of another commit and remove only its run id."),
+    orderText(ui3320).includes("49047472588"), runReadsOf(ui3320),
+  ], [0, 1, 1, true, true, true, true, true, true, true, true, true, ["api repos/thomasluizon/ui/actions/runs/49047472588"]])
+  await ui3320.run()
+  same("drive: measured: a second tick with the same stale run posts no second comment and reads the cached run zero times", [only(ui3320.calls, "merge").length, notes(ui3320).length, runReadsOf(ui3320).length], [0, 1, 1])
+  ui3320Pulls.ui[0].body = bodyWith("Measured: 0 failing tests on runs 49047472588 and 49047472589")
+  await ui3320.run()
+  same("drive: measured: a new set of stale runs posts one new comment and reads only the uncached run", [only(ui3320.calls, "merge").length, notes(ui3320).length, notes(ui3320)[1]?.includes("49047472589"), runReadsOf(ui3320).length], [0, 2, true, 2])
+  const partStale = await settled({ body: best("none: no cost"), pullBody: bodyWith(UI3320_LINE, "part 2"), routes: [["repos/thomasluizon/ui/actions/runs/49047472588", runJson(UI3320_RUN_SHA)]] })
+  same("drive: measured: a stale cited run also holds a pull request that does not say Remaining: none", [only(partStale.calls, "merge").length, notes(partStale).length, partStale.launched.length], [0, 1, 1])
+
+  // 2 to 4. Run on the head, run of main (schedule and workflow_dispatch), and run of main of a fork on pull_request / pull_request_target.
+  const onHead = await settled({ pullBody: bodyWith("Measured: 0 failures on run 501"), routes: [["repos/thomasluizon/ui/actions/runs/501", runJson(HEAD, "chore/ticket-7-30", "pull_request")]] })
+  same("drive: measured: a run on the head merges", [only(onHead.calls, "merge").length, notes(onHead).length], [1, 0])
+  const onMainSchedule = await settled({ pullBody: bodyWith("Measured: 0 alerts on run 502"), routes: [["repos/thomasluizon/ui/actions/runs/502", runJson("d".repeat(40), "main", "schedule")]] })
+  same("drive: measured: a schedule run of main merges", [only(onMainSchedule.calls, "merge").length, notes(onMainSchedule).length], [1, 0])
+  const onMainDispatch = await settled({ pullBody: bodyWith("Measured: smoke passed on run 503"), routes: [["repos/thomasluizon/ui/actions/runs/503", runJson("d".repeat(40), "main", "workflow_dispatch")]] })
+  same("drive: measured: a workflow_dispatch run of main merges", [only(onMainDispatch.calls, "merge").length, notes(onMainDispatch).length], [1, 0])
+  const forkMain = await settled({ pullBody: bodyWith("Measured: 0 failures on run 504"), routes: [["repos/thomasluizon/ui/actions/runs/504", runJson("d".repeat(40), "main", "pull_request")]] })
+  same("drive: measured: a pull_request run of a fork main branch does not merge", [only(forkMain.calls, "merge").length, notes(forkMain).length, forkMain.launched.length], [0, 1, 1])
+  const forkTarget = await settled({ pullBody: bodyWith("Measured: 0 failures on run 505"), routes: [["repos/thomasluizon/ui/actions/runs/505", runJson("d".repeat(40), "main", "pull_request_target")]] })
+  same("drive: measured: a pull_request_target run on main does not merge", [only(forkTarget.calls, "merge").length, notes(forkTarget).length], [0, 1])
+
+  // 5. Earlier head followed by a clean merge vs a fix commit or dirty merge.
+  const EARLIER = "e".repeat(40)
+  const cleanAfter = await settled({ pullBody: bodyWith("Measured: 0 failures on run 506"), gitRoutes: [["--remerge-diff", ""]], pullExtra: { commits: [{ sha: EARLIER, parents: 1 }, { sha: HEAD, parents: 2 }] }, routes: [["repos/thomasluizon/ui/actions/runs/506", runJson(EARLIER)]] })
+  same("drive: measured: an earlier head followed only by a clean merge of the base merges", [only(cleanAfter.calls, "merge").length, notes(cleanAfter).length], [1, 0])
+  const fixAfter = await settled({ pullBody: bodyWith("Measured: 0 failures on run 506"), pullExtra: { commits: [{ sha: EARLIER, parents: 1 }, { sha: HEAD, parents: 1 }] }, routes: [["repos/thomasluizon/ui/actions/runs/506", runJson(EARLIER)]] })
+  same("drive: measured: an earlier head followed by a fix commit does not merge", [only(fixAfter.calls, "merge").length, notes(fixAfter).length], [0, 1])
+  const dirtyAfter = await settled({ pullBody: bodyWith("Measured: 0 failures on run 506"), gitRoutes: [["--remerge-diff", "+conflict edit\n"]], pullExtra: { commits: [{ sha: EARLIER, parents: 1 }, { sha: HEAD, parents: 2 }] }, routes: [["repos/thomasluizon/ui/actions/runs/506", runJson(EARLIER)]] })
+  same("drive: measured: an earlier head followed by a non-clean merge does not merge", [only(dirtyAfter.calls, "merge").length, notes(dirtyAfter).length], [0, 1])
+
+  // 6 and 7. List of runs with one stale id; job <id>, run <id>; bare id in another repository; URL repository.
+  const mixedList = await settled({ pullBody: bodyWith("Measured: 0 failures on runs `507` and [508]"), routes: [["repos/thomasluizon/ui/actions/runs/507", runJson(HEAD)], ["repos/thomasluizon/ui/actions/runs/508", runJson("f".repeat(40))]] })
+  same("drive: measured: runs <id> and <id> with one stale id does not merge and names only the stale id", [only(mixedList.calls, "merge").length, notes(mixedList).length, notes(mixedList)[0]?.includes("508"), notes(mixedList)[0]?.includes("507")], [0, 1, true, false])
+  const jobAndRun = await settled({ pullBody: bodyWith("Measured: 0 started steps on job 991, run 509"), routes: [["repos/thomasluizon/ui/actions/runs/509", runJson(HEAD)]] })
+  same("drive: measured: job <id>, run <id> reads only the run and merges", [only(jobAndRun.calls, "merge").length, runReadsOf(jobAndRun)], [1, ["api repos/thomasluizon/ui/actions/runs/509"]])
+  const crossBare = await settled({ pullBody: bodyWith("Measured: 16 min on orbit-api run 510"), routes: [["repos/thomasluizon/ui/actions/runs/510", () => { throw new Error("gh: Not Found (HTTP 404)") }], ["repos/thomasluizon/api/actions/runs/510", runJson("d".repeat(40), "main", "push")]] })
+  same("drive: measured: a bare run id missing in the pull request repository is read in the other repositories", [only(crossBare.calls, "merge").length, runReadsOf(crossBare)], [1, ["api repos/thomasluizon/ui/actions/runs/510", "api repos/thomasluizon/api/actions/runs/510"]])
+
+  // 8. HTTP 404 refuses; HTTP 502 neither merges nor comments.
+  const missingRun = await settled({ pullBody: bodyWith("Measured: 0 failures on run 4040"), routes: [["actions/runs/4040", () => { throw new Error("gh: Not Found (HTTP 404)") }]] })
+  same("drive: measured: an unknown run (HTTP 404 in all three repositories) does not merge and orders a body fix", [only(missingRun.calls, "merge").length, notes(missingRun).length, notes(missingRun)[0]?.includes("4040"), missingRun.launched.length, runReadsOf(missingRun).length], [0, 1, true, 1, 3])
+  const badGateway = await settled({ pullBody: bodyWith("Measured: 0 failures on run 5020"), routes: [["actions/runs/5020", () => { throw new Error("gh api failed: HTTP 502") }]] })
+  same("drive: measured: a failed run read other than HTTP 404 neither merges nor comments", [only(badGateway.calls, "merge").length, notes(badGateway).length, badGateway.launched.length, badGateway.messages.some((line) => line.includes("ui#30 error") && line.includes("HTTP 502"))], [0, 0, 0, true])
+
+  // Replay of the 18 real merged bodies that cite a run: refuses exactly the 7 of the last table row.
+  const realRuns = [
+    ["repos/thomasluizon/ui/actions/runs/49593522584", runJson("7ef4c05d4b9fce0349b53a25ff49648e049e8c9b", "fix/ticket-2553-part-5", "pull_request")],
+    ["repos/thomasluizon/api/actions/runs/46357056652", runJson("6fec226da37bb8501d53ef463dcbb9b0d49c450e", "fix/ticket-2390-r4", "pull_request")],
+    ["repos/thomasluizon/ui/actions/runs/46464363573", runJson("f009e4e3f57114bc82ee5651dfdfde037a391f1d", "main", "workflow_dispatch")],
+    ["repos/thomasluizon/ui/actions/runs/46461864161", runJson("f009e4e3f57114bc82ee5651dfdfde037a391f1d", "main", "workflow_dispatch")],
+    ["repos/thomasluizon/ui/actions/runs/47135230135", runJson("52f1bbb46ca9220a1d1fa487d2f08f1f2b2c931c", "main", "workflow_dispatch")],
+    ["repos/thomasluizon/ui/actions/runs/47237881084", runJson("b4625a65cffe778a63909f6fbe9d9615e1ad9715", "main", "workflow_dispatch")],
+    ["repos/thomasluizon/ui/actions/runs/47406635182", runJson("67d768f3946ec081c6c8e9a8b98422114cc30c0a", "main", "workflow_dispatch")],
+    ["repos/thomasluizon/ui/actions/runs/48923308489", runJson("7b6f8dd59e39524f740e5c1ab9b1ce9cc2e3c145", "main", "workflow_dispatch")],
+    ["repos/thomasluizon/ui/actions/runs/49010569784", runJson("cb64c9e1e8ca81dd1e4db9beeeb7e67e8873b316", "main", "schedule")],
+    ["repos/thomasluizon/api/actions/runs/48583454875", runJson("0e7f092bc07d81bb65c13cb545ada12bcb8ee595", "main", "push")],
+    ["repos/orbit-habits/orbit-api/actions/runs/49002857552", runJson("b4baa4fad3c45fe0bed5345ca388e0bddbc204ed", "main", "push")],
+    ["repos/thomasluizon/ui/actions/runs/46093623603", runJson("7a418f18329eee0b9612f7e4f662a47d91367cc5", "chore/ticket-2238-part-8", "pull_request")],
+    ["repos/thomasluizon/ui/actions/runs/46965413058", runJson("5ab2310613c458027b34162777a11712370655ce", "chore/ticket-2428", "pull_request")],
+    ["repos/thomasluizon/ui/actions/runs/48435199608", runJson("b33209e84019991791df797970f41aa650758941", "fix/ticket-2465-r5", "pull_request")],
+    ["repos/thomasluizon/ui/actions/runs/48450175577", runJson("d047e0323fcd88ed333e098f41ca9b8dec142e54", "fix/ticket-2488-part-1", "pull_request")],
+    ["repos/orbit-habits/orbit-ui-mobile/actions/runs/49737575340", runJson("ddc12b5d9aa001b077fb3d820c2082085ac3d4c9", "fix/ticket-2372-part-9-r2", "pull_request")],
+    ["repos/orbit-habits/orbit-api/actions/runs/48976843921", runJson("8f83515454aae7497740b243ee228e0435f608ed", "chore/ticket-2671-r2", "pull_request")],
+    ["repos/thomasluizon/orbit-landing-page/actions/runs/46599923848", runJson("d44f30b8455b2129bf9b36d62923d4a15e5e8724", "chore/ticket-2356", "pull_request")],
+  ]
+  const realBodies = [
+    ["ui#3320", "ui", "7ef4c05d4b9fce0349b53a25ff49648e049e8c9b", ["0ecbb581bb5cf01963607d55becff3a96ea334c3", "7ef4c05d4b9fce0349b53a25ff49648e049e8c9b"], "Measured: 0 failing tests with every lazy component import delayed by 1500 ms on run 49593522584 of the Web unit jobs of this head (7ef4c05d)"],
+    ["api#1180", "api", "6fec226da37bb8501d53ef463dcbb9b0d49c450e", ["6fec226da37bb8501d53ef463dcbb9b0d49c450e"], "Measured: 200 of 200 on GitHub-hosted ubuntu-latest Linux x64 (5 runners, each with 6 busy loops and 4 concurrent test processes), run 46357056652 at head 6fec226da"],
+    ["ui#2767", "ui", "56a60de8d9d2baab44dc3d0d2e319077e27351c8", ["56a60de8d9d2baab44dc3d0d2e319077e27351c8"], "Measured: `Post-deploy smoke` success on the production `Release web` run 46464363573 at `f009e4e3f`. The staging `Release web` run 46461864161 at the same commit also succeeded."],
+    ["ui#2874", "ui", "29f4038b16060e64153b36e3cc91876c16d500d6", ["c133c60ea81c065f5e8672d65ae521530d3a051d", "29f4038b16060e64153b36e3cc91876c16d500d6"], "Measured: 0 started steps in job 144355427457 of run 47135230135, read with `gh api` on the real run (run conclusion `failure`, job conclusion `cancelled`; the iOS staging run of the same train used the same `xcode-27` label and succeeded)."],
+    ["ui#2890", "ui", "77de2a57d8191fc5419e1d8c9d7e2d7f0aec4107", ["74c1436a7306a5e044d31c0282b0794f1f62a7fd", "9ba5d440732689aaa3e293c0350319d30c915416", "77de2a57d8191fc5419e1d8c9d7e2d7f0aec4107"], "Measured: the `admission` job of run 47237881084 ran its steps in 30 s and ended at 303 s on the GitHub-hosted runner of the release workflow"],
+    ["ui#2951", "ui", "0981c3d1a4e07087770fd7a343fdbddd513cde51", ["5dcfc9fcf1c2af4731c54bf4560aa8ddc374d645", "0981c3d1a4e07087770fd7a343fdbddd513cde51"], "Measured: the reader on the real log of run 47406635182 (`gh run view 47406635182 --repo thomasluizon/orbit-ui-mobile --log-failed`, 391 lines). The old reader (`usageLimitIn` on the last 40 lines) returns null. The new `pullfrogLimitIn` returns reset `2026-12-09T10:00:00.000Z`. Script exit 0."],
+    ["ui#3143", "ui", "ca75e70933f6fd2ba5e1e17244d6fb869374e625", ["127b8fc2d23a464fe972fcd8dc4f6ebefb3d2b0d", "dee3726483e4632da9f7422a1fb09fe79fcddb81", "ca75e70933f6fd2ba5e1e17244d6fb869374e625"], "Measured: the matcher finds the first screen by the `question-flow` id (true; false with the question copy alone) and the app logcat has no fatal entry, on the files that the CI Android emulator wrote for the staging AAB in run 48923308489. The full emulator boot with the new check runs in the job `Android AAB first screen` of this pull request."],
+    ["ui#3256", "ui", "d2ea418241045b828e59a2e4c8ffd4e72a2e8a9e", ["d2ea418241045b828e59a2e4c8ffd4e72a2e8a9e"], "Measured: 1 evaluation of `js/incomplete-url-substring-sanitization` and 0 loads of `MissingRegExpAnchor` on GitHub Actions CodeQL run 49010569784 on `main` (2026-12-12, CodeQL 2.27.6). The target of 0 open alerts on this file is not measured yet, because it exists only after the first CodeQL run that follows the merge. The `wait:` item reads it."],
+    ["ui#3287", "ui", "0562474ff225f3e79c5bea7bcb469edc012574d9", ["0562474ff225f3e79c5bea7bcb469edc012574d9"], "Measured: 1 evaluation of `js/stack-trace-exposure` (`StackTraceExposure.ql`) on GitHub Actions CodeQL run 49010569784 on `main` (2026-12-12, CodeQL 2.27.6). The target of 0 open alerts on `tools/store-capture-api.mjs` exists only after the first CodeQL run on `main` that follows the merge, which the `wait:` item reads."],
+    ["api#1225", "api", "9348e5c640cb28872b603109a7a3abb4a4b33f8d", ["9348e5c640cb28872b603109a7a3abb4a4b33f8d"], "Measured: 16 minutes for the push run of API Tests at the planned SHA on a GitHub-hosted runner (run 48583454875). The release started 5 minutes after the push."],
+    ["api#1295", "api", "ef6e736dd6e0cc963028df52abfa2c0a908f9d96", ["ef6e736dd6e0cc963028df52abfa2c0a908f9d96"], "Measured: 0 failures on the Unit Tests job of orbit-api CI at b4baa4fad3c45fe0bed5345ca388e0bddbc204ed, with the fake clock 1 ms before each minute, 5 minute and day boundary (https://github.com/orbit-habits/orbit-api/actions/runs/49002857552/job/150723460126)"],
+    ["ui#2714", "ui", "8766aad8986d1c6a51174c0bd9bc1b3f13b9da48", ["8766aad8986d1c6a51174c0bd9bc1b3f13b9da48"], "Measured: 1264 ms for the failing test, against a 1000 ms budget, on CI run 46093623603 attempt 1 (job 140820017397)"],
+    ["ui#2908", "ui", "e97dabea14122054e0cf9877ddb3dbd3321ef917", ["e97dabea14122054e0cf9877ddb3dbd3321ef917"], "Measured: 707 s and 19.3 min on run 46965413058 (same planner diff at head 5ab2310; the run of this pull request is not awaited)"],
+    ["ui#3017", "ui", "6168213c7c3971d8079381e65cf8bc581dcbca61", ["007c887188e37b44ad13be2f6ef138358fba7725", "6168213c7c3971d8079381e65cf8bc581dcbca61"], "Measured: 2204 ms for `keeps the completed heading, status and check readable on 'palette' in 'light' in 'en'` with the 1500 ms delay and the 1000 ms `findBy` budget, passed, on the CI job `Web unit (chromium 13/16)` (job 148781752147, run 48435199608, head `b33209e84`). All 19 `Web unit` jobs of that run passed."],
+    ["ui#3024", "ui", "0a0d7f9813d1a7f0f12ff5a23240776a9906d749", ["da7e8d475f90087104aebe3cc2a15af23b02e82b", "39454525e0614464c416e5c3e1c08ecf51cb74a5", "5cfc9d47a871031b8adc3d87bbdcd0c02b1dae76", "b43be5dabc4f8c98370c995647fcf73165a5dc0e", "0a0d7f9813d1a7f0f12ff5a23240776a9906d749"], `Measured: not run for the 20 repeat count, because this order bars a browser session and a dev server. CI layout shards 1 to 8 passed on ${"#"}3019 (run 48450175577). Read the shards of this pull request in its checks.`],
+    ["ui#3386", "ui", "23f247c2a48e67a1d7f15aef0e5a8c4832455f3e", ["3ab2205f0161383475d04a1fa2812af7a61c87c4", "112bd728b45bf57cf0f76720a0900eae2a5939c6", "23f247c2a48e67a1d7f15aef0e5a8c4832455f3e"], `Measured: 0 React renders per press in and press out on MotionPressable, HabitRow and ListRow (Profiler tests, Mobile unit shards of [CI run 49737575340](https://github.com/orbit-habits/orbit-ui-mobile/actions/runs/49737575340), which is the run of ${"#"}3382 with the same diff), 0s transition-duration of background-color under :active (local Chromium run of \`press-scale-hit-target.test.tsx\`), and 0 local/no-state-on-press violations with 1 justified disable (Checks lint step of CI run 49737575340 for the changed mobile files, local \`npm run lint -w apps/mobile\` for the whole app).`],
+    ["api#1281", "api", "7405e8751256b62ad5d110050fb15f81b19f351a", ["c67cb762cea7efd84a47f21448b32b663de9c37a", "8f83515454aae7497740b243ee228e0435f608ed", "7405e8751256b62ad5d110050fb15f81b19f351a"], "Measured: 142 of 142 tests pass, including `every graphql fence in every tracked Markdown file matches the recorded Cloudflare schema`, at `8f83515` on the `terraform.yml` job \"Validate Render infrastructure\", step `npm test --prefix infra`: https://github.com/orbit-habits/orbit-api/actions/runs/48976843921/job/150640166851"],
+    ["landing#163", "landing", "6ed6bc341f3492a795302b358bf785cee17064ce", ["901d2d3ea21c1957e6fe8e627170a4e6ab8e4ba1", "dff5df799c567010c54dc89df8d855d8718bb385", "d44f30b8455b2129bf9b36d62923d4a15e5e8724", "6ed6bc341f3492a795302b358bf785cee17064ce"], "Measured: `grep -ci waitlist dist/llms.txt` is `0` with `PUBLIC_IOS_APP_STORE_URL` set and `1` without it, and `grep -c 'id=\"waitlist-form\"' dist/index.html` is `0` with `PUBLIC_IOS_APP_STORE_URL` set and `1` without it, on the CI `Build` workflow (`Build` and `Build with the App Store listing` in `.github/workflows/build.yml`, run https://github.com/thomasluizon/orbit-landing-page/actions/runs/46599923848, and asserted on both CI builds of `6ed6bc341f3492a795302b358bf785cee17064ce` by `tools/landing-output.test.mjs` alongside `0` `waitlist` hits across `dist/index.html`, the static and dynamic scripts that it loads and `dist/llms.txt` in the App Store build)."],
+  ]
+  const refused = []
+  for (const [key, repoKey, headSha, shas, line] of realBodies) {
+    const entry = await settled({ repoKey, pullBody: bodyWith(line), routes: realRuns, pullExtra: { headSha, commits: shas.map((sha) => ({ sha, parents: 1 })) } })
+    if (only(entry.calls, "merge").length === 0) refused.push(key)
+  }
+  same("drive: measured: the replay of the 18 real bodies refuses exactly the 7 stale pull requests", refused, ["ui#2714", "ui#2908", "ui#3017", "ui#3024", "ui#3386", "api#1281", "landing#163"])
 }
 
 /** A `wait:` item of the Remaining line that no run can meet is rewritten as an `owner-work:` item with the same text, once, and the pull request goes on to the merge. It never takes a worker launch and never parks; an item that names a real workflow merges as it is. */

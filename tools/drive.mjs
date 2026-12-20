@@ -263,7 +263,7 @@ const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 /** The Measure bar of each close: the ticket names no real measure, or a text of the close evidence holds a `Measured:` line. */
 const holdsMeasureBar = (ticket, evidence = []) => measureOf(ticket.body)?.real !== true || evidence.some((text) => MEASURED_LINE.test(text))
 const SPLIT_REQUEST = "If it is part of the step before, join it with a comma. If a build must do it, put it before the owner items."
-const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. When an eval run on staging gives it, replace `Remaining: none` with a `proof:` item. When no read can give it now, use an `owner-work:` item that keeps the measure open."
+const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. A line that cites a CI run may cite only a run of the head, or a run of `main` that is not a pull request run. When an eval run on staging gives it, replace `Remaining: none` with a `proof:` item. When no read can give it now, use an `owner-work:` item that keeps the measure open."
 /** A Remaining item that only the owner, the owner's own Claude session, another ticket, a staging proof or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>`, `proof:` or `wait:`. */
 export const OWNER_ITEM = /^(owner:|owner-work:|proof:\s*\S|blocked by\s+(#\d+|ORB-\d+)|wait:\s*\S)/i
 const WAIT_ITEM = /^wait:\s*(\S+)\s+([^:]+?):\s*(\S[\s\S]*)$/i
@@ -863,7 +863,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: null, intake: null, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), gateRuns: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, proof: null, proofWasLive: false, proofDue: new Map(), proofAsked: new Map(), keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: null, intake: null, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), actionRuns: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), gateRuns: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, proof: null, proofWasLive: false, proofDue: new Map(), proofAsked: new Map(), keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -3033,8 +3033,15 @@ export const planPull = async (env, mem, tickContext, pull) => {
     }
     // The last pull request of a ticket with a real measure carries the measured number. The comment comes once.
     if (missesMeasured(pull, ticket)) {
-      if (!pull.comments.some((entry) => entry.kind === "measured")) actions.push({ type: "measured-missing" })
+      if (!pull.comments.some((entry) => entry.kind === "measured" && commentMeasuredRunIds(entry.body).length === 0)) actions.push({ type: "measured-missing" })
       return bodyFix({ request: MEASURED_REQUEST })
+    }
+    const staleRuns = await staleMeasuredRunsOf(env, mem, tickContext, pull)
+    if (staleRuns.length > 0) {
+      const request = staleMeasuredRequest(pull, staleRuns)
+      const ids = [...new Set(staleRuns.map(({ id }) => id))].sort()
+      if (!pull.comments.some((entry) => entry.kind === "measured" && sameRunSet(commentMeasuredRunIds(entry.body), ids))) actions.push({ type: "measured-stale", request })
+      return bodyFix({ request })
     }
     // The board of the tick can be older than the ticket: an answer of this tick, or an edit during a long review. So the merge reads it again.
     if (ticket !== null) {
@@ -3118,6 +3125,104 @@ const startRed = (env, mem, repoKey, pull, { failures }) => {
 
 /** True when a pull request that says `Remaining: none` tracks a ticket with a real `Measure:` line and its body has no `Measured: <value> on <where>` line. */
 const missesMeasured = (pull, ticket) => ticket !== null && REMAINING_NONE.test(pull.body) && measureOf(ticket.body)?.real === true && !MEASURED_LINE.test(pull.body)
+
+const MEASURED_RUN_URL = /(?:^|[/:(\s[<"'`])(?:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/)?actions\/runs\/(\d+)\b/gi
+const MEASURED_RUN_ITEM = String.raw`[` + "`" + String.raw`[]*(\d+)\b(?!\.\d)` + "`" + String.raw`*(?:\]` + "`" + String.raw`*(?:\([^)\s]*\))?)?` + "`*"
+const MEASURED_RUN_LIST = new RegExp(String.raw`(?<!\/)\bruns?` + "`" + String.raw`*[\t ]+` + MEASURED_RUN_ITEM + String.raw`(?:(?:[\t ]*,[\t ]*(?:and[\t ]+)?|[\t ]+and[\t ]+)` + MEASURED_RUN_ITEM + String.raw`)*`, "gi")
+
+const citedRunsInLines = (lines) => {
+  const urlSlugs = new Map()
+  const entries = []
+  for (const line of lines) {
+    for (const match of line.matchAll(MEASURED_RUN_URL)) {
+      const slug = match[1] ?? null
+      if (slug !== null && !urlSlugs.has(match[2])) urlSlugs.set(match[2], slug)
+      entries.push({ id: match[2], slug })
+    }
+    for (const list of line.matchAll(MEASURED_RUN_LIST)) {
+      const cleaned = list[0].replace(/^runs?`*\s+/i, "").replace(/\]\([^)\s]*\)/g, "]")
+      for (const item of cleaned.matchAll(/\d+/g)) entries.push({ id: item[0], slug: null })
+    }
+  }
+  const seen = new Set()
+  return entries.flatMap((entry) => {
+    const slug = entry.slug ?? urlSlugs.get(entry.id) ?? null
+    const key = `${slug ?? ""}:${entry.id}`
+    if (seen.has(key)) return []
+    seen.add(key)
+    return [{ id: entry.id, slug }]
+  })
+}
+
+const citedMeasuredRuns = (body) => citedRunsInLines(String(body ?? "").split(/\r?\n/).filter((line) => line.startsWith("Measured:")))
+const commentMeasuredRunIds = (body) => [...new Set(citedRunsInLines(String(body ?? "").split(/\r?\n/)).map(({ id }) => id))].sort()
+const sameRunSet = (left, right) => left.length === right.length && left.every((id, index) => id === right[index])
+
+const staleMeasuredRequest = (pull, stale) => [
+  `The \`Measured:\` line of this pull request (head \`${pull.headSha}\`) cites ${stale.length === 1 ? "a CI run that does" : "CI runs that do"} not match this head, or a \`main\` run of a pull request:`,
+  "",
+  ...stale.map(({ id, headSha }) => (headSha === null ? `- run \`${id}\` (no repository has this run)` : `- run \`${id}\` (commit \`${headSha}\`)`)),
+  "",
+  "Fix the body in one of two ways:",
+  `1. Cite a run of the head (\`gh run list --commit ${pull.headSha}\`), or a run of \`main\` that is not a pull request run.`,
+  "2. When no run of the head holds the number, delete the `Measured:` line and replace `Remaining: none` with an `owner-work:` or `wait:` item.",
+  "",
+  "Never keep a number of another commit and remove only its run id.",
+].join("\n")
+
+const readActionRun = (env, mem, slug, id) => {
+  const cache = (mem.actionRuns ??= new Map())
+  const key = `${slug}/${id}`
+  if (!cache.has(key)) {
+    const pending = (async () => {
+      let raw
+      try {
+        raw = await env.gh(["api", `repos/${slug}/actions/runs/${id}`])
+      } catch (error) {
+        if (/\bHTTP 404\b/.test(error.message)) return null
+        if (isRateLimited(error)) noteReadError(mem, error)
+        throw error
+      }
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return null
+      if (typeof parsed?.head_sha !== "string") throw new Error(`gh api repos/${slug}/actions/runs/${id} returned no head_sha`)
+      return { headSha: parsed.head_sha, headBranch: parsed.head_branch ?? null, event: parsed.event ?? null }
+    })().catch((error) => {
+      cache.delete(key)
+      throw error
+    })
+    cache.set(key, pending)
+  }
+  return cache.get(key)
+}
+
+const resolveMeasuredRun = async (env, mem, repoKey, cited) => {
+  if (cited.slug !== null) return { id: cited.id, repoKey: waitRepoKey(env, cited.slug), run: await readActionRun(env, mem, cited.slug, cited.id) }
+  for (const key of [repoKey, ...REPOSITORY_KEYS.filter((other) => other !== repoKey)]) {
+    const run = await readActionRun(env, mem, env.slugOf(key), cited.id)
+    if (run !== null) return { id: cited.id, repoKey: key, run }
+  }
+  return { id: cited.id, repoKey: null, run: null }
+}
+
+/** The cited runs of the `Measured:` lines of a pull request that do not match its head, an earlier commit before clean base merges, or a non-pull-request run of the default branch. */
+const staleMeasuredRunsOf = async (env, mem, { repoKey, state, states }, pull) => {
+  const cited = citedMeasuredRuns(pull.body)
+  if (cited.length === 0) return []
+  const resolved = []
+  for (const entry of cited) resolved.push(await resolveMeasuredRun(env, mem, repoKey, entry))
+  const needsClean = pull.cleanMerges === undefined && resolved.some(({ run }) => run !== null && run.headSha !== pull.headSha && pull.commits.some((commit) => commit.sha === run.headSha))
+  const cleanMerges = needsClean ? await cleanMergesOf(env, env.config.repos[repoKey], pull) : (pull.cleanMerges ?? [])
+  return resolved.flatMap(({ id, repoKey: hitKey, run }) => {
+    if (run === null) return [{ id, headSha: null }]
+    if (run.headSha === pull.headSha) return []
+    const position = pull.commits.findIndex((commit) => commit.sha === run.headSha)
+    if (position >= 0 && pull.commits.slice(position + 1).every((commit) => commit.parents === 2 && cleanMerges.includes(commit.sha))) return []
+    const defaultBranch = states?.find((entry) => entry.repositoryKey === hitKey)?.defaultBranch ?? state?.defaultBranch ?? PROTECTED_BRANCH
+    if (run.headBranch === defaultBranch && run.event !== "pull_request" && run.event !== "pull_request_target") return []
+    return [{ id, headSha: run.headSha }]
+  })
+}
 
 const waitNote = ({ items }) => `The Remaining line of this pull request had ${items.length === 1 ? "an item" : "items"} that no run can meet. The driver rewrote ${items.length === 1 ? "it" : "each"} as an \`owner-work:\` item with the same text, so the owner session runs the step:\n\n${items.map(({ item, reason }) => `- \`${item}\`: ${reason}`).join("\n")}`
 
@@ -3918,6 +4023,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       return rewriteWaitsAsOwnerWork(env, repoKey, pull, action.items)
     case "remaining-split": return env.github.comment(repoKey, pull.number, marked("remaining-split", splitRequest(action)))
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
+    case "measured-stale": return env.github.comment(repoKey, pull.number, marked("measured", action.request))
     case "gate-review": return runGateReview(env, mem, ctx, pull, action)
     case "gate-judge": return holdGateVerdict(env, mem, { repoKey, pull, ticket, lockedPaths: action.lockedPaths, review: action.review })
     case "lock-review": return runLockReview(env, mem, ctx, pull, action)
