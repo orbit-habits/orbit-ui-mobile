@@ -265,6 +265,7 @@ function RootLayoutNav() {
               ? <AppCreateFab onCreate={handleCreate} />
               : undefined}
             astraButton={pathname === '/' && !isNotFound}
+            headerSlot={pathname === '/'}
           >
             <RootStackScreens />
           </Shell412>

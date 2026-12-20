@@ -348,6 +348,19 @@ it('pins one header in the owning shell and clears it when Hoje loses focus', ()
   TestRenderer.act(() => renderer!.unmount())
 })
 
+it('drops the pinned header in the render where the route leaves Hoje, before Hoje reports that it lost focus', () => {
+  let renderer: ReturnType<typeof TestRenderer.create>
+  const shell = (headerSlot: boolean) => <Shell412 headerSlot={headerSlot} tabBar={<Text>Tabs</Text>}><TodayDateControl {...props} headerActive /></Shell412>
+  const headers = () => renderer!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props.testID === 'shell-header')
+  TestRenderer.act(() => { renderer = TestRenderer.create(shell(true)) })
+  expect(headers()).toHaveLength(1)
+  TestRenderer.act(() => renderer!.update(shell(false)))
+  expect(headers()).toHaveLength(0)
+  TestRenderer.act(() => renderer!.update(shell(true)))
+  expect(headers()).toHaveLength(1)
+  TestRenderer.act(() => renderer!.unmount())
+})
+
 it.each([false, true])('keeps the open Portuguese menu labels inside 320 dp at 200 percent, completed=%s', (showCompleted) => {
   __setWindowDimensions({ width: 320, height: 915, scale: 1, fontScale: 2 })
   const renderer = renderControl({ moreLabel: ptBr.habits.listOptions, menuHeading: ptBr.common.options, selectLabel: ptBr.common.select,

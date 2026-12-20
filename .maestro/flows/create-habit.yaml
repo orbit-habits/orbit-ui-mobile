@@ -44,10 +44,15 @@ appId: org.useorbit.app
       - extendedWaitUntil:
           visible: "Edit habit|Editar hábito"
           timeout: 20000
-# The header of Today can stay over the habit page for a moment and push the pencil down, so a tap then misses it.
-- extendedWaitUntil:
-    notVisible: "Dark mode|Light mode|Modo escuro|Modo claro"
-    timeout: 60000
+# The header of Today leaves with the habit page: the pencil is never under the search row, not even for a moment.
+# A `when` looks once and does not wait, so a header that is still there at the first frame of the habit page fails the flow.
+- runFlow:
+    when:
+      visible: "Dark mode|Light mode|Modo escuro|Modo claro"
+    commands:
+      - assertTrue:
+          condition: ${false}
+          label: Today header stays over the habit page
 - tapOn: "Edit habit|Editar hábito"
 - extendedWaitUntil:
     visible: "(Name|Nome), Read ten pages"
