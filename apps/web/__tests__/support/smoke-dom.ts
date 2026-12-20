@@ -161,7 +161,7 @@ export function expectSmokeDom(subject: unknown) {
     if (violation) throw violation
   }
   return {
-    toBeVisible: (options?: { timeout?: number }) => check(() => expect(subject.element()).toBeVisible(), options),
+    toBeVisible: (options?: { timeout?: number }) => check(() => expect(rendered(subject.element())).toBe(true), options),
     toBeEnabled: () => check(() => {
       expect(subject.element()).toBeEnabled()
       expect(subject.element()).not.toHaveAttribute('aria-disabled', 'true')
