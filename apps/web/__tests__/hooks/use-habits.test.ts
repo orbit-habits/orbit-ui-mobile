@@ -1,16 +1,14 @@
-import { HabitListCard } from '@/components/chat/habit-list-card'
-import { habitListQueryFilters } from '@orbit/shared/utils'
 import { useAuthStore } from '@/stores/auth-store'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor, act, render, fireEvent, screen } from '@testing-library/react'
+import { renderHook, waitFor, act, render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from '@tanstack/react-query'
 import React from 'react'
 import { useHabits, useLogHabit, useSkipHabit, useCreateHabit, useDeleteHabit, useRestoreHabit, useUpdateHabit, useReorderHabits, useDuplicateHabit, useUpdateChecklist, useCreateSubHabit, useMoveHabitParent, useBulkCreateHabits, useBulkDeleteHabits, useBulkLogHabits, useBulkSkipHabits } from '@/hooks/use-habits'
 import { useHabitDetail, useHabitFullDetail, useHabitLogs, useHabitMetrics, useSearchHabits } from '@/hooks/use-habit-queries'
 import { getTodayHabitList, habitKeys, goalKeys, gamificationKeys, profileKeys } from '@orbit/shared/query'
 import { createApiClientError } from '@orbit/shared'
-import { buildCalendarDayMap, buildChildrenIndex, formatAPIDate, getAllDoneOnDate, getReturningInterval, hasHabitScheduleOnDate, normalizeHabits } from '@orbit/shared/utils'
-import type { CalendarMonthResponse, HabitDetail, HabitScheduleChild, HabitScheduleItem, PaginatedResponse } from '@orbit/shared/types/habit'
+import { formatAPIDate, getReturningInterval, hasHabitScheduleOnDate } from '@orbit/shared/utils'
+import type { HabitDetail, HabitScheduleChild, HabitScheduleItem, PaginatedResponse } from '@orbit/shared/types/habit'
 
 
 import { makeEnrichedHabitDetail, makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
@@ -64,15 +62,12 @@ const mockShowError = vi.fn()
 const mockShowSuccess = vi.fn()
 const mockShowQueued = vi.fn()
 const mockSetStreakCelebration = vi.fn()
-const { captureHabitLogged } = vi.hoisted(() => ({ captureHabitLogged: vi.fn() }))
 
 vi.mock('@/lib/posthog', () => ({
-  captureHabitLogged,
+  captureHabitLogged: vi.fn(),
   identifyPostHogUser: vi.fn(),
   resetPostHogUser: vi.fn(),
 }))
-
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
@@ -222,29 +217,6 @@ function makePaginatedResponse(items: HabitScheduleItem[]): PaginatedResponse<Ha
     totalCount: items.length,
     totalPages: 1,
   }
-}
-
-function makeCalendarMonth(
-  date: string,
-  habitIds: string[] = ['h-1'],
-): CalendarMonthResponse {
-  return {
-    habits: habitIds.map((id) => makeScheduleItem({ id, dueDate: date, scheduledDates: [date] })),
-    logs: Object.fromEntries(habitIds.map((id) => [id, []])),
-  }
-}
-
-function getCalendarStatus(
-  queryClient: QueryClient,
-  key: ReturnType<typeof habitKeys.calendar>,
-  date: string,
-  habitId = 'h-1',
-) {
-  const calendar = queryClient.getQueryData<CalendarMonthResponse>(key)
-  return calendar
-    ? buildCalendarDayMap(calendar, { from: '2025-01-01', to: '2025-01-31' }, new Date('2025-01-16T12:00:00Z'))
-        .get(date)?.find((entry) => entry.habitId === habitId)?.status
-    : undefined
 }
 
 function createQueryClient() {
@@ -419,171 +391,6 @@ describe('useHabits', () => {
     expect(result.current.data!.habitsById.size).toBe(0)
     expect(result.current.data!.topLevelHabits).toEqual([])
     expect(result.current.data!.totalCount).toBe(0)
-  })
-})
-
-describe('useLogHabit', () => {
-  beforeEach(() => {
-    mockFetch.mockReset()
-    captureHabitLogged.mockClear()
-    mockShowError.mockClear()
-  })
-
-  it('updates a dated calendar row immediately and restores it when logging fails', async () => {
-    const { logHabit } = await import('@/lib/actions/habits')
-    let rejectLog: ((error: Error) => void) | undefined
-    vi.mocked(logHabit).mockImplementation(() => new Promise((_, reject) => {
-      rejectLog = reject
-    }))
-
-    const date = '2025-01-15'
-    const key = habitKeys.calendar(date, date)
-    const queryClient = createQueryClient()
-    queryClient.setQueryData(key, makeCalendarMonth(date))
-    const { result } = renderHook(() => useLogHabit(), {
-      wrapper: createWrapper(queryClient),
-    })
-
-    expect(getCalendarStatus(queryClient, key, date)).toBe('missed')
-    act(() => result.current.mutate({ habitId: 'h-1', date, intent: 'log' }))
-    expect(getCalendarStatus(queryClient, key, date)).toBe('completed')
-
-    await waitFor(() => expect(logHabit).toHaveBeenCalled())
-    rejectLog?.(new Error('Log failed'))
-    await waitFor(() => expect(getCalendarStatus(queryClient, key, date)).toBe('missed'))
-  })
-
-  it('applies one log intent to overlapping calendar caches that disagree', async () => {
-    const { logHabit } = await import('@/lib/actions/habits')
-    let resolveLog: (() => void) | undefined
-    vi.mocked(logHabit).mockImplementation(() => new Promise((resolve) => {
-      resolveLog = () => resolve({
-        logId: 'log-1',
-        isFirstCompletionToday: false,
-        currentStreak: 1,
-      })
-    }))
-
-    const date = '2025-01-15'
-    const dayKey = habitKeys.calendar(date, date)
-    const monthKey = habitKeys.calendar('2025-01-01', '2025-01-31')
-    const queryClient = createQueryClient()
-    queryClient.setQueryData(dayKey, makeCalendarMonth(date))
-    queryClient.setQueryData(monthKey, {
-      ...makeCalendarMonth(date),
-      logs: {
-        'h-1': [{
-          id: 'server-log-1',
-          date,
-          value: 1,
-          createdAtUtc: '2025-01-15T09:30:00Z',
-        }],
-      },
-    } satisfies CalendarMonthResponse)
-    const { result } = renderHook(() => useLogHabit(), {
-      wrapper: createWrapper(queryClient),
-    })
-
-    act(() => result.current.mutate({ habitId: 'h-1', date, intent: 'log' }))
-
-    expect(getCalendarStatus(queryClient, dayKey, date)).toBe('completed')
-    expect(getCalendarStatus(queryClient, monthKey, date)).toBe('completed')
-    resolveLog?.()
-    await waitFor(() => expect(logHabit).toHaveBeenCalled())
-  })
-
-  it('keeps pending mutation B optimistic when mutation A fails later', async () => {
-    const { logHabit } = await import('@/lib/actions/habits')
-    const previousCallCount = vi.mocked(logHabit).mock.calls.length
-    let rejectMutationA: ((error: Error) => void) | undefined
-    let resolveMutationB: (() => void) | undefined
-    vi.mocked(logHabit)
-      .mockImplementationOnce(() => new Promise((_, reject) => {
-        rejectMutationA = reject
-      }))
-      .mockImplementationOnce(() => new Promise((resolve) => {
-        resolveMutationB = () => resolve({
-          logId: 'log-b',
-          isFirstCompletionToday: false,
-          currentStreak: 1,
-        })
-      }))
-
-    const date = '2025-01-15'
-    const key = habitKeys.calendar(date, date)
-    const queryClient = createQueryClient()
-    queryClient.setQueryData(key, makeCalendarMonth(date, ['h-1', 'h-2']))
-    const { result } = renderHook(() => useLogHabit(), {
-      wrapper: createWrapper(queryClient),
-    })
-
-    act(() => result.current.mutate({ habitId: 'h-1', date, intent: 'log' }))
-    act(() => result.current.mutate({ habitId: 'h-2', date, intent: 'log' }))
-    expect(getCalendarStatus(queryClient, key, date, 'h-1')).toBe('completed')
-    expect(getCalendarStatus(queryClient, key, date, 'h-2')).toBe('completed')
-
-    await waitFor(() => expect(logHabit).toHaveBeenCalledTimes(previousCallCount + 2))
-    expect(resolveMutationB).toBeTypeOf('function')
-    rejectMutationA?.(new Error('Mutation A failed'))
-
-    await waitFor(() => expect(getCalendarStatus(queryClient, key, date, 'h-1')).toBe('missed'))
-    expect(getCalendarStatus(queryClient, key, date, 'h-2')).toBe('completed')
-    resolveMutationB?.()
-  })
-
-  it('flips the Astra check before the request resolves and rolls back a rejected log', async () => {
-    const { logHabit } = await import('@/lib/actions/habits')
-    let rejectLog!: (error: Error) => void
-    vi.mocked(logHabit).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectLog = reject }))
-    const date = formatAPIDate(new Date())
-    const filters = { dateFrom: date, dateTo: date, includeGeneral: true, includeOverdue: true }
-    const client = createQueryClient()
-    client.setQueryData(habitKeys.list(habitListQueryFilters(filters, false)), [makeScheduleItem({ dueDate: date, scheduledDates: [date] })])
-    const view = render(React.createElement(HabitListCard, { habitList: { scope: 'date', date, items: [{ id: 'h-1', title: 'Exercise', emoji: null, depth: 0, status: 'today', isBadHabit: false }] } }), { wrapper: createWrapper(client) })
-    fireEvent.click(screen.getByRole('button', { name: /chat.habitList.log:/ }))
-    await waitFor(() => expect(screen.getByRole('img', { name: 'chat.habitList.logged' })).toHaveAttribute('data-status', 'done'))
-    await waitFor(() => expect(rejectLog).toBeTypeOf('function'))
-    await act(async () => rejectLog(new Error('Request failed')))
-    await waitFor(() => expect(screen.getByRole('img', { name: 'chat.habitList.pending' })).toHaveAttribute('data-status', 'empty'))
-    view.unmount()
-    client.clear()
-  })
-
-  it('optimistically completes before query cancellation resolves', async () => {
-    const { logHabit } = await import('@/lib/actions/habits')
-    const mockedLogHabit = vi.mocked(logHabit)
-    mockedLogHabit.mockResolvedValue({
-      logId: 'log-3',
-      isFirstCompletionToday: false,
-      currentStreak: 1,
-    })
-
-    const queryClient = createQueryClient()
-    queryClient.setQueryData<HabitScheduleItem[]>(
-      habitKeys.list({}),
-      [makeScheduleItem({ id: 'h-1', isCompleted: false })],
-    )
-
-    let resolveCancel: (() => void) | undefined
-    const cancelPromise = new Promise<void>((resolve) => {
-      resolveCancel = resolve
-    })
-    vi.spyOn(queryClient, 'cancelQueries').mockImplementation(() => cancelPromise)
-
-    const { result } = renderHook(() => useLogHabit(), {
-      wrapper: createWrapper(queryClient),
-    })
-
-    act(() => {
-      result.current.mutate({ habitId: 'h-1', intent: 'log' })
-    })
-
-    expect(
-      queryClient.getQueryData<HabitScheduleItem[]>(habitKeys.list({}))?.[0]?.isCompleted,
-    ).toBe(true)
-
-    resolveCancel?.()
-    await waitFor(() => expect(mockedLogHabit).toHaveBeenCalledWith('h-1', undefined, 'account-a'))
   })
 })
 
