@@ -29,8 +29,8 @@ export async function listHabitTitles(request: APIRequestContext): Promise<strin
  *  unprimed price catalog. Best-effort: failures are swallowed because the specs that need
  *  these paths assert on them explicitly. */
 export async function warmBackend(request: APIRequestContext): Promise<void> {
-  await Promise.all([
-    request.get('/api/habits').catch(() => undefined),
-    request.get('/api/subscriptions/plans').catch(() => undefined),
+  await Promise.allSettled([
+    request.get('/api/habits'),
+    request.get('/api/subscriptions/plans'),
   ])
 }

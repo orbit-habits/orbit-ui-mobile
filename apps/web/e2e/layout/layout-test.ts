@@ -14,7 +14,7 @@ export async function advanceLayoutClock(page: Page, milliseconds: number): Prom
 
 /** Stores the flags in the cache that the app reads before its config loads, on each document of the page. */
 export async function seedDeviceFlags(page: Pick<Page, 'addInitScript'>, flags: LastKnownFlags): Promise<void> {
-  await page.addInitScript({ content: `try { localStorage.setItem(${JSON.stringify(FLAGS_STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(flags))}) } catch { }` })
+  await page.addInitScript({ content: `try { localStorage.setItem(${JSON.stringify(FLAGS_STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(flags))}) } catch { /* WHY: setItem throws when storage is full or blocked, and the page then loads with no cached flags. https://developer.mozilla.org/en-US/docs/Web/API/Storage/setItem */ }` })
 }
 
 /** Stores the flags that production serves, for a page with no session, where no config ever loads. */

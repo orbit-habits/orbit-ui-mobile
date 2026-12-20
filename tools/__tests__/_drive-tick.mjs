@@ -8490,8 +8490,9 @@ const verdictWaitCases = async () => {
   const live = [pullfrogRun(9, -MINUTE, -MINUTE, "in_progress")]
   const asked = [comment("ticket", "T"), comment("request", PLAIN, -2 * MINUTE)]
   // `later` is what each read after the first one of the tick answers, as for a run that starts during the tick.
-  const planned = async (runs, { comments = [...ladder(branch), ...replans], pulls = [pull(30, { comments: asked, reviews: [blockingChanges()] })], later = runs } = {}) => {
-    const scene = scenario({ tickets: [ticket(7, { comments })], pulls: { ui: pulls } })
+  const planned = async (runs, { comments = [...ladder(branch), ...replans], pulls = [pull(30, { comments: asked, reviews: [blockingChanges()] })], later = runs, failedSteps = [], byTitle = false } = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments })], pulls: { ui: pulls }, failedSteps })
+    if (byTitle) scene.env.github.runsNaming = runsNaming
     let reads = 0
     scene.env.github.pullfrogRuns = async (key) => { scene.calls.push(["pullfrogRuns", key]); return (reads++ === 0 ? runs : later) }
     await scene.run()
@@ -8526,6 +8527,26 @@ const verdictWaitCases = async () => {
   same("drive: a run that starts after the first read of the tick holds a park in admission", (await planned([], { ...late, comments: parts, pulls: sibling })).done.slice(0, 2), [0, 0])
   same("drive: a park reads the run list once more, and a run that the first read holds needs no second read", [reads(await planned(ended)), reads(waits)], [2, 1])
   same("drive: a tick with no park and no re-plan reads the run list once", reads(approved), 1)
+  const barrierSteps = ["Require deployment barriers for schema contractions"]
+  const barrierPull = pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: asked, reviews: [] })
+  const barrierPlan = async (runs) => {
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [barrierPull] }, runs, failedSteps: barrierSteps })
+    scene.env.reads = new Map()
+    return planPull(scene.env, scene.mem, { repoKey: "ui", state: { repositoryKey: "ui", defaultBranch: "main", pulls: [barrierPull] }, ticketMap: new Map([[7, ticket(7)]]), now: NOW, runs, running: { workers: [], branches: new Set() }, mergedPulls: new Set() }, barrierPull)
+  }
+  same("drive: planPull of a deployment barrier check failure waits while a Pullfrog run works and parks with no live run", [await barrierPlan(live), (await barrierPlan([])).map((action) => action.type)], [[{ type: "none", reason: "a Pullfrog run is in progress" }], ["park"]])
+  const barrierWaits = await planned(live, { comments: [], pulls: [barrierPull], failedSteps: barrierSteps })
+  same("drive: a deployment barrier check failure waits while a Pullfrog run works, then parks after the run ends", [
+    [barrierWaits.done, only(barrierWaits.scene.calls, "comment").length, only(barrierWaits.scene.calls, "editLabels").length, reads(barrierWaits)],
+    (await planned(ended, { comments: [], pulls: [barrierPull], failedSteps: barrierSteps })).done,
+    (await planned([], { comments: [], pulls: [barrierPull], failedSteps: barrierSteps })).done,
+  ], [[[0, 0, 0, 0], 0, 0, 1], [1, 1, 0, 0], [1, 1, 0, 0]])
+  const siblingRun = [{ ...pullfrogRun(9, -MINUTE, -MINUTE, "in_progress"), displayTitle: "Respond to mention on #8 [run9]" }]
+  const siblingBarrier = [barrierPull, pull(8, { headRef: "chore/ticket-7-8", checks: [check("Unit Tests", null, { status: "IN_PROGRESS" })], comments: asked, reviews: [] })]
+  same("drive: a deployment barrier check failure waits for a live Pullfrog run of another open pull request of the ticket, and for a run that starts after the first read", [
+    (await planned(siblingRun, { comments: [], pulls: siblingBarrier, failedSteps: barrierSteps, byTitle: true })).done,
+    (await planned([], { ...late, comments: [], pulls: [barrierPull], failedSteps: barrierSteps })).done,
+  ], [[0, 0, 0, 0], [0, 0, 0, 0]])
 }
 
 const replanCases = async () => {

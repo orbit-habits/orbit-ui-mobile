@@ -2823,7 +2823,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
     return [first ? request(reviewNeed({ pull, ticket, now, runs, limits }).request) : { type: "none", reason: "a worker runs on the branch" }]
   }
   const reviewRuns = await reviewRunsOf(env, mem, repoKey)
-  // A park closes every open pull request of the ticket, so a park on the reviews waits for a live run of any of them.
+  // A park closes every open pull request of the ticket, so a park waits for a live run of any of them.
   const verdictDue = () => verdictDueNow(env, mem, repoKey, reviewRuns, ticket === null ? [pull] : state.pulls.filter((other) => other.tracks === ticket.number))
   const awaitVerdict = () => [...actions, { type: "none", reason: VERDICT_WAIT }]
   const orderOrWait = async (order) => {
@@ -2979,7 +2979,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
   // GitHub starts no `pull_request` workflow on a head that conflicts, so no rerun and no ci-fix order comes before the merge of main.
   if (pull.mergeState === "DIRTY") return withOpening(await conflictOrder())
   const checks = await checkPlan(env, repoKey, pull)
-  if (checks?.park) return park(checks.park)
+  if (checks?.park) return await verdictDue() ? awaitVerdict() : park(checks.park)
   if (checks?.wait) return withOpening([...actions, { type: "none", reason: checks.wait }])
   if (checks?.rerun) return withOpening([...actions, ...checks.rerun.map(({ runId, suspects }) => ({ type: "rerun", runId, suspects }))])
   if (checks?.checks) {

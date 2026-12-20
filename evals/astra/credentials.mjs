@@ -13,9 +13,99 @@ const credentialHistory = new Set()
 const refreshes = new Map()
 const refreshQueues = new Map()
 const sessionRecovery = 'Recover a fresh session through the existing authentication flow, replace the private credentials file and remove its markers before the permitted rerun.'
+const signInFields = ['email', 'code', 'smokeBypass']
 
 function uncertainRefresh(failure) {
   return new Error(`TRANSIENT_INFRASTRUCTURE: ${failure} The stored refresh token may be consumed. ${sessionRecovery}`)
+}
+
+function retryableSignIn(failure) {
+  return Object.assign(new Error(`TRANSIENT_INFRASTRUCTURE: ${failure}`), { retryable: true })
+}
+
+function hasSignInCredentials(account) {
+  const present = signInFields.filter((field) => account?.[field] !== undefined)
+  if (present.length === 0) return false
+  if (present.length !== signInFields.length
+    || signInFields.some((field) => typeof account[field] !== 'string' || !account[field].trim())) {
+    throw new Error('Sign-in credentials require non-empty string email, code and smokeBypass fields.')
+  }
+  return true
+}
+
+function readFailedMarker(markerPath, credentials) {
+  if (!existsSync(markerPath)) return { exists: false, keys: new Set() }
+  const entries = readFileSync(markerPath, 'utf8').split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)
+  return { exists: true, keys: new Set(entries.length ? entries : Object.keys(credentials)) }
+}
+
+function writeFailedMarker(markerPath, keys) {
+  if (keys.size === 0) {
+    try { unlinkSync(markerPath) } catch (error) { if (error.code !== 'ENOENT') throw error }
+    return
+  }
+  const temporary = `${markerPath}.${randomUUID()}`
+  try {
+    writeFileSync(temporary, `${[...keys].join('\n')}\n`, { mode: 0o600, flag: 'wx' })
+    renameSync(temporary, markerPath)
+  } finally {
+    try { unlinkSync(temporary) } catch (error) { if (error.code !== 'ENOENT') throw error }
+  }
+}
+
+async function requestSignIn(url, options, step, parseJson = false) {
+  let response
+  let text
+  try {
+    response = await fetch(url, { ...options, signal: AbortSignal.timeout(120000) })
+    text = await response.text()
+  } catch {
+    throw retryableSignIn(`${step} transport failed.`)
+  }
+  if (response.status === 408 || response.status >= 500) {
+    throw retryableSignIn(`${step} returned HTTP ${response.status}.`)
+  }
+  if (!response.ok) throw new Error(`${step} rejected with HTTP ${response.status}.`)
+  if (!parseJson) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw retryableSignIn(`Malformed ${step} response.`)
+  }
+}
+
+async function signIn(account) {
+  const origin = apiOrigin()
+  const headers = {
+    'Content-Type': 'application/json',
+    'api-version': '2.0',
+    'X-Orbit-Smoke-Bypass': account.smokeBypass,
+  }
+  let lastError
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await healthyApi({ fresh: true })
+    try {
+      await requestSignIn(`${origin}/api/auth/send-code`, {
+        method: 'POST', headers,
+        body: JSON.stringify({ email: account.email, language: 'en' }),
+        redirect: 'error',
+      }, 'Sign-in send-code')
+      const session = await requestSignIn(`${origin}/api/auth/verify-code`, {
+        method: 'POST', headers,
+        body: JSON.stringify({ email: account.email, code: account.code, language: 'en' }),
+        redirect: 'error',
+      }, 'Sign-in verify-code', true)
+      if (typeof session?.token !== 'string' || !session.token.trim()
+        || typeof session.refreshToken !== 'string' || !session.refreshToken.trim()) {
+        throw retryableSignIn('Malformed sign-in response.')
+      }
+      return session
+    } catch (error) {
+      lastError = error
+      if (!error.retryable) throw error
+    }
+  }
+  throw lastError
 }
 
 async function requestRefresh(url, options) {
@@ -76,6 +166,13 @@ export function readCredentials() {
     }
     const credentials = JSON.parse(readFileSync(descriptor, 'utf8'))
     if (!credentials || typeof credentials !== 'object' || Array.isArray(credentials)) throw new Error('Invalid credentials format.')
+    for (const account of Object.values(credentials)) {
+      if (account && typeof account === 'object') {
+        for (const value of Object.values(account)) {
+          if (typeof value === 'string' && value.length) credentialHistory.add(value)
+        }
+      }
+    }
     return credentials
   } catch {
     throw new Error('Credentials file must be valid JSON, owned by this user, and a regular file with mode 600.')
@@ -104,13 +201,13 @@ export function safeFailureMessage(error) {
 }
 
 // One update at a time in this process: the attempts of the pool run together, and the lock file below rejects a second writer.
-export function updateCredentials(update) {
-  const queued = updates.then(() => writeCredentials(update))
+export function updateCredentials(update, afterWrite) {
+  const queued = updates.then(() => writeCredentials(update, afterWrite))
   updates = queued.catch(() => { /* The caller gets this failure from `queued`. The queue only waits, so one failed write does not stop the next one. */ })
   return queued
 }
 
-async function writeCredentials(update) {
+async function writeCredentials(update, afterWrite) {
   const path = process.env.ORBIT_EVAL_CREDENTIALS_FILE
   readCredentials()
   let lock
@@ -123,6 +220,7 @@ async function writeCredentials(update) {
     const result = await update(credentials)
     writeFileSync(replacement, `${JSON.stringify(credentials, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
     renameSync(replacement, path)
+    if (afterWrite) afterWrite()
     return result
   } finally {
     try { unlinkSync(replacement) } catch (error) { if (error.code !== 'ENOENT') throw error }
@@ -154,24 +252,43 @@ async function rotateCredential(key) {
   try {
     const path = process.env.ORBIT_EVAL_CREDENTIALS_FILE
     if (!path) throw new Error('Missing credentials file.')
-    if (existsSync(`${path}.refresh-failed`)) throw uncertainRefresh('A refresh already failed.')
+    const markerPath = `${path}.refresh-failed`
+    let remainingFailedKeys = null
     const token = await updateCredentials(async (credentials) => {
       const account = credentials[key]
-      if (typeof account?.refreshToken !== 'string' || !account.refreshToken.trim()) throw new Error('Missing refresh token.')
-      await healthyApi()
-      const refreshUrl = `${apiOrigin()}/api/auth/refresh`
-      const refreshOptions = {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'api-version': '2.0' },
-        body: JSON.stringify({ refreshToken: account.refreshToken }), redirect: 'error',
+      const canSignIn = hasSignInCredentials(account)
+      const marker = readFailedMarker(markerPath, credentials)
+      if (!canSignIn && marker.exists) throw uncertainRefresh('A refresh already failed.')
+      let session
+      if (canSignIn && marker.keys.has(key)) {
+        writeFailedMarker(markerPath, marker.keys)
+        session = await signIn(account)
+      } else {
+        if (typeof account?.refreshToken !== 'string' || !account.refreshToken.trim()) throw new Error('Missing refresh token.')
+        await healthyApi()
+        marker.keys.add(key)
+        writeFailedMarker(markerPath, marker.keys)
+        try {
+          session = await requestRefresh(`${apiOrigin()}/api/auth/refresh`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'api-version': '2.0' },
+            body: JSON.stringify({ refreshToken: account.refreshToken }), redirect: 'error',
+          })
+          if (typeof session?.token !== 'string' || !session.token.trim()
+            || typeof session.refreshToken !== 'string' || !session.refreshToken.trim()) {
+            throw uncertainRefresh('Malformed refresh response.')
+          }
+        } catch (error) {
+          if (!canSignIn) throw error
+          session = await signIn(account)
+        }
       }
-      writeFileSync(`${path}.refresh-failed`, '', { mode: 0o600, flag: 'wx' })
-      const session = await requestRefresh(refreshUrl, refreshOptions)
-      if (typeof session?.token !== 'string' || !session.token.trim()
-        || typeof session.refreshToken !== 'string' || !session.refreshToken.trim()) throw uncertainRefresh('Malformed refresh response.')
       account.refreshToken = session.refreshToken
+      marker.keys.delete(key)
+      remainingFailedKeys = marker.keys
       return session.token
+    }, () => {
+      if (remainingFailedKeys) writeFailedMarker(markerPath, remainingFailedKeys)
     })
-    unlinkSync(`${path}.refresh-failed`)
     process.env[key] = token
   } catch (error) {
     throw new Error(`Credential refresh failed for ${key}; no chat request should run. ${safeFailureMessage(error)}`)
