@@ -8,6 +8,11 @@ const path = require("path");
 const mobileNodeModules = path.resolve(__dirname, "..", "node_modules");
 const rootNodeModules = path.resolve(__dirname, "..", "..", "..", "node_modules");
 
+// A relative link keeps its target when the checkout moves or is copied. Windows makes a junction, which needs a full path.
+function link(src, dst) {
+  fs.symlinkSync(process.platform === "win32" ? src : path.relative(path.dirname(dst), src), dst, "junction");
+}
+
 function symlink(targetPkg, intoPkg) {
   const src = path.join(mobileNodeModules, targetPkg);
   const destDir = path.join(rootNodeModules, intoPkg, "node_modules");
@@ -23,7 +28,7 @@ function symlink(targetPkg, intoPkg) {
   } catch {
     // WHY: When the old path stays, symlinkSync below throws EEXIST: https://nodejs.org/api/fs.html#fssymlinksynctarget-path-type-callback
   }
-  fs.symlinkSync(src, dst, "junction");
+  link(src, dst);
 }
 
 // @expo/cli is hoisted to the root node_modules, but react-native lives only in
@@ -38,7 +43,7 @@ function symlinkToRoot(targetPkg) {
     return;
   }
 
-  fs.symlinkSync(src, dst, "junction");
+  link(src, dst);
 }
 
 // react-native-worklets needs react-native (used by reanimated 4.x)
