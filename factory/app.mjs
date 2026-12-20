@@ -12,15 +12,19 @@
 import { spawn, spawnSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { createServer } from "node:http"
+import { createConnection } from "node:net"
 import { homedir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { load } from "js-yaml"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const FACTORY = process.env.ORBIT_FACTORY_ROOT ?? join(homedir(), "Developer", "orbit-factory")
 const SDK = process.env.ANDROID_HOME ?? join(homedir(), "Library", "Android", "sdk")
 const ADB = join(SDK, "platform-tools", "adb")
 const PHONE_APP = "org.useorbit.app"
+const IOS_APP_STORE_ID = process.env.ORBIT_IOS_APP_STORE_ID ?? "6831372835"
 const PHONE_ENV = {
   ANDROID_HOME: SDK,
   ANDROID_SDK_ROOT: SDK,
@@ -175,13 +179,18 @@ async function upApi(target) {
   if (await answers(health)) return
   await upServices(target)
   must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
+  await launchApi(target)
+  // The development app carries the version of app.json, which the release build replaces.
+  psql(`UPDATE "AppConfigs" SET "Value" = '0.0.0' WHERE "Key" = 'MinSupportedVersion'`, ports.database)
+}
+
+async function launchApi(target) {
+  const { ports, api } = target
   const log = background(target, "api", "dotnet", ["run", "--no-build", "--no-launch-profile", "--project", "src/Orbit.Api"], {
     cwd: api,
     env: { ...process.env, ...apiEnvironment(ports) },
   })
-  await until("The API", () => answers(health), 120, log)
-  // The development app carries the version of app.json, which the release build replaces.
-  psql(`UPDATE "AppConfigs" SET "Value" = '0.0.0' WHERE "Key" = 'MinSupportedVersion'`, ports.database)
+  await until("The API", () => answers(`http://localhost:${ports.api}/health`), 120, log)
 }
 
 /** Puts both test accounts of a platform back to a person who finished the first steps and has no data. */
@@ -301,8 +310,15 @@ async function upMetro(target) {
   if (await answers(status)) return
   const log = background(target, "metro", join(ui, "node_modules", ".bin", "expo"), ["start", "--dev-client", "--localhost", "--port", String(ports.metro)], {
     cwd: join(ui, "apps", "mobile"),
-    // Without this switch Expo writes route types that git ignores, and the type check then fails in code that nobody changed.
-    env: { ...process.env, ...PHONE_ENV, EXPO_NO_TYPESCRIPT_SETUP: "1", EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}` },
+    env: {
+      ...process.env,
+      ...PHONE_ENV,
+      // Keep Metro from generating ignored declarations that alter the factory type check.
+      EXPO_NO_TYPESCRIPT_SETUP: "1",
+      // Local Metro builds have no release environment to supply the store ID.
+      ORBIT_IOS_APP_STORE_ID: IOS_APP_STORE_ID,
+      EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}`,
+    },
   })
   await until("Metro", () => answers(status), 120, log)
 }
@@ -394,6 +410,65 @@ function webFlow({ ports, ui, state }, files) {
   process.exitCode = result.status ?? 1
 }
 
+export function phoneFlowTags(file) {
+  return load(readFileSync(file, "utf8").split(/^---\s*$/m, 1)[0])?.tags ?? []
+}
+
+function apiPortClosed(port) {
+  return new Promise((done) => {
+    const socket = createConnection({ port, host: "127.0.0.1" })
+    socket.once("error", (error) => done(error.code === "ECONNREFUSED"))
+    socket.once("connect", () => {
+      socket.destroy()
+      done(false)
+    })
+  })
+}
+
+// Maestro asks this loopback fixture to raise the real version floor after sign-in.
+async function withMinimumVersion(target, platform, runFlow) {
+  const { ports } = target
+  const original = psql(`SELECT quote_literal("Value") FROM "AppConfigs" WHERE "Key" = 'MinSupportedVersion'`, ports.database)
+  const restartWithFloor = async (value) => {
+    stop(target, "api")
+    await until("The API to release its port", () => apiPortClosed(ports.api), 45)
+    psql(`UPDATE "AppConfigs" SET "Value" = ${value} WHERE "Key" = 'MinSupportedVersion'`, ports.database)
+    await launchApi(target)
+  }
+  let raisedAt
+  const server = createServer(async (request, response) => {
+    try {
+      if (request.method === "POST" && request.url === "/minimum-version" && !raisedAt) {
+        raisedAt = new Date()
+        // The API caches AppConfig reads in process, so it must restart to see the new floor.
+        await restartWithFloor("'999.0.0'")
+        response.writeHead(204).end()
+      } else if (request.method === "GET" && request.url === "/ios-store-url" && platform === "ios" && raisedAt) {
+        // The simulator has no App Store. SpringBoard records the URL before Safari follows any redirects.
+        const start = raisedAt.toISOString().slice(0, 19).replace("T", " ") + "+0000"
+        const logs = must("xcrun", ["simctl", "spawn", ports.simulator, "log", "show", "--start", start, "--style", "compact", "--predicate",
+          'process == "SpringBoard" AND eventMessage BEGINSWITH "Handling OpenURL from Orbit:"'], { env: { ...process.env, ...PHONE_ENV } })
+        const urls = Array.from(logs.matchAll(/Handling OpenURL from Orbit:\d+: (\S+)/g), ([, url]) => url)
+        response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(urls))
+      } else {
+        response.writeHead(404).end()
+      }
+    } catch (error) {
+      response.writeHead(500).end(String(error))
+    }
+  })
+  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
+  try {
+    return await runFlow([
+      "-e", `VERSION_GATE_FIXTURE=http://127.0.0.1:${server.address().port}`,
+      "-e", `IOS_APP_STORE_ID=${IOS_APP_STORE_ID}`,
+    ])
+  } finally {
+    await new Promise((closed) => server.close(closed))
+    if (raisedAt) await restartWithFloor(original)
+  }
+}
+
 /** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
 async function phoneFlow(target, platform, files) {
   const { ports, state } = target
@@ -404,10 +479,20 @@ async function phoneFlow(target, platform, files) {
     openFresh[platform](target)
     const output = join(state, "flows", platform, basename(file, ".yaml"))
     rmSync(output, { recursive: true, force: true })
-    const result = spawnSync("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "--test-output-dir", output, file], {
-      env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
-      encoding: "utf8",
+    const runFlow = (fixture = []) => new Promise((resolve, reject) => {
+      const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, ...fixture, "--test-output-dir", output, file], {
+        env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
+      })
+      let stdout = ""
+      let stderr = ""
+      child.stdout.on("data", (chunk) => { stdout += chunk })
+      child.stderr.on("data", (chunk) => { stderr += chunk })
+      child.once("error", reject)
+      child.once("close", (status) => resolve({ status, stdout, stderr }))
     })
+    const result = phoneFlowTags(file).includes("minimum-version")
+      ? await withMinimumVersion(target, platform, runFlow)
+      : await runFlow()
     const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
     if (result.status !== 0) failed += 1
     console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)

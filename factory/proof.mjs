@@ -6,6 +6,7 @@
 import { spawnSync } from "node:child_process"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { phoneFlowTags } from "./app.mjs"
 import { changedPaths } from "./check.mjs"
 import { exec, savePass } from "./shared.mjs"
 
@@ -39,18 +40,30 @@ async function run(program, args, cwd) {
 
 const app = (...args) => run("node", [join(here, "app.mjs"), ...args], ui)
 
-/** Runs the flows of each device one after the other, and all devices at the same time. Each device has its own test account. */
+/** Runs independent device flows in parallel and gives flows that raise the API version floor exclusive access. */
 async function runFlows({ web, phone, api: tests }) {
+  const platforms = ["android", "ios"]
+  const phoneFlows = phone.map((file) => ({ file, tags: phoneFlowTags(join(ui, file)) }))
+  const independent = phoneFlows.filter(({ tags }) => !tags.includes("minimum-version"))
+  const minimumVersion = phoneFlows.filter(({ tags }) => tags.includes("minimum-version"))
   const line = async (files, work) => {
     const results = []
     for (const file of files) results.push(await work(file))
     return results
   }
+  const runPhone = async (platform, { file, tags }) => {
+    const regressions = tags.filter((tag) => ["regression-android", "regression-ios"].includes(tag))
+    const passesOnOldCode = regressions.length > 0 && !regressions.includes(`regression-${platform}`)
+    return { file: `${file} (${platform})`, passesOnOldCode, ...(await app("flow", platform, join(ui, file))) }
+  }
   const results = await Promise.all([
     line(web, async (file) => ({ file, ...(await app("flow", "web", join(ui, file))) })),
-    ...["android", "ios"].map((platform) => line(phone, async (file) => ({ file: `${file} (${platform})`, ...(await app("flow", platform, join(ui, file))) }))),
+    ...platforms.map((platform) => line(independent, (flow) => runPhone(platform, flow))),
     line(tests, async (file) => ({ file, ...(await run("dotnet", ["test", "--nologo", "-v", "q", "--filter", `FullyQualifiedName~${basename(file, ".cs")}`, projectOf(file)], api)) })),
   ])
+  for (const platform of platforms) {
+    results.push(await line(minimumVersion, (flow) => runPhone(platform, flow)))
+  }
   return results.flat()
 }
 
@@ -103,9 +116,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     return await runFlows(flows)
   })
   // An API test file can hold old tests too, and a build error on the old code also counts as a failure.
-  const empty = old.filter(({ ok }) => ok)
+  const regressions = old.filter(({ ok, passesOnOldCode }) => !ok && passesOnOldCode)
+  for (const { file, output } of regressions) console.log(`FAIL ${file} fails on the old code but should pass on both revisions:\n${output}`)
+  const empty = old.filter(({ ok, passesOnOldCode }) => ok && !passesOnOldCode)
   for (const { file } of empty) console.log(`FAIL ${file} also passes on the old code, so it does not prove the change. Make it check what was wrong or missing before.`)
-  if (empty.length === 0) savePass(folder, "proof")
-  if (empty.length === 0) console.log(`ok   ${count} flows fail on the old code and pass on the new code`)
-  process.exit(empty.length === 0 ? 0 : 1)
+  const passed = empty.length === 0 && regressions.length === 0
+  if (passed) {
+    savePass(folder, "proof")
+    console.log(`ok   ${count} flows prove the change and pass on the new code`)
+  }
+  process.exit(passed ? 0 : 1)
 }

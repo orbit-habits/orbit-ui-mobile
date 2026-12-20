@@ -1,0 +1,42 @@
+# A signed-in person opens their platform's listing when the API raises the version floor.
+appId: org.useorbit.app
+tags:
+  - minimum-version
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- runScript: parts/raise-minimum-version.js
+- runFlow:
+    when:
+      notVisible: "Open store|Abrir loja"
+    commands:
+      - tapOn:
+          text: "List options|Opções da lista"
+          optional: true
+      - tapOn:
+          text: "Refresh|Atualizar"
+          optional: true
+- extendedWaitUntil:
+    visible: "Open store|Abrir loja"
+    timeout: 30000
+- scroll
+- takeScreenshot: upgrade-required
+- tapOn: "Open store|Abrir loja"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runScript: parts/assert-ios-store.js
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: "Use without an account|Usar sem uma conta"
+          optional: true
+      - tapOn:
+          text: "No thanks|Não, obrigado"
+          optional: true
+      - extendedWaitUntil:
+          visible: '.*play\.google\.com.*'
+          timeout: 20000
