@@ -37,8 +37,12 @@ test('a person sends a typed answer on a multiple choice card without checking a
   await card.getByLabel(en.chat.choice.freeText).fill('After lunch, around two')
   await expect(send).toBeEnabled()
 
-  const answered = page.waitForRequest(request => request.method() === 'POST' && Boolean(request.postData()?.includes(blockId)))
+  const answered = page.waitForResponse(response => response.request().method() === 'POST' && Boolean(response.request().postData()?.includes(blockId)))
   await send.click()
-  expect((await answered).postData()).toContain('After lunch, around two')
-  await expect(send).toBeDisabled()
+  const response = await answered
+  expect(response.request().postData()).toContain('After lunch, around two')
+  expect(response.status()).toBe(200)
+  const conversation = page.locator('[data-shell-conversation="overlay"]')
+  await expect(conversation.getByText('After lunch, around two', { exact: true })).toBeVisible()
+  await expect(conversation.getByText(en.chat.choice.error, { exact: true })).toHaveCount(0)
 })
