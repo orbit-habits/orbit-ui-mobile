@@ -1,9 +1,12 @@
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import en from '@orbit/shared/i18n/en.json'
-import { context, psql } from '../../../../factory/app.mjs'
 import { expect, test } from './support'
 
-const { database } = context().ports
+const database = `orbit_factory_${process.env.ORBIT_SLOT}`
+const psql = (statement: string) =>
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- docker is the only way into the database of the flow
+  execFileSync('docker', ['exec', 'orbit-factory-postgres', 'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-tAc', statement], { encoding: 'utf8' })
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
 
 function storeAskedMultipleChoiceCard(userId: string, blockId: string) {
@@ -16,7 +19,7 @@ function storeAskedMultipleChoiceCard(userId: string, blockId: string) {
     `(${quote(randomUUID())}, ${quote(userId)}, ${quote(randomUUID())}, ${quote(role)}, now() - interval '1 minute', ${quote(content)}, '[]', ${responseJson ? quote(responseJson) : 'NULL'}, ${quote(conversationId)}, ${order})`
   psql(`INSERT INTO "IssuedAstraBlocks" ("Id", "UserId", "Form", "DefinitionJson", "CreatedAtUtc", "ExpiresAtUtc") VALUES (${quote(blockId)}, ${quote(userId)}, 'choice', ${quote(JSON.stringify(definition))}::jsonb, now(), now() + interval '1 day');
     INSERT INTO "ConversationTurns" ("Id", "UserId", "TurnId", "Role", "CreatedAtUtc", "Content", "ToolCallsJson", "ResponseJson", "ConversationId", "TurnOrder")
-    VALUES ${turn('user', 1, 'Help me plan a walk', null)}, ${turn('assistant', 2, '', JSON.stringify(response))}`, database)
+    VALUES ${turn('user', 1, 'Help me plan a walk', null)}, ${turn('assistant', 2, '', JSON.stringify(response))}`)
 }
 
 test('a person sends a typed answer on a multiple choice card without checking a box', async ({ page }) => {
