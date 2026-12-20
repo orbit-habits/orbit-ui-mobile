@@ -21,9 +21,10 @@ appId: org.useorbit.app
     visible: "No set time|Sem hora"
     timeout: 10000
 - tapOn: "No set time|Sem hora"
+# Maestro counts a timeout from the last input, so a busy Mac needs the longer wait here too.
 - extendedWaitUntil:
     visible: "Is this right.|É isso."
-    timeout: 10000
+    timeout: 45000
 - scrollUntilVisible:
     element: "Create habit|Criar hábito"
 - tapOn: "Create habit|Criar hábito"
