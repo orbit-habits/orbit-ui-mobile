@@ -615,6 +615,8 @@ async function main(only) {
   const before = readJson(STATE, [])
   const slotBefore = (number) => before.find(({ ticket }) => String(ticket) === String(number))?.slot
   say(`factory started with ${config().slots} places`)
+  const code = await git(HERE, "rev-parse", "HEAD:factory")
+  let codeRead = Date.now()
   const runs = readdirSync(join(ROOT, "runs"))
   const held = new Set(runs.filter(isBegun).map(slotBefore))
   await Promise.all([
@@ -628,6 +630,15 @@ async function main(only) {
     })
     const resting = [...finished].filter(([, until]) => only !== null || until > Date.now()).map(([number]) => number)
     const queue = queueOf(tickets, new Set([...active.keys(), ...resting]), isBegun).filter((ticket) => only === null || only.includes(ticket.number))
+    if (only === null && Date.now() - codeRead > 300_000) {
+      codeRead = Date.now()
+      await fetchMain(HERE)
+      if ((await git(HERE, "rev-parse", "origin/main:factory")) !== code) {
+        say("main has newer factory code: the factory restarts on it, and each agent goes on in its own session")
+        stopAgents()
+        process.exit(0)
+      }
+    }
     if (only === null) {
       await watchMain().catch((error) => say(`cannot read main: ${error.message.slice(0, 200)}`))
       const last = readJson(VERSION, { at: 0 }).at
