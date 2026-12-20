@@ -61,7 +61,7 @@ const CANVAS = "#09090B"
 const FOREGROUND = "#F4F4F6"
 const WHITE = "#FFFFFF"
 const BLACK = "#000000"
-// DESIGN.md Identity: the moon carries this on exactly one element, and it is the only non-state use
+// design/spec/identity.md, Identity & anchor: the moon carries this on exactly one element, and it is the only non-state use
 // of the accent in the whole system.
 const ACCENT = "#C4530F"
 
@@ -69,7 +69,7 @@ const ACCENT = "#C4530F"
 const RIG_BOX_WIDTH = 420
 const RIG_BOX_HEIGHT = 300
 const EYE_WIDTH_UNITS = 22
-// DESIGN.md Orbit: "The live face needs each eye at least 2px wide".
+// design/spec/identity.md, Sizes: the live face never renders below 40, because each eye needs 2px.
 const EYE_FLOOR_PIXELS = 2
 // Rasterise the rig at about 3x its box before the trim and the downscale, so a large asset never
 // upscales a 420 px render. The sharp density is dots per inch and 72 maps one unit to one pixel.

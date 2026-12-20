@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { driveStateDir, recordGate } from '../../../tools/lib/eval-hold.mjs'
+import { recordGate, stateDirectory } from '../../../tools/lib/eval-hold.mjs'
 import { MUST_PASS_ATTEMPTS, MUST_PASS_K_VALUES, coreDescriptors, corpusDigestFor } from './corpus.mjs'
 import { callsOf, caseOf, groupsOf, totalsOf, writeReport } from './report.mjs'
 import { RUN_PATHS, pathOf } from '../trace-policy.mjs'
@@ -252,7 +252,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const summary = mergeRunFiles(process.argv.slice(2))
     process.stdout.write(`${writeReport(summary, MERGED_REPORT_DIRECTORY)}\n`)
     // The release train reads this record before it releases an API commit that changes the AI.
-    recordGate(process.env.ORBIT_EVAL_HOLD_DIR || driveStateDir(fileURLToPath(new URL('.', import.meta.url))), summary)
+    recordGate(stateDirectory(), summary)
     process.exitCode = summary.status === 'pass' ? 0 : 1
   } catch (error) {
     process.stderr.write(`Cannot merge the core set runs: ${error.message}\n`)

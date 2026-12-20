@@ -58,7 +58,7 @@ A drawing in `design/canvas/` and `DESIGN.md` outrank the skill. A hit that is c
 - `apps/mobile/components/search/search-list.tsx:103` (U1): the group heading of the search results. It separates the result kinds, as the palette groups do in `Orbit Busca.dc.html`.
 - `apps/web/app/(app)/profile/_components/fresh-start-lists.tsx:28` (U1): the only heading of each list card. Uppercase is presentation, and no heading sits above it.
 - `apps/mobile/app/(tabs)/profile/_components/fresh-start-lists.tsx:40` (U1): the same list card heading on mobile.
-- `apps/web/components/ui/section-label.tsx:6` (U1): the `eyebrow` prop of SectionTitle in the `DESIGN.md` component table. No caller passes it, so it renders on no screen.
+- `apps/web/components/ui/section-label.tsx:6` (U1): the `eyebrow` prop of SectionTitle in the `design/spec/primitives-kit.md` table. No caller passes it, so it renders on no screen.
 - `apps/mobile/components/ui/section-label.tsx:21` (U1): the same unused `eyebrow` style on mobile.
 - `apps/mobile/components/ui/block-frame.tsx:347` (U1): the "Permanent" mark. It renders only when `item.irreversible` is true, so it states a real state of the row.
 - `apps/mobile/components/ui/date-field.tsx:498` (U1): the weekday column heads of the date picker grid. They head columns and sit above no section heading.

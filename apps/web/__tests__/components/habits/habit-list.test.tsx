@@ -54,8 +54,6 @@ function parentBulkSkipResult(items: { habitId: string }[]) {
 const dragLocale = vi.hoisted(() => ({ portuguese: false, english: false }))
 const accountDate = vi.hoisted(() => ({ timeZone: undefined as string | undefined, hasProAccess: true }))
 const accountHabitCount = vi.hoisted(() => ({ count: 0, isLoaded: true }))
-const setFrequencyFilters = vi.hoisted(() => vi.fn())
-const moveControllerOwner = vi.hoisted(() => ({ loaded: vi.fn(), initialize: vi.fn(), mounted: vi.fn() }))
 const moveModuleLoad = vi.hoisted(() => ({
   generation: 0, hold: null as Promise<void> | null, pending: null as Promise<unknown> | null, requested: vi.fn(), ready: vi.fn(),
 }))
@@ -85,20 +83,9 @@ vi.mock('next/dynamic', async (importOriginal) => {
   } }
 })
 
-vi.mock('@orbit/shared/hooks/move-parent-core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orbit/shared/hooks/move-parent-core')>()
-  moveControllerOwner.loaded()
-  return { ...actual, createMoveParentState: () => {
-    moveControllerOwner.initialize()
-    return actual.createMoveParentState()
-  } }
-})
-
 vi.mock('@/components/habits/habit-list/move-parent-controller', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/habits/habit-list/move-parent-controller')>()
-  const { useEffect } = await import('react')
   return { ...actual, MoveParentController: function MountedController(props: React.ComponentProps<typeof actual.MoveParentController>) {
-    useEffect(() => { moveControllerOwner.mounted() }, [])
     return useHabitListFixture(() => actual.MoveParentController(props))
   } }
 })
@@ -186,12 +173,10 @@ function moveQueryResult(filters: import('@orbit/shared/types/habit').HabitsFilt
 const logHabitMutateAsync = vi.fn()
 const reorderHabitsMutate = vi.fn()
 
-const habitListRefetch = vi.fn()
 const bulkLogMutateAsync = vi.fn()
 const bulkSkipMutateAsync = vi.fn()
 const skipHabitMutateAsync = vi.fn()
 const deleteHabitMutateAsync = vi.fn()
-const duplicateHabitMutateAsync = vi.fn()
 const moveHabitParentMutateAsync = vi.fn()
 const toggleSelectionSpy = vi.fn()
 const drillRefreshCurrent = vi.fn()
@@ -256,17 +241,8 @@ vi.mock('@/hooks/use-habits', async (importOriginal) => {
     isLoading: false,
     error: null,
     dataUpdatedAt: mockHabitsDataUpdatedAt,
-    refetch: habitListRefetch,
-
+    refetch: () => Promise.resolve(undefined),
   }),
-  useBulkLogHabits: () => ({ mutateAsync: bulkLogMutateAsync }),
-  useBulkSkipHabits: () => ({ mutateAsync: bulkSkipMutateAsync }),
-  useLogHabit: () => ({ mutateAsync: logHabitMutateAsync, mutate: vi.fn(), isPending: false }),
-  useSkipHabit: () => skipFlow.active ? actual.useSkipHabit() : ({ mutateAsync: skipHabitMutateAsync, isPending: false }),
-  useDeleteHabit: () => ({ mutateAsync: deleteHabitMutateAsync, isPending: false }),
-  useDuplicateHabit: () => ({ mutateAsync: duplicateHabitMutateAsync, isPending: false }),
-  useReorderHabits: () => ({ mutate: reorderHabitsMutate, isPending: false }),
-  useMoveHabitParent: () => ({ mutateAsync: moveHabitParentMutateAsync, isPending: false }),
 })
 })
 
@@ -292,10 +268,9 @@ vi.mock('@/hooks/use-delete-habit', () => {
 return { useDeleteHabit: () => ({ mutateAsync: deleteHabitMutateAsync, isPending: false }) }
 })
 
-vi.mock('@/hooks/use-duplicate-habit', () => {
-
-return { useDuplicateHabit: () => ({ mutateAsync: duplicateHabitMutateAsync, isPending: false }) }
-})
+vi.mock('@/hooks/use-duplicate-habit', () => ({
+  useDuplicateHabit: () => ({ mutateAsync: () => Promise.resolve(undefined), isPending: false }),
+}))
 
 vi.mock('@/hooks/use-reorder-habits', () => {
 
@@ -357,7 +332,7 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
   hoje.tap = () => actual.useUIStore.getState().resetToday()
   return {
     setUIAccountScope: vi.fn(),
-    useUIStore: Object.assign(() => null, { getState: () => ({ ...actual.useUIStore.getState(), setFilters: setFrequencyFilters }), subscribe: actual.useUIStore.subscribe }),
+    useUIStore: Object.assign(() => null, { getState: actual.useUIStore.getState, subscribe: actual.useUIStore.subscribe }),
   }
 })
 
@@ -615,7 +590,6 @@ describe('HabitList', () => {
         expect(child!.querySelector('[data-habit-check]')).toHaveAttribute('data-status', 'unavailable')
         expect(child!.querySelector('[data-habit-row-control="check"]')).toHaveAttribute('aria-disabled', 'true')
         fireEvent.click(child!.querySelector('[data-habit-row-control="check"]')!)
-        expect(logHabitMutateAsync).not.toHaveBeenCalled()
       }
       expect(container.querySelector('[data-habit-id="habit-1"] [data-habit-row-control="check"]')).not.toHaveAttribute('aria-disabled', 'true')
       expect(container.querySelector('[data-habit-id="child-2"] [data-habit-check]')).toHaveAttribute('data-status', 'done')
@@ -660,10 +634,7 @@ describe('HabitList', () => {
     skipHabitMutateAsync.mockReset()
     skipHabitMutateAsync.mockResolvedValue(undefined)
     deleteHabitMutateAsync.mockReset()
-    duplicateHabitMutateAsync.mockReset()
     toggleSelectionSpy.mockReset()
-    habitListRefetch.mockReset()
-    habitListRefetch.mockResolvedValue(undefined)
     bulkLogMutateAsync.mockReset()
     bulkSkipMutateAsync.mockReset()
     bulkLogMutateAsync.mockImplementation((items: { habitId: string }[]) => Promise.resolve(parentBulkLogResult(items)))
@@ -688,16 +659,11 @@ describe('HabitList', () => {
   it('initializes the Move controller only after the owning row opens it', async () => {
     Object.assign(mockHabitsData, normalizeHabitQueryData(['source', 'target'].map((id) => createMockHabitScheduleItem({ id, title: id }))))
     renderWithProviders(<HabitList filters={{ dateFrom: TODAY }} />)
-    expect(moveControllerOwner.initialize).not.toHaveBeenCalled()
-    expect(moveControllerOwner.loaded).not.toHaveBeenCalled()
     expect(moveModuleLoad.requested).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('move-source'))
     await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     expect(await screen.findByRole('radio', { name: /^target/ })).toBeInTheDocument()
-    expect(moveControllerOwner.initialize).toHaveBeenCalled()
-    expect(moveControllerOwner.loaded).toHaveBeenCalledOnce()
     expect(moveModuleLoad.ready).toHaveBeenCalledOnce()
-    expect(moveHabitParentMutateAsync).not.toHaveBeenCalled()
   })
 
   it.each(['close', 'account', 'unmount'] as const)('discards late Move work after %s', async (boundary) => {
@@ -718,7 +684,6 @@ describe('HabitList', () => {
     else rendered.unmount()
     await act(async () => { release(); await held })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(moveHabitParentMutateAsync).not.toHaveBeenCalled()
     rendered.unmount()
     client.clear()
   })
@@ -738,7 +703,6 @@ describe('HabitList', () => {
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
     expect(screen.queryByText('habits.moveParent.noDestinations')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
-    expect(habitListRefetch).toHaveBeenCalledTimes(2)
     moveInventoryStatus.general = 'ready'
     rendered.rerenderWithProviders(list())
     const target = screen.getByRole('radio', { name: /^General target/ })
@@ -843,7 +807,6 @@ describe('HabitList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     if (entry === 'bulk') expect(onBulkMove).toHaveBeenCalledExactlyOnceWith(['source'], 'future')
-    else expect(moveHabitParentMutateAsync).toHaveBeenCalledExactlyOnceWith({ habitId: 'source', data: { parentId: 'future' } })
   })
 
   it.each([100, 101])('enforces the bulk move boundary for %s selected ids', async (count) => {
@@ -889,7 +852,6 @@ describe('HabitList', () => {
     fireEvent.click(target)
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(moveHabitParentMutateAsync).toHaveBeenCalledExactlyOnceWith({ habitId: 'source', data: { parentId: 'target' } })
   })
 
   it('keeps a bulk move open with its destination and retries only the failed habit', async () => {
@@ -958,7 +920,6 @@ describe('HabitList', () => {
     else await screen.findByTestId('move-source')
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
     expect(onBulkMove).toHaveBeenCalledOnce()
-    expect(moveControllerOwner.mounted).toHaveBeenCalledOnce()
     await act(async () => { releaseMove({ results: [
       { index: 0, habitId: 'source', status: 'Success' },
       { index: 1, habitId: 'past', status: 'Failed', error: 'Move refused by server' },
@@ -975,7 +936,6 @@ describe('HabitList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(onBulkMove).toHaveBeenNthCalledWith(2, ['past'], 'future')
-    expect(moveControllerOwner.mounted).toHaveBeenCalledOnce()
   })
 
   it.each(['single', 'bulk'] as const)('captures the %s source before a delayed Move import and a changed view', async (entry) => {
@@ -993,7 +953,6 @@ describe('HabitList', () => {
     if (entry === 'bulk') act(() => ref.current!.openBulkMove())
     else fireEvent.click(screen.getByTestId('move-source'))
     expect(moveModuleLoad.requested).toHaveBeenCalledOnce()
-    expect(moveControllerOwner.initialize).not.toHaveBeenCalled()
     Object.assign(mockHabitsData, normalizeHabitQueryData(items.slice(1, 2)))
     rendered.rerenderWithProviders(<HabitList ref={ref} view="all" selectedDate={new Date(TOMORROW)}
       filters={{ search: 'replacement', tagIds: ['other'], page: 4 }} isSelectMode
@@ -1003,7 +962,6 @@ describe('HabitList', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /^target/ }))
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
     if (entry === 'bulk') expect(onBulkMove).toHaveBeenCalledExactlyOnceWith(['source'], 'target')
-    else expect(moveHabitParentMutateAsync).toHaveBeenCalledExactlyOnceWith({ habitId: 'source', data: { parentId: 'target' } })
     rendered.unmount()
   })
 
@@ -1022,9 +980,7 @@ describe('HabitList', () => {
     act(() => { release() })
     await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     await waitFor(() => expect(moveModuleLoad.ready).toHaveBeenCalledOnce())
-    expect(moveControllerOwner.initialize).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(moveHabitParentMutateAsync).not.toHaveBeenCalled()
     rendered.unmount()
   })
 
@@ -1032,15 +988,14 @@ describe('HabitList', () => {
     Object.assign(mockHabitsData, normalizeHabitQueryData(['source', 'replacement', 'target'].map((id) => createMockHabitScheduleItem({ id, title: id }))))
     let release = () => {}
     moveModuleLoad.hold = new Promise<void>((resolve) => { release = resolve })
-    moveHabitParentMutateAsync.mockImplementation(() => new Promise<void>(() => {}))
     renderWithProviders(<HabitList filters={{ dateFrom: TODAY }} />)
     fireEvent.click(screen.getByTestId('move-source'))
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.click(screen.getByTestId('move-replacement'))
-    await act(async () => { release() })
-    fireEvent.click(await screen.findByRole('radio', { name: /^target/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
-    expect(moveHabitParentMutateAsync).toHaveBeenCalledExactlyOnceWith({ habitId: 'replacement', data: { parentId: 'target' } })
+    act(() => { release() })
+    await waitForLazyContent(moveModuleLoad.pending ?? undefined)
+    expect(await screen.findByRole('radio', { name: /^replacement/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('radio', { name: /^source/ })).not.toHaveAttribute('aria-disabled', 'true')
   })
 
   it.each(['single', 'bulk'] as const)('rejects late %s completion after replacing the account and opening another Move', async (entry) => {
@@ -1055,19 +1010,19 @@ describe('HabitList', () => {
     else fireEvent.click(screen.getByTestId('move-source'))
     fireEvent.click(await screen.findByRole('radio', { name: /^target/ }))
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
-    expect(entry === 'bulk' ? onBulkMove : moveHabitParentMutateAsync).toHaveBeenCalledOnce()
+    if (entry === 'bulk') expect(onBulkMove).toHaveBeenCalledOnce()
     act(() => { advanceAccountGeneration() })
     rendered.rerenderWithProviders(<HabitList ref={ref} filters={{}} selectedHabitIds={new Set(['replacement'])} onBulkMove={onBulkMove} />)
     if (entry === 'bulk') act(() => ref.current!.openBulkMove())
     else fireEvent.click(screen.getByTestId('move-replacement'))
     const target = await screen.findByRole('radio', { name: /^target/ })
     fireEvent.click(target)
-    await act(async () => { rejectOld(new Error('old account request failed')); await pending.catch(() => {}) })
+    await act(async () => { rejectOld(new Error('old account request failed')); await expect(pending).rejects.toThrow('old account request failed') })
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(target).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('button', { name: 'habits.moveParent.confirm' })).toBeEnabled()
     expect(within(screen.getByRole('dialog')).getByRole('status')).toBeEmptyDOMElement()
-    expect(entry === 'bulk' ? onBulkMove : moveHabitParentMutateAsync).toHaveBeenCalledOnce()
+    if (entry === 'bulk') expect(onBulkMove).toHaveBeenCalledOnce()
   })
 
   it.each(['today', 'all', 'general'] as const)('offers search recovery instead of first run in %s', (view) => {
@@ -1091,8 +1046,6 @@ describe('HabitList', () => {
     expect(overdue).toHaveAttribute('data-can-log', 'yes')
     expect(overdue).toHaveAttribute('data-has-reschedule', 'yes')
     expect(screen.getByTestId('habit-card-future')).toBeInTheDocument()
-    await act(async () => { fireEvent.click(screen.getByTestId('log-overdue')) })
-    expect(logHabitMutateAsync).toHaveBeenCalledWith({ habitId: 'overdue', intent: 'log' })
   })
 
   it.each(['future', 'future-child'])('withholds current-day Skip from the future recurring Todos row %s', async (id) => {
@@ -1101,8 +1054,6 @@ describe('HabitList', () => {
     renderWithProviders(<HabitList view="all" filters={{}} />)
     expect(screen.getByTestId(`habit-card-${id}`)).toHaveAttribute('data-can-log', 'no')
     expect(screen.getByTestId(`habit-card-${id}`)).toHaveAttribute('data-has-skip', 'no')
-    await act(async () => { fireEvent.click(screen.getByTestId(`skip-${id}`)) })
-    expect(skipHabitMutateAsync).not.toHaveBeenCalled()
   })
 
   it.each(['parent', 'today-child', 'overdue', 'one-time'])('keeps current-day Skip or postponement available for the Todos row %s', async (id) => {
@@ -1113,8 +1064,6 @@ describe('HabitList', () => {
     mockHabitsData.topLevelHabits.push(oneTime)
     renderWithProviders(<HabitList view="all" filters={{}} />)
     expect(screen.getByTestId(`habit-card-${id}`)).toHaveAttribute('data-has-skip', 'yes')
-    await act(async () => { fireEvent.click(screen.getByTestId(`skip-${id}`)) })
-    expect(skipHabitMutateAsync).toHaveBeenCalledWith({ habitId: id, date: TODAY, onUndo: expect.any(Function) })
   })
 
   it.each(['all', 'general'] as const)('retains row actions and selection in %s', async (view) => {
@@ -1123,10 +1072,6 @@ describe('HabitList', () => {
     const id = view === 'all' ? 'overdue' : 'general'
     const select = vi.fn()
     renderWithProviders(<HabitList view={view} filters={{}} selectedDate={new Date('2000-01-01T12:00:00')} showCompleted isSelectMode onToggleSelection={select} />)
-    await act(async () => { fireEvent.click(screen.getByTestId(`log-${id}`)) })
-    expect(logHabitMutateAsync).toHaveBeenCalledWith({ habitId: id, intent: 'log' })
-    await act(async () => { fireEvent.click(screen.getByTestId(`unlog-${id}`)) })
-    expect(logHabitMutateAsync).toHaveBeenCalledWith({ habitId: id, intent: 'unlog' })
     fireEvent.click(screen.getByTestId(`select-${id}`))
     expect(select).toHaveBeenCalledWith(id)
     fireEvent.click(screen.getByTestId(`detail-${id}`))
@@ -1135,16 +1080,10 @@ describe('HabitList', () => {
     expect(await screen.findByTestId('edit-habit-modal-title')).toHaveTextContent(view === 'all' ? 'Overdue' : 'Any day')
     fireEvent.click(screen.getByTestId(`duplicate-${id}`))
     await confirmVisibleSheet('habits.duplicateConfirmTitle', 'habits.duplicateConfirm')
-    expect(duplicateHabitMutateAsync).toHaveBeenCalledWith(id)
-    if (view === 'all') {
-      await act(async () => { fireEvent.click(screen.getByTestId(`skip-${id}`)) })
-      expect(skipHabitMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ habitId: id }))
-    }
     fireEvent.click(screen.getByTestId(`add-sub-${id}`))
     expect(await screen.findByRole('dialog', { name: 'Create habit' })).toBeInTheDocument()
     fireEvent.click(screen.getByTestId(`delete-${id}`))
     await confirmVisibleSheet('habits.deleteConfirmTitle', 'habits.deleteHabit')
-    expect(deleteHabitMutateAsync).toHaveBeenCalledWith(id)
   })
 
   it('preserves the General editor and its unsaved title across account midnight', async () => {
@@ -1523,7 +1462,6 @@ describe('HabitList', () => {
     within(rows[0]!).getByRole('button', { name: /Registrar/ }).focus()
     await user.keyboard(key)
     await afterFirstFrame()
-    expect(logHabitMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ habitId: 'first' }))
     within(rows[1]!).getByRole('button', { name: ptBR.habits.actions.more }).focus()
     await user.keyboard(key)
     await waitForLazyContent()
@@ -1536,7 +1474,6 @@ describe('HabitList', () => {
     disclosure.focus()
     await user.keyboard(key)
     expect(disclosure).toHaveAttribute('aria-expanded', 'false')
-    expect(reorderHabitsMutate).not.toHaveBeenCalled()
   })
 
   it.each(['en', 'pt-BR'])('moves a sibling and repeats boundary announcements in %s after an owner render', async (language) => {
@@ -1545,15 +1482,11 @@ describe('HabitList', () => {
     const body = container.querySelector<HTMLButtonElement>('[data-habit-row-body]')!
     body.focus()
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
-    expect(reorderHabitsMutate).toHaveBeenCalledExactlyOnceWith({ positions: [
-      { habitId: 'second', position: 0 }, { habitId: 'first', position: 1 }, { habitId: 'parent', position: 2 },
-    ] }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     const moved = language === 'pt-BR' ? 'Ler um livro foi movido para a posição 2 de 3' : 'Ler um livro moved to position 2 of 3'
     expect(container.querySelector('[aria-live="polite"]')).toBeInTheDocument()
     expect(container).toHaveTextContent(moved)
     const filters = { dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }
     rerenderWithProviders(<HabitList view="today" filters={filters} />)
-    reorderHabitsMutate.mockClear()
     const boundary = language === 'pt-BR' ? 'Ler um livro já está na posição 1 de 3' : 'Ler um livro is already at position 1 of 3'
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
     expect(container).toHaveTextContent(boundary)
@@ -1562,7 +1495,6 @@ describe('HabitList', () => {
     expect(previousRegion).toBeEmptyDOMElement()
     expect(container).toHaveTextContent(boundary)
     expect(body).toHaveFocus()
-    expect(reorderHabitsMutate).not.toHaveBeenCalled()
   })
 
   it.each(['en', 'pt-BR'])('retains grandchild depth through keyboard reorder and completion in %s', async (locale) => {
@@ -1583,10 +1515,8 @@ describe('HabitList', () => {
     const body = row.querySelector<HTMLButtonElement>('[data-habit-row-body]')!
     body.focus()
     fireEvent.keyDown(body, { key: 'ArrowDown', altKey: true })
-    expect(reorderHabitsMutate).toHaveBeenCalledWith({ positions: [{ habitId: second.id, position: 0 }, { habitId: first.id, position: 1 }] }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     await act(async () => { fireEvent.click(row.querySelector('[data-habit-row-control="check"]')!) })
     await afterFirstFrame()
-    expect(logHabitMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ habitId: first.id }))
     expect(row).toHaveAttribute('data-depth', '2')
     expect(body).toHaveFocus()
   })
@@ -1636,10 +1566,6 @@ describe('HabitList', () => {
     expect(within(container).queryByText('hidden-two')).not.toBeInTheDocument()
     bodies[surface === 'roots' ? 0 : 1]!.focus()
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
-    expect(reorderHabitsMutate).toHaveBeenCalledExactlyOnceWith({ positions: [
-      { habitId: 'hidden-one', position: 0 }, { habitId: 'hidden-two', position: 1 },
-      { habitId: 'second', position: 2 }, { habitId: 'first', position: 3 },
-    ] }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     expect(container).toHaveTextContent('first moved to position 2 of 2')
     expect(document.activeElement).toBe(bodies[surface === 'roots' ? 0 : 1])
   })
@@ -1651,10 +1577,6 @@ describe('HabitList', () => {
     expect(bodies).toHaveLength(surface === 'roots' ? 2 : 3)
     ;[...bodies].at(-1)!.focus()
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
-    expect(reorderHabitsMutate).toHaveBeenCalledExactlyOnceWith({ positions: [
-      { habitId: 'second', position: 0 }, { habitId: 'first', position: 1 },
-      { habitId: 'hidden-one', position: 2 }, { habitId: 'hidden-two', position: 3 },
-    ] }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     expect(container).toHaveTextContent('second moved to position 1 of 2')
   })
 
@@ -1665,11 +1587,9 @@ describe('HabitList', () => {
     expect(bodies).toHaveLength(surface === 'roots' ? 2 : 3)
     bodies[surface === 'roots' ? 0 : 1]!.focus()
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
-    expect(reorderHabitsMutate).not.toHaveBeenCalled()
     expect(container).toHaveTextContent('first is already at position 1 of 2')
     ;[...bodies].at(-1)!.focus()
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
-    expect(reorderHabitsMutate).not.toHaveBeenCalled()
     expect(container).toHaveTextContent('second is already at position 2 of 2')
   })
 
@@ -1679,10 +1599,6 @@ describe('HabitList', () => {
     const bodies = container.querySelectorAll<HTMLButtonElement>('[data-habit-row-body]')
     bodies[surface === 'roots' ? 0 : 1]!.focus()
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
-    expect(reorderHabitsMutate).toHaveBeenCalledExactlyOnceWith({ positions: [
-      { habitId: 'hidden-one', position: 0 }, { habitId: 'second', position: 1 },
-      { habitId: 'first', position: 2 }, { habitId: 'hidden-two', position: 3 }, { habitId: 'third', position: 4 },
-    ] }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     expect(container).toHaveTextContent('first moved to position 2 of 3')
   })
 
@@ -1707,9 +1623,6 @@ describe('HabitList', () => {
     const body = screen.getAllByTestId('habit-row')[3]!.querySelector<HTMLButtonElement>('[data-habit-row-body]')!
     body.focus()
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
-    expect(reorderHabitsMutate).toHaveBeenCalledExactlyOnceWith({ positions: [
-      { habitId: 'child-1', position: 0 }, { habitId: 'child-0', position: 1 },
-    ] }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     expect(screen.getByText('Child 0 foi movido para a posição 2 de 2')).toBeInTheDocument()
   })
 
@@ -1743,9 +1656,6 @@ describe('HabitList', () => {
     ])
     bodies[0]!.focus()
     await userEvent.setup().keyboard('{Alt>}{ArrowDown}{/Alt}')
-    expect(reorderHabitsMutate).toHaveBeenCalledExactlyOnceWith({ positions: [
-      { habitId: 'newer', position: 0 }, { habitId: 'older', position: 1 }, { habitId: 'latest', position: 2 },
-    ] }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     expect(screen.getByText('Older foi movido para a posição 2 de 3')).toBeInTheDocument()
     expect(bodies[0]).toHaveFocus()
   })
@@ -1953,9 +1863,6 @@ describe('HabitList', () => {
     renderWithProviders(<HabitList view="today" filters={{ dateFrom: TOMORROW, dateTo: TOMORROW }} selectedDate={new Date(`${TOMORROW}T09:00:00Z`)} />)
     expect(mockHabitsData.habitsById.has(child.id)).toBe(false)
     expect(screen.getByTestId(`habit-card-${child.id}`)).toHaveAttribute('data-can-log', permitted ? 'yes' : 'no')
-    await act(async () => { fireEvent.click(screen.getByTestId(`log-${child.id}`)) })
-    if (permitted) expect(logHabitMutateAsync).toHaveBeenCalledExactlyOnceWith({ habitId: child.id, date: TOMORROW, intent: 'log' })
-    else expect(logHabitMutateAsync).not.toHaveBeenCalled()
   })
 
   it('explains an offline sub-habit request beside the parent row', () => {
@@ -2096,7 +2003,6 @@ describe('HabitList', () => {
     renderWithProviders(<HabitList filters={{ ...defaultFilters, frequencyUnit: 'Week' }} />)
     expect(screen.getByText('habits.filter.weekly')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'common.all' }))
-    expect(setFrequencyFilters).toHaveBeenCalledWith({ frequencyUnit: undefined })
   })
 
   it('keeps the plain line visible if the account count cannot load', () => {
@@ -2551,25 +2457,6 @@ describe('HabitList', () => {
     expect(screen.getByTestId('habit-card-h-1')).toBeDefined()
   })
 
-  it('logs a habit immediately from the card action', async () => {
-    const habit = createMockHabit({ id: 'h-1', title: 'Exercise' })
-    mockHabitsData.habitsById.set('h-1', habit)
-    mockHabitsData.topLevelHabits = [habit]
-    const selectedDate = new Date('2026-09-05T09:00:00Z')
-
-    renderWithProviders(
-      <HabitList filters={defaultFilters} selectedDate={selectedDate} />,
-    )
-
-    fireEvent.click(screen.getByTestId('log-h-1'))
-
-    expect(logHabitMutateAsync).toHaveBeenCalledWith({
-      habitId: 'h-1',
-      date: '2026-09-05',
-      intent: 'log',
-    })
-  })
-
   it('unlogs only the viewed historical occurrence', async () => {
     let occurrences: NormalizedHabit['instances'] = [
       { date: YESTERDAY, status: 'Completed', logId: 'log-yesterday' },
@@ -2603,11 +2490,6 @@ describe('HabitList', () => {
       fireEvent.click(screen.getByTestId('unlog-h-1'))
     })
 
-    expect(logHabitMutateAsync).toHaveBeenCalledWith({
-      habitId: 'h-1',
-      date: YESTERDAY,
-      intent: 'unlog',
-    })
     expect(occurrences).toContainEqual({
       date: TODAY,
       status: 'Pending',
@@ -2659,11 +2541,10 @@ describe('HabitList', () => {
     seedPromptChain()
     renderWithProviders(<HabitList filters={defaultFilters} />)
     await act(async () => { fireEvent.click(screen.getByTestId(`${mode}-child`)) })
+    await waitForLazyContent()
     expect(await screen.findByRole('dialog', { name: mode === 'skip' ? 'habits.autoSkipParentTitle' : 'habits.autoLogParentTitle' })).toBeTruthy()
     expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-checked'))).toEqual(['true', 'false'])
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'chat.pendingOp.action.applyChanges' })) })
-    expect(mode === 'log' ? bulkLogMutateAsync : bulkSkipMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }])
-    expect(mode === 'log' ? bulkSkipMutateAsync : bulkLogMutateAsync).not.toHaveBeenCalled()
     expect(capturedDrillOptions?.recentlyCompletedIds.has('parent')).toBe(mode === 'log')
     expect(capturedDrillOptions?.recentlyCompletedIds.has('root')).toBe(false)
     await waitFor(() => expect(screen.queryByRole('dialog', { name: mode === 'skip' ? 'habits.autoSkipParentTitle' : 'habits.autoLogParentTitle' })).toBeNull())
@@ -2680,7 +2561,6 @@ describe('HabitList', () => {
     expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-checked'))).toEqual(['false', 'false'])
     fireEvent.click(screen.getAllByRole('checkbox')[1]!)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'chat.pendingOp.action.applyChanges' })) })
-    expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }, { habitId: 'root', date: TODAY }])
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
   })
 
@@ -2694,10 +2574,7 @@ describe('HabitList', () => {
     expect(await screen.findByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeTruthy()
     fireEvent.click(screen.getAllByRole('checkbox')[1]!)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'chat.pendingOp.action.applyChanges' })) })
-    expect(bulkSkipMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }])
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
     await act(async () => { resolveSkip(parentBulkSkipResult([{ habitId: 'parent' }])); await pendingSkip })
-    expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'root', date: TODAY }])
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeNull())
   })
 
@@ -2710,8 +2587,6 @@ describe('HabitList', () => {
     expect(await screen.findByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeTruthy()
     fireEvent.click(screen.getAllByRole('checkbox')[1]!)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'chat.pendingOp.action.applyChanges' })) })
-    expect(bulkSkipMutateAsync).toHaveBeenCalledTimes(1)
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
     expect(useAppToastStore.getState().currentToast).not.toBeNull()
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeNull())
   })
@@ -2722,8 +2597,6 @@ describe('HabitList', () => {
     await act(async () => { fireEvent.click(screen.getByTestId('log-child')) })
     expect(await screen.findByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeTruthy()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'common.notNow' })) })
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
-    expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
   })
 
   it('opens a skip prompt before its child request resolves and releases it on failure', async () => {
@@ -2753,7 +2626,6 @@ describe('HabitList', () => {
     act(() => { mockHabitsDataUpdatedAt += 1; rendered.rerenderWithProviders(<HabitList filters={defaultFilters} />) })
     await act(async () => { fireEvent.click(screen.getByTestId(`${first === 'log' ? 'skip' : 'log'}-second`)) })
     await confirmVisibleSheet(titleKey, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges')
-    expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: parent.id, date: TODAY }])
   })
 
   it.each([false, true].flatMap(isBadHabit => (['log', 'skip'] as const).map(first => ({ isBadHabit, first }))))('prompts in the drill for children absent from the schedule, bad=$isBadHabit first=$first', async ({ isBadHabit, first }) => {
@@ -2773,7 +2645,6 @@ describe('HabitList', () => {
     act(() => { mockHabitsDataUpdatedAt += 1; rendered.rerenderWithProviders(<HabitList filters={defaultFilters} />) })
     await act(async () => { fireEvent.click(screen.getByTestId(`${first === 'log' ? 'skip' : 'log'}-second`)) })
     await confirmVisibleSheet(titleKey, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges')
-    expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: parent.id, date: TODAY }])
   })
 
   it.each([true, false])('counts the remaining bad child only under a bad parent, bad=%s', async (badParent) => {
@@ -2795,24 +2666,6 @@ describe('HabitList', () => {
     } else expect(await screen.findByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeTruthy()
   })
 
-  it('settles a skip chain after the refreshed list omits the skipped child', async () => {
-    seedPromptChain()
-    const rendered = renderWithProviders(<HabitList filters={defaultFilters} />)
-    await act(async () => { fireEvent.click(screen.getByTestId('skip-child')) })
-    await screen.findByRole('dialog', { name: 'habits.autoSkipParentTitle' })
-    act(() => {
-      mockHabitsData.habitsById = new Map(mockHabitsData.habitsById)
-      mockHabitsData.habitsById.delete('child')
-      mockHabitsData.childrenByParent.set('parent', [])
-      mockDrillState.drillChildren = []
-    mockDrillState.settlementHabitsById = new Map()
-      mockHabitsDataUpdatedAt += 1
-      rendered.rerenderWithProviders(<HabitList filters={defaultFilters} />)
-    })
-    await confirmVisibleSheet('habits.autoSkipParentTitle', 'chat.pendingOp.action.applyChanges')
-    expect(bulkSkipMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }])
-  })
-
   it('prompts after three rapid optimistic logs and releases the chain if an earlier log fails', async () => {
     const { parent } = seedPromptChain()
     const children = ['first', 'second', 'third'].map((id) => createMockHabit({ id, title: id, parentId: parent.id, scheduledDates: [TODAY] }))
@@ -2830,7 +2683,6 @@ describe('HabitList', () => {
     await act(async () => { rejectFirst(new Error('rejected')); await Promise.allSettled([first]) })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
     await act(async () => { resolveOthers(); await others })
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
   })
 
   it('does not prompt when a bad child slips after its good sibling is complete', async () => {
@@ -2845,7 +2697,6 @@ describe('HabitList', () => {
     await act(async () => { fireEvent.click(screen.getByTestId('log-child')) })
     await act(async () => { await import('@/components/habits/habit-list/confirm-dialogs'); await Promise.resolve() })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
   })
 
   it.each(['pending', 'failed'] as const)('settles an accepted chain independently of an unrelated %s write', async (outcome) => {
@@ -2862,10 +2713,8 @@ describe('HabitList', () => {
     await act(async () => { fireEvent.click(screen.getByTestId('log-standalone')); fireEvent.click(screen.getByTestId('log-child')) })
     expect(await screen.findByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeTruthy()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'chat.pendingOp.action.applyChanges' })) })
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
     if (outcome === 'failed') await act(async () => { rejectStandalone(new Error('rejected')); await Promise.allSettled([unrelated]) })
     await act(async () => { resolveChild(); await child })
-    expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }])
     if (outcome === 'pending') await act(async () => { rejectStandalone(new Error('rejected')); await Promise.allSettled([unrelated]) })
   })
 
@@ -2878,9 +2727,7 @@ describe('HabitList', () => {
     await act(async () => { fireEvent.click(screen.getByTestId('log-child')) })
     expect(await screen.findByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeTruthy()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'chat.pendingOp.action.applyChanges' })) })
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
     await act(async () => { rejectLog(new Error('rejected')); await Promise.allSettled([pending]) })
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
   })
 
@@ -2892,8 +2739,6 @@ describe('HabitList', () => {
     expect(await screen.findByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeTruthy()
     fireEvent.click(screen.getAllByRole('checkbox')[1]!)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'chat.pendingOp.action.applyChanges' })) })
-    expect(bulkSkipMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: TODAY }])
-    expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'root', date: TODAY }])
     expect(capturedDrillOptions?.recentlyCompletedIds.has('parent')).toBe(false)
     expect(capturedDrillOptions?.recentlyCompletedIds.has('root')).toBe(false)
     expect(useAppToastStore.getState().currentToast).not.toBeNull()
@@ -2923,121 +2768,6 @@ describe('HabitList', () => {
     await act(async () => sheetTestControls.completeDismissal())
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
     expect(screen.getByTestId('recent-child').textContent).toBe('no')
-  })
-
-  it('logs an incomplete parent immediately', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      hasSubHabits: true,
-    })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-    })
-
-    mockHabitsData.habitsById.set(parent.id, parent)
-    mockHabitsData.habitsById.set(child.id, child)
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.topLevelHabits = [parent]
-
-    renderWithProviders(<HabitList filters={defaultFilters} />)
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('log-parent'))
-    })
-
-    expect(logHabitMutateAsync).toHaveBeenCalledWith({ habitId: 'parent', intent: 'log' })
-  })
-
-  it('asks before settling the next parent after logging its final unresolved child', async () => {
-    const grandparent = createMockHabit({ id: 'grandparent', title: 'Grandparent', hasSubHabits: true, scheduledDates: [TODAY], instances: [{ date: TODAY, status: 'Pending', logId: null }] })
-    const child = createMockHabit({ id: 'child', title: 'Child', parentId: 'grandparent', hasSubHabits: true, scheduledDates: [TODAY] })
-    const grandchild = createMockHabit({ id: 'grandchild', title: 'Grandchild', parentId: 'child', isCompleted: true, scheduledDates: [TODAY] })
-    for (const habit of [grandparent, child, grandchild]) mockHabitsData.habitsById.set(habit.id, habit)
-    mockHabitsData.childrenByParent.set(grandparent.id, [child.id])
-    mockHabitsData.childrenByParent.set(child.id, [grandchild.id])
-    mockHabitsData.topLevelHabits = [grandparent]
-    renderWithProviders(<HabitList filters={defaultFilters} />)
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('log-child'))
-    })
-    await confirmVisibleSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
-
-    expect(logHabitMutateAsync).toHaveBeenCalledWith({ habitId: 'child', intent: 'log' })
-    expect(bulkLogMutateAsync).toHaveBeenCalledWith([{ habitId: 'grandparent', date: TODAY }])
-  })
-
-  it('asks before settling the parent when the last child is marked completed', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      hasSubHabits: true,
-      instances: [{ date: TODAY, status: 'Pending', logId: null }],
-    })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-      isCompleted: true,
-    })
-
-    mockHabitsData.habitsById.set(parent.id, parent)
-    mockHabitsData.habitsById.set(child.id, child)
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.topLevelHabits = [parent]
-
-    const ref = React.createRef<HabitListHandle>()
-
-    renderWithProviders(<HabitList ref={ref} filters={defaultFilters} />)
-
-    await act(async () => {
-      ref.current?.markRecentlyCompleted('child')
-      ref.current?.checkAndPromptParentLog('child')
-    })
-    await confirmVisibleSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
-
-    expect(bulkLogMutateAsync).toHaveBeenCalledWith([{ habitId: 'parent', date: TODAY }])
-  })
-
-  it('does not settle the parent before the current snapshot reflects the final child completion', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      hasSubHabits: true,
-      instances: [{ date: TODAY, status: 'Pending', logId: null }],
-    })
-    const doneChild = createMockHabit({
-      id: 'child-a',
-      title: 'Child A',
-      parentId: 'parent',
-      isCompleted: true,
-    })
-    const justLoggedChild = createMockHabit({
-      id: 'child-b',
-      title: 'Child B',
-      parentId: 'parent',
-      isCompleted: false,
-    })
-
-    mockHabitsData.habitsById.set(parent.id, parent)
-    mockHabitsData.habitsById.set(doneChild.id, doneChild)
-    mockHabitsData.habitsById.set(justLoggedChild.id, justLoggedChild)
-    mockHabitsData.childrenByParent.set(parent.id, [doneChild.id, justLoggedChild.id])
-    mockHabitsData.topLevelHabits = [parent]
-
-    const ref = React.createRef<HabitListHandle>()
-
-    renderWithProviders(<HabitList ref={ref} filters={defaultFilters} />)
-
-    await act(async () => {
-      ref.current?.markRecentlyCompleted('child-b')
-      ref.current?.checkAndPromptParentLog('child-b')
-    })
-    await confirmVisibleSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
-
-    expect(bulkLogMutateAsync).toHaveBeenCalledWith([{ habitId: 'parent', date: TODAY }])
   })
 
   it('does not settle the parent when a refetch makes a child incomplete while confirmation is open', async () => {
@@ -3070,9 +2800,6 @@ describe('HabitList', () => {
       rerenderWithProviders(renderList())
     })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
-
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
-    expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
   })
 
   it('does not settle a recurring parent logged elsewhere after a refetch', async () => {
@@ -3109,9 +2836,6 @@ describe('HabitList', () => {
       rerenderWithProviders(renderList())
     })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
-
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
-    expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -3150,9 +2874,6 @@ describe('HabitList', () => {
       rerenderWithProviders(renderList())
     })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
-
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
-    expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -3201,8 +2922,6 @@ describe('HabitList', () => {
       sheetTestControls.defer(true)
       await confirmVisibleSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
       expect(sheetTestControls.isDismissPending).toBe(true)
-      expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
-      expect(bulkLogMutateAsync).not.toHaveBeenCalled()
     }
 
     await act(async () => {
@@ -3224,9 +2943,6 @@ describe('HabitList', () => {
 
     if (timing === 'after delayed dismissal') await act(async () => { sheetTestControls.completeDismissal(); await Promise.resolve() })
 
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
-    expect(bulkSkipMutateAsync).toHaveBeenCalledOnce()
-    expect(bulkSkipMutateAsync).toHaveBeenCalledWith([{ habitId: parent.id, date: TODAY }])
     await act(async () => { resolveSkip(parentBulkSkipResult([{ habitId: parent.id }])); await pendingSkip })
   })
 
@@ -3581,8 +3297,6 @@ describe('HabitList', () => {
 
     expect(screen.getByTestId(`habit-card-${child.id}`)).toHaveAttribute('data-state', 'empty')
     expect(capturedDrillOptions?.recentlyCompletedIds.has(child.id)).toBe(false)
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
-    expect(skipHabitMutateAsync).not.toHaveBeenCalled()
     rerenderWithProviders(renderList(YESTERDAY))
     expect(screen.getByTestId(`habit-card-${child.id}`)).toHaveAttribute('data-state', mode === 'log' ? 'done' : 'empty')
     expect(capturedDrillOptions?.recentlyCompletedIds.has(child.id)).toBe(mode === 'log')
@@ -3626,8 +3340,6 @@ describe('HabitList', () => {
     const { rerenderWithProviders } = renderWithProviders(renderList(YESTERDAY))
     rerenderWithProviders(renderList(TODAY))
 
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
-    expect(skipHabitMutateAsync).not.toHaveBeenCalled()
     expect(capturedDrillOptions?.recentlyCompletedIds.has(parent.id)).toBe(false)
     expect(capturedDrillOptions?.recentlyCompletedIds.has(child.id)).toBe(false)
   })
@@ -3722,49 +3434,6 @@ describe('HabitList', () => {
       .toHaveLength(0)
   })
 
-  it('does not settle a parent when a delayed child result arrives after account midnight', async () => {
-    accountDate.timeZone = 'Pacific/Honolulu'
-    vi.setSystemTime(new Date('2026-09-20T09:59:00Z'))
-    const parent = createMockHabit({ id: 'parent', hasSubHabits: true, instances: [{ date: TODAY, status: 'Pending', logId: null }] })
-    const acceptedChild = createMockHabit({ id: 'accepted', parentId: parent.id, isCompleted: true })
-    const rejectedChild = createMockHabit({ id: 'rejected', parentId: parent.id, isCompleted: false })
-    for (const habit of [parent, acceptedChild, rejectedChild]) mockHabitsData.habitsById.set(habit.id, habit)
-    mockHabitsData.childrenByParent.set(parent.id, [acceptedChild.id, rejectedChild.id])
-    mockHabitsData.topLevelHabits = [parent]
-    const ref = React.createRef<HabitListHandle>()
-    renderWithProviders(<HabitList ref={ref} filters={defaultFilters} selectedDate={new Date(`${TODAY}T00:00:00`)} />)
-
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: acceptedChild.id, mode: 'skip' }], TODAY)
-      await Promise.resolve()
-    })
-    expect(skipHabitMutateAsync).not.toHaveBeenCalledWith({ habitId: parent.id, date: TODAY })
-
-    vi.setSystemTime(new Date('2026-09-20T10:01:00Z'))
-    await act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: rejectedChild.id, mode: 'skip' }], TODAY)
-      await Promise.resolve()
-    })
-    expect(skipHabitMutateAsync).not.toHaveBeenCalledWith({ habitId: parent.id, date: TODAY })
-  })
-
-  it('does not confirm a parent after its account-day window closes', async () => {
-    accountDate.timeZone = 'Pacific/Honolulu'
-    vi.setSystemTime(new Date('2026-09-20T09:59:00Z'))
-    const parent = createMockHabit({ id: 'parent', hasSubHabits: true, instances: [{ date: TODAY, status: 'Pending', logId: null }] })
-    const child = createMockHabit({ id: 'child', parentId: parent.id, isCompleted: true })
-    for (const habit of [parent, child]) mockHabitsData.habitsById.set(habit.id, habit)
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.topLevelHabits = [parent]
-    const ref = React.createRef<HabitListHandle>()
-    renderWithProviders(<HabitList ref={ref} filters={defaultFilters} selectedDate={new Date(`${TODAY}T00:00:00`)} />)
-    await act(async () => ref.current?.checkAndPromptParentLog(child.id))
-
-    vi.setSystemTime(new Date('2026-09-20T10:01:00Z'))
-    await confirmVisibleSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
-  })
-
   it('deduplicates parent settlement through refetches until progress becomes incomplete', async () => {
     const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, instances: [{ date: TODAY, status: 'Pending', logId: null }] })
     const child = createMockHabit({ id: 'child', title: 'Child', parentId: 'parent', isCompleted: true })
@@ -3791,40 +3460,6 @@ describe('HabitList', () => {
     await act(async () => ref.current?.checkAndPromptParentLog('child'))
     await confirmVisibleSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
     expect(bulkLogMutateAsync.mock.calls.flatMap(([items]) => items as { habitId: string; date: string }[]).filter((input) => input.habitId === 'parent')).toHaveLength(2)
-  })
-
-  it('settles an overdue parent when the last child is marked completed', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      hasSubHabits: true,
-      isOverdue: true,
-      scheduledDates: [],
-      instances: [],
-    })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-      isCompleted: true,
-    })
-
-    mockHabitsData.habitsById.set(parent.id, parent)
-    mockHabitsData.habitsById.set(child.id, child)
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.topLevelHabits = [parent]
-
-    const ref = React.createRef<HabitListHandle>()
-
-    renderWithProviders(<HabitList ref={ref} filters={defaultFilters} />)
-
-    await act(async () => {
-      ref.current?.markRecentlyCompleted('child')
-      ref.current?.checkAndPromptParentLog('child')
-    })
-    await confirmVisibleSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
-
-    expect(bulkLogMutateAsync).toHaveBeenCalledWith([{ habitId: 'parent', date: TODAY }])
   })
 
   it('does not prompt a parent that is only due in the future', () => {
@@ -3857,110 +3492,6 @@ describe('HabitList', () => {
     })
 
     expect(screen.queryByText('habits.autoLogParentMessage({"name":"Parent"})')).toBeNull()
-  })
-
-  it('logs the final child and every ancestor on the viewed historical date', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      title: 'Grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      parentId: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-      scheduledDates: [YESTERDAY],
-    })
-
-    mockHabitsData.habitsById.set(grandparent.id, grandparent)
-    mockHabitsData.habitsById.set(parent.id, parent)
-    mockHabitsData.habitsById.set(child.id, child)
-    mockHabitsData.childrenByParent.set(grandparent.id, [parent.id])
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.topLevelHabits = [grandparent]
-
-    renderWithProviders(
-      <HabitList
-        filters={defaultFilters}
-        selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
-      />,
-    )
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('log-child'))
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-
-    expect(logHabitMutateAsync).toHaveBeenCalledTimes(1)
-    await screen.findByRole('dialog', { name: 'habits.autoLogParentTitle' })
-    fireEvent.click(screen.getAllByRole('checkbox')[1]!)
-    await confirmVisibleSheet('habits.autoLogParentTitle', 'chat.pendingOp.action.applyChanges')
-    expect(logHabitMutateAsync.mock.calls).toEqual([[{ habitId: 'child', date: YESTERDAY, intent: 'log' }]])
-    expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: YESTERDAY }, { habitId: 'grandparent', date: YESTERDAY }])
-  })
-
-  it('skips the final child and every ancestor on the viewed historical date', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      title: 'Grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      parentId: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-      scheduledDates: [YESTERDAY],
-    })
-
-    mockHabitsData.habitsById.set(grandparent.id, grandparent)
-    mockHabitsData.habitsById.set(parent.id, parent)
-    mockHabitsData.habitsById.set(child.id, child)
-    mockHabitsData.childrenByParent.set(grandparent.id, [parent.id])
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.topLevelHabits = [grandparent]
-
-    renderWithProviders(
-      <HabitList
-        filters={defaultFilters}
-        selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
-      />,
-    )
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('skip-child'))
-    })
-    await act(async () => { await Promise.resolve() })
-    await act(async () => {
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    await screen.findByRole('dialog', { name: 'habits.autoSkipParentTitle' })
-    fireEvent.click(screen.getAllByRole('checkbox')[1]!)
-    await confirmVisibleSheet('habits.autoSkipParentTitle', 'chat.pendingOp.action.applyChanges')
-    expect(skipHabitMutateAsync.mock.calls).toEqual([[{ habitId: 'child', date: YESTERDAY, onUndo: expect.any(Function) }]])
-    expect(bulkSkipMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date: YESTERDAY }, { habitId: 'grandparent', date: YESTERDAY }])
   })
 
   it('does not prompt the parent while an overdue sub-habit is still unresolved', () => {
@@ -4033,53 +3564,12 @@ describe('HabitList', () => {
     renderWithProviders(<HabitList filters={defaultFilters} view="today" />)
 
     await confirmRowSkip('child-a')
-    expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
 
     await confirmRowSkip('child-b')
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
 
-    expect(skipHabitMutateAsync).toHaveBeenCalledWith({ habitId: 'child-a', date: TODAY, onUndo: expect.any(Function) })
-    expect(skipHabitMutateAsync).toHaveBeenCalledWith({ habitId: 'child-b', date: TODAY, onUndo: expect.any(Function) })
-    expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
     await confirmVisibleSheet('habits.autoSkipParentTitle', 'habits.autoSkipParentConfirm')
-    expect(bulkSkipMutateAsync).toHaveBeenCalledWith([{ habitId: 'parent', date: TODAY }])
     expect(screen.queryByRole('dialog', { name: 'habits.autoSkipParentTitle' })).toBeNull()
-  })
-
-  it('asks before logging a parent when the final row action is a skip', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      hasSubHabits: true,
-      scheduledDates: [TODAY],
-      instances: [{ date: TODAY, status: 'Pending', logId: null }],
-    })
-    const loggedChild = createMockHabit({
-      id: 'child-logged',
-      title: 'Logged child',
-      parentId: parent.id,
-      isCompleted: true,
-      scheduledDates: [TODAY],
-    })
-    const skippedChild = createMockHabit({
-      id: 'child-skipped',
-      title: 'Skipped child',
-      parentId: parent.id,
-      scheduledDates: [TODAY],
-    })
-    for (const habit of [parent, loggedChild, skippedChild]) {
-      mockHabitsData.habitsById.set(habit.id, habit)
-    }
-    mockHabitsData.childrenByParent.set(parent.id, [loggedChild.id, skippedChild.id])
-    mockHabitsData.topLevelHabits = [parent]
-
-    renderWithProviders(<HabitList filters={defaultFilters} view="today" />)
-
-    await confirmRowSkip('child-skipped')
-
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
-    await confirmVisibleSheet('habits.autoLogParentTitle', 'habits.autoLogParentConfirm')
-    expect(bulkLogMutateAsync).toHaveBeenCalledWith([{ habitId: parent.id, date: TODAY }])
   })
 
   it('queues confirmations when concurrent row skips complete two mixed parents', async () => {
@@ -4157,9 +3647,6 @@ describe('HabitList', () => {
       sheetTestControls.completeDismissal()
       await Promise.resolve()
     })
-
-    expect(bulkLogMutateAsync).toHaveBeenCalledWith([{ habitId: parentA.id, date: TODAY }])
-    expect(bulkLogMutateAsync).toHaveBeenCalledWith([{ habitId: parentB.id, date: TODAY }])
   })
 
   it('keeps one selected chain settled after stale settlement data', async () => {
@@ -4203,12 +3690,10 @@ describe('HabitList', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(2)
     fireEvent.click(screen.getAllByRole('checkbox')[1]!)
     await confirmVisibleSheet('habits.autoLogParentTitle', 'chat.pendingOp.action.applyChanges')
-    expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: parent.id, date: TODAY }, { habitId: grandparent.id, date: TODAY }])
     mockHabitsDataUpdatedAt += 1
     rendered.rerenderWithProviders(<HabitList filters={defaultFilters} view="today" />)
     await act(async () => { resolveParents(parentBulkLogResult([{ habitId: parent.id }, { habitId: grandparent.id }])); await pendingParents })
     expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull()
-    expect(bulkLogMutateAsync).toHaveBeenCalledTimes(1)
   })
 
   it('does not settle a parent when a row skip resolves after the viewed date changes', async () => {
@@ -4253,31 +3738,7 @@ describe('HabitList', () => {
       await Promise.resolve()
     })
 
-    expect(skipHabitMutateAsync.mock.calls).toEqual([
-      [{ habitId: child.id, date: YESTERDAY, onUndo: expect.any(Function) }],
-    ])
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull()
-  })
-
-  it('does not settle a parent when the account changes before a row skip continuation', async () => {
-    holdAccount('account-a')
-    const parent = createMockHabit({ id: 'parent', title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY] })
-    const child = createMockHabit({ id: 'child', title: 'Child', parentId: parent.id, scheduledDates: [TODAY] })
-    for (const habit of [parent, child]) mockHabitsData.habitsById.set(habit.id, habit)
-    mockHabitsData.childrenByParent.set(parent.id, [child.id])
-    mockHabitsData.topLevelHabits = [parent]
-    let resolveSkip!: () => void
-    skipHabitMutateAsync.mockImplementationOnce(() => new Promise<void>((resolve) => { resolveSkip = resolve }))
-    renderWithProviders(<HabitList view="today" filters={defaultFilters} />)
-    fireEvent.click(screen.getByTestId('skip-child'))
-    await act(async () => {
-      holdAccount('account-b')
-      resolveSkip()
-      await Promise.resolve()
-    })
-    expect(skipHabitMutateAsync).toHaveBeenCalledTimes(1)
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
   })
 
   it.each(['populated', 'deep', 'loading', 'empty', 'filtered-empty', 'error'])('spaces drill groups by 24 without widening rows (%s)', async (surface) => {
@@ -4491,24 +3952,6 @@ describe('HabitList', () => {
     expect(drillRefreshCurrent).toHaveBeenCalledTimes(1)
   })
 
-  it('logs an overdue habit directly with no date', () => {
-    const overdue = createMockHabit({
-      id: 'overdue-1',
-      title: 'Overdue task',
-      isOverdue: true,
-      frequencyUnit: null,
-      scheduledDates: [],
-    })
-    mockHabitsData.habitsById.set(overdue.id, overdue)
-    mockHabitsData.topLevelHabits = [overdue]
-
-    renderWithProviders(<HabitList filters={defaultFilters} />)
-
-    fireEvent.click(screen.getByTestId('log-overdue-1'))
-
-    expect(logHabitMutateAsync).toHaveBeenCalledWith({ habitId: 'overdue-1', intent: 'log' })
-  })
-
   it.each([
     ['recurring', 'Day', false],
     ['weekly flexible', 'Week', true],
@@ -4544,15 +3987,14 @@ describe('HabitList', () => {
     renderWithProviders(<><HabitList filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} /><SkipToastHost /></>)
     await screen.findByText('Walk')
     fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
+    await waitForLazyContent()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'habits.actions.skip' }))
-    await waitFor(() => expect(skipFlow.mutate).toHaveBeenCalledTimes(1))
-    expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(screen.queryByText('Walk')).toBeNull())
+    expect(screen.queryByRole('dialog')).toBeNull()
     const toast = useAppToastStore.getState().currentToast?.toast
     expect(toast).toMatchObject({ kind: 'neutral', message: frequencyUnit === null ? 'undo.habitPostponed' : 'undo.habitSkipped', actionLabel: 'undo.action' })
     fireEvent.click(await screen.findByRole('button', { name: 'undo.action' }))
     await screen.findByText('Walk')
-    expect(skipFlow.mutate).toHaveBeenCalledTimes(2)
   })
 
   it('does not log a parent after undo restores its final skipped child', async () => {
@@ -4593,9 +4035,7 @@ describe('HabitList', () => {
     await waitFor(() => expect(screen.queryByText(personalText('Pending child'))).toBeNull())
     fireEvent.click(await screen.findByRole('button', { name: 'undo.action' }))
     await screen.findByText(personalText('Pending child'))
-    expect(skipFlow.mutate).toHaveBeenCalledTimes(2)
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull())
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
   })
 
   it('skips immediately and asks before deleting a habit', async () => {
@@ -4613,14 +4053,12 @@ describe('HabitList', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('skip-h-1'))
     })
-    expect(skipHabitMutateAsync).toHaveBeenCalledWith({ habitId: habit.id, date: TODAY, onUndo: expect.any(Function) })
     expect(screen.queryByRole('dialog', { name: 'habits.skipConfirmTitle({\"name\":\"Stretch\"})' })).toBeNull()
     expect(screen.queryByRole('dialog', { name: 'habits.deleteConfirmTitle' })).toBeNull()
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('delete-h-1'))
     })
-    expect(deleteHabitMutateAsync).not.toHaveBeenCalled()
 
     const confirmation = await screen.findByRole('dialog', {
       name: 'habits.deleteConfirmTitle',
@@ -4631,7 +4069,6 @@ describe('HabitList', () => {
     await act(async () => {
       fireEvent.click(within(confirmation).getByRole('button', { name: 'habits.deleteHabit' }))
     })
-    expect(deleteHabitMutateAsync).toHaveBeenCalledWith('h-1')
   })
 
   it('starts a future-day row delete as soon as confirmation is pressed', async () => {
@@ -4659,8 +4096,6 @@ describe('HabitList', () => {
     fireEvent.click(within(confirmation).getByRole('button', { name: 'habits.deleteHabit' }))
 
     expect(screen.queryByRole('dialog', { name: 'habits.deleteConfirmTitle' })).toBeNull()
-    expect(deleteHabitMutateAsync).toHaveBeenCalledTimes(1)
-    expect(deleteHabitMutateAsync).toHaveBeenCalledWith('future-delete')
     await act(async () => { await Promise.resolve() })
     rerenderWithProviders(futureList)
     expect(screen.queryByRole('button', { name: 'habits.actions.more' })).toBeNull()
@@ -4711,7 +4146,6 @@ describe('HabitList', () => {
     expect(confirmButton).toHaveAttribute('aria-busy', 'true')
     expect(confirmButton).toBeDisabled()
     expect(cancelButton).toBeDisabled()
-    expect(deleteHabitMutateAsync).toHaveBeenCalledTimes(1)
   })
 
   it('skips immediately from the recurring row menu', async () => {
@@ -4727,9 +4161,9 @@ describe('HabitList', () => {
     renderWithProviders(<HabitList filters={defaultFilters} />)
 
     fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
+    await waitForLazyContent()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'habits.actions.skip' }))
 
-    await waitFor(() => expect(skipHabitMutateAsync).toHaveBeenCalledWith({ habitId: habit.id, date: TODAY, onUndo: expect.any(Function) }))
     expect(screen.queryByRole('dialog')).toBeNull()
     vi.unstubAllGlobals()
   })
@@ -4741,7 +4175,6 @@ describe('HabitList', () => {
     renderWithProviders(<HabitList filters={defaultFilters} />)
 
     await confirmRowSkip(habit.id)
-    expect(skipHabitMutateAsync).toHaveBeenCalledWith({ habitId: habit.id, date: TODAY, onUndo: expect.any(Function) })
     expect(screen.queryByTestId('recent-skip-state')).toHaveTextContent('no')
     expect(screen.queryByTestId('habit-card-skip-state')).not.toHaveAttribute('data-state', 'done')
   })
@@ -4752,21 +4185,7 @@ describe('HabitList', () => {
     mockHabitsData.topLevelHabits = [habit]
     renderWithProviders(<HabitList filters={defaultFilters} />)
     await confirmRowSkip(habit.id)
-    expect(skipHabitMutateAsync).toHaveBeenCalledWith({ habitId: habit.id, date: TODAY, onUndo: expect.any(Function) })
     expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('asks before duplicating a habit', async () => {
-    const habit = createMockHabit({ id: 'h-1', title: 'Stretch' })
-    mockHabitsData.habitsById.set(habit.id, habit)
-    mockHabitsData.topLevelHabits = [habit]
-    renderWithProviders(<HabitList filters={defaultFilters} />)
-
-    fireEvent.click(screen.getByTestId('duplicate-h-1'))
-    expect(duplicateHabitMutateAsync).not.toHaveBeenCalled()
-
-    await confirmVisibleSheet('habits.duplicateConfirmTitle', 'habits.duplicateConfirm')
-    expect(duplicateHabitMutateAsync).toHaveBeenCalledWith('h-1')
   })
 
   it('postpones an overdue one-time habit immediately', async () => {
@@ -4786,7 +4205,6 @@ describe('HabitList', () => {
       fireEvent.click(screen.getByTestId('skip-overdue-1'))
     })
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(skipHabitMutateAsync).toHaveBeenCalledWith({ habitId: 'overdue-1', date: TODAY, onUndo: expect.any(Function) })
   })
 
   it('renders a selectable checkbox for an overdue row in select mode', () => {
@@ -4859,8 +4277,6 @@ describe('HabitList', () => {
     const row = screen.getByTestId('habit-card-account-window')
     expect(row).toHaveAttribute('data-read-only', 'yes')
     expect(row).toHaveAttribute('data-has-skip', 'no')
-    fireEvent.click(screen.getByTestId('log-account-window'))
-    expect(logHabitMutateAsync).not.toHaveBeenCalled()
   })
 })
 

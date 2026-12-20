@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+/**
+ * The proof of one change. Each flow that the change adds or edits must pass on the new code and fail on the old code.
+ * A flow that also passes on the old code proves nothing, so the change goes back to its agent.
+ */
+import { spawnSync } from "node:child_process"
+import { basename, dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { changedPaths } from "./check.mjs"
+
+const here = dirname(fileURLToPath(import.meta.url))
+const ui = resolve(here, "..")
+const api = resolve(process.env.ORBIT_API ?? join(ui, "..", "api"))
+const APP_CODE = { ui: /^(apps\/(web|mobile)|packages\/shared\/src)\/(?!.*(__tests__|e2e|test-|\.test\.|\.spec\.|eslint|vitest))/, api: /^src\// }
+
+/** The flows of a change, by the way that each one runs. */
+export function flowsOf({ ui: uiPaths = [], api: apiPaths = [] }) {
+  return {
+    web: uiPaths.filter((path) => /^apps\/web\/e2e\/flows\/.*\.spec\.ts$/.test(path)),
+    phone: uiPaths.filter((path) => /^\.maestro\/flows\/[^/]+\.yaml$/.test(path)),
+    api: apiPaths.filter((path) => /^tests\/.*Tests?\.cs$/.test(path)),
+  }
+}
+
+/** A change to what a person uses needs a flow. A change to tools, text files or tests does not. */
+export const needsFlow = ({ ui: uiPaths = [], api: apiPaths = [] }) => uiPaths.some((path) => APP_CODE.ui.test(path)) || apiPaths.some((path) => APP_CODE.api.test(path))
+
+const git = (cwd, ...args) => {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" })
+  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`)
+  return result.stdout.trim()
+}
+
+function run(program, args, cwd) {
+  const result = spawnSync(program, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, env: process.env })
+  return { ok: result.status === 0, output: `${result.stdout}\n${result.stderr}`.slice(-5000) }
+}
+
+const app = (...args) => run("node", [join(here, "app.mjs"), ...args], ui)
+
+/** Runs each flow by itself and returns one line for each. */
+function runFlows({ web, phone, api: tests }) {
+  const results = web.map((file) => ({ file, ...app("flow", "web", join(ui, file)) }))
+  for (const platform of phone.length > 0 ? ["android", "ios"] : []) {
+    for (const file of phone) results.push({ file: `${file} (${platform})`, ...app("flow", platform, join(ui, file)) })
+  }
+  for (const file of tests) results.push({ file, ...run("dotnet", ["test", "--nologo", "-v", "q", "--filter", `FullyQualifiedName~${basename(file, ".cs")}`, projectOf(file)], api) })
+  return results
+}
+
+const projectOf = (file) => file.split("/").slice(0, 2).join("/")
+
+function start({ web, phone }) {
+  const parts = [...(web.length > 0 ? ["web"] : []), ...(phone.length > 0 ? ["android", "ios"] : [])]
+  if (parts.length === 0) return
+  const up = app("up", ...parts)
+  if (!up.ok) throw new Error(`the app does not start:\n${up.output}`)
+}
+
+/** Puts the old code in the checkouts with the new flows on top, runs `work`, and puts the change back. */
+function onOldCode(flows, changed, work) {
+  const checkouts = [
+    { name: "ui", cwd: ui, keep: ["factory", "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro"] },
+    { name: "api", cwd: api, keep: flows.api },
+  ].filter(({ name }) => changed[name]?.length > 0)
+  const heads = checkouts.map(({ cwd }) => git(cwd, "symbolic-ref", "--short", "HEAD"))
+  if (changed.api?.length > 0) app("stop", "api")
+  try {
+    checkouts.forEach(({ cwd, keep }, index) => {
+      git(cwd, "switch", "-q", "--detach", git(cwd, "merge-base", "origin/main", "HEAD"))
+      const kept = keep.filter((path) => spawnSync("git", ["cat-file", "-e", `${heads[index]}:${path}`], { cwd }).status === 0)
+      if (kept.length > 0) git(cwd, "checkout", "-q", heads[index], "--", ...kept)
+    })
+    return work()
+  } finally {
+    if (changed.api?.length > 0) app("stop", "api")
+    checkouts.forEach(({ cwd }, index) => git(cwd, "switch", "-q", "--discard-changes", heads[index]))
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const changed = { ui: changedPaths(ui), api: changedPaths(api) }
+  const flows = flowsOf(changed)
+  const count = flows.web.length + flows.phone.length + flows.api.length
+  if (count === 0) {
+    console.log(needsFlow(changed) ? "NO FLOW: the change has no flow test." : "ok   the change needs no flow")
+    process.exit(needsFlow(changed) ? 1 : 0)
+  }
+  start(flows)
+  const broken = runFlows(flows).filter(({ ok }) => !ok)
+  for (const { file, output } of broken) console.log(`FAIL ${file} fails on the new code:\n${output}`)
+  if (broken.length > 0) process.exit(1)
+  const old = onOldCode(flows, changed, () => {
+    start(flows)
+    return runFlows(flows)
+  })
+  // An API test file can hold old tests too, and a build error on the old code also counts as a failure.
+  const empty = old.filter(({ ok }) => ok)
+  for (const { file } of empty) console.log(`FAIL ${file} also passes on the old code, so it does not prove the change. Make it check what was wrong or missing before.`)
+  if (empty.length === 0) console.log(`ok   ${count} flows fail on the old code and pass on the new code`)
+  process.exit(empty.length === 0 ? 0 : 1)
+}

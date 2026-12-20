@@ -195,7 +195,7 @@ it.each([2, 1])('waits for the actual root font before the scale %s resize with 
     expect(await page.locator('#habit-root').getAttribute('data-scale-notified-fonts'))
       .toBe(JSON.stringify(scale === 2 ? ['32px'] : ['32px', '16px']))
     await assertHabitRows(page.getByTestId('habit-row'), 412, [0, 1], scale)
-  } finally { await page.close(); await scaling?.catch(() => {}) }
+  } finally { await page.close(); await Promise.allSettled([scaling]) }
 })
 
 it('waits for both real supporting phases on indented cards while habit hydration is withheld', async () => {
@@ -212,7 +212,7 @@ it('waits for both real supporting phases on indented cards while habit hydratio
     await scaling
     expect(await page.locator('[data-habit-row-heading]').count()).toBe(2)
     await assertHabitRows(page.getByTestId('habit-row'), 412, [0, 1], 2)
-  } finally { await page.close(); await scaling.catch(() => {}) }
+  } finally { await page.close(); await Promise.allSettled([scaling]) }
 })
 
 it('rejects a correct root font with persistently stale supporting phases', async () => {

@@ -42,7 +42,9 @@ function withinLaunchBudget(serverLaunch: Promise<BrowserServer>): Promise<Brows
       reject(new Error(`Chrome server launch exceeded ${CHROME_LAUNCH_TIMEOUT_MS}ms.`))
     }, CHROME_LAUNCH_TIMEOUT_MS)
   })
-  void serverLaunch.then(async (server) => { if (expired) await server.kill() }, () => undefined)
+  void serverLaunch.then(async (server) => { if (expired) await server.kill() }, () => {
+    // WHY: a failed launch reaches the caller through the race below, so this branch only closes a server that arrives after the deadline. https://github.com/thomasluizon/orbit-tickets/issues/2704
+  })
   return Promise.race([serverLaunch, budget]).finally(() => { clearTimeout(launchTimer) })
 }
 
@@ -75,7 +77,9 @@ export function launchChrome(options?: Parameters<typeof chromium.launchServer>[
         } finally {
           await browser.close()
         }
-      }, () => undefined)
+      }, () => {
+        // WHY: a failed launch already rejected browserLaunch for its caller, and no browser or server exists to close. https://github.com/thomasluizon/orbit-tickets/issues/2704
+      })
       return shutdown
     },
   })
@@ -106,7 +110,11 @@ export async function warmChrome(): Promise<void> {
       await Promise.race([browser.close(), deadline])
     }
   } catch (cause) {
-    if (step === 'launch') void browserLaunch.then((lateBrowser) => lateBrowser.close(), () => undefined)
+    if (step === 'launch') {
+      void browserLaunch.then((lateBrowser) => lateBrowser.close(), () => {
+        // WHY: the deadline already failed this warm start, and a launch that fails later leaves no browser to close. https://github.com/thomasluizon/orbit-tickets/issues/2704
+      })
+    }
     throw new Error('Chrome warm start failed.', { cause })
   } finally {
     clearTimeout(deadlineTimer)

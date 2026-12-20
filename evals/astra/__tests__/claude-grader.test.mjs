@@ -7,9 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { summarize, writeResults, writeReport } from '../report.mjs'
 import { beforeEach as prepareAttempt } from '../hooks.mjs'
-import ClaudeGrader, { graderEnvironment } from '../claude-grader.mjs'
-import { workerEnvironment } from '../../../tools/lib/config.mjs'
-import { CLAUDE_ROWS_FILE, writeClaudeRows } from '../../../tools/lib/eval-hold.mjs'
+import ClaudeGrader, { graderEnvironment, graderHome } from '../claude-grader.mjs'
 import { offlineCredentials, refreshResponse } from './fixtures/credentials.mjs'
 import { chatResponse, turnTiming } from './fixtures/producer.mjs'
 import { recordedReads } from './fixtures/recorded-halves.mjs'
@@ -44,7 +42,6 @@ let directory, provider
 const providerPath = fileURLToPath(new URL('../claude-grader.mjs', import.meta.url))
 const record = () => JSON.parse(readFileSync(process.env.TEST_CLAUDE_RECORD, 'utf8'))
 const attempts = () => Number(readFileSync(`${process.env.TEST_CLAUDE_RECORD}.attempts`, 'utf8'))
-const writeRows = (rows, writtenAt = Date.now()) => writeClaudeRows(directory, rows, writtenAt)
 const profile = () => join(directory, 'row-with-room')
 
 beforeEach(async () => {
@@ -91,8 +88,7 @@ process.stdout.write(JSON.stringify(result))
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(directory, 'main-account'))
   vi.stubEnv('ANTHROPIC_API_KEY', 'PRIVATE_SENTINEL')
   vi.stubEnv('ORBIT_EVAL_TOKEN', 'PRIVATE_SENTINEL')
-  vi.stubEnv('ORBIT_EVAL_HOLD_DIR', directory)
-  writeRows([{ name: 'worker', configDirectory: profile() }])
+  vi.stubEnv('ORBIT_EVAL_CLAUDE_HOME', profile())
   provider = await loadApiProvider(`file://${providerPath}`)
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); rmSync(directory, { recursive: true, force: true }) })
@@ -209,22 +205,10 @@ it('retries a malformed card question answer once, and names the failure when th
   errors.mockRestore()
 })
 
-// The eval package installs without the harness dependencies (install.test.mjs), so the grader names the credential overrides itself.
-// This check holds them equal to the worker launch through workerEnvironment, the function that the launch calls. The
-// override list of that function is private, so the test reads its keys from the source and proves through the function
-// that it removes each one.
-it('removes every credential override that the worker launch removes', () => {
-  const source = readFileSync(new URL('../../../tools/lib/config.mjs', import.meta.url), 'utf8')
-  const overrideKeys = [...source.match(/const CLAUDE_ACCOUNT_OVERRIDE_KEYS = \[([^\]]*)\]/u)[1].matchAll(/"([A-Z_]+)"/gu)].map(([, key]) => key)
-  expect(overrideKeys.length).toBeGreaterThan(15)
-  const overrides = Object.fromEntries(overrideKeys.map((key) => [key, 'PRIVATE_SENTINEL']))
-  expect(workerEnvironment(overrides)).toEqual({})
-  const environment = { ...overrides, PATH: '/bin', CLAUDE_CONFIG_DIR: join(directory, 'main-account'), ORBIT_EVAL_TOKEN: 'PRIVATE_SENTINEL' }
-  const { ORBIT_EVAL_TOKEN: _evalSecret, ...launchEnvironment } = workerEnvironment(environment)
-  expect(launchEnvironment).not.toHaveProperty('CLAUDE_CONFIG_DIR')
-  const guards = { CLAUDE_CODE_DISABLE_ATTACHMENTS: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' }
-  expect(graderEnvironment(environment, null)).toEqual({ ...launchEnvironment, ...guards })
-  expect(graderEnvironment(environment, profile())).toEqual({ ...launchEnvironment, ...guards, CLAUDE_CONFIG_DIR: profile() })
+it('keeps no credential of the runner and signs in only with the home of the grader', () => {
+  const credentials = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CCR_AGENT_PROXY_TOKEN_FILE_DESCRIPTOR', 'AWS_BEARER_TOKEN_BEDROCK', 'ORBIT_EVAL_TOKEN']
+  const environment = { ...Object.fromEntries(credentials.map((key) => [key, 'PRIVATE_SENTINEL'])), PATH: '/bin', CLAUDE_CONFIG_DIR: 'another-account' }
+  expect(graderEnvironment(environment, profile())).toEqual({ PATH: '/bin', CLAUDE_CONFIG_DIR: profile(), CLAUDE_CODE_DISABLE_ATTACHMENTS: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' })
 })
 
 // The rubric prompt holds Astra's answer, untrusted model output, and the CLI expands an @/path mention in a -p prompt
@@ -244,31 +228,10 @@ it.each(['pass', 'fail'])('the real llm-rubric consumes the provider grade: %s',
   expect(record().prompt).toContain('Water is ready.')
 })
 
-// The parent of every test here holds the profile of another account (beforeEach), as a runner on the main account does.
-it('keeps the profile of the row with room, and none for the row of the default config', async () => {
-  await provider.callApi('Grade this answer.')
-  expect(record().configDirectory).toBe(profile())
-  writeRows([{ name: 'main', configDirectory: null }])
-  await provider.callApi('Grade this answer.')
-  expect(record().configDirectory).toBeNull()
-})
-
-it.each([
-  ['names no row', () => writeRows([])],
-  ['is older than 30 minutes', () => writeRows([{ name: 'main', configDirectory: null }], Date.now() - 31 * 60 * 1000)],
-  ['is missing', () => rmSync(join(directory, CLAUDE_ROWS_FILE))],
-])('waits with no CLI call while the row list %s, then grades on the row that gets room', async (_name, arrange) => {
-  arrange()
-  const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-  vi.mocked(execFile).mockClear()
-  const pending = new ClaudeGrader().callApi('Grade this answer.')
-  await new Promise((resolve) => setTimeout(resolve, 200))
-  expect(vi.mocked(execFile)).not.toHaveBeenCalled()
-  writeRows([{ name: 'worker', configDirectory: profile() }])
-  expect(await pending).toHaveProperty('output')
-  expect(record().configDirectory).toBe(profile())
-  expect(errors.mock.calls.filter(([line]) => String(line).startsWith('Claude grading waits'))).toHaveLength(1)
-  errors.mockRestore()
+// The parent of every test here holds the profile of another account (beforeEach), as a runner on another account does.
+it('signs in as the named account, and as the first Claude account of the factory when none is named', () => {
+  expect(graderHome({ ORBIT_EVAL_CLAUDE_HOME: '/named' })).toBe('/named')
+  expect(graderHome({})).toMatch(/^\/.+\/\.claude/u)
 })
 
 it('ends a cancelled wait with no CLI call', async () => {

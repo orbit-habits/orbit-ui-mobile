@@ -1,0 +1,154 @@
+/**
+ * The only file of the factory that starts an AI model. It runs one headless agent on Claude or on Codex and
+ * returns one result shape, so nothing else knows which engine did the work.
+ */
+import { spawn } from "node:child_process"
+import { createWriteStream, mkdirSync } from "node:fs"
+import { homedir } from "node:os"
+import { dirname, join } from "node:path"
+
+const home = (path) => path.replace(/^~/, homedir())
+
+/** The program, the arguments and the account folder of one run. The prompt goes to stdin for both engines. */
+export function commandOf({ engine, home: folder, model, effort, cwd, session }) {
+  if (engine === "claude") {
+    return {
+      program: "claude",
+      args: [
+        "-p",
+        ...["--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions"],
+        // The personal hooks and MCP servers of the owner stay out: only the repository configures an agent.
+        ...["--setting-sources", "project", "--strict-mcp-config"],
+        ...["--model", model, "--effort", effort],
+        ...(session ? ["--resume", session] : []),
+      ],
+      env: { CLAUDE_CONFIG_DIR: home(folder), CLAUDE_CODE_PROMPT_CACHE_TTL: "1h" },
+    }
+  }
+  if (engine === "codex") {
+    const options = [
+      ...["--json", "--ignore-user-config", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox"],
+      ...["--disable", "hooks", "-m", model, "-c", `model_reasoning_effort="${effort}"`],
+    ]
+    return {
+      program: "codex",
+      args: session ? ["exec", "resume", ...options, session, "-"] : ["exec", ...options, "-C", cwd, "-"],
+      env: { CODEX_HOME: home(folder) },
+    }
+  }
+  throw new Error(`unknown engine: ${engine}`)
+}
+
+const LOGIN_NAME = /^(GH_|GITHUB_|AWS_|CLAUDE|ANTHROPIC_|OPENAI_|CODEX_|STRIPE_|RENDER_|SENTRY_)/
+
+/** An agent holds no GitHub login and no cloud login: the factory pushes, opens the pull request and releases. */
+export function agentEnvironment(base, extra) {
+  return {
+    ...Object.fromEntries(Object.entries(base).filter(([name]) => !LOGIN_NAME.test(name))),
+    ...extra,
+    GH_CONFIG_DIR: "/var/empty",
+    AWS_CONFIG_FILE: "/dev/null",
+    AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "credential.helper",
+    GIT_CONFIG_VALUE_0: "",
+  }
+}
+
+const LIMIT_TEXT = /(usage|rate|weekly|session|5-hour) limit|limit (reached|resets)|out of (credits|usage)|too many requests/i
+const REST_MS = 30 * 60 * 1000
+
+/** Reads the JSON lines of either engine into { session, text, failed, restUntil }. */
+export function readEvents(engine, lines, now = Date.now()) {
+  const result = { session: null, text: "", failed: null, restUntil: null }
+  for (const line of lines) {
+    let event
+    try {
+      event = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (engine === "claude") {
+      if (event.session_id) result.session = event.session_id
+      if (event.type === "rate_limit_event" && event.rate_limit_info?.status === "rejected") {
+        result.restUntil = event.rate_limit_info.resetsAt * 1000
+      }
+      if (event.type === "result") {
+        result.text = event.result ?? ""
+        result.failed = event.is_error ? result.text || event.subtype : null
+      }
+    } else {
+      if (event.type === "thread.started") result.session = event.thread_id
+      if (event.type === "item.completed" && event.item?.type === "agent_message") result.text = event.item.text
+      if (event.type === "turn.failed" || event.type === "error") result.failed = event.error?.message ?? event.message ?? "failed"
+      if (event.type === "turn.completed") result.failed = null
+    }
+  }
+  if (result.failed === null) result.restUntil = null
+  else if (result.restUntil === null && LIMIT_TEXT.test(result.failed)) result.restUntil = now + REST_MS
+  return result
+}
+
+const alive = new Set()
+
+/** Stops every running agent with its child processes, so a stopped factory leaves no agent behind. */
+export function stopAgents() {
+  for (const child of alive) process.kill(-child.pid, "SIGKILL")
+}
+
+/** Runs one agent to its end and writes its full event log to `log`. */
+export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes }) {
+  const command = commandOf({ ...account, model, effort, cwd, session })
+  mkdirSync(dirname(log), { recursive: true })
+  return new Promise((done) => {
+    const lines = []
+    let rest = ""
+    let errors = ""
+    let late = false
+    const file = createWriteStream(log, { flags: "a" })
+    const child = spawn(command.program, command.args, {
+      cwd,
+      env: agentEnvironment(process.env, { ...env, ...command.env }),
+      stdio: ["pipe", "pipe", "pipe"],
+      detached: true,
+    })
+    alive.add(child)
+    const timer = setTimeout(() => {
+      late = true
+      process.kill(-child.pid, "SIGKILL")
+    }, minutes * 60_000)
+    child.stdout.on("data", (chunk) => {
+      file.write(chunk)
+      const parts = (rest + chunk).split("\n")
+      rest = parts.pop()
+      lines.push(...parts)
+    })
+    child.stderr.on("data", (chunk) => {
+      errors = (errors + chunk).slice(-4000)
+    })
+    const finish = (code) => {
+      clearTimeout(timer)
+      alive.delete(child)
+      file.end()
+      const result = readEvents(account.engine, [...lines, rest])
+      if (late) result.failed = `stopped after ${minutes} minutes`
+      else if (code !== 0 && result.failed === null) result.failed = errors.trim() || `exit ${code}`
+      if (result.failed && result.restUntil === null && LIMIT_TEXT.test(errors)) result.restUntil = Date.now() + REST_MS
+      done({ ...result, session: result.session ?? session })
+    }
+    child.on("error", (error) => {
+      errors = error.message
+      finish(1)
+    })
+    child.on("close", finish)
+    // An agent that ends before it reads its prompt closes the pipe. `close` reports that run.
+    child.stdin.on("error", (error) => {
+      errors += error.message
+    })
+    child.stdin.end(prompt)
+  })
+}
+
+export const agentLog = (root, ticket, step) =>
+  join(root, "logs", String(ticket), `${new Date().toISOString().replace(/[:.]/g, "-")}-${step}.jsonl`)

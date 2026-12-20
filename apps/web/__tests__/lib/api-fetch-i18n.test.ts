@@ -39,10 +39,7 @@ describe('setApiFetchTranslate', () => {
 
     mockFetch.mockResolvedValue(Response.json({}, { status: 400 }))
 
-    try {
-      await apiFetch('/api/test', { method: 'POST' })
-    } catch {
-    }
+    await expect(apiFetch('/api/test', { method: 'POST' })).rejects.toThrow('translated:toast.errors.validation')
 
     expect(mockToastError).toHaveBeenCalledWith(
       'translated:toast.errors.validation',
@@ -63,10 +60,7 @@ describe('setApiFetchTranslate', () => {
 
     mockFetch.mockResolvedValue(Response.json({}, { status }))
 
-    try {
-      await apiFetch('/api/test', { method: 'POST' })
-    } catch {
-    }
+    await expect(apiFetch('/api/test', { method: 'POST' })).rejects.toThrow(key)
 
     expect(mockToastError).toHaveBeenCalledWith(
       key,

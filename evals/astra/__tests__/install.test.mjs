@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse, stringify } from 'yaml'
 
 const repository = fileURLToPath(new URL('../../..', import.meta.url))
-const instructions = readFileSync(join(repository, 'TESTING.md'), 'utf8')
+const instructions = readFileSync(join(repository, 'evals/astra/README.md'), 'utf8')
   .split('## Astra capability eval\n')[1].split('### Environment')[0]
 const installCommands = instructions.match(/npm ci [^`\n]+/g) ?? []
 
@@ -21,7 +21,7 @@ it('the documented clean install loads the harness and runs promptfoo past befor
   })
   try {
     const paths = run('git', ['ls-files', '-z', 'package.json', 'package-lock.json', '.npmrc',
-      'apps/*/package.json', 'eslint-rules/package.json', 'packages', 'evals/astra', 'tools/lib/eval-hold.mjs'], repository).split('\0').filter(Boolean)
+      'apps/*/package.json', 'eslint-rules/package.json', 'packages', 'evals/astra', 'tools/lib/eval-hold.mjs', 'factory/config.json'], repository).split('\0').filter(Boolean)
     for (const path of paths) {
       mkdirSync(dirname(join(directory, path)), { recursive: true })
       cpSync(join(repository, path), join(directory, path))

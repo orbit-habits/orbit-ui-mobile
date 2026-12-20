@@ -1,24 +1,6 @@
 # Coding standards
 
-The reviewer reads this file: Pullfrog and the local review. Workers do not load it. The reviewer reads it from the base branch with `git show origin/main:CODING_STANDARDS.md`, so a pull request never changes the rules that judge it.
-
-## Contents
-
-- How review uses this file
-- Code
-- Performance
-- Tests
-- Tests that lie
-- Smells
-
-## How review uses this file
-
-1. Review has two axes, and each runs apart from the other. Standards asks "is it built right?" and reads this file. Spec asks "is it the right thing?" and reads the linked ticket. Report the two axes apart. Never merge or rerank them.
-2. Every finding cites one rule id of this file, one smell name with the hunk, or one line of the ticket. A finding with no citation is not a finding.
-3. Skip what a lint rule, the type check or a test already enforces.
-4. A rule of this file wins over a smell. A smell is always a judgement call.
-5. Act on the findings that have a citation, then stop. Never review again and again until a review comes back clean.
-6. A mechanical rule gets a deterministic check: a lint rule, a type, a test or a hook. A rule here names its check when it has one. A rule that fires on good code is deleted.
+The lint rules and the tests name a rule of this file by its id. A lint rule, the type check or a test already enforces most of them.
 
 ## Code
 
@@ -39,6 +21,7 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 - PERF-10 A mounted mobile tab reads its stale data when it gets focus: the screen of the tab passes the query keys it shows to `useRefreshOnFocus`. Check: `apps/mobile/__tests__/screens/tab-focus-refresh.test.tsx`.
 - PERF-11 A prefetch of a neighbour day passes `staleTime: 'static'`, so it reads only a day with no data. A stale day reads again when the person opens it. Check: `apps/web/__tests__/hooks/use-habit-day-navigation.test.tsx` and `apps/mobile/__tests__/hooks/use-habit-day-navigation.test.tsx`.
 - PERF-12 A mobile tab switch renders the tab layout once: the scene motion lives in `Animated` values that an effect writes, never in state set during render. Check: `apps/mobile/__tests__/lib/tab-scene-motion.test.tsx`.
+- PERF-13 A mobile tab renders nothing while another tab shows: the `screenLayout` of the tabs freezes it after its fade. `freezeOnBlur` has no effect in Expo Router. Check: `apps/mobile/__tests__/app/tab-freeze.test.tsx`.
 
 ## Tests
 
