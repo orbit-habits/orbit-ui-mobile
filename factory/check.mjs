@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { savePass } from "./shared.mjs"
+import { inTurn, savePass } from "./shared.mjs"
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const CODE = /\.[cm]?[jt]sx?$/
@@ -71,7 +71,7 @@ const runOne = ({ name, cwd, program, args }) =>
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const roots = { ui, api: resolve(process.env.ORBIT_API ?? join(ui, "..", "api")), landing: join(ui, "..", "landing") }
   const paths = Object.fromEntries(Object.entries(roots).map(([name, root]) => [name, existsSync(root) ? changedPaths(root) : []]))
-  const results = await Promise.all(commandsOf(paths, roots).map(runOne))
+  const results = await inTurn(() => Promise.all(commandsOf(paths, roots).map(runOne)))
   for (const { name, ok, seconds, output } of results) console.log(ok ? `ok   ${name} (${seconds} s)` : `FAIL ${name} (${seconds} s)\n${output.slice(-5000)}`)
   const passed = results.every(({ ok }) => ok)
   if (passed) savePass(resolve(ui, ".."), "check")
