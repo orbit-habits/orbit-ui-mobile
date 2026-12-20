@@ -1460,7 +1460,7 @@ Motion preserves spatial consistency during navigation and prevents jarring over
 | select an option, a day, a segment, a row | ring and fill settle | `motionPresets.selection` |
 | log or complete | the check pops inside its own 28px shape | `motionPresets['success-feedback']`, `orbitalMotion.completion` |
 | skip, or a row leaves the day | that row exits; the gap closes | `motionPresets['list-exit']`, `motionDurations.base` |
-| step change in a flow | the steps slide in the step direction; Orbit's ring turns once | `motionDurations.slow`, `motionEasings.standard` |
+| step change in a flow | 12px slide and fade in the step direction, from the first frame of the new step; Orbit's ring turns once | `motionLayerTiming.routeShift`, `motionDurations.slow`, `motionEasings.standard` |
 | date, week or month page | 12px slide and fade; Orbit's ring turns once | `motionLayerTiming.routeShift`, `motionDurations.route`, `motionEasings.enter` |
 | tab change, route push | as today | `tab-switch`, `route-push` |
 | open and close | as today | `sheet`, `dialog`, `menu`, `toast` |

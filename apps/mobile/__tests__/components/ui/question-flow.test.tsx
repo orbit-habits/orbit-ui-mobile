@@ -1,6 +1,6 @@
-import { AccessibilityInfo, Animated, Modal, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, Modal, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { motionDurations } from '@orbit/shared/theme'
-import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
+import { reanimatedTestState, type Keyframe } from '@/test-mocks/react-native-reanimated'
 import { markGuidedFlowCompleted } from '@orbit/shared/utils'
 import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
@@ -25,6 +25,9 @@ function flow(overrides: Partial<Parameters<typeof QuestionFlow>[0]> = {}) {
 }
 
 const textOf = (tree: ReturnType<typeof renderNavigation>) => tree.hosts().filter((node) => node.type === 'Text').map((node) => node.props.children)
+
+const entranceOf = (tree: ReturnType<typeof renderNavigation>, stepKey: string) =>
+  (tree.hosts().find((node) => node.props.testID === `question-flow-step-${stepKey}`)?.props as { entering?: Keyframe } | undefined)?.entering
 
 const posthog = vi.hoisted(() => ({ captureGuidedFlowEvent: vi.fn() }))
 vi.mock('@/lib/posthog', () => posthog)
@@ -58,13 +61,10 @@ describe('QuestionFlow on Android', () => {
   it.each([false, true])('slides a step change with the slow duration, and never under reduced motion %s', (reduced) => {
     motion.reduced = reduced
     reanimatedTestState.reducedMotion = reduced
-    const timing = vi.spyOn(Animated, 'timing')
     const tree = renderNavigation(flow())
     tree.update(flow({ stepKey: 'time' }))
-    const stepTimings = timing.mock.calls.filter(([, config]) => config.duration === motionDurations.slow)
-    expect(stepTimings.length > 0).toBe(!reduced)
+    expect(entranceOf(tree, 'time')?.durationMs).toBe(reduced ? undefined : motionDurations.slow)
     if (reduced) expect(tree.hosts().find((node) => node.props.testID === 'orbit-mascot')?.props['data-orbit-loop' as never]).toBe('still')
-    timing.mockRestore()
     motion.reduced = false
     reanimatedTestState.reducedMotion = false
     tree.unmount()
@@ -73,26 +73,26 @@ describe('QuestionFlow on Android', () => {
   it.each([['when', 'time'], ['summary', 'type']])('sets accessibility focus once and slides once on each step change, and on a return to the first step %s', async (first, second) => {
     const headings: unknown[] = []
     const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation((handle) => { if (__getEventHost(handle)?.props.accessibilityRole === 'header') headings.push(handle) })
-    const timing = vi.spyOn(Animated, 'timing')
-    const slides = () => timing.mock.calls.filter(([, config]) => config.duration === motionDurations.slow).length
     const tree = renderNavigation(flow({ stepKey: first }))
     expect(headings).toHaveLength(0)
-    expect(slides()).toBe(0)
+    expect(entranceOf(tree, first)).toBeUndefined()
     tree.update(flow({ stepKey: second }))
     expect(headings).toHaveLength(0)
     await __nextTask()
     expect(headings).toHaveLength(1)
-    expect(slides()).toBe(1)
+    const forward = entranceOf(tree, second)
+    expect(forward?.durationMs).toBe(motionDurations.slow)
     tree.update(flow({ stepKey: first, direction: -1 }))
     await __nextTask()
     expect(headings).toHaveLength(2)
-    expect(slides()).toBe(2)
+    const back = entranceOf(tree, first)
+    expect(back?.durationMs).toBe(motionDurations.slow)
+    expect(back).not.toBe(forward)
     tree.update(flow({ stepKey: first, direction: -1, position: 1 }))
     await __nextTask()
     expect(headings).toHaveLength(2)
     tree.unmount()
     focus.mockRestore()
-    timing.mockRestore()
   })
 
   it('sends no focus event after the flow unmounts in the task of a step change', async () => {

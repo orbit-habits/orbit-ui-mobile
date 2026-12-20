@@ -6,7 +6,7 @@ import type { OrbitLookTarget } from '@orbit/shared/contracts/brand'
 import type { QuestionFlowProps } from '@orbit/shared/contracts/flow'
 import { createQuestionFlowHooks } from '@orbit/shared/hooks/question-flow-core'
 import { createUseStepChange } from '@orbit/shared/hooks/step-change-core'
-import { motionDurations, motionEasings, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { motionDurations, motionEasings, motionLayerTiming, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { ArrowLeft, X } from '@/components/ui/icons'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PagerSegments } from '@/components/ui/pager'
@@ -17,7 +17,6 @@ import { useOrbitLook } from '@/hooks/use-orbit-look'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { captureGuidedFlowEvent } from '@/lib/posthog'
 
-const WIDE_SHIFT = 12
 const COMPACT_HEADER_CONTROL = 40
 const subscribeNever = () => () => {}
 function useServerRender() { return useSyncExternalStore(subscribeNever, () => false, () => true) }
@@ -116,16 +115,10 @@ function FlowOrbitGroup({ props, lineId, reducedMotion, mascotRef, lookAt }: Rea
   )
 }
 
-function stepTravel(direction: 1 | -1, shift: number | undefined) {
-  if (shift === undefined) return { x: `${direction * 100}%`, opacity: 1 }
-  return { x: direction * shift, opacity: 0 }
-}
-
 /** The one-question flow frame. It holds no habit-specific code: a second consumer mounts it with its own content. Its host owns the landmark: the shell or the sign-in frame holds `main`, and `FlowScreen` holds the region or the dialog. */
 export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
   const { flow, question, line, stepKey, direction, orbitState = 'parado', showOrbit = true, statusText, options, children, primary, secondary, footer } = props
   const wide = useViewportMatch('(min-width: 1024px)')
-  const sm = useViewportMatch('(min-width: 640px)')
   const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
   const serverRender = useServerRender()
   const hoverCapable = useViewportMatch('(hover: hover)')
@@ -147,7 +140,7 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
           key={stepKey}
           role="presentation"
           data-step-duration={stepDuration(reducedMotion)}
-          initial={reducedMotion || serverRender ? false : stepTravel(direction, sm ? WIDE_SHIFT : undefined)}
+          initial={reducedMotion || serverRender ? false : { x: direction * motionLayerTiming.routeShift, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           transition={{ duration: stepDuration(reducedMotion) / 1000, ease: [...motionEasings.standard] as [number, number, number, number] }}
           onFocusCapture={(event) => lookTowards(event.target)}
