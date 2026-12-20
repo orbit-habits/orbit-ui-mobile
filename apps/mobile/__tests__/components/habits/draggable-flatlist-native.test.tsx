@@ -1,3 +1,6 @@
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import { compileFunction } from 'node:vm'
 import React from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -166,4 +169,50 @@ it.each([
 
 it('reads only the React Native values that the list uses', async () => {
   expect(new Set(Object.keys(await import('@/lib/draggable-flatlist-native')))).toEqual(new Set(['findNodeHandle', 'InteractionManager', 'LogBox', 'Platform', 'StyleSheet']))
+})
+
+it('loads the Metro-transformed adapter on iOS without reading PushNotificationIOS', () => {
+  const loadModule = createRequire(import.meta.url)
+  const { transformFileSync } = loadModule('@babel/core') as {
+    transformFileSync: (filename: string, options: Record<string, unknown>) => { code?: string | null } | null
+  }
+  const { importExportPlugin } = loadModule('metro-transform-plugins') as { importExportPlugin: unknown }
+  const adapterPath = path.resolve(import.meta.dirname, '../../../lib/draggable-flatlist-native.ts')
+  const transformed = transformFileSync(adapterPath, {
+    babelrc: false,
+    configFile: false,
+    plugins: [
+      loadModule.resolve('@babel/plugin-transform-typescript'),
+      [importExportPlugin, { importDefault: '_$$_IMPORT_DEFAULT', importAll: '_$$_IMPORT_ALL' }],
+    ],
+  })
+  const reactNative = {
+    findNodeHandle: () => 1,
+    LogBox: { ignoreLogs: () => {} },
+    Platform: { OS: 'ios' },
+    StyleSheet: { create: <Styles,>(styles: Styles) => styles },
+    get PushNotificationIOS(): never {
+      throw new Error('`new NativeEventEmitter()` requires a non-null argument.')
+    },
+  }
+  const evaluated = { exports: {} as Record<string, unknown> }
+  const requireModule = (specifier: string) => {
+    if (specifier !== 'react-native') throw new Error(`Unexpected module: ${specifier}`)
+    return reactNative
+  }
+  compileFunction(transformed?.code ?? '', ['require', 'module', 'exports'])(requireModule, evaluated, evaluated.exports)
+  expect(evaluated.exports).toEqual({
+    findNodeHandle: reactNative.findNodeHandle,
+    LogBox: reactNative.LogBox,
+    Platform: reactNative.Platform,
+    StyleSheet: reactNative.StyleSheet,
+    InteractionManager: { runAfterInteractions: expect.any(Function) },
+  })
+  let settled = false
+  const scheduler = evaluated.exports.InteractionManager as { runAfterInteractions: (callback: () => void) => unknown }
+  scheduler.runAfterInteractions(() => { settled = true })
+  expect(settled).toBe(false)
+  expect(idleCallbacks).toHaveLength(1)
+  idleCallbacks.shift()!()
+  expect(settled).toBe(true)
 })
