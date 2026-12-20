@@ -17,6 +17,7 @@ A lost network or a restart loses no work: the factory waits, and each agent goe
 | Deliver all tickets | `node factory/run.mjs` |
 | Deliver some tickets | `node factory/run.mjs --only 12,34` |
 | See what runs now | `node factory/run.mjs --status` |
+| Evaluate the Orbit AI with real model calls (`ai-eval` skill) | `node factory/evaluate.mjs change-plan` |
 
 `config.json` holds the number of places, the accounts and the models. The running factory reads it again for each agent. `agent.mjs` is the only file that starts a model. To move to Codex, delete the `claude` accounts from `config.json`.
 

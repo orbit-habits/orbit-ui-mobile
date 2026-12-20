@@ -73,7 +73,8 @@ export default defineConfig({
     {
       name: 'smoke',
       testMatch: /.*\.spec\.ts/,
-      testIgnore: /layout[\\/]/,
+      // The flows sign in with accounts that only the API of factory/app.mjs has.
+      testIgnore: /(layout|flows)[\\/]/,
       dependencies: ['setup'],
       use: {
         ...devices['Desktop Chrome'],

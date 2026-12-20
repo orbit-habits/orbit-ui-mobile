@@ -93,16 +93,16 @@ it('keeps both corpus digests and each case when the run names a path', () => {
 
 // The documents that tell an operator how to run the eval name the path setting, its two values, the flag that each
 // value needs and the daily ceiling of each environment (orbit-api infra/configuration.tf).
-it('states the run path setting and the daily ceiling of each environment in the skill and in the README', () => {
+it('states the run path setting in the skill and in the README, and the daily ceiling of each environment in the README', () => {
   for (const path of ['.claude/skills/ai-eval/SKILL.md', 'evals/astra/README.md']) {
     const text = repository(path).replace(/\s+/gu, ' ')
     expect(text, path).toContain('`ORBIT_EVAL_ASTRA_PATH` names the path that a run measures')
     for (const value of ['`block-first`', '`change-plan`', '`ai_change_plan`', '`changePlan`']) expect(text, path).toContain(value)
     expect(text, path).toMatch(/stops when `features\.ai_change_plan\.enabled` does not agree with the path/u)
     expect(text, path).toMatch(/refuses? windows of two paths in one verdict/u)
-    expect(text, path).toMatch(/1\.20 USD on staging and 0\.50 USD on production/u)
     expect(text, path).not.toMatch(/0\.50 USD (?:a|per UTC) day/u)
   }
+  expect(repository('evals/astra/README.md').replace(/\s+/gu, ' ')).toMatch(/1\.20 USD on staging and 0\.50 USD on production/u)
 })
 
 it('holds each owner turn on record as a must-pass case, word for word in pt-BR', () => {

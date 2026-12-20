@@ -292,11 +292,11 @@ The outcome grader (`core/outcome.mjs`) reads no tool name:
   is a question, as for a write request.
 - `llm-rubric` grades only the text of a read answer.
 
-Run the gate from `evals/astra`, after the environment and catalog steps of this section:
+Run the gate with `factory/evaluate.mjs`. It starts an API on this computer, writes the catalog of its commit, makes the
+eval accounts with their flags, and runs both configs. Then merge from `evals/astra`:
 
 ```sh
-npx promptfoo eval --config core/must-pass.promptfooconfig.yaml
-npx promptfoo eval --config core/other.promptfooconfig.yaml
+ORBIT_UI=<ui checkout> ORBIT_API=<clean api checkout> node factory/evaluate.mjs change-plan
 node core/merge.mjs --run-cost-usd <measured cost> --baseline <baseline summary.json> \
   reports/core-must-pass/summary.json reports/core-other/summary.json
 ```
@@ -703,7 +703,7 @@ description, days, interval weeks, due times, reminders, slip alert, flags, end 
 
 | Key | Purpose |
 |---|---|
-| `ORBIT_EVAL_BASE_URL` | `https://orbit-api-staging-uqu2.onrender.com` (staging) or `https://api.useorbit.org` (production); destructive fixture resets reject every other origin and every non-eval account |
+| `ORBIT_EVAL_BASE_URL` | `https://localhost:5109` (the API of `factory/evaluate.mjs`), `https://orbit-api-staging-uqu2.onrender.com` (staging) or `https://api.useorbit.org` (production); destructive fixture resets reject every other origin and every non-eval account |
 | `ORBIT_EVAL_CREDENTIALS_FILE` | Private JSON file containing account refresh tokens and the stable habit registry; owned by the runner user, regular file, mode 600 |
 | `ORBIT_EVAL_GRADER` | From `evals/astra`, set `file://$PWD/claude-grader.mjs` for the installed Claude Code CLI grader (it runs on a row that the driver names, see the grader section); promptfoo resolves a relative `file://` grader from the folder of the run's config, so a relative value fails the core runs in `core/` |
 | `OPENAI_API_KEY` | Grader credential when using an OpenAI provider; Astra uses the refreshed Orbit bearer token |

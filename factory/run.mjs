@@ -10,7 +10,6 @@
  * A red check goes back to the same agent once. A second red check throws the work away and starts clean with the
  * stronger model. A second failed attempt stops the ticket and asks the owner.
  */
-import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -161,10 +160,26 @@ async function packages(ui) {
   for (const owner of readJson(join(store, "owners.json"))) await clone(join(store, owner, "node_modules"), join(ui, owner, "node_modules"))
 }
 
+/** Stops the app and the phones of a place. A phone that stays on holds about 7 GB of memory. */
+export async function shutDown(slot) {
+  try {
+    await exec("node", [join(HERE, "app.mjs"), "down"], { env: { ...process.env, ORBIT_SLOT: String(slot) } })
+    return true
+  } catch (error) {
+    const reason = error.stderr || error.message
+    say(`cannot stop the app of place ${slot}: ${reason.trim().slice(-300)}`)
+    return false
+  }
+}
+
 async function discard(ticket, slot) {
+  await shutDown(slot)
+  await removeFolder(ticket)
+}
+
+async function removeFolder(ticket) {
   const folder = folderOf(ticket)
   if (!existsSync(folder)) return
-  spawnSync("node", [join(HERE, "app.mjs"), "down"], { env: { ...process.env, ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui") } })
   for (const name of Object.keys(REPOSITORIES)) {
     if (existsSync(join(folder, name))) await git(sourceOf(name), "worktree", "remove", "--force", join(folder, name))
   }
@@ -367,6 +382,8 @@ async function publish({ ticket, folder, branch, agent, attempt, result }) {
   }
   const ship = { branch, attempt, result, pulls, session: agent.session }
   writeFileSync(join(folder, "ship.json"), JSON.stringify(ship))
+  // The wait for GitHub needs no app. An agent that fixes a red check starts it again.
+  await shutDown(agent.env.ORBIT_SLOT)
   return await land({ ticket, folder, agent, ...ship })
 }
 
@@ -506,7 +523,7 @@ async function makeVersion(slot, pool) {
 
 // ---------------------------------------------------------------- all tickets
 
-export function poolOf(read = config) {
+export function poolOf(read = config, tell = say) {
   const running = {}
   const resting = {}
   const told = {}
@@ -518,7 +535,7 @@ export function poolOf(read = config) {
     const from = week ? dayLine(week) : 0
     if (from > Date.now() && told[account.name] !== from) {
       told[account.name] = from
-      say(`${account.name} used ${Math.round(week.used * 100)}% of its week, so it rests until ${brasilia(from)}`)
+      tell(`${account.name} used ${Math.round(week.used * 100)}% of its week, so it rests until ${brasilia(from)}`)
     }
     return from
   }
@@ -587,9 +604,12 @@ async function main(only) {
   const before = readJson(STATE, [])
   const slotBefore = (number) => before.find(({ ticket }) => String(ticket) === String(number))?.slot
   say(`factory started with ${config().slots} places`)
-  for (const entry of readdirSync(join(ROOT, "runs"))) {
-    if (!isBegun(entry)) await discard({ number: entry }, slotBefore(entry) ?? 0)
-  }
+  const runs = readdirSync(join(ROOT, "runs"))
+  const held = new Set(runs.filter(isBegun).map(slotBefore))
+  await Promise.all([
+    ...runs.filter((entry) => !isBegun(entry)).map((entry) => removeFolder({ number: entry })),
+    ...Array.from({ length: config().slots }, (_, slot) => slot).filter((slot) => !held.has(slot)).map(shutDown),
+  ])
   for (;;) {
     const tickets = await readTickets().catch((error) => {
       say(`cannot read the tickets: ${error.message.slice(0, 200)}`)
