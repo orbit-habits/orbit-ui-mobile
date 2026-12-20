@@ -120,7 +120,7 @@ describe('Today list options hydration', () => {
       expect(trigger).toHaveAttribute('aria-expanded', 'true')
     } finally {
       await page.close()
-      await opening?.catch(() => {})
+      await Promise.allSettled([opening])
       await act(async () => root?.unmount())
       container.remove()
     }

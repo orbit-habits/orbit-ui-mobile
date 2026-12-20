@@ -19,7 +19,7 @@ export function installWebLocks() {
           reject(error instanceof Error ? error : new Error('Lock operation failed', { cause: error }))
         }
       })
-      queues.set(name, granted.catch(() => undefined))
+      queues.set(name, granted)
     })
     return result
   }
