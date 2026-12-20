@@ -4,7 +4,8 @@
  * A flow that also passes on the old code proves nothing, so the change goes back to its agent.
  */
 import { spawnSync } from "node:child_process"
-import { basename, dirname, join, resolve } from "node:path"
+import { readFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { phoneFlowTags } from "./app.mjs"
 import { changedPaths } from "./check.mjs"
@@ -15,13 +16,32 @@ const ui = resolve(here, "..")
 const api = resolve(process.env.ORBIT_API ?? join(ui, "..", "api"))
 const APP_CODE = { ui: /^(apps\/(web|mobile)|packages\/shared\/src)\/(?!.*(__tests__|e2e|test-|\.test\.|\.spec\.|eslint|vitest))/, api: /^src\// }
 
-/** The flows of a change, by the way that each one runs. */
-export function flowsOf({ ui: uiPaths = [], api: apiPaths = [] }) {
+/** The flows of a change, by the way that each one runs. `read` gives the text of an API file, because only its tests tell a test file from a helper. */
+export function flowsOf({ ui: uiPaths = [], api: apiPaths = [] }, read = () => "") {
   return {
     web: uiPaths.filter((path) => /^apps\/web\/e2e\/flows\/.*\.spec\.ts$/.test(path)),
     phone: uiPaths.filter((path) => /^\.maestro\/flows\/[^/]+\.yaml$/.test(path)),
-    api: apiPaths.filter((path) => /^tests\/.*Tests?\.cs$/.test(path)),
+    api: apiPaths.filter((path) => /^tests\/.*\.cs$/.test(path) && testFilter(read(path)) !== null),
   }
+}
+
+/**
+ * The `dotnet test` filter of the classes in one API test file, or null for a file with no test.
+ * The name of a file does not name its class: `AiApprovalPathTests.Suggestions.cs` holds a part of `AiApprovalPathTests`.
+ * A nested class has a `+` before its name in the full name of a test.
+ */
+export function testFilter(source) {
+  if (!/\[(Fact|Theory)\b/.test(source)) return null
+  const classes = [...new Set([...source.matchAll(/\bclass\s+([A-Za-z_]\w*)/g)].map(([, name]) => name))]
+  return classes.flatMap((name) => [`FullyQualifiedName~.${name}.`, `FullyQualifiedName~+${name}.`]).join("|")
+}
+
+/** Runs the test classes of one API test file. `dotnet test` exits 0 when no test matches, so a run with no test fails. */
+async function apiTests(file) {
+  const filter = testFilter(readFileSync(join(api, file), "utf8"))
+  const result = await run("dotnet", ["test", "--nologo", "-v", "q", "--filter", filter, projectOf(file)], api)
+  const total = [...result.output.matchAll(/Total:\s+(\d+)/g)].reduce((sum, [, count]) => sum + Number(count), 0)
+  return result.ok && total === 0 ? { ok: false, output: `no test ran for the filter ${filter}\n${result.output}` } : result
 }
 
 /** A change to what a person uses needs a flow. A change to tools, text files or tests does not. */
@@ -59,7 +79,7 @@ async function runFlows({ web, phone, api: tests }) {
   const results = await Promise.all([
     line(web, async (file) => ({ file, ...(await app("flow", "web", join(ui, file))) })),
     ...platforms.map((platform) => line(independent, (flow) => runPhone(platform, flow))),
-    line(tests, async (file) => ({ file, ...(await run("dotnet", ["test", "--nologo", "-v", "q", "--filter", `FullyQualifiedName~${basename(file, ".cs")}`, projectOf(file)], api)) })),
+    line(tests, async (file) => ({ file, ...(await apiTests(file)) })),
   ])
   for (const platform of platforms) {
     results.push(await line(minimumVersion, (flow) => runPhone(platform, flow)))
@@ -100,7 +120,7 @@ async function onOldCode(flows, changed, work) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const folder = resolve(ui, "..")
   const changed = { ui: changedPaths(ui), api: changedPaths(api) }
-  const flows = flowsOf(changed)
+  const flows = flowsOf(changed, (path) => readFileSync(join(api, path), "utf8"))
   const count = flows.web.length + flows.phone.length + flows.api.length
   if (count === 0) {
     console.log(needsFlow(changed) ? "NO FLOW: the change has no flow test." : "ok   the change needs no flow")

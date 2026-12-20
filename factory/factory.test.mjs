@@ -8,7 +8,7 @@ import { test } from "node:test"
 import { agentEnvironment, codexWeek, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
 import { commandsOf, relatedTests, removeMetroTypes } from "./check.mjs"
-import { flowsOf, needsFlow } from "./proof.mjs"
+import { flowsOf, needsFlow, testFilter } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, handOver, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
 import { inTurn, sleep } from "./shared.mjs"
@@ -190,11 +190,26 @@ test("a change to the app needs a flow, and a change to tools, texts or tests do
 })
 
 test("the proof finds the flows of each kind and leaves their shared parts out", () => {
+  const sources = {
+    "tests/Orbit.Domain.Tests/HabitTests.cs": "public class HabitTests { [Fact] public void Works() {} }",
+    "tests/Orbit.Application.Tests/Chat/AiApprovalPathTests.Suggestions.cs": "public sealed partial class AiApprovalPathTests { [Theory] [InlineData(1)] public void Suggests(int count) {} }",
+    "tests/Shared/Builder.cs": "public static class Builder { }",
+  }
   const flows = flowsOf({
     ui: ["apps/web/e2e/flows/create.spec.ts", "apps/web/e2e/flows/support.ts", ".maestro/flows/create.yaml", ".maestro/flows/parts/sign-in.yaml"],
-    api: ["tests/Orbit.Domain.Tests/HabitTests.cs", "tests/Shared/Builder.cs"],
+    api: Object.keys(sources),
+  }, (path) => sources[path])
+  assert.deepEqual(flows, {
+    web: ["apps/web/e2e/flows/create.spec.ts"],
+    phone: [".maestro/flows/create.yaml"],
+    api: ["tests/Orbit.Domain.Tests/HabitTests.cs", "tests/Orbit.Application.Tests/Chat/AiApprovalPathTests.Suggestions.cs"],
   })
-  assert.deepEqual(flows, { web: ["apps/web/e2e/flows/create.spec.ts"], phone: [".maestro/flows/create.yaml"], api: ["tests/Orbit.Domain.Tests/HabitTests.cs"] })
+})
+
+test("the proof runs the classes of an API test file, not the name of the file", () => {
+  assert.equal(testFilter("public sealed partial class AiApprovalPathTests { [Fact] public void A() {} }"), "FullyQualifiedName~.AiApprovalPathTests.|FullyQualifiedName~+AiApprovalPathTests.")
+  assert.equal(testFilter("public class Outer { public class Inner { [Fact] public void A() {} } }"), "FullyQualifiedName~.Outer.|FullyQualifiedName~+Outer.|FullyQualifiedName~.Inner.|FullyQualifiedName~+Inner.")
+  assert.equal(testFilter("public static class Builder { }"), null)
 })
 
 test("a release takes the newest commit that every suite passed", () => {
