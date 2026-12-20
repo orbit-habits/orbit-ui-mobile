@@ -55,7 +55,8 @@ function useCompletionSettle(done: boolean, reduced: boolean) {
 function useCheckFill(done: boolean, feedback: boolean, press: SharedValue<boolean> | undefined, disabled: boolean, reduced: boolean, tokens: ReturnType<typeof createTokensV2>) {
   const rest = done ? tokens.fg1 : feedback ? tokens.bgHover : 'transparent'
   const down = done ? tokens.fg1 : tokens.bgHover
-  const duration = reduced ? motionDurations.instant : motionDurations.press
+  // WHY: the tick has the canvas colour, so a fill that fades in hides it on the first frames https://web.dev/articles/rail
+  const duration = reduced || done ? motionDurations.instant : motionDurations.press
   const animated = useAnimatedStyle((): { backgroundColor?: string } => press
     ? { backgroundColor: withTiming(press.value && !disabled ? down : rest, { duration, easing: Easing.bezier(...motionEasings.standard) }) }
     : {})

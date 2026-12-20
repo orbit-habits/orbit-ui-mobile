@@ -125,6 +125,11 @@ function resolveDestinationHref(target: EventTarget | null): string | null {
   return `${url.pathname}${url.search}`
 }
 
+// WHY: the first plus press must not wait for the form code, and an import() inside a component stops the compiler https://react.dev/reference/react-compiler
+function preloadCreateForm() {
+  void import('@/components/habits/create-habit-modal')
+}
+
 function useDestinationIntentPrefetch(router: ReturnType<typeof useRouter>) {
   useEffect(() => {
     const prefetchDestination = (event: Event) => {
@@ -212,6 +217,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
 
   useEffect(() => scheduleAfterFirstScreen(() => {
     for (const tabRoute of SHELL_ROOT_PATHS) router.prefetch(tabRoute)
+    preloadCreateForm()
   }), [router])
   useDestinationIntentPrefetch(router)
   const todayFabHidden = useUIStore((s) => s.todayFabHidden)
