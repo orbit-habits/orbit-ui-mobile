@@ -73,6 +73,10 @@ export function say(text) {
   appendFileSync(join(ROOT, "logs", "factory.log"), `${line}\n`)
 }
 
+/** Shows a notice on the Mac of the owner. The text goes in as an argument, so no word of a ticket can run as a script. */
+export const notice = (title, text) =>
+  exec("osascript", ["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, text.slice(0, 240)]).catch((error) => say(`no notice on the Mac: ${error.message.slice(0, 120)}`))
+
 /** Files a Bug ticket once. An open ticket with the same title is the same problem. */
 export async function fileBug(title, body, labels = []) {
   const known = await ghJson(["issue", "list", "-R", TICKETS, "--state", "open", "--search", `in:title "${title.replace(/"/g, "")}"`, "--json", "title,url"])
