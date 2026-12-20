@@ -9925,9 +9925,9 @@ const proofItemCases = async () => {
 /** A merged ticket whose Remaining line holds a `proof:` item gets one proof run and one record, one proof at a time. */
 const proofCases = async () => {
   const merged = (number) => ({ number: number - 5, body: `Tracks ${REPOSITORY}#${number}\n\nRemaining: proof: run the owner-water cases, expect 36 of 36`, mergedAt: iso(-60 * 1000), headRefName: `chore/ticket-${number}`, mergeCommit: { oid: HEAD } })
-  const proofScene = (numbers, answer, { serves = HEAD, files = [] } = {}) => {
-    const tickets = numbers.map((number) => ticket(number, { body: "Do the work.\n\n## Best approach\n\nMeasure: 36 of 36 owner-water cases on staging\n" }))
-    const scene = scenario({ tickets, driver: {}, routes: [["compare/", JSON.stringify({ status: "behind" })], ["--state merged", (args) => JSON.stringify(numbers.filter((number) => args.join(" ").includes(`#${number}"`)).map(merged))]] })
+  const proofScene = (numbers, answer, { serves = HEAD, files = [], ...extra } = {}) => {
+    const tickets = [...numbers.map((number) => ticket(number, { body: "Do the work.\n\n## Best approach\n\nMeasure: 36 of 36 owner-water cases on staging\n" })), ...(extra.tickets ?? [])]
+    const scene = scenario({ ...extra, tickets, driver: {}, routes: [...(extra.routes ?? []), ["compare/", JSON.stringify({ status: "behind" })], ["--state merged", (args) => JSON.stringify(numbers.filter((number) => args.join(" ").includes(`#${number}"`)).map(merged))]] })
     keepWrites(scene, tickets)
     const ends = []
     scene.env.fetchJson = async (url, { headers }) => ({ body: { commit: serves, headers } })
@@ -10048,6 +10048,21 @@ const proofCases = async () => {
   await noRow.scene.run()
   same("drive: with no listed claude row a proof still asks the release train, waits with proof-wait and no record once served, and starts on the listed row",
     [requestedWithoutRow, withoutRow, noRow.runs().length, noRow.runs()[0]?.invocation.environment.CLAUDE_CONFIG_DIR], [true, [0, [], false, true], 1, WORKER_DIRECTORY])
+
+  const limitLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}${LIMIT_LOG}`
+  const stoppedFirst = proofScene([7], "Measured: 36 of 36 on staging", {
+    tickets: [ticket(8)],
+    pulls: { ui: [pull(30, { reviews: [], tracks: 8, headRef: "chore/ticket-8-30", body: `Tracks ${REPOSITORY}#8\n\nRemaining: none` })] },
+    runs: [failedRun(77, 30)],
+    routes: [["--log-failed", limitLine]],
+    workerAuth: WORKER_AUTH,
+    workerReading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE },
+  })
+  writeFileSync(join(stoppedFirst.scene.env.stateDir, "reviewer-holder"), "worker\n")
+  await stoppedFirst.scene.run()
+  same("drive: when a Pullfrog limit stops the first listed claude row during the tick, claude-rows.json drops it and the proof starts on the remaining row",
+    [stoppedFirst.scene.mem.worker.stoppedUntil, rowWithRoom(stoppedFirst.scene.env.stateDir, NOW), stoppedFirst.runs().map(accountOfLaunch)],
+    [RESETS_AT * 1000, { name: "main", configDirectory: null }, [null]])
 }
 
 export const driverUnit = async () => {
