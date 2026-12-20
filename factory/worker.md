@@ -42,4 +42,4 @@ Write `result.json` in your folder, then stop:
 }
 ```
 
-Use `blocked` only when the ticket needs a password, a payment, a legal choice or a product choice of the owner. Write the exact question in `summary`.
+Use `blocked` only when the ticket needs a password, a payment, a legal choice or a product choice of the owner. Write the exact question in `summary`, in Brazilian Portuguese, with the options.

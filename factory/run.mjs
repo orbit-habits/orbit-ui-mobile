@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { agentLog, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { release } from "./release.mjs"
-import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, online, readJson, say, sh, sleep } from "./shared.mjs"
+import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, notice, online, readJson, say, sh, sleep } from "./shared.mjs"
 
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
 const WAITS = "needs:owner"
@@ -439,6 +439,7 @@ async function close(ticket, slot, result) {
 async function askOwner(ticket, slot, question) {
   await gh(["issue", "comment", String(ticket.number), "-R", TICKETS, "--body", question])
   await gh(["issue", "edit", String(ticket.number), "-R", TICKETS, "--add-label", WAITS])
+  await notice(`Orbit: o ticket ${ticket.number} precisa de você`, question)
   await discard(ticket, slot)
   return "waits for the owner"
 }
@@ -571,6 +572,7 @@ async function main(only) {
       const taken = [...active.values()].some((entry) => entry.slot === old)
       start(ticket, old === undefined || taken ? slot : old, (place) => deliver(ticket, place, pool))
     }
+    save()
     if (only !== null && active.size === 0) return
     await sleep(30_000)
   }
