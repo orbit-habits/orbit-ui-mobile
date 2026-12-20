@@ -299,7 +299,8 @@ async function upMetro(target) {
   if (await answers(status)) return
   const log = background(target, "metro", join(ui, "node_modules", ".bin", "expo"), ["start", "--dev-client", "--localhost", "--port", String(ports.metro)], {
     cwd: join(ui, "apps", "mobile"),
-    env: { ...process.env, ...PHONE_ENV, EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}` },
+    // Without this switch Expo writes route types that git ignores, and the type check then fails in code that nobody changed.
+    env: { ...process.env, ...PHONE_ENV, EXPO_NO_TYPESCRIPT_SETUP: "1", EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}` },
   })
   await until("Metro", () => answers(status), 120, log)
 }
