@@ -15,10 +15,22 @@ permissions:
   contents: read
 
 jobs:
+  # Each part of the check runs on its own machine, as the complete suites on main do.
   check:
-    name: Types, lint and tests
+    name: Check ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: types, only: "^types$" }
+          - { part: lint, rules and shared, only: "^(lint |product rules$|factory$|tests packages/shared$)" }
+          - { part: web 1, only: "^tests apps/web$", shard: 1/3 }
+          - { part: web 2, only: "^tests apps/web$", shard: 2/3 }
+          - { part: web 3, only: "^tests apps/web$", shard: 3/3 }
+          - { part: mobile 1, only: "^tests apps/mobile$", shard: 1/2 }
+          - { part: mobile 2, only: "^tests apps/mobile$", shard: 2/2 }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, filter: "blob:none" }
@@ -26,12 +38,14 @@ jobs:
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
       - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/cache/restore@v6
+      - if: matrix.part == 'types'
+        uses: actions/cache/restore@v6
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
           restore-keys: ${{ runner.os }}-turbo-type-check-
-      - run: node factory/check.mjs
+      - env: { ONLY: "${{ matrix.only }}", SHARD: "${{ matrix.shard }}" }
+        run: node factory/check.mjs --only "$ONLY" ${SHARD:+--shard "$SHARD"}
 
   flows:
     name: Build and flows
