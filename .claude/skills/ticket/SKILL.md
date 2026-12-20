@@ -89,7 +89,7 @@ For a defect, run a red-capable command at least once before the ticket exists, 
 
 A ticket gives the owner only the steps in the `allowed` list of `~/Developer/brain/factory/owner-steps.json`. Write every other step as the step of a robot: the worker of the driver, or the owner session through the `owner-work` label. Name who does it and what it does.
 
-A staging eval proof of an AI ticket, such as a set of eval cases or the bulk proof, is a step of the driver and never an `owner-work` step. The last Remaining line holds it as a `proof:` item with the run and its pass bar. The driver runs it after the merge, when staging serves that commit. A proof that needs a real phone stays outside `proof:`. The suggest-setup probe stays an `owner-work` step until the proof run can sign in as the staging smoke account.
+A staging eval proof of an AI ticket, such as a set of eval cases, the bulk proof or the suggest-setup probe, is a step of the driver and never an `owner-work` step. The last Remaining line holds it as a `proof:` item with the run and its pass bar. The driver runs it after the merge, when staging serves that commit. A proof that needs a real phone stays outside `proof:`.
 
 Before you write a body, a part or a comment, run `node tools/check-owner-steps.mjs --file <file>`. It exits 1 and names each step outside the list. `create-ticket.mjs` and `update-ticket.mjs` run the same check and refuse the write.
 

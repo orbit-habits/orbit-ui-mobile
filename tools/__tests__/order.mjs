@@ -64,7 +64,7 @@ const TRUE_IN = [
     "Write each build item before the owner items, because a plain item after an owner item is a defect of the line.",
     "Start an item with `owner:` only for a step that needs the owner's hands, as section 6 of `.claude/skills/questions/SKILL.md` lists them.",
     "Start an item with `owner-work:` for a step that the owner's own Claude session runs, such as an emulator check.",
-    "Start an item with `proof:` for an eval run on staging, which the driver runs after the merge, and name the run and its pass bar.",
+    "Start an item with `proof:` for an eval run or the suggest-setup probe on staging, which the driver runs after the merge, and name the run and its pass bar.",
     "Start an item that waits on another ticket with `blocked by #<n>`.",
     "Start an item that waits on a release or a scheduled run with `wait: <repo> <workflow>: <what to read>`.",
     "Write a technical step that stays open as a plain item.",
@@ -414,6 +414,8 @@ export const cases = async () => {
     const text = readFileSync(join(REPO_ROOT, file), "utf8")
     T(`lib/order.mjs: ${file} holds the four sentences of the proven-best rule`, RULE.every((sentence) => text.includes(sentence)))
   }
+  const ticketSkill = readFileSync(join(REPO_ROOT, ".claude/skills/ticket/SKILL.md"), "utf8")
+  T("lib/order.mjs: the ticket skill and the worker order name the suggest-setup probe as a proof item", ticketSkill.includes("the suggest-setup probe, is a step of the driver and never an `owner-work` step") && !ticketSkill.includes("stays an `owner-work` step") && build.includes("Start an item with `proof:` for an eval run or the suggest-setup probe on staging"))
 
   const hooks = ["git push", "gh pr create"].map((command) => ghDenial({ command, cwd: PLACE.worktree, own: null }))
   const order = (name, kind, inputs = {}) => ({ name, text: renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...inputs }), hooks: READ_ONLY.includes(name) ? [] : hooks })
