@@ -52,6 +52,18 @@ export async function sh(program, args, options = {}) {
 export const gh = (args) => sh("gh", args)
 export const ghJson = async (args) => JSON.parse((await gh(args)) || "null")
 export const git = (cwd, ...args) => sh("git", args, { cwd })
+
+/** Reads the newest `main`. Two checkouts of one repository share its refs, so a fetch at the same time as another one tries again. */
+export async function fetchMain(cwd) {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return await git(cwd, "fetch", "-q", "origin", "main")
+    } catch (error) {
+      if (tries === 5 || !/cannot lock ref|unable to update local ref|\.lock/i.test(error.stderr ?? "")) throw error
+      await sleep(1000 * (1 + Math.random() * 3))
+    }
+  }
+}
 export const brasilia = (time) => new Date(time).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" })
 
 export function say(text) {

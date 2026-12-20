@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { agentLog, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { release } from "./release.mjs"
-import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fileBug, gh, ghJson, git, online, readJson, say, sh, sleep } from "./shared.mjs"
+import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, online, readJson, say, sh, sleep } from "./shared.mjs"
 
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
 const WAITS = "needs:owner"
@@ -99,7 +99,7 @@ async function checkouts(ticket, branch) {
   mkdirSync(folder, { recursive: true })
   await Promise.all(
     Object.keys(REPOSITORIES).map(async (name) => {
-      await git(sourceOf(name), "fetch", "-q", "origin", "main")
+      await fetchMain(sourceOf(name))
       await git(sourceOf(name), "worktree", "add", "-q", "--no-track", "-B", branch, join(folder, name), "origin/main")
     }),
   )
@@ -395,7 +395,7 @@ async function merge({ ticket, folder, agent, branch, name, number }) {
     }
     if (verdict === "closed") return `${name}#${number} was closed`
     if (verdict === "failed" || verdict === "conflict") {
-      await git(cwd, "fetch", "-q", "origin", "main")
+      await fetchMain(cwd)
       if (verdict === "failed") {
         if (fixes === CHECK_FIXES) return `${name}#${number} is red for the second time:\n${await failureText(name, pull)}`
         fixes += 1
