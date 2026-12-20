@@ -3,6 +3,7 @@
  * One complete Orbit for one agent: its own database, API, web app and phone.
  *
  *   node factory/app.mjs up [web] [android] [ios]   start what does not run yet (no name starts web)
+ *   node factory/app.mjs build                      build the web app for production, which `ORBIT_WEB=production` then serves
  *   node factory/app.mjs down                       stop all of it and drop the database
  *
  * `ORBIT_SLOT` (0 to 9) selects the ports, the database and the devices, so two agents never share one.
@@ -206,16 +207,16 @@ async function freshAccounts({ ports }, platform) {
   )
 }
 
+const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_TELEMETRY_DISABLED: "1" })
+
+const buildWeb = ({ ports, ui }) => must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env: webEnvironment(ports) })
+
 async function upWeb(target) {
   const { ports, ui } = target
   const url = `http://localhost:${ports.web}`
   if (await answers(`${url}/login`)) return
-  const web = join(ui, "apps", "web")
   const next = join(ui, "node_modules", ".bin", "next")
-  const env = { ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: url, NEXT_TELEMETRY_DISABLED: "1" }
-  const production = process.env.ORBIT_WEB === "production"
-  if (production) must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env })
-  const log = background(target, "web", next, [production ? "start" : "dev", "--port", String(ports.web)], { cwd: web, env })
+  const log = background(target, "web", next, [process.env.ORBIT_WEB === "production" ? "start" : "dev", "--port", String(ports.web)], { cwd: join(ui, "apps", "web"), env: webEnvironment(ports) })
   await until("The web app", () => answers(`${url}/login`), 180, log)
   run("git", ["-C", ui, "restore", "apps/web/next-env.d.ts"])
 }
@@ -462,12 +463,14 @@ async function main([command, ...parts]) {
     await phoneFlow(target, parts[0], flowFiles(target, parts.slice(1)))
   } else if (command === "stop" && parts.length > 0) {
     for (const name of parts) stop(target, name)
+  } else if (command === "build") {
+    console.log(buildWeb(target))
   } else if (command === "down") {
     downPhones(target)
     for (const name of ["web", "metro", "api", "emulator"]) stop(target, name)
     psql(`DROP DATABASE IF EXISTS ${target.ports.database} WITH (FORCE)`)
   } else {
-    throw new Error("usage: app.mjs up [web] [android] [ios] | flow web [file...] | flow <android|ios> <file>... | stop <api|web|metro>... | down")
+    throw new Error("usage: app.mjs up [web] [android] [ios] | build | flow web [file...] | flow <android|ios> <file>... | stop <api|web|metro>... | down")
   }
 }
 
