@@ -10,7 +10,7 @@ import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { flowsOf, needsFlow, testFilter } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, handOver, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
 import { inTurn, sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -171,6 +171,14 @@ test("the check runs only what the change reaches", () => {
   assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
   assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
+})
+
+test("a result that changed no file closes as already done, and a change goes to the check", () => {
+  assert.equal(isAlreadyDone({ status: "done", summary: "143 attempts, 0 refused" }, 0), true)
+  assert.equal(isAlreadyDone({ status: "already-done" }, 0), true)
+  assert.equal(isAlreadyDone({ status: "done" }, 1), false)
+  assert.equal(isAlreadyDone({ status: "blocked" }, 0), false)
+  assert.equal(isAlreadyDone(null, 0), false)
 })
 
 test("each CI machine runs one part of the check, and one shard of each test run", () => {
