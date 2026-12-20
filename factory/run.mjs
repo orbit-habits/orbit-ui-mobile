@@ -506,20 +506,21 @@ async function makeVersion(slot, pool) {
 
 // ---------------------------------------------------------------- all tickets
 
-function poolOf() {
+export function poolOf(read = config) {
   const running = {}
   const resting = {}
   const told = {}
   const weeks = readJson(WEEKS, {})
-  const holdDayLine = (account) => {
+  const untilDayLine = (account) => {
+    if (!account.dayLine) return 0
     const chat = account.chat ? readJson(home(account.chat))?.rateLimits?.seven_day : null
     const week = weekOf(weeks[account.name], chat && { used: chat.used_percentage / 100, resetsAt: chat.resets_at * 1000 })
     const from = week ? dayLine(week) : 0
-    if (from <= Date.now()) return
-    resting[account.name] = Math.max(resting[account.name] ?? 0, from)
-    if (told[account.name] === from) return
-    told[account.name] = from
-    say(`${account.name} used ${Math.round(week.used * 100)}% of its week, so it rests until ${brasilia(from)}`)
+    if (from > Date.now() && told[account.name] !== from) {
+      told[account.name] = from
+      say(`${account.name} used ${Math.round(week.used * 100)}% of its week, so it rests until ${brasilia(from)}`)
+    }
+    return from
   }
   return {
     read(account, week) {
@@ -528,10 +529,10 @@ function poolOf() {
     },
     async take(preferred) {
       for (;;) {
-        const { accounts } = config()
-        accounts.filter((account) => account.dayLine).forEach(holdDayLine)
+        const { accounts } = read()
+        const rests = Object.fromEntries(accounts.map((account) => [account.name, Math.max(resting[account.name] ?? 0, untilDayLine(account))]))
         const same = accounts.filter((account) => account.name === preferred)
-        const account = accountFor(same, running, resting) ?? accountFor(accounts, running, resting)
+        const account = accountFor(same, running, rests) ?? accountFor(accounts, running, rests)
         if (account) {
           running[account.name] = (running[account.name] ?? 0) + 1
           return account

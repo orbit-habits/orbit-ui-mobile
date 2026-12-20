@@ -1,11 +1,14 @@
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
 import { agentEnvironment, codexWeek, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
 import { commandsOf, relatedTests } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, isRisky, queueOf, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
 
@@ -51,6 +54,20 @@ test("an account rests while it is over one seventh of its week for each day tha
   assert.equal(dayLine({ used: 0.32, resetsAt }), 2 * day)
   assert.equal(dayLine({ used: 0.71, resetsAt }), 4 * day)
   assert.equal(dayLine({ used: 1, resetsAt }), resetsAt)
+})
+
+test("an account works again at once when the config takes its day line away", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "pool-"))
+  const chat = join(folder, "chat.json")
+  writeFileSync(chat, JSON.stringify({ rateLimits: { seven_day: { used_percentage: 99, resets_at: Math.round(Date.now() / 1000) + 6 * 86_400 } } }))
+  const first = { name: "pool-test-first", agents: 1, chat }
+  const second = { name: "pool-test-second", agents: 1 }
+  let accounts = [{ ...first, dayLine: true }, second]
+  const pool = poolOf(() => ({ accounts }))
+  assert.equal((await pool.take()).name, second.name)
+  accounts = [first, second]
+  assert.equal((await pool.take()).name, first.name)
+  rmSync(folder, { recursive: true })
 })
 
 test("a chat of the owner counts only on the same account and in a live week", () => {
