@@ -1,13 +1,13 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
-import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, codexWeek, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
-import { commandsOf, relatedTests } from "./check.mjs"
+import { commandsOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, handOver, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
@@ -161,6 +161,21 @@ test("the check runs only what the change reaches", () => {
   assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
   assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
+})
+
+test("the type check runs without the files that Metro writes, and only when git ignores them", () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "metro-types-")))
+  const files = ["apps/mobile/expo-env.d.ts", "apps/mobile/.expo/types/router.d.ts"]
+  const write = () => files.forEach((file) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), "") })
+  spawnSync("git", ["init", "-q"], { cwd: folder })
+  write()
+  assert.deepEqual(removeMetroTypes(folder), [])
+  assert.equal(existsSync(join(folder, files[0])), true)
+  writeFileSync(join(folder, ".gitignore"), "expo-env.d.ts\n.expo/\n")
+  assert.deepEqual(removeMetroTypes(folder), files)
+  assert.deepEqual(files.map((file) => existsSync(join(folder, file))), [false, false])
+  assert.deepEqual(removeMetroTypes(folder), [])
+  rmSync(folder, { recursive: true })
 })
 
 test("the slow API suite runs only the classes that carry the name of a changed file", () => {

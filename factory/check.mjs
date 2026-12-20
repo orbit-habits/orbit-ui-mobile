@@ -4,7 +4,7 @@
  * It reads the three checkouts of the run folder, and it skips a checkout with no change.
  */
 import { spawn, spawnSync } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, rmSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { inTurn, savePass } from "./shared.mjs"
@@ -16,6 +16,18 @@ const WORKSPACES = ["apps/web", "apps/mobile", "apps/desktop", "packages/shared"
 export function changedPaths(cwd) {
   const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
   return [...new Set([...git("diff", "--name-only", "--diff-filter=d", "origin/main...HEAD"), ...git("diff", "--name-only", "--diff-filter=d", "HEAD"), ...git("ls-files", "--others", "--exclude-standard")])]
+}
+
+/**
+ * Metro writes these two ignored files when the phone app runs, and they turn on the typed routes, which CI never sees.
+ * The type check runs without them, as CI does. https://docs.expo.dev/router/reference/typed-routes/
+ */
+const METRO_TYPES = ["apps/mobile/expo-env.d.ts", "apps/mobile/.expo/types/router.d.ts"]
+
+export function removeMetroTypes(root) {
+  const removed = METRO_TYPES.filter((path) => existsSync(join(root, path)) && spawnSync("git", ["check-ignore", "-q", path], { cwd: root }).status === 0)
+  for (const path of removed) rmSync(join(root, path))
+  return removed
 }
 
 /** The fast API suites run whole. The slow database suite runs only the test classes that carry the name of a changed file, and CI runs all of it. */
@@ -71,7 +83,11 @@ const runOne = ({ name, cwd, program, args }) =>
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const roots = { ui, api: resolve(process.env.ORBIT_API ?? join(ui, "..", "api")), landing: join(ui, "..", "landing") }
   const paths = Object.fromEntries(Object.entries(roots).map(([name, root]) => [name, existsSync(root) ? changedPaths(root) : []]))
-  const results = await inTurn(() => Promise.all(commandsOf(paths, roots).map(runOne)))
+  const commands = commandsOf(paths, roots)
+  const results = await inTurn(() => {
+    if (commands.some(({ name }) => name === "types")) removeMetroTypes(ui)
+    return Promise.all(commands.map(runOne))
+  })
   for (const { name, ok, seconds, output } of results) console.log(ok ? `ok   ${name} (${seconds} s)` : `FAIL ${name} (${seconds} s)\n${output.slice(-5000)}`)
   const passed = results.every(({ ok }) => ok)
   if (passed) savePass(resolve(ui, ".."), "check")
