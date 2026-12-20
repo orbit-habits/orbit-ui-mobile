@@ -1,0 +1,106 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { agentEnvironment, commandOf, readEvents } from "./agent.mjs"
+import { apiEnvironment, slotOf } from "./app.mjs"
+import { commandsOf } from "./check.mjs"
+import { flowsOf, needsFlow } from "./proof.mjs"
+import { accountFor, blockersOf, isRisky, queueOf, verdictOf } from "./run.mjs"
+
+const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
+
+test("the queue takes priority first, then bugs, then the oldest", () => {
+  const queue = queueOf([ticket(1), ticket(2, ["Bug"]), ticket(3, ["priority:first"]), ticket(4)])
+  assert.deepEqual(queue.map(({ number }) => number), [3, 2, 1, 4])
+})
+
+test("the queue leaves a ticket that waits for the owner, a release or an open blocker", () => {
+  const queue = queueOf([ticket(1, ["needs:owner"]), ticket(2, ["deploy-first:production/deploy"]), ticket(3, [], "Blocked by: #4"), ticket(4), ticket(5, [], "Blocked by: #99")], new Set([4]))
+  assert.deepEqual(queue.map(({ number }) => number), [5])
+  assert.deepEqual(blockersOf("text\nBlocked by #7 and #8\nsee #9"), [7, 8])
+})
+
+test("only sign-in, money and the database get a second agent", () => {
+  assert.equal(isRisky(["src/Orbit.Infrastructure/Migrations/2026_AddX.cs"]), true)
+  assert.equal(isRisky(["apps/web/app/(auth)/login/page.tsx"]), true)
+  assert.equal(isRisky(["apps/mobile/lib/purchase-store.ts"]), true)
+  assert.equal(isRisky(["apps/web/components/habits/habit-row.tsx", "apps/web/__tests__/auth/login.test.tsx"]), false)
+})
+
+test("an account at its limit or with no free place is skipped", () => {
+  const accounts = [{ name: "a", agents: 2 }, { name: "b", agents: 2 }]
+  assert.equal(accountFor(accounts, { a: 1 }, {}).name, "b")
+  assert.equal(accountFor(accounts, { a: 1, b: 0 }, { b: 2000 }, 1000).name, "a")
+  assert.equal(accountFor(accounts, { a: 2, b: 2 }, {}), null)
+})
+
+test("only a required check decides a pull request", () => {
+  const pull = (checks, more = {}) => ({ state: "OPEN", mergeable: "MERGEABLE", checks, ...more })
+  assert.equal(verdictOf(pull([{ isRequired: false, conclusion: "FAILURE" }])), "waiting")
+  assert.equal(verdictOf(pull([{ isRequired: true, conclusion: "FAILURE" }])), "failed")
+  assert.equal(verdictOf(pull([], { mergeable: "CONFLICTING" })), "conflict")
+  assert.equal(verdictOf(pull([], { state: "MERGED" })), "merged")
+})
+
+test("Claude and Codex return the same result shape", () => {
+  const claude = readEvents("claude", [JSON.stringify({ type: "result", session_id: "s", result: "ok", is_error: false })])
+  const codex = readEvents("codex", [
+    JSON.stringify({ type: "thread.started", thread_id: "s" }),
+    JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "ok" } }),
+    JSON.stringify({ type: "turn.completed", usage: {} }),
+  ])
+  assert.deepEqual(claude, codex)
+  assert.deepEqual(claude, { session: "s", text: "ok", failed: null, restUntil: null })
+})
+
+test("a met limit rests the account until the reset that the engine names", () => {
+  const limited = readEvents("claude", [
+    JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 50 } }),
+    JSON.stringify({ type: "result", session_id: "s", is_error: true, result: "limit" }),
+  ])
+  assert.equal(limited.restUntil, 50_000)
+  const codex = readEvents("codex", [JSON.stringify({ type: "turn.failed", error: { message: "You've hit your usage limit." } })], 0)
+  assert.equal(codex.restUntil, 30 * 60 * 1000)
+})
+
+test("both engines resume a session", () => {
+  const base = { home: "~/x", model: "m", effort: "high", cwd: "/w", session: "id" }
+  assert.ok(commandOf({ ...base, engine: "claude" }).args.join(" ").includes("--resume id"))
+  assert.deepEqual(commandOf({ ...base, engine: "codex" }).args.slice(0, 2), ["exec", "resume"])
+  assert.equal(commandOf({ ...base, engine: "codex" }).args.at(-2), "id")
+})
+
+test("an agent gets no GitHub, cloud or payment login", () => {
+  const env = agentEnvironment({ PATH: "/bin", GH_TOKEN: "x", AWS_PROFILE: "x", STRIPE_KEY: "x", CLAUDECODE: "1" }, { CLAUDE_CONFIG_DIR: "/c" })
+  assert.deepEqual(Object.keys(env).filter((name) => ["GH_TOKEN", "AWS_PROFILE", "STRIPE_KEY", "CLAUDECODE"].includes(name)), [])
+  assert.equal(env.CLAUDE_CONFIG_DIR, "/c")
+  assert.equal(env.GH_CONFIG_DIR, "/var/empty")
+})
+
+test("two slots share no port, database or device", () => {
+  const [a, b] = [slotOf(1), slotOf(2)]
+  for (const key of Object.keys(a)) assert.notEqual(a[key], b[key])
+  assert.throws(() => slotOf(10))
+  assert.ok(apiEnvironment(a).ConnectionStrings__DefaultConnection.includes("orbit_factory_1"))
+})
+
+test("the check runs only what the change reaches", () => {
+  const roots = { ui: "/ui", api: "/api", landing: "/landing" }
+  assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots), [])
+  assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web"])
+  assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
+})
+
+test("a change to the app needs a flow, and a change to tools, texts or tests does not", () => {
+  assert.equal(needsFlow({ ui: ["apps/web/components/habits/habit-row.tsx"] }), true)
+  assert.equal(needsFlow({ ui: ["packages/shared/src/i18n/en.json"] }), true)
+  assert.equal(needsFlow({ api: ["src/Orbit.Api/Controllers/HabitsController.cs"] }), true)
+  assert.equal(needsFlow({ ui: ["apps/web/__tests__/a.test.tsx", "apps/web/e2e/flows/a.spec.ts", "factory/run.mjs", "DESIGN.md"], api: ["tests/Orbit.Domain.Tests/HabitTests.cs"] }), false)
+})
+
+test("the proof finds the flows of each kind and leaves their shared parts out", () => {
+  const flows = flowsOf({
+    ui: ["apps/web/e2e/flows/create.spec.ts", "apps/web/e2e/flows/support.ts", ".maestro/flows/create.yaml", ".maestro/flows/parts/sign-in.yaml"],
+    api: ["tests/Orbit.Domain.Tests/HabitTests.cs", "tests/Shared/Builder.cs"],
+  })
+  assert.deepEqual(flows, { web: ["apps/web/e2e/flows/create.spec.ts"], phone: [".maestro/flows/create.yaml"], api: ["tests/Orbit.Domain.Tests/HabitTests.cs"] })
+})
