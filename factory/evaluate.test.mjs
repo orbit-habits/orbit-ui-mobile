@@ -1,0 +1,39 @@
+import assert from "node:assert/strict"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { test } from "node:test"
+import { background, slotOf, until } from "./app.mjs"
+import { evaluationEnvironment } from "./evaluate.mjs"
+
+const ports = slotOf(9)
+const settings = evaluationEnvironment(ports, { commit: "c".repeat(40), key: "key", certificate: { file: "a.pem", key: "a.key" }, ids: ["one", "two"] })
+const reset = readFileSync(new URL("../evals/astra/fixtures/reset.mjs", import.meta.url), "utf8")
+
+test("the API of an evaluation has each setting that the staging checks refuse to start without", () => {
+  const stripe = ["MonthlyPriceIdUsd", "YearlyPriceIdUsd", "MonthlyPriceIdBrl", "YearlyPriceIdBrl"].map((name) => `Stripe__${name}`)
+  const play = ["PackageName", "ServiceAccountJson", "ProductId", "MonthlyBasePlanId", "YearlyBasePlanId", "ReferralOfferId", "RtdnAudience", "RtdnServiceAccountEmail"].map((name) => `GooglePlay__${name}`)
+  for (const name of [...stripe, ...play]) assert.ok(settings[name], name)
+  assert.equal(settings.ASPNETCORE_ENVIRONMENT, "Staging")
+  assert.equal(settings.StagingEval__AccountIds, "one,two")
+})
+
+test("the fixture reset accepts the server and each account of an evaluation", () => {
+  const origins = /disposableEvalOrigins = \[(.*)\]/.exec(reset)[1]
+  assert.ok(origins.includes(`'${settings.ASPNETCORE_URLS}'`), origins)
+  const accepted = new RegExp(/!\/(\^.*orbit-eval.*\$)\/\.test\(profile\.email\)/.exec(reset)[1])
+  const emails = settings.TEST_ACCOUNTS.split(",").map((account) => account.split(":")[0])
+  assert.equal(new Set(emails).size, 8)
+  for (const email of emails) assert.match(email, accepted)
+})
+
+test("the wait for a program that dies at its start ends at once, and a newer program of the same log counts alone", async () => {
+  const state = mkdtempSync(join(tmpdir(), "wait-"))
+  const dead = background({ state }, "api", "node", ["-e", "console.log('no price'); process.exit(1)"], {})
+  const started = Date.now()
+  await assert.rejects(until("The API", () => false, 60, dead), /The API stopped at its start\.\nno price/)
+  assert.ok(Date.now() - started < 20_000)
+  const alive = background({ state }, "api", "node", ["-e", "setTimeout(() => {}, 3000)"], {})
+  await until("The API", () => true, 5, alive)
+  rmSync(state, { recursive: true })
+})

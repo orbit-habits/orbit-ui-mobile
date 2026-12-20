@@ -17,7 +17,6 @@ import { createConnection } from "node:net"
 import { homedir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { load } from "js-yaml"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const FACTORY = process.env.ORBIT_FACTORY_ROOT ?? join(homedir(), "Developer", "orbit-factory")
@@ -104,7 +103,7 @@ export function apiEnvironment(ports, host = "localhost") {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 const run = (command, args, options = {}) => spawnSync(command, args, { encoding: "utf8", maxBuffer: 1 << 26, ...options })
 
-function must(command, args, options) {
+export function must(command, args, options) {
   const result = run(command, args, options)
   if (result.status === 0) return result.stdout.trim()
   const reason = [result.stderr, result.stdout, result.error?.message].find((text) => text?.trim()) ?? ""
@@ -120,18 +119,25 @@ async function answers(url) {
   }
 }
 
-async function until(name, check, seconds, log) {
+/** The newest background program of each log. A wait for a program that ended ends at once. */
+const programs = new Map()
+const ended = (log) => {
+  const program = programs.get(log)
+  return program !== undefined && (program.exitCode !== null || program.signalCode !== null)
+}
+
+export async function until(name, check, seconds, log) {
   const end = Date.now() + seconds * 1000
-  while (Date.now() < end) {
+  while (Date.now() < end && !ended(log)) {
     if (await check()) return
     await sleep(500)
   }
   const tail = log && existsSync(log) ? `\n${readFileSync(log, "utf8").slice(-2500)}` : ""
-  throw new Error(`${name} did not start in ${seconds} s.${tail}`)
+  throw new Error(`${name} ${ended(log) ? "stopped at its start" : `did not start in ${seconds} s`}.${tail}`)
 }
 
-function context() {
-  const ports = slotOf(process.env.ORBIT_SLOT)
+export function context(slot = process.env.ORBIT_SLOT) {
+  const ports = slotOf(slot)
   const ui = resolve(process.env.ORBIT_UI ?? join(here, ".."))
   const api = resolve(process.env.ORBIT_API ?? join(ui, "..", "api"))
   const state = join(FACTORY, "state", `slot-${ports.slot}`)
@@ -139,16 +145,17 @@ function context() {
   return { ports, ui, api, state }
 }
 
-function background({ state }, name, command, args, options) {
+export function background({ state }, name, command, args, options) {
   const log = join(state, `${name}.log`)
   const output = openSync(log, "w")
   const child = spawn(command, args, { ...options, detached: true, stdio: ["ignore", output, output] })
   child.unref()
+  programs.set(log, child)
   writeFileSync(join(state, `${name}.pid`), String(child.pid))
   return log
 }
 
-function stop({ state }, name) {
+export function stop({ state }, name) {
   const file = join(state, `${name}.pid`)
   if (!existsSync(file)) return
   try {
@@ -159,19 +166,24 @@ function stop({ state }, name) {
   rmSync(file)
 }
 
-const psql = (statement, database = "postgres") => must("docker", ["exec", "orbit-factory-postgres", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-tAc", statement])
+export const psql = (statement, database = "postgres") => must("docker", ["exec", "orbit-factory-postgres", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-tAc", statement])
 
 function container(name, args) {
   if (run("docker", ["start", name]).status !== 0) must("docker", ["run", "-d", "--name", name, ...args])
 }
 
-async function upServices({ ports }) {
+export async function upServices({ ports }) {
   container("orbit-factory-postgres", ["-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-p", "5433:5432", "postgres:17"])
   container("orbit-storage", ["-e", "COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=local", "-p", "9090:9090", "adobe/s3mock:latest"])
   await until("The file storage", () => answers("http://localhost:9090/local"), 60)
   await until("Postgres", () => run("docker", ["exec", "orbit-factory-postgres", "pg_isready", "-U", "postgres"]).status === 0, 60)
   if (psql(`SELECT 1 FROM pg_database WHERE datname = '${ports.database}'`) !== "1") psql(`CREATE DATABASE ${ports.database}`)
 }
+
+/** The flags that a new database has off and production has on for every person. */
+const LIVE_FLAGS = ["ai_change_plan", "astra_block_first", "astra_conversation_recording"]
+export const setFlags = ({ database }, off = []) =>
+  psql(`UPDATE "AppFeatureFlags" SET "Enabled" = "Key" NOT IN ('${["", ...off].join("', '")}') WHERE "Key" IN ('${LIVE_FLAGS.join("', '")}')`, database)
 
 async function upApi(target) {
   const { ports, api } = target
@@ -182,6 +194,7 @@ async function upApi(target) {
   await launchApi(target)
   // The development app carries the version of app.json, which the release build replaces.
   psql(`UPDATE "AppConfigs" SET "Value" = '0.0.0' WHERE "Key" = 'MinSupportedVersion'`, ports.database)
+  setFlags(ports)
 }
 
 async function launchApi(target) {
@@ -416,6 +429,8 @@ function webFlow({ ports, ui, state }, files) {
 }
 
 export function phoneFlowTags(file) {
+  // The engine stops an app from a checkout with no installed packages, so only the flows load this one.
+  const { load } = createRequire(import.meta.url)("js-yaml")
   return load(readFileSync(file, "utf8").split(/^---\s*$/m, 1)[0])?.tags ?? []
 }
 

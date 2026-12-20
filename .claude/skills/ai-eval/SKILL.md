@@ -11,7 +11,9 @@ For an offline check, run `npm ci --prefix evals/astra --workspaces=false`, then
 
 ## The gate for the Orbit AI: the core set
 
-The gate is one live core-set run on staging at the `main` commit that holds every AI ticket of #2129, before the flag `ai_change_plan` turns on for every account. It is not one run for each AI pull request. A pull request that changes the AI in flag-off form, or fixes the current path, merges on its offline evals and unit tests. It names no live run as a merge condition. Run the gate from a local checkout, against the staging build of that `main` commit. Add no schedule and no automatic trigger. Regenerate `evals/astra/catalog.yaml` from a clean API checkout at the evaluated commit first. The run refuses another commit.
+The gate is one live core-set run at the `main` commit that holds every open AI ticket of the launch. It is not one run for each AI pull request. A pull request that changes the AI merges on its offline evals and unit tests. It names no live run as a merge condition. Add no schedule and no automatic trigger.
+
+`factory/evaluate.mjs` runs the gate against an API of this computer. It builds a clean API checkout, writes `evals/astra/catalog.yaml` for its commit, starts the API with the settings of staging, signs 8 accounts in, sets their flags and starts the runs. The free server of staging is too slow for this: at 4 accounts its processor stays at its limit, and cases fail on a timeout.
 
 `factory/release.mjs` refuses a production release that changes the AI until its merged report passes. The merge records the verdict, so run the merge on the machine of the factory.
 
@@ -19,11 +21,11 @@ The core set is `evals/astra/core/situations.yaml`. It holds 21 situations, each
 
 The human-phrasing set, `evals/astra/core/human-phrasings.yaml`, holds the words that people type. It runs in the must-pass run, and each of its cases is must-pass. A production turn that ends with no change list and no question becomes a case of this set within 24 hours. A new case changes `corpusDigest`, so the baseline of `main` runs again.
 
-The gate is two runs from `evals/astra`, then one merge:
+The gate is two runs, then one merge. `ORBIT_UI` and `ORBIT_API` name the two checkouts:
 
-- `npx promptfoo eval --config core/must-pass.promptfooconfig.yaml` runs the must-pass cases at k=3. A case passes only when all 3 attempts pass (pass^3).
-- `npx promptfoo eval --config core/other.promptfooconfig.yaml` runs the other cases at k=1.
-- `node core/merge.mjs --run-cost-usd <measured cost> --baseline <baseline summary.json> <run summaries>` writes the core report with the verdict.
+- `node factory/evaluate.mjs change-plan must-pass` runs the must-pass cases at k=3. A case passes only when all 3 attempts pass (pass^3).
+- `node factory/evaluate.mjs change-plan other` runs the other cases at k=1.
+- `node core/merge.mjs --run-cost-usd <measured cost> --baseline <baseline summary.json> <run summaries>`, from `evals/astra`, writes the core report with the verdict.
 
 The gate passes when all of these hold:
 
@@ -48,16 +50,16 @@ The server owns the model and the effort, from the newest accepted model ADR. Se
 
 ## Spend rules
 
-Eval traffic uses `AI__EvalApiKey`, the separate key of the `Orbit Eval` project with a hard monthly limit. An eval account without that key fails closed. The API enforces `AI__EvalDailyBudgetUsd`, a shared ceiling for each UTC day and environment: 1.20 USD on staging and 0.50 USD on production. It counts every eval account, also an `astra_eval_unmetered` account.
+Eval traffic uses `AI__EvalApiKey`, the separate key of the `Orbit Eval` project with a hard monthly limit. An eval account without that key fails closed. The API enforces `AI__EvalDailyBudgetUsd`, a shared ceiling for each UTC day and environment. It counts every eval account, also an `astra_eval_unmetered` account. The API of `factory/evaluate.mjs` has the ceiling of staging, and its database holds the count of the day. Never delete that database.
 
 - When a ceiling stop would keep a run that the owner needs today from ending today, raise `AI__EvalDailyBudgetUsd` on the staging service to the value that the rest of the run needs. Write the old and the new value in the ticket, then continue.
 - Any other ceiling stop ends the window of that UTC day. The run continues with its incomplete cases in the next window.
 - Never continue on another account, key or environment. Never reset a counter or rotate accounts.
 - The launch corpus gate runs once, with a 2 USD ceiling for that run. The ceiling returns to the daily value of its environment after it.
 
-Write the cost estimate on the ticket before any paid-key run: cases x attempts x calls x price, from the newest measured figures. Record the actual cost there afterward. Read it from the daily `AI cost` line of the API for the eval purpose, and pass it to the merge as `--run-cost-usd`.
+Write the cost estimate on the ticket before any paid-key run: cases x attempts x calls x price, from the newest measured figures. Record the actual cost there afterward. `factory/evaluate.mjs` prints it at the end of each run. Pass the sum of the runs to the merge as `--run-cost-usd`.
 
-Use the configured disposable eval accounts and their fixture reset executable. Never use a personal account. Enable the `astra_eval_trace` account flag through `/flag` only for disposable fixtures, record its previous state, and restore it after the run. For a `change-plan` run, turn on `ai_change_plan` for the eval accounts in the same way. Confirm that the environment and credentials exist without you showing their values.
+Use only the disposable eval accounts that `factory/evaluate.mjs` makes. Never use a personal account, and never show the value of a key or a session.
 
 ## Reports
 

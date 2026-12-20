@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { cpSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, codexWeek, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
@@ -56,6 +58,14 @@ test("an account rests while it is over one seventh of its week for each day tha
   assert.equal(dayLine({ used: 1, resetsAt }), resetsAt)
 })
 
+test("the engine stops an app from a checkout with no installed packages", () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "no-packages-")))
+  for (const file of ["factory", "tools/lib"]) cpSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), join(folder, file), { recursive: true })
+  const { stderr } = spawnSync("node", [join(folder, "factory", "app.mjs"), "nothing"], { encoding: "utf8", env: { ...process.env, ORBIT_FACTORY_ROOT: folder } })
+  assert.match(stderr, /^usage: /)
+  rmSync(folder, { recursive: true })
+})
+
 test("an account works again at once when the config takes its day line away", async () => {
   const folder = mkdtempSync(join(tmpdir(), "pool-"))
   const chat = join(folder, "chat.json")
@@ -63,8 +73,10 @@ test("an account works again at once when the config takes its day line away", a
   const first = { name: "pool-test-first", agents: 1, chat }
   const second = { name: "pool-test-second", agents: 1 }
   let accounts = [{ ...first, dayLine: true }, second]
-  const pool = poolOf(() => ({ accounts }))
+  const said = []
+  const pool = poolOf(() => ({ accounts }), (text) => said.push(text))
   assert.equal((await pool.take()).name, second.name)
+  assert.match(said.join(), /^pool-test-first used 99% of its week/)
   accounts = [first, second]
   assert.equal((await pool.take()).name, first.name)
   rmSync(folder, { recursive: true })

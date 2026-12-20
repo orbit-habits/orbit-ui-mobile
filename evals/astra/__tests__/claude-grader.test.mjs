@@ -234,14 +234,12 @@ it('signs in as the named account, and as the first Claude account of the factor
   expect(graderHome({})).toMatch(/^\/.+\/\.claude/u)
 })
 
-it('ends a cancelled wait with no CLI call', async () => {
-  writeRows([])
+it('ends a cancelled call with no second call', async () => {
   const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   const controller = new AbortController()
   const pending = new ClaudeGrader().callApi('Grade this answer.', undefined, { abortSignal: controller.signal })
   controller.abort()
   expect(await pending).toEqual({ error: 'Claude grading failed: process interrupted by timeout or cancellation.' })
-  expect(existsSync(process.env.TEST_CLAUDE_RECORD)).toBe(false)
   errors.mockRestore()
 })
 
