@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, codexWeek, commandOf, isLost, readEvents } from "./agent.mjs"
-import { apiEnvironment, slotOf } from "./app.mjs"
+import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { flowsOf, needsFlow, testFilter } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
@@ -154,6 +154,16 @@ test("two slots share no port, database or device", () => {
   for (const key of Object.keys(a)) assert.notEqual(a[key], b[key])
   assert.throws(() => slotOf(10))
   assert.ok(apiEnvironment(a).ConnectionStrings__DefaultConnection.includes("orbit_factory_1"))
+})
+
+test("two phones that ask for Metro at once start one Metro", async () => {
+  const started = new Map()
+  let starts = 0
+  const start = async () => { starts += 1; await sleep(5); return "metro" }
+  assert.deepEqual(await Promise.all([startOnce(started, 8200, start), startOnce(started, 8200, start)]), ["metro", "metro"])
+  assert.equal(starts, 1)
+  await startOnce(started, 8201, start)
+  assert.equal(starts, 2)
 })
 
 test("the check runs only what the change reaches", () => {

@@ -321,7 +321,16 @@ function buildIos(mobile) {
   return join(data, "Build", "Products", "Debug-iphonesimulator", "Orbit.app")
 }
 
-async function upMetro(target) {
+/** One start for each key. `up android ios` asks for Metro twice at once, and a second Metro on the same port stops at its start. */
+export function startOnce(started, key, start) {
+  if (!started.has(key)) started.set(key, start())
+  return started.get(key)
+}
+
+const metros = new Map()
+const upMetro = (target) => startOnce(metros, target.ports.metro, () => startMetro(target))
+
+async function startMetro(target) {
   const { ports, ui } = target
   const status = `http://localhost:${ports.metro}/status`
   if (await answers(status)) return
