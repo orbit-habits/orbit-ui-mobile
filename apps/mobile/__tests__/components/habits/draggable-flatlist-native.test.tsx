@@ -163,3 +163,7 @@ it.each([
   expect(selectedRows()[0]!.selected).toBe(false)
   if (nested) expect(tree!.root.findAllByType(ReactNative.ScrollView)[0]!.props.scrollEnabled).toBe(true)
 })
+
+it('reads only the React Native values that the list uses', async () => {
+  expect(new Set(Object.keys(await import('@/lib/draggable-flatlist-native')))).toEqual(new Set(['findNodeHandle', 'InteractionManager', 'LogBox', 'Platform', 'StyleSheet']))
+})
