@@ -148,12 +148,11 @@ export function preview(name = 'Cholesterol exam') {
 // with the child drafts as its proposedValue.
 export function createPreview(habits) {
   const template = preview().items[0]
-  const shown = (value) => typeof value === 'boolean' ? (value ? 'True' : 'False') : String(value)
   return { ...preview(), changeTargetCount: habits.length, items: habits.map((habit, index) => ({
     ...template, itemId: String(index), entityName: habit.title,
     fields: Object.entries(habit).filter(([field, value]) => value !== null && (field === 'sub_habits' || typeof value !== 'object'))
       .map(([field, value]) => ({ ...template.fields[0], entityName: habit.title, field, valueType: 'text',
-        newValue: field === 'sub_habits' ? JSON.stringify(value) : shown(value), proposedValue: value })) })) }
+        newValue: field === 'sub_habits' ? JSON.stringify(value) : String(value), proposedValue: value })) })) }
 }
 
 // Producer fixture: #1754 ProcessUserChatCommandHandlerTests.Timing read turn.

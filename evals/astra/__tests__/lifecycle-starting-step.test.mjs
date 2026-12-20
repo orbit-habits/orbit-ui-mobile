@@ -154,17 +154,16 @@ describe('the setup turn of a starting-step case', () => {
 })
 
 // Each row that a save-task case states, with the row of a preview that breaks that row alone. The preview shows a row for each
-// argument that the model passed (AgentArgumentPreview.Build: days as the JSON text of the list, a boolean as True or False).
+// argument that the model passed (AgentArgumentPreview.Build: days as the JSON text of the list, a boolean as true or false).
 const taskViolations = {
   title: { title: [null, 'Study'] },
   frequency_unit: { frequency_unit: [null, 'Day'] },
   frequency_quantity: { frequency_quantity: [null, '3', 'number'] },
   days: { days: [null, '["Monday"]', 'array'] },
-  is_bad_habit: { is_bad_habit: [null, 'True', 'boolean'] },
-  is_general: { is_general: [null, 'True', 'boolean'] },
+  is_bad_habit: { is_bad_habit: [null, 'true', 'boolean'] },
+  is_general: { is_general: [null, 'true', 'boolean'] },
   parent_habit_id: { parent_habit_id: [null, 'Water'] },
 }
-const lowercaseFlags = { is_bad_habit: { is_bad_habit: [null, 'false', 'boolean'] }, is_general: { is_general: [null, 'false', 'boolean'] } }
 const withoutRow = (vars, field) => ({ ...vars.outcome, changes: vars.outcome.changes.map((change) => ({ ...change,
   fields: Object.fromEntries(Object.entries(change.fields).filter(([name]) => name !== field)) })) })
 
@@ -196,14 +195,15 @@ describe.each(['en', 'pt-BR'])('a save case of a starting step in %s', (locale) 
     expect((await graded({ ...vars, outcome: withoutRow(vars, field) }, held)).pass, `without ${field}`).toBe(true)
   })
 
-  it.each(Object.entries(lowercaseFlags))('fails the flag %s in another case than the exact text of the preview', async (field, row) => {
+  it.each(['is_bad_habit', 'is_general'])('grades the flag %s in the capital form of an older API build', async (field) => {
     const { vars, block } = await prepare(saveTask)
-    expect(await graded(vars, taskHeld(block.suggestion.step, row))).toMatchObject({ pass: false })
+    expect(await graded(vars, taskHeld(block.suggestion.step, { [field]: [null, 'False', 'boolean'] }))).toMatchObject({ pass: true })
+    expect(await graded(vars, taskHeld(block.suggestion.step, { [field]: [null, 'True', 'boolean'] }))).toMatchObject({ pass: false })
   })
 
   it('passes a saved task whose preview shows no day, no flag and no parent, or shows them empty', async () => {
     const { vars, block } = await prepare(saveTask)
-    const shown = { days: [null, '[]', 'array'], is_bad_habit: [null, 'False', 'boolean'], is_general: [null, 'False', 'boolean'], parent_habit_id: [null, 'No parent'] }
+    const shown = { days: [null, '[]', 'array'], is_bad_habit: [null, 'false', 'boolean'], is_general: [null, 'false', 'boolean'], parent_habit_id: [null, 'No parent'] }
     expect(await graded(vars, taskHeld(block.suggestion.step, shown))).toMatchObject({ pass: true })
   })
 

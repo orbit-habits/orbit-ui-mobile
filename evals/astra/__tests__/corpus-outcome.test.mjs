@@ -149,7 +149,7 @@ describe('the tool names of the trace', () => {
   // The server derives this row: no held write names its field, so the grader needs the trace and reads no name in it.
   const held = () => {
     const preview_ = meditar()
-    preview_.items[0].fields.push({ ...preview_.items[0].fields[0], field: 'reminder_enabled', newValue: 'False', proposedValue: false, provenance: 'stored' })
+    preview_.items[0].fields.push({ ...preview_.items[0].fields[0], field: 'reminder_enabled', newValue: 'false', proposedValue: false, provenance: 'stored' })
     return preview_
   }
 
@@ -341,7 +341,7 @@ describe('the kinds that the change list gained', () => {
     expect(changes.map((change) => [change.kind, change.fields.title])).toEqual([
       ['create', 'Cholesterol exam at home'], ['create', 'Other blood tests at home'], ['create', 'Stop taking multivitamins'],
       ['create', "Don't go to Muay Thai"], ['create', 'Fast until the collection']])
-    expect(changes[2].fields).toMatchObject({ frequency_unit: 'Day', due_date: '2026-10-27', end_date: '2026-10-30', is_bad_habit: 'False' })
+    expect(changes[2].fields).toMatchObject({ frequency_unit: 'Day', due_date: '2026-10-27', end_date: '2026-10-30', is_bad_habit: 'false' })
     expect(changes[4].fields).toMatchObject({ frequency_unit: 'Day', due_date: '2026-10-30', due_end_time: '13:30' })
   })
 
@@ -385,7 +385,7 @@ describe('the kinds that the change list gained', () => {
     // of its field as the old value (HabitValues, with the title for the habit_id row and the encoded children for
     // sub_habits), and PreserveReuseParent adds a parent row that leaves the stored parent as it is. The seeded parents
     // are daily habits with no emoji and no reminder.
-    const stored = { frequency_unit: 'Day', frequency_quantity: '1', is_general: 'False', is_bad_habit: 'False', is_flexible: 'False' }
+    const stored = { frequency_unit: 'Day', frequency_quantity: '1', is_general: 'false', is_bad_habit: 'false', is_flexible: 'false' }
     const wrapped = (parentIds, edits = [{}, {}]) => {
       const held = createBulkPreview(structuredClone(wrapperDrafts).map((draft, index) => ({ ...draft, habit_id: parentIds[index], ...edits[index] })))
       held.items.forEach((item, index) => {
