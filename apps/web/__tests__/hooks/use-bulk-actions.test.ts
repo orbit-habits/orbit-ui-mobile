@@ -1,52 +1,31 @@
-import { createMockHabit } from '@orbit/shared/__tests__/factories'
+import { createMockHabit, createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
-import { useLayoutEffect } from 'react'
+import { renderHook, act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { createElement, useLayoutEffect, type ReactNode } from 'react'
 import { useBulkActions } from '@/hooks/use-bulk-actions'
-import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import type { HabitScheduleItem, NormalizedHabit } from '@orbit/shared/types/habit'
 import type { HabitListHandle } from '@/components/habits/habit-list'
 import { holdAccount, recoverSameAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 import { useUIStore } from '@/stores/ui-store'
+import { API } from '@orbit/shared/api'
+import { goalKeys, habitKeys, profileKeys } from '@orbit/shared/query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Toast } from '@/components/ui/toast'
+import { makeAccessToken } from '@/__tests__/helpers/auth-token'
+import { useAppToastStore } from '@/stores/app-toast-store'
 
-const bulkDelete = { mutateAsync: vi.fn() }
-const bulkLog = { mutateAsync: vi.fn() }
-const bulkSkip = { mutateAsync: vi.fn() }
-const bulkMove = { mutateAsync: vi.fn() }
-const showToast = vi.fn()
-const showQueued = vi.fn()
 const VIEWED_DATE = '2026-04-01'
+const LIST_KEY = habitKeys.list({ dateFrom: VIEWED_DATE, dateTo: VIEWED_DATE })
+const [MOVE_A, MOVE_B, MOVE_C, MOVE_PARENT] = [1, 2, 3, 4].map((n) => `00000000-0000-4000-8000-00000000000${n}`) as [string, string, string, string]
+const mockFetch = vi.fn()
+const cookieAccount = vi.hoisted(() => ({ current: 'user-1' }))
+const queuedReplies: Array<() => Response | Promise<Response>> = []
 
-vi.mock('@/hooks/use-habits', () => ({
-  useBulkDeleteHabits: () => bulkDelete,
-  useBulkLogHabits: () => bulkLog,
-  useBulkSkipHabits: () => bulkSkip,
-  useBulkMoveHabitParent: () => bulkMove,
-}))
-
-vi.mock('@/hooks/use-bulk-delete-habits', () => {
-
-return { useBulkDeleteHabits: () => bulkDelete }
-})
-
-vi.mock('@/hooks/use-bulk-log-habits', () => {
-
-return { useBulkLogHabits: () => bulkLog }
-})
-
-vi.mock('@/hooks/use-bulk-skip-habits', () => {
-
-return { useBulkSkipHabits: () => bulkSkip }
-})
-
-vi.mock('@/hooks/use-bulk-move-habit-parent', () => {
-
-return { useBulkMoveHabitParent: () => bulkMove }
-})
-
-vi.mock('@/hooks/use-app-toast', () => ({
-  useAppToast: () => ({ showToast, showQueued }),
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: makeAccessToken(cookieAccount.current) } : undefined), set: vi.fn() }),
 }))
 
 const translationLocale = vi.hoisted(() => ({ current: 'en' }))
@@ -57,6 +36,28 @@ vi.mock('next-intl', async (importOriginal) => {
     locale: translationLocale.current, messages: translationLocale.current === 'en' ? en : ptBR,
   }) }
 })
+
+function ToastHost() {
+  const current = useAppToastStore((state) => state.currentToast)
+  if (!current) return null
+  const { id, toast } = current
+  const hosted = (toast.kind === 'neutral' || toast.kind === 'lost') && toast.actionLabel ? { ...toast, onAction: () => useAppToastStore.getState().triggerAction(id) } : toast
+  return createElement(Toast, { key: id, ...hosted, onDismiss: () => useAppToastStore.getState().dismissToast(id) })
+}
+const createWrapper = (client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) =>
+  function Wrapper({ children }: { children?: ReactNode }) { return createElement(QueryClientProvider, { client }, children, createElement(ToastHost)) }
+const apiCalls = (method: string, path: string) => mockFetch.mock.calls.filter(([url, init]) =>
+  ((init as RequestInit | undefined)?.method ?? 'GET') === method && new URL(String(url), 'http://localhost').pathname === path)
+const sentBodies = (method: string, path: string) => apiCalls(method, path).map(([, init]) => JSON.parse((init as { body: string }).body) as Record<string, unknown>)
+const sentItems = (path: string) => sentBodies('POST', path).map((body) => body.items)
+const renderedToast = () => document.querySelector('[data-toast-message]')?.textContent ?? null
+const retryButtonLabel = () => (translationLocale.current === 'en' ? 'Retry failed only' : 'Tentar de novo')
+function holdNextReply() {
+  let resolve!: (response: Response) => void
+  const reply = new Promise<Response>((res) => { resolve = res })
+  queuedReplies.push(() => reply)
+  return (body: unknown) => resolve(Response.json(body))
+}
 
 function renderBulkActions(
   selectedHabitIds: Set<string>,
@@ -73,6 +74,13 @@ function renderBulkActions(
   const habitListRef = {
     current: { settleBulkHabitResolutions },
   } as unknown as React.RefObject<HabitListHandle | null>
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  client.setQueryData(LIST_KEY, Array.from(habitsById.values(), (h) => createMockHabitScheduleItem({
+    id: h.id, ...(h.isGeneral ? { isGeneral: true, frequencyUnit: null } : {}),
+    dueDate: VIEWED_DATE, scheduledDates: [VIEWED_DATE], instances: [{ date: VIEWED_DATE, status: 'Pending', logId: null }],
+  })))
+  client.setQueryData(goalKeys.list({}), [])
+  client.setQueryData(profileKeys.detail(), createMockProfile({ timeZone: accountTimeZone ?? 'UTC' }))
 
   const { result, rerender } = renderHook(() => {
     const actions = useBulkActions({
@@ -89,10 +97,10 @@ function renderBulkActions(
       if (currentCompletionReadOnly) onReadOnlyCommit?.()
     })
     return actions
-  })
+  }, { wrapper: createWrapper(client) })
 
   return {
-    result, onSuccess, onPartialFailure, settleBulkHabitResolutions,
+    client, result, onSuccess, onPartialFailure, settleBulkHabitResolutions,
     setHabitsById(value: Map<string, NormalizedHabit>) {
       currentHabitsById = value
       rerender()
@@ -104,9 +112,25 @@ function renderBulkActions(
   }
 }
 
-function bulkSuccess(ids: string[]) {
-  return { results: ids.map((habitId) => ({ habitId, status: 'Success' as const })) }
+function bulkSuccess(ids: string[], log = false) {
+  return { results: ids.map((habitId, index) => ({ index, habitId, status: 'Success' as const, ...(log ? { logId: `log-${habitId}` } : {}), error: null })) }
 }
+
+function resetBulkTest() {
+  queuedReplies.length = 0
+  cookieAccount.current = 'user-1'
+  mockFetch.mockReset().mockImplementation((url: unknown, init?: RequestInit) => {
+    if (queuedReplies.length > 0) return Promise.resolve(queuedReplies.shift()!())
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { items?: { habitId: string }[]; habitIds?: string[] } : {}
+    const ids = body.items?.map((item) => item.habitId) ?? body.habitIds ?? []
+    return Promise.resolve(Response.json(bulkSuccess(ids, new URL(String(url), 'http://localhost').pathname === API.habits.bulkLog)))
+  })
+  vi.stubGlobal('fetch', mockFetch)
+  holdAccount('user-1')
+  useAppToastStore.getState().dismissAllToasts()
+  useUIStore.setState(useUIStore.getInitialState())
+}
+beforeEach(resetBulkTest)
 
 describe('useBulkActions reversibility boundary', () => {
   it.each([false, true])('excludes General habits from bulk Skip, mixed=%s', async (mixed) => {
@@ -116,8 +140,7 @@ describe('useBulkActions reversibility boundary', () => {
     const { result } = renderBulkActions(new Set(habits.map(habit => habit.id)), false,
       new Map(habits.map(habit => [habit.id, habit])))
     await act(async () => { await result.current.confirmBulkSkip() })
-    if (mixed) expect(bulkSkip.mutateAsync).toHaveBeenCalledWith([{ habitId: 'daily', date: VIEWED_DATE }])
-    else expect(bulkSkip.mutateAsync).not.toHaveBeenCalled()
+    expect(sentItems(API.habits.bulkSkip)).toEqual(mixed ? [[{ habitId: 'daily', date: VIEWED_DATE }]] : [])
     expect(result.current.skippableCount).toBe(mixed ? 1 : 0)
   })
 
@@ -125,7 +148,6 @@ describe('useBulkActions reversibility boundary', () => {
     const general = createMockHabit({ id: 'general', isGeneral: true, frequencyUnit: null })
     const daily = createMockHabit({ id: 'daily' })
     const habits = mixed ? [general, daily] : [general]
-    bulkSkip.mutateAsync.mockResolvedValue(bulkSuccess(['daily']))
     const { result, setHabitsById } = renderBulkActions(new Set(habits.map(habit => habit.id)), false,
       new Map(habits.map(habit => [habit.id, habit])))
 
@@ -133,18 +155,7 @@ describe('useBulkActions reversibility boundary', () => {
 
     expect(result.current.skippableCount).toBe(mixed ? 1 : 0)
     await act(async () => { await result.current.confirmBulkSkip() })
-    if (mixed) expect(bulkSkip.mutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'daily', date: VIEWED_DATE }])
-    else expect(bulkSkip.mutateAsync).not.toHaveBeenCalled()
-  })
-
-  beforeEach(() => {
-    showToast.mockReset()
-    showQueued.mockReset()
-    bulkDelete.mutateAsync.mockReset().mockResolvedValue(bulkSuccess(['h-1']))
-    bulkLog.mutateAsync.mockReset().mockResolvedValue(bulkSuccess(['h-1', 'h-2']))
-    bulkSkip.mutateAsync.mockReset().mockResolvedValue(bulkSuccess(['h-1', 'h-2']))
-    vi.stubGlobal('fetch', vi.fn())
-    holdAccount('user-1')
+    expect(sentItems(API.habits.bulkSkip)).toEqual(mixed ? [[{ habitId: 'daily', date: VIEWED_DATE }]] : [])
   })
 
   afterEach(() => {
@@ -158,23 +169,22 @@ describe('useBulkActions reversibility boundary', () => {
     { locale: 'pt-BR', reason: 'Este hábito ainda não está disponível nessa data.', message: 'Não foi possível atualizar 2 linhas selecionadas.' },
   ])('retries only transient rows from a mixed skip and explains the permanent reason in $locale', async ({ locale, reason, message }) => {
     translationLocale.current = locale
-    bulkSkip.mutateAsync.mockResolvedValueOnce({ results: [
+    queuedReplies.push(() => Response.json({ results: [
       { index: 0, status: 'Failed', habitId: 'permanent', error: 'Not due', errorCode: 'HABIT_NOT_YET_DUE' },
       { index: 1, status: 'Failed', habitId: 'retry-a', error: 'Conflict', errorCode: 'CONCURRENT_UPDATE_CONFLICT' },
       { index: 2, status: 'Failed', habitId: 'retry-b', error: 'Server failed', errorCode: 'MUTATION_FAILED' },
       { index: 3, status: 'Success', habitId: 'done', error: null, errorCode: null },
-    ] }).mockResolvedValueOnce(bulkSuccess(['retry-a', 'retry-b']))
+    ] }))
     const { result, onPartialFailure, onSuccess, settleBulkHabitResolutions } = renderBulkActions(new Set(['permanent', 'retry-a', 'retry-b', 'done']))
     await act(async () => { await result.current.confirmBulkSkip() })
     expect(onPartialFailure).toHaveBeenCalledWith(['retry-a', 'retry-b'])
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith([{ habitId: 'done', mode: 'skip' }], VIEWED_DATE)
-    expect(showQueued.mock.calls[0]?.[0]).toBe(`${reason}\n${message}`)
-    const retry = showQueued.mock.calls[0]?.[2] as (() => void)
-    await act(async () => { retry(); await Promise.resolve() })
-    expect(bulkSkip.mutateAsync).toHaveBeenLastCalledWith([
+    expect(renderedToast()).toBe(`${reason}\n${message}`)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: retryButtonLabel() })) })
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
+    expect(sentItems(API.habits.bulkSkip).at(-1)).toEqual([
       { habitId: 'retry-a', date: VIEWED_DATE }, { habitId: 'retry-b', date: VIEWED_DATE },
     ])
-    expect(onSuccess).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -182,15 +192,15 @@ describe('useBulkActions reversibility boundary', () => {
     { locale: 'pt-BR', reason: 'Este hábito já foi feito nessa data.' },
   ])('clears a permanently rejected skip and explains it without Retry in $locale', async ({ locale, reason }) => {
     translationLocale.current = locale
-    bulkSkip.mutateAsync.mockResolvedValueOnce({ results: [
+    queuedReplies.push(() => Response.json({ results: [
       { index: 0, status: 'Failed', habitId: 'h-1', error: 'Already completed', errorCode: 'HABIT_ALREADY_COMPLETED' },
-    ] })
+    ] }))
     const { result, onSuccess, onPartialFailure } = renderBulkActions(new Set(['h-1']))
     await act(async () => { await result.current.confirmBulkSkip() })
     expect(onSuccess).toHaveBeenCalledOnce()
     expect(onPartialFailure).not.toHaveBeenCalled()
-    expect(showToast).toHaveBeenCalledWith(reason)
-    expect(showQueued).not.toHaveBeenCalled()
+    expect(renderedToast()).toBe(reason)
+    expect(screen.queryByRole('button', { name: retryButtonLabel() })).toBeNull()
     translationLocale.current = 'en'
   })
 
@@ -199,32 +209,31 @@ describe('useBulkActions reversibility boundary', () => {
     { locale: 'pt-BR', message: 'Não foi possível atualizar 1 linha selecionada.' },
   ])('keeps only transient skip failures selected with a singular Retry message in $locale', async ({ locale, message }) => {
     translationLocale.current = locale
-    bulkSkip.mutateAsync.mockResolvedValueOnce({ results: [
+    queuedReplies.push(() => Response.json({ results: [
       { index: 0, status: 'Success', habitId: 'h-1', error: null, errorCode: null },
       { index: 1, status: 'Failed', habitId: 'h-2', error: 'Mutation failed', errorCode: 'MUTATION_FAILED' },
-    ] }).mockResolvedValueOnce(bulkSuccess(['h-2']))
+    ] }))
     const { result, onSuccess, onPartialFailure } = renderBulkActions(new Set(['h-1', 'h-2']))
     await act(async () => { await result.current.confirmBulkSkip() })
     expect(onPartialFailure).toHaveBeenCalledWith(['h-2'])
     expect(onSuccess).not.toHaveBeenCalled()
-    expect(showQueued.mock.calls[0]?.[0]).toBe(message)
-    const retry = showQueued.mock.calls[0]?.[2] as (() => void)
-    expect(retry).toBeTypeOf('function')
-    await act(async () => { retry(); await Promise.resolve() })
-    expect(bulkSkip.mutateAsync).toHaveBeenLastCalledWith([{ habitId: 'h-2', date: VIEWED_DATE }])
+    expect(renderedToast()).toBe(message)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: retryButtonLabel() })) })
+    await waitFor(() => expect(sentItems(API.habits.bulkSkip)).toHaveLength(2))
+    expect(sentItems(API.habits.bulkSkip).at(-1)).toEqual([{ habitId: 'h-2', date: VIEWED_DATE }])
     translationLocale.current = 'en'
   })
 
   it.each([
-    ['log', bulkLog, 'confirmBulkLog'],
-    ['skip', bulkSkip, 'confirmBulkSkip'],
-  ] as const)('blocks bulk %s after account midnight without a rerender', async (_name, mutation, action) => {
+    ['log', API.habits.bulkLog, 'confirmBulkLog'],
+    ['skip', API.habits.bulkSkip, 'confirmBulkSkip'],
+  ] as const)('blocks bulk %s after account midnight without a rerender', async (_name, path, action) => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-04-09T09:59:00Z'))
     const { result } = renderBulkActions(new Set(['h-1']), false, undefined, undefined, 'Pacific/Honolulu')
     vi.setSystemTime(new Date('2026-04-09T10:01:00Z'))
     await act(async () => { await result.current[action]() })
-    expect(mutation.mutateAsync).not.toHaveBeenCalled()
+    expect(apiCalls('POST', path)).toHaveLength(0)
   })
 
   it('disarms the delete confirmation when another account replaces the tab', async () => {
@@ -235,22 +244,21 @@ describe('useBulkActions reversibility boundary', () => {
     await replaceAccountWith('user-2')
 
     expect(result.current.showBulkDeleteConfirm).toBe(false)
-    expect(bulkDelete.mutateAsync).not.toHaveBeenCalled()
+    expect(apiCalls('DELETE', API.habits.bulk)).toHaveLength(0)
   })
 
   it('does not apply an old bulk result after another account replaces the tab', async () => {
-    let finishLog!: (value: ReturnType<typeof bulkSuccess>) => void
-    bulkLog.mutateAsync.mockImplementationOnce(() => new Promise((resolve) => { finishLog = resolve }))
+    const finishLog = holdNextReply()
     const { result, onSuccess, settleBulkHabitResolutions } = renderBulkActions(new Set(['h-1']))
     act(() => { void result.current.confirmBulkLog() })
-    expect(bulkLog.mutateAsync).toHaveBeenCalledOnce()
+    await waitFor(() => expect(apiCalls('POST', API.habits.bulkLog)).toHaveLength(1))
 
     await replaceAccountWith('user-2')
-    await act(async () => { finishLog(bulkSuccess(['h-1'])) })
+    await act(async () => { finishLog(bulkSuccess(['h-1'], true)) })
 
     expect(settleBulkHabitResolutions).not.toHaveBeenCalled()
     expect(onSuccess).not.toHaveBeenCalled()
-    expect(showToast).not.toHaveBeenCalled()
+    expect(renderedToast()).toBeNull()
   })
 
   it('keeps the delete confirmation when the same account recovers from a rejected refresh', async () => {
@@ -263,20 +271,20 @@ describe('useBulkActions reversibility boundary', () => {
   })
 
   it('skips the selection on the viewed historical date with no confirmation state to clear', async () => {
-    const { result, onSuccess, settleBulkHabitResolutions } = renderBulkActions(
+    const { client, result, onSuccess, settleBulkHabitResolutions } = renderBulkActions(
       new Set(['h-1', 'h-2']),
     )
 
     expect(result.current).not.toHaveProperty('showBulkSkipConfirm')
+    expect(client.getQueryState(profileKeys.detail())?.isInvalidated).toBe(false)
 
     await act(async () => {
       await result.current.confirmBulkSkip()
     })
 
-    expect(bulkSkip.mutateAsync).toHaveBeenCalledWith([
-      { habitId: 'h-1', date: VIEWED_DATE },
-      { habitId: 'h-2', date: VIEWED_DATE },
-    ])
+    expect(sentItems(API.habits.bulkSkip)).toEqual([[{ habitId: 'h-1', date: VIEWED_DATE }, { habitId: 'h-2', date: VIEWED_DATE }]])
+    expect(client.getQueryData<HabitScheduleItem[]>(LIST_KEY)?.map((item) => [item.id, item.scheduledDates])).toEqual([['h-1', []], ['h-2', []]])
+    expect(client.getQueryState(profileKeys.detail())?.isInvalidated).toBe(true)
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith([
       { habitId: 'h-1', mode: 'skip' },
       { habitId: 'h-2', mode: 'skip' },
@@ -285,20 +293,20 @@ describe('useBulkActions reversibility boundary', () => {
   })
 
   it('logs the selection on the viewed historical date with no confirmation state to clear', async () => {
-    const { result, onSuccess, settleBulkHabitResolutions } = renderBulkActions(
+    const { client, result, onSuccess, settleBulkHabitResolutions } = renderBulkActions(
       new Set(['h-1', 'h-2']),
     )
 
     expect(result.current).not.toHaveProperty('showBulkLogConfirm')
+    expect(client.getQueryState(goalKeys.list({}))?.isInvalidated).toBe(false)
 
     await act(async () => {
       await result.current.confirmBulkLog()
     })
 
-    expect(bulkLog.mutateAsync).toHaveBeenCalledWith([
-      { habitId: 'h-1', date: VIEWED_DATE },
-      { habitId: 'h-2', date: VIEWED_DATE },
-    ])
+    expect(sentItems(API.habits.bulkLog)).toEqual([[{ habitId: 'h-1', date: VIEWED_DATE }, { habitId: 'h-2', date: VIEWED_DATE }]])
+    expect(client.getQueryData<HabitScheduleItem[]>(LIST_KEY)?.map((item) => [item.id, item.isCompleted])).toEqual([['h-1', true], ['h-2', true]])
+    expect(client.getQueryState(goalKeys.list({}))?.isInvalidated).toBe(true)
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith([
       { habitId: 'h-1', mode: 'log' },
       { habitId: 'h-2', mode: 'log' },
@@ -306,31 +314,32 @@ describe('useBulkActions reversibility boundary', () => {
     expect(onSuccess).toHaveBeenCalledTimes(1)
   })
 
-  it('does not offer a retry when a bulk write is refused after an account switch', async () => {
-    bulkLog.mutateAsync.mockRejectedValue({ code: 'ACCOUNT_CHANGED', status: 409 })
-    const { result, onPartialFailure } = renderBulkActions(new Set(['h-1']))
-
+  it.each(['log', 'skip', 'delete', 'move'] as const)('sends the held account to bulk %s and offers no retry on account switch', async (action) => {
+    cookieAccount.current = 'user-2'
+    const { result, onPartialFailure } = renderBulkActions(new Set([MOVE_A]))
     await act(async () => {
-      await result.current.confirmBulkLog().catch(() => {})
+      if (action === 'log') await result.current.confirmBulkLog()
+      else if (action === 'skip') await result.current.confirmBulkSkip()
+      else if (action === 'delete') await result.current.confirmBulkDelete()
+      else await expect(result.current.confirmBulkMove([MOVE_A], null)).rejects.toThrow('The signed in account changed before this request ran')
     })
-
-    expect(showQueued).not.toHaveBeenCalled()
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(renderedToast()).toBe('Your account changed. Reload to continue.')
+    expect(screen.getByRole('button', { name: 'Reload page' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry failed only' })).toBeNull()
     expect(onPartialFailure).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['log', bulkLog, 'confirmBulkLog', 'log'],
-    ['skip', bulkSkip, 'confirmBulkSkip', 'skip'],
+    ['log', API.habits.bulkLog, 'confirmBulkLog', 'log'],
+    ['skip', API.habits.bulkSkip, 'confirmBulkSkip', 'skip'],
   ] as const)('keeps a delayed bulk %s result on its mutation date', async (
     _name,
-    mutation,
+    path,
     action,
     mode,
   ) => {
-    let resolveRequest!: (value: ReturnType<typeof bulkSuccess>) => void
-    mutation.mutateAsync.mockImplementationOnce(() => new Promise((resolve) => {
-      resolveRequest = resolve
-    }))
+    const resolveRequest = holdNextReply()
     const settleBulkHabitResolutions = vi.fn()
     const habitListRef = {
       current: { settleBulkHabitResolutions },
@@ -344,18 +353,18 @@ describe('useBulkActions reversibility boundary', () => {
       habitListRef,
       onSuccess: vi.fn(),
       onPartialFailure: vi.fn(),
-    }))
+    }), { wrapper: createWrapper() })
 
     let request!: Promise<void>
     act(() => { request = result.current[action]() })
     viewedDate = '2026-04-02'
     rerender()
     await act(async () => {
-      resolveRequest(bulkSuccess(['h-1']))
+      resolveRequest(bulkSuccess(['h-1'], mode === 'log'))
       await request
     })
 
-    expect(mutation.mutateAsync).toHaveBeenCalledWith([{ habitId: 'h-1', date: VIEWED_DATE }])
+    expect(sentItems(path)).toEqual([[{ habitId: 'h-1', date: VIEWED_DATE }]])
     expect(settleBulkHabitResolutions).toHaveBeenCalledWith(
       [{ habitId: 'h-1', mode }],
       VIEWED_DATE,
@@ -363,17 +372,13 @@ describe('useBulkActions reversibility boundary', () => {
   })
 
   it.each([
-    ['log', bulkLog, 'confirmBulkLog'],
-    ['skip', bulkSkip, 'confirmBulkSkip'],
+    ['log', 'confirmBulkLog'],
+    ['skip', 'confirmBulkSkip'],
   ] as const)('preserves the new date selection when delayed bulk %s completes', async (
     _name,
-    mutation,
     action,
   ) => {
-    let resolveRequest!: (value: ReturnType<typeof bulkSuccess>) => void
-    mutation.mutateAsync.mockImplementationOnce(() => new Promise((resolve) => {
-      resolveRequest = resolve
-    }))
+    const resolveRequest = holdNextReply()
     let viewedDate = VIEWED_DATE
     let selection = new Set(['h-1'])
     const onSuccess = vi.fn(() => { selection = new Set() })
@@ -390,7 +395,7 @@ describe('useBulkActions reversibility boundary', () => {
       habitListRef,
       onSuccess,
       onPartialFailure,
-    }))
+    }), { wrapper: createWrapper() })
 
     let request!: Promise<void>
     act(() => { request = result.current[action]() })
@@ -398,7 +403,7 @@ describe('useBulkActions reversibility boundary', () => {
     selection = new Set(['h-2'])
     rerender()
     await act(async () => {
-      resolveRequest(bulkSuccess(['h-1']))
+      resolveRequest(bulkSuccess(['h-1'], _name === 'log'))
       await request
     })
 
@@ -408,21 +413,17 @@ describe('useBulkActions reversibility boundary', () => {
     expect(selection).toEqual(new Set(['h-2']))
     expect(onSuccess).not.toHaveBeenCalled()
     expect(onPartialFailure).not.toHaveBeenCalled()
-    expect(showQueued).not.toHaveBeenCalled()
+    expect(renderedToast()).toBeNull()
   })
 
   it.each([
-    ['log', bulkLog, 'confirmBulkLog'],
-    ['skip', bulkSkip, 'confirmBulkSkip'],
+    ['log', 'confirmBulkLog'],
+    ['skip', 'confirmBulkSkip'],
   ] as const)('does not select old failed bulk %s rows on the new date', async (
     _name,
-    mutation,
     action,
   ) => {
-    let resolveRequest!: (value: { results: { habitId: string; status: string }[] }) => void
-    mutation.mutateAsync.mockImplementationOnce(() => new Promise((resolve) => {
-      resolveRequest = resolve
-    }))
+    const resolveRequest = holdNextReply()
     let viewedDate = VIEWED_DATE
     let selection = new Set(['h-1'])
     const onSuccess = vi.fn(() => { selection = new Set() })
@@ -435,7 +436,7 @@ describe('useBulkActions reversibility boundary', () => {
       habitListRef: { current: { settleBulkHabitResolutions: vi.fn() } } as unknown as React.RefObject<HabitListHandle | null>,
       onSuccess,
       onPartialFailure,
-    }))
+    }), { wrapper: createWrapper() })
 
     let request!: Promise<void>
     act(() => { request = result.current[action]() })
@@ -443,18 +444,18 @@ describe('useBulkActions reversibility boundary', () => {
     selection = new Set(['h-2'])
     rerender()
     await act(async () => {
-      resolveRequest({ results: [{ habitId: 'h-1', status: 'Failed' }] })
+      resolveRequest({ results: [{ index: 0, habitId: 'h-1', status: 'Failed', logId: null, error: 'Failed' }] })
       await request
     })
 
     expect(selection).toEqual(new Set(['h-2']))
     expect(onSuccess).not.toHaveBeenCalled()
     expect(onPartialFailure).not.toHaveBeenCalled()
-    expect(showQueued).not.toHaveBeenCalled()
+    expect(renderedToast()).toBeNull()
   })
 
   it('keeps the confirmation for the irreversible bulk delete', async () => {
-    const { result } = renderBulkActions(new Set(['h-1']))
+    const { client, result } = renderBulkActions(new Set([MOVE_A]))
 
     expect(result.current.showBulkDeleteConfirm).toBe(false)
 
@@ -462,75 +463,68 @@ describe('useBulkActions reversibility boundary', () => {
       result.current.setShowBulkDeleteConfirm(true)
     })
     expect(result.current.showBulkDeleteConfirm).toBe(true)
-    expect(bulkDelete.mutateAsync).not.toHaveBeenCalled()
+    expect(apiCalls('DELETE', API.habits.bulk)).toHaveLength(0)
 
     await act(async () => {
       await result.current.confirmBulkDelete()
     })
-    expect(bulkDelete.mutateAsync).toHaveBeenCalledWith(['h-1'])
+    expect(sentBodies('DELETE', API.habits.bulk)).toEqual([{ habitIds: [MOVE_A] }])
+    expect(client.getQueryData<HabitScheduleItem[]>(LIST_KEY)).toEqual([])
+    expect(client.getQueryState(goalKeys.list({}))?.isInvalidated).toBe(true)
+    expect(renderedToast()).toBe('1 habit deleted')
     expect(result.current.showBulkDeleteConfirm).toBe(false)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Undo' })) })
+    await waitFor(() => expect(sentBodies('POST', API.habits.bulkRestore)).toEqual([{ habitIds: [MOVE_A] }]))
   })
 
   it('retries only failed rows and keeps them selected', async () => {
-    bulkLog.mutateAsync
-      .mockResolvedValueOnce({
-        results: [
-          { habitId: 'h-1', status: 'Success' },
-          { habitId: 'h-2', status: 'Failed' },
-        ],
-      })
-      .mockResolvedValueOnce(bulkSuccess(['h-2']))
-    const { result, onPartialFailure } = renderBulkActions(new Set(['h-1', 'h-2']))
+    queuedReplies.push(() => Response.json({ results: [
+      { index: 0, habitId: 'h-1', status: 'Success', logId: 'log-h-1', error: null },
+      { index: 1, habitId: 'h-2', status: 'Failed', logId: null, error: 'Failed' },
+    ] }))
+    const { client, result, onPartialFailure } = renderBulkActions(new Set(['h-1', 'h-2']))
 
     await act(async () => {
       await result.current.confirmBulkLog()
     })
 
     expect(onPartialFailure).toHaveBeenCalledWith(['h-2'])
-    const retry = showQueued.mock.calls[0]?.[2] as (() => void) | undefined
-    expect(retry).toBeTypeOf('function')
-    await act(async () => {
-      retry?.()
-      await Promise.resolve()
-    })
-    expect(bulkLog.mutateAsync).toHaveBeenLastCalledWith([
-      { habitId: 'h-2', date: VIEWED_DATE },
-    ])
+    expect(client.getQueryData<HabitScheduleItem[]>(LIST_KEY)?.map((item) => [item.id, item.isCompleted])).toEqual([['h-1', true], ['h-2', false]])
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry failed only' })) })
+    await waitFor(() => expect(sentItems(API.habits.bulkLog)).toHaveLength(2))
+    expect(sentItems(API.habits.bulkLog).at(-1)).toEqual([{ habitId: 'h-2', date: VIEWED_DATE }])
   })
 
   it.each(['log', 'skip'] as const)('refuses a queued %s retry after rollover', async (action) => {
-    const mutation = action === 'log' ? bulkLog.mutateAsync : bulkSkip.mutateAsync
-    mutation.mockResolvedValueOnce({ results: [{ habitId: 'h-1', status: 'Failed' }] })
+    const path = action === 'log' ? API.habits.bulkLog : API.habits.bulkSkip
+    queuedReplies.push(() => Response.json({ results: [{ index: 0, habitId: 'h-1', status: 'Failed', logId: null, error: 'Failed' }] }))
     const { result, setCompletionReadOnly } = renderBulkActions(new Set(['h-1']))
     await act(async () => {
       if (action === 'log') await result.current.confirmBulkLog()
       else await result.current.confirmBulkSkip()
     })
-    const retry = showQueued.mock.calls[0]?.[2] as (() => void) | undefined
-    expect(retry).toBeTypeOf('function')
-    setCompletionReadOnly(true)
+    const retryButton = screen.getByRole('button', { name: 'Retry failed only' })
+    act(() => setCompletionReadOnly(true))
     await act(async () => {
-      retry?.()
+      fireEvent.click(retryButton)
       await Promise.resolve()
     })
-    expect(mutation).toHaveBeenCalledTimes(1)
+    expect(apiCalls('POST', path)).toHaveLength(1)
   })
 
   it.each(['log', 'skip'] as const)('refuses a queued %s retry before passive effects after rollover', async (action) => {
-    const mutation = action === 'log' ? bulkLog.mutateAsync : bulkSkip.mutateAsync
-    mutation.mockResolvedValueOnce({ results: [{ habitId: 'h-1', status: 'Failed' }] })
-    const retry = { current: undefined as (() => void) | undefined }
+    const path = action === 'log' ? API.habits.bulkLog : API.habits.bulkSkip
+    queuedReplies.push(() => Response.json({ results: [{ index: 0, habitId: 'h-1', status: 'Failed', logId: null, error: 'Failed' }] }))
     const { result, setCompletionReadOnly } = renderBulkActions(
-      new Set(['h-1']), false, undefined, () => retry.current?.(),
+      new Set(['h-1']), false, undefined, () => useAppToastStore.getState().triggerAction(),
     )
     await act(async () => {
       if (action === 'log') await result.current.confirmBulkLog()
       else await result.current.confirmBulkSkip()
     })
-    retry.current = showQueued.mock.calls[0]?.[2] as (() => void) | undefined
-    expect(retry.current).toBeTypeOf('function')
-    setCompletionReadOnly(true)
-    expect(mutation).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Retry failed only' })).toBeInTheDocument()
+    await act(async () => { setCompletionReadOnly(true) })
+    expect(apiCalls('POST', path)).toHaveLength(1)
   })
 
   it('sends only selected habits when a child is excluded', async () => {
@@ -545,7 +539,7 @@ describe('useBulkActions reversibility boundary', () => {
       await result.current.confirmBulkDelete()
     })
 
-    expect(bulkDelete.mutateAsync).toHaveBeenCalledWith(['parent', 'child-b'])
+    expect(sentBodies('DELETE', API.habits.bulk)).toEqual([{ habitIds: ['parent', 'child-b'] }])
   })
 
   it('does not send an empty delete request', async () => {
@@ -553,7 +547,7 @@ describe('useBulkActions reversibility boundary', () => {
 
     await act(async () => { await result.current.confirmBulkDelete() })
 
-    expect(bulkDelete.mutateAsync).not.toHaveBeenCalled()
+    expect(apiCalls('DELETE', API.habits.bulk)).toHaveLength(0)
   })
 
   it('sends only selected habits to log and skip', async () => {
@@ -568,8 +562,8 @@ describe('useBulkActions reversibility boundary', () => {
       { habitId: 'parent', date: VIEWED_DATE },
       { habitId: 'child-b', date: VIEWED_DATE },
     ]
-    expect(bulkLog.mutateAsync).toHaveBeenCalledWith(selected)
-    expect(bulkSkip.mutateAsync).toHaveBeenCalledWith(selected)
+    expect(sentItems(API.habits.bulkLog)).toEqual([selected])
+    expect(sentItems(API.habits.bulkSkip)).toEqual([selected])
   })
 
   it('refuses completion but allows deletion on an old date', async () => {
@@ -584,9 +578,9 @@ describe('useBulkActions reversibility boundary', () => {
       await result.current.confirmBulkDelete()
     })
 
-    expect(bulkLog.mutateAsync).not.toHaveBeenCalled()
-    expect(bulkSkip.mutateAsync).not.toHaveBeenCalled()
-    expect(bulkDelete.mutateAsync).toHaveBeenCalledWith(['h-1'])
+    expect(apiCalls('POST', API.habits.bulkLog)).toHaveLength(0)
+    expect(apiCalls('POST', API.habits.bulkSkip)).toHaveLength(0)
+    expect(sentBodies('DELETE', API.habits.bulk)).toEqual([{ habitIds: ['h-1'] }])
     expect(settleBulkHabitResolutions).not.toHaveBeenCalled()
     expect(onSuccess).toHaveBeenCalledOnce()
   })
@@ -594,31 +588,33 @@ describe('useBulkActions reversibility boundary', () => {
 
 describe('bulk move selection settlement', () => {
   it('moves three habits in one mutation without arming another confirmation', async () => {
-    bulkMove.mutateAsync.mockResolvedValue(bulkSuccess(['a', 'b', 'c']))
-    const { result, onSuccess, onPartialFailure } = renderBulkActions(new Set(['a', 'b', 'c']))
-    await act(async () => { await result.current.confirmBulkMove(['a', 'b', 'c'], 'parent') })
-    expect(bulkMove.mutateAsync).toHaveBeenCalledExactlyOnceWith({ habitIds: ['a', 'b', 'c'], parentId: 'parent' })
+    const { client, result, onSuccess, onPartialFailure } = renderBulkActions(new Set([MOVE_A, MOVE_B, MOVE_C]))
+    await act(async () => { await result.current.confirmBulkMove([MOVE_A, MOVE_B, MOVE_C], MOVE_PARENT) })
+    expect(sentBodies('POST', API.habits.bulkParent)).toEqual([{ habitIds: [MOVE_A, MOVE_B, MOVE_C], parentId: MOVE_PARENT }])
+    expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true)
     expect(onSuccess).toHaveBeenCalledOnce()
     expect(onPartialFailure).not.toHaveBeenCalled()
     expect(result.current.showBulkDeleteConfirm).toBe(false)
   })
 
   it('retains only failed ids and returns the API reasons for an inline retry', async () => {
-    bulkMove.mutateAsync.mockResolvedValue({ results: [
-      { habitId: 'a', status: 'Success' }, { habitId: 'b', status: 'Failed', error: 'Target no longer exists' },
-    ] })
-    const { result, onSuccess, onPartialFailure } = renderBulkActions(new Set(['a', 'b']))
+    queuedReplies.push(() => Response.json({ results: [
+      { index: 0, habitId: MOVE_A, status: 'Success' },
+      { index: 1, habitId: MOVE_B, status: 'Failed', error: 'Target no longer exists' },
+    ] }))
+    const { result, onSuccess, onPartialFailure } = renderBulkActions(new Set([MOVE_A, MOVE_B]))
     let response: Awaited<ReturnType<typeof result.current.confirmBulkMove>>
-    await act(async () => { response = await result.current.confirmBulkMove(['a', 'b'], null) })
-    expect(onPartialFailure).toHaveBeenCalledWith(['b'])
+    await act(async () => { response = await result.current.confirmBulkMove([MOVE_A, MOVE_B], null) })
+    expect(onPartialFailure).toHaveBeenCalledWith([MOVE_B])
     expect(onSuccess).not.toHaveBeenCalled()
     expect(response!.results[1]?.error).toBe('Target no longer exists')
   })
 
   it('keeps the selection when the request fails', async () => {
-    bulkMove.mutateAsync.mockRejectedValue(new Error('network'))
-    const { result, onSuccess, onPartialFailure } = renderBulkActions(new Set(['a']))
-    await expect(result.current.confirmBulkMove(['a'], null)).rejects.toThrow('network')
+    queuedReplies.push(() => Response.json({ error: 'network' }, { status: 500 }))
+    const { client, result, onSuccess, onPartialFailure } = renderBulkActions(new Set([MOVE_A]))
+    await expect(result.current.confirmBulkMove([MOVE_A], null)).rejects.toThrow('network')
+    expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(false)
     expect(onSuccess).not.toHaveBeenCalled()
     expect(onPartialFailure).not.toHaveBeenCalled()
   })
@@ -628,17 +624,16 @@ describe('useBulkActions motion of the group', () => {
   it.each(['log', 'skip', 'delete', 'move'] as const)('marks one bulk motion while the %s request runs and ends it after', async (action) => {
     useUIStore.setState({ bulkMotionGeneration: 0, bulkMotionActive: false })
     const seen: boolean[] = []
-    const capture = () => { seen.push(useUIStore.getState().bulkMotionActive); return Promise.resolve(bulkSuccess(['a', 'b'])) }
-    bulkLog.mutateAsync.mockImplementation(capture)
-    bulkSkip.mutateAsync.mockImplementation(capture)
-    bulkDelete.mutateAsync.mockImplementation(capture)
-    bulkMove.mutateAsync.mockImplementation(capture)
-    const { result } = renderBulkActions(new Set(['a', 'b']))
+    queuedReplies.push(() => {
+      seen.push(useUIStore.getState().bulkMotionActive)
+      return Response.json(bulkSuccess([MOVE_A, MOVE_B], action === 'log'))
+    })
+    const { result } = renderBulkActions(new Set([MOVE_A, MOVE_B]))
     await act(async () => {
       if (action === 'log') await result.current.confirmBulkLog()
       else if (action === 'skip') await result.current.confirmBulkSkip()
       else if (action === 'delete') await result.current.confirmBulkDelete()
-      else await result.current.confirmBulkMove(['a', 'b'], null)
+      else await result.current.confirmBulkMove([MOVE_A, MOVE_B], null)
     })
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.every(Boolean)).toBe(true)

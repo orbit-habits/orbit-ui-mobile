@@ -10,7 +10,6 @@ import { runPathOf } from '../trace-policy.mjs'
 import { credentialKeys } from '../credentials.mjs'
 import { offlineCredentials } from './fixtures/credentials.mjs'
 import { offlineGrader } from './fixtures/grader.mjs'
-import { writeClaudeRows } from '../../../tools/lib/eval-hold.mjs'
 
 const { apiCommit } = parse(readFileSync(new URL('../catalog.yaml', import.meta.url), 'utf8'))
 
@@ -109,10 +108,6 @@ it.each([
 const missingCliPath = '/nonexistent/astra-cli-path'
 const missingCliCause = 'Claude grading failed: installed executable unavailable (ENOENT).'
 const claudeGrader = `file://${fileURLToPath(new URL('../claude-grader.mjs', import.meta.url))}`
-// The claude grader waits for a row with room, so each of these runs names one, as the driver does.
-const rowsDirectory = mkdtempSync(join(tmpdir(), 'astra-preflight-rows-'))
-writeClaudeRows(rowsDirectory, [{ name: 'main', configDirectory: null }], Date.now())
-afterAll(() => rmSync(rowsDirectory, { recursive: true, force: true }))
 const coreSuite = { suite: { tests: [{ metadata: { id: 'read-en', mustPass: true },
   vars: { credentialKey: 'ORBIT_EVAL_TOKEN', rubric: 'Describe Water only.' } }] } }
 
@@ -122,7 +117,6 @@ it.each([
 ])('stops the full corpus run before an account check when the configured grader cannot grade: %s', async (_name, grader, cause) => {
   const requests = requestsFor()
   vi.stubEnv('ORBIT_EVAL_GRADER', grader)
-  vi.stubEnv('ORBIT_EVAL_HOLD_DIR', rowsDirectory)
   vi.stubEnv('PATH', missingCliPath)
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   await expect(beforeAll(suiteFor(credentialKeys))).rejects.toThrow(cause)
@@ -136,7 +130,6 @@ const cardSuite = { suite: { tests: [{ metadata: { id: 'owner-water-request-en',
 it.each([['a rubric', coreSuite], ['a same-title card answer', cardSuite]])('stops a core run with %s before an account check when the configured grader cannot grade', async (_name, suite) => {
   const requests = requestsFor()
   vi.stubEnv('ORBIT_EVAL_GRADER', claudeGrader)
-  vi.stubEnv('ORBIT_EVAL_HOLD_DIR', rowsDirectory)
   vi.stubEnv('PATH', missingCliPath)
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   await expect(beforeCoreRun(suite)).rejects.toThrow('The configured grader cannot grade, so the run stops before any chat '

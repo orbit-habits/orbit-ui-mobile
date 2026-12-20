@@ -36,7 +36,7 @@ Blur the surface. The hierarchy and the section boundaries must still read, and 
 Describe the rendered screen in one sentence as if narrating a film scene. If it reads like every other SaaS app, the design is generic. It must name Orbit's character: a near-black canvas with real air around everything, quiet tonal panels, one rationed accent reserved for what is next and never for what is finished, and the orbital ring language carrying the identity. If the only way to make the sentence specific is by describing decoration, the design has failed.
 
 ## Enforcement
-Tests, the lint configs and the check scripts in `tools/` hold the mechanical rules. A `local/*` rule ships at `error`, never at `warn`. `tools/lint-changed.mjs` fails a change that adds a violation of the text rules that it runs.
+Tests, the lint configs and the check scripts in `tools/` hold the mechanical rules. A `local/*` rule ships at `error`, never at `warn`.
 
 ### Reviewer judgment
 

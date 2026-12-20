@@ -8,6 +8,3 @@ updates:
       github-actions:
         patterns:
           - "*"
-    ignore:
-      # The Pullfrog release is frozen on purpose (.github/scripts/pullfrog-pin.test.mjs). A person bumps it.
-      - dependency-name: "pullfrog/pullfrog/pinned"

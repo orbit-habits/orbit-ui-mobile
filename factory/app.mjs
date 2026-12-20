@@ -1,0 +1,468 @@
+#!/usr/bin/env node
+/**
+ * One complete Orbit for one agent: its own database, API, web app and phone.
+ *
+ *   node factory/app.mjs up [web] [android] [ios]   start what does not run yet (no name starts web)
+ *   node factory/app.mjs down                       stop all of it and drop the database
+ *
+ * `ORBIT_SLOT` (0 to 9) selects the ports, the database and the devices, so two agents never share one.
+ * `ORBIT_UI` and `ORBIT_API` are the checkouts to run. The defaults are this checkout and `../api`.
+ */
+import { spawn, spawnSync } from "node:child_process"
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import { homedir } from "node:os"
+import { basename, dirname, join, relative, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const here = dirname(fileURLToPath(import.meta.url))
+const FACTORY = process.env.ORBIT_FACTORY_ROOT ?? join(homedir(), "Developer", "orbit-factory")
+const SDK = process.env.ANDROID_HOME ?? join(homedir(), "Library", "Android", "sdk")
+const ADB = join(SDK, "platform-tools", "adb")
+const PHONE_APP = "org.useorbit.app"
+const PHONE_ENV = {
+  ANDROID_HOME: SDK,
+  ANDROID_SDK_ROOT: SDK,
+  DEVELOPER_DIR: process.env.DEVELOPER_DIR ?? "/Applications/Xcode.app/Contents/Developer",
+  LANG: "en_US.UTF-8",
+  LC_ALL: "en_US.UTF-8",
+  EXPO_NO_TELEMETRY: "1",
+  EXPO_NO_METRO_WORKSPACE_ROOT: "1",
+  SENTRY_DISABLE_AUTO_UPLOAD: "true",
+  EXPO_PUBLIC_HIDE_LOG_BOX: "1",
+}
+/** One free and one Pro account for each phone and for each of the four parallel web workers. */
+export const TEST_ACCOUNTS = Object.fromEntries(["web0", "web1", "web2", "web3", "android", "ios"].map((name) => [name, { email: `${name}@orbit.test`, proEmail: `${name}-pro@orbit.test` }]))
+export const TEST_CODE = "424242"
+const filler = (length) => "local".repeat(length).slice(0, length)
+
+/** The ports, the database name and the devices of one slot. */
+export function slotOf(value) {
+  const slot = Number(value ?? 0)
+  if (!Number.isInteger(slot) || slot < 0 || slot > 9) throw new Error(`ORBIT_SLOT must be 0 to 9, got ${value}`)
+  return {
+    slot,
+    api: 5100 + slot,
+    web: 3100 + slot,
+    metro: 8200 + slot,
+    database: `orbit_factory_${slot}`,
+    emulatorPort: 5600 + slot * 2,
+    avd: `Orbit_Factory_${slot}`,
+    simulator: `Orbit Factory ${slot}`,
+  }
+}
+
+/** The settings of a local API. Every credential is filler, so this API reaches no real mail, payment, storage or push service. */
+export function apiEnvironment(ports, host = "localhost") {
+  const database = `Host=${host};Port=5433;Database=${ports.database};Username=postgres`
+  const settings = {
+    "ConnectionStrings:DefaultConnection": database,
+    "ConnectionStrings:SessionConnection": database,
+    "Database:MigrateOnStartup": "true",
+    "Jwt:SecretKey": filler(48),
+    "Encryption:Key": Buffer.from(filler(32)).toString("base64"),
+    "BotProtection:Enabled": "false",
+    "OnboardingSecurity:SigningSecret": filler(48),
+    "Waitlist:SigningKey": filler(48),
+    "Marketing:UnsubscribeSigningKey": filler(48),
+    "Storage:S3:Bucket": "local",
+    "Storage:S3:PublicBaseUrl": "http://localhost:9090/local",
+    "Storage:S3:Region": "us-east-1",
+    "Storage:S3:AccessKeyId": "local",
+    "Storage:S3:SecretAccessKey": "local",
+    "Ses:AccessKeyId": "local",
+    "Ses:SecretAccessKey": "local",
+    "Ses:Region": "us-east-1",
+    "Ses:FromEmail": "local@orbit.test",
+    "Ses:SupportEmail": "local@orbit.test",
+    "Ses:MarketingFromEmail": "local@orbit.test",
+    "Ses:TransactionalConfigurationSet": "local",
+    "Ses:MarketingConfigurationSet": "local",
+    "Ses:TopicArn": "arn:aws:sns:us-east-1:000000000000:local",
+    "Frontend:BaseUrl": `http://localhost:${ports.web}`,
+    "Cors:AllowedOrigins:0": `http://localhost:${ports.web}`,
+    "AI:ApiKey": process.env.ORBIT_AI_KEY ?? "local",
+    "Stripe:SecretKey": "local",
+    "Stripe:WebhookSecret": "local",
+    "Google:ClientId": "local",
+    "Google:ClientSecret": "local",
+  }
+  return {
+    ...Object.fromEntries(Object.entries(settings).map(([key, value]) => [key.replaceAll(":", "__"), value])),
+    AWS_ENDPOINT_URL_S3: `http://${host === "localhost" ? "127.0.0.1" : host}:9090`,
+    ASPNETCORE_ENVIRONMENT: "Development",
+    ASPNETCORE_URLS: `http://0.0.0.0:${ports.api}`,
+    TEST_ACCOUNTS: Object.values(TEST_ACCOUNTS).map(({ email, proEmail }) => `${email}:${TEST_CODE},${proEmail}:${TEST_CODE}:pro`).join(","),
+  }
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const run = (command, args, options = {}) => spawnSync(command, args, { encoding: "utf8", maxBuffer: 1 << 26, ...options })
+
+function must(command, args, options) {
+  const result = run(command, args, options)
+  if (result.status === 0) return result.stdout.trim()
+  const reason = [result.stderr, result.stdout, result.error?.message].find((text) => text?.trim()) ?? ""
+  throw new Error(`${command} ${args.join(" ")}: ${reason.trim().slice(-1500)}`)
+}
+
+async function answers(url) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: "manual" })
+    return response.status < 500
+  } catch {
+    return false
+  }
+}
+
+async function until(name, check, seconds, log) {
+  const end = Date.now() + seconds * 1000
+  while (Date.now() < end) {
+    if (await check()) return
+    await sleep(500)
+  }
+  const tail = log && existsSync(log) ? `\n${readFileSync(log, "utf8").slice(-2500)}` : ""
+  throw new Error(`${name} did not start in ${seconds} s.${tail}`)
+}
+
+function context() {
+  const ports = slotOf(process.env.ORBIT_SLOT)
+  const ui = resolve(process.env.ORBIT_UI ?? join(here, ".."))
+  const api = resolve(process.env.ORBIT_API ?? join(ui, "..", "api"))
+  const state = join(FACTORY, "state", `slot-${ports.slot}`)
+  mkdirSync(state, { recursive: true })
+  return { ports, ui, api, state }
+}
+
+function background({ state }, name, command, args, options) {
+  const log = join(state, `${name}.log`)
+  const output = openSync(log, "w")
+  const child = spawn(command, args, { ...options, detached: true, stdio: ["ignore", output, output] })
+  child.unref()
+  writeFileSync(join(state, `${name}.pid`), String(child.pid))
+  return log
+}
+
+function stop({ state }, name) {
+  const file = join(state, `${name}.pid`)
+  if (!existsSync(file)) return
+  try {
+    process.kill(-Number(readFileSync(file, "utf8")), "SIGTERM")
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error
+  }
+  rmSync(file)
+}
+
+const psql = (statement, database = "postgres") => must("docker", ["exec", "orbit-factory-postgres", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-tAc", statement])
+
+function container(name, args) {
+  if (run("docker", ["start", name]).status !== 0) must("docker", ["run", "-d", "--name", name, ...args])
+}
+
+async function upServices({ ports }) {
+  container("orbit-factory-postgres", ["-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-p", "5433:5432", "postgres:17"])
+  container("orbit-storage", ["-e", "COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=local", "-p", "9090:9090", "adobe/s3mock:latest"])
+  await until("The file storage", () => answers("http://localhost:9090/local"), 60)
+  await until("Postgres", () => run("docker", ["exec", "orbit-factory-postgres", "pg_isready", "-U", "postgres"]).status === 0, 60)
+  if (psql(`SELECT 1 FROM pg_database WHERE datname = '${ports.database}'`) !== "1") psql(`CREATE DATABASE ${ports.database}`)
+}
+
+async function upApi(target) {
+  const { ports, api } = target
+  const health = `http://localhost:${ports.api}/health`
+  if (await answers(health)) return
+  await upServices(target)
+  must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
+  const log = background(target, "api", "dotnet", ["run", "--no-build", "--no-launch-profile", "--project", "src/Orbit.Api"], {
+    cwd: api,
+    env: { ...process.env, ...apiEnvironment(ports) },
+  })
+  await until("The API", () => answers(health), 120, log)
+  // The development app carries the version of app.json, which the release build replaces.
+  psql(`UPDATE "AppConfigs" SET "Value" = '0.0.0' WHERE "Key" = 'MinSupportedVersion'`, ports.database)
+}
+
+/** Puts both test accounts of a platform back to a person who finished the first steps and has no data. */
+async function freshAccounts({ ports }, platform) {
+  const call = async (method, path, body, token) => {
+    const response = await fetch(`http://localhost:${ports.api}/api/${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body && JSON.stringify(body),
+    })
+    const text = await response.text()
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text.slice(0, 300)}`)
+    return text ? JSON.parse(text) : null
+  }
+  await Promise.all(
+    Object.values(TEST_ACCOUNTS[platform]).map(async (email) => {
+      await call("POST", "auth/send-code", { email, language: "en" })
+      const { token } = await call("POST", "auth/verify-code", { email, code: TEST_CODE, language: "en" })
+      await call("POST", "profile/reset", undefined, token)
+      for (const path of ["onboarding", "tour", "import-prompt/dismiss"]) await call("PUT", `profile/${path}`, undefined, token)
+      await call("PUT", "profile/marketing-consent", { enabled: false }, token)
+    }),
+  )
+}
+
+async function upWeb(target) {
+  const { ports, ui } = target
+  const url = `http://localhost:${ports.web}`
+  if (await answers(`${url}/login`)) return
+  const web = join(ui, "apps", "web")
+  const next = join(ui, "node_modules", ".bin", "next")
+  const env = { ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: url, NEXT_TELEMETRY_DISABLED: "1" }
+  const production = process.env.ORBIT_WEB === "production"
+  if (production) must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env })
+  const log = background(target, "web", next, [production ? "start" : "dev", "--port", String(ports.web)], { cwd: web, env })
+  await until("The web app", () => answers(`${url}/login`), 180, log)
+}
+
+// ---------------------------------------------------------------- the phone
+
+/**
+ * The development app of one platform. It holds only native code, and Metro serves the code of the agent into it.
+ * One build serves every agent until the native fingerprint changes.
+ */
+async function phoneApp(platform, ui) {
+  const mobile = join(ui, "apps", "mobile")
+  const services = join(mobile, "google-services.json")
+  if (!existsSync(services)) writeFileSync(services, JSON.stringify(localFirebase()))
+  const { createFingerprintAsync } = createRequire(join(ui, "package.json"))("@expo/fingerprint")
+  const { hash: fingerprint } = await createFingerprintAsync(mobile, { platforms: [platform], silent: true })
+  const file = join(FACTORY, "apps", `${fingerprint}.${platform === "android" ? "apk" : "app"}`)
+  const lock = join(FACTORY, "apps", `${platform}.lock`)
+  mkdirSync(dirname(file), { recursive: true })
+  while (!existsSync(file)) {
+    try {
+      mkdirSync(lock)
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error
+      await sleep(5000)
+      continue
+    }
+    try {
+      console.error(`The native code changed. The ${platform} build takes about 7 minutes.`)
+      const built = platform === "android" ? buildAndroid(mobile) : buildIos(mobile)
+      cpSync(built, `${file}.new`, { recursive: true })
+      renameSync(`${file}.new`, file)
+    } finally {
+      rmSync(lock, { recursive: true })
+    }
+  }
+  return file
+}
+
+/** Prebuild needs a Firebase file. This one names no real project, so the local app registers for no push. */
+const localFirebase = () => ({
+  project_info: { project_number: "123456789", project_id: "orbit-factory", storage_bucket: "orbit-factory.invalid" },
+  client: [
+    {
+      client_info: { mobilesdk_app_id: "1:123456789:android:0000000000000000", android_client_info: { package_name: PHONE_APP } },
+      api_key: [{ current_key: "A".padEnd(39, "0") }],
+    },
+  ],
+  configuration_version: "1",
+})
+
+const expo = (mobile) => join(mobile, "..", "..", "node_modules", ".bin", "expo")
+
+function buildAndroid(mobile) {
+  const env = { ...process.env, ...PHONE_ENV }
+  must(expo(mobile), ["prebuild", "--platform", "android", "--no-install"], { cwd: mobile, env: { ...env, CI: "1" } })
+  must("./gradlew", ["--build-cache", "-PreactNativeArchitectures=arm64-v8a", "assembleDebug"], { cwd: join(mobile, "android"), env })
+  return join(mobile, "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk")
+}
+
+function buildIos(mobile) {
+  const env = { ...process.env, ...PHONE_ENV }
+  const data = join(mobile, ".artifacts", "ios-debug")
+  rmSync(join(mobile, "ios"), { recursive: true, force: true })
+  must(expo(mobile), ["prebuild", "--platform", "ios"], { cwd: mobile, env: { ...env, CI: "1" } })
+  must(
+    "xcodebuild",
+    [
+      ...["-workspace", "ios/Orbit.xcworkspace", "-scheme", "Orbit", "-configuration", "Debug", "-sdk", "iphonesimulator"],
+      ...["-destination", "generic/platform=iOS Simulator", "-derivedDataPath", data],
+      ...["ONLY_ACTIVE_ARCH=YES", "ARCHS=arm64", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-", "build"],
+    ],
+    { cwd: mobile, env },
+  )
+  return join(data, "Build", "Products", "Debug-iphonesimulator", "Orbit.app")
+}
+
+async function upMetro(target) {
+  const { ports, ui } = target
+  const status = `http://localhost:${ports.metro}/status`
+  if (await answers(status)) return
+  const log = background(target, "metro", join(ui, "node_modules", ".bin", "expo"), ["start", "--dev-client", "--localhost", "--port", String(ports.metro)], {
+    cwd: join(ui, "apps", "mobile"),
+    env: { ...process.env, ...PHONE_ENV, EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}` },
+  })
+  await until("Metro", () => answers(status), 120, log)
+}
+
+const openLink = (ports) => `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://localhost:${ports.metro}`)}&disableOnboarding=1`
+
+/** A 360 by 640 dp phone, the smallest screen that Orbit supports. */
+const AVD_SETTINGS = { "hw.lcd.width": "1080", "hw.lcd.height": "1920", "hw.lcd.density": "480", "hw.ramSize": "3072", "hw.cpu.ncore": "4", "hw.keyboard": "yes", "hw.gpu.enabled": "yes", "hw.gpu.mode": "host" }
+
+function ensureAvd(name) {
+  const config = join(homedir(), ".android", "avd", `${name}.avd`, "config.ini")
+  if (existsSync(config)) return
+  must(join(SDK, "cmdline-tools", "latest", "bin", "avdmanager"), ["create", "avd", "--name", name, "--package", "system-images;android-36.1;google_apis;arm64-v8a", "--force"], { input: "no\n", env: { ...process.env, ...PHONE_ENV } })
+  const kept = readFileSync(config, "utf8").split("\n").filter((line) => line && !Object.hasOwn(AVD_SETTINGS, line.split("=")[0].trim()))
+  writeFileSync(config, `${[...kept, ...Object.entries(AVD_SETTINGS).map(([key, value]) => `${key}=${value}`)].join("\n")}\n`)
+}
+
+async function upAndroid(target) {
+  const { ports, ui } = target
+  const serial = `emulator-${ports.emulatorPort}`
+  const adb = (...args) => run(ADB, ["-s", serial, ...args])
+  const booted = () => adb("shell", "getprop", "sys.boot_completed").stdout?.trim() === "1"
+  const app = phoneApp("android", ui)
+  if (!booted()) {
+    ensureAvd(ports.avd)
+    const log = background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics"], { env: { ...process.env, ...PHONE_ENV } })
+    await until("The Android emulator", booted, 240, log)
+  }
+  const [file] = await Promise.all([app, upMetro(target)])
+  const installed = adb("install", "-r", "-d", "-g", file)
+  if (installed.status !== 0) throw new Error(`adb install: ${installed.stderr || installed.stdout}`)
+  for (const scale of ["window_animation_scale", "transition_animation_scale"]) adb("shell", "settings", "put", "global", scale, "0")
+  openFresh.android(target)
+  return { serial }
+}
+
+async function upIos(target) {
+  const { ports, ui } = target
+  const env = { ...process.env, ...PHONE_ENV }
+  const simctl = (...args) => must("xcrun", ["simctl", ...args], { env })
+  const find = () => Object.values(JSON.parse(simctl("list", "devices", "-j")).devices).flat().find((device) => device.name === ports.simulator && device.isAvailable)
+  const app = phoneApp("ios", ui)
+  const udid = find()?.udid ?? simctl("create", ports.simulator, "com.apple.CoreSimulator.SimDeviceType.iPhone-17e")
+  simctl("bootstatus", udid, "-b")
+  const [file] = await Promise.all([app, upMetro(target)])
+  simctl("install", udid, file)
+  // iOS asks before it opens a link from another program. This approval stops the question on the simulator.
+  for (const scheme of ["exp+orbit", "orbit"]) simctl("spawn", udid, "defaults", "write", "com.apple.launchservices.schemeapproval", `com.apple.CoreSimulator.CoreSimulatorBridge-->${scheme}`, PHONE_APP)
+  openFresh.ios(target)
+  return { udid }
+}
+
+const DEV_MENU_OFF = `<?xml version="1.0" encoding="utf-8"?><map><boolean name="showsAtLaunch" value="false"/><boolean name="isOnboardingFinished" value="true"/><boolean name="showFab" value="false"/></map>`
+
+/** Opens the app as a person who installed it a moment ago: no session, no saved data and no development menu. */
+const openFresh = {
+  android({ ports }) {
+    const adb = (...args) => must(ADB, ["-s", `emulator-${ports.emulatorPort}`, ...args])
+    adb("shell", "pm", "clear", PHONE_APP)
+    adb("shell", `run-as ${PHONE_APP} sh -c 'mkdir -p shared_prefs && cat > shared_prefs/expo.modules.devmenu.sharedpreferences.xml' <<'XML'\n${DEV_MENU_OFF}\nXML`)
+    for (const port of [ports.metro, ports.api]) adb("reverse", `tcp:${port}`, `tcp:${port}`)
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", `'${openLink(ports)}'`, PHONE_APP)
+  },
+  ios({ ports }) {
+    const env = { ...process.env, ...PHONE_ENV }
+    const simctl = (...args) => run("xcrun", ["simctl", ...args], { env })
+    simctl("terminate", ports.simulator, PHONE_APP)
+    simctl("keychain", ports.simulator, "reset")
+    const data = simctl("get_app_container", ports.simulator, PHONE_APP, "data").stdout.trim()
+    for (const folder of data ? ["Documents", "Library", "tmp"] : []) {
+      rmSync(join(data, folder), { recursive: true, force: true })
+      mkdirSync(join(data, folder))
+    }
+    for (const [key, value] of [["EXDevMenuShowFloatingActionButton", "NO"], ["EXDevMenuShowsAtLaunch", "NO"], ["EXDevMenuIsOnboardingFinished", "YES"]]) {
+      simctl("spawn", ports.simulator, "defaults", "write", PHONE_APP, key, "-bool", value)
+    }
+    simctl("openurl", ports.simulator, openLink(ports))
+  },
+}
+
+/** Runs Playwright flows on the web app of the slot. With no file it runs all of them. */
+function webFlow({ ports, ui, state }, files) {
+  const web = join(ui, "apps", "web")
+  const result = spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", ...files.map((file) => relative(web, resolve(file)))], {
+    cwd: web,
+    env: { ...process.env, FLOW_BASE_URL: `http://localhost:${ports.web}`, FLOW_OUTPUT: join(state, "flows", "web") },
+    stdio: "inherit",
+  })
+  process.exitCode = result.status ?? 1
+}
+
+/** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
+async function phoneFlow(target, platform, files) {
+  const { ports, state } = target
+  const device = platform === "android" ? `emulator-${ports.emulatorPort}` : must("xcrun", ["simctl", "getenv", ports.simulator, "SIMULATOR_UDID"], { env: { ...process.env, ...PHONE_ENV } })
+  let failed = 0
+  for (const file of files) {
+    await freshAccounts(target, platform)
+    openFresh[platform](target)
+    const output = join(state, "flows", platform, basename(file, ".yaml"))
+    rmSync(output, { recursive: true, force: true })
+    const result = spawnSync("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "--test-output-dir", output, file], {
+      env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
+      encoding: "utf8",
+    })
+    const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
+    if (result.status !== 0) failed += 1
+    console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
+  }
+  process.exitCode = failed ? 1 : 0
+}
+
+function downPhones(target) {
+  const { ports } = target
+  const env = { ...process.env, ...PHONE_ENV }
+  run(ADB, ["-s", `emulator-${ports.emulatorPort}`, "emu", "kill"])
+  run("xcrun", ["simctl", "shutdown", ports.simulator], { env })
+}
+
+async function main([command, ...parts]) {
+  const target = context()
+  if (command === "up") {
+    const started = Date.now()
+    await upApi(target)
+    const [, android, ios] = await Promise.all([
+      parts.length === 0 || parts.includes("web") ? upWeb(target) : null,
+      parts.includes("android") ? upAndroid(target) : null,
+      parts.includes("ios") ? upIos(target) : null,
+    ])
+    const { ports, state } = target
+    console.log(
+      JSON.stringify(
+        {
+          api: `http://localhost:${ports.api}`,
+          web: `http://localhost:${ports.web}`,
+          accounts: ["web0", ...(android ? ["android"] : []), ...(ios ? ["ios"] : [])].flatMap((name) => Object.values(TEST_ACCOUNTS[name])),
+          code: TEST_CODE,
+          ...(android ? { android: android.serial } : {}),
+          ...(ios ? { ios: ios.udid } : {}),
+          logs: state,
+          seconds: Math.round((Date.now() - started) / 1000),
+        },
+        null,
+        1,
+      ),
+    )
+  } else if (command === "flow" && parts[0] === "web") {
+    webFlow(target, parts.slice(1))
+  } else if (command === "flow" && ["android", "ios"].includes(parts[0]) && parts.length > 1) {
+    await phoneFlow(target, parts[0], parts.slice(1))
+  } else if (command === "stop" && parts.length > 0) {
+    for (const name of parts) stop(target, name)
+  } else if (command === "down") {
+    downPhones(target)
+    for (const name of ["web", "metro", "api", "emulator"]) stop(target, name)
+    psql(`DROP DATABASE IF EXISTS ${target.ports.database} WITH (FORCE)`)
+  } else {
+    throw new Error("usage: app.mjs up [web] [android] [ios] | flow web [file...] | flow <android|ios> <file>... | stop <api|web|metro>... | down")
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message)
+    process.exit(1)
+  })
+}

@@ -1,0 +1,39 @@
+# A person signs in, creates a daily habit and sees it on Today.
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- scrollUntilVisible:
+    element: "Create habit|Criar hábito|Create manually|Criar manualmente"
+    centerElement: true
+- tapOn: "Create habit|Criar hábito|Create manually|Criar manualmente"
+- tapOn:
+    id: "input-control"
+- inputText: Read ten pages
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "Every day|Todo dia"
+    timeout: 45000
+- tapOn: "Every day|Todo dia"
+- extendedWaitUntil:
+    visible: "No set time|Sem hora"
+    timeout: 10000
+- tapOn: "No set time|Sem hora"
+- extendedWaitUntil:
+    visible: "Is this right.|É isso."
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Create habit|Criar hábito"
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible: "View today.s habits|Ver hábitos de hoje"
+    timeout: 20000
+- tapOn: "View today.s habits|Ver hábitos de hoje"
+- extendedWaitUntil:
+    visible: "Read ten pages"
+    timeout: 20000

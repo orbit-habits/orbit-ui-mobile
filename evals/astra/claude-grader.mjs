@@ -1,21 +1,15 @@
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as pause } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
-import { driveStateDir, rowWithRoom } from '../../tools/lib/eval-hold.mjs'
 import { isHalfAnswer } from './half-answer.mjs'
 
 const GRADER_MODEL = 'claude-opus-5-5'
 const GRADER_TIMEOUT_MILLISECONDS = 120000
-const ROWS_POLL_MILLISECONDS = 60 * 1000
 const rubricSchema = readFileSync(new URL('./grader-schema.json', import.meta.url), 'utf8')
 // The card question read of same-title-card.mjs asks for one key, `half`; isHalfAnswer checks the strict shape.
 const halfSchema = JSON.stringify({ type: 'object', additionalProperties: false, properties: { half: { type: 'string' } }, required: ['half'] })
-// Each variable that the CLI selects ahead of the sign-in in its config directory starts with one of these names. The
-// worker launch removes the same variables through workerEnvironment of tools/lib/config.mjs, and
-// claude-grader.test.mjs holds the grader equal to that function.
+// Each variable that the CLI selects ahead of the sign-in in its config directory starts with one of these names.
 const accountOverride = /^(?:ANTHROPIC_|CLAUDE_CODE_|CCR_|AWS_BEARER_TOKEN_BEDROCK$)/u
 
 // Print mode of the installed CLI, confirmed against a real call (claude-grader.test.mjs records its response): the answer
@@ -35,26 +29,20 @@ const failedResult = (result) => [result?.terminal_reason, Number.isInteger(resu
 
 class GradeFailure extends Error {}
 
-// The child environment: the sign-in of the row that has room is the only credential the CLI can select, and no Orbit eval
-// secret reaches it. CLAUDE_CONFIG_DIR of the runner is replaced by the profile of that row, and the row of the default
-// config (null) sets none. The prompt holds Astra's answer, untrusted text, so the attachment guard is set after the filter
+// The child environment: the sign-in of one account is the only credential the CLI can select, and no Orbit eval
+// secret reaches it. CLAUDE_CONFIG_DIR of the runner is replaced by the home of that account. The prompt holds Astra's answer, untrusted text, so the attachment guard is set after the filter
 // that removes a runner value.
 export function graderEnvironment(environment, configDirectory) {
   const kept = Object.entries(environment).filter(([key]) => !key.startsWith('ORBIT_EVAL_') && !accountOverride.test(key) && key !== 'CLAUDE_CONFIG_DIR')
-  return { ...Object.fromEntries(kept), ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }),
+  return { ...Object.fromEntries(kept), CLAUDE_CONFIG_DIR: configDirectory,
     CLAUDE_CODE_DISABLE_ATTACHMENTS: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' }
 }
 
-// The driver lists the rows with room (publishClaudeRows of tools/drive.mjs). With no row the grade waits, and it never goes
-// to the main account on its own.
-async function waitForRow(signal) {
-  const stateDir = process.env.ORBIT_EVAL_HOLD_DIR || driveStateDir(fileURLToPath(new URL('.', import.meta.url)))
-  for (let waited = false; ; waited = true) {
-    const row = rowWithRoom(stateDir)
-    if (row) return row
-    if (!waited) process.stderr.write(`Claude grading waits: the driver names no Claude row with room in ${stateDir}.\n`)
-    await pause(ROWS_POLL_MILLISECONDS, undefined, { signal })
-  }
+// The grader signs in as the first Claude account of the factory, or as the account that ORBIT_EVAL_CLAUDE_HOME names.
+export function graderHome(environment) {
+  if (environment.ORBIT_EVAL_CLAUDE_HOME) return environment.ORBIT_EVAL_CLAUDE_HOME
+  const { accounts } = JSON.parse(readFileSync(new URL('../../factory/config.json', import.meta.url), 'utf8'))
+  return accounts.find((account) => account.engine === 'claude').home.replace('~', homedir())
 }
 
 function runCli(prompt, schema, environment, directory, signal) {
@@ -77,8 +65,7 @@ function runCli(prompt, schema, environment, directory, signal) {
 async function attempt(prompt, schema, accepts, signal) {
   const directory = mkdtempSync(join(tmpdir(), 'astra-grader-'))
   try {
-    const { configDirectory } = await waitForRow(signal)
-    const stdout = await runCli(prompt, schema, graderEnvironment(process.env, configDirectory), directory, signal)
+    const stdout = await runCli(prompt, schema, graderEnvironment(process.env, graderHome(process.env)), directory, signal)
     const result = parsed(stdout)
     if (result?.type !== 'result') throw new GradeFailure('CLI result malformed')
     if (result.is_error !== false || result.subtype !== 'success') {

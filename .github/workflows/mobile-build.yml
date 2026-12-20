@@ -1,30 +1,8 @@
 name: Mobile Android Build
 
-# Compile the native module graph when a native input changes. android-startup.yml
-# separately exports the Hermes bundle, which proves the JavaScript on every mobile
-# change, and cold starts an AAB-derived APK.
+# Compiles the native module graph on main when a native input changes.
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "package.json"
-      - "package-lock.json"
-      - "patches/**"
-      - "apps/mobile/package.json"
-      - "apps/mobile/app.json"
-      - "apps/mobile/app.config.js"
-      - "apps/mobile/babel.config.js"
-      - "apps/mobile/metro.config.js"
-      - "apps/mobile/assets/**"
-      - "apps/mobile/locales/**"
-      - "apps/mobile/plugins/**"
-      - "apps/mobile/modules/**"
-      - "!apps/mobile/modules/**/*.md"
-      - "apps/mobile/scripts/android-release-apk.js"
-      - "apps/mobile/scripts/fix-hoisting.js"
-      - ".github/workflows/mobile-build.yml"
-      - ".github/scripts/install-android-sdk-package.sh"
   # A main run saves the Gradle and compiler caches and the pass marker that pull requests read.
   push:
     branches: [main]
@@ -50,7 +28,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

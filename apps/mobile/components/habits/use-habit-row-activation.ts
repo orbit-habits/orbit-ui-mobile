@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
 
 export function useHabitRowActivation(onActivate?: () => void, onLongPress?: () => void) {
   const gesture = useRef({ foreground: AppState.currentState === 'active', focused: true, cancelled: false })
@@ -9,6 +9,7 @@ export function useHabitRowActivation(onActivate?: () => void, onLongPress?: () 
       gesture.current.foreground = status === 'active'
       if (status !== 'active') gesture.current.cancelled = true
     })
+    if (Platform.OS !== 'android') return () => change.remove()
     const blur = AppState.addEventListener('blur', () => {
       gesture.current.focused = false
       gesture.current.cancelled = true

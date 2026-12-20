@@ -14,7 +14,7 @@ Audit both repositories and file one ticket for each verified risk. Each ticket 
 
 1. Read `.claude/skills/audit-security/checklist.md`. It holds sections A to J and the Deferred list.
 2. Set the scope. Blank means both repositories. `api` or `backend` means the api repository. `frontend`, `web` or `mobile` means the ui repository. A path means that path.
-3. Read both repository roots with `node --input-type=module -e 'import { readDriveConfig } from "./tools/lib/config.mjs"; console.log(JSON.stringify(readDriveConfig().repos))'`.
+3. The roots are this checkout, `~/Developer/orbit-api` and `~/Developer/orbit-landing-page`.
 
 ## Tier rules
 
@@ -65,7 +65,7 @@ For each approved finding, follow the ticket rules of `/ticket`: the body sectio
 - **Labels:** one `repo:*` from the location, one type label and one parity label for a ui ticket. An api fix that a ui ticket needs blocks that ticket.
 - One fix and one pull request make one ticket. Fold findings that share a fix.
 
-Create each ticket with `node tools/create-ticket.mjs --title "<title>" --body-file <file> --label "<label>"`. Create a blocker before the ticket it blocks. Copy each number from the tool output. Never write one from memory.
+Create each ticket with `gh issue create -R thomasluizon/orbit-tickets --title "<title>" --body-file <file> --label Bug`. Copy each number from the output.
 
 With no verified finding, create nothing. Report that the audit is clean and that the gates own the mechanical layer.
 

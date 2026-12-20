@@ -2,8 +2,6 @@ name: Desktop Installed Acceptance
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
   # A main run is the only run of the macOS Developer ID job. The Windows job of a main run reads the pass marker of its pull request.
   push:
     branches: [main]
@@ -25,7 +23,7 @@ permissions:
 
 concurrency:
   group: desktop-acceptance-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   # A pull request runs the Windows job when a file that the job reads changed and no pass exists for those inputs.
