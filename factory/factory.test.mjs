@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { agentEnvironment, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
-import { commandsOf } from "./check.mjs"
+import { commandsOf, relatedTests } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, isRisky, queueOf, verdictOf } from "./run.mjs"
@@ -17,7 +17,7 @@ test("the queue takes priority first, then bugs, then the oldest", () => {
 test("the queue leaves a ticket that waits for the owner or for an open blocker", () => {
   const queue = queueOf([ticket(1, ["needs:owner"]), ticket(3, [], "Blocked by: #4"), ticket(4), ticket(5, [], "Blocked by: #99")], new Set([4]))
   assert.deepEqual(queue.map(({ number }) => number), [5])
-  assert.deepEqual(blockersOf("text\nBlocked by #7 and #8\nsee #9"), [7, 8])
+  assert.deepEqual(blockersOf({ body: "text\nBlocked by #7 and #8\nsee #9", blockedBy: { nodes: [{ number: 6 }] } }), [6, 7, 8])
 })
 
 test("only sign-in, money and the database get a second agent", () => {
@@ -97,6 +97,10 @@ test("the check runs only what the change reaches", () => {
   assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
   assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
+})
+
+test("the slow API suite runs only the classes that carry the name of a changed file", () => {
+  assert.equal(relatedTests(["src/A/HabitService.Read.cs", "src/A/HabitService.cs", "tests/X/GoalTests.cs", "README.md"]), "FullyQualifiedName~HabitService|FullyQualifiedName~Goal")
 })
 
 test("a change to the app needs a flow, and a change to tools, texts or tests does not", () => {

@@ -1,6 +1,6 @@
-import { execFile } from "node:child_process"
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
-import { homedir } from "node:os"
+import { execFile, spawnSync } from "node:child_process"
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
@@ -80,3 +80,33 @@ export async function fileBug(title, body, labels = []) {
   if (same) return same.url
   return await gh(["issue", "create", "-R", TICKETS, "--title", title, "--body", body, ...["Bug", ...labels].flatMap((label) => ["--label", label])])
 }
+
+/** One name for the exact files of a run folder, committed or not. The same files always give the same name. */
+export function filesKey(folder) {
+  const draft = mkdtempSync(join(tmpdir(), "orbit-files-"))
+  try {
+    const trees = Object.keys(REPOSITORIES).map((name) => {
+      const cwd = join(folder, name)
+      const index = join(draft, name)
+      const run = (...args) => {
+        const result = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_INDEX_FILE: index } })
+        if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`)
+        return result.stdout.trim()
+      }
+      copyFileSync(join(run("rev-parse", "--path-format=absolute", "--git-dir"), "index"), index)
+      run("add", "-A")
+      return run("write-tree")
+    })
+    return trees.join(" ")
+  } finally {
+    rmSync(draft, { recursive: true, force: true })
+  }
+}
+
+const passesOf = (folder) => readJson(join(folder, "passes.json"), {})
+
+/** The check and the proof write their pass here, so the factory runs neither again on the same files. */
+export function savePass(folder, step) {
+  if (existsSync(join(folder, "work.json"))) writeFileSync(join(folder, "passes.json"), JSON.stringify({ ...passesOf(folder), [step]: filesKey(folder) }))
+}
+export const hasPass = (folder, step) => passesOf(folder)[step] === filesKey(folder)

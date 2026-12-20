@@ -230,8 +230,8 @@ async function phoneApp(platform, ui) {
   const mobile = join(ui, "apps", "mobile")
   const services = join(mobile, "google-services.json")
   if (!existsSync(services)) writeFileSync(services, JSON.stringify(localFirebase()))
-  const { createFingerprintAsync } = createRequire(join(ui, "package.json"))("@expo/fingerprint")
-  const { hash: fingerprint } = await createFingerprintAsync(mobile, { platforms: [platform], silent: true })
+  const { createFingerprintAsync, SourceSkips } = createRequire(join(ui, "package.json"))("@expo/fingerprint")
+  const { hash: fingerprint } = await createFingerprintAsync(mobile, { platforms: [platform], silent: true, sourceSkips: SourceSkips.PackageJsonScriptsAll })
   const file = join(FACTORY, "apps", `${fingerprint}.${platform === "android" ? "apk" : "app"}`)
   const lock = join(FACTORY, "apps", `${platform}.lock`)
   mkdirSync(dirname(file), { recursive: true })
@@ -272,7 +272,7 @@ const expo = (mobile) => join(mobile, "..", "..", "node_modules", ".bin", "expo"
 function buildAndroid(mobile) {
   const env = { ...process.env, ...PHONE_ENV }
   must(expo(mobile), ["prebuild", "--platform", "android", "--no-install"], { cwd: mobile, env: { ...env, CI: "1" } })
-  must("./gradlew", ["--build-cache", "-PreactNativeArchitectures=arm64-v8a", "assembleDebug"], { cwd: join(mobile, "android"), env })
+  must("nice", ["./gradlew", "--max-workers=8", "--build-cache", "-PreactNativeArchitectures=arm64-v8a", "assembleDebug"], { cwd: join(mobile, "android"), env })
   return join(mobile, "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk")
 }
 
@@ -282,8 +282,9 @@ function buildIos(mobile) {
   rmSync(join(mobile, "ios"), { recursive: true, force: true })
   must(expo(mobile), ["prebuild", "--platform", "ios"], { cwd: mobile, env: { ...env, CI: "1" } })
   must(
-    "xcodebuild",
+    "nice",
     [
+      ...["xcodebuild", "-jobs", "8"],
       ...["-workspace", "ios/Orbit.xcworkspace", "-scheme", "Orbit", "-configuration", "Debug", "-sdk", "iphonesimulator"],
       ...["-destination", "generic/platform=iOS Simulator", "-derivedDataPath", data],
       ...["ONLY_ACTIVE_ARCH=YES", "ARCHS=arm64", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-", "build"],
@@ -299,7 +300,8 @@ async function upMetro(target) {
   if (await answers(status)) return
   const log = background(target, "metro", join(ui, "node_modules", ".bin", "expo"), ["start", "--dev-client", "--localhost", "--port", String(ports.metro)], {
     cwd: join(ui, "apps", "mobile"),
-    env: { ...process.env, ...PHONE_ENV, EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}` },
+    // Without this switch Expo writes route types that git ignores, and the type check then fails in code that nobody changed.
+    env: { ...process.env, ...PHONE_ENV, EXPO_NO_TYPESCRIPT_SETUP: "1", EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}` },
   })
   await until("Metro", () => answers(status), 120, log)
 }

@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { changedPaths } from "./check.mjs"
+import { exec, savePass } from "./shared.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ui = resolve(here, "..")
@@ -31,72 +32,80 @@ const git = (cwd, ...args) => {
   return result.stdout.trim()
 }
 
-function run(program, args, cwd) {
-  const result = spawnSync(program, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, env: process.env })
-  return { ok: result.status === 0, output: `${result.stdout}\n${result.stderr}`.slice(-5000) }
+async function run(program, args, cwd) {
+  const { failed = false, stdout, stderr } = await exec(program, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28 }).catch((error) => ({ failed: true, stdout: error.stdout ?? "", stderr: error.stderr || error.message }))
+  return { ok: !failed, output: `${stdout}\n${stderr}`.slice(-5000) }
 }
 
 const app = (...args) => run("node", [join(here, "app.mjs"), ...args], ui)
 
-/** Runs each flow by itself and returns one line for each. */
-function runFlows({ web, phone, api: tests }) {
-  const results = web.map((file) => ({ file, ...app("flow", "web", join(ui, file)) }))
-  for (const platform of phone.length > 0 ? ["android", "ios"] : []) {
-    for (const file of phone) results.push({ file: `${file} (${platform})`, ...app("flow", platform, join(ui, file)) })
+/** Runs the flows of each device one after the other, and all devices at the same time. Each device has its own test account. */
+async function runFlows({ web, phone, api: tests }) {
+  const line = async (files, work) => {
+    const results = []
+    for (const file of files) results.push(await work(file))
+    return results
   }
-  for (const file of tests) results.push({ file, ...run("dotnet", ["test", "--nologo", "-v", "q", "--filter", `FullyQualifiedName~${basename(file, ".cs")}`, projectOf(file)], api) })
-  return results
+  const results = await Promise.all([
+    line(web, async (file) => ({ file, ...(await app("flow", "web", join(ui, file))) })),
+    ...["android", "ios"].map((platform) => line(phone, async (file) => ({ file: `${file} (${platform})`, ...(await app("flow", platform, join(ui, file))) }))),
+    line(tests, async (file) => ({ file, ...(await run("dotnet", ["test", "--nologo", "-v", "q", "--filter", `FullyQualifiedName~${basename(file, ".cs")}`, projectOf(file)], api)) })),
+  ])
+  return results.flat()
 }
 
 const projectOf = (file) => file.split("/").slice(0, 2).join("/")
 
-function start({ web, phone }) {
+async function start({ web, phone }) {
   const parts = [...(web.length > 0 ? ["web"] : []), ...(phone.length > 0 ? ["android", "ios"] : [])]
   if (parts.length === 0) return
-  const up = app("up", ...parts)
+  const up = await app("up", ...parts)
   if (!up.ok) throw new Error(`the app does not start:\n${up.output}`)
 }
 
 /** Puts the old code in the checkouts with the new flows on top, runs `work`, and puts the change back. */
-function onOldCode(flows, changed, work) {
+async function onOldCode(flows, changed, work) {
   const checkouts = [
     { name: "ui", cwd: ui, keep: ["factory", "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro"] },
     { name: "api", cwd: api, keep: flows.api },
   ].filter(({ name }) => changed[name]?.length > 0)
   const heads = checkouts.map(({ cwd }) => git(cwd, "symbolic-ref", "--short", "HEAD"))
-  if (changed.api?.length > 0) app("stop", "api")
+  if (changed.api?.length > 0) await app("stop", "api")
   try {
     checkouts.forEach(({ cwd, keep }, index) => {
       git(cwd, "switch", "-q", "--detach", git(cwd, "merge-base", "origin/main", "HEAD"))
       const kept = keep.filter((path) => spawnSync("git", ["cat-file", "-e", `${heads[index]}:${path}`], { cwd }).status === 0)
       if (kept.length > 0) git(cwd, "checkout", "-q", heads[index], "--", ...kept)
     })
-    return work()
+    return await work()
   } finally {
-    if (changed.api?.length > 0) app("stop", "api")
+    if (changed.api?.length > 0) await app("stop", "api")
     checkouts.forEach(({ cwd }, index) => git(cwd, "switch", "-q", "--discard-changes", heads[index]))
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const folder = resolve(ui, "..")
   const changed = { ui: changedPaths(ui), api: changedPaths(api) }
   const flows = flowsOf(changed)
   const count = flows.web.length + flows.phone.length + flows.api.length
   if (count === 0) {
     console.log(needsFlow(changed) ? "NO FLOW: the change has no flow test." : "ok   the change needs no flow")
+    if (!needsFlow(changed)) savePass(folder, "proof")
     process.exit(needsFlow(changed) ? 1 : 0)
   }
-  start(flows)
-  const broken = runFlows(flows).filter(({ ok }) => !ok)
+  await start(flows)
+  const broken = (await runFlows(flows)).filter(({ ok }) => !ok)
   for (const { file, output } of broken) console.log(`FAIL ${file} fails on the new code:\n${output}`)
   if (broken.length > 0) process.exit(1)
-  const old = onOldCode(flows, changed, () => {
-    start(flows)
-    return runFlows(flows)
+  const old = await onOldCode(flows, changed, async () => {
+    await start(flows)
+    return await runFlows(flows)
   })
   // An API test file can hold old tests too, and a build error on the old code also counts as a failure.
   const empty = old.filter(({ ok }) => ok)
   for (const { file } of empty) console.log(`FAIL ${file} also passes on the old code, so it does not prove the change. Make it check what was wrong or missing before.`)
+  if (empty.length === 0) savePass(folder, "proof")
   if (empty.length === 0) console.log(`ok   ${count} flows fail on the old code and pass on the new code`)
   process.exit(empty.length === 0 ? 0 : 1)
 }
