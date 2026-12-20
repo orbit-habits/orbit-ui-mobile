@@ -1,821 +1,151 @@
-name: PR Tests
+name: Main suites
 
+# The complete suites of main: every unit test, every layout at each width, and the speed budget. A pull request runs ci.yml.
+# The release takes the newest commit that is green here and in Guards. The factory makes a red run its first ticket.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-  pull_request:
-    branches: [main, "feature/**", "fix/**", "chore/**"]
-    types: [opened, synchronize, reopened]
 
+# One run at a time. The newest commit waits, and it replaces an older one that still waits.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: main-suites-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
-# Every unit test group runs on each event that reaches it, and Unit Tests takes the coverage from the same run.
-# A pull request runs only the web tests that its changed files reach (web-select) and holds the coverage of those files to the
-# thresholds. A push to main runs the whole web suite.
-# A layout shard that passed saves a pass marker under the layout key of its pull request run. The layout key follows the
-# @orbit/web#build hash, so a later push that leaves the app code equal starts no shard that already passed.
-
 jobs:
-  # Pull requests skip a job whose inputs did not change; every other event runs every path scope.
-  plan:
-    name: Plan
+  checks:
+    name: Types, lint and packages
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      web: ${{ steps.plan.outputs.web }}
-      type-check: ${{ steps.plan.outputs.type-check }}
-      lint: ${{ steps.plan.outputs.lint }}
-      tools: ${{ steps.plan.outputs.tools }}
-      web-matrix: ${{ steps.plan.outputs.web-matrix }}
-      web-full: ${{ steps.plan.outputs.web-full }}
-      layout-key: ${{ steps.plan.outputs.layout-key }}
-      layout-pending: ${{ steps.layout.outputs.pending }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
+        with: { fetch-depth: 0, filter: "blob:none" }
       - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      - name: Read the locked Turbo version
-        id: turbo
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/turbo'].version")" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the Turbo download
-        id: turbo-download
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm/_cacache
-          key: ${{ runner.os }}-turbo-cli-${{ steps.turbo.outputs.version }}
-
-      # npm ci installs Turbo at the entries of the root lockfile, so the plan reads the same Turbo as the other jobs, with
-      # no resolve and without the workspace tree. The restored npm cache holds the archives.
-      # WHY: npm does not retry a TLS cipher error, so each install from the registry gets a second attempt.
-      - name: Hash the web build task and read the changed paths
-        id: plan
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          node .github/scripts/write-locked-package.mjs turbo "$RUNNER_TEMP/turbo"
-          npm ci --prefix "$RUNNER_TEMP/turbo" --ignore-scripts --no-audit --no-fund --prefer-offline || npm ci --prefix "$RUNNER_TEMP/turbo" --ignore-scripts --no-audit --no-fund --prefer-offline
-          "$RUNNER_TEMP/turbo/node_modules/.bin/turbo" run build --dry=json > "$RUNNER_TEMP/turbo-build.json"
-          if [ "$EVENT_NAME" = pull_request ]; then git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed-paths.txt"; fi
-          node .github/scripts/plan-test-jobs.mjs --event "$EVENT_NAME" --turbo-dry "$RUNNER_TEMP/turbo-build.json" \
-            --workflow .github/workflows/test.yml --changed-files "$RUNNER_TEMP/changed-paths.txt" | tee -a "$GITHUB_OUTPUT"
-
-      - name: Save the Turbo download
-        if: github.event_name != 'pull_request' && steps.turbo-download.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.npm/_cacache
-          key: ${{ steps.turbo-download.outputs.cache-primary-key }}
-
-      - id: layout-1
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-1", lookup-only: true }
-
-      - id: layout-2
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-2", lookup-only: true }
-
-      - id: layout-3
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-3", lookup-only: true }
-
-      - id: layout-4
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-4", lookup-only: true }
-
-      - id: layout-5
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-5", lookup-only: true }
-
-      - id: layout-6
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-6", lookup-only: true }
-
-      - id: layout-7
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-7", lookup-only: true }
-
-      - id: layout-8
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-8", lookup-only: true }
-
-      # A shard with a pass marker for these app inputs needs no run. The matrix of the layout shards holds the other shards.
-      - name: List the layout shards without a pass
-        id: layout
-        env:
-          HIT_1: ${{ steps.layout-1.outputs.cache-hit }}
-          HIT_2: ${{ steps.layout-2.outputs.cache-hit }}
-          HIT_3: ${{ steps.layout-3.outputs.cache-hit }}
-          HIT_4: ${{ steps.layout-4.outputs.cache-hit }}
-          HIT_5: ${{ steps.layout-5.outputs.cache-hit }}
-          HIT_6: ${{ steps.layout-6.outputs.cache-hit }}
-          HIT_7: ${{ steps.layout-7.outputs.cache-hit }}
-          HIT_8: ${{ steps.layout-8.outputs.cache-hit }}
-        run: |
-          pending=""
-          for shard in 1 2 3 4 5 6 7 8; do
-            hit="HIT_${shard}"
-            if [ "${!hit:-}" != true ]; then pending="${pending:+${pending},}${shard}"; fi
-          done
-          echo "pending=[${pending}]" >> "$GITHUB_OUTPUT"
-
-  # One hermetic web build serves the required Build check, the layout shards and the Lighthouse budget.
-  build:
-    name: Build
-    needs: plan
-    if: needs.plan.outputs.web == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    env:
-      API_BASE: http://127.0.0.1:5099
-      NEXT_PUBLIC_EVENT_API_BASE: http://127.0.0.1:5099
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      # A run that saves restores no older entry, so the entry holds only the tarballs of this lockfile.
-      - id: npm-cache
-        uses: ./.github/actions/restore-npm-cache
-        with:
-          restore-older-entry: ${{ github.event_name == 'pull_request' }}
-
-      - run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
-
-      # Every Linux job restores this entry. This job runs on every push to main, so it is the one that saves it.
-      - name: Save the npm cache
-        if: github.event_name != 'pull_request' && steps.npm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+        id: npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      - uses: actions/cache/save@v6
+        if: steps.npm-cache.outputs.cache-hit != 'true'
         with:
           path: ${{ steps.npm-cache.outputs.path }}
           key: ${{ steps.npm-cache.outputs.cache-primary-key }}
+      - run: npm ls --all > /dev/null
+      - uses: actions/cache@v6
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-turbo-type-check-
+      - run: npx turbo run type-check lint
+      - run: npx turbo run test --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/check-eval-catalog
+      - if: ${{ !cancelled() }}
+        run: node --test "factory/*.test.mjs"
+      - if: ${{ !cancelled() }}
+        run: node tools/test-tools.mjs
 
-      - name: Restore the Next compiler cache
-        id: next-cache
-        uses: actions/cache/restore@v6
+  web:
+    name: Web ${{ matrix.project }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        total: [10]
+        include:
+          - { project: jsdom, shard: 1, total: 2 }
+          - { project: jsdom, shard: 2, total: 2 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      - if: matrix.project == 'chromium'
+        uses: ./.github/actions/install-playwright-chromium
+      - working-directory: apps/web
+        run: ../../node_modules/.bin/vitest run --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.total }}
+
+  mobile:
+    name: Mobile ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      - working-directory: apps/mobile
+        run: npm run test -- --shard=${{ matrix.shard }}/3
+
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      - uses: actions/cache@v6
         with:
           path: apps/web/.next/cache/webpack
           key: ${{ runner.os }}-next-hermetic-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-next-hermetic-
-
-      - name: Build web
-        run: npm run build:hermetic -w apps/web
-
-      - name: Save the Next compiler cache
-        if: github.event_name != 'pull_request' && steps.next-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: apps/web/.next/cache/webpack
-          key: ${{ steps.next-cache.outputs.cache-primary-key }}
-
-      - name: Pack hermetic build
-        if: github.event_name == 'pull_request'
-        run: tar -C apps/web --exclude='.next/cache' -czf "$RUNNER_TEMP/web-hermetic-build.tgz" .next
-
-      - name: Upload hermetic build
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v7
+          restore-keys: ${{ runner.os }}-next-hermetic-
+      - run: npm run build:hermetic -w apps/web
+      - run: tar -C apps/web --exclude='.next/cache' -czf "$RUNNER_TEMP/web-hermetic-build.tgz" .next
+      - uses: actions/upload-artifact@v7
         with:
           name: web-hermetic-build
           path: ${{ runner.temp }}/web-hermetic-build.tgz
           if-no-files-found: error
           retention-days: 1
 
-      # The layout shards run only on pull requests, so main fills their browser cache here.
-      - name: Read the locked Playwright version
-        id: playwright
-        if: github.event_name != 'pull_request'
-        run: echo "version=$(./node_modules/.bin/playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-
-      - name: Look up the Playwright Chromium download
-        id: playwright-cache
-        if: github.event_name != 'pull_request'
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-chromium-${{ steps.playwright.outputs.version }}
-          lookup-only: true
-
-      - name: Download lockfile-pinned Playwright Chromium
-        if: github.event_name != 'pull_request' && steps.playwright-cache.outputs.cache-hit != 'true'
-        run: ./node_modules/.bin/playwright install chromium
-
-      - name: Save the Playwright Chromium download
-        if: github.event_name != 'pull_request' && steps.playwright-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
-
-  # vitest list --changed prints the web test files that the changed files reach, and the shard count follows their recorded
-  # durations. A change that web-full names and every event other than a pull request run the whole suite.
-  web-select:
-    name: Web select
-    needs: plan
-    if: github.event_name == 'pull_request' && needs.plan.outputs.web-full != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    outputs:
-      matrix: ${{ steps.shards.outputs.matrix }}
-      count: ${{ steps.shards.outputs.count }}
-    steps:
-      # The pull request checkout is a merge commit, so HEAD^1 is the base.
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci || npm ci
-      - name: List the web test files that the changed files reach
-        id: shards
-        working-directory: apps/web
-        run: |
-          set -euo pipefail
-          ../../node_modules/.bin/vitest list --filesOnly --changed HEAD^1 > "$RUNNER_TEMP/web-list.txt"
-          node ../../.github/scripts/plan-web-shards.mjs --list "$RUNNER_TEMP/web-list.txt" | tee -a "$GITHUB_OUTPUT"
-
-  # The required check Checks runs the lint, the type check, the workspace unit tests and the tool tests in one job, so the
-  # runner installs the dependency tree once. A step after the first install step runs when an earlier step failed, so one run
-  # reports every failure. The job reports a conclusion even when no scope applies: the tools harness and the workflow
-  # behavior tests are skipped when every changed path is an unread document that .github/scripts/tool-tests-skip-paths.json
-  # lists. The full-tree graphic floor scan runs on every pull request. Setup, lint, type check, workspace tests and tool
-  # tests of this job take up to 16 minutes on a slow runner. The limit holds that time with half as much again, and it still stops a hang.
-  checks:
-    name: Checks
-    if: ${{ !cancelled() }}
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 24
-    env:
-      ARTIFACT_NAME: workspace-unit-coverage-attempt-${{ github.run_attempt }}
-    # A workspace run that did not pass reports its own outcome. A passed run reports success only after the coverage upload succeeded.
-    outputs:
-      workspace-unit-result: ${{ steps.workspace-unit.outcome != 'success' && steps.workspace-unit.outcome || steps.workspace-upload.outcome == 'success' && 'success' || 'failure' }}
-    steps:
-      - name: Require the plan
-        env:
-          PLAN_RESULT: ${{ needs.plan.result }}
-        run: test "$PLAN_RESULT" = success
-
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      - uses: ./.github/actions/restore-npm-cache
-
-      - name: Use the repository npm version
-        run: npm install --global "$(node -p "require('./package.json').packageManager")" --no-audit --no-fund || npm install --global "$(node -p "require('./package.json').packageManager")" --no-audit --no-fund
-
-      - run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
-
-      - name: Validate the dependency tree
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT_NAME" != pull_request ] || git diff --name-only --no-renames HEAD^1 HEAD | grep -Eq '(^|/)package(-lock)?\.json$'; then
-            npm ls --all
-          else
-            echo "Dependency tree check skipped: no package manifest changed."
-          fi
-
-      - name: Resolve pull request changed paths
-        id: changed-paths
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.lint == 'true' }}
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: bash .github/scripts/changed-paths.sh "$BASE_REF" "$RUNNER_TEMP"
-
-      - name: Lint only files changed by this pull request
-        if: ${{ !cancelled() && steps.changed-paths.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          web=()
-          mobile=()
-          shared=()
-          desktop=()
-          while IFS= read -r -d '' file; do
-            case "$file" in
-              apps/web/*.js|apps/web/*.jsx|apps/web/*.mjs|apps/web/*.cjs|apps/web/*.ts|apps/web/*.tsx|apps/web/*.mts|apps/web/*.cts)
-                web+=("${file#apps/web/}") ;;
-              apps/mobile/*.js|apps/mobile/*.jsx|apps/mobile/*.mjs|apps/mobile/*.cjs|apps/mobile/*.ts|apps/mobile/*.tsx|apps/mobile/*.mts|apps/mobile/*.cts)
-                mobile+=("${file#apps/mobile/}") ;;
-              packages/shared/*.js|packages/shared/*.jsx|packages/shared/*.mjs|packages/shared/*.cjs|packages/shared/*.ts|packages/shared/*.tsx|packages/shared/*.mts|packages/shared/*.cts)
-                shared+=("${file#packages/shared/}") ;;
-              apps/desktop/src-tauri/*) ;;
-              apps/desktop/*.js|apps/desktop/*.jsx|apps/desktop/*.mjs|apps/desktop/*.cjs|apps/desktop/*.ts|apps/desktop/*.tsx|apps/desktop/*.mts|apps/desktop/*.cts)
-                desktop+=("${file#apps/desktop/}") ;;
-            esac
-          done < "$RUNNER_TEMP/changed-paths-present.nul"
-          if [ "${#web[@]}" -gt 0 ]; then (cd apps/web && node_modules/.bin/eslint -- "${web[@]}"); fi
-          if [ "${#mobile[@]}" -gt 0 ]; then (cd apps/mobile && ../../node_modules/.bin/eslint -- "${mobile[@]}"); fi
-          if [ "${#shared[@]}" -gt 0 ]; then (cd packages/shared && node_modules/.bin/eslint -- "${shared[@]}"); fi
-          if [ "${#desktop[@]}" -gt 0 ]; then (cd apps/desktop && node_modules/.bin/eslint -- "${desktop[@]}"); fi
-          if [ "${#web[@]}" -gt 0 ] || [ "${#mobile[@]}" -gt 0 ]; then node tools/lint-changed.mjs; fi
-          echo "Linted ${#web[@]} web, ${#mobile[@]} mobile, ${#shared[@]} shared and ${#desktop[@]} desktop files."
-
-      - name: Restore turbo
-        id: turbo-cache
-        if: ${{ !cancelled() && needs.plan.outputs.type-check == 'true' }}
-        uses: actions/cache/restore@v6
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-type-check-
-
-      - name: Run the type check
-        id: type-check
-        if: ${{ !cancelled() && needs.plan.outputs.type-check == 'true' }}
-        run: ./node_modules/.bin/turbo run type-check
-
-      # Each push to main adds the results of its changed workspaces to the restored ones, and Turbo removes none.
-      # A result that is still current after 30 days costs one more type check of its workspace.
-      - name: Remove the Turbo results that are older than 30 days
-        if: github.event_name != 'pull_request' && steps.type-check.outcome == 'success'
-        run: find .turbo -type f -mtime +30 -delete
-      - name: Save turbo
-        if: github.event_name != 'pull_request' && steps.type-check.outcome == 'success'
-        uses: actions/cache/save@v6
-        with:
-          path: .turbo
-          key: ${{ steps.turbo-cache.outputs.cache-primary-key }}
-
-      - name: Run workspaces with coverage thresholds
-        id: workspace-unit
-        if: ${{ !cancelled() }}
-        timeout-minutes: 8
-        run: ./node_modules/.bin/turbo run test --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules --concurrency=1 -- --coverage
-
-      # Preserve repository paths under one folder with the artifact's own name: Unit Tests extracts every
-      # artifact at one path.
-      - name: Stage workspace coverage
-        id: workspace-stage
-        if: ${{ !cancelled() && steps.workspace-unit.outcome == 'success' }}
-        run: |
-          for directory in apps/desktop packages/shared eslint-rules; do
-            test -s "$directory/coverage/lcov.info"
-            mkdir -p ".artifacts/workspace-coverage/$ARTIFACT_NAME/$directory/coverage"
-            cp "$directory/coverage/lcov.info" ".artifacts/workspace-coverage/$ARTIFACT_NAME/$directory/coverage/lcov.info"
-          done
-
-      - name: Upload workspace coverage
-        id: workspace-upload
-        if: ${{ !cancelled() && steps.workspace-stage.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: .artifacts/workspace-coverage
-          include-hidden-files: true
-          if-no-files-found: error
-
-      - name: Check that the eval catalog is the exporter output
-        if: ${{ !cancelled() }}
-        timeout-minutes: 8
-        uses: ./.github/actions/check-eval-catalog
-
-      - name: Run the tools harness
-        if: ${{ !cancelled() && needs.plan.outputs.tools == 'true' }}
-        run: node tools/test-tools.mjs
-
-      - name: Test CI workflow behavior
-        if: ${{ !cancelled() && needs.plan.outputs.tools == 'true' }}
-        run: node --test tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs ".github/scripts/*.test.mjs"
-
-  # The required check: every unit test group passed in this run, or the changed files reach no web test.
-  # The SonarCloud scan runs last and once more when a dropped connection fails it, so the SonarCloud Code Analysis context arrives whenever this job passes.
-  unit-tests:
-    name: Unit Tests
-    if: ${{ !cancelled() }}
-    needs: [plan, checks, web-select, web-tests, mobile-tests]
-    runs-on: ubuntu-latest
-    # The limit holds the unit tests, the coverage merge and the SonarCloud scan, with room to grow.
-    timeout-minutes: 16
-
-    steps:
-      - name: Require every test job or its cached result
-        env:
-          PLAN_RESULT: ${{ needs.plan.result }}
-          WEB_RESULT: ${{ needs.web-tests.result }}
-          WEB_HIT: ${{ needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}
-          MOBILE_RESULT: ${{ needs.mobile-tests.result }}
-          WORKSPACE_RESULT: ${{ needs.checks.outputs.workspace-unit-result }}
-        run: |
-          test "$PLAN_RESULT" = success
-          for group in MOBILE WORKSPACE; do
-            result="${group}_RESULT"
-            if [ "${!result}" != success ]; then
-              echo "::error::The ${group} unit tests ended ${!result}."
-              exit 1
-            fi
-          done
-          if [ "$WEB_RESULT" != success ] && { [ "$WEB_RESULT" != skipped ] || [ "$WEB_HIT" != true ]; }; then
-            echo "::error::The WEB unit tests ended $WEB_RESULT."
-            exit 1
-          fi
-
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      - uses: ./.github/actions/restore-npm-cache
-
-      # The scanner resolves tsconfig extends and dependency types from node_modules.
-      - run: npm ci || npm ci
-
-      # download-artifact v8 extracts a lone pattern match at `path` and several matches into folders named
-      # after each artifact. merge-multiple extracts at `path` for any count, and each artifact holds one
-      # folder with its own name, so select-artifact-attempts always sees one folder per artifact.
-      - name: Download web shard reports
-        if: needs.web-tests.result == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          pattern: web-unit-shard-*
-          path: .artifacts/downloads/web
-          merge-multiple: true
-
-      - name: Select latest web report attempts
-        id: select-web-reports
-        if: needs.web-tests.result == 'success'
-        run: node tools/select-artifact-attempts.mjs --input-dir .artifacts/downloads/web --output-dir apps/web/.artifacts/unit-tests
-
-      - name: Verify every web report arrived
-        if: needs.web-tests.result == 'success'
-        env:
-          CHANGED_SHARDS: ${{ needs.web-select.outputs.count }}
-        run: |
-          if [ -n "$CHANGED_SHARDS" ]; then
-            for shard in $(seq 1 "$CHANGED_SHARDS"); do
-              test -s "apps/web/.artifacts/unit-tests/blobs/changed-${shard}.json"
-              test -s "apps/web/.artifacts/unit-tests/timings/changed-${shard}.json"
-            done
-            exit 0
-          fi
-          for shard in $(seq 1 3); do
-            test -s "apps/web/.artifacts/unit-tests/blobs/jsdom-${shard}.json"
-            test -s "apps/web/.artifacts/unit-tests/timings/jsdom-${shard}.json"
-          done
-          for shard in $(seq 1 16); do
-            test -s "apps/web/.artifacts/unit-tests/blobs/chromium-${shard}.json"
-            test -s "apps/web/.artifacts/unit-tests/timings/chromium-${shard}.json"
-          done
-
-      # The cross-app tests run here, and their blob joins the web blobs, so the thresholds hold over the same set of tests
-      # as before. The web shards never run without these tests: a run with a web shard always runs this step.
-      # The merge keeps every file that a blob holds, so a selected run narrows this blob to the changed files, as its shards
-      # do. A bare --coverage after --coverage.changed drops it, so the flag follows --coverage.
-      - name: Run web cross-app tests into the web blobs
-        if: needs.web-tests.result == 'success'
-        timeout-minutes: 5
-        working-directory: apps/web
-        run: >-
-          ../../node_modules/.bin/vitest run --project=cross-app
-          --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
-          --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
-          ${{ needs.web-select.result == 'success' && '--coverage.changed=HEAD^1' || '' }}
-          --reporter=default --reporter=blob
-          --outputFile.blob=.artifacts/unit-tests/blobs/cross-app-1.json
-
-      - name: Merge web reports and enforce coverage thresholds
-        if: needs.web-tests.result == 'success'
-        working-directory: apps/web
-        run: ../../node_modules/.bin/vitest run --merge-reports=.artifacts/unit-tests/blobs --coverage --reporter=default --reporter=json --outputFile.json=.artifacts/unit-tests/merged.json
-
-      # A failed first step skips the selection, so no report exists to upload. A later budget or coverage failure keeps the upload.
-      - name: Upload web test timings
-        if: ${{ !cancelled() && steps.select-web-reports.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-unit-timings
-          path: |
-            apps/web/.artifacts/unit-tests/timings
-            apps/web/.artifacts/unit-tests/merged.json
-          include-hidden-files: true
-          if-no-files-found: error
-
-      - name: Download mobile shard reports
-        uses: actions/download-artifact@v8
-        with:
-          pattern: mobile-unit-shard-*
-          path: .artifacts/downloads/mobile
-          merge-multiple: true
-
-      - name: Select latest mobile report attempts
-        run: node tools/select-artifact-attempts.mjs --input-dir .artifacts/downloads/mobile --output-dir apps/mobile/.artifacts/unit-tests
-
-      - name: Verify every mobile report arrived
-        run: |
-          for shard in $(seq 1 3); do
-            test -s "apps/mobile/.artifacts/unit-tests/blobs/mobile-${shard}.json"
-          done
-
-      - name: Merge mobile reports and enforce coverage thresholds
-        working-directory: apps/mobile
-        run: ../../node_modules/.bin/vitest run --merge-reports=.artifacts/unit-tests/blobs --coverage --reporter=default
-
-      - name: Download workspace coverage
-        uses: actions/download-artifact@v8
-        with:
-          pattern: workspace-unit-coverage-*
-          path: .artifacts/downloads/workspaces
-          merge-multiple: true
-
-      - name: Select latest workspace coverage attempt
-        run: node tools/select-artifact-attempts.mjs --input-dir .artifacts/downloads/workspaces --output-dir .
-
-      # An empty web reach runs only these tests, with no coverage gate.
-      - name: Run web cross-app tests alone
-        if: needs.web-tests.result == 'skipped'
-        timeout-minutes: 5
-        working-directory: apps/web
-        run: ../../node_modules/.bin/vitest run --project=cross-app
-
-      - name: Write the web cross-app pass marker
-        run: mkdir -p apps/web/.artifacts && echo passed > apps/web/.artifacts/web-cross-app-passed
-
-      - name: Verify coverage reports
-        env:
-          WEB_SELECT: ${{ needs.web-select.result }}
-        run: |
-          test -s apps/web/coverage/lcov.info || [ "$WEB_SELECT" = success ]
-          test -s apps/web/.artifacts/web-cross-app-passed
-          test -s apps/mobile/coverage/lcov.info
-          test -s apps/desktop/coverage/lcov.info
-          test -s packages/shared/coverage/lcov.info
-          test -s eslint-rules/coverage/lcov.info
-
-      - name: Upload coverage reports
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-test-coverage
-          path: |
-            apps/web/coverage/lcov.info
-            apps/web/.artifacts/web-cross-app-passed
-            apps/mobile/coverage/lcov.info
-            apps/desktop/coverage/lcov.info
-            packages/shared/coverage/lcov.info
-            eslint-rules/coverage/lcov.info
-          if-no-files-found: error
-
-      - name: Merge Coverage Reports
-        run: node .github/scripts/merge-lcov.mjs
-
-      - name: SonarCloud Scan
-        id: sonar-scan
-        continue-on-error: true
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          # WHY: The repository variables follow a transfer and a SonarCloud project import with no code change. The fallback values are the keys before the transfer.
-          args: -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || 'thomasluizon' }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'thomasluizon_orbit-ui-mobile' }}
-
-      - name: SonarCloud Scan (retry)
-        if: steps.sonar-scan.outcome == 'failure'
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          # WHY: The repository variables follow a transfer and a SonarCloud project import with no code change. The fallback values are the keys before the transfer.
-          args: -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || 'thomasluizon' }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'thomasluizon_orbit-ui-mobile' }}
-
-  # Shards split files by the recorded durations in apps/web/vitest/shard-timings.json (TimedSequencer).
-  # Partial runs collect coverage; Unit Tests applies the unchanged gate to their union.
-  web-tests:
-    name: Web unit (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.total }})
-    needs: [plan, web-select]
-    if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' &&
-      (needs.web-select.result == 'skipped' || needs.web-select.result == 'success' && needs.web-select.outputs.count != '0') }}
-    runs-on: ubuntu-latest
-    # The step limit holds the slowest shard with room to grow. The job limit adds the setup and report time.
-    timeout-minutes: 25
-    env:
-      ARTIFACT_NAME: web-unit-shard-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-    strategy:
-      fail-fast: false
-      # The whole suite is 16 chromium and 3 jsdom shards. A selected run is 1 to 16 shards of the "changed" group.
-      matrix: ${{ fromJSON(needs.web-select.outputs.matrix || needs.plan.outputs.web-matrix) }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci || npm ci
-      - uses: ./.github/actions/install-playwright-chromium
-        if: matrix.project != 'jsdom'
-      - name: Run web shard with coverage
-        timeout-minutes: 23
-        working-directory: apps/web
-        run: >-
-          ../../node_modules/.bin/vitest run
-          ${{ matrix.project == 'changed' && '--changed HEAD^1 --project=jsdom --project=chromium' || format('--project={0}', matrix.project) }}
-          --shard=${{ matrix.shard }}/${{ matrix.total }}
-          --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
-          --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
-          --reporter=default --reporter=blob --reporter=json
-          --outputFile.blob=.artifacts/unit-tests/blobs/${{ matrix.project }}-${{ matrix.shard }}.json
-          --outputFile.json=.artifacts/unit-tests/timings/${{ matrix.project }}-${{ matrix.shard }}.json
-      # Unit Tests extracts every artifact at one path, so the artifact holds one folder with its own name.
-      - name: Stage web shard reports under the artifact name
-        if: ${{ always() }}
-        run: mkdir -p .artifacts/upload && mv apps/web/.artifacts/unit-tests ".artifacts/upload/$ARTIFACT_NAME"
-      - name: Upload web shard reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: .artifacts/upload
-          include-hidden-files: true
-          if-no-files-found: error
-
-  # The step limit holds the slowest mobile suite split three ways, with room to grow.
-  mobile-tests:
-    name: Mobile unit (${{ matrix.shard }}/${{ matrix.total }})
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 14
-    env:
-      ARTIFACT_NAME: mobile-unit-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-        total: [3]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci || npm ci
-      - name: Run mobile shard with coverage
-        timeout-minutes: 11
-        working-directory: apps/mobile
-        # widget-color-generator.test.ts runs a workspace script with the npm CLI that npm_execpath names, and only npm sets it.
-        run: >-
-          npm run test -- --shard=${{ matrix.shard }}/${{ matrix.total }}
-          --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
-          --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
-          --reporter=default --reporter=blob
-          --outputFile.blob=.artifacts/unit-tests/blobs/mobile-${{ matrix.shard }}.json
-      # Unit Tests extracts every artifact at one path, so the artifact holds one folder with its own name.
-      - name: Stage mobile shard reports under the artifact name
-        if: ${{ always() }}
-        run: mkdir -p .artifacts/upload && mv apps/mobile/.artifacts/unit-tests ".artifacts/upload/$ARTIFACT_NAME"
-      - name: Upload mobile shard reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: .artifacts/upload
-          include-hidden-files: true
-          if-no-files-found: error
-
-  # A shard job starts only for a shard that has no pass marker. A marker is saved after every step of its shard passed, and
-  # shard 1 also runs the Authed Today Lighthouse budget, so the marker of shard 1 holds the budget result.
-  # Each shard stops after 15 failures, so the 8 shards report about 120 failures at most and a broken page does not run
-  # every test to its timeout.
-  layout-shards:
-    name: Layout shard ${{ matrix.shard }}
-    needs: [plan, build]
-    if: github.event_name == 'pull_request' && needs.plan.outputs.web == 'true' && needs.plan.outputs.layout-pending != '[]'
+  layout:
+    name: Layout ${{ matrix.shard }}
+    needs: build
     runs-on: ubuntu-24.04
-    # Limit: the slowest green shard job (912 s) times 1.5 (1368 s), which also holds 15 test timeouts of 60 s on 2 workers (450 s). Shard 1 adds Lighthouse.
-    timeout-minutes: ${{ matrix.shard == 1 && 25 || 23 }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.layout-pending || '[]') }}
-    env:
-      API_BASE: http://127.0.0.1:5099
-      NEXT_PUBLIC_EVENT_API_BASE: http://127.0.0.1:5099
+      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
+    env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-
+        with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
-
-      - run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
-
+      - run: npm ci --prefer-offline --no-audit --fund=false
       - uses: actions/download-artifact@v8
-        with:
-          name: web-hermetic-build
-          path: ${{ runner.temp }}
-
-      - name: Restore hermetic build
-        run: tar -C apps/web -xzf "$RUNNER_TEMP/web-hermetic-build.tgz"
-
-      - name: Read the locked Playwright version
-        id: playwright
-        run: echo "version=$(./node_modules/.bin/playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the Playwright Chromium download
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-chromium-${{ steps.playwright.outputs.version }}
-
-      - name: Install lockfile-pinned Playwright Chromium
-        run: ./node_modules/.bin/playwright install chromium
-
-      - name: Check upgrade layout
-        run: npm run test:layout -w apps/web -- --shard=${{ matrix.shard }}/8 --max-failures=15
-
-      - name: Upload failure diagnostics
-        if: failure()
+        with: { name: web-hermetic-build, path: "${{ runner.temp }}" }
+      - run: tar -C apps/web -xzf "$RUNNER_TEMP/web-hermetic-build.tgz"
+      - uses: ./.github/actions/install-playwright-chromium
+      - run: npm run test:layout -w apps/web -- --shard=${{ matrix.shard }}/8 --max-failures=15
+      - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: layout-diagnostics-${{ matrix.shard }}
           path: apps/web/e2e/.results
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Start mock orbit-api and wait for health
-        id: lighthouse-mock
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        run: |
-          set -euo pipefail
-          ./node_modules/.bin/tsx apps/web/test-support/hermetic/mock-api/server.ts &
-          echo "MOCK_PID=$!" >> "$GITHUB_ENV"
-          for _ in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:5099/health >/dev/null 2>&1; then
-              echo "mock orbit-api healthy on :5099"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "::error::mock orbit-api failed to become healthy on :5099"
-          exit 1
-
-      - name: Run median TBT and script budget gates
+          retention-days: 7
+      - name: The speed budget of Today
         if: ${{ !cancelled() && matrix.shard == 1 }}
         timeout-minutes: 8
-        run: node apps/web/perf/run-lighthouse.mjs
-
-      - name: Report authed Today LCP
-        if: ${{ always() && matrix.shard == 1 }}
-        run: node apps/web/perf/report-lcp.mjs
-
-      - name: Stop mock orbit-api
-        if: ${{ always() && matrix.shard == 1 }}
-        run: kill "${MOCK_PID}" 2>/dev/null || true
-
-      - name: Upload Lighthouse reports
-        if: ${{ always() && matrix.shard == 1 }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: lighthouse-reports
-          path: .lighthouseci
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Record the pass for these app inputs
-        run: mkdir -p .ci-pass && echo "$GITHUB_SHA" > .ci-pass/layout
-
-      - name: Save the pass marker
-        uses: actions/cache/save@v6
-        with:
-          path: .ci-pass/layout
-          key: ${{ needs.plan.outputs.layout-key }}-${{ matrix.shard }}
+        run: |
+          npx tsx apps/web/test-support/hermetic/mock-api/server.ts &
+          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:5099/health
+          node apps/web/perf/run-lighthouse.mjs
+          node apps/web/perf/report-lcp.mjs

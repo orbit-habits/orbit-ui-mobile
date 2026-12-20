@@ -10,48 +10,22 @@
  * A red check goes back to the same agent once. A second red check throws the work away and starts clean with the
  * stronger model. A second failed attempt stops the ticket and asks the owner.
  */
-import { execFile, spawnSync } from "node:child_process"
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { promisify } from "node:util"
 import { agentLog, runAgent, stopAgents } from "./agent.mjs"
+import { release } from "./release.mjs"
+import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fileBug, gh, ghJson, git, readJson, say, sh, sleep } from "./shared.mjs"
 
-const here = dirname(fileURLToPath(import.meta.url))
-export const ROOT = process.env.ORBIT_FACTORY_ROOT ?? join(homedir(), "Developer", "orbit-factory")
-const TICKETS = "thomasluizon/orbit-tickets"
-export const REPOSITORIES = {
-  ui: "orbit-habits/orbit-ui-mobile",
-  api: "orbit-habits/orbit-api",
-  landing: "orbit-habits/orbit-landing-page",
-}
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
 const WAITS = "needs:owner"
 const AGENT_MINUTES = 240
 const CHECK_FIXES = 1
 const REBASES = 3
 const STATE = join(ROOT, "state", "running.json")
-
-const config = () => JSON.parse(readFileSync(join(here, "config.json"), "utf8"))
-const readJson = (file, missing = null) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : missing)
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
-const exec = promisify(execFile)
-
-async function sh(program, args, options = {}) {
-  const { stdout } = await exec(program, args, { encoding: "utf8", maxBuffer: 1 << 28, ...options })
-  return stdout.trim()
-}
-const gh = (args) => sh("gh", args)
-const ghJson = async (args) => JSON.parse((await gh(args)) || "null")
-const git = (cwd, ...args) => sh("git", args, { cwd })
-
-export function say(text) {
-  const line = `${new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" })} ${text}`
-  console.log(line)
-  mkdirSync(join(ROOT, "logs"), { recursive: true })
-  appendFileSync(join(ROOT, "logs", "factory.log"), `${line}\n`)
-}
+const VERSION = join(ROOT, "state", "version.json")
 
 // ---------------------------------------------------------------- decisions
 
@@ -77,7 +51,6 @@ const RISKY = [
   /(^|\/|-)(stripe|billing|payment|purchase|subscription|iap|checkout)/i,
   /(^|\/)(Security|Encryption|AccountDeletion)/,
 ]
-const TEST_PATH = /(^|\/)(__tests__|tests|e2e|\.maestro)\/|\.(test|spec)\./
 
 /** A change to sign-in, money or the database gets a second agent before the merge. Every other change merges on the checks. */
 export const isRisky = (paths) => paths.some((path) => !TEST_PATH.test(path) && RISKY.some((rule) => rule.test(path)))
@@ -132,7 +105,7 @@ async function checkouts(ticket, branch) {
 async function discard(ticket, slot) {
   const folder = folderOf(ticket)
   if (!existsSync(folder)) return
-  spawnSync("node", [join(here, "app.mjs"), "down"], { env: { ...process.env, ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui") } })
+  spawnSync("node", [join(HERE, "app.mjs"), "down"], { env: { ...process.env, ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui") } })
   for (const name of Object.keys(REPOSITORIES)) {
     if (existsSync(join(folder, name))) await git(sourceOf(name), "worktree", "remove", "--force", join(folder, name))
   }
@@ -166,7 +139,7 @@ function readResult(folder) {
 
 const promptOf = (ticket) =>
   [
-    readFileSync(join(here, "worker.md"), "utf8"),
+    readFileSync(join(HERE, "worker.md"), "utf8"),
     `# Ticket ${ticket.number}: ${ticket.title}`,
     ticket.body ?? "",
     ...ticket.comments.slice(-8).map((comment) => `## Comment\n\n${comment.body}`),
@@ -198,7 +171,7 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null }) {
         pool.give(account, run.restUntil)
         if (!fresh && run.session) agent.session = { id: run.session, account: account.name }
         if (!run.restUntil) return run
-        say(`${account.name} rests until ${new Date(run.restUntil).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" })}`)
+        say(`${account.name} rests until ${brasilia(run.restUntil)}`)
         if (step === "build") step = "go-on"
       }
     },
@@ -276,7 +249,7 @@ async function verify({ ticket, folder, agent }) {
   for (let round = 0; ; round += 1) {
     const file = join(folder, "review.json")
     rmSync(file, { force: true })
-    await agent.work("review", readFileSync(join(here, "review.md"), "utf8"), { fresh: true })
+    await agent.work("review", readFileSync(join(HERE, "review.md"), "utf8"), { fresh: true })
     const { problems } = readJson(file, { problems: ["the reviewer wrote no review.json"] })
     say(`#${ticket.number} review: ${problems.length} problems`)
     if (problems.length === 0) return null
@@ -384,8 +357,7 @@ async function untilMoved(name, number, head) {
 async function close(ticket, slot, result) {
   await gh(["issue", "close", String(ticket.number), "-R", TICKETS, "--comment", pullTextOf(ticket, result)])
   for (const found of (result.found ?? []).slice(0, 3)) {
-    const url = await gh(["issue", "create", "-R", TICKETS, "--title", found.title.slice(0, 200), "--label", "Bug", "--body", `${found.body}\n\nFound in the work on #${ticket.number}.`])
-    say(`#${ticket.number} filed ${url}`)
+    say(`#${ticket.number} filed ${await fileBug(found.title.slice(0, 200), `${found.body}\n\nFound in the work on #${ticket.number}.`)}`)
   }
   await discard(ticket, slot)
   return "done"
@@ -396,6 +368,44 @@ async function askOwner(ticket, slot, question) {
   await gh(["issue", "edit", String(ticket.number), "-R", TICKETS, "--add-label", WAITS])
   await discard(ticket, slot)
   return "waits for the owner"
+}
+
+// ---------------------------------------------------------------- main and the versions
+
+/** The complete suites run on `main` after each merge. A red one becomes the first ticket of the queue. */
+async function watchMain() {
+  for (const repository of [REPOSITORIES.ui, REPOSITORIES.api]) {
+    for (const workflow of ["test.yml", "guards.yml"]) {
+      const { workflow_runs: runs } = await ghJson(["api", `repos/${repository}/actions/workflows/${workflow}/runs?branch=main&status=completed&per_page=1`])
+      const [run] = runs
+      if (!run || !["failure", "timed_out", "startup_failure"].includes(run.conclusion)) continue
+      const log = await gh(["run", "view", String(run.id), "-R", repository, "--log-failed"]).catch((error) => error.message)
+      await fileBug(`main is red: ${workflow} of ${repository.split("/")[1]}`, `${run.html_url}\n\nFind the cause and make \`main\` green.\n\n\`\`\`\n${log.slice(-6000)}\n\`\`\``, ["priority:first"])
+    }
+  }
+}
+
+/**
+ * One version: an agent uses the whole app on every device, each problem becomes a ticket at the front of the queue, and
+ * staging gets what is on `main`. Production waits for the owner.
+ */
+async function makeVersion(slot, pool) {
+  const ticket = { number: "version", title: "Use the whole app", body: "", comments: [] }
+  await discard(ticket, slot)
+  const folder = await checkouts(ticket, "factory/version")
+  const agent = agentOf({ ticket, slot, folder, attempt: 1, pool })
+  await agent.work("version", readFileSync(join(HERE, "version.md"), "utf8"), { fresh: true })
+  const { found = [] } = readResult(folder) ?? {}
+  for (const problem of found) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, ["priority:first"])}`)
+  await discard(ticket, slot)
+  if (found.some((problem) => problem.blocks)) return `waits for ${found.filter((problem) => problem.blocks).length} blocking problems`
+  try {
+    const done = await release("staging", { say })
+    return done.length > 0 ? `staging has ${done.length} new parts` : "staging already had everything"
+  } catch (error) {
+    await fileBug(`The staging release stopped`, error.message, ["priority:first"])
+    return `the staging release stopped: ${error.message}`
+  }
 }
 
 // ---------------------------------------------------------------- all tickets
@@ -434,11 +444,11 @@ async function main(only) {
     writeFileSync(`${STATE}.new`, JSON.stringify([...active.values()], null, 1))
     renameSync(`${STATE}.new`, STATE)
   }
-  const start = (ticket, slot) => {
+  const start = (ticket, slot, work) => {
     const started = Date.now()
     active.set(ticket.number, { ticket: ticket.number, title: ticket.title, slot, started: new Date(started).toISOString() })
     save()
-    deliver(ticket, slot, pool)
+    work(slot)
       .catch((error) => `stopped: ${error.message.slice(0, 400)}`)
       .then((outcome) => {
         say(`#${ticket.number} ${outcome} after ${Math.round((Date.now() - started) / 60_000)} min`)
@@ -447,12 +457,16 @@ async function main(only) {
         save()
       })
   }
+  const freeSlot = () => {
+    const used = new Set([...active.values()].map((entry) => entry.slot))
+    return Array.from({ length: config().slots }, (_, index) => index).find((index) => !used.has(index))
+  }
 
   const before = readJson(STATE, [])
+  const slotBefore = (number) => before.find(({ ticket }) => String(ticket) === String(number))?.slot
   say(`factory started with ${config().slots} places`)
   for (const entry of readdirSync(join(ROOT, "runs"))) {
-    const slot = before.find(({ ticket }) => ticket === Number(entry))?.slot ?? 0
-    if (!existsSync(join(ROOT, "runs", entry, "ship.json"))) await discard({ number: Number(entry) }, slot)
+    if (!existsSync(join(ROOT, "runs", entry, "ship.json"))) await discard({ number: entry }, slotBefore(entry) ?? 0)
   }
   for (;;) {
     const tickets = await readTickets().catch((error) => {
@@ -462,14 +476,23 @@ async function main(only) {
     const wanted = queueOf(tickets, new Set([...active.keys(), ...finished])).filter((ticket) => only === null || only.includes(ticket.number))
     const shipped = (ticket) => existsSync(join(folderOf(ticket), "ship.json"))
     const queue = [...wanted.filter(shipped), ...wanted.filter((ticket) => !shipped(ticket))]
+    if (only === null) {
+      await watchMain().catch((error) => say(`cannot read main: ${error.message.slice(0, 200)}`))
+      const last = readJson(VERSION, { at: 0 }).at
+      if (Date.now() - last > config().versionHours * 3_600_000 && !active.has("version") && freeSlot() !== undefined) {
+        writeFileSync(VERSION, JSON.stringify({ at: Date.now() }))
+        start({ number: "version", title: "Use the whole app and release staging" }, freeSlot(), (slot) => makeVersion(slot, pool))
+      }
+    }
     for (const ticket of queue) {
-      const used = new Set([...active.values()].map((entry) => entry.slot))
-      const slot = Array.from({ length: config().slots }, (_, index) => index).find((index) => !used.has(index))
+      const slot = freeSlot()
       if (slot === undefined) break
-      start(ticket, before.find((entry) => entry.ticket === ticket.number && !used.has(entry.slot))?.slot ?? slot)
+      const old = slotBefore(ticket.number)
+      const taken = [...active.values()].some((entry) => entry.slot === old)
+      start(ticket, old === undefined || taken ? slot : old, (place) => deliver(ticket, place, pool))
     }
     if (only !== null && active.size === 0) return
-    await sleep(20_000)
+    await sleep(30_000)
   }
 }
 
