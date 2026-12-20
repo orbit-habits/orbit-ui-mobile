@@ -20,4 +20,6 @@ A lost network or a restart loses no work: the factory waits, and each agent goe
 
 `config.json` holds the number of places, the accounts and the models. The running factory reads it again for each agent. `agent.mjs` is the only file that starts a model. To move to Codex, delete the `claude` accounts from `config.json`.
 
+An account with `dayLine` spends at most one seventh of its week for each day that began, and then it rests until the next day. Its work goes on with another account. `chat` names the file where the chats of the owner write the use of the same account.
+
 The files of each run are in `~/Developer/orbit-factory`: `runs/` (the copies), `logs/` (each agent), `apps/` (the phone builds) and `state/`.

@@ -1,17 +1,22 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { agentEnvironment, commandOf, isLost, readEvents } from "./agent.mjs"
+import { agentEnvironment, codexWeek, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
 import { commandsOf, relatedTests } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, isRisky, queueOf, verdictOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, isRisky, queueOf, verdictOf, weekOf } from "./run.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
 
 test("the queue takes priority first, then bugs, then the oldest", () => {
   const queue = queueOf([ticket(1), ticket(2, ["Bug"]), ticket(3, ["priority:first"]), ticket(4)])
   assert.deepEqual(queue.map(({ number }) => number), [3, 2, 1, 4])
+})
+
+test("a ticket that a launch ticket waits for goes first", () => {
+  const queue = queueOf([ticket(1, ["Bug"]), ticket(2, ["priority:first"], "Blocked by #3"), ticket(3, [], "Blocked by #4"), ticket(4)])
+  assert.deepEqual(queue.map(({ number }) => number), [4, 1])
 })
 
 test("the queue leaves a ticket that waits for the owner or for an open blocker", () => {
@@ -34,6 +39,30 @@ test("an account at its limit or with no free place is skipped", () => {
   assert.equal(accountFor(accounts, { a: 2, b: 2 }, {}), null)
 })
 
+test("an account rests while it is over one seventh of its week for each day that began", () => {
+  const day = 86_400_000
+  const resetsAt = 7 * day
+  assert.equal(dayLine({ used: 0, resetsAt }), 0)
+  assert.equal(dayLine({ used: 0.32, resetsAt }), 2 * day)
+  assert.equal(dayLine({ used: 0.71, resetsAt }), 4 * day)
+  assert.equal(dayLine({ used: 1, resetsAt }), resetsAt)
+})
+
+test("a chat of the owner counts only on the same account and in a live week", () => {
+  assert.equal(weekOf({ used: 0.6, resetsAt: 9 }, { used: 0.7, resetsAt: 9 }, 1).used, 0.7)
+  assert.equal(weekOf({ used: 0.6, resetsAt: 9 }, { used: 0.7, resetsAt: 8 }, 1).used, 0.6)
+  assert.equal(weekOf({ used: 0.6, resetsAt: 1 }, { used: 0.1, resetsAt: 8 }, 2).used, 0.1)
+  assert.equal(weekOf({ used: 0.6, resetsAt: 1 }, null, 2), null)
+})
+
+test("both engines give the used share of the week", () => {
+  const event = { type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { seven_day: { utilization: 0.32, resetsAt: 50 } } } }
+  assert.deepEqual(readEvents("claude", [JSON.stringify(event)]).week, { used: 0.32, resetsAt: 50_000 })
+  const line = '"primary":{"used_percent":84.0,"window_minutes":300,"resets_at":9},"secondary":{"used_percent":14.0,"window_minutes":10080,"resets_at":50}'
+  assert.deepEqual(codexWeek(line), { used: 0.14, resetsAt: 50_000 })
+  assert.equal(codexWeek(""), null)
+})
+
 test("only a required check decides a pull request", () => {
   const pull = (checks, more = {}) => ({ state: "OPEN", mergeable: "MERGEABLE", checks, ...more })
   assert.equal(verdictOf(pull([{ isRequired: false, conclusion: "FAILURE" }])), "waiting")
@@ -50,7 +79,7 @@ test("Claude and Codex return the same result shape", () => {
     JSON.stringify({ type: "turn.completed", usage: {} }),
   ])
   assert.deepEqual(claude, codex)
-  assert.deepEqual(claude, { session: "s", text: "ok", failed: null, restUntil: null })
+  assert.deepEqual(claude, { session: "s", text: "ok", failed: null, restUntil: null, week: null })
 })
 
 test("a met limit rests the account until the reset that the engine names", () => {
