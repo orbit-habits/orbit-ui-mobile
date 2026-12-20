@@ -46,7 +46,7 @@ The Measure line of the ticket: ${measure}
 The proof items:
 ${items.map((item) => `- ${item.replace(/^proof:\s*/i, "")}`).join("\n")}
 
-TESTING.md says how to run each eval. The private credentials of the eval accounts are in \`~/.orbit-eval\`, and the grader is the Claude grader. Run against staging, never against production. Change no tracked file, commit nothing and write nothing to GitHub: the driver writes the record. Never print a token, a sign-in code or the content of a credentials file. Wait for the end of each command before you answer.
+TESTING.md says how to run each eval. The private credentials of the eval accounts are in \`~/.orbit-eval\`, and the grader is the Claude grader. Run the suggest-setup probe with \`node tools/lib/staging-smoke-sign-in.mjs\`. Add \`--stage schedule\` or \`--stage split\` when the proof item names that stage, and give the command a 10 minute timeout. Run against staging, never against production. Change no tracked file, commit nothing and write nothing to GitHub: the driver writes the record. Never print a token, a sign-in code or the content of a credentials file. Wait for the end of each command before you answer.
 
 End your final message with exactly one of these lines and nothing after it:
 - \`Measured: <value> on <where>\` when every proof item meets its pass bar.
