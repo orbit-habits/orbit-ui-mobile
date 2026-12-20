@@ -35,10 +35,14 @@ appId: org.useorbit.app
     visible: "Read ten pages"
     timeout: 20000
 # The edit flow opens over the screen, in its own window. Continue stays above the keyboard there too.
-- tapOn: "Read ten pages"
-- extendedWaitUntil:
-    visible: "Edit habit|Editar hábito"
-    timeout: 20000
+# The summary card on Today loads at its own pace and pushes the list down, so one tap can miss the row.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Read ten pages"
+      - extendedWaitUntil:
+          visible: "Edit habit|Editar hábito"
+          timeout: 20000
 # The header of Today can stay over the habit page for a moment and push the pencil down, so a tap then misses it.
 - extendedWaitUntil:
     notVisible: "Dark mode|Light mode|Modo escuro|Modo claro"
