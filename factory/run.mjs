@@ -315,7 +315,7 @@ export async function deliver(listed, slot, pool) {
     if (readResult(folder) === null && !run.failed) await agent.work("finish", "You stopped with no `result.json`. Finish what is missing and write it.")
     const result = readResult(folder)
     if (result?.status === "blocked") return await askOwner(ticket, slot, result.summary)
-    if (result?.status === "already-done") return await close(ticket, slot, { ...result, summary: `Already works on \`main\`. ${result.summary}` })
+    if (isAlreadyDone(result, Object.keys(await changedIn(folder)).length)) return await close(ticket, slot, { ...result, summary: `Already works on \`main\`. ${result.summary}` })
     if (result?.status === "done") {
       const refused = await verify({ ticket, folder, agent })
       const failure = refused ?? (await publish({ ticket, folder, branch, agent, attempt, result }))
@@ -337,6 +337,9 @@ async function weakensTest(folder) {
   })
 }
 
+/** A result that changed no file says that `main` already does the work, also when the agent wrote `done` with a measured proof. */
+export const isAlreadyDone = (result, changedRepositories) => result?.status === "already-done" || (result?.status === "done" && changedRepositories === 0)
+
 /** The local check and the proof, then the second agent for a risky change. Returns null, or the reason of the failure. */
 async function verify({ ticket, folder, agent }) {
   const runStep = async (step) => {
@@ -350,7 +353,6 @@ async function verify({ ticket, folder, agent }) {
       return [error.stdout, error.stderr].filter((text) => text?.trim()).join("\n").slice(0, 8000) || error.message
     }
   }
-  if (Object.keys(await changedIn(folder)).length === 0) return "the agent changed no file"
   const settle = async () => {
     for (let round = 0; ; round += 1) {
       const [step, broken] = await runStep("check").then(async (check) => (check === null ? ["proof", await runStep("proof")] : ["check", check]))
