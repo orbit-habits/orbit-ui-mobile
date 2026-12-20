@@ -1,0 +1,83 @@
+name: CI
+
+# The only test run of a pull request. `CI` is the required check: types, lint, the unit tests that the change reaches,
+# the production build, and every flow of a person on the real API and database. The complete suites run on main.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Types, lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, filter: "blob:none" }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      - uses: actions/cache/restore@v6
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-turbo-type-check-
+      - run: node factory/check.mjs
+
+  flows:
+    name: Build and flows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: ui }
+      - uses: actions/checkout@v7
+        with: { repository: orbit-habits/orbit-api, path: api }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./ui/.github/actions/restore-npm-cache
+        with: { lockfile: ui/package-lock.json }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: "10.0.x" }
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-flows-${{ runner.os }}-${{ hashFiles('api/**/*.csproj', 'api/Directory.Packages.props') }}
+          restore-keys: nuget-flows-${{ runner.os }}-
+      - name: Install the app and build the API at the same time
+        run: |
+          dotnet build api/src/Orbit.Api --nologo -v q > api.log 2>&1 & api=$!
+          (cd ui && npm ci --prefer-offline --no-audit --fund=false && npx playwright install chromium)
+          wait $api || { cat api.log; exit 1; }
+      - name: Build and start the app
+        working-directory: ui
+        env: { ORBIT_API: "${{ github.workspace }}/api", ORBIT_WEB: production }
+        run: node factory/app.mjs up web
+      - name: Run every flow
+        working-directory: ui
+        env: { ORBIT_API: "${{ github.workspace }}/api" }
+        run: node factory/app.mjs flow web
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: flows
+          path: ~/Developer/orbit-factory/state
+          retention-days: 3
+
+  ci:
+    name: CI
+    if: always()
+    needs: [check, flows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.check.result }} ${{ needs.flows.result }}" = "success success"

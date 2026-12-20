@@ -1,0 +1,21 @@
+# Factory
+
+The factory delivers the open tickets of `thomasluizon/orbit-tickets`. One agent owns one ticket from start to end, on Claude or on Codex.
+
+1. `run.mjs` takes the most urgent ticket and makes a clean copy of the three repositories.
+2. The agent gets its own app, API, database and phones (`app.mjs`). It sees the problem in the app, writes a flow that fails, builds the change and makes the flow pass (`worker.md`).
+3. `check.mjs` runs the types, the lint and the tests that the change reaches. `proof.mjs` runs each flow on the old code, where it must fail, and on the new code, where it must pass.
+4. A second agent reads a change to sign-in, money, the database or an old test (`review.md`).
+5. The factory opens the pull request. GitHub merges it when `CI` is green.
+
+A red step goes back to the agent. A failed attempt throws the work away, and a stronger model starts clean. After two failed attempts the ticket gets `needs:owner` with the reason.
+
+| Need | Command |
+|---|---|
+| Deliver all tickets | `node factory/run.mjs` |
+| Deliver some tickets | `node factory/run.mjs --only 12,34` |
+| See what runs now | `node factory/run.mjs --status` |
+
+`config.json` holds the number of places, the accounts and the models. The running factory reads it again for each agent. `agent.mjs` is the only file that starts a model. To move to Codex, delete the `claude` accounts from `config.json`.
+
+The files of each run are in `~/Developer/orbit-factory`: `runs/` (the copies), `logs/` (each agent), `apps/` (the phone builds) and `state/`.

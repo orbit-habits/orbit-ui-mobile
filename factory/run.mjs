@@ -1,0 +1,495 @@
+#!/usr/bin/env node
+/**
+ * The Orbit factory. One agent owns one ticket from start to merge.
+ *
+ *   node factory/run.mjs                     deliver open tickets until stopped
+ *   node factory/run.mjs --only <n>,<n>      deliver these tickets, then stop
+ *   node factory/run.mjs --status            show what runs now and the last lines of the log
+ *
+ * One ticket: checkouts, agent, check, proof, push, pull request with auto-merge, done. GitHub merges a green pull request.
+ * A red check goes back to the same agent once. A second red check throws the work away and starts clean with the
+ * stronger model. A second failed attempt stops the ticket and asks the owner.
+ */
+import { execFile, spawnSync } from "node:child_process"
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
+import { agentLog, runAgent, stopAgents } from "./agent.mjs"
+
+const here = dirname(fileURLToPath(import.meta.url))
+export const ROOT = process.env.ORBIT_FACTORY_ROOT ?? join(homedir(), "Developer", "orbit-factory")
+const TICKETS = "thomasluizon/orbit-tickets"
+export const REPOSITORIES = {
+  ui: "orbit-habits/orbit-ui-mobile",
+  api: "orbit-habits/orbit-api",
+  landing: "orbit-habits/orbit-landing-page",
+}
+const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
+const WAITS = "needs:owner"
+const AGENT_MINUTES = 240
+const CHECK_FIXES = 1
+const REBASES = 3
+const STATE = join(ROOT, "state", "running.json")
+
+const config = () => JSON.parse(readFileSync(join(here, "config.json"), "utf8"))
+const readJson = (file, missing = null) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : missing)
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const exec = promisify(execFile)
+
+async function sh(program, args, options = {}) {
+  const { stdout } = await exec(program, args, { encoding: "utf8", maxBuffer: 1 << 28, ...options })
+  return stdout.trim()
+}
+const gh = (args) => sh("gh", args)
+const ghJson = async (args) => JSON.parse((await gh(args)) || "null")
+const git = (cwd, ...args) => sh("git", args, { cwd })
+
+export function say(text) {
+  const line = `${new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" })} ${text}`
+  console.log(line)
+  mkdirSync(join(ROOT, "logs"), { recursive: true })
+  appendFileSync(join(ROOT, "logs", "factory.log"), `${line}\n`)
+}
+
+// ---------------------------------------------------------------- decisions
+
+const labels = (ticket) => ticket.labels.map((label) => label.name)
+
+/** The tickets that a run may take now, the most urgent first. */
+export function queueOf(tickets, busy = new Set()) {
+  const open = new Set(tickets.map((ticket) => ticket.number))
+  const rank = (ticket) => (labels(ticket).includes("priority:first") ? 0 : labels(ticket).includes("Bug") ? 1 : 2)
+  return tickets
+    .filter((ticket) => !busy.has(ticket.number))
+    .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log" || name.startsWith("deploy-first:")))
+    .filter((ticket) => !blockersOf(ticket.body).some((number) => open.has(number)))
+    .sort((a, b) => rank(a) - rank(b) || a.number - b.number)
+}
+
+export const blockersOf = (body) =>
+  [...(body ?? "").matchAll(/^(?:Blocked by|Depends on)\b.*$/gim)].flatMap(([line]) => [...line.matchAll(/#(\d+)/g)].map(([, number]) => Number(number)))
+
+const RISKY = [
+  /(^|\/)Migrations\//,
+  /(^|\/|-|\()(auth|login|session|token|password)/i,
+  /(^|\/|-)(stripe|billing|payment|purchase|subscription|iap|checkout)/i,
+  /(^|\/)(Security|Encryption|AccountDeletion)/,
+]
+const TEST_PATH = /(^|\/)(__tests__|tests|e2e|\.maestro)\/|\.(test|spec)\./
+
+/** A change to sign-in, money or the database gets a second agent before the merge. Every other change merges on the checks. */
+export const isRisky = (paths) => paths.some((path) => !TEST_PATH.test(path) && RISKY.some((rule) => rule.test(path)))
+
+/** The account with room that is the least busy for its size. The order of the config breaks a tie. */
+export function accountFor(accounts, running, resting, now = Date.now()) {
+  const load = (account) => (running[account.name] ?? 0) / account.agents
+  return accounts.filter((account) => (resting[account.name] ?? 0) <= now && load(account) < 1).sort((a, b) => load(a) - load(b))[0] ?? null
+}
+
+const RED = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"]
+const redChecks = (pull) => (pull.checks ?? []).filter((check) => check.isRequired && RED.includes(check.conclusion ?? check.state))
+
+/** `merged`, `closed`, `conflict`, `failed` or `waiting`. Only a required check decides. */
+export function verdictOf(pull) {
+  if (pull.state !== "OPEN") return pull.state.toLowerCase()
+  if (pull.mergeable === "CONFLICTING") return "conflict"
+  return redChecks(pull).length > 0 ? "failed" : "waiting"
+}
+
+export function pullTextOf(ticket, result) {
+  const flows = (result.flows ?? []).map((flow) => `\`${flow}\``).join(", ")
+  return [
+    result.summary,
+    "",
+    `**Proof:** ${result.proof}`,
+    `**Risk:** ${result.risk || "none"}`,
+    ...(flows ? [`**Flow:** ${flows}`] : []),
+    "",
+    `Tracks ${TICKETS}#${ticket.number}`,
+  ].join("\n")
+}
+
+// ---------------------------------------------------------------- the files of one ticket
+
+const folderOf = (ticket) => join(ROOT, "runs", String(ticket.number))
+const sourceOf = (name) => join(homedir(), "Developer", SOURCES[name])
+
+async function checkouts(ticket, branch) {
+  const folder = folderOf(ticket)
+  mkdirSync(folder, { recursive: true })
+  await Promise.all(
+    Object.keys(REPOSITORIES).map(async (name) => {
+      await git(sourceOf(name), "fetch", "-q", "origin", "main")
+      await git(sourceOf(name), "worktree", "add", "-q", "--no-track", "-B", branch, join(folder, name), "origin/main")
+    }),
+  )
+  await sh("npm", ["ci", "--prefer-offline", "--no-audit", "--fund=false"], { cwd: join(folder, "ui") })
+  return folder
+}
+
+async function discard(ticket, slot) {
+  const folder = folderOf(ticket)
+  if (!existsSync(folder)) return
+  spawnSync("node", [join(here, "app.mjs"), "down"], { env: { ...process.env, ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui") } })
+  for (const name of Object.keys(REPOSITORIES)) {
+    if (existsSync(join(folder, name))) await git(sourceOf(name), "worktree", "remove", "--force", join(folder, name))
+  }
+  rmSync(folder, { recursive: true, force: true })
+}
+
+/** Commits what the agent left uncommitted and returns the changed paths of each checkout. */
+async function changedIn(folder) {
+  const changed = {}
+  for (const name of Object.keys(REPOSITORIES)) {
+    const cwd = join(folder, name)
+    if (await git(cwd, "status", "--porcelain")) {
+      await git(cwd, "add", "-A")
+      await git(cwd, "commit", "-q", "--no-verify", "-m", "chore: save the rest of the change")
+    }
+    const paths = (await git(cwd, "diff", "--name-only", "origin/main...HEAD")).split("\n").filter(Boolean)
+    if (paths.length > 0) changed[name] = paths
+  }
+  return changed
+}
+
+function readResult(folder) {
+  try {
+    return readJson(join(folder, "result.json"))
+  } catch (error) {
+    return { status: "broken", summary: `result.json is not JSON: ${error.message}` }
+  }
+}
+
+// ---------------------------------------------------------------- one ticket
+
+const promptOf = (ticket) =>
+  [
+    readFileSync(join(here, "worker.md"), "utf8"),
+    `# Ticket ${ticket.number}: ${ticket.title}`,
+    ticket.body ?? "",
+    ...ticket.comments.slice(-8).map((comment) => `## Comment\n\n${comment.body}`),
+  ]
+    .join("\n\n")
+    .slice(0, 120_000)
+
+/**
+ * The agent of one attempt. Each step goes on in the same session. An account that meets its limit rests, and another
+ * account goes on in the same files. `fresh` starts a separate agent that knows nothing of the work.
+ */
+function agentOf({ ticket, slot, folder, attempt, pool, session = null }) {
+  const env = { ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui"), ORBIT_API: join(folder, "api") }
+  const agent = {
+    session,
+    env,
+    async work(step, prompt, { fresh = false } = {}) {
+      for (;;) {
+        const known = fresh ? null : agent.session
+        const account = await pool.take(known?.account)
+        const tiers = config().models[account.engine]
+        const tier = tiers[fresh ? tiers.length - 1 : attempt - 1]
+        const same = known?.account === account.name
+        const alone = same || fresh || step === "build"
+        const text = alone ? prompt : `${promptOf(ticket)}\n\n# State\n\nAnother agent already worked in these files. Read its commits and go on.\n\n${prompt}`
+        say(`#${ticket.number} ${step} on ${account.name} (${tier.model}), attempt ${attempt}`)
+        const log = agentLog(ROOT, ticket.number, step)
+        const run = await runAgent({ account, ...tier, cwd: folder, prompt: text, session: same ? known.id : null, env, log, minutes: AGENT_MINUTES })
+        pool.give(account, run.restUntil)
+        if (!fresh && run.session) agent.session = { id: run.session, account: account.name }
+        if (!run.restUntil) return run
+        say(`${account.name} rests until ${new Date(run.restUntil).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" })}`)
+        if (step === "build") step = "go-on"
+      }
+    },
+  }
+  return agent
+}
+
+/** Delivers one ticket and returns the line that the log shows. */
+export async function deliver(ticket, slot, pool) {
+  const saved = readJson(join(folderOf(ticket), "ship.json"))
+  let reason = ""
+  if (saved) {
+    const folder = folderOf(ticket)
+    const agent = agentOf({ ticket, slot, folder, attempt: saved.attempt, pool, session: saved.session })
+    const failure = await land({ ticket, folder, agent, ...saved })
+    if (failure === null) return await close(ticket, slot, saved.result)
+    reason = failure
+  }
+  for (let attempt = (saved?.attempt ?? 0) + 1; attempt <= 2; attempt += 1) {
+    await discard(ticket, slot)
+    const branch = `feature/ticket-${ticket.number}-${Date.now().toString(36)}`
+    const folder = await checkouts(ticket, branch)
+    const agent = agentOf({ ticket, slot, folder, attempt, pool })
+    const run = await agent.work("build", promptOf(ticket))
+    if (readResult(folder) === null && !run.failed) await agent.work("finish", "You stopped with no `result.json`. Finish what is missing and write it.")
+    const result = readResult(folder)
+    if (result?.status === "blocked") return await askOwner(ticket, slot, result.summary)
+    if (result?.status === "already-done") return await close(ticket, slot, { ...result, summary: `Already works on \`main\`. ${result.summary}` })
+    if (result?.status === "done") {
+      const failure = (await verify({ ticket, folder, agent })) ?? (await publish({ ticket, folder, branch, agent, attempt, result }))
+      if (failure === null) return await close(ticket, slot, result)
+      reason = failure
+    } else reason = run.failed ?? result?.summary ?? "the agent wrote no result"
+    say(`#${ticket.number} attempt ${attempt} failed: ${reason.slice(0, 300)}`)
+  }
+  return await askOwner(ticket, slot, `Two clean attempts failed. The last reason:\n\n${reason.slice(0, 1500)}`)
+}
+
+/** A change that takes lines out of a test that `main` has. A second agent decides if the test still guards the same thing. */
+async function weakensTest(folder) {
+  const lines = await Promise.all(Object.keys(REPOSITORIES).map((name) => git(join(folder, name), "diff", "--numstat", "--diff-filter=MD", "origin/main...HEAD")))
+  return lines.flatMap((text) => text.split("\n").filter(Boolean)).some((line) => {
+    const [, removed, path] = line.split("\t")
+    return Number(removed) > 0 && TEST_PATH.test(path)
+  })
+}
+
+/** The local check and the proof, then the second agent for a risky change. Returns null, or the reason of the failure. */
+async function verify({ ticket, folder, agent }) {
+  const runStep = async (step) => {
+    const started = Date.now()
+    try {
+      await exec("node", [`ui/factory/${step}.mjs`], { cwd: folder, env: { ...process.env, ...agent.env }, encoding: "utf8", maxBuffer: 1 << 28 })
+      say(`#${ticket.number} ${step} passed in ${Math.round((Date.now() - started) / 1000)} s`)
+      return null
+    } catch (error) {
+      return [error.stdout, error.stderr].filter((text) => text?.trim()).join("\n").slice(0, 8000) || error.message
+    }
+  }
+  if (Object.keys(await changedIn(folder)).length === 0) return "the agent changed no file"
+  const settle = async () => {
+    for (let round = 0; ; round += 1) {
+      const [step, broken] = await runStep("check").then(async (check) => (check === null ? ["proof", await runStep("proof")] : ["check", check]))
+      if (broken === null) return null
+      if (round === 2) return `the local ${step} fails:\n${broken}`
+      say(`#${ticket.number} ${step} failed: ${broken.split("\n")[0].slice(0, 200)}`)
+      await agent.work(`${step}-fix`, `\`node ui/factory/${step}.mjs\` fails. Find the cause, fix it and commit.\n\n${broken}`)
+      await changedIn(folder)
+    }
+  }
+  const broken = await settle()
+  if (broken) return broken
+  const paths = Object.values(await changedIn(folder)).flat()
+  if (!isRisky(paths) && !(await weakensTest(folder))) return null
+  for (let round = 0; ; round += 1) {
+    const file = join(folder, "review.json")
+    rmSync(file, { force: true })
+    await agent.work("review", readFileSync(join(here, "review.md"), "utf8"), { fresh: true })
+    const { problems } = readJson(file, { problems: ["the reviewer wrote no review.json"] })
+    say(`#${ticket.number} review: ${problems.length} problems`)
+    if (problems.length === 0) return null
+    if (round === 1) return `the review still blocks:\n${problems.join("\n")}`
+    await agent.work("review-fix", `A second agent read the change. Fix each real problem, prove it with a test, and commit.\n\n- ${problems.join("\n- ")}`)
+    const again = await settle()
+    if (again) return again
+  }
+}
+
+/** Pushes each changed checkout and opens its pull request. The API comes first, so the app never needs a server that `main` does not have. */
+async function publish({ ticket, folder, branch, agent, attempt, result }) {
+  const changed = await changedIn(folder)
+  const pulls = []
+  for (const name of ["api", "ui", "landing"].filter((name) => changed[name])) {
+    await git(join(folder, name), "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`)
+    const url = await gh(["pr", "create", "-R", REPOSITORIES[name], "--head", branch, "--base", "main", "--title", result.title.slice(0, 200), "--body", pullTextOf(ticket, result)])
+    pulls.push({ name, number: Number(url.split("/").pop()) })
+    say(`#${ticket.number} opened ${url}`)
+  }
+  const ship = { branch, attempt, result, pulls, session: agent.session }
+  writeFileSync(join(folder, "ship.json"), JSON.stringify(ship))
+  return await land({ ticket, folder, agent, ...ship })
+}
+
+/** Merges the pull requests in order. Returns null, or the reason of the failure after it closed what is still open. */
+async function land({ ticket, folder, agent, branch, pulls }) {
+  for (const pull of pulls) {
+    const failure = await merge({ ticket, folder, agent, branch, ...pull })
+    if (failure === null) continue
+    for (const other of pulls) {
+      if ((await readPull(other.name, other.number)).state !== "OPEN") continue
+      await gh(["pr", "close", String(other.number), "-R", REPOSITORIES[other.name], "--delete-branch", "--comment", "The factory starts this ticket again from a clean checkout."])
+    }
+    return failure
+  }
+  return null
+}
+
+const PULL_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
+  state mergeable headRefOid autoMergeRequest{enabledAt}
+  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
+    ... on CheckRun{name conclusion detailsUrl isRequired(pullRequestNumber:$number)}
+    ... on StatusContext{name:context state targetUrl isRequired(pullRequestNumber:$number)}}}}}}}}}}`
+
+async function readPull(name, number) {
+  const [owner, repository] = REPOSITORIES[name].split("/")
+  const answer = await ghJson(["api", "graphql", "-f", `query=${PULL_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${repository}`, "-F", `number=${number}`])
+  const pull = answer.data.repository.pullRequest
+  return { ...pull, checks: pull.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [] }
+}
+
+async function failureText(name, pull) {
+  const parts = []
+  for (const check of redChecks(pull)) {
+    const run = /actions\/runs\/(\d+)/.exec(check.detailsUrl ?? "")?.[1]
+    const text = run ? await gh(["run", "view", run, "-R", REPOSITORIES[name], "--log-failed"]).catch((error) => error.message) : (check.targetUrl ?? check.detailsUrl)
+    parts.push(`## ${check.name}\n\n${String(text).slice(-8000)}`)
+  }
+  return parts.join("\n\n")
+}
+
+/** Waits for the merge of one pull request. A red check goes back to the agent once, and a conflict up to three times. */
+async function merge({ ticket, folder, agent, branch, name, number }) {
+  const cwd = join(folder, name)
+  let fixes = 0
+  let rebases = 0
+  for (;;) {
+    const pull = await readPull(name, number)
+    const verdict = verdictOf(pull)
+    if (verdict === "merged") {
+      say(`#${ticket.number} merged ${name}#${number}`)
+      return null
+    }
+    if (verdict === "closed") return `${name}#${number} was closed`
+    if (verdict === "failed" || verdict === "conflict") {
+      await git(cwd, "fetch", "-q", "origin", "main")
+      if (verdict === "failed") {
+        if (fixes === CHECK_FIXES) return `${name}#${number} is red for the second time:\n${await failureText(name, pull)}`
+        fixes += 1
+        await agent.work("ci-fix", `The checks of \`${name}\` failed. Find the cause, fix it, and run the same test here before you commit.\n\n${await failureText(name, pull)}`)
+      } else {
+        if (rebases === REBASES) return `${name}#${number} conflicts with main again`
+        rebases += 1
+        await agent.work("rebase", `\`${name}\` conflicts with \`origin/main\`. Run \`git rebase origin/main\` there, keep both intents, and run the check again.`)
+      }
+      await changedIn(folder)
+      await git(cwd, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`)
+      await untilMoved(name, number, pull.headRefOid)
+    } else if (!pull.autoMergeRequest) {
+      await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--auto", "--delete-branch"])
+    }
+    await sleep(20_000)
+  }
+}
+
+/** GitHub shows the old head for a moment after a push. A read before that would send the same failure back again. */
+async function untilMoved(name, number, head) {
+  for (let tries = 0; tries < 30; tries += 1) {
+    if ((await readPull(name, number)).headRefOid !== head) return
+    await sleep(4000)
+  }
+}
+
+async function close(ticket, slot, result) {
+  await gh(["issue", "close", String(ticket.number), "-R", TICKETS, "--comment", pullTextOf(ticket, result)])
+  for (const found of (result.found ?? []).slice(0, 3)) {
+    const url = await gh(["issue", "create", "-R", TICKETS, "--title", found.title.slice(0, 200), "--label", "Bug", "--body", `${found.body}\n\nFound in the work on #${ticket.number}.`])
+    say(`#${ticket.number} filed ${url}`)
+  }
+  await discard(ticket, slot)
+  return "done"
+}
+
+async function askOwner(ticket, slot, question) {
+  await gh(["issue", "comment", String(ticket.number), "-R", TICKETS, "--body", question])
+  await gh(["issue", "edit", String(ticket.number), "-R", TICKETS, "--add-label", WAITS])
+  await discard(ticket, slot)
+  return "waits for the owner"
+}
+
+// ---------------------------------------------------------------- all tickets
+
+function poolOf() {
+  const running = {}
+  const resting = {}
+  return {
+    async take(preferred) {
+      for (;;) {
+        const { accounts } = config()
+        const same = accounts.filter((account) => account.name === preferred)
+        const account = accountFor(same, running, resting) ?? accountFor(accounts, running, resting)
+        if (account) {
+          running[account.name] = (running[account.name] ?? 0) + 1
+          return account
+        }
+        await sleep(15_000)
+      }
+    },
+    give(account, restUntil) {
+      running[account.name] -= 1
+      if (restUntil) resting[account.name] = restUntil
+    },
+  }
+}
+
+const readTickets = () => ghJson(["issue", "list", "-R", TICKETS, "--state", "open", "--limit", "500", "--json", "number,title,body,labels,comments"])
+
+async function main(only) {
+  const pool = poolOf()
+  const active = new Map()
+  const finished = new Set()
+  mkdirSync(dirname(STATE), { recursive: true })
+  const save = () => {
+    writeFileSync(`${STATE}.new`, JSON.stringify([...active.values()], null, 1))
+    renameSync(`${STATE}.new`, STATE)
+  }
+  const start = (ticket, slot) => {
+    const started = Date.now()
+    active.set(ticket.number, { ticket: ticket.number, title: ticket.title, slot, started: new Date(started).toISOString() })
+    save()
+    deliver(ticket, slot, pool)
+      .catch((error) => `stopped: ${error.message.slice(0, 400)}`)
+      .then((outcome) => {
+        say(`#${ticket.number} ${outcome} after ${Math.round((Date.now() - started) / 60_000)} min`)
+        finished.add(ticket.number)
+        active.delete(ticket.number)
+        save()
+      })
+  }
+
+  const before = readJson(STATE, [])
+  say(`factory started with ${config().slots} places`)
+  for (const entry of readdirSync(join(ROOT, "runs"))) {
+    const slot = before.find(({ ticket }) => ticket === Number(entry))?.slot ?? 0
+    if (!existsSync(join(ROOT, "runs", entry, "ship.json"))) await discard({ number: Number(entry) }, slot)
+  }
+  for (;;) {
+    const tickets = await readTickets().catch((error) => {
+      say(`cannot read the tickets: ${error.message.slice(0, 200)}`)
+      return []
+    })
+    const wanted = queueOf(tickets, new Set([...active.keys(), ...finished])).filter((ticket) => only === null || only.includes(ticket.number))
+    const shipped = (ticket) => existsSync(join(folderOf(ticket), "ship.json"))
+    const queue = [...wanted.filter(shipped), ...wanted.filter((ticket) => !shipped(ticket))]
+    for (const ticket of queue) {
+      const used = new Set([...active.values()].map((entry) => entry.slot))
+      const slot = Array.from({ length: config().slots }, (_, index) => index).find((index) => !used.has(index))
+      if (slot === undefined) break
+      start(ticket, before.find((entry) => entry.ticket === ticket.number && !used.has(entry.slot))?.slot ?? slot)
+    }
+    if (only !== null && active.size === 0) return
+    await sleep(20_000)
+  }
+}
+
+function status() {
+  for (const entry of readJson(STATE, [])) console.log(`#${entry.ticket} ${entry.title} (${Math.round((Date.now() - Date.parse(entry.started)) / 60_000)} min)`)
+  const log = join(ROOT, "logs", "factory.log")
+  if (existsSync(log)) console.log(readFileSync(log, "utf8").trim().split("\n").slice(-25).join("\n"))
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes("--status")) status()
+  else {
+    for (const signal of ["SIGINT", "SIGTERM"]) {
+      process.on(signal, () => {
+        stopAgents()
+        process.exit(0)
+      })
+    }
+    mkdirSync(join(ROOT, "runs"), { recursive: true })
+    const option = process.argv.indexOf("--only")
+    await main(option > 0 ? process.argv[option + 1].split(",").map(Number) : null)
+  }
+}
