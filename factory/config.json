@@ -1,5 +1,6 @@
 {
   "slots": 6,
+  "versionHours": 24,
   "accounts": [
     { "name": "claude-1", "engine": "claude", "home": "~/.claude-orbit-lr", "agents": 3 },
     { "name": "claude-2", "engine": "claude", "home": "~/.claude-orbit-old", "agents": 3 },

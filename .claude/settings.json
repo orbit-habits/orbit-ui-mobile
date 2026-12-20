@@ -5,11 +5,9 @@
   "skillOverrides": {
     "ai-eval": "name-only",
     "audit-security": "name-only",
-    "dev-server": "name-only",
     "flag": "name-only",
     "investigate": "name-only",
     "ios-generate": "name-only",
-    "over-limit": "name-only",
     "unslop-ui": "name-only"
   }
 }

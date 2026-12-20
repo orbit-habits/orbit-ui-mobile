@@ -1,8 +1,6 @@
 name: Desktop Build
 
 on:
-  pull_request:
-    branches: [main]
   # A main run compiles all four targets and saves the Rust compile caches that pull requests read.
   push:
     branches: [main]
@@ -17,7 +15,7 @@ on:
 
 concurrency:
   group: desktop-build-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

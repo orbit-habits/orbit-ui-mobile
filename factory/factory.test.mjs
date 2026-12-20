@@ -4,6 +4,7 @@ import { agentEnvironment, commandOf, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
 import { commandsOf } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
+import { newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, isRisky, queueOf, verdictOf } from "./run.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -13,8 +14,8 @@ test("the queue takes priority first, then bugs, then the oldest", () => {
   assert.deepEqual(queue.map(({ number }) => number), [3, 2, 1, 4])
 })
 
-test("the queue leaves a ticket that waits for the owner, a release or an open blocker", () => {
-  const queue = queueOf([ticket(1, ["needs:owner"]), ticket(2, ["deploy-first:production/deploy"]), ticket(3, [], "Blocked by: #4"), ticket(4), ticket(5, [], "Blocked by: #99")], new Set([4]))
+test("the queue leaves a ticket that waits for the owner or for an open blocker", () => {
+  const queue = queueOf([ticket(1, ["needs:owner"]), ticket(3, [], "Blocked by: #4"), ticket(4), ticket(5, [], "Blocked by: #99")], new Set([4]))
   assert.deepEqual(queue.map(({ number }) => number), [5])
   assert.deepEqual(blockersOf("text\nBlocked by #7 and #8\nsee #9"), [7, 8])
 })
@@ -103,4 +104,15 @@ test("the proof finds the flows of each kind and leaves their shared parts out",
     api: ["tests/Orbit.Domain.Tests/HabitTests.cs", "tests/Shared/Builder.cs"],
   })
   assert.deepEqual(flows, { web: ["apps/web/e2e/flows/create.spec.ts"], phone: [".maestro/flows/create.yaml"], api: ["tests/Orbit.Domain.Tests/HabitTests.cs"] })
+})
+
+test("a release takes the newest commit that every suite passed", () => {
+  assert.equal(newestGreen(["c", "b", "a"], [["a", "b"], ["c", "b"]]), "b")
+  assert.equal(newestGreen(["c"], [["c"], []]), null)
+  assert.equal(newestGreen(["c", "b"], []), "c")
+})
+
+test("Android and iPhone share the next version, and each store keeps its counter", () => {
+  const android = [{ app_version: "1.3.9", android_version_code: "40" }, { app_version: "1.3.10", android_version_code: "41" }]
+  assert.deepEqual(nextMobile(android, [{ app_version: "1.3.9", ios_build_number: "7" }]), { version: "1.3.11", code: 42, build: 8 })
 })

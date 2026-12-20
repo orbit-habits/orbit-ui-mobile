@@ -1,65 +1,11 @@
-# Release reference
+# Release facts
 
-Facts for `/release`, `/android-release` and `/ios-release`. The skills own the procedures. This file holds the facts they do not.
-
-## Contents
-
-- Release order and gates
-- CI facts
-- Release and infrastructure facts
-- Render and Terraform facts
-- Secrets and accounts
-
-## Release order and gates
-
-- A merge or a push deploys nothing by itself. The driver release train deploys on its cadence, and `/release` starts the same train at once.
-- The train starts when `node tools/release-plan.mjs` shows `needsRelease: true` for a service and the previous train ended at least 4 hours ago. Only one train runs at a time. It releases staging first and then production, for each service in order.
-- The train releases mobile staging as Android track `internal` plus iOS variant `staging`, and mobile production as Android track `open` plus iOS variant `production`. The Android `android_version_code` is the newest code of the Android Release run titles plus one for staging and plus two for production. The iOS `build_number` is the highest build of the app in App Store Connect plus one.
-- The train dispatches each Android and iOS step with `source_sha` set to the planned commit of the mobile release. Each workflow builds that commit, so `main` can move and merges never wait for the train.
-- The planned web and mobile commit is the newest of the last 100 `main` commits with green `test.yml` and `guards.yml` push runs. The head of `main` can have no run of its own.
-- Route all work to `main` in every repository.
-- Release in this order: API, web, landing, then mobile. Stop after a failed release or a failed verification.
-- Android fixes on `main` ship to the Open track. The production track stays empty until the owner orders a launch.
-- One mobile release ships Android and iOS at the same `app_version` from the same commit. Each store keeps its own build counter.
-- Release Android first. Release iOS at the Android version. Never release on the App Store before the owner orders the Android public release.
-- A release of one platform alone needs a defect that only that platform has, and a `platform_only_reason`.
-- Production web and production API releases never run at the same time. Some codes live in a per-instance memory cache until a shared store replaces it.
-- A staging web release never runs while a production web release runs.
-- The production job of `orbit-api` `release.yml` takes a fresh Render export before it deploys a migration. Each destructive operation gets its own current backup and drain proof in `.github/migration-contracts.json`.
-- Skip a web release when `git diff --name-only` since the served commit shows no `apps/web` or `packages/shared` file.
-- Staging off stops the train at that service. The owner fixes staging, or asks for `force_unstaged` on one hand dispatch.
-- A new value in a response enum breaks a client with a strict schema enum. Ship the accepting client first, or send the value only to clients that declare support.
-- The Render MCP has no workspace selected: never pick one.
-
-## CI facts
-
-- Read test results by exit code, never by summary text. With the locale unset, the summary prints in Portuguese.
-- Rerun a job that fails only on a GitHub gateway timeout (HTTP 504).
-- In this repository, a body edit re-runs only `PR Metadata`. A label change starts no run. `Guards` and `PR Tests` run on `opened`, `synchronize` and `reopened`.
-- In `orbit-api` and `orbit-landing-page`, a title or body edit re-runs `PR Text`. Its concurrency group cancels the older run.
-- A cancelled run stays on the head as a `cancelled` check run. Read only the newest check run of each check name and app.
-- A `cancelled` check run that no newer run replaced is failing. Run `gh run list --commit <sha>`, then rerun it.
-- A pull request that conflicts with its base runs no CI. Merge the base forward first.
-- A rerun of a `pull_request` workflow reuses the merge commit of its first trigger. A red caused by an older base does not clear on a rerun.
-- A `parity:exempt` label does not change a run that started before the label. Trigger a new pull request event after you apply it.
-- GitHub Pro permits 40 concurrent hosted jobs. Avoid duplicate pushes and needless base merges.
-- Run `npx turbo run type-check --force` from the repository root when cache freshness matters.
-- Run the `orbit-api` suite with `LANG` unset and with `LC_ALL=en_US.UTF-8` to catch host-culture formatting.
-- `GitGuardian Security Checks` is required on `main` in `orbit-api` and `orbit-landing-page`. Its suite can wait in the vendor queue. Only waiting clears it.
-- On `orbit-api`, the `CodeQL` results check is not required. The `Analyze` jobs are required. Dismiss a verified false positive with a written reason of 280 characters or fewer, then rerun CodeQL.
-- The SonarCloud gate needs 80 percent or more coverage on new code and reliability A. An uncovered new condition lowers the figure.
-- The GitHub GraphQL budget is 5,000 points an hour for the whole account. Pause between calls in a loop and stop on the first rate-limit error.
-- `gh issue list --search` spends the separate search limit. REST keeps working while GraphQL is exhausted.
-- Probe GraphQL with `gh api graphql -f query='query{rateLimit{remaining resetAt}}'`. The REST `rate_limit` view can show a stale figure.
-- Start `tools/wait-release.mjs` and each long local check as a Bash background task with `timeout` 7200000, with no pipe and no trailing `&`.
+Facts that the code does not hold.
 
 ## Release and infrastructure facts
 
-- The driver reads `RENDER_MCP_TOKEN` and the three `APP_STORE_CONNECT_API_*` variables of `tools/testflight-access.mjs` from its own environment. With no `RENDER_MCP_TOKEN` the plan fails and no train starts. With no App Store Connect variable the train holds only the iOS steps.
 - Each release job reads `RENDER_API_KEY` from its own GitHub environment: `production`, `staging`, and `render-operations` for the API scheduled Render jobs. Each environment deploys only from `main`.
 - The Render web services have auto-deploy off.
-- `<owner>/<repo>` is the slug that `git remote get-url origin` gives in the checkout of the repository. `tools/wait-release.mjs` takes it in `--repo`.
-- `tools/wait-release.mjs` needs full 40-character SHAs for `--sha` and `--workflow-sha`, and the origin in `--service-url`. Use `--workflow android` for an Android run.
 - Service origins:
   - production web: `https://orbit-web-3qmv.onrender.com`
   - staging web: `https://orbit-web-staging-eakn.onrender.com`
@@ -67,9 +13,6 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
   - staging API: `https://api-staging.useorbit.org`
   - landing staging: `https://orbit-landing-staging.onrender.com`
   - landing production: `https://useorbit.org`
-- A Dependabot auto-merge in `orbit-api` runs through `GITHUB_TOKEN` and starts no push runs. Dispatch `test.yml` and `guards.yml` on `main` at that commit before you release it.
-- `node tools/release-plan.mjs` reads both API baselines from `/health`. A production API release needs a staging image digest for its commit, so it waits for staging to serve.
-- The refusal "GitHub comparison ... diverged or omitted commits" can be transient. Rerun the plan once.
 - Staging stays on the Render free plan. Free web services sleep after 15 minutes. A waking staging API answers 429. A pinger keeps it awake from 08:00 to 24:00 Sao Paulo time.
 - Free Postgres expires 30 days after creation, has no backups and allows one per workspace. At expiry, create a free one and reseed it.
 - `apps/web/public/.well-known/assetlinks.json` lists SHA-256 `4C:00:41:28:FC:34:AE:9A:5F:4E:F0:A5:AE:6F:25:E0:D7:F7:75:BB:B5:78:3C:62:13:44:7F:8F:42:70:F2:BB` for `org.useorbit.app` and `62:AC:19:77:F5:55:4E:89:4B:09:C3:21:F6:E4:0B:C8:27:77:37:3F:0A:F8:FE:A1:F1:23:CE:67:D2:FD:59:AA` for `org.useorbit.app.staging`. Each entry must hold the Play app signing key from Play Console (App signing), never the shared upload keystore (`51:C9:EC:F1:F7:35:51:E1:1A:EF:83:9B:9B:E5:C7:76:53:5B:2E:6D:99:A9:9B:A4:59:18:03:FA:CD:4A:D8:3F`).
@@ -81,7 +24,6 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 - Terraform for Render lives in `orbit-api` `infra/`. State lives in S3 bucket `orbit-terraform-state-713285551626` (us-east-2). Secrets live in SSM `/orbit/<environment>/<service>/<KEY>`.
 - Plan and apply from the `orbit-api` checkout with `RENDER_API_KEY=$RENDER_MCP_TOKEN`, `CLOUDFLARE_API_TOKEN` from the Keychain, the default AWS profile (`orbit-operator`) and an ignored `infra/local.tfvars` with the web image digests.
 - Apply only with `-target` lists. Never run an untargeted apply.
-- An `orbit-api` change whose Manual steps name staging Terraform gets that targeted apply from API `main` before the staging API release that carries it. A release carries no change to `infra/`, `tests/` or another path outside the image and the release workflow, so such a change needs no apply before the release.
 - Never update a web service through Terraform. Provider v1.9.1 turns a digest image path into a tag on any web service update. The release workflows own the digests.
 - Key project environments by their live names. Another key plans a destroy. An empty `custom_domains` must be null.
 - The imported production API ignores its own env vars.
@@ -114,3 +56,52 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 - Never retry a call that the permission classifier refused. Name it in one line so the owner can allow it, and keep working.
 - Sentry organization `orbit-ai-habit-tracker`, region `https://us.sentry.io`. Read it through the Sentry MCP.
 - The Azure CLI is signed in to the Orbit directory. For company facts read the brain note `2 Areas/10-19 Orbit Business/13 Legal & LTDA/Orbit legal entity.md`, then `CARTAO CNPJ.pdf` in Drive.
+
+## Packages and Play
+
+- Staging and production install side by side.
+  - The `internal` track builds `org.useorbit.app.staging` ("Orbit Staging"). It is its own Play app with the same testers, and it calls the staging API.
+  - The `open` and `production` tracks build `org.useorbit.app` and call the production API.
+- The Firebase config for both packages is the `GOOGLE_SERVICES_JSON` secret of the `android-internal` environment. The other tracks use the repository secret.
+- Orbit Staging has its own app signing key. SHA-256: `62:AC:19:77:F5:55:4E:89:4B:09:C3:21:F6:E4:0B:C8:27:77:37:3F:0A:F8:FE:A1:F1:23:CE:67:D2:FD:59:AA`. Each App Link host in its manifest needs that key in `assetlinks.json`.
+- A binary never moves between tracks, because its API base is fixed when the build runs.
+- Play numbers `versionCode` once for each package across every track. The workflow derives each new code from the last run across tracks.
+- Play validates every active track. An old internal build blocks an upload on another track, so replace it first.
+- A tester gets the highest `versionCode` across tracks.
+- A successful upload does not say when Play makes the build available to testers. Play reviews a new app only with its first closed, open or production release.
+- Each successful upload records an Android GitHub Deployment with the commit, version and `versionCode`. The release script reads the newest record, because a failure after submission does not undo a Play upload.
+- A new default listing language needs a translation of every subscription. The Orbit Staging listing needs tablet screenshots.
+- Copy a data safety form through "Exportar para .csv" and "Importar de arquivo CSV". A data safety change waits until the build it describes is live.
+- The public Play developer name is TL SOFTWARE ENGINEERING LTDA.
+- Before you retry an upload that failed, check all recent release runs, deployment records and the Play history of package `org.useorbit.app`. Current tracks alone do not prove that a code never reached Play. Unknown history is a stop.
+
+## Sentry source map upload
+
+- The upload stays fatal. The message `organization not found` does not show a bad token, a wrong slug or an outage. Do not rotate a credential or change the target because of it.
+- The target is organization `orbit-ai-habit-tracker`, project `orbit-mobile`, on `https://sentry.io`.
+- An auth token for an organization embeds that organization and a URL. In native CLI 3.8.0, the embedded values win over the Expo configuration and over `SENTRY_ORG`. See `src/config.rs` and `src/utils/auth_token/org_auth_token.rs` in the `getsentry/sentry-cli` repository at tag 3.8.0.
+- A native environment override applies only to a token that embeds no organization. So a change of Expo configuration or `SENTRY_ORG` cannot move a token that embeds an old organization. A human administrator must replace the `SENTRY_AUTH_TOKEN` repository secret with a token that Sentry issued for the configured organization. Never send that token through chat, a ticket or a dispatch input.
+- Read access to the target uses these GET routes, in this order:
+  1. `https://sentry.io/api/0/`
+  2. `https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/chunk-upload/`
+  3. `https://sentry.io/api/0/projects/orbit-ai-habit-tracker/orbit-mobile/releases/?per_page=1`
+- A pass on these routes proves read access only. It does not prove upload permission.
+
+## Device repro recipe
+
+- Build a universal APK from the `android-release-aab` artifact of the release run: `bundletool build-apks --mode=universal` with a local key. Install it.
+- Approve the App Link: `adb shell pm set-app-links --package org.useorbit.app STATE_APPROVED app.useorbit.org`.
+- Skip the first run of Chrome. Write `_ --disable-fre --no-default-browser-check --no-first-run` to `/data/local/tmp/chrome-command-line`, then run `adb shell am set-debug-app --persistent com.android.chrome`.
+- To deliver a Google redirect with no password, read `state` from the Custom Tab over `adb forward tcp:9333 localabstract:chrome_devtools_remote`. Inject a link to `https://app.useorbit.org/auth-callback?state=<state>&code=<fake>` through DevTools. Tap the link.
+- A device bug repro may boot a separate throwaway AVD. Never use the owner's `Orbit_Pixel_9_API_35`, never sign in as the owner, and delete the AVD after the proof.
+
+## Instrumented local build
+
+Temporary `[DEBUG-xxxx]` `console.warn` lines reach logcat as `ReactNativeJS`. Build in a scratch worktree only.
+
+- Run `node scripts/set-app-version.js <version> <code>` first. The committed version is below `MinSupportedVersion`.
+- Write a placeholder `google-services.json` with `node -e` and `fs.writeFileSync`. The `permissions.deny` rule on that name also refuses the Write tool and shell redirects.
+- Set the release `EXPO_PUBLIC_*` values and the shipped public Google client id.
+- Set `usesCleartextTraffic: true` under `expo-build-properties` for a local mock at `http://10.0.2.2:5186`.
+- Set `ORBIT_APP_VARIANT=staging` for Orbit Staging.
+- Use a new `TMPDIR` for each build. Metro reuses an older `EXPO_PUBLIC_*` value.
