@@ -65,7 +65,7 @@ function summarizeHabitUpdate(
   if (dateChange) return dateChange
   const changedSchedule = changed.some(field => ['frequency_unit', 'frequency_quantity', 'days', 'month_days', 'due_date', 'due_time', 'is_general', 'is_flexible'].includes(field.field))
   const summarizedFields = changedSchedule ? fields.filter(field => !['habit_id', 'title', 'emoji'].includes(field.field) && (field.field !== 'is_bad_habit' || changed.includes(field))) : changed
-  const before = summarizePendingOperationItem(summarizedFields.map(beforeChange), translate, formatTime, locale, 'scheduleDiff')
+  const before = summarizePendingOperationItem(summarizedFields.filter(field => field.field !== 'description' || field.oldValue).map(beforeChange), translate, formatTime, locale, 'scheduleDiff')
   const after = summarizePendingOperationItem(summarizedFields, translate, formatTime, locale, 'scheduleDiff')
   return before === after || !before ? after : translate('chat.preview.beforeAfter', { before, after })
 }
