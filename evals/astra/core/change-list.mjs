@@ -108,8 +108,8 @@ function offeredDrafts(offers) {
 const heldRead = (operation, items) => !items.length && kindByActionKey[operation.actionKey] === 'view'
 
 // Producer: AgentArgumentPreview.FormatValue shows a value of a held write as its JSON text: a number as its digits and
-// a boolean as True or False.
-const shownValue = (value) => typeof value === 'boolean' ? (value ? 'True' : 'False') : typeof value === 'number' ? String(value) : value
+// a boolean as true or false.
+const shownValue = (value) => typeof value === 'boolean' ? (value ? 'true' : 'false') : typeof value === 'number' ? String(value) : value
 // The records that the child drafts of a create add (CreationFields, above): each draft that names no stored habit is
 // one create with the values of its draft, and the drafts below it follow it. A draft with no parent of its own goes under
 // the stored habit that the reused item (PreviewCreateAsync gives it as its entity id) or the enclosing draft names; a

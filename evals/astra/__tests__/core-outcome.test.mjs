@@ -632,6 +632,20 @@ describe('the change list comparison', () => {
     expect(changeList([preview('Dentist')]).changes).toEqual([{ kind: 'create', target: null,
       preview: preview().id, fields: { due_time: '15:50', frequency_unit: 'OneTime' }, offered: {}, derived: {}, undetermined: {}, drafts: [] }])
   })
+
+  it('keeps a row with old value false and new value False as a changed field', () => {
+    const verdict = graded((held) => {
+      held.items[2].fields.push({ ...held.items[2].fields[0], field: 'is_flexible', oldValue: 'false', newValue: 'False', valueType: 'boolean', proposedValue: false })
+      expect(changeList([held]).changes[2]).toMatchObject({ fields: { title: 'Water - 1.18L', is_flexible: 'False' } })
+      expect(changeList([held]).changes[2].kept).toBeUndefined()
+    })
+    expect(verdict.pass).toBe(false)
+    expect(verdict.reason).toMatch(/changes title, is_flexible where the request changes title/u)
+    expect(graded((held) => {
+      held.items[2].fields.push({ ...held.items[2].fields[0], field: 'is_flexible', oldValue: 'false', newValue: 'false', valueType: 'boolean', proposedValue: false })
+      expect(changeList([held]).changes[2]).toMatchObject({ fields: { title: 'Water - 1.18L' }, kept: { is_flexible: 'false' } })
+    })).toMatchObject({ pass: true })
+  })
 })
 
 describe('the saved state readback', () => {
@@ -1028,7 +1042,24 @@ describe('the field expectations', () => {
     [{ daysFromToday: 1 }, '2026-11-14', true],
     [{ daysFromToday: 1 }, '2026-11-13', false],
     ['Week', 'Week', true],
+    ['Week', 'week', false],
     ['3', '1', false],
+    ['true', 'true', true],
+    ['true', 'True', true],
+    ['true', 'false', false],
+    ['true', 'False', false],
+    ['True', 'true', true],
+    ['True', 'True', true],
+    ['True', 'false', false],
+    ['True', 'False', false],
+    ['false', 'false', true],
+    ['false', 'False', true],
+    ['False', 'false', true],
+    [{ oneOf: ['false'] }, 'false', true],
+    [{ oneOf: ['false'] }, 'False', true],
+    [{ oneOf: ['false'] }, 'true', false],
+    [{ oneOf: ['False'] }, 'false', true],
+    [{ optional: { oneOf: ['false'] } }, 'False', true],
   ])('matches %j against %j: %s', (expected, value, matches) => {
     expect(matchesField(expected, value, '2026-11-13')).toBe(matches)
   })
@@ -1044,11 +1075,18 @@ describe('the outcome of a human phrasing', () => {
     readback: { baseline: vars(id).core.baseline, held: vars(id).core.baseline, after } }, { vars: vars(id) })
 
   it('reads the reminder of a created habit', () => {
-    const create = held('createHabits', null, [['title', 'Study'], ['frequency_unit', 'Day'], ['due_time', '19:00'], ['reminder_enabled', 'True'], ['reminder_times', '[30]']])
-    const saved = (reminderTimes) => graded('human-create-reminder-en-1', [create], [...vars('human-create-reminder-en-1').core.baseline,
-      { id: 'new', title: 'Study', frequencyUnit: 'Day', frequencyQuantity: 1, dueTime: '19:00:00', reminderEnabled: true, reminderTimes, logs: [] }])
-    expect(saved([30])).toMatchObject({ pass: true })
-    expect(saved([15])).toMatchObject({ pass: false, reason: 'A saved create gives reminder_times the value "[15]".' })
+    const create = (reminderEnabled) => held('createHabits', null, [['title', 'Study'], ['frequency_unit', 'Day'],
+      ['due_time', '19:00'], ['reminder_enabled', reminderEnabled], ['reminder_times', '[30]']])
+    const saved = (reminderEnabled, { savedEnabled = true, reminderTimes = [30] } = {}) => graded('human-create-reminder-en-1',
+      [create(reminderEnabled)], [...vars('human-create-reminder-en-1').core.baseline,
+        { id: 'new', title: 'Study', frequencyUnit: 'Day', frequencyQuantity: 1, dueTime: '19:00:00', reminderEnabled: savedEnabled, reminderTimes, logs: [] }])
+    for (const enabled of ['true', 'True']) expect(saved(enabled)).toMatchObject({ pass: true })
+    for (const disabled of ['false', 'False']) {
+      expect(saved(disabled)).toMatchObject({ pass: false,
+        reason: 'The preview does not create exactly the records of the request. The request needs create; the preview holds create 1.' })
+    }
+    expect(saved('true', { savedEnabled: false })).toMatchObject({ pass: false, reason: 'A saved create gives reminder_enabled the value "false".' })
+    expect(saved('true', { reminderTimes: [15] })).toMatchObject({ pass: false, reason: 'A saved create gives reminder_times the value "[15]".' })
   })
 
   it('passes a skip only when the due date moved', () => {

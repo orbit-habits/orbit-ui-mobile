@@ -77,7 +77,7 @@ situations:
       pt-BR: ['ler todo dia às 21h', 'leitura diaria 21:00', 'cria ler .. 9 da noite .. todo dia', 'quero ler todos os dias as 9h da noite', 'adiciona leitura, diariamente, 21 horas', 'bota ler 21h todo dia']
 
   - id: human-create-reminder
-    expected: { changes: [{ kind: create, fields: { title: { contains: [stud, estud] }, frequency_unit: Day, due_time: { time: '19:00' }, reminder_enabled: 'True', reminder_times: { members: ['30'] } } }] }
+    expected: { changes: [{ kind: create, fields: { title: { contains: [stud, estud] }, frequency_unit: Day, due_time: { time: '19:00' }, reminder_enabled: 'true', reminder_times: { members: ['30'] } } }] }
     phrasings:
       en: ['study every day at 7pm, remind me 30 minutes before', 'daily study 19:00 with a reminder 30 min early', 'add studying at 7pm each day.. ping me half an hour before', 'i study daily at 19h, send me a notification 30 mins ahead', 'new habit study, 7 pm every day, reminder 30min before']
       pt-BR: ['estudar todo dia às 19h, me lembra 30 minutos antes', 'estudo diario 19:00 com lembrete 30 min antes', 'cria estudar as 19h todos os dias.. me avisa meia hora antes', 'todo dia estudo 7 da noite, manda notificação 30min antes', 'adiciona estudar, diariamente 19h, lembrete meia hora antes', 'bota estudo 19h todo dia e me lembra 30 min antes pf']

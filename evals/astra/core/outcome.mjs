@@ -43,20 +43,22 @@ function listOf(text) {
 // expectation. A preview has no row for an argument that the model omitted, so an `optional` field passes when it is
 // absent.
 export function matchesField(expected, value, accountDate) {
-  if (typeof expected === 'string') return value === expected
-  if (expected.optional !== undefined) return value == null || matchesField(expected.optional, value, accountDate)
-  if (expected.oneOf) return expected.oneOf.includes(value ?? null)
-  if (expected.contains) return expected.contains.some((text) => normalize(value).includes(normalize(text)))
-  if (expected.daysFromToday !== undefined) return value === dateOffset(accountDate, expected.daysFromToday)
+  const booleanText = (text) => text === 'True' ? 'true' : text === 'False' ? 'false' : text
+  const actual = booleanText(value)
+  if (typeof expected === 'string') return actual === booleanText(expected)
+  if (expected.optional !== undefined) return actual == null || matchesField(expected.optional, actual, accountDate)
+  if (expected.oneOf) return expected.oneOf.map(booleanText).includes(actual ?? null)
+  if (expected.contains) return expected.contains.some((text) => normalize(actual).includes(normalize(text)))
+  if (expected.daysFromToday !== undefined) return actual === dateOffset(accountDate, expected.daysFromToday)
   if (expected.withinDays) {
     const [from, to] = expected.withinDays
-    return /^\d{4}-\d{2}-\d{2}$/u.test(value ?? '') && value >= dateOffset(accountDate, from) && value <= dateOffset(accountDate, to)
+    return /^\d{4}-\d{2}-\d{2}$/u.test(actual ?? '') && actual >= dateOffset(accountDate, from) && actual <= dateOffset(accountDate, to)
   }
-  if (expected.checklist) return JSON.stringify(checklistOf(value)) === JSON.stringify(expected.checklist)
-  if (expected.monthDay) return /^\d{4}-\d{2}-\d{2}$/u.test(value ?? '') && value.slice(5) === expected.monthDay
-  if (expected.time) return typeof value === 'string' && value.slice(0, 5) === expected.time
-  if (expected.between) return typeof value === 'string' && value.slice(0, 5) >= expected.between[0] && value.slice(0, 5) <= expected.between[1]
-  if (expected.members) return membersOf(value) === membersOf(expected.members)
+  if (expected.checklist) return JSON.stringify(checklistOf(actual)) === JSON.stringify(expected.checklist)
+  if (expected.monthDay) return /^\d{4}-\d{2}-\d{2}$/u.test(actual ?? '') && actual.slice(5) === expected.monthDay
+  if (expected.time) return typeof actual === 'string' && actual.slice(0, 5) === expected.time
+  if (expected.between) return typeof actual === 'string' && actual.slice(0, 5) >= expected.between[0] && actual.slice(0, 5) <= expected.between[1]
+  if (expected.members) return membersOf(actual) === membersOf(expected.members)
   throw new Error('Unknown field expectation in the core set.')
 }
 
@@ -72,7 +74,7 @@ const savedField = {
   checklist_items: (habit) => habit.checklistItems,
   // These three take the text form of their preview rows (AgentArgumentPreview.FormatValue). Only the habit detail holds a reminder.
   days: (habit) => habit.days ? JSON.stringify(habit.days) : null,
-  reminder_enabled: (habit) => habit.reminderEnabled == null ? null : habit.reminderEnabled ? 'True' : 'False',
+  reminder_enabled: (habit) => habit.reminderEnabled == null ? null : habit.reminderEnabled ? 'true' : 'false',
   reminder_times: (habit) => habit.reminderTimes ? JSON.stringify(habit.reminderTimes) : null,
 }
 export const detailFields = ['due_time', 'reminder_enabled', 'reminder_times']
