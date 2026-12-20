@@ -4,7 +4,7 @@ The factory delivers the open tickets of `thomasluizon/orbit-tickets`. One agent
 
 1. `run.mjs` takes the most urgent ticket and makes a clean copy of the three repositories.
 2. The agent gets its own app, API, database and phones (`app.mjs`). It sees the problem in the app, writes a flow that fails, builds the change and makes the flow pass (`worker.md`).
-3. `check.mjs` runs the types, the lint and the tests that the change reaches. `proof.mjs` runs each flow on the old code, where it must fail, and on the new code, where it must pass.
+3. `check.mjs` runs the types, the lint and the tests that the change reaches. Two checks run at a time on the computer, and the others wait. `proof.mjs` runs each flow on the old code, where it must fail, and on the new code, where it must pass.
 4. A second agent reads a change to sign-in, money, the database or an old test (`review.md`).
 5. The factory opens the pull request. GitHub merges it when `CI` is green.
 

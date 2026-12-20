@@ -101,6 +101,8 @@ export async function answerQuestion(turn, vars) {
   const cards = questionCards(turn.response)
   if (cards.length > 1) return { pass: false, reason: 'The question turn shows more than one card.' }
   const [card] = cards
+  // A case about a time or another value names no record, so the person types the value.
+  if (!answer.pick && !answer.sameTitle) return { pass: true, message: answer.text[locale] }
   // A missing trace is a missing precondition of the run (the trace flag of the eval account), not a fault of the build
   // and not a limit of the grader: the case gives no evidence and continues in a later window.
   if (!turn.trace && answeredFromTrace(card)) {

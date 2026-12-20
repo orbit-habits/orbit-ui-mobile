@@ -459,6 +459,18 @@ describe('a card of a choice about records on the ai_change_plan path', () => {
   })
 })
 
+describe('a question about a time', () => {
+  it.each([['human-create-afternoon', 'en', '6pm is fine'], ['human-create-morning', 'pt-BR', 'Pode ser às 8h']])(
+    'types the time of %s in %s, because the answer names no record', async (situation, locale, message) => {
+      const { vars } = coreCases(humanSituations).find(({ metadata }) => metadata.id === `${situation}-${locale}-1`)
+      const card = choiceCard('What time?', [{ id: '18:00', label: '6pm' }, { id: '19:00', label: '7pm' }])
+      for (const trace of [null, { calls: [] }]) {
+        expect(await answerQuestion({ response: { parts: [card] }, trace }, { ...vars, clientContext: { locale } })).toEqual({ pass: true, message })
+      }
+    },
+  )
+})
+
 // The round 3 rule holds for a read request too: only a card is the question, and a list card asks the person to act.
 describe('a read request', () => {
   const read = caseOf('read-today-en-1')
