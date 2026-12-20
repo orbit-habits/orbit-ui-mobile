@@ -217,7 +217,7 @@ const promptOf = (ticket, before = "") =>
     `# Ticket ${ticket.number}: ${ticket.title}`,
     ticket.body ?? "",
     ...ticket.comments.slice(-8).map((comment) => `## Comment\n\n${comment.body}`),
-    ...(before ? [`# The attempt before this one\n\nIts work is gone. It failed for this reason:\n\n${before.slice(0, 4000)}`] : []),
+    ...(before ? [`# The attempt before this one\n\nIt failed for this reason:\n\n${before.slice(0, 4000)}`] : []),
   ]
     .join("\n\n")
     .slice(0, 120_000)
@@ -230,14 +230,14 @@ const LOST_RUNS = 10
  * An account that meets its limit rests, and another account goes on in the same files. `fresh` starts a separate agent
  * that knows nothing of the work.
  */
-function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch = null }) {
+function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch = null, reason = "" }) {
   const env = { ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui"), ORBIT_API: join(folder, "api") }
   const agent = {
     session,
     env,
     remember(next) {
       agent.session = next
-      if (branch) writeFileSync(join(folder, "work.json"), JSON.stringify({ branch, attempt, session: next }))
+      if (branch) writeFileSync(join(folder, "work.json"), JSON.stringify({ branch, attempt, session: next, reason }))
     },
     async work(step, prompt, { fresh = false, resumed = false } = {}) {
       let lost = 0
@@ -284,12 +284,19 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
   return agent
 }
 
+/** Leaves a finished change that the check, the proof or the review refused. The stronger model goes on in its files with no memory of the first session. */
+export function handOver(folder, work) {
+  rmSync(join(folder, "result.json"), { force: true })
+  writeFileSync(join(folder, "work.json"), JSON.stringify(work))
+  return work
+}
+
 /** Delivers one ticket and returns the line that the log shows. */
 export async function deliver(listed, slot, pool) {
   const ticket = { ...listed, ...(await ghJson(["issue", "view", String(listed.number), "-R", TICKETS, "--json", "comments"])) }
   const saved = readJson(join(folderOf(ticket), "ship.json"))
   let begun = saved ? null : readJson(join(folderOf(ticket), "work.json"))
-  let reason = ""
+  let reason = begun?.reason ?? ""
   if (saved) {
     const folder = folderOf(ticket)
     const agent = agentOf({ ticket, slot, folder, attempt: saved.attempt, pool, session: saved.session })
@@ -301,7 +308,7 @@ export async function deliver(listed, slot, pool) {
     if (!begun) await discard(ticket, slot)
     const branch = begun?.branch ?? `feature/ticket-${ticket.number}-${Date.now().toString(36)}`
     const folder = begun ? folderOf(ticket) : await checkouts(ticket, branch)
-    const agent = agentOf({ ticket, slot, folder, attempt, pool, branch, session: begun?.session })
+    const agent = agentOf({ ticket, slot, folder, attempt, pool, branch, session: begun?.session, reason })
     const built = begun !== null && readResult(folder) !== null
     const run = built ? { failed: null } : await agent.work("build", promptOf(ticket, reason), { resumed: begun !== null })
     begun = null
@@ -310,13 +317,15 @@ export async function deliver(listed, slot, pool) {
     if (result?.status === "blocked") return await askOwner(ticket, slot, result.summary)
     if (result?.status === "already-done") return await close(ticket, slot, { ...result, summary: `Already works on \`main\`. ${result.summary}` })
     if (result?.status === "done") {
-      const failure = (await verify({ ticket, folder, agent })) ?? (await publish({ ticket, folder, branch, agent, attempt, result }))
+      const refused = await verify({ ticket, folder, agent })
+      const failure = refused ?? (await publish({ ticket, folder, branch, agent, attempt, result }))
       if (failure === null) return await close(ticket, slot, result)
       reason = failure
+      if (refused !== null && attempt === 1) begun = handOver(folder, { branch, attempt: 2, session: null, reason })
     } else reason = run.failed ?? result?.summary ?? "the agent wrote no result"
     say(`#${ticket.number} attempt ${attempt} failed: ${reason.slice(0, 300)}`)
   }
-  return await askOwner(ticket, slot, `Two clean attempts failed. The last reason:\n\n${reason.slice(0, 1500)}`)
+  return await askOwner(ticket, slot, `Two attempts failed. The last reason:\n\n${reason.slice(0, 1500)}`)
 }
 
 /** A change that takes lines out of a test that `main` has. A second agent decides if the test still guards the same thing. */

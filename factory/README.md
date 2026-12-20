@@ -8,7 +8,7 @@ The factory delivers the open tickets of `thomasluizon/orbit-tickets`. One agent
 4. A second agent reads a change to sign-in, money, the database or an old test (`review.md`).
 5. The factory opens the pull request. GitHub merges it when `CI` is green.
 
-A red step goes back to the agent. A failed attempt throws the work away, and a stronger model starts clean. After two failed attempts the ticket gets `needs:owner` with the reason, and the Mac shows a notice. To start it again, answer in a comment and remove the label.
+A red step goes back to the agent. When the check, the proof or the review still refuses a finished change, a stronger model goes on in the same files. Any other failed attempt throws the work away, and the stronger model starts clean. After two failed attempts the ticket gets `needs:owner` with the reason, and the Mac shows a notice. To start it again, answer in a comment and remove the label.
 
 A lost network or a restart loses no work: the factory waits, and each agent goes on in its own session.
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
-import { cpSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -10,7 +10,7 @@ import { apiEnvironment, slotOf } from "./app.mjs"
 import { commandsOf, relatedTests } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, handOver, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
 import { inTurn, sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -220,4 +220,14 @@ test("two heavy checks run at a time, and a check that fails or is killed gives 
   await new Promise((done) => other.stdout.once("data", done))
   const next = inTurn(() => "free", { ports: [45190], tell: () => other.kill("SIGKILL") })
   assert.equal(await next, "free")
+})
+
+test("a refused change keeps its files and its branch for the stronger model, and its old result no longer counts", () => {
+  const folder = mkdtempSync(join(tmpdir(), "refused-"))
+  writeFileSync(join(folder, "result.json"), JSON.stringify({ status: "done" }))
+  writeFileSync(join(folder, "change.cs"), "the work of the first attempt")
+  const work = handOver(folder, { branch: "feature/ticket-1-a", attempt: 2, session: null, reason: "the review still blocks" })
+  assert.deepEqual(readdirSync(folder).sort(), ["change.cs", "work.json"])
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, "work.json"), "utf8")), work)
+  rmSync(folder, { recursive: true })
 })
