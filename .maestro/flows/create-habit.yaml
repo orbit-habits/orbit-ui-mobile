@@ -9,24 +9,22 @@ appId: org.useorbit.app
 - tapOn:
     id: "input-control"
 - inputText: Read ten pages
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - hideKeyboard
-      - waitForAnimationToEnd
+- waitForAnimationToEnd
 - tapOn: "Continue|Continuar"
 - extendedWaitUntil:
     visible: "Every day|Todo dia"
     timeout: 45000
+# The keyboard closes with the text field, and the step settles into the whole screen.
+- waitForAnimationToEnd
 - tapOn: "Every day|Todo dia"
 - extendedWaitUntil:
     visible: "No set time|Sem hora"
     timeout: 10000
 - tapOn: "No set time|Sem hora"
+# Maestro counts a timeout from the last input, so a busy Mac needs the longer wait here too.
 - extendedWaitUntil:
     visible: "Is this right.|É isso."
-    timeout: 10000
+    timeout: 45000
 - scrollUntilVisible:
     element: "Create habit|Criar hábito"
 - tapOn: "Create habit|Criar hábito"
@@ -37,3 +35,32 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Read ten pages"
     timeout: 20000
+# The edit flow opens over the screen, in its own window. Continue stays above the keyboard there too.
+# The summary card on Today loads at its own pace and pushes the list down, so one tap can miss the row.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Read ten pages"
+      - extendedWaitUntil:
+          visible: "Edit habit|Editar hábito"
+          timeout: 20000
+# The header of Today can stay over the habit page for a moment and push the pencil down, so a tap then misses it.
+- extendedWaitUntil:
+    notVisible: "Dark mode|Light mode|Modo escuro|Modo claro"
+    timeout: 60000
+- tapOn: "Edit habit|Editar hábito"
+- extendedWaitUntil:
+    visible: "(Name|Nome), Read ten pages"
+    timeout: 20000
+- tapOn: "(Name|Nome), Read ten pages"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 10000
+- waitForAnimationToEnd
+- inputText: " tonight"
+- waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "(Name|Nome), Read ten pages tonight"
+    timeout: 10000

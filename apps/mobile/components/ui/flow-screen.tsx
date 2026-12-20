@@ -41,12 +41,13 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
       {children}
     </View>
   )
-  if (presentation === 'route') return <><KeyboardAwareView style={styles.root}>{screen}</KeyboardAwareView>{result}</>
+  // WHY: the app shell already keeps a route above the keyboard, and no parent of a Modal does. https://reactnative.dev/docs/modal
+  if (presentation === 'route') return <>{screen}{result}</>
   return (
     <Modal visible={open} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => (resultClose.current ?? onDismiss)()}>
       <OrbitOverlayLayer>
         <FlowWindowProvider value={resultClose}>
-          {screen}
+          <KeyboardAwareView style={styles.root} behavior="padding">{screen}</KeyboardAwareView>
           {result}
         </FlowWindowProvider>
       </OrbitOverlayLayer>
