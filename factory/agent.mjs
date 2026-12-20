@@ -3,12 +3,12 @@
  * returns one result shape, so nothing else knows which engine did the work.
  */
 import { spawn } from "node:child_process"
-import { createWriteStream, mkdirSync } from "node:fs"
+import { createWriteStream, globSync, mkdirSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { OFFLINE } from "./shared.mjs"
 
-const home = (path) => path.replace(/^~/, homedir())
+export const home = (path) => path.replace(/^~/, homedir())
 
 /** The program, the arguments and the account folder of one run. The prompt goes to stdin for both engines. */
 export function commandOf({ engine, home: folder, model, effort, cwd, session }) {
@@ -64,9 +64,9 @@ const LOST = new RegExp(`${OFFLINE.source}|API Error: (5\\d\\d|Connection)|overl
 /** A lost network or a busy model server ended the run. The session and the files are whole, so the agent can go on. */
 export const isLost = (failed) => failed !== null && LOST.test(failed)
 
-/** Reads the JSON lines of either engine into { session, text, failed, restUntil }. */
+/** Reads the JSON lines of either engine into { session, text, failed, restUntil, week }. `week` is the used share of the weekly quota. */
 export function readEvents(engine, lines, now = Date.now()) {
-  const result = { session: null, text: "", failed: null, restUntil: null }
+  const result = { session: null, text: "", failed: null, restUntil: null, week: null }
   for (const line of lines) {
     let event
     try {
@@ -79,6 +79,8 @@ export function readEvents(engine, lines, now = Date.now()) {
       if (event.type === "rate_limit_event" && event.rate_limit_info?.status === "rejected") {
         result.restUntil = event.rate_limit_info.resetsAt * 1000
       }
+      const week = event.type === "rate_limit_event" ? event.rate_limit_info?.unifiedWindows?.seven_day : null
+      if (week) result.week = { used: week.utilization, resetsAt: week.resetsAt * 1000 }
       if (event.type === "result") {
         result.text = event.result ?? ""
         result.failed = event.is_error ? result.text || event.subtype : null
@@ -95,6 +97,17 @@ export function readEvents(engine, lines, now = Date.now()) {
   return result
 }
 
+/** Codex prints no quota in its events. It writes the quota in the file of the session. */
+export function codexWeek(text) {
+  const last = [...text.matchAll(/"used_percent":([\d.]+),"window_minutes":10080,"resets_at":(\d+)/g)].at(-1)
+  return last ? { used: Number(last[1]) / 100, resetsAt: Number(last[2]) * 1000 } : null
+}
+
+function weekOfSession(folder, session) {
+  const [file] = session ? globSync(join(home(folder), "sessions", "*", "*", "*", `*${session}.jsonl`)) : []
+  return file ? codexWeek(readFileSync(file, "utf8")) : null
+}
+
 const alive = new Set()
 
 /** Stops every running agent with its child processes, so a stopped factory leaves no agent behind. */
@@ -103,7 +116,7 @@ export function stopAgents() {
 }
 
 /** Runs one agent to its end and writes its full event log to `log`. */
-export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes, onSession = () => {} }) {
+export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes, onSession = () => {}, onWeek = () => {} }) {
   const command = commandOf({ ...account, model, effort, cwd, session })
   mkdirSync(dirname(log), { recursive: true })
   return new Promise((done) => {
@@ -129,9 +142,11 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
       const parts = (rest + chunk).split("\n")
       rest = parts.pop()
       lines.push(...parts)
-      if (known !== null) return
-      known = readEvents(account.engine, parts).session
-      if (known !== null) onSession(known)
+      const seen = readEvents(account.engine, parts)
+      if (seen.week) onWeek(seen.week)
+      if (known !== null || seen.session === null) return
+      known = seen.session
+      onSession(known)
     })
     child.stderr.on("data", (chunk) => {
       errors = (errors + chunk).slice(-4000)
@@ -144,6 +159,8 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
       if (late) result.failed = `stopped after ${minutes} minutes`
       else if (code !== 0 && result.failed === null) result.failed = errors.trim() || `exit ${code}`
       if (result.failed && result.restUntil === null && LIMIT_TEXT.test(errors)) result.restUntil = Date.now() + REST_MS
+      const week = account.engine === "codex" ? weekOfSession(account.home, result.session ?? session) : null
+      if (week) onWeek(week)
       done({ ...result, session: result.session ?? session })
     }
     child.on("error", (error) => {

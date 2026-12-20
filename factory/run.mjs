@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { agentLog, isLost, runAgent, stopAgents } from "./agent.mjs"
+import { agentLog, home, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { release } from "./release.mjs"
 import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, notice, online, readJson, say, sh, sleep } from "./shared.mjs"
 
@@ -29,15 +29,24 @@ const REBASES = 3
 const PAUSE = 30 * 60_000
 const STATE = join(ROOT, "state", "running.json")
 const VERSION = join(ROOT, "state", "version.json")
+const WEEKS = join(ROOT, "state", "weeks.json")
+const DAY = 86_400_000
 
 // ---------------------------------------------------------------- decisions
 
 const labels = (ticket) => ticket.labels.map((label) => label.name)
 
-/** The tickets that a run may take now, the most urgent first. */
+/** The tickets that a run may take now, the most urgent first. A ticket that an urgent ticket waits for is as urgent. */
 export function queueOf(tickets, busy = new Set()) {
   const open = new Set(tickets.map((ticket) => ticket.number))
-  const rank = (ticket) => (labels(ticket).includes("priority:first") ? 0 : labels(ticket).includes("Bug") ? 1 : 2)
+  const urgent = new Set()
+  const hurry = (ticket) => {
+    if (urgent.has(ticket.number)) return
+    urgent.add(ticket.number)
+    tickets.filter(({ number }) => blockersOf(ticket).includes(number)).forEach(hurry)
+  }
+  tickets.filter((ticket) => labels(ticket).includes("priority:first")).forEach(hurry)
+  const rank = (ticket) => (urgent.has(ticket.number) ? 0 : labels(ticket).includes("Bug") ? 1 : 2)
   return tickets
     .filter((ticket) => !busy.has(ticket.number))
     .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log"))
@@ -65,6 +74,15 @@ export const isRisky = (paths) => paths.some((path) => !TEST_PATH.test(path) && 
 export function accountFor(accounts, running, resting, now = Date.now()) {
   const load = (account) => (running[account.name] ?? 0) / account.agents
   return accounts.filter((account) => (resting[account.name] ?? 0) <= now && load(account) < 1).sort((a, b) => load(a) - load(b))[0] ?? null
+}
+
+/** An account spends at most one seventh of its week for each day that began. Returns the time from which it has room. */
+export const dayLine = ({ used, resetsAt }) => resetsAt - 7 * DAY + Math.floor(used * 7) * DAY
+
+/** The highest live reading of one account. A chat of the owner counts only when it is on the same account, so in the same week. */
+export function weekOf(own, chat, now = Date.now()) {
+  const [first, ...rest] = [own, chat].filter((reading) => reading?.resetsAt > now)
+  return rest.some((reading) => reading.resetsAt === first.resetsAt && reading.used > first.used) ? rest[0] : (first ?? null)
 }
 
 const RED = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"]
@@ -224,6 +242,7 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
           log: agentLog(ROOT, ticket.number, step),
           minutes: AGENT_MINUTES,
           onSession: (id) => fresh || agent.remember({ id, account: account.name }),
+          onWeek: (week) => pool.read(account, week),
         })
         pool.give(account, run.restUntil)
         if (run.restUntil) {
@@ -487,10 +506,27 @@ async function makeVersion(slot, pool) {
 function poolOf() {
   const running = {}
   const resting = {}
+  const told = {}
+  const weeks = readJson(WEEKS, {})
+  const holdDayLine = (account) => {
+    const chat = account.chat ? readJson(home(account.chat))?.rateLimits?.seven_day : null
+    const week = weekOf(weeks[account.name], chat && { used: chat.used_percentage / 100, resetsAt: chat.resets_at * 1000 })
+    const from = week ? dayLine(week) : 0
+    if (from <= Date.now()) return
+    resting[account.name] = Math.max(resting[account.name] ?? 0, from)
+    if (told[account.name] === from) return
+    told[account.name] = from
+    say(`${account.name} used ${Math.round(week.used * 100)}% of its week, so it rests until ${brasilia(from)}`)
+  }
   return {
+    read(account, week) {
+      weeks[account.name] = week
+      writeFileSync(WEEKS, JSON.stringify(weeks))
+    },
     async take(preferred) {
       for (;;) {
         const { accounts } = config()
+        accounts.filter((account) => account.dayLine).forEach(holdDayLine)
         const same = accounts.filter((account) => account.name === preferred)
         const account = accountFor(same, running, resting) ?? accountFor(accounts, running, resting)
         if (account) {
