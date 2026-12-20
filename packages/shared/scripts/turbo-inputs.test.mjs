@@ -22,7 +22,7 @@ const consumers = [
     'apps/web/e2e/layout/interaction-fill-clearance.spec.ts',
     'apps/mobile/__tests__/components/ui/interaction-fill-clearance.test.tsx',
     'design/canvas/Orbit Widget Android.dc.html', `${tokenDirectory}/typography.css`,
-    'design/brand/orbit-mascot-feliz.svg', 'design/brand/orbit-lockup.svg', 'DESIGN.md',
+    'design/brand/orbit-mascot-feliz.svg', 'design/brand/orbit-lockup.svg', 'DESIGN.md', 'design/spec/primitives-kit.md',
     '.gitignore', 'apps/mobile/.gitignore', 'eslint-rules/no-comments.cjs', 'tsconfig.base.json',
     'evals/astra/catalog.yaml', 'apps/web/vitest/project-tests.mjs',
   ] },
@@ -46,7 +46,7 @@ const consumers = [
     'apps/web/tsconfig.json',
   ] },
   { workspace: 'apps/web', name: '@orbit/web', inputs: [
-    'tools/lib/escape-regex.mjs', 'DESIGN.md', 'design/brand/png/orbit-platform-icon-512.png',
+    'tools/lib/escape-regex.mjs', 'DESIGN.md', 'design/spec/primitives-kit.md', 'design/brand/png/orbit-platform-icon-512.png',
     'packages/shared/src/__tests__/contrast.ts', 'tsconfig.base.json', 'tsconfig.json',
     ...desktopFilesTheWebCoverageMeasures,
   ] },
@@ -59,7 +59,7 @@ const consumers = [
   ] },
   // The web tests that read apps/mobile or apps/desktop. Their key holds those apps, and the web key holds only the two desktop files its coverage measures.
   { workspace: 'apps/web', name: '@orbit/web', task: 'test:cross-app', inputs: [
-    'tools/arch-map.mjs', 'tools/lib/escape-regex.mjs', 'DESIGN.md', 'design/brand/png/orbit-platform-icon-512.png',
+    'tools/arch-map.mjs', 'tools/lib/escape-regex.mjs', 'DESIGN.md', 'design/spec/primitives-kit.md', 'design/brand/png/orbit-platform-icon-512.png',
     'apps/mobile/components/ui/list-row.tsx', 'packages/shared/src/__tests__/contrast.ts', 'tsconfig.base.json',
     'tsconfig.json', 'apps/mobile/tsconfig.json',
     ...desktopFilesTheWebTestsRead,

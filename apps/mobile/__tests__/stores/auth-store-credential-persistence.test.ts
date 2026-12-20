@@ -1,4 +1,4 @@
-import { asyncStorageEntries, fetchMock, holdAsyncStorageRemove, installAuthSessionHarness, secureStoreEntries, widgetState } from '@/__tests__/support/auth-session-harness'
+import { asyncStorageEntries, queryCacheEntries, fetchMock, holdAsyncStorageRemove, installAuthSessionHarness, secureStoreEntries, widgetState } from '@/__tests__/support/auth-session-harness'
 import * as SecureStore from 'expo-secure-store'
 import { describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
@@ -108,6 +108,7 @@ function seedTokens(accessToken: string): void {
 
 function seedAccountContent(): void {
   queryClient.setQueryData(notificationKeys.list({}), { items: [], unreadCount: 1 })
+  queryCacheEntries.set(accountCacheKey, 'persisted-cache')
   asyncStorageEntries.set(accountCacheKey, 'persisted-cache')
   asyncStorageEntries.set(SUPPORT_DRAFT_STORAGE_KEY, 'support-draft')
   asyncStorageEntries.set(chatDraftKey, 'chat-draft')
@@ -124,6 +125,7 @@ function expectSessionKept(): void {
   expect(secureStoreEntries.get('auth_token')).toBeDefined()
   expect(secureStoreEntries.get('refresh_token')).toBe('refresh-token')
   expect(widgetState.token).toBe(secureStoreEntries.get('auth_token'))
+  expect(queryCacheEntries.get(accountCacheKey)).toBe('persisted-cache')
   expect(asyncStorageEntries.get(accountCacheKey)).toBe('persisted-cache')
   expect(asyncStorageEntries.get(SUPPORT_DRAFT_STORAGE_KEY)).toBe('support-draft')
   expect(asyncStorageEntries.get(chatDraftKey)).toBe('chat-draft')
@@ -135,6 +137,7 @@ function expectSessionCleared(): void {
   expect(secureStoreEntries.has('auth_token')).toBe(false)
   expect(secureStoreEntries.has('refresh_token')).toBe(false)
   expect(widgetState.token).toBeNull()
+  expect(queryCacheEntries.has(accountCacheKey)).toBe(false)
   expect(asyncStorageEntries.has(accountCacheKey)).toBe(false)
   expect(asyncStorageEntries.has(SUPPORT_DRAFT_STORAGE_KEY)).toBe(false)
   expect(asyncStorageEntries.has(chatDraftKey)).toBe(false)

@@ -1,12 +1,11 @@
 import { useAuthStore } from '@/stores/auth-store'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { API } from '@orbit/shared/api'
 import { gamificationKeys } from '@orbit/shared/query'
-import { createApiClientError } from '@orbit/shared'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import {
   useGamificationProfile,
@@ -15,25 +14,23 @@ import {
   useStreakFreeze,
 } from '@/hooks/use-gamification'
 import type { GamificationProfile, StreakInfo } from '@orbit/shared/types/gamification'
+import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 
 const mockFetch = vi.fn()
-const repairStreakGap = vi.hoisted(() => vi.fn())
-const fetchJson = vi.hoisted(() => vi.fn((url: string) =>
-  fetch(url).then((res: Response) => {
-    if (!res.ok) throw new Error('Fetch failed')
-    return res.json()
-  }),
-))
-vi.stubGlobal('fetch', mockFetch)
+const cookieRef = vi.hoisted(() => ({ accountId: 'account-a' }))
 
-vi.mock('@/app/actions/gamification', () => ({
-  repairStreakGap,
-  reportAchievementEvent: vi.fn(),
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: makeAccessToken(cookieRef.accountId) } : undefined) }),
 }))
 
-vi.mock('@/lib/api-fetch', () => ({
-  fetchJson,
-}))
+function answerRead(body: unknown, status = 200) {
+  mockFetch.mockImplementation(() => Promise.resolve(Response.json(body, { status })))
+}
+
+function requestsTo(path: string) {
+  return mockFetch.mock.calls.filter(([url]) => new URL(String(url), 'http://localhost').pathname === path)
+}
 
 function createWrapper(queryClient = new QueryClient({
     defaultOptions: {
@@ -129,22 +126,22 @@ function makeStreakInfo(overrides: Partial<StreakInfo> = {}): StreakInfo {
   }
 }
 
+afterEach(() => vi.unstubAllGlobals())
+
 beforeEach(() => {
+  vi.stubGlobal('fetch', mockFetch)
+  cookieRef.accountId = 'account-a'
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Alex', email: 'alex@example.com' })
 })
 
 describe('useGamificationProfile', () => {
   beforeEach(() => {
     mockFetch.mockReset()
-    fetchJson.mockClear()
   })
 
   it('fetches and returns gamification profile', async () => {
     const profile = makeGamificationProfile()
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(profile),
-    })
+    answerRead(profile)
 
     const { result } = renderHook(() => useGamificationProfile(), {
       wrapper: createWrapper(),
@@ -161,10 +158,7 @@ describe('useGamificationProfile', () => {
       xpForCurrentLevel: 400,
       xpForNextLevel: 600,
     })
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(profile),
-    })
+    answerRead(profile)
 
     const { result } = renderHook(() => useGamificationProfile(), {
       wrapper: createWrapper(),
@@ -175,11 +169,7 @@ describe('useGamificationProfile', () => {
   })
 
   it('returns 0 xpProgress when no profile', async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      status: 500,
-      json: () => Promise.resolve({ error: 'Fail' }),
-    })
+    answerRead({ error: 'Fail' }, 500)
 
     const { result } = renderHook(() => useGamificationProfile(), {
       wrapper: createWrapper(),
@@ -211,11 +201,14 @@ describe('useGamificationProfile', () => {
 
     await waitFor(() => expect(result.current.progressObserver.isSuccess).toBe(true))
     expect(result.current.layoutObserver.profile).toBeDefined()
-    expect(fetchJson).toHaveBeenCalledWith(
-      API.gamification.profile,
-      expect.anything(),
-      { handlesPayGate: true },
-    )
+    expect(requestsTo(API.gamification.profile)).toHaveLength(1)
+
+    vi.stubGlobal('location', { pathname: '/', href: 'http://localhost/' })
+    answerRead({ errorCode: 'PAY_GATE' }, 403)
+    await act(async () => { await result.current.progressObserver.refetch() })
+
+    await waitFor(() => expect(result.current.layoutObserver.isError).toBe(true))
+    expect(globalThis.location.href).toBe('http://localhost/')
   })
 
   it('returns 100 xpProgress when range is zero', async () => {
@@ -224,10 +217,7 @@ describe('useGamificationProfile', () => {
       xpForCurrentLevel: 1000,
       xpForNextLevel: 1000,
     })
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(profile),
-    })
+    answerRead(profile)
 
     const { result } = renderHook(() => useGamificationProfile(), {
       wrapper: createWrapper(),
@@ -239,10 +229,7 @@ describe('useGamificationProfile', () => {
 
   it('computes earned achievements sorted by most recent', async () => {
     const profile = makeGamificationProfile()
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(profile),
-    })
+    answerRead(profile)
 
     const { result } = renderHook(() => useGamificationProfile(), {
       wrapper: createWrapper(),
@@ -256,10 +243,7 @@ describe('useGamificationProfile', () => {
 
   it('computes locked achievements', async () => {
     const profile = makeGamificationProfile()
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(profile),
-    })
+    answerRead(profile)
 
     const { result } = renderHook(() => useGamificationProfile(), {
       wrapper: createWrapper(),
@@ -272,10 +256,7 @@ describe('useGamificationProfile', () => {
 
   it('computes achievements by category', async () => {
     const profile = makeGamificationProfile()
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(profile),
-    })
+    answerRead(profile)
 
     const { result } = renderHook(() => useGamificationProfile(), {
       wrapper: createWrapper(),
@@ -297,10 +278,7 @@ describe('useStreakInfo', () => {
 
   it('fetches streak info', async () => {
     const streakInfo = makeStreakInfo()
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(streakInfo),
-    })
+    answerRead(streakInfo)
 
     const { result } = renderHook(() => useStreakInfo('America/Sao_Paulo'), {
       wrapper: createWrapper(),
@@ -314,10 +292,7 @@ describe('useStreakInfo', () => {
 
   it('loads UTC-fallback streak info when the persisted timezone is null', async () => {
     const streakInfo = makeStreakInfo()
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(streakInfo),
-    })
+    answerRead(streakInfo)
 
     const { result } = renderHook(() => useStreakInfo(null), {
       wrapper: createWrapper(),
@@ -343,10 +318,7 @@ describe('useStreakFreeze', () => {
   })
 
   it('derives freeze state from streak info when available', async () => {
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(makeStreakInfo({ lastActiveDate: '2025-01-14' })),
-    })
+    answerRead(makeStreakInfo({ lastActiveDate: '2025-01-14' }))
 
     const { result } = renderHook(() => useStreakFreeze(undefined, 'America/Sao_Paulo'), {
       wrapper: createWrapper(),
@@ -361,7 +333,7 @@ describe('useStreakFreeze', () => {
   it.each([0, 2])('keeps the bank empty until the streak response supplies %i freezes', async (bank) => {
     let resolveStreak!: (streakInfo: StreakInfo) => void
     const pendingStreak = new Promise<StreakInfo>((resolve) => { resolveStreak = resolve })
-    mockFetch.mockResolvedValue({ ok: true, json: () => pendingStreak })
+    mockFetch.mockReturnValue(pendingStreak.then((streakInfo) => Response.json(streakInfo)))
     const profile = createMockProfile({ streakFreezesAvailable: 3, currentStreak: 4 })
 
     const { result } = renderHook(
@@ -412,7 +384,6 @@ describe('useStreakFreeze', () => {
 describe('useRepairStreak', () => {
   beforeEach(() => {
     mockFetch.mockReset()
-    repairStreakGap.mockReset()
   })
 
   it('reconciles a conflict with a distinct read while an older streak read is pending', async () => {
@@ -429,31 +400,28 @@ describe('useRepairStreak', () => {
       queryKey,
       queryFn: olderTransport,
       staleTime: 0,
-    }).catch(() => undefined)
+    })
     await waitFor(() => expect(olderTransport).toHaveBeenCalledOnce())
-    repairStreakGap.mockRejectedValue(createApiClientError(409, null, 'Conflict'))
-    let resolveRecovery: ((response: Response) => void) | undefined
-    mockFetch.mockReturnValue(new Promise<Response>((resolve) => {
-      resolveRecovery = resolve
-    }))
+    let resolveRecovery!: (response: Response) => void
+    const recovery = new Promise<Response>((resolve) => { resolveRecovery = resolve })
+    mockFetch.mockImplementation((_url: string, init?: RequestInit) => init?.method === 'POST'
+      ? Promise.resolve(Response.json({ error: 'Conflict' }, { status: 409 }))
+      : recovery)
     const { result } = renderHook(() => useRepairStreak('America/Sao_Paulo'), {
       wrapper: createWrapper(queryClient),
     })
 
     const repair = result.current.mutateAsync(['2026-09-04', '2026-09-05'])
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await waitFor(() => expect(requestsTo(API.gamification.streak)).toHaveLength(1))
     resolveOlderRead(staleStreak)
-    resolveRecovery?.({
-      ok: true,
-      json: () => Promise.resolve(refreshedStreak),
-    } as Response)
+    resolveRecovery(Response.json(refreshedStreak))
 
     await expect(repair).rejects.toMatchObject({
       status: 409,
     })
-    await olderRead
+    await expect(olderRead).resolves.toEqual(staleStreak)
 
-    expect(mockFetch).toHaveBeenCalledWith(API.gamification.streak)
+    expect(requestsTo(API.gamification.repairStreakGap)).toHaveLength(1)
     expect(queryClient.getQueryData(queryKey)).toEqual(refreshedStreak)
   })
 
@@ -468,11 +436,9 @@ describe('useRepairStreak', () => {
     const staleStreak = makeStreakInfo({ repairableGapDates: ['2026-09-04'] })
     const refreshedStreak = makeStreakInfo({ repairableGapDates: [] })
     queryClient.setQueryData(queryKey, staleStreak)
-    repairStreakGap.mockResolvedValue({ ok: false, error: 'Conflict', status: 409 })
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(refreshedStreak),
-    } as Response)
+    mockFetch.mockImplementation((_url: string, init?: RequestInit) => Promise.resolve(init?.method === 'POST'
+      ? Response.json({ error: 'Conflict' }, { status: 409 })
+      : Response.json(refreshedStreak)))
     const { result } = renderHook(() => useRepairStreak('America/Sao_Paulo'), {
       wrapper: createWrapper(queryClient),
     })
@@ -481,7 +447,16 @@ describe('useRepairStreak', () => {
       status: 409,
     })
 
-    expect(mockFetch).toHaveBeenCalledWith(API.gamification.streak)
+    expect(requestsTo(API.gamification.streak)).toHaveLength(1)
     expect(queryClient.getQueryData(queryKey)).toEqual(refreshedStreak)
+  })
+
+  it('sends no repair when the cookie names another account than the held one', async () => {
+    cookieRef.accountId = 'account-b'
+    const { result } = renderHook(() => useRepairStreak('America/Sao_Paulo'), { wrapper: createWrapper() })
+
+    await expect(result.current.mutateAsync(['2026-09-04'])).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED' })
+
+    expect(mockFetch).not.toHaveBeenCalled()
   })
 })

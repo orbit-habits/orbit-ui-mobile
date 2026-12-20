@@ -1,75 +1,80 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { calendarKeys } from '@orbit/shared/query'
+import { API } from '@orbit/shared/api'
+import { calendarKeys, profileKeys } from '@orbit/shared/query'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import React from 'react'
 import { usePreferenceControls } from '@/app/(app)/preferences/_components/use-preference-controls'
 import { useCalendarEvents } from '@/hooks/use-calendar-events'
 import { setAccountId } from '@/lib/account-scope'
+import { useAppToastStore } from '@/stores/app-toast-store'
+import { useAuthStore } from '@/stores/auth-store'
+import { holdAccount } from '@/__tests__/support/account-change'
+import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 
-const mockPatchProfile = vi.fn()
-const mockApplyTheme = vi.fn()
 const mockFetch = vi.fn()
+const cookieRef = vi.hoisted(() => ({ accountId: 'account-a' }))
 
-vi.stubGlobal('fetch', mockFetch)
-
-const profileRef = vi.hoisted(() => ({
-  value: {} as { hasProAccess: boolean; weekStartDay: 0 | 1; colorScheme: string; timeZone: string; uses24HourClock: boolean } | undefined,
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: makeAccessToken(cookieRef.accountId) } : undefined) }),
 }))
-const authRef = vi.hoisted(() => ({ isAuthenticated: true }))
-const heldAccount = vi.hoisted(() => ({ id: null as string | null }))
-const showPersistentError = vi.hoisted(() => vi.fn())
-
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => (key: string) => key,
 }))
-vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showPersistentError }) }))
-vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: profileRef.value, patchProfile: mockPatchProfile }),
-}))
-vi.mock('@/hooks/use-color-scheme', () => ({
-  useColorScheme: () => ({
-    currentScheme: 'purple',
-    currentTheme: 'dark',
-    applyTheme: mockApplyTheme,
-  }),
-}))
-vi.mock('@/stores/auth-store', () => {
-  const getState = () => ({
-    isAuthenticated: authRef.isAuthenticated,
-    confirmSessionRefreshFailure: vi.fn(),
-    recoverSessionRefreshFailure: vi.fn(),
-  })
-  return {
-    getHeldAccountId: () => heldAccount.id,
-    useAuthStore: Object.assign(
-      (selector: (state: { isAuthenticated: boolean }) => unknown) => selector(getState()),
-      { getState },
-    ),
-  }
-})
-vi.mock('@/lib/actions/profile', () => ({
-  updateWeekStartDay: vi.fn(),
-  updateClockFormat: vi.fn(),
-  updateLanguage: vi.fn(),
-  updateTimezone: vi.fn(),
-}))
 
+const profile = createMockProfile({ hasProAccess: true, timeZone: 'UTC', uses24HourClock: true, themePreference: 'dark' })
+const accountChangedToast = { message: 'errors.api.accountChanged', actionLabel: 'errorScreen.reload' }
 const reloadMock = vi.fn()
 const originalLocation = globalThis.location
+let answerWrite: () => Promise<Response>
+let calendarReads: Array<() => Promise<Response>>
 
-function wrapper({ children }: { children: React.ReactNode }) {
-  const queryClient = new QueryClient({
-    defaultOptions: { mutations: { retry: false } },
+function pathOf(url: unknown): string {
+  return new URL(String(url), 'http://localhost').pathname
+}
+
+function writes() {
+  return mockFetch.mock.calls.flatMap(([url, init]) => {
+    const request = init as RequestInit | undefined
+    return request?.method === 'PUT' ? [[pathOf(url), JSON.parse(request.body as string) as unknown]] : []
   })
-  return React.createElement(QueryClientProvider, { client: queryClient }, children)
+}
+
+function calendarRequests() {
+  return mockFetch.mock.calls.filter(([url]) => pathOf(url) === API.calendar.events)
+}
+
+function toast() {
+  return useAppToastStore.getState().currentToast?.toast
+}
+
+function deferredResponse() {
+  let resolve!: (response: Response) => void
+  const promise = new Promise<Response>((resolvePromise) => {
+    resolve = resolvePromise
+  })
+  return { promise, resolve }
+}
+
+function createClient() {
+  const queryClient = new QueryClient({
+    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+  })
+  queryClient.setQueryData(profileKeys.detail(), profile)
+  return queryClient
 }
 
 function wrapperFor(queryClient: QueryClient) {
   return function QueryWrapper({ children }: { children: React.ReactNode }) {
     return React.createElement(QueryClientProvider, { client: queryClient }, children)
   }
+}
+
+function renderControls() {
+  return renderHook(() => usePreferenceControls(), { wrapper: wrapperFor(createClient()) })
 }
 
 function calendarEvent(startDate: string) {
@@ -88,14 +93,21 @@ function calendarEvent(startDate: string) {
 
 describe('usePreferenceControls', () => {
   beforeEach(() => {
-    setAccountId(null)
     vi.clearAllMocks()
-    mockFetch.mockReset()
-    mockPatchProfile.mockReset()
     localStorage.clear()
-    profileRef.value = { hasProAccess: true, weekStartDay: 0, colorScheme: 'purple', timeZone: 'UTC', uses24HourClock: true }
-    authRef.isAuthenticated = true
-    heldAccount.id = 'account-a'
+    document.cookie = 'i18n_locale=;max-age=0;path=/'
+    cookieRef.accountId = 'account-a'
+    answerWrite = () => Promise.resolve(new Response(null, { status: 204 }))
+    calendarReads = []
+    mockFetch.mockReset().mockImplementation((url: unknown, init?: RequestInit) => {
+      if (init?.method === 'PUT') return answerWrite()
+      if (pathOf(url) === API.calendar.events) return calendarReads.shift()!()
+      return Promise.resolve(Response.json(profile))
+    })
+    vi.stubGlobal('fetch', mockFetch)
+    holdAccount('account-a')
+    setAccountId(null)
+    useAppToastStore.getState().dismissAllToasts()
     Object.defineProperty(globalThis, 'location', {
       configurable: true,
       value: { reload: reloadMock, href: 'http://localhost/', pathname: '/' },
@@ -107,33 +119,31 @@ describe('usePreferenceControls', () => {
       configurable: true,
       value: originalLocation,
     })
+    vi.unstubAllGlobals()
   })
 
   it('clears the legacy time-format preference on mount', () => {
     localStorage.setItem('orbit_time_format', '24h')
-    renderHook(() => usePreferenceControls(), { wrapper })
+    renderControls()
     expect(localStorage.getItem('orbit_time_format')).toBeNull()
   })
 
   it('persists the language, calls the backend, and reloads for an authenticated user', async () => {
-    const { updateLanguage } = await import('@/lib/actions/profile')
-    vi.mocked(updateLanguage).mockResolvedValue(undefined)
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    const { result } = renderControls()
 
     await act(async () => {
       await result.current.handleLanguageChange('pt-BR')
     })
 
-    expect(updateLanguage).toHaveBeenCalledWith({ language: 'pt-BR' }, 'account-a')
+    expect(writes()).toEqual([[API.profile.language, { language: 'pt-BR' }]])
     expect(document.cookie).toContain('i18n_locale=pt-BR')
     expect(reloadMock).toHaveBeenCalledTimes(1)
     expect(result.current.selectedLanguage).toBe('pt-BR')
   })
 
   it('reverts the language when the backend update fails', async () => {
-    const { updateLanguage } = await import('@/lib/actions/profile')
-    vi.mocked(updateLanguage).mockRejectedValue(new Error('offline'))
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    answerWrite = () => Promise.resolve(Response.json({ error: 'offline' }, { status: 500 }))
+    const { result } = renderControls()
 
     await act(async () => {
       await result.current.handleLanguageChange('pt-BR')
@@ -141,147 +151,136 @@ describe('usePreferenceControls', () => {
 
     expect(reloadMock).not.toHaveBeenCalled()
     await waitFor(() => expect(result.current.selectedLanguage).toBe('en'))
+    expect(document.cookie).toContain('i18n_locale=en')
   })
 
   it('keeps the next account locale after an account switch refusal', async () => {
-    const { updateLanguage } = await import('@/lib/actions/profile')
-    let rejectUpdate: ((error: unknown) => void) | undefined
-    vi.mocked(updateLanguage).mockImplementation(() => new Promise((_resolve, reject) => {
-      rejectUpdate = reject
-    }))
-    heldAccount.id = 'account-a'
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    const { result } = renderControls()
 
-    let change: Promise<void> | undefined
-    act(() => { change = result.current.handleLanguageChange('pt-BR') })
-    heldAccount.id = 'account-b'
     await act(async () => {
-      rejectUpdate?.({ code: 'ACCOUNT_CHANGED', status: 409 })
+      const change = result.current.handleLanguageChange('pt-BR')
+      cookieRef.accountId = 'account-b'
+      holdAccount('account-b')
       await change
     })
 
+    expect(writes()).toEqual([])
+    expect(reloadMock).not.toHaveBeenCalled()
     expect(document.cookie).toContain('i18n_locale=pt-BR')
-    expect(showPersistentError).toHaveBeenCalledWith('errors.api.accountChanged', 'errorScreen.reload')
+    expect(toast()).toMatchObject(accountChangedToast)
   })
 
   it('skips the backend call but still reloads when unauthenticated', async () => {
-    authRef.isAuthenticated = false
-    const { updateLanguage } = await import('@/lib/actions/profile')
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    useAuthStore.setState({ isAuthenticated: false })
+    const { result } = renderControls()
 
     await act(async () => {
       await result.current.handleLanguageChange('pt-BR')
     })
 
-    expect(updateLanguage).not.toHaveBeenCalled()
+    expect(writes()).toEqual([])
     expect(reloadMock).toHaveBeenCalledTimes(1)
   })
 
   it('optimistically updates the week-start day', async () => {
-    const { updateWeekStartDay } = await import('@/lib/actions/profile')
-    vi.mocked(updateWeekStartDay).mockResolvedValue(undefined)
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    const { result } = renderControls()
 
     await act(async () => {
       await result.current.weekStartMutation.mutateAsync(1)
     })
 
-    expect(mockPatchProfile).toHaveBeenCalledWith({ weekStartDay: 1 })
-    expect(updateWeekStartDay).toHaveBeenCalledWith({ weekStartDay: 1 }, 'account-a')
+    expect(writes()).toEqual([[API.profile.weekStartDay, { weekStartDay: 1 }]])
+    await waitFor(() => expect(result.current.profile?.weekStartDay).toBe(1))
   })
 
   it('rolls the week-start day back on error', async () => {
-    const { updateWeekStartDay } = await import('@/lib/actions/profile')
-    vi.mocked(updateWeekStartDay).mockRejectedValue(new Error('nope'))
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    const write = deferredResponse()
+    answerWrite = () => write.promise
+    const { result } = renderControls()
 
+    let change!: Promise<unknown>
+    act(() => { change = result.current.weekStartMutation.mutateAsync(1) })
+    await waitFor(() => expect(result.current.profile?.weekStartDay).toBe(1))
     await act(async () => {
-      await result.current.weekStartMutation.mutateAsync(1).catch(() => undefined)
+      write.resolve(Response.json({ error: 'nope' }, { status: 500 }))
+      await expect(change).rejects.toThrow('nope')
     })
 
-    expect(mockPatchProfile).toHaveBeenLastCalledWith({ weekStartDay: 0 })
+    await waitFor(() => expect(result.current.profile?.weekStartDay).toBe(0))
   })
 
   it('writes and rolls back the profile clock choice', async () => {
-    const { updateClockFormat } = await import('@/lib/actions/profile')
-    vi.mocked(updateClockFormat).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'))
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    const { result } = renderControls()
 
     await act(async () => { await result.current.clockFormatMutation.mutateAsync(false) })
-    expect(mockPatchProfile).toHaveBeenCalledWith({ uses24HourClock: false })
-    expect(updateClockFormat).toHaveBeenCalledWith({ uses24HourClock: false }, 'account-a')
+    await waitFor(() => expect(result.current.profile?.uses24HourClock).toBe(false))
+    expect(writes()).toEqual([[API.profile.clockFormat, { uses24HourClock: false }]])
 
-    await act(async () => { await result.current.clockFormatMutation.mutateAsync(false).catch(() => undefined) })
-    expect(mockPatchProfile).toHaveBeenLastCalledWith({ uses24HourClock: true })
+    const write = deferredResponse()
+    answerWrite = () => write.promise
+    let change!: Promise<unknown>
+    act(() => { change = result.current.clockFormatMutation.mutateAsync(true) })
+    await waitFor(() => expect(result.current.profile?.uses24HourClock).toBe(true))
+    await act(async () => {
+      write.resolve(Response.json({ error: 'offline' }, { status: 500 }))
+      await expect(change).rejects.toThrow('offline')
+    })
+
+    await waitFor(() => expect(result.current.profile?.uses24HourClock).toBe(false))
   })
 
   it('writes the selected timezone and updates the profile optimistically', async () => {
-    const { updateTimezone } = await import('@/lib/actions/profile')
-    vi.mocked(updateTimezone).mockResolvedValue(undefined)
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    const { result } = renderControls()
 
     await act(async () => {
       await result.current.timeZoneMutation.mutateAsync('America/Sao_Paulo')
     })
 
-    expect(mockPatchProfile).toHaveBeenCalledWith({ timeZone: 'America/Sao_Paulo' })
-    expect(updateTimezone).toHaveBeenCalledWith({ timeZone: 'America/Sao_Paulo' }, 'account-a')
+    expect(writes()).toEqual([[API.profile.timezone, { timeZone: 'America/Sao_Paulo' }]])
+    await waitFor(() => expect(result.current.profile?.timeZone).toBe('America/Sao_Paulo'))
+  })
+
+  it.each([
+    ['week-start day', (controls: ReturnType<typeof usePreferenceControls>) => controls.weekStartMutation.mutateAsync(1)],
+    ['clock format', (controls: ReturnType<typeof usePreferenceControls>) => controls.clockFormatMutation.mutateAsync(false)],
+    ['timezone', (controls: ReturnType<typeof usePreferenceControls>) => controls.timeZoneMutation.mutateAsync('America/Sao_Paulo')],
+  ])('refuses the %s write when the cookie belongs to another account', async (_name, write) => {
+    cookieRef.accountId = 'account-b'
+    const { result } = renderControls()
+
+    await act(async () => {
+      await expect(write(result.current)).rejects.toThrow('The signed in account changed before this request ran')
+    })
+
+    expect(writes()).toEqual([])
+    expect(toast()).toMatchObject(accountChangedToast)
   })
 
   it('refetches every calendar event timezone after the timezone write settles', async () => {
-    const { updateTimezone } = await import('@/lib/actions/profile')
-    let settleTimezoneWrite!: () => void
-    vi.mocked(updateTimezone).mockReturnValue(
-      new Promise((resolve) => {
-        settleTimezoneWrite = () => resolve(undefined)
-      }),
-    )
-    mockPatchProfile.mockImplementation((patch: { timeZone: string }) => {
-      profileRef.value = { ...profileRef.value!, ...patch }
-    })
-    let resolveOptimisticRequest!: (response: Response) => void
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve([calendarEvent('2026-09-13')]),
-      })
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveOptimisticRequest = resolve
-        }),
-      )
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve([calendarEvent('2026-09-12')]),
-      })
-    const queryClient = new QueryClient({
-      defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
-    })
-    const { result, rerender } = renderHook(
-      () => ({
-        controls: usePreferenceControls(),
-        events: useCalendarEvents({ timeZone: profileRef.value?.timeZone ?? null }),
-      }),
+    const events = (startDate: string) => () => Promise.resolve(Response.json([calendarEvent(startDate)]))
+    const write = deferredResponse()
+    const optimisticRead = deferredResponse()
+    answerWrite = () => write.promise
+    calendarReads = [events('2026-09-13'), () => optimisticRead.promise, events('2026-09-12')]
+    const queryClient = createClient()
+    const { result } = renderHook(
+      () => {
+        const controls = usePreferenceControls()
+        return { controls, events: useCalendarEvents({ timeZone: controls.profile?.timeZone ?? null }) }
+      },
       { wrapper: wrapperFor(queryClient) },
     )
     await waitFor(() => expect(result.current.events.data?.status).toBe('connected'))
 
     act(() => result.current.controls.timeZoneMutation.mutate('America/Los_Angeles'))
-    await waitFor(() => expect(profileRef.value?.timeZone).toBe('America/Los_Angeles'))
-    rerender()
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(result.current.controls.profile?.timeZone).toBe('America/Los_Angeles'))
+    await waitFor(() => expect(calendarRequests()).toHaveLength(2))
 
-    settleTimezoneWrite()
+    write.resolve(new Response(null, { status: 204 }))
 
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(calendarRequests()).toHaveLength(3))
     await act(async () => {
-      resolveOptimisticRequest({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve([calendarEvent('2026-09-13')]),
-      } as Response)
+      optimisticRead.resolve(Response.json([calendarEvent('2026-09-13')]))
     })
     await waitFor(() => expect(result.current.events.data).toEqual({
       status: 'connected',
@@ -293,7 +292,7 @@ describe('usePreferenceControls', () => {
   })
 
   it('toggles and persists the show-general-on-today preference', () => {
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    const { result } = renderControls()
     expect(result.current.showGeneralOnToday).toBe(false)
     act(() => result.current.toggleShowGeneral())
     expect(result.current.showGeneralOnToday).toBe(true)
@@ -303,7 +302,7 @@ describe('usePreferenceControls', () => {
   it('shows the next account preference in a mounted panel', () => {
     setAccountId('account-a')
     localStorage.setItem('orbit_show_general_on_today:account-a', 'true')
-    const { result } = renderHook(() => usePreferenceControls(), { wrapper })
+    const { result } = renderControls()
     expect(result.current.showGeneralOnToday).toBe(true)
 
     act(() => setAccountId('account-b'))

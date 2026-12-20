@@ -4,7 +4,7 @@ import type { QueuedMutation } from '@orbit/shared/types/sync'
 
 const storage = vi.hoisted(() => new Map<string, string>())
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
+vi.mock('expo-sqlite/kv-store', () => ({
   default: {
     getItem: (key: string) => Promise.resolve(storage.get(key) ?? null),
     setItem: (key: string, value: string) => { storage.set(key, value); return Promise.resolve() },

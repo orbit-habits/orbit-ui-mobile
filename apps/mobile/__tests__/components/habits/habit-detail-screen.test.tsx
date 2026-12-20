@@ -298,7 +298,7 @@ vi.mock('expo-sqlite', () => ({
 }))
 
 vi.mock('@/lib/api-client', () => ({ apiClient: (endpoint: string, options?: Parameters<typeof import('@/lib/api-client').apiClient>[1]) => mocks.realMetrics && endpoint.endsWith('/metrics') ? Promise.reject(new Error('metrics request failed')) : offlineMocks.apiClient(endpoint, options) }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
+vi.mock('expo-sqlite/kv-store', () => ({
   default: { setItem: mocks.setStorage, getItem: mocks.getStorage, removeItem: mocks.removeStorage },
 }))
 vi.mock('@/lib/offline-runtime', () => ({

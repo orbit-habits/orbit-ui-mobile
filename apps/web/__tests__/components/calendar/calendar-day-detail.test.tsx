@@ -571,7 +571,7 @@ describe('CalendarDayDetail', () => {
 
     await act(async () => {
       rejectChange?.(new Error('write failed'))
-      await pendingChange.catch(() => {})
+      await expect(pendingChange).rejects.toThrow('write failed')
     })
 
     const rejectedRow = screen.getByRole('checkbox', { name: 'Read' })
@@ -622,7 +622,7 @@ describe('CalendarDayDetail', () => {
 
     await act(async () => {
       rejectChange?.(new Error('write failed'))
-      await pendingChange.catch(() => {})
+      await expect(pendingChange).rejects.toThrow('write failed')
     })
 
     const rejectedRow = screen.getByRole('checkbox', { name: 'Read' })
@@ -653,7 +653,7 @@ describe('CalendarDayDetail', () => {
 
     await act(async () => {
       rejectChange?.(new Error('write failed'))
-      await pendingChange.catch(() => {})
+      await expect(pendingChange).rejects.toThrow('write failed')
     })
 
     expect(row).toHaveAttribute('aria-checked', 'false')

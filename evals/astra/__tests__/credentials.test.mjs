@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { refreshCredential } from '../credentials.mjs'
+import { redactCredentials, refreshCredential } from '../credentials.mjs'
 import { beforeEach } from '../hooks.mjs'
 import AstraHttpProvider from '../http-provider.mjs'
 import { summarize } from '../report.mjs'
@@ -334,3 +334,157 @@ it.each(['network', 'body-network', 'malformed-json', 'malformed-session', 502, 
     expect(existsSync(`${path}.refresh-failed`)).toBe(false)
   },
 )
+
+const signInAccount = (index = 1, extra = {}) => ({
+  refreshToken: `old-refresh-${index}`,
+  email: `eval-${index}@example.test`,
+  code: `10000${index}`,
+  smokeBypass: `smoke-bypass-secret-${index}`,
+  ...extra,
+})
+
+it.each(['network', 'body-network', 'malformed', 502, 503, 504])(
+  'recovers a session by signing in after an uncertain %s refresh', async (failure) => {
+    const path = credentials()
+    writeFileSync(path, JSON.stringify({ ORBIT_EVAL_TOKEN: signInAccount(1, { habitId: 'water-1' }) }), { mode: 0o600 })
+    const calls = []
+    vi.stubGlobal('fetch', async (url, options = {}) => {
+      const route = new URL(url).pathname
+      calls.push(route)
+      if (route === '/health') return Response.json({ status: 'Healthy', commit: null, checks: [] })
+      if (route === '/api/auth/refresh') {
+        if (JSON.parse(options.body).refreshToken === 'signed-in-refresh') {
+          return Response.json({ token: 'next-access', refreshToken: 'next-refresh' })
+        }
+        if (failure === 'network') throw new TypeError('fetch failed')
+        if (failure === 'body-network') return new Response(new ReadableStream({ start(controller) { controller.error(new TypeError('lost')) } }))
+        if (failure === 'malformed') return Response.json({ token: 'only-access' })
+        return new Response(null, { status: failure })
+      }
+      expect(existsSync(`${path}.refresh-failed`)).toBe(true)
+      expect(readFileSync(`${path}.refresh-failed`, 'utf8').trim()).toBe('ORBIT_EVAL_TOKEN')
+      expect(options.headers['api-version']).toBe('2.0')
+      expect(options.headers['X-Orbit-Smoke-Bypass']).toBe('smoke-bypass-secret-1')
+      const body = JSON.parse(options.body)
+      if (route === '/api/auth/send-code') {
+        expect(body.email).toBe('eval-1@example.test')
+        return new Response(null, { status: 200 })
+      }
+      expect(route).toBe('/api/auth/verify-code')
+      expect(body).toMatchObject({ email: 'eval-1@example.test', code: '100001' })
+      return Response.json({ token: 'signed-in-access', refreshToken: 'signed-in-refresh' })
+    })
+    await refreshCredential('ORBIT_EVAL_TOKEN')
+    expect(process.env.ORBIT_EVAL_TOKEN).toBe('signed-in-access')
+    expect(JSON.parse(readFileSync(path, 'utf8')).ORBIT_EVAL_TOKEN).toMatchObject({
+      refreshToken: 'signed-in-refresh', habitId: 'water-1',
+    })
+    expect(existsSync(`${path}.refresh-failed`)).toBe(false)
+    await refreshCredential('ORBIT_EVAL_TOKEN')
+    expect(process.env.ORBIT_EVAL_TOKEN).toBe('next-access')
+    expect(calls.filter((route) => route === '/api/auth/send-code')).toHaveLength(1)
+  },
+)
+
+it.each(['empty', 'named'])(
+  'recovers marked accounts at startup from an %s marker while keeping other failed accounts marked', async (markerKind) => {
+    const path = credentials()
+    vi.stubEnv('ORBIT_EVAL_TOKEN_2', 'expired-second-access')
+    writeFileSync(path, JSON.stringify({
+      ORBIT_EVAL_TOKEN: signInAccount(1),
+      ORBIT_EVAL_TOKEN_2: signInAccount(2),
+    }), { mode: 0o600 })
+    writeFileSync(`${path}.refresh-failed`, markerKind === 'empty' ? '' : 'ORBIT_EVAL_TOKEN_2\n', { mode: 0o600 })
+    const routes = []
+    vi.stubGlobal('fetch', async (url, options = {}) => {
+      const route = new URL(url).pathname
+      if (route === '/health') return Response.json({ status: 'Healthy', commit: null, checks: [] })
+      const body = JSON.parse(options.body)
+      routes.push(`${route}:${body.email ?? body.refreshToken}`)
+      if (route === '/api/auth/refresh') return Response.json({ token: 'refreshed-1', refreshToken: 'rotated-1' })
+      if (route === '/api/auth/send-code') return Response.json({ message: 'sent' })
+      const index = body.email.includes('eval-1') ? 1 : 2
+      return Response.json({ token: `signed-access-${index}`, refreshToken: `signed-refresh-${index}` })
+    })
+    await refreshCredential('ORBIT_EVAL_TOKEN')
+    expect(existsSync(`${path}.refresh-failed`)).toBe(true)
+    expect(readFileSync(`${path}.refresh-failed`, 'utf8').trim()).toBe('ORBIT_EVAL_TOKEN_2')
+    expect(process.env.ORBIT_EVAL_TOKEN).toBe(markerKind === 'empty' ? 'signed-access-1' : 'refreshed-1')
+    await refreshCredential('ORBIT_EVAL_TOKEN_2')
+    expect(process.env.ORBIT_EVAL_TOKEN_2).toBe('signed-access-2')
+    expect(existsSync(`${path}.refresh-failed`)).toBe(false)
+    expect(routes).toEqual(markerKind === 'empty'
+      ? ['/api/auth/send-code:eval-1@example.test', '/api/auth/verify-code:eval-1@example.test',
+        '/api/auth/send-code:eval-2@example.test', '/api/auth/verify-code:eval-2@example.test']
+      : ['/api/auth/refresh:old-refresh-1',
+        '/api/auth/send-code:eval-2@example.test', '/api/auth/verify-code:eval-2@example.test'])
+  },
+)
+
+it('waits for fresh API health and retries sign-in at most 3 times before leaving the account marked', async () => {
+  const path = credentials()
+  writeFileSync(path, JSON.stringify({ ORBIT_EVAL_TOKEN: signInAccount(1) }), { mode: 0o600 })
+  writeFileSync(`${path}.refresh-failed`, 'ORBIT_EVAL_TOKEN\n', { mode: 0o600 })
+  let sendAttempts = 0
+  let healthChecks = 0
+  let shouldSucceedOnThird = true
+  vi.stubGlobal('fetch', async (url) => {
+    const route = new URL(url).pathname
+    if (route === '/health') {
+      healthChecks += 1
+      return Response.json({ status: 'Healthy', commit: null, checks: [] })
+    }
+    if (route === '/api/auth/send-code') {
+      sendAttempts += 1
+      if (sendAttempts === 1) throw new TypeError('network down')
+      if (!shouldSucceedOnThird) return new Response(null, { status: 503 })
+      return new Response(null, { status: 200 })
+    }
+    if (sendAttempts === 2) return new Response(null, { status: 502 })
+    return Response.json({ token: 'third-access', refreshToken: 'third-refresh' })
+  })
+  await refreshCredential('ORBIT_EVAL_TOKEN')
+  expect(sendAttempts).toBe(3)
+  expect(healthChecks).toBe(3)
+  expect(process.env.ORBIT_EVAL_TOKEN).toBe('third-access')
+  expect(existsSync(`${path}.refresh-failed`)).toBe(false)
+
+  sendAttempts = 0
+  healthChecks = 0
+  shouldSucceedOnThird = false
+  writeFileSync(`${path}.refresh-failed`, 'ORBIT_EVAL_TOKEN\n', { mode: 0o600 })
+  await expect(refreshCredential('ORBIT_EVAL_TOKEN')).rejects.toThrow('TRANSIENT_INFRASTRUCTURE')
+  expect(sendAttempts).toBe(3)
+  expect(healthChecks).toBe(3)
+  expect(process.env.ORBIT_EVAL_TOKEN).toBeUndefined()
+  expect(readFileSync(`${path}.refresh-failed`, 'utf8').trim()).toBe('ORBIT_EVAL_TOKEN')
+})
+
+it('redacts email, code and smokeBypass from every failure output and rejects incomplete sign-in fields', async () => {
+  const path = credentials()
+  const account = signInAccount(1)
+  writeFileSync(path, JSON.stringify({
+    ORBIT_EVAL_TOKEN: account,
+    ORBIT_EVAL_FREE_TOKEN: { refreshToken: 'free-refresh', email: account.email, code: account.code },
+  }), { mode: 0o600 })
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  vi.stubGlobal('fetch', async (url) => {
+    if (new URL(url).pathname === '/health') return Response.json({ status: 'Healthy', commit: null, checks: [] })
+    throw new Error(`Leaked ${account.email} ${account.code} ${account.smokeBypass} ${account.refreshToken}`)
+  })
+  try {
+    const failed = (await beforeEach(attempt())).test
+    const incomplete = (await beforeEach(attempt('ORBIT_EVAL_FREE_TOKEN'))).test
+    expect(incomplete.vars.preconditionFailure).toContain('Sign-in credentials require')
+    const logged = stderr.mock.calls.map(([line]) => String(line)).join('\n')
+    const redacted = redactCredentials(`Values ${account.email} ${account.code} ${account.smokeBypass}`)
+    for (const secret of [account.email, account.code, account.smokeBypass, account.refreshToken]) {
+      expect(failed.vars.preconditionFailure).not.toContain(secret)
+      expect(incomplete.vars.preconditionFailure).not.toContain(secret)
+      expect(logged).not.toContain(secret)
+      expect(redacted).not.toContain(secret)
+    }
+  } finally {
+    stderr.mockRestore()
+  }
+})

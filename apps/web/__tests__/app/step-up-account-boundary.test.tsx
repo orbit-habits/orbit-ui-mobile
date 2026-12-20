@@ -7,17 +7,22 @@ import {
   holdAccount,
   recoverSameAccount,
   replaceAccountWith,
-  respondWithAccount,
   respondWithInactiveSession,
   retireHeldAccount,
 } from '@/__tests__/support/account-change'
 import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
 import { hasApiKeyCreationGrant } from '@/lib/step-up-storage'
+import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 
 const mocks = vi.hoisted(() => ({
   operation: 'keys',
   router: { replace: vi.fn() },
-  serverAuthMutate: vi.fn(),
+  cookieAccountId: 'user-1',
+}))
+
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: makeAccessToken(mocks.cookieAccountId) } : undefined) }),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -34,9 +39,6 @@ vi.mock('@/hooks/use-profile', () => ({
 }))
 vi.mock('@/hooks/use-date-format', () => ({
   useDateFormat: () => ({ displayDate: (value: string) => value }),
-}))
-vi.mock('@/lib/server-fetch', () => ({
-  serverAuthMutate: (...args: unknown[]) => mocks.serverAuthMutate(...args),
 }))
 vi.mock('@/components/shell/flow-shell', () => ({
   FlowShell: ({ children, action }: Readonly<{ children: React.ReactNode; action?: React.ReactNode }>) => (
@@ -61,10 +63,26 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
+let writes: [method: string | undefined, path: string, body: unknown][] = []
+let answerWrite: () => Promise<Response>
+
+function replyWith(body: unknown) {
+  answerWrite = () => Promise.resolve(Response.json(body))
+}
+
+function stubNetwork(session: () => Promise<Response>) {
+  vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
+    const path = new URL(input as string, 'http://localhost').pathname
+    if (path === '/api/auth/session') return session()
+    writes.push([init?.method, path, init?.body])
+    return answerWrite()
+  })
+}
+
 async function renderChallenge(operation: 'keys' | 'delete' = 'keys') {
   mocks.operation = operation
   holdAccount('user-1')
-  respondWithAccount('user-1')
+  stubNetwork(() => Promise.resolve(Response.json({ expiresAt: Date.now() + 3600000, userId: 'user-1' })))
   storeChallenge('user-1', operation, Date.now() - 60_000)
   await act(async () => { render(<StepUpScreen serverAccountId="user-1" />) })
   return screen.getByLabelText('codeLabel')
@@ -80,7 +98,7 @@ async function renderColdChallenge(operation: 'keys' | 'delete') {
   const sentAt = Date.now() - 60_000
   storeChallenge('user-1', operation, sentAt)
   const pendingSession = deferred<Response>()
-  vi.mocked(globalThis.fetch).mockImplementation(() => pendingSession.promise)
+  stubNetwork(() => pendingSession.promise)
   await act(async () => { render(<StepUpScreen serverAccountId="user-1" />) })
   expect(getHeldAccountId()).toBe('user-1')
   expect(screen.getByLabelText('codeLabel')).toBeInTheDocument()
@@ -97,7 +115,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn())
   mocks.operation = 'keys'
   mocks.router.replace.mockReset()
-  mocks.serverAuthMutate.mockReset()
+  mocks.cookieAccountId = 'user-1'
+  writes = []
+  replyWith({ message: 'sent' })
 })
 
 afterEach(() => {
@@ -107,30 +127,23 @@ afterEach(() => {
 })
 
 it('accepts a cold-load resend completed before session hydration', async () => {
-  mocks.serverAuthMutate.mockResolvedValue({ message: 'sent' })
   const { sentAt } = await renderColdChallenge('keys')
 
   fireEvent.click(screen.getByText('resend'))
 
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledWith(
-    API.apiKeys.requestCreationChallenge, { method: 'POST' }, 'user-1',
-  ))
+  await waitFor(() => expect(writes).toEqual([['POST', API.apiKeys.requestCreationChallenge, undefined]]))
   await waitFor(() => expect(JSON.parse(
     globalThis.localStorage.getItem(getStepUpStorageKey('keys', 'user-1')) ?? '{}',
   ).sentAt).toBeGreaterThan(sentAt))
 })
 
 it('accepts a cold-load key confirmation completed before session hydration', async () => {
-  mocks.serverAuthMutate.mockResolvedValue({ message: 'confirmed' })
+  replyWith({ message: 'confirmed' })
   const { pendingSession } = await renderColdChallenge('keys')
 
   confirmCode()
 
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledWith(
-    API.apiKeys.confirmCreationChallenge,
-    { method: 'POST', body: JSON.stringify({ code: '123456' }) },
-    'user-1',
-  ))
+  await waitFor(() => expect(writes).toEqual([['POST', API.apiKeys.confirmCreationChallenge, '{"code":"123456"}']]))
   await waitFor(() => expect(hasApiKeyCreationGrant()).toBe(true))
   expect(mocks.router.replace).toHaveBeenCalledWith('/profile/ai')
 
@@ -143,18 +156,12 @@ it('accepts a cold-load key confirmation completed before session hydration', as
 })
 
 it('shows a cold-load deletion completed before session hydration', async () => {
-  mocks.serverAuthMutate.mockResolvedValue({
-    message: 'confirmed', scheduledDeletionAt: '2026-09-04T03:00:00Z',
-  })
+  replyWith({ message: 'confirmed', scheduledDeletionAt: '2026-09-04T03:00:00Z' })
   const { pendingSession } = await renderColdChallenge('delete')
 
   confirmCode()
 
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledWith(
-    API.auth.confirmDeletion,
-    { method: 'POST', body: JSON.stringify({ code: '123456' }) },
-    'user-1',
-  ))
+  await waitFor(() => expect(writes).toEqual([['POST', API.auth.confirmDeletion, '{"code":"123456"}']]))
   expect(await screen.findByText(/successTitle/)).toBeInTheDocument()
 
   await act(async () => {
@@ -167,17 +174,17 @@ it('shows a cold-load deletion completed before session hydration', async () => 
 })
 
 it('accepts a cold resend when the same account hydrates while it is pending', async () => {
-  const pendingAction = deferred<{ message: string }>()
-  mocks.serverAuthMutate.mockReturnValue(pendingAction.promise)
+  const pendingAction = deferred<Response>()
+  answerWrite = () => pendingAction.promise
   const { sentAt, pendingSession } = await renderColdChallenge('keys')
 
   fireEvent.click(screen.getByText('resend'))
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledOnce())
+  await waitFor(() => expect(writes).toHaveLength(1))
   await act(async () => {
     pendingSession.resolve(Response.json({ expiresAt: Date.now() + 3600000, userId: 'user-1' }))
     await pendingSession.promise
   })
-  await act(async () => { pendingAction.resolve({ message: 'sent' }); await pendingAction.promise })
+  await act(async () => { pendingAction.resolve(Response.json({ message: 'sent' })); await pendingAction.promise })
 
   expect(JSON.parse(globalThis.localStorage.getItem(getStepUpStorageKey('keys', 'user-1')) ?? '{}').sentAt)
     .toBeGreaterThan(sentAt)
@@ -185,35 +192,35 @@ it('accepts a cold resend when the same account hydrates while it is pending', a
 })
 
 it('keeps a cold key confirmation when the same account hydrates while it is pending', async () => {
-  const pendingAction = deferred<{ message: string }>()
-  mocks.serverAuthMutate.mockReturnValue(pendingAction.promise)
+  const pendingAction = deferred<Response>()
+  answerWrite = () => pendingAction.promise
   const { pendingSession } = await renderColdChallenge('keys')
 
   confirmCode()
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledOnce())
+  await waitFor(() => expect(writes).toHaveLength(1))
   await act(async () => {
     pendingSession.resolve(Response.json({ expiresAt: Date.now() + 3600000, userId: 'user-1' }))
     await pendingSession.promise
   })
-  await act(async () => { pendingAction.resolve({ message: 'confirmed' }); await pendingAction.promise })
+  await act(async () => { pendingAction.resolve(Response.json({ message: 'confirmed' })); await pendingAction.promise })
 
   expect(hasApiKeyCreationGrant()).toBe(true)
   expect(mocks.router.replace).toHaveBeenCalledWith('/profile/ai')
 })
 
 it('shows cold deletion success when the same account hydrates while it is pending', async () => {
-  const pendingAction = deferred<{ message: string; scheduledDeletionAt: string }>()
-  mocks.serverAuthMutate.mockReturnValue(pendingAction.promise)
+  const pendingAction = deferred<Response>()
+  answerWrite = () => pendingAction.promise
   const { pendingSession } = await renderColdChallenge('delete')
 
   confirmCode()
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledOnce())
+  await waitFor(() => expect(writes).toHaveLength(1))
   await act(async () => {
     pendingSession.resolve(Response.json({ expiresAt: Date.now() + 3600000, userId: 'user-1' }))
     await pendingSession.promise
   })
   await act(async () => {
-    pendingAction.resolve({ message: 'confirmed', scheduledDeletionAt: '2026-09-04T03:00:00Z' })
+    pendingAction.resolve(Response.json({ message: 'confirmed', scheduledDeletionAt: '2026-09-04T03:00:00Z' }))
     await pendingAction.promise
   })
 
@@ -221,23 +228,30 @@ it('shows cold deletion success when the same account hydrates while it is pendi
   expect(mocks.router.replace).not.toHaveBeenCalledWith('/profile/ai')
 })
 
+it.each([
+  ['keys', 'resend'], ['keys', 'confirm'], ['delete', 'resend'], ['delete', 'confirm'],
+] as const)('sends no %s %s write when the cookie names another account than the held one', async (operation, write) => {
+  await renderChallenge(operation)
+  mocks.cookieAccountId = 'user-2'
+
+  if (write === 'confirm') confirmCode()
+  else fireEvent.click(screen.getByText('resend'))
+
+  expect(await screen.findByText('errors.api.accountChanged')).toBeInTheDocument()
+  expect(writes).toEqual([])
+})
+
 it('discards a deferred key confirmation after account replacement', async () => {
-  const pending = deferred<{ message: string }>()
-  mocks.serverAuthMutate.mockImplementation((endpoint: string) =>
-    endpoint === API.apiKeys.confirmCreationChallenge ? pending.promise : Promise.resolve({ message: 'sent' }),
-  )
+  const pending = deferred<Response>()
+  answerWrite = () => pending.promise
   await renderChallenge()
   confirmCode()
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledWith(
-    API.apiKeys.confirmCreationChallenge,
-    { method: 'POST', body: JSON.stringify({ code: '123456' }) },
-    'user-1',
-  ))
+  await waitFor(() => expect(writes).toEqual([['POST', API.apiKeys.confirmCreationChallenge, '{"code":"123456"}']]))
   storeChallenge('user-2')
   await replaceAccountWith('user-2')
   mocks.router.replace.mockClear()
 
-  await act(async () => { pending.resolve({ message: 'confirmed' }); await pending.promise })
+  await act(async () => { pending.resolve(Response.json({ message: 'confirmed' })); await pending.promise })
 
   expect(hasApiKeyCreationGrant()).toBe(false)
   expect(mocks.router.replace).not.toHaveBeenCalled()
@@ -245,41 +259,31 @@ it('discards a deferred key confirmation after account replacement', async () =>
 })
 
 it('discards a deferred deletion failure after account replacement', async () => {
-  const pending = deferred<never>()
-  mocks.serverAuthMutate.mockImplementation((endpoint: string) =>
-    endpoint === API.auth.confirmDeletion ? pending.promise : Promise.resolve({ message: 'sent' }),
-  )
+  const pending = deferred<Response>()
+  answerWrite = () => pending.promise
   await renderChallenge('delete')
   confirmCode()
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledWith(
-    API.auth.confirmDeletion,
-    { method: 'POST', body: JSON.stringify({ code: '123456' }) },
-    'user-1',
-  ))
+  await waitFor(() => expect(writes).toEqual([['POST', API.auth.confirmDeletion, '{"code":"123456"}']]))
   storeChallenge('user-2', 'delete')
   await replaceAccountWith('user-2')
 
-  await act(async () => { pending.reject(new Error('old request failed')); await pending.promise.catch(() => {}) })
+  await act(async () => { pending.reject(new Error('old request failed')); await expect(pending.promise).rejects.toThrow('old request failed') })
 
   expect(screen.getByLabelText('codeLabel')).toHaveValue('')
   expect(screen.queryByText('genericError')).not.toBeInTheDocument()
 })
 
 it('discards a deferred resend after account replacement', async () => {
-  const pending = deferred<{ message: string }>()
-  mocks.serverAuthMutate.mockImplementation((endpoint: string) =>
-    endpoint === API.apiKeys.requestCreationChallenge ? pending.promise : Promise.resolve({ message: 'sent' }),
-  )
+  const pending = deferred<Response>()
+  answerWrite = () => pending.promise
   await renderChallenge()
   fireEvent.click(screen.getByText('resend'))
-  await waitFor(() => expect(mocks.serverAuthMutate).toHaveBeenCalledWith(
-    API.apiKeys.requestCreationChallenge, { method: 'POST' }, 'user-1',
-  ))
+  await waitFor(() => expect(writes).toEqual([['POST', API.apiKeys.requestCreationChallenge, undefined]]))
   const nextSentAt = Date.now() - 61_000
   storeChallenge('user-2', 'keys', nextSentAt)
   await replaceAccountWith('user-2')
 
-  await act(async () => { pending.resolve({ message: 'sent' }); await pending.promise })
+  await act(async () => { pending.resolve(Response.json({ message: 'sent' })); await pending.promise })
 
   expect(JSON.parse(globalThis.localStorage.getItem(getStepUpStorageKey('keys', 'user-2')) ?? '{}'))
     .toMatchObject({ sentAt: nextSentAt })
@@ -360,9 +364,7 @@ it('drops a typed code and disables confirmation after a session check names ano
 })
 
 it('removes the previous account deletion date after a session check names another account', async () => {
-  mocks.serverAuthMutate.mockResolvedValue({
-    message: 'confirmed', scheduledDeletionAt: '2026-09-04T03:00:00Z',
-  })
+  replyWith({ message: 'confirmed', scheduledDeletionAt: '2026-09-04T03:00:00Z' })
   await renderChallenge('delete')
   confirmCode()
   expect(await screen.findByText(/successTitle/)).toBeInTheDocument()

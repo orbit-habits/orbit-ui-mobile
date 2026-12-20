@@ -53,9 +53,11 @@ describe('client response throttle adapter', () => {
 
   it.each(['/api/auth/send-code', '/api/auth/verify-code'])('keeps upgrade guidance and Refresh in the owning auth layout after %s fails', async (endpoint) => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 426 })))
+    let attempt: Promise<unknown> | undefined
     render(createElement(AuthLayout, null, createElement('button', {
       type: 'button', onClick: () => {
-        void fetchAuthEndpoint(endpoint, { email: 'person@example.test' }).catch(() => {})
+        attempt = fetchAuthEndpoint(endpoint, { email: 'person@example.test' })
+        void attempt.catch((error: unknown) => error)
       },
     }, 'Send code')))
     await act(async () => {})
@@ -64,6 +66,7 @@ describe('client response throttle adapter', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send code' })) })
     expect(region).toHaveTextContent('forceUpdate.banner')
     expect(screen.getByRole('button', { name: 'forceUpdate.refresh' })).toBeEnabled()
+    await expect(attempt).rejects.toMatchObject({ status: 426 })
   })
 
   it('publishes a deadline without consuming the caller response or replaying the request', async () => {
