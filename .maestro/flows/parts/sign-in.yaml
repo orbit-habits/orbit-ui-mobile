@@ -1,0 +1,56 @@
+# Signs in with the local test account. Every phone flow starts with it, on an app that has no session.
+# EMAIL and CODE come from `factory/app.mjs`. Each text selector holds the English and the Portuguese text.
+appId: org.useorbit.app
+---
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Don.t Allow|Não Permitir"
+    commands:
+      - tapOn: "Don.t Allow|Não Permitir"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - openLink: orbit://login
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Skip intro|Pular introdução"
+      - extendedWaitUntil:
+          visible: "I already have an account|Já tenho uma conta"
+          timeout: 20000
+      - swipe:
+          start: 50%,35%
+          end: 50%,10%
+      - tapOn: "I already have an account|Já tenho uma conta"
+- extendedWaitUntil:
+    visible: "What is your email.|Qual é o seu e-mail."
+    timeout: 20000
+- tapOn:
+    id: "input-control"
+- inputText: ${EMAIL}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "login-code-field"
+    timeout: 30000
+- inputText: ${CODE}
+- extendedWaitUntil:
+    visible: "Today|Hoje|Maybe later|Talvez depois|Don.t Allow|Não Permitir"
+    timeout: 30000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Don.t Allow|Não Permitir"
+          optional: true
+- extendedWaitUntil:
+    visible: "Maybe later|Talvez depois"
+    timeout: 20000
+- tapOn: "Maybe later|Talvez depois"
+- waitForAnimationToEnd

@@ -3,11 +3,10 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const repositoryRoot = join(__dirname, '../../../..')
-const design = readFileSync(join(repositoryRoot, 'DESIGN.md'), 'utf8')
+const kit = readFileSync(join(repositoryRoot, 'design/spec/primitives-kit.md'), 'utf8')
 
 function primitiveRows(): { name: string; web: string; mobile: string }[] {
-  const section = design.slice(design.indexOf('## Primitives kit'), design.indexOf('\n## ', design.indexOf('## Primitives kit') + 1))
-  return section.split('\n')
+  return kit.split('\n')
     .filter((line) => line.startsWith('| ') && !/^\|\s*-/.test(line) && !line.startsWith('| Primitive'))
     .map((line) => line.split('|').map((cell) => cell.trim()))
     .filter((cells) => cells.length >= 5)
@@ -22,7 +21,7 @@ function exists(app: 'web' | 'mobile', path: string): boolean {
   return [join(repositoryRoot, 'apps', app, 'components', path), join(repositoryRoot, 'apps', app, path)].some((candidate) => existsSync(candidate))
 }
 
-describe('the DESIGN.md Primitives kit', () => {
+describe('the Primitives kit', () => {
   const rows = primitiveRows()
 
   it('reads every row of the table', () => {

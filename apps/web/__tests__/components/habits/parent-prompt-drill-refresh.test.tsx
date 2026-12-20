@@ -71,7 +71,7 @@ async function mountDrillQueue(partialList = false, stale = true) {
   return {
     current: () => queue, drill: () => drill, fetchMock, log, refetch,
     failDetail: async () => {
-      await act(async () => { rejectDetail(new TypeError('Network request failed')); await detailResponse.catch(() => {}) })
+      await act(async () => { rejectDetail(new TypeError('Network request failed')); await expect(detailResponse).rejects.toThrow('Network request failed') })
     },
     resolve: async (path: 'direct' | 'callback') => {
       await act(async () => {

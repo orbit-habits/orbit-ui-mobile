@@ -29,7 +29,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
     getQueryCache: () => ({ findAll: () => [] }),
   },
 }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
+vi.mock('expo-sqlite/kv-store', () => ({
   default: { getItem: mocks.getItem, setItem: vi.fn(), removeItem: vi.fn() },
 }))
 vi.mock('@react-native-community/netinfo', () => ({ default: { addEventListener: vi.fn(() => () => {}) } }))

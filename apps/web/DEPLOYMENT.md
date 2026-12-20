@@ -134,5 +134,5 @@ accounts until #26 records passing English and Portuguese composition evidence a
 pipeline and carrying consumers. Local Vitest proves rendering and transport behavior only.
 Missing or skipped assertions cannot approve activation. Disable the same API flag or negotiated
 capability to roll back while preserving legacy history and approval gates. Model and quota
-configuration are independent. The harness instructions remain in TESTING.md under Astra capability
+configuration are independent. The harness instructions remain in evals/astra/README.md under Astra capability
 eval; #26 owns their implementation.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppState, type AppStateStatus } from 'react-native'
+import { AppState, Platform, type AppStateStatus } from 'react-native'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HabitRow } from '@/components/habits/habit-row'
 
@@ -97,4 +97,12 @@ it('keeps a completed long press from opening detail or toggling selection on re
   TestRenderer.act(() => { body().props.onPressOut(); body().props.onPress() })
   expect(actions.onDetail).not.toHaveBeenCalled()
   expect(actions.onToggleSelection).not.toHaveBeenCalled()
+})
+
+it('listens only to the app states that iOS sends', () => {
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('ios')
+  const { tap, primary } = renderRow(false)
+  expect([...listeners.keys()]).toEqual(['change'])
+  tap()
+  expect(primary).toHaveBeenCalledOnce()
 })

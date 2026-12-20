@@ -14,7 +14,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { notificationKeys, proactiveKeys } from '@orbit/shared/query'
 import { createMockNotification, createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import { formatAPIDate } from '@orbit/shared/utils'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import Storage from 'expo-sqlite/kv-store'
 import { queryClient, persistQueryCache, restoreQueryCache, setQueryCacheScope } from '@/lib/query-client'
 import { pressableStyle } from '@/__tests__/support/press-feedback'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
@@ -203,15 +203,12 @@ it('paints every root bell from the restored notification cache before a delayed
   navigation.restored = true
   __setWindowDimensions({ width: 600, height: 915, scale: 1, fontScale: 1 })
   await setQueryCacheScope('bell-first-frame')
-  let persistedNotifications = ''
-  vi.spyOn(AsyncStorage, 'setItem').mockImplementation((_key, value) => { persistedNotifications = value; return Promise.resolve() })
-  vi.spyOn(AsyncStorage, 'getItem').mockImplementation(() => Promise.resolve(persistedNotifications))
   const notifications = { items: [createMockNotification({ isRead: false })], unreadCount: 15 }
   queryClient.setQueryData(notificationKeys.lists(), notifications, { updatedAt: 1 })
   await persistQueryCache()
   queryClient.clear()
   await restoreQueryCache()
-  expect(await AsyncStorage.getItem('@orbit/query-cache:bell-first-frame')).toContain('unreadCount')
+  expect(await Storage.getItem('@orbit/query-cache:bell-first-frame')).toContain('unreadCount')
   const surfaces = [today, <CalendarOptions key="calendar" tokens={createTokensV2('purple', 'dark')} />,
     <ProgressScreen key="progress" />, <ProfileScreen key="profile" />]
   for (const surface of surfaces) {

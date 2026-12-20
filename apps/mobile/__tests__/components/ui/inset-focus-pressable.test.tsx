@@ -40,7 +40,7 @@ describe('InsetFocusPressable', () => {
     const ref = vi.fn()
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<InsetFocusPressable ref={ref} style={({ pressed }) => ({ borderRadius: pressed ? 12 : 20, minHeight: 68 })}>
-      {({ pressed }) => <View testID="well" style={{ width: 46, height: 46, backgroundColor: 'white' }}><Text>{String(pressed)}</Text></View>}
+      {({ press }) => <View testID="well" style={{ width: 46, height: 46, backgroundColor: 'white' }}><Text>{String(press.value)}</Text></View>}
     </InsetFocusPressable>) })
     const host = () => tree!.root.findByType('Pressable')
     expect(ref).toHaveBeenCalledWith(expect.objectContaining({ focus: expect.any(Function) }))

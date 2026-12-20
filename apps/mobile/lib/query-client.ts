@@ -3,6 +3,7 @@ import { extractBackendStatus, isNetworkUnavailableError } from '@orbit/shared/u
 import { configKeys, configureAccountQueryDefaults, habitKeys, shouldRetryQuery, queryRetryDelay } from '@orbit/shared/query'
 import { QueryClient, QueryCache, focusManager, onlineManager } from '@tanstack/react-query'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import Storage from 'expo-sqlite/kv-store'
 import { AppState, type AppStateStatus } from 'react-native'
 import NetInfo from '@react-native-community/netinfo'
 
@@ -54,10 +55,22 @@ const LEGACY_CACHE_KEY = '@orbit/query-cache'
  */
 export const QUERY_CACHE_VERSION = 5
 
+const MAX_AGE_BEHIND_NEWEST_MS = 1000 * 60 * 60 * 24 * 30
+
 let cacheScopeUserId: string | null = null
+let cacheDeletionCount = 0
 
 function getCacheKey(): string | null {
   return cacheScopeUserId ? `${CACHE_KEY_PREFIX}:${cacheScopeUserId}` : null
+}
+
+async function deletePersistedCache(key: string | null): Promise<void> {
+  cacheDeletionCount += 1
+  const deletions = [AsyncStorage.removeItem(LEGACY_CACHE_KEY)]
+  if (key) deletions.push(Storage.removeItem(key), AsyncStorage.removeItem(key))
+  for (const deletion of await Promise.allSettled(deletions)) {
+    if (deletion.status === 'rejected') captureException(deletion.reason)
+  }
 }
 
 /**
@@ -69,12 +82,7 @@ export async function setQueryCacheScope(userId: string | null): Promise<void> {
   if (cacheScopeUserId === userId) return
   const previousKey = getCacheKey()
   cacheScopeUserId = userId
-  try {
-    if (previousKey) await AsyncStorage.removeItem(previousKey)
-    await AsyncStorage.removeItem(LEGACY_CACHE_KEY)
-  } catch (error) {
-    captureException(error)
-  }
+  await deletePersistedCache(previousKey)
 }
 
 export async function persistQueryCache({ discardHabitSearches = false } = {}): Promise<void> {
@@ -102,41 +110,57 @@ export async function persistQueryCache({ discardHabitSearches = false } = {}): 
         },
       })
     }
-    await AsyncStorage.setItem(
-      key,
-      JSON.stringify({ version: QUERY_CACHE_VERSION, entries: serializable }),
-    )
+    // WHY: The age counts from the newest entry and not from today, so a device that stays offline keeps its last data: https://github.com/thomasluizon/orbit-tickets/issues/2910
+    const newest = serializable.reduce((latest, entry) => Math.max(latest, entry.state.dataUpdatedAt), 0)
+    const entries = serializable.filter((entry) => newest - entry.state.dataUpdatedAt <= MAX_AGE_BEHIND_NEWEST_MS)
+    await Storage.setItem(key, JSON.stringify({ version: QUERY_CACHE_VERSION, entries }))
   } catch (error) {
     captureException(error)
   }
 }
 
 export async function clearPersistedQueryCache(): Promise<void> {
-  const key = getCacheKey()
-  try {
-    if (key) await AsyncStorage.removeItem(key)
-    await AsyncStorage.removeItem(LEGACY_CACHE_KEY)
-  } catch (error) {
-    captureException(error)
-  }
+  await deletePersistedCache(getCacheKey())
 }
 
 function liveQueryIsAsNew(queryKey: readonly unknown[], persistedUpdatedAt: number): boolean {
   return (queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0) >= persistedUpdatedAt
 }
 
+async function readPersistedCache(key: string): Promise<string | null> {
+  const deletionsAtStart = cacheDeletionCount
+  const stored = await Storage.getItem(key)
+  let previous: string | null = null
+  if (stored === null) {
+    try {
+      previous = await AsyncStorage.getItem(key)
+    } catch {
+      // WHY: Android cannot read a row over its 2 MB CursorWindow, so this value is lost and each start would fail on it again: https://github.com/thomasluizon/orbit-tickets/issues/2910
+    }
+  }
+  // WHY: A logout during the reads already deleted the cache, so a write here would bring it back: https://github.com/thomasluizon/orbit-tickets/issues/2910
+  if (deletionsAtStart !== cacheDeletionCount) return null
+  try {
+    if (previous !== null) await Storage.setItem(key, previous)
+    await AsyncStorage.removeItem(key)
+  } catch (error) {
+    captureException(error)
+  }
+  return stored ?? previous
+}
+
 export async function restoreQueryCache(): Promise<void> {
   const key = getCacheKey()
   if (!key) return
   try {
-    const raw = await AsyncStorage.getItem(key)
+    const raw = await readPersistedCache(key)
     if (!raw) return
     const parsed = JSON.parse(raw) as {
       version?: number
       entries?: { queryKey: unknown[]; state: { data: unknown; dataUpdatedAt: number } }[]
     }
     if (parsed.version !== QUERY_CACHE_VERSION || !Array.isArray(parsed.entries)) {
-      await AsyncStorage.removeItem(key)
+      await Storage.removeItem(key)
       return
     }
     for (const entry of parsed.entries) {

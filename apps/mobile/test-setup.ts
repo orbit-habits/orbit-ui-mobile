@@ -199,6 +199,7 @@ vi.mock('@/lib/use-app-theme', () => ({
   useAppTheme: () => ({
     currentScheme: 'purple',
     currentTheme: 'dark',
+    surfaces: { screen: { backgroundColor: '#000' } },
     radius: {
       sm: 8,
       md: 12,

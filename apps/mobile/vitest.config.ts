@@ -206,6 +206,10 @@ export default defineConfig({
         replacement: path.resolve(__dirname, './test-mocks/expo-sqlite.ts'),
       },
       {
+        find: /^expo-sqlite\/kv-store$/,
+        replacement: path.resolve(__dirname, './test-mocks/expo-sqlite-kv-store.ts'),
+      },
+      {
         find: 'expo-blur',
         replacement: path.resolve(__dirname, './test-mocks/expo-blur.ts'),
       },
