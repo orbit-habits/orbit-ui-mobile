@@ -15,7 +15,7 @@ import { basename, delimiter, dirname, join, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { readAccountTable } from "./lib/accounts.mjs"
-import { writeClaudeRows } from "./lib/eval-hold.mjs"
+import { liveHold, rowWithRoom, writeClaudeRows } from "./lib/eval-hold.mjs"
 import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { addedLines, ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
@@ -33,7 +33,6 @@ import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
 import { geminiLogEvent, geminiResetIn, geminiResultText } from "./lib/gemini-runner.mjs"
-import { liveHold } from "./lib/eval-hold.mjs"
 import { PROOF_ITEM, PROOF_LIMITS, PROOF_RECORDS, PROOF_RETRY_MS, PROOF_SERVE_MS, PROOF_TRIES, parseProofAnswer, proofOrder, stagingServes } from "./lib/staging-proof.mjs"
 import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, FEATURE_KEY_FILE, FLAG_KEYS_FILE, FLAG_REPOSITORIES, flagKeysOf, flagLockedPaths, GATE_LABEL, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, TICKET_FILE, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
@@ -6227,8 +6226,9 @@ const closeFinished = async (env, mem, ticket, merged) => {
   return true
 }
 
-/** Queues the staging proof of a ticket whose every part merged and whose Remaining line now waits on it. */
-const queueProof = (env, mem, ticket, history, open) => {
+/** Queues the staging proof of a ticket with no open blocker whose every part merged and whose Remaining line now waits on it. */
+const queueProof = (env, mem, ticket, history, open, byNumber, states) => {
+  if (openBlockers(env, ticket, byNumber, states).length > 0) return
   const stop = historyStop(env, ticket, history, open)
   if (stop?.kind !== "proof" || !partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))) return
   const blockedAt = Math.max(0, ...proofRecords(ticket, stop.last, "blocked").map((entry) => Date.parse(entry.createdAt)))
@@ -6239,6 +6239,7 @@ const queueProof = (env, mem, ticket, history, open) => {
 const closeFinishedTickets = async (env, mem, tickets, states) => {
   const closed = new Set()
   const open = openNumbersOf(tickets)
+  const byNumber = new Map(tickets.map((entry) => [entry.number, entry]))
   const closable = tickets.filter((ticket) => {
     const state = states.find((entry) => entry.repositoryKey === ticket.repoKey)
     return state !== undefined && ![OWNER, PARKED, "needs:conversation", OWNER_WORK].some((label) => ticket.labels.includes(label)) && !state.pulls.some((pull) => pull.tracks === ticket.number)
@@ -6255,7 +6256,7 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
     try {
       const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || ticketIsFinished(ticket, history) || remainingEnded(ticket, history, open)
       const read = await histories.get(ticket.number)
-      if (!finishedIn(read)) { queueProof(env, mem, ticket, read, open); continue }
+      if (!finishedIn(read)) { queueProof(env, mem, ticket, read, open, byNumber, states); continue }
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue
       // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
@@ -6454,9 +6455,9 @@ export const runRowsOf = (mem, paces, skip = new Set()) => [...mem.rows.filter((
  * one in table order on a tie. A row is listed while it has a slot (Workers above 0, under the line of its day) and no stop. A grade
  * is one short call and takes no slot, so a row with every slot taken stays listed, last.
  */
-const publishClaudeRows = (env, mem, paces) => {
+const publishClaudeRows = (env, mem, paces, skip = new Set()) => {
   if (env.dryRun) return
-  const marked = new Set((env.claudeRows ?? []).filter((row) => row.marked).map((row) => row.name))
+  const marked = new Set([...skip, ...(env.claudeRows ?? []).filter((row) => row.marked).map((row) => row.name)])
   const rows = mem.rows.filter((row) => row.runner === "claude" && paces[row.name]?.slots > 0 && !paces[row.name].stopped && !marked.has(row.name))
     .sort((left, right) => paces[right.name].free - paces[left.name].free)
     .map((row) => ({ name: row.name, configDirectory: claudeHomeOf(env.home, row.name, row) }))
@@ -6928,10 +6929,10 @@ const stagingBusy = (env) => {
 }
 
 /**
- * Starts the staging proof of the first queued ticket whose merge staging serves, on a claude row with room, and asks the release
- * train for a merge that staging does not serve. Reaps an unrecorded run first. One proof runs at a time.
+ * Starts the staging proof of the first queued ticket whose merge staging serves, on the first listed claude row (`rowWithRoom`), and asks
+ * the release train for a merge that staging does not serve. Reaps an unrecorded run first. One proof runs at a time.
  */
-const startProof = async (env, mem, { tickets, blocked, row }) => {
+const startProof = async (env, mem, { tickets, blocked }) => {
   if (!env.driverWorktree || mem.proofWasLive || runLive(env, mem, PROOF_RUN)) return
   const saved = readRunState(env.stateDir, PROOF_RUN)
   if (saved !== null && saved.endedAt === null) return endProof(env, tickets, saved, null)
@@ -6953,7 +6954,8 @@ const startProof = async (env, mem, { tickets, blocked, row }) => {
       wait(`staging does not serve its merge yet${serves === false ? "" : `: ${serves}`}`)
       continue
     }
-    const busy = blocked ?? stagingBusy(env)
+    const grader = rowWithRoom(env.stateDir, env.now())
+    const busy = blocked ?? stagingBusy(env) ?? (grader === null ? "no claude row can grade" : null)
     if (busy !== null) return wait(busy)
     mem.proofAsked.delete(ticket.number)
     const order = proofOrder({ ticket, pull: last, items, measure: measureOf(ticket.body)?.text ?? "none" })
@@ -6961,7 +6963,7 @@ const startProof = async (env, mem, { tickets, blocked, row }) => {
     env.releaseRunning = true
     try {
       await startRunOf(env, mem, { ...PROOF_RUN, order }, env.worker.proofInvocation, {
-        row,
+        row: grader.name,
         limits: PROOF_LIMITS,
         state: { ticket: ticket.number, pullNumber: last.number, until: new Date(env.now() + PROOF_LIMITS.hardCeilingMs).toISOString() },
         onExit: async (result, meta) => {
@@ -7348,9 +7350,11 @@ const runTick = async (env, mem) => {
     }
     markPhase("launch")
     // The questions run, the harness review and the finding run start on the first claude row with room, the row `main` first.
-    const runRows = runRowsOf(mem, paces, new Set([...limitSeen.rows, ...(env.claudeRows ?? []).filter((entry) => entry.marked).map((entry) => entry.name)]))
+    const stoppedThisTick = new Set([...limitSeen.rows, ...(env.claudeRows ?? []).filter((entry) => entry.marked).map((entry) => entry.name)])
+    if (stoppedThisTick.size > 0) publishClaudeRows(env, mem, paces, stoppedThisTick)
+    const runRows = runRowsOf(mem, paces, stoppedThisTick)
     const runBlock = holdReason ?? (runRows.length > 0 ? null : limitSeen.rows.size > 0 ? limitStop() : "no claude row has room")
-    await startProof(env, mem, { tickets, blocked: runBlock, row: runRows[0] ?? null }).catch((error) => log(env, PROOF_RUN.stem, "error", error.message))
+    await startProof(env, mem, { tickets, blocked: runBlock }).catch((error) => log(env, PROOF_RUN.stem, "error", error.message))
     await startQuestions(env, mem, { tickets, states, blocked: runBlock, row: runRows[0] ?? null }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
     await startHarnessReview(env, mem, { tickets, states, blocked: runBlock, row: runRows[0] ?? null }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
     await startFinding(env, mem, { blocked: runBlock, free, row: runRows.find((name) => (free[name] ?? 0) > 0) ?? null }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))

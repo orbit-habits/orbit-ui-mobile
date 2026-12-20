@@ -159,7 +159,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
       launch: (options) => { launched.push(options); return Promise.resolve({ exitCode: 0, killed: null, sessionId: "s1", utilization: 0.2, resetsAt: RESETS_AT, status: "allowed", result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null }, ...(limit ?? {}) }) },
       ceilingLeftMs, KILL_REASONS, WORKER_LIMITS,
       questionsInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
-      proofInvocation: ({ token: value }) => ({ command: { executable: "claude", args: ["proof"] }, environment: { GH_TOKEN: value } }),
+      proofInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["proof"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       findingInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-sonnet-5-5", "finding"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       harnessReviewInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5", "harness-review"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       worktreeOccupants: (worktree) => (calls.push(["occupants", worktree]), occupants),
@@ -9946,9 +9946,9 @@ const proofItemCases = async () => {
 /** A merged ticket whose Remaining line holds a `proof:` item gets one proof run and one record, one proof at a time. */
 const proofCases = async () => {
   const merged = (number) => ({ number: number - 5, body: `Tracks ${REPOSITORY}#${number}\n\nRemaining: proof: run the owner-water cases, expect 36 of 36`, mergedAt: iso(-60 * 1000), headRefName: `chore/ticket-${number}`, mergeCommit: { oid: HEAD } })
-  const proofScene = (numbers, answer, { serves = HEAD, files = [] } = {}) => {
-    const tickets = numbers.map((number) => ticket(number, { body: "Do the work.\n\n## Best approach\n\nMeasure: 36 of 36 owner-water cases on staging\n" }))
-    const scene = scenario({ tickets, driver: {}, routes: [["compare/", JSON.stringify({ status: "behind" })], ["--state merged", (args) => JSON.stringify(numbers.filter((number) => args.join(" ").includes(`#${number}"`)).map(merged))]] })
+  const proofScene = (numbers, answer, { serves = HEAD, files = [], ...extra } = {}) => {
+    const tickets = [...numbers.map((number) => ticket(number, { body: "Do the work.\n\n## Best approach\n\nMeasure: 36 of 36 owner-water cases on staging\n" })), ...(extra.tickets ?? [])]
+    const scene = scenario({ ...extra, tickets, driver: {}, routes: [...(extra.routes ?? []), ["compare/", JSON.stringify({ status: "behind" })], ["--state merged", (args) => JSON.stringify(numbers.filter((number) => args.join(" ").includes(`#${number}"`)).map(merged))]] })
     keepWrites(scene, tickets)
     const ends = []
     scene.env.fetchJson = async (url, { headers }) => ({ body: { commit: serves, headers } })
@@ -10043,6 +10043,47 @@ const proofCases = async () => {
   await unended.scene.run()
   same("drive: a proof run that ended across a restart is reaped, its record is written once and no second run starts",
     [ended, commentsOf(unended.scene.calls, 7).filter((entry) => entry.startsWith(marked("owner-work-done", "Proof passed for #2"))).length, unended.runs().length], [iso(0), 1, 0])
+
+  const openBlocker = proofScene([7], "Measured: 36 of 36 on staging")
+  openBlocker.tickets[0].blockedBy = [blocker(5)]
+  await openBlocker.scene.run()
+  await openBlocker.scene.run()
+  const whileBlocked = [openBlocker.runs().length, commentsOf(openBlocker.scene.calls, 7), openBlocker.tickets[0].labels.includes("parked"), openBlocker.scene.messages.some((line) => line.endsWith("ticket#7 wait (blocked by 5)"))]
+  openBlocker.tickets[0].blockedBy = [blocker(5, false)]
+  await openBlocker.scene.run()
+  same("drive: a ticket with an open blocker queues no staging proof, writes no proof-blocked record, and starts one run after the blocker closes",
+    [whileBlocked, openBlocker.runs().length], [[0, [], false, true], 1])
+
+  let served = NEXT_HEAD
+  const noRow = proofScene([7], "Measured: 36 of 36 on staging", { files: ["apps/web/app/page.tsx"] })
+  noRow.scene.env.fetchJson = async (url, { headers }) => ({ body: { commit: served, headers } })
+  noRow.scene.env.authStatus = async (name = "main") => structuredClone(name === "worker" ? WORKER_AUTH : AUTH)
+  noRow.scene.mem.worker.reading = { account: WORKER_ACCOUNT.key, utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  noRow.scene.env.rows = twoRows({ workers: 0 })
+  await noRow.scene.run()
+  const requestedWithoutRow = JSON.parse(readFileSync(join(noRow.scene.env.stateDir, "release-train.json"), "utf8")).requested
+  served = HEAD
+  await noRow.scene.run()
+  const withoutRow = [noRow.runs().length, commentsOf(noRow.scene.calls, 7), noRow.tickets[0].labels.includes("parked"), noRow.scene.messages.some((line) => line.endsWith("ticket#7 proof-wait (no claude row can grade)"))]
+  noRow.scene.env.rows = twoRows().map((row) => (row.name === "main" ? { ...row, workers: 0 } : row))
+  await noRow.scene.run()
+  same("drive: with no listed claude row a proof still asks the release train, waits with proof-wait and no record once served, and starts on the listed row",
+    [requestedWithoutRow, withoutRow, noRow.runs().length, noRow.runs()[0]?.invocation.environment.CLAUDE_CONFIG_DIR], [true, [0, [], false, true], 1, WORKER_DIRECTORY])
+
+  const limitLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}${LIMIT_LOG}`
+  const stoppedFirst = proofScene([7], "Measured: 36 of 36 on staging", {
+    tickets: [ticket(8)],
+    pulls: { ui: [pull(30, { reviews: [], tracks: 8, headRef: "chore/ticket-8-30", body: `Tracks ${REPOSITORY}#8\n\nRemaining: none` })] },
+    runs: [failedRun(77, 30)],
+    routes: [["--log-failed", limitLine]],
+    workerAuth: WORKER_AUTH,
+    workerReading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE },
+  })
+  writeFileSync(join(stoppedFirst.scene.env.stateDir, "reviewer-holder"), "worker\n")
+  await stoppedFirst.scene.run()
+  same("drive: when a Pullfrog limit stops the first listed claude row during the tick, claude-rows.json drops it and the proof starts on the remaining row",
+    [stoppedFirst.scene.mem.worker.stoppedUntil, rowWithRoom(stoppedFirst.scene.env.stateDir, NOW), stoppedFirst.runs().map(accountOfLaunch)],
+    [RESETS_AT * 1000, { name: "main", configDirectory: null }, [null]])
 }
 
 export const driverUnit = async () => {
