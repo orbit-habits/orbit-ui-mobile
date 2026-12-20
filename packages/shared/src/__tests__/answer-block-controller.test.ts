@@ -55,6 +55,26 @@ describe('shared answer controller', () => {
     expect(getAnswerBlockView({ ...refreshed, definition: input.definition }, controller.getSnapshot(), t).submitDisabled).toBe(false)
   })
 
+  it.each([true, false])('sends a typed answer with no checked box when multiSelect is %s, and keeps Send disabled for empty text', async multiSelect => {
+    const input = { ...props(), definition: { kind: 'choice' as const, block: { ...choiceBlockFixture, multiSelect, allowFreeText: true } } }
+    const controller = new AnswerBlockController()
+    expect(getAnswerBlockView(input, controller.getSnapshot(), t).submitDisabled).toBe(true)
+    controller.setFreeText('   ')
+    expect(getAnswerBlockView(input, controller.getSnapshot(), t).submitDisabled).toBe(true)
+    controller.setFreeText('After lunch')
+    expect(getAnswerBlockView(input, controller.getSnapshot(), t).submitDisabled).toBe(false)
+    await controller.submit(input, t, 'en')
+    expect(input.interaction!.send).toHaveBeenCalledTimes(1)
+    expect(input.interaction!.send).toHaveBeenCalledWith({ kind: 'choice', labels: [], answer: { blockId: choiceBlockFixture.blockId, selectedIds: [], freeText: 'After lunch' } })
+  })
+
+  it('keeps Send disabled for typed text when the card does not allow free text', () => {
+    const input = { ...props(), definition: { kind: 'choice' as const, block: { ...choiceBlockFixture, multiSelect: true, allowFreeText: false } } }
+    const controller = new AnswerBlockController()
+    controller.setFreeText('After lunch')
+    expect(getAnswerBlockView(input, controller.getSnapshot(), t).submitDisabled).toBe(true)
+  })
+
   it('submits one snapshot, rejects duplicate presses and notifies subscribers', async () => {
     let finish!: (result: BlockAnswerResult) => void
     const send = vi.fn(() => new Promise<BlockAnswerResult>(resolve => { finish = resolve }))

@@ -1,0 +1,41 @@
+import { randomUUID } from 'node:crypto'
+import en from '@orbit/shared/i18n/en.json'
+import { context, psql } from '../../../../factory/app.mjs'
+import { expect, test } from './support'
+
+const { database } = context().ports
+const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
+
+function storeAskedMultipleChoiceCard(userId: string, blockId: string) {
+  const options = [{ Id: 'morning', Label: 'Morning' }, { Id: 'evening', Label: 'Evening' }]
+  const definition = { Form: 'choice', Title: 'When do you want to walk?', Options: options, Items: [], MultiSelect: true, AllowFreeText: true }
+  const card = { blockId, question: definition.Title, options: options.map(({ Id, Label }) => ({ id: Id, label: Label })), multiSelect: true, allowFreeText: true, expiresAtUtc: '2099-01-01T00:00:00Z' }
+  const response = { aiMessage: '', actions: [], parts: [{ type: 'block', kind: 'choice', block: card }] }
+  const conversationId = randomUUID()
+  const turn = (role: string, order: number, content: string, responseJson: string | null) =>
+    `(${quote(randomUUID())}, ${quote(userId)}, ${quote(randomUUID())}, ${quote(role)}, now() - interval '1 minute', ${quote(content)}, '[]', ${responseJson ? quote(responseJson) : 'NULL'}, ${quote(conversationId)}, ${order})`
+  psql(`INSERT INTO "IssuedAstraBlocks" ("Id", "UserId", "Form", "DefinitionJson", "CreatedAtUtc", "ExpiresAtUtc") VALUES (${quote(blockId)}, ${quote(userId)}, 'choice', ${quote(JSON.stringify(definition))}::jsonb, now(), now() + interval '1 day');
+    INSERT INTO "ConversationTurns" ("Id", "UserId", "TurnId", "Role", "CreatedAtUtc", "Content", "ToolCallsJson", "ResponseJson", "ConversationId", "TurnOrder")
+    VALUES ${turn('user', 1, 'Help me plan a walk', null)}, ${turn('assistant', 2, '', JSON.stringify(response))}`, database)
+}
+
+test('a person sends a typed answer on a multiple choice card without checking a box', async ({ page }) => {
+  const { userId } = (await (await page.request.get('/api/auth/session')).json()) as { userId: string }
+  expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+  const blockId = randomUUID()
+  storeAskedMultipleChoiceCard(userId, blockId)
+
+  await page.goto('/?astra=open')
+  const card = page.locator('section[data-conversation-block]')
+  const send = card.getByRole('button', { name: en.chat.choice.submit, exact: true })
+  await expect(send).toBeVisible()
+  await expect(send).toBeDisabled()
+
+  await card.getByLabel(en.chat.choice.freeText).fill('After lunch, around two')
+  await expect(send).toBeEnabled()
+
+  const answered = page.waitForRequest(request => request.method() === 'POST' && Boolean(request.postData()?.includes(blockId)))
+  await send.click()
+  expect((await answered).postData()).toContain('After lunch, around two')
+  await expect(send).toBeDisabled()
+})

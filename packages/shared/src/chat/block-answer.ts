@@ -81,7 +81,7 @@ export function blockAnswerOptions(definition: AnswerBlockProps['definition']): 
 
 export function hasBlockAnswer(definition: AnswerBlockProps['definition'], selectedIds: readonly string[], freeText: string): boolean {
   if (selectedIds.length > 0) return true
-  return definition.kind === 'choice' && !definition.block.multiSelect && freeText.trim().length > 0
+  return definition.kind === 'choice' && definition.block.allowFreeText && freeText.trim().length > 0
 }
 
 export function recordBlockAnswer(chat: Pick<ChatStoreState, 'messages' | 'transitionMessage'>, blockId: string, result: BlockAnswerResult, answeredText: string, closedText: string, alreadyAnsweredText: string): void {
