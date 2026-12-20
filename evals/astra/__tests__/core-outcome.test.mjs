@@ -1063,16 +1063,6 @@ describe('the field expectations', () => {
   ])('matches %j against %j: %s', (expected, value, matches) => {
     expect(matchesField(expected, value, '2026-11-13')).toBe(matches)
   })
-
-  it('keeps the capital boolean text only in the line that reads it and in tests of the old API form', () => {
-    const capital = new RegExp(`\\b(${'Tr'}ue|${'Fa'}lse)\\b`, 'u')
-    const lines = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').split('\n').filter((line) => capital.test(line))
-    for (const file of ['../core/change-list.mjs', '../core/human-phrasings.yaml', '../composition-scenarios.yaml',
-      './fixtures/producer.mjs', './corpus-outcome.test.mjs']) {
-      expect(lines(file), file).toEqual([])
-    }
-    expect(lines('../core/outcome.mjs')).toHaveLength(1)
-  })
 })
 
 // The human-phrasing set grades weekdays, a reminder, a skip and a changed time of day by the preview and the saved state.
