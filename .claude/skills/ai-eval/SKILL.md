@@ -5,7 +5,7 @@ description: Run the on-demand Orbit AI prompt-to-behavior eval (the live core s
 
 # Orbit AI eval
 
-Read the capability eval section of [TESTING.md](../../../TESTING.md) for fixture requirements, environment keys and the exact commands.
+Read [evals/astra/README.md](../../../evals/astra/README.md) for fixture requirements, environment keys and the exact commands.
 
 For an offline check, run `npm ci --prefix evals/astra --workspaces=false`, then `npm test --prefix evals/astra`. It uses local providers and recorded staging streams. It starts no server and spends no model credit.
 

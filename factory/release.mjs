@@ -11,8 +11,11 @@
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { gatePassed, liveHold, stateDirectory } from "../tools/lib/eval-hold.mjs"
 import { REPOSITORIES, TEST_PATH, sleep } from "./shared.mjs"
 
+/** The API paths that change what the assistant reads or does. Production takes them only after the evaluation passed on staging. */
+const AI = /^src\/(Orbit\.Application\/Chat\/|Orbit\.Infrastructure\/AI\/|Orbit\.Infrastructure\/Services\/(Prompts\/|SystemPromptBuilder|AiIntentService|Agent(Catalog|Operation)|Pending|Conversation|ModelToolPayload))/
 const APP = /^(apps\/mobile|packages\/shared)\//
 export const SERVICES = [
   {
@@ -56,8 +59,8 @@ function greenCommit({ repository, gates }) {
   return sha
 }
 
-/** True when `to` is ahead of `from` with a file that the service ships, tests aside. GitHub lists at most 300 files, so a full list counts as a change. */
-function brings({ repository, paths }, from, to) {
+/** True when `to` is ahead of `from` with a file that matches, tests aside. GitHub lists at most 300 files, so a full list counts as a match. */
+function brings(repository, paths, from, to) {
   if (from === to) return false
   const { ahead, files } = api(`repos/${repository}/compare/${from}...${to}`, "{ahead: .ahead_by, files: [.files[]?.filename]}")
   return ahead > 0 && (files.length >= 300 || files.some((file) => paths.test(file) && !TEST_PATH.test(file)))
@@ -99,7 +102,14 @@ export async function release(environment, { dryRun = false, say = console.log }
   }
   for (const service of SERVICES) {
     const [live, target] = [await servedCommit(service.origins[environment]), greenCommit(service)]
-    if (!brings(service, live, target)) continue
+    if (!brings(service.repository, service.paths, live, target)) continue
+    if (service.name === "api" && environment === "staging" && liveHold(stateDirectory(), Date.now())) {
+      tell("api waits, because an evaluation of the AI runs on staging")
+      continue
+    }
+    if (service.name === "api" && environment === "production" && brings(service.repository, AI, live, target) && !gatePassed(stateDirectory(), target)) {
+      throw new Error(`the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run the ai-eval skill on staging first.`)
+    }
     if (!dryRun) {
       await passed(start(service.repository, "release.yml", { environment, branch: "main", sha: target }))
       const serves = await servedCommit(service.origins[environment])
@@ -112,7 +122,7 @@ export async function release(environment, { dryRun = false, say = console.log }
   const [android, ios] = [records("android-release"), records("ios-release")]
   const target = greenCommit(SERVICES[1])
   const live = android.find((entry) => entry.environment === environment)?.sha
-  if (live && !brings({ repository: REPOSITORIES.ui, paths: APP }, live, target)) return done
+  if (live && !brings(REPOSITORIES.ui, APP, live, target)) return done
   const { version, code, build } = nextMobile(android.map((entry) => entry.payload), ios.map((entry) => entry.payload))
   if (!dryRun) {
     const shared = { app_version: version, source_sha: target }

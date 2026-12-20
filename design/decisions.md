@@ -1,12 +1,4 @@
-# Redesign questions
-
-**At a glance: no open questions.** Record only decisions that still guide implementation.
-
-## Decision bar
-
-Ask the owner only when `design/canvas/`, `DESIGN.md` and the current contract leave a product decision unresolved. Implementation choices follow those sources.
-
-## Settled decisions
+# Settled product decisions
 
 - **Pushed page header, ticket 856:** Pushed pages use the start-aligned sentence-case page header drawn in Busca, Sobre, Pro, Assinatura and Avisos. Object views keep NavHeader. Undrawn pushed pages follow their neighbouring pushed pages.
 - **Current navigation position, ticket 856:** Busca keeps the destination the person came from; a direct load selects Hoje. Upgrade selects Perfil.

@@ -37,7 +37,7 @@ export function queueOf(tickets, busy = new Set()) {
   const rank = (ticket) => (labels(ticket).includes("priority:first") ? 0 : labels(ticket).includes("Bug") ? 1 : 2)
   return tickets
     .filter((ticket) => !busy.has(ticket.number))
-    .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log" || name.startsWith("deploy-first:")))
+    .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log"))
     .filter((ticket) => !blockersOf(ticket.body).some((number) => open.has(number)))
     .sort((a, b) => rank(a) - rank(b) || a.number - b.number)
 }

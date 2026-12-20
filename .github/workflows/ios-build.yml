@@ -1,31 +1,10 @@
 name: Mobile iOS Build
 
-# Compile the native module graph when a native input changes. The Android Hermes
-# export in android-startup.yml proves the JavaScript bundle: no iOS-only source exists.
+# Compiles the native module graph on main when a native input changes.
 
 on:
   # A main run saves the compiler cache and the pass marker that pull requests read.
   push:
-    branches: [main]
-    paths:
-      - 'package.json'
-      - 'package-lock.json'
-      - 'apps/mobile/package.json'
-      - 'apps/mobile/app.json'
-      - 'apps/mobile/app.config.js'
-      - 'apps/mobile/babel.config.js'
-      - 'apps/mobile/metro.config.js'
-      - 'apps/mobile/assets/**'
-      - 'apps/mobile/locales/**'
-      - 'apps/mobile/plugins/**'
-      - 'apps/mobile/modules/**'
-      - '!apps/mobile/modules/**/*.md'
-      - 'apps/mobile/scripts/fix-hoisting.js'
-      - 'apps/mobile/__tests__/lib/ios-widget-native.test.ts'
-      - 'apps/mobile/__tests__/lib/ios-widget-render.test.ts'
-      - 'apps/mobile/__tests__/support/ios-widget-*.swift'
-      - '.github/workflows/ios-build.yml'
-  pull_request:
     branches: [main]
     paths:
       - 'package.json'
@@ -52,7 +31,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   plan:

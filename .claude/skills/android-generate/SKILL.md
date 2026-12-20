@@ -1,6 +1,6 @@
 ---
 name: android-generate
-description: Build a release APK from this checkout, then reveal it in Finder or install and launch it on the Orbit Android emulator. Use for a fresh APK, an emulator test of mobile changes, or /android-generate. Not for Google Play, which is /android-release.
+description: Build a release APK from this checkout, then reveal it in Finder or install and launch it on the Orbit Android emulator. Use for a fresh APK, an emulator test of mobile changes, or /android-generate. Not for Google Play, which is /release.
 argument-hint: "[--emulator]"
 effort: low
 ---

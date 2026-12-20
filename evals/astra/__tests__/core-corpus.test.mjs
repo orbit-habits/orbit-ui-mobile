@@ -93,8 +93,8 @@ it('keeps both corpus digests and each case when the run names a path', () => {
 
 // The documents that tell an operator how to run the eval name the path setting, its two values, the flag that each
 // value needs and the daily ceiling of each environment (orbit-api infra/configuration.tf).
-it('states the run path setting and the daily ceiling of each environment in the skill and in TESTING.md', () => {
-  for (const path of ['.claude/skills/ai-eval/SKILL.md', 'TESTING.md']) {
+it('states the run path setting and the daily ceiling of each environment in the skill and in the README', () => {
+  for (const path of ['.claude/skills/ai-eval/SKILL.md', 'evals/astra/README.md']) {
     const text = repository(path).replace(/\s+/gu, ' ')
     expect(text, path).toContain('`ORBIT_EVAL_ASTRA_PATH` names the path that a run measures')
     for (const value of ['`block-first`', '`change-plan`', '`ai_change_plan`', '`changePlan`']) expect(text, path).toContain(value)
