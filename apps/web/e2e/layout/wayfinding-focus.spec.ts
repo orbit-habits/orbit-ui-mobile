@@ -16,6 +16,7 @@ import { getShellConversationEntry } from './shell-conversation-entry'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
 
+const HELD_PAGE_LOAD_MS = 1500
 const habit = habitDetailSchema.parse({ ...makeHabitDetail(), title: 'Caminhar', dueTime: '08:00:00', children: [] })
 const schedule = makeHabitScheduleItem({ id: habit.id, title: habit.title, dueTime: habit.dueTime, scheduledDates: ['2026-09-04'], children: [], hasSubHabits: false })
 const habits = createPaginatedSchema(habitScheduleItemSchema).parse({ items: [schedule], page: 1, pageSize: 200, totalCount: 1, totalPages: 1 })
@@ -119,6 +120,14 @@ async function inspectTitles(page: Page) {
   }
 }
 
+async function holdPageLoad(page: Page, path: string) {
+  await page.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === path, async (route) => {
+    const headers = route.request().headers()
+    if (headers.rsc && !headers['next-router-prefetch']) await new Promise((resolve) => setTimeout(resolve, HELD_PAGE_LOAD_MS))
+    await route.fallback()
+  })
+}
+
 async function inspectDestinations(page: Page) {
   await inspectDestinationHeading(page, '/profile', ptBR.nav.profile, async () => {})
   for (const [path, label] of [
@@ -144,6 +153,7 @@ async function inspectDestinations(page: Page) {
         await expectWayfindingFocus(page, page.locator('[data-goal-detail]'))
       }
     }, async () => {
+      await holdPageLoad(page, path)
       await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
       await expect(page).toHaveURL((url) => url.pathname === path)
     })

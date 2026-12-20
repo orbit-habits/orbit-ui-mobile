@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
@@ -246,6 +246,85 @@ describe('client navigation focus', () => {
     await act(async () => {})
     finishNavigation()
     expect(screen.getByRole('heading', { name: 'Calendar' })).not.toHaveFocus()
+  })
+
+  describe('a control that the person moves to while the page loads', () => {
+    const nav = <nav><button type="button">Calendar</button><button type="button">Progress</button></nav>
+    const loading = <main><div data-route-loading=""><h1 tabIndex={-1}>Calendar loading</h1></div></main>
+    const arrived = <main><h1>Calendar</h1></main>
+
+    function chooseCalendar() {
+      const rendered = render(view(<>{nav}<main><h1>Today</h1></main></>))
+      const chosen = screen.getByRole('button', { name: 'Calendar' })
+      chosen.focus()
+      fireEvent.click(chosen)
+      return rendered
+    }
+
+    function moveTo(name: string, input: () => void) {
+      input()
+      screen.getByRole('button', { name }).focus()
+    }
+
+    async function arrive(rendered: ReturnType<typeof render>) {
+      navigation.pathname = '/calendar'
+      rendered.rerender(view(<>{nav}{arrived}</>))
+      await act(async () => {})
+      finishNavigation()
+    }
+
+    async function showLoading(rendered: ReturnType<typeof render>) {
+      navigation.pathname = '/calendar'
+      rendered.rerender(view(<>{nav}{loading}</>))
+      await act(async () => {})
+      finishNavigation()
+    }
+
+    it('keeps focus that Tab moved before the address changed', async () => {
+      const rendered = chooseCalendar()
+      moveTo('Progress', () => fireEvent.keyDown(document.activeElement!, { key: 'Tab' }))
+      await arrive(rendered)
+      expect(screen.getByRole('button', { name: 'Progress' })).toHaveFocus()
+    })
+
+    it.each([
+      ['Tab', () => fireEvent.keyDown(document.activeElement!, { key: 'Tab' })],
+      ['a press', () => fireEvent.pointerDown(screen.getByRole('button', { name: 'Progress' }))],
+    ])('keeps focus that %s moved while the loading boundary shows', async (_, input) => {
+      const rendered = chooseCalendar()
+      await showLoading(rendered)
+      moveTo('Progress', input)
+      await arrive(rendered)
+      expect(screen.getByRole('button', { name: 'Progress' })).toHaveFocus()
+    })
+
+    it('keeps the Tab choice when the person then presses a modifier alone', async () => {
+      const rendered = chooseCalendar()
+      moveTo('Progress', () => fireEvent.keyDown(document.activeElement!, { key: 'Tab' }))
+      fireEvent.keyDown(document.activeElement!, { key: 'Shift' })
+      await arrive(rendered)
+      expect(screen.getByRole('button', { name: 'Progress' })).toHaveFocus()
+    })
+
+    it.each([
+      ['a click', () => fireEvent.click(document.activeElement!)],
+      ['a shortcut key', () => fireEvent.keyDown(document.activeElement!, { key: 'c' })],
+      ['browser history', () => fireEvent.popState(window)],
+    ])('focuses the heading when %s starts the navigation after an earlier Tab', async (_, start) => {
+      const rendered = render(view(<>{nav}<main><h1>Today</h1></main></>))
+      moveTo('Progress', () => fireEvent.keyDown(document.body, { key: 'Tab' }))
+      start()
+      await arrive(rendered)
+      expect(screen.getByRole('heading', { name: 'Calendar' })).toHaveFocus()
+    })
+
+    it('focuses the heading when a press during loading leaves focus where it was', async () => {
+      const rendered = chooseCalendar()
+      await showLoading(rendered)
+      fireEvent.pointerDown(screen.getByRole('main'))
+      await arrive(rendered)
+      expect(screen.getByRole('heading', { name: 'Calendar' })).toHaveFocus()
+    })
   })
 
   it('does not move focus on locale updates or after unmount', () => {
