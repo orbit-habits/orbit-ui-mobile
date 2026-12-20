@@ -1,6 +1,6 @@
 import { SPACING, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { useState } from 'react'
-import { Linking, ScrollView, Text, View } from 'react-native'
+import { Linking, Platform, ScrollView, Text, View } from 'react-native'
 import Constants from 'expo-constants'
 import { useTranslation } from 'react-i18next'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -27,9 +27,16 @@ export function UpgradeRequiredScreen() {
   const openStore = async () => {
     setBusy(true)
     setFailed(false)
-    const packageName = Constants.expoConfig?.android?.package ?? 'org.useorbit.app'
-    const webUrl = `https://play.google.com/store/apps/details?id=${packageName}`
     try {
+      if (Platform.OS === 'ios') {
+        const appStoreUrl = Constants.expoConfig?.ios?.appStoreUrl
+        if (appStoreUrl) await Linking.openURL(appStoreUrl)
+        else setFailed(true)
+        return
+      }
+
+      const packageName = Constants.expoConfig?.android?.package ?? 'org.useorbit.app'
+      const webUrl = `https://play.google.com/store/apps/details?id=${packageName}`
       try { await Linking.openURL(`market://details?id=${packageName}`) }
       catch { await Linking.openURL(webUrl) }
     } catch { setFailed(true) }
