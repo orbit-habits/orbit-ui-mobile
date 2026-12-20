@@ -8,6 +8,7 @@ test('a person logs a habit and the check is full on the first frame that shows 
     data: { title: 'Read ten pages', frequencyUnit: 'Day', frequencyQuantity: 1 },
   })
   expect(created.ok()).toBe(true)
+  const { id } = (await created.json()) as { id: string }
   await page.goto('/')
 
   const button = page.getByRole('button', { name: 'Not done, Log Habit: Read ten pages' })
@@ -26,7 +27,10 @@ test('a person logs a habit and the check is full on the first frame that shows 
     }),
   }))
   // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
-  const logged = page.waitForResponse((response) => response.request().method() === 'POST' && 'next-action' in response.request().headers())
+  const logged = page.waitForResponse((response) => {
+    const request = response.request()
+    return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(id)
+  })
   await button.click()
 
   const { first, full } = await watch.evaluate(({ paint }) => paint)
