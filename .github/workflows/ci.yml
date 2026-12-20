@@ -19,8 +19,7 @@ jobs:
   check:
     name: Check ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # WHY: a change to a file that most screens import, such as the habit check, reaches about 250 test files, and 15 minutes cancelled the job https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#jobsjob_idtimeout-minutes
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
