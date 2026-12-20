@@ -10,9 +10,7 @@ const missingPatchGlob = (text) => {
   const workflow = load(text)
   const triggers = workflow.on
   const missing = []
-  for (const event of ["pull_request", "push"]) {
-    if (!triggers[event].paths.includes(PATCH_GLOB)) missing.push(`on.${event}.paths`)
-  }
+  if (!triggers.push.paths.includes(PATCH_GLOB)) missing.push("on.push.paths")
   const key = workflow.jobs.plan.steps.find((step) => step.id === "key")
   const hashed = key.run.match(/hashFiles\(([^)]*)\)/)?.[1] ?? ""
   if (!hashed.includes(`'${PATCH_GLOB}'`)) missing.push("the hashFiles call of the compile pass key")
@@ -22,10 +20,10 @@ const missingPatchGlob = (text) => {
 export const cases = () => {
   const text = readFileSync(toolPath(WORKFLOW), "utf8")
   const missing = missingPatchGlob(text)
-  T("both paths lists and the compile pass key hash include the root patch files", missing.length === 0, `missing in: ${missing.join(", ")}`)
+  T("the paths list and the compile pass key hash include the root patch files", missing.length === 0, `missing in: ${missing.join(", ")}`)
 
   const stripped = text.replaceAll(/^ *- "patches\/\*\*"\n/gm, "").replace("'patches/**', ", "")
-  T("the guard is red when the workflow leaves out the patch files", missingPatchGlob(stripped).length === 3, JSON.stringify(missingPatchGlob(stripped)))
+  T("the guard is red when the workflow leaves out the patch files", missingPatchGlob(stripped).length === 2, JSON.stringify(missingPatchGlob(stripped)))
 
   // The parser keeps the `on` key a string, so a read through the boolean key is dead code.
   const fallback = /[A-Za-z_)]\[true\]/

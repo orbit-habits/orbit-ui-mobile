@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { agentEnvironment, commandOf, readEvents } from "./agent.mjs"
+import { agentEnvironment, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
 import { commandsOf } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
@@ -63,6 +63,14 @@ test("a met limit rests the account until the reset that the engine names", () =
   assert.equal(codex.restUntil, 30 * 60 * 1000)
 })
 
+test("a lost network or a busy model server does not end the work", () => {
+  assert.equal(isLost("API Error: Can't reach the API server \u2014 check your internet or DNS (ENOTFOUND)"), true)
+  assert.equal(isLost("API Error: 529 overloaded_error"), true)
+  assert.equal(isLost("API Error: 400 the prompt is too long"), false)
+  assert.equal(isLost("stopped after 240 minutes"), false)
+  assert.equal(isLost(null), false)
+})
+
 test("both engines resume a session", () => {
   const base = { home: "~/x", model: "m", effort: "high", cwd: "/w", session: "id" }
   assert.ok(commandOf({ ...base, engine: "claude" }).args.join(" ").includes("--resume id"))
@@ -86,8 +94,8 @@ test("two slots share no port, database or device", () => {
 
 test("the check runs only what the change reaches", () => {
   const roots = { ui: "/ui", api: "/api", landing: "/landing" }
-  assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots), [])
-  assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web"])
+  assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
+  assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
 })
 

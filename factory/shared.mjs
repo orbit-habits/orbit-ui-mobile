@@ -20,13 +20,50 @@ export const readJson = (file, missing = null) => (existsSync(file) ? JSON.parse
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 export const exec = promisify(execFile)
 
+/** The words of an error that a lost network gives. The request never arrived, so the same call is safe again. */
+export const OFFLINE = /ENOTFOUND|EAI_AGAIN|ENETDOWN|ENETUNREACH|could not resolve host|error connecting to|check your internet|network is unreachable|no route to host/i
+
+/** Returns when the network answers. */
+export async function online() {
+  for (let told = false; ; told = true) {
+    try {
+      await fetch("https://github.com", { method: "HEAD", signal: AbortSignal.timeout(10_000) })
+      if (told) say("the network is back")
+      return
+    } catch {
+      if (!told) say("the network is gone, so the factory waits")
+      await sleep(15_000)
+    }
+  }
+}
+
 export async function sh(program, args, options = {}) {
-  const { stdout } = await exec(program, args, { encoding: "utf8", maxBuffer: 1 << 28, ...options })
-  return stdout.trim()
+  for (let tries = 0; ; tries += 1) {
+    try {
+      const { stdout } = await exec(program, args, { encoding: "utf8", maxBuffer: 1 << 28, ...options })
+      return stdout.trim()
+    } catch (error) {
+      if (tries === 20 || !OFFLINE.test(error.stderr ?? "")) throw error
+      await sleep(5000)
+      await online()
+    }
+  }
 }
 export const gh = (args) => sh("gh", args)
 export const ghJson = async (args) => JSON.parse((await gh(args)) || "null")
 export const git = (cwd, ...args) => sh("git", args, { cwd })
+
+/** Reads the newest `main`. Two checkouts of one repository share its refs, so a fetch at the same time as another one tries again. */
+export async function fetchMain(cwd) {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return await git(cwd, "fetch", "-q", "origin", "main")
+    } catch (error) {
+      if (tries === 5 || !/cannot lock ref|unable to update local ref|\.lock/i.test(error.stderr ?? "")) throw error
+      await sleep(1000 * (1 + Math.random() * 3))
+    }
+  }
+}
 export const brasilia = (time) => new Date(time).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" })
 
 export function say(text) {

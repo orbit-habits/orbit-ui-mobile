@@ -37,7 +37,7 @@ const LIE_2_EXCEPTIONS = [
 ]
 
 const SHARED_IMPORT_BOUNDARY =
-  "packages/shared/CLAUDE.md: put pure logic in a *-core module like tag-selection-core.ts and hooks in each app."
+  "packages/shared/AGENTS.md: put pure logic in a *-core module like tag-selection-core.ts and hooks in each app."
 
 export default [
   { linterOptions: { reportUnusedDisableDirectives: "error" } },

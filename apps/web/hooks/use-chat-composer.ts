@@ -27,7 +27,7 @@ import { useChatSendFailure,useChatResponseSettlement,useChatRequestPayload,useC
  * Drives the chat composer: draft + speech input, image attachment, the SSE
  * streaming send pipeline, and pending-operation step-up flows. The streaming
  * send is the one sanctioned client-side `fetch` to the API (a Server Action
- * cannot return a streaming `ReadableStream`); see apps/web/CLAUDE.md.
+ * cannot return a streaming `ReadableStream`); see apps/web/AGENTS.md.
  */
 export function useChatComposer(options: UseChatComposerOptions = {}) {
   const t = useTranslations()

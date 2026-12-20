@@ -5,18 +5,9 @@ apps/mobile/modules/orbit-widget/android/src/main/res/values/widget_colors.xml t
 apps/mobile/modules/orbit-widget/android/src/main/res/values-night/widget_colors.xml text eol=lf
 .claude/skills/**/*.mjs text eol=lf
 tools/*.sh text eol=lf
-# Machine-parsed harness artifacts and node scripts check out as LF everywhere:
-# core.autocrlf=true materialized the committed work orders with CRLF on a fresh
-# Windows clone and drive-queue parsed ZERO of the 214 orders on disk. The
-# parsers are CRLF-tolerant too (belt), this pins the checkout (suspenders).
-# .claude/drive/ is gitignored, so it needs no rule.
-.claude/workorders/*.md text eol=lf
+# The instructions and the scripts are the same bytes on every platform.
+AGENTS.md text eol=lf
 CLAUDE.md text eol=lf
-.claude/rules/*.md text eol=lf
-# A skill file under a byte ceiling must measure the same on every platform: this
-# worktree reads CRLF and a Linux CI checkout reads LF, a 772 byte difference on
-# orchestrate/SKILL.md alone, so an unpinned ceiling is wrong on one of them by
-# construction. Same reason CLAUDE.md and the rules files above are pinned.
 .claude/skills/**/*.md text eol=lf
 *.mjs text eol=lf
 packages/shared/src/types/__generated__/*.generated.ts linguist-generated=true

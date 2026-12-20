@@ -49,4 +49,4 @@ Record the exact path and line of the fault and the path that triggers it.
 
 ## Phase 5: Post the cause
 
-Post this on the ticket: the root cause in one paragraph, the evidence of each phase, the minimal fix (file:line and the change), the regression test that would have caught it, and what to run afterward. Name the platform parity and contract rules that the fix touches. There is no owner gate. The delivery driver works the fix from the ticket.
+Post this on the ticket: the root cause in one paragraph, the evidence of each phase, the minimal fix (file:line and the change), the regression test that would have caught it, and what to run afterward. Name the platform parity and contract rules that the fix touches. The factory builds the fix from the ticket.

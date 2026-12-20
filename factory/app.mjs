@@ -217,6 +217,7 @@ async function upWeb(target) {
   if (production) must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env })
   const log = background(target, "web", next, [production ? "start" : "dev", "--port", String(ports.web)], { cwd: web, env })
   await until("The web app", () => answers(`${url}/login`), 180, log)
+  run("git", ["-C", ui, "restore", "apps/web/next-env.d.ts"])
 }
 
 // ---------------------------------------------------------------- the phone
@@ -382,7 +383,7 @@ const openFresh = {
 /** Runs Playwright flows on the web app of the slot. With no file it runs all of them. */
 function webFlow({ ports, ui, state }, files) {
   const web = join(ui, "apps", "web")
-  const result = spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", ...files.map((file) => relative(web, resolve(file)))], {
+  const result = spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", ...files.map((file) => relative(web, file))], {
     cwd: web,
     env: { ...process.env, FLOW_BASE_URL: `http://localhost:${ports.web}`, FLOW_OUTPUT: join(state, "flows", "web") },
     stdio: "inherit",
@@ -418,6 +419,14 @@ function downPhones(target) {
   run("xcrun", ["simctl", "shutdown", ports.simulator], { env })
 }
 
+/** A flow path counts from the current folder or from the root of the UI checkout. */
+const flowFiles = ({ ui }, files) =>
+  files.map((file) => {
+    const found = [resolve(file), join(ui, file)].find(existsSync)
+    if (!found) throw new Error(`There is no flow ${file}`)
+    return found
+  })
+
 async function main([command, ...parts]) {
   const target = context()
   if (command === "up") {
@@ -446,9 +455,9 @@ async function main([command, ...parts]) {
       ),
     )
   } else if (command === "flow" && parts[0] === "web") {
-    webFlow(target, parts.slice(1))
+    webFlow(target, flowFiles(target, parts.slice(1)))
   } else if (command === "flow" && ["android", "ios"].includes(parts[0]) && parts.length > 1) {
-    await phoneFlow(target, parts[0], parts.slice(1))
+    await phoneFlow(target, parts[0], flowFiles(target, parts.slice(1)))
   } else if (command === "stop" && parts.length > 0) {
     for (const name of parts) stop(target, name)
   } else if (command === "down") {

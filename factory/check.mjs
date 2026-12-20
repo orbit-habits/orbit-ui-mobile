@@ -33,6 +33,7 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
     const project = workspace === "apps/web" ? ["--project=jsdom"] : []
     commands.push({ name: `tests ${workspace}`, cwd: join(roots.ui, workspace), program: bin("vitest"), args: ["run", "--changed", "origin/main", "--passWithNoTests", ...project] })
   }
+  if (uiPaths.length > 0) commands.push({ name: "product rules", cwd: roots.ui, program: "node", args: ["tools/guards.mjs"] })
   if (uiPaths.some((path) => path.startsWith("factory/"))) commands.push({ name: "factory", cwd: roots.ui, program: "node", args: ["--test", "factory/*.test.mjs"] })
   if (apiPaths.some((path) => /\.(cs|csproj|props|targets)$/.test(path))) commands.push({ name: "api", cwd: roots.api, program: "dotnet", args: ["test", "--nologo", "-v", "q"] })
   if (landingPaths.length > 0) commands.push({ name: "landing", cwd: roots.landing, program: "sh", args: ["-c", "npm ci --no-audit --fund=false && npm run build"] })

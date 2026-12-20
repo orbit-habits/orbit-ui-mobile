@@ -16,6 +16,7 @@ export function getLegacyRedirects() {
 }
 
 const nextConfig: NextConfig = {
+  agentRules: false,
   output: 'standalone',
   reactCompiler: true,
   deploymentId: process.env.NEXT_PUBLIC_WEB_COMMIT_SHA || undefined,
