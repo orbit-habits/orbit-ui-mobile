@@ -41,12 +41,15 @@ export function queueOf(tickets, busy = new Set()) {
   return tickets
     .filter((ticket) => !busy.has(ticket.number))
     .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log"))
-    .filter((ticket) => !blockersOf(ticket.body).some((number) => open.has(number)))
+    .filter((ticket) => !blockersOf(ticket).some((number) => open.has(number)))
     .sort((a, b) => rank(a) - rank(b) || a.number - b.number)
 }
 
-export const blockersOf = (body) =>
-  [...(body ?? "").matchAll(/^(?:Blocked by|Depends on)\b.*$/gim)].flatMap(([line]) => [...line.matchAll(/#(\d+)/g)].map(([, number]) => Number(number)))
+/** The tickets that must close first: the links of GitHub, and the `Blocked by #<n>` lines of the text. */
+export const blockersOf = ({ body, blockedBy }) => [
+  ...(blockedBy?.nodes ?? []).map(({ number }) => number),
+  ...[...(body ?? "").matchAll(/^(?:Blocked by|Depends on)\b.*$/gim)].flatMap(([line]) => [...line.matchAll(/#(\d+)/g)].map(([, number]) => Number(number))),
+]
 
 const RISKY = [
   /(^|\/)Migrations\//,
@@ -502,7 +505,15 @@ function poolOf() {
   }
 }
 
-const readTickets = () => ghJson(["issue", "list", "-R", TICKETS, "--state", "open", "--limit", "500", "--json", "number,title,body,labels"])
+const TICKETS_QUERY = `query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){
+  issues(first:50,states:OPEN,after:$endCursor){pageInfo{hasNextPage endCursor}
+    nodes{number title body labels(first:20){nodes{name}} blockedBy(first:50){nodes{number}}}}}}`
+
+async function readTickets() {
+  const [owner, name] = TICKETS.split("/")
+  const pages = await ghJson(["api", "graphql", "--paginate", "--slurp", "-f", `query=${TICKETS_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`])
+  return pages.flatMap((page) => page.data.repository.issues.nodes).map((ticket) => ({ ...ticket, labels: ticket.labels.nodes }))
+}
 
 async function main(only) {
   const pool = poolOf()

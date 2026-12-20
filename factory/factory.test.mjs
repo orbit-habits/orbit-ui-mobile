@@ -17,7 +17,7 @@ test("the queue takes priority first, then bugs, then the oldest", () => {
 test("the queue leaves a ticket that waits for the owner or for an open blocker", () => {
   const queue = queueOf([ticket(1, ["needs:owner"]), ticket(3, [], "Blocked by: #4"), ticket(4), ticket(5, [], "Blocked by: #99")], new Set([4]))
   assert.deepEqual(queue.map(({ number }) => number), [5])
-  assert.deepEqual(blockersOf("text\nBlocked by #7 and #8\nsee #9"), [7, 8])
+  assert.deepEqual(blockersOf({ body: "text\nBlocked by #7 and #8\nsee #9", blockedBy: { nodes: [{ number: 6 }] } }), [6, 7, 8])
 })
 
 test("only sign-in, money and the database get a second agent", () => {
