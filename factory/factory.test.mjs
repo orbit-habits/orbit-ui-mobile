@@ -86,8 +86,8 @@ test("two slots share no port, database or device", () => {
 
 test("the check runs only what the change reaches", () => {
   const roots = { ui: "/ui", api: "/api", landing: "/landing" }
-  assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots), [])
-  assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web"])
+  assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
+  assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
 })
 

@@ -37,7 +37,7 @@ When a gate proves presence and judgement proves correctness, audit the judgemen
 
 1. Run the attack surfaces one after another. Run one subagent at a time. The surfaces are: authz and data isolation, AI and MCP tool scoping, injection, secrets and config, rate limits and AI abuse, error leakage with web and mobile auth, and privacy and data rights.
 2. Start each surface with the Agent tool: `subagent_type: "Explore"` and `model: "haiku"`. The built-in `Explore` agent inherits the model of this session, so the `model` field is required. Without it the audit runs on Opus.
-3. Write each prompt so that it stands alone. The built-in agent does not load `CLAUDE.md`. Put these in the prompt:
+3. Write each prompt so that it stands alone. The built-in agent does not load `AGENTS.md`. Put these in the prompt:
    - The surface and its checklist sections, copied from `checklist.md`.
    - The two repository roots.
    - The Tier rules and the exclusion list from this file.

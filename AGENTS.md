@@ -24,7 +24,8 @@ Orbit is a personal habit tracker with an AI. This repository holds its apps: `a
 ## Product rules
 
 - Web and phone do the same thing. A change lands on both, with the same behavior, texts and errors. Only the platform layer differs: browser or native parts, cookie or SecureStore, next-intl or i18next.
-- Every text exists in English and in natural Brazilian Portuguese. Never translate "Orbit".
+- Every text exists in English and in natural Brazilian Portuguese. Never translate "Orbit". Use one word for one thing: "Delete" and "Settings", never "Remove" or "Preferences". Write a full sentence as one string, and keep a number outside of it: `"New messages: {count}"`.
+- Never invent a rating, a review or a price, in a text or in structured data.
 - Never remove a feature, a setting or a shortcut that the ticket does not name.
 - A URL, an anchor, a main navigation label and a form field name keep their value.
 - The smallest screen is 360 by 640. Every control stays visible there, with the keyboard open too.

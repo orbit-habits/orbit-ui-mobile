@@ -36,7 +36,7 @@ describe('shared source import boundary', () => {
         expect.objectContaining({
           ruleId: 'no-restricted-imports',
           severity: 2,
-          message: expect.stringContaining('packages/shared/CLAUDE.md'),
+          message: expect.stringContaining('packages/shared/AGENTS.md'),
         }),
       ]),
     )
@@ -60,7 +60,7 @@ describe('shared source import boundary', () => {
         expect.objectContaining({
           ruleId: 'no-restricted-syntax',
           severity: 2,
-          message: expect.stringContaining('packages/shared/CLAUDE.md'),
+          message: expect.stringContaining('packages/shared/AGENTS.md'),
         }),
       ]),
     )
@@ -85,7 +85,7 @@ describe('shared source import boundary', () => {
           expect.objectContaining({
             ruleId: 'no-restricted-syntax',
             severity: 2,
-            message: expect.stringContaining('packages/shared/CLAUDE.md'),
+            message: expect.stringContaining('packages/shared/AGENTS.md'),
           }),
         ]),
       )

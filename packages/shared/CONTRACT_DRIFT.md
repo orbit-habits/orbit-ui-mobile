@@ -29,7 +29,7 @@ HTTP v1 transport, enum writes, reminders or queue formats. Generated Zod remain
 a diff target, excluded from runtime barrels, type checks, lint and Sonar
 analysis. Workspace Vitest coverage includes generated schemas imported by tests.
 Handwritten schemas remain the runtime contract. Review consumed discrepancies
-separately under the append-only and deploy-API-first rules in `CLAUDE.md`.
+separately under the append-only and deploy-API-first rules in `AGENTS.md`.
 
 ## Negotiated habit ranking contract
 
