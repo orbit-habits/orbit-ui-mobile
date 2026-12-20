@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { agentEnvironment, commandOf, isLost, readEvents } from "./agent.mjs"
 import { apiEnvironment, slotOf } from "./app.mjs"
-import { commandsOf } from "./check.mjs"
+import { commandsOf, relatedTests } from "./check.mjs"
 import { flowsOf, needsFlow } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, isRisky, queueOf, verdictOf } from "./run.mjs"
@@ -97,6 +97,10 @@ test("the check runs only what the change reaches", () => {
   assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
   assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
+})
+
+test("the slow API suite runs only the classes that carry the name of a changed file", () => {
+  assert.equal(relatedTests(["src/A/HabitService.Read.cs", "src/A/HabitService.cs", "tests/X/GoalTests.cs", "README.md"]), "FullyQualifiedName~HabitService|FullyQualifiedName~Goal")
 })
 
 test("a change to the app needs a flow, and a change to tools, texts or tests does not", () => {

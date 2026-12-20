@@ -5,8 +5,9 @@
  */
 import { spawn, spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
-import { dirname, join, relative, resolve } from "node:path"
+import { basename, dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { savePass } from "./shared.mjs"
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const CODE = /\.[cm]?[jt]sx?$/
@@ -16,6 +17,19 @@ export function changedPaths(cwd) {
   const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
   return [...new Set([...git("diff", "--name-only", "--diff-filter=d", "origin/main...HEAD"), ...git("diff", "--name-only", "--diff-filter=d", "HEAD"), ...git("ls-files", "--others", "--exclude-standard")])]
 }
+
+/** The fast API suites run whole. The slow database suite runs only the test classes that carry the name of a changed file, and CI runs all of it. */
+const API_CHECK = `set -e
+dotnet build --nologo -v q
+python3 .github/scripts/openapi_artifacts.py freshness
+status=0
+for name in Domain Application Analyzers; do dotnet test "tests/Orbit.$name.Tests" --no-build --nologo -v q & done
+dotnet test tests/Orbit.Infrastructure.Tests --no-build --nologo -v q --filter "$1" || status=1
+for job in $(jobs -p); do wait "$job" || status=1; done
+exit $status`
+
+export const relatedTests = (paths) =>
+  [...new Set(paths.filter((path) => path.endsWith(".cs")).map((path) => basename(path).split(".")[0].replace(/Tests?$/, "")))].map((name) => `FullyQualifiedName~${name}`).join("|") || "FullyQualifiedName~Guards"
 
 /** The commands for the changed paths of each checkout. */
 export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: landingPaths = [] }, roots) {
@@ -35,7 +49,7 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
   }
   if (uiPaths.length > 0) commands.push({ name: "product rules", cwd: roots.ui, program: "node", args: ["tools/guards.mjs"] })
   if (uiPaths.some((path) => path.startsWith("factory/"))) commands.push({ name: "factory", cwd: roots.ui, program: "node", args: ["--test", "factory/*.test.mjs"] })
-  if (apiPaths.some((path) => /\.(cs|csproj|props|targets)$/.test(path))) commands.push({ name: "api", cwd: roots.api, program: "dotnet", args: ["test", "--nologo", "-v", "q"] })
+  if (apiPaths.some((path) => /\.(cs|csproj|props|targets)$/.test(path))) commands.push({ name: "api", cwd: roots.api, program: "bash", args: ["-c", API_CHECK, "api", relatedTests(apiPaths)] })
   if (landingPaths.length > 0) commands.push({ name: "landing", cwd: roots.landing, program: "sh", args: ["-c", "npm ci --no-audit --fund=false && npm run build"] })
   return commands
 }
@@ -59,5 +73,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const paths = Object.fromEntries(Object.entries(roots).map(([name, root]) => [name, existsSync(root) ? changedPaths(root) : []]))
   const results = await Promise.all(commandsOf(paths, roots).map(runOne))
   for (const { name, ok, seconds, output } of results) console.log(ok ? `ok   ${name} (${seconds} s)` : `FAIL ${name} (${seconds} s)\n${output.slice(-5000)}`)
-  process.exit(results.every(({ ok }) => ok) ? 0 : 1)
+  const passed = results.every(({ ok }) => ok)
+  if (passed) savePass(resolve(ui, ".."), "check")
+  process.exit(passed ? 0 : 1)
 }

@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { agentLog, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { release } from "./release.mjs"
-import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, online, readJson, say, sh, sleep } from "./shared.mjs"
+import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, online, readJson, say, sh, sleep } from "./shared.mjs"
 
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
 const WAITS = "needs:owner"
@@ -294,6 +294,7 @@ async function weakensTest(folder) {
 /** The local check and the proof, then the second agent for a risky change. Returns null, or the reason of the failure. */
 async function verify({ ticket, folder, agent }) {
   const runStep = async (step) => {
+    if (hasPass(folder, step)) return null
     const started = Date.now()
     try {
       await exec("node", [`ui/factory/${step}.mjs`], { cwd: folder, env: { ...process.env, ...agent.env }, encoding: "utf8", maxBuffer: 1 << 28 })

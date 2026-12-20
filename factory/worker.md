@@ -13,7 +13,7 @@ Your folder holds three checkouts on your own branch: `ui` (web, iPhone, Android
    A flow uses the real screen, API and database. It mocks nothing. Prefer to add your steps to a flow that already walks the same path.
 4. Build the complete change: web and phone together, English and Brazilian Portuguese together, loading, empty and error states.
 5. Run the flow again: it must pass. Then look at the screen yourself at 360 by 640, in light and dark, and scroll to the end. Take a picture and look at it. Fix what looks wrong.
-6. Commit in each checkout with one clear message. Then run `node ui/factory/check.mjs` (types, lint, tests) and `node ui/factory/proof.mjs` (your flows fail on the old code and pass on yours). Both must pass. The factory runs both again.
+6. Commit in each checkout with one clear message. Then run `node ui/factory/check.mjs` (types, lint, tests) and `node ui/factory/proof.mjs` (your flows fail on the old code and pass on yours). Both must pass on your last commit. The factory runs each one again when a file changed after its pass.
 
 To drive the web app by hand, write a short Playwright script in your folder. To drive a phone by hand, use `maestro` with the device that `app.mjs` prints. After an API edit, run `node ui/factory/app.mjs stop api` and start it again.
 
