@@ -523,7 +523,7 @@ describe('useBulkActions reversibility boundary', () => {
       else await result.current.confirmBulkSkip()
     })
     expect(screen.getByRole('button', { name: 'Retry failed only' })).toBeInTheDocument()
-    act(() => setCompletionReadOnly(true))
+    await act(async () => { setCompletionReadOnly(true) })
     expect(apiCalls('POST', path)).toHaveLength(1)
   })
 
