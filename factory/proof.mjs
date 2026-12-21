@@ -4,7 +4,7 @@
  * A flow that also passes on the old code proves nothing, so the change goes back to its agent.
  */
 import { spawnSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { phoneFlowTags } from "./app.mjs"
@@ -51,6 +51,16 @@ const git = (cwd, ...args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" })
   if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`)
   return result.stdout.trim()
+}
+
+/** The branch of each checkout while the old code is in it. A proof that was killed there leaves this file. */
+const OLD_CODE = join(resolve(ui, ".."), "old-code.json")
+
+/** Puts each checkout back on its branch after a proof that was killed on the old code. */
+export function backToBranches(file = OLD_CODE) {
+  if (!existsSync(file)) return
+  for (const { cwd, head } of JSON.parse(readFileSync(file, "utf8"))) git(cwd, "switch", "-q", "--discard-changes", head)
+  rmSync(file, { force: true })
 }
 
 async function run(program, args, cwd) {
@@ -104,6 +114,7 @@ async function onOldCode(flows, changed, work) {
   ].filter(({ name }) => changed[name]?.length > 0)
   const heads = checkouts.map(({ cwd }) => git(cwd, "symbolic-ref", "--short", "HEAD"))
   if (changed.api?.length > 0) await app("stop", "api")
+  writeFileSync(OLD_CODE, JSON.stringify(checkouts.map(({ cwd }, index) => ({ cwd, head: heads[index] }))))
   try {
     checkouts.forEach(({ cwd, keep }, index) => {
       git(cwd, "switch", "-q", "--detach", git(cwd, "merge-base", "origin/main", "HEAD"))
@@ -113,12 +124,13 @@ async function onOldCode(flows, changed, work) {
     return await work()
   } finally {
     if (changed.api?.length > 0) await app("stop", "api")
-    checkouts.forEach(({ cwd }, index) => git(cwd, "switch", "-q", "--discard-changes", heads[index]))
+    backToBranches()
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const folder = resolve(ui, "..")
+  backToBranches()
   const changed = { ui: changedPaths(ui), api: changedPaths(api) }
   const flows = flowsOf(changed, (path) => readFileSync(join(api, path), "utf8"))
   const count = flows.web.length + flows.phone.length + flows.api.length
