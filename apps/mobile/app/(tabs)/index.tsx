@@ -11,7 +11,7 @@ import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
 import { getAllDoneOnDate, getTodayBoundary, updateScrollToTopState } from '@orbit/shared/utils'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { plural } from '@/lib/plural'
-import { EMPTY_HABITS_BY_ID, useHabits } from '@/hooks/use-habit-queries'
+import { EMPTY_HABITS_BY_ID, useHabitCountLoaded, useHabits } from '@/hooks/use-habit-queries'
 import { useUIStore } from '@/stores/ui-store'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { HabitList, type HabitListHandle } from '@/components/habit-list'
@@ -166,6 +166,7 @@ function TodayScreenContent() {
   const showCreateModal = useUIStore((state) => state.showCreateModal)
   const setShowCreateModal = useUIStore((state) => state.setShowCreateModal)
   const setTodayFabHidden = useUIStore((state) => state.setTodayFabHidden)
+  const accountHabitCount = useHabitCountLoaded()
 
   const filters = useMemo<HabitsFilter>(() => buildTodayFilters({
     view: activeView,
@@ -220,10 +221,14 @@ function TodayScreenContent() {
   useEffect(() => clearSelection, [accountId, clearSelection])
 
   useLayoutEffect(() => {
+    const emptyListCreates = !(accountHabitCount.isLoaded && accountHabitCount.count > 0) || search.query !== ''
     const hidden = isSelectMode || showCreateModal || editHabit !== null || listSurfaceOpen ||
-      (habitsQuery.data === undefined ? habitsQuery.isError : habitsById.size === 0)
+      (habitsQuery.data === undefined ? habitsQuery.isError : habitsById.size === 0 && emptyListCreates)
     setTodayFabHidden(hidden)
   }, [
+    accountHabitCount.count,
+    accountHabitCount.isLoaded,
+    search.query,
     editHabit,
     habitsById.size,
     habitsQuery.data,

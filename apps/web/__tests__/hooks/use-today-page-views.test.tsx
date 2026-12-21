@@ -18,6 +18,7 @@ vi.mock('@/app/(app)/use-today-navigation', () => ({ useTodayNavigation: () => (
 vi.mock('@/app/(app)/use-today-habits-data', () => ({ useTodayHabitsData: () => ({ habitsCount: 0, hasFetched: true }) }))
 vi.mock('@/app/(app)/use-today-selection', () => ({ useTodaySelection: () => ({}) }))
 vi.mock('@/hooks/use-overlay-escape', () => ({ useOverlayEscape: () => {} }))
+vi.mock('@/hooks/use-habit-queries', () => ({ useHabitCountLoaded: () => ({ count: 0, isLoaded: true }) }))
 vi.mock('@/hooks/use-session-reset', () => ({ useAccountGeneration: () => 0 }))
 
 beforeEach(() => {

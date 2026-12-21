@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   pathname: '/',
   width: 412,
   habits: { hasFetched: true, habitsCount: 1, isFetching: false, showLoadError: false },
+  accountHabits: undefined as number | undefined,
 }))
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
@@ -21,6 +22,7 @@ vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/app/(app)/use-today-navigation', () => ({ useTodayNavigation: () => ({ dateStr: '2026-09-04' }) }))
 vi.mock('@/app/(app)/use-today-selection', () => ({ useTodaySelection: () => ({}) }))
+vi.mock('@/hooks/use-habit-queries', () => ({ useHabitCountLoaded: () => ({ count: state.accountHabits ?? state.habits.habitsCount, isLoaded: true }) }))
 vi.mock('@/app/(app)/use-today-habits-data', () => ({ useTodayHabitsData: () => state.habits }))
 
 function FirstPaint() {
@@ -40,6 +42,7 @@ function TodayPage() {
 
 beforeEach(() => {
   state.habits = { hasFetched: true, habitsCount: 1, isFetching: false, showLoadError: false }
+  state.accountHabits = undefined
   state.paints = []
   state.pathname = '/'
   state.width = 412
@@ -87,6 +90,13 @@ it.each([
   expect(document.querySelector('[data-shell-fab] [data-fab]')).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.getByRole('button', { name: 'shell.astraButton.open' })).toBeVisible()
+})
+
+it('keeps the FAB on a day with no habit when the account has habits on other days', () => {
+  state.habits = { hasFetched: true, habitsCount: 0, isFetching: false, showLoadError: false }
+  state.accountHabits = 2
+  render(<TodayShell />)
+  expect(document.querySelector('[data-shell-fab] [data-fab]')).not.toBeNull()
 })
 
 it('keeps the pending FAB in place when the list arrives and again after returning to Today', () => {
