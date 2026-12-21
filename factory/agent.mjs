@@ -2,7 +2,7 @@
  * The only file of the factory that starts an AI model. It runs one headless agent on Claude or on Codex and
  * returns one result shape, so nothing else knows which engine did the work.
  */
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { createWriteStream, globSync, mkdirSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
@@ -110,9 +110,37 @@ function weekOfSession(folder, session) {
 
 const alive = new Set()
 
-/** Stops every running agent with its child processes, so a stopped factory leaves no agent behind. */
+/** Each process under the roots in a `ps -axo pid=,ppid=` table. A shell command of an agent runs in its own process group, so a kill of the group misses it. */
+export function treeOf(table, roots) {
+  const children = new Map()
+  for (const line of table.trim().split("\n")) {
+    const [pid, parent] = line.trim().split(/\s+/).map(Number)
+    children.set(parent, [...(children.get(parent) ?? []), pid])
+  }
+  const found = []
+  const open = [...roots]
+  while (open.length > 0) {
+    for (const child of children.get(open.pop()) ?? []) {
+      found.push(child)
+      open.push(child)
+    }
+  }
+  return found
+}
+
+function stopTree(pid) {
+  for (const each of [pid, ...treeOf(execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }), [pid])]) {
+    try {
+      process.kill(each, "SIGKILL")
+    } catch {
+      // The process ended already.
+    }
+  }
+}
+
+/** Stops every running agent with each process under it, so a stopped factory leaves no agent and no check behind. */
 export function stopAgents() {
-  for (const child of alive) process.kill(-child.pid, "SIGKILL")
+  for (const child of alive) stopTree(child.pid)
 }
 
 /** Runs one agent to its end and writes its full event log to `log`. */
@@ -135,7 +163,7 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
     alive.add(child)
     const timer = setTimeout(() => {
       late = true
-      process.kill(-child.pid, "SIGKILL")
+      stopTree(child.pid)
     }, minutes * 60_000)
     child.stdout.on("data", (chunk) => {
       file.write(chunk)
