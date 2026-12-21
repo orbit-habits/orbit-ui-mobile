@@ -155,6 +155,12 @@ test("a lost network or a busy model server does not end the work", () => {
   assert.equal(isLost(null), false)
 })
 
+test("an agent on Claude stops no process by a pattern", () => {
+  const { args } = commandOf({ engine: "claude", home: "~/x", model: "m", effort: "high", cwd: "/w", session: null })
+  const from = args.indexOf("--disallowedTools")
+  assert.deepEqual(args.slice(from + 1, from + 3), ["Bash(pkill:*)", "Bash(killall:*)"])
+})
+
 test("both engines resume a session", () => {
   const base = { home: "~/x", model: "m", effort: "high", cwd: "/w", session: "id" }
   assert.ok(commandOf({ ...base, engine: "claude" }).args.join(" ").includes("--resume id"))
@@ -250,17 +256,17 @@ test("each CI machine runs one part of the check, and one shard of each test run
     { name: "product rules", args: [] },
   ]
   assert.deepEqual(partOf(commands), commands)
-  assert.deepEqual(partOf(commands, { only: "^tests apps/web$", shard: "2/3" }), [{ name: "tests apps/web", args: ["run", "--shard=2/3"] }])
-  assert.deepEqual(partOf(commands, { only: "^(lint |product rules$)", shard: "1/3" }).map(({ name, args }) => [name, args.length]), [["lint apps/web", 2], ["product rules", 0]])
+  assert.deepEqual(partOf(commands, { only: "tests apps/web", shard: "2/3" }), [{ name: "tests apps/web", args: ["run", "--shard=2/3"] }])
+  assert.deepEqual(partOf(commands, { only: "lint,product rules", shard: "1/3" }).map(({ name, args }) => [name, args.length]), [["lint apps/web", 2], ["product rules", 0]])
 })
 
 test("the parts of CI together run every command of the check", () => {
   const parts = [...readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows", "ci.yml"), "utf8").matchAll(/only: "([^"]+)"/g)].map(([, only]) => only)
-  const kinds = [...new Set(parts)].map((only) => new RegExp(only))
+  const kinds = [...new Set(parts)]
   const paths = { ui: ["apps/web/a.tsx", "apps/mobile/a.tsx", "packages/shared/src/a.ts", "factory/a.mjs"] }
   const names = commandsOf(paths, { ui: "/ui", api: "/api", landing: "/landing" }).map(({ name }) => name)
   assert.ok(names.length >= 8)
-  for (const name of names) assert.equal(kinds.filter((kind) => kind.test(name)).length, 1, name)
+  for (const name of names) assert.equal(kinds.filter((only) => partOf([{ name, args: [] }], { only }).length > 0).length, 1, name)
 })
 
 test("the type check runs without the files that Metro writes, and only when git ignores them", () => {

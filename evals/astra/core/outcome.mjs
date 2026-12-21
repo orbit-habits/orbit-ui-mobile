@@ -5,6 +5,8 @@ const verdict = (pass, reason, metadata = {}) => ({ pass, score: pass ? 1 : 0, r
 const decode = (output) => typeof output === 'string' ? JSON.parse(output) : output
 const normalize = (value) => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   .replace(/[^a-z0-9]+/gu, ' ').trim()
+// A compound word has two correct spellings, such as "workout" and "work out", so the comparison ignores the spaces.
+const holdsWords = (actual, text) => normalize(actual).replaceAll(' ', '').includes(normalize(text).replaceAll(' ', ''))
 const sameMembers = (left, right) => left.length === right.length && left.every((id) => right.includes(id))
 const tally = (changes) => Object.entries(Object.groupBy(changes, (change) => change.kind))
   .map(([kind, members]) => `${kind} ${members.length}`).join(', ') || 'no change'
@@ -48,7 +50,7 @@ export function matchesField(expected, value, accountDate) {
   if (typeof expected === 'string') return actual === booleanText(expected)
   if (expected.optional !== undefined) return actual == null || matchesField(expected.optional, actual, accountDate)
   if (expected.oneOf) return expected.oneOf.map(booleanText).includes(actual ?? null)
-  if (expected.contains) return expected.contains.some((text) => normalize(actual).includes(normalize(text)))
+  if (expected.contains) return expected.contains.some((text) => holdsWords(actual, text))
   if (expected.daysFromToday !== undefined) return actual === dateOffset(accountDate, expected.daysFromToday)
   if (expected.withinDays) {
     const [from, to] = expected.withinDays

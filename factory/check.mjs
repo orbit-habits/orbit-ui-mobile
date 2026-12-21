@@ -66,12 +66,12 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
 }
 
 /**
- * One part of the check, for one CI machine: the commands whose name matches `only`, and one shard of each test run.
+ * One part of the check, for one CI machine: the commands whose name starts with one of the names of `only`, and one shard of each test run.
  * A CI machine has 2 cores, so one machine for all the parts runs over its time limit. https://vitest.dev/guide/improving-performance#sharding
  */
 export function partOf(commands, { only, shard } = {}) {
   return commands
-    .filter(({ name }) => !only || new RegExp(only).test(name))
+    .filter(({ name }) => !only || only.split(",").some((start) => name.startsWith(start)))
     .map((command) => (shard && command.name.startsWith("tests ") ? { ...command, args: [...command.args, `--shard=${shard}`] } : command))
 }
 

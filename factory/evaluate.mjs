@@ -15,12 +15,13 @@ const SLOT = 9
 export const EVALUATION_KEY = "/orbit/staging/api/AI__EvalApiKey"
 const ACCOUNTS = ["ORBIT_EVAL_TOKEN", ...Array.from({ length: 7 }, (_, index) => `ORBIT_EVAL_TOKEN_${index + 2}`)]
 /**
- * The attempts that run at once. Each chat call asks the provider for about 25,000 tokens. Eight attempts at once with 42,000
- * tokens for each call reached the provider limit of 2,000,000 tokens per minute, and the API answered each throttled turn
- * with AI_UNAVAILABLE, which fails the attempt. Six attempts at once use less than half of that limit. They take turns on all
- * the accounts, because the API allows each account 15 approvals and resets per minute.
+ * The attempts that run at once. An attempt makes about two chat calls, and each call asks the provider for about 25,000
+ * tokens. The provider takes 2,000,000 tokens per minute. Six attempts at once end about 40 attempts per minute, which
+ * reaches that limit, and the API answers each throttled turn with AI_UNAVAILABLE, which fails the attempt. Four attempts at
+ * once stay under it. They take turns on all the accounts, because the API allows each account 15 approvals and resets per
+ * minute.
  */
-const PARALLEL = 6
+const PARALLEL = 4
 const PAYMENT_SETTINGS = [
   ...["MonthlyPriceIdUsd", "YearlyPriceIdUsd", "MonthlyPriceIdBrl", "YearlyPriceIdBrl"].map((name) => `Stripe__${name}`),
   ...["PackageName", "ServiceAccountJson", "ProductId", "MonthlyBasePlanId", "YearlyBasePlanId", "ReferralOfferId", "RtdnAudience", "RtdnServiceAccountEmail"].map((name) => `GooglePlay__${name}`),
@@ -42,7 +43,7 @@ export const evaluationEnvironment = (ports, { commit, key, certificate, ids = [
   // The checks of staging ask for a value of each payment setting. No payment runs here.
   ...Object.fromEntries(PAYMENT_SETTINGS.map((name) => [name, "local"])),
   AI__EvalApiKey: key,
-  AI__EvalDailyBudgetUsd: "5.00",
+  AI__EvalDailyBudgetUsd: "8.00",
   StagingEval__AccountIds: ids.join(","),
   TEST_ACCOUNTS: ACCOUNTS.map((name) => `${emailOf(name)}:${TEST_CODE}:pro`).join(","),
 })
@@ -56,19 +57,19 @@ function certificateOf(state) {
   return certificate
 }
 
-const healthy = (origin) =>
+const healthy = (origin, certificate) =>
   new Promise((done) => {
-    get(`${origin}/health`, { rejectUnauthorized: false, timeout: 5000 }, (answer) => done(answer.resume().statusCode === 200)).on("error", () => done(false))
+    get(`${origin}/health`, { ca: readFileSync(certificate.file), timeout: 5000 }, (answer) => done(answer.resume().statusCode === 200)).on("error", () => done(false))
   })
 
-async function start(target, origin, settings) {
+async function start(target, origin, certificate, settings) {
   stop(target, "api")
-  await until("The end of the old API", async () => !(await healthy(origin)), 30)
+  await until("The end of the old API", async () => !(await healthy(origin, certificate)), 30)
   const log = background(target, "api", "dotnet", ["run", "--no-build", "--no-launch-profile", "--project", "src/Orbit.Api"], {
     cwd: target.api,
     env: { ...process.env, ...settings },
   })
-  await until("The API", () => healthy(origin), 120, log)
+  await until("The API", () => healthy(origin, certificate), 120, log)
 }
 
 const SIGN_IN = `
@@ -102,8 +103,12 @@ const signIn = (origin, certificate) =>
 export const credentialsOf = (sessions) =>
   Object.fromEntries(ACCOUNTS.map((name, index) => [name, { email: emailOf(name), code: TEST_CODE, smokeBypass: "local", refreshToken: sessions[index].refreshToken }]))
 
-/** Gives each account the flags of an evaluation, and the path of this run to every account. */
+/**
+ * Gives each account the flags of an evaluation, and the path of this run to every account. A run that was stopped leaves its
+ * open chat turns behind, and the API then refuses those accounts for 5 minutes, so this also ends them.
+ */
 function prepareAccounts({ database }, ids, path) {
+  psql(`DELETE FROM "DistributedRateLimitBuckets" WHERE "PolicyName" = 'chat-in-flight'`, database)
   for (const flag of ["astra_eval_trace", "astra_eval_unmetered"]) {
     psql(`INSERT INTO "AppFeatureFlagAccounts" ("FlagKey", "UserId", "CreatedAtUtc") SELECT '${flag}', unnest('{${ids.join(",")}}'::uuid[]), now() ON CONFLICT DO NOTHING`, database)
   }
@@ -123,7 +128,7 @@ const alive = (pid) => {
  * One evaluation at a time: each run uses the API, the database and the accounts of slot 9. A run waits while the process
  * named in the lock file lives, and it takes the lock of a process that ended. The returned function gives the lock back.
  */
-export async function holdSlot(state, wait = 60_000) {
+export async function holdSlot(state, wait = 2_000) {
   const lock = join(state, "evaluation.lock")
   let told = false
   for (;;) {
@@ -170,15 +175,16 @@ async function evaluate(target, path, run, options) {
   // An agent has no AWS login: the factory gives it the key in ORBIT_EVAL_KEY.
   const key = process.env.ORBIT_EVAL_KEY || must("aws", ["ssm", "get-parameter", "--with-decryption", "--name", EVALUATION_KEY, "--query", "Parameter.Value", "--output", "text"])
   await upServices(target)
-  must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
+  // An incremental build can keep a stale output, and the API then answers 500 to a request that the source accepts.
+  must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo", "--no-incremental"], { cwd: api })
   if (!existsSync(join(astra, "node_modules"))) must("npm", ["ci", "--no-audit", "--no-fund"], { cwd: astra })
   must("node", [join(astra, "generate-catalog.mjs"), api], { cwd: ui })
 
-  await start(target, origin, evaluationEnvironment(ports, { commit, key, certificate }))
+  await start(target, origin, certificate, evaluationEnvironment(ports, { commit, key, certificate }))
   const sessions = signIn(origin, certificate)
   const ids = sessions.map(({ userId }) => userId)
   prepareAccounts(ports, ids, path)
-  await start(target, origin, evaluationEnvironment(ports, { commit, key, certificate, ids }))
+  await start(target, origin, certificate, evaluationEnvironment(ports, { commit, key, certificate, ids }))
 
   const accounts = join(state, "accounts.json")
   for (const file of [accounts, `${accounts}.lock`, `${accounts}.refresh-failed`]) rmSync(file, { force: true })

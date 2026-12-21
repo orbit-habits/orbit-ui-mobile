@@ -1046,6 +1046,8 @@ describe('the field expectations', () => {
   it.each([
     [{ contains: ['cara de barro'] }, 'Cinema: Cara-De-Barro', true],
     [{ contains: ['dentist'] }, 'Dentista', true],
+    [{ contains: ['workout'] }, 'Work out', true],
+    [{ contains: ['workout'] }, 'Work', false],
     [{ contains: ['dentist'] }, 'Médico', false],
     [{ monthDay: '11-07' }, '2027-11-07', true],
     [{ monthDay: '11-07' }, '2026-07-11', false],
