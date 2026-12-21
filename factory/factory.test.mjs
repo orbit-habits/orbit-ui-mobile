@@ -8,7 +8,7 @@ import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
-import { backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
+import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
@@ -371,6 +371,18 @@ test("the proof runs the classes of an API test file, not the name of the file",
   assert.equal(testFilter("public sealed partial class AiApprovalPathTests { [Fact] public void A() {} }"), "FullyQualifiedName~.AiApprovalPathTests.|FullyQualifiedName~+AiApprovalPathTests.")
   assert.equal(testFilter("public class Outer { public class Inner { [Fact] public void A() {} } }"), "FullyQualifiedName~.Outer.|FullyQualifiedName~+Outer.|FullyQualifiedName~.Inner.|FullyQualifiedName~+Inner.")
   assert.equal(testFilter("public static class Builder { }"), null)
+})
+
+test("one report of dotnet test gives the result of each API test file", () => {
+  const entry = (id, name, outcome, message = "") => `<UnitTestResult executionId="e${id}" testId="${id}" testName="A.${name}.Works(text: &quot;x&quot;)" outcome="${outcome}">${message && `<Output><ErrorInfo><Message>${message}</Message></ErrorInfo></Output>`}</UnitTestResult>`
+  const definition = (id, name) => `<UnitTest name="A.${name}.Works" storage="a.dll" id="${id}"><Execution id="e${id}" /><TestMethod codeBase="a.dll" className="A.${name}" name="Works" /></UnitTest>`
+  const report = `<Results>${entry(1, "GoodTests", "Passed")}${entry(2, "BadTests", "Passed")}${entry(3, "BadTests", "Failed", "Expected 1")}${entry(4, "Outer+InnerTests", "Passed")}${entry(5, "SkippedTests", "NotExecuted")}</Results>`
+    + `<TestDefinitions>${definition(1, "GoodTests")}${definition(2, "BadTests")}${definition(3, "BadTests")}${definition(4, "Outer+InnerTests")}${definition(5, "SkippedTests")}</TestDefinitions>`
+  const files = ["GoodTests", "BadTests", "InnerTests", "SkippedTests", "AbsentTests"].map((name) => ({ file: name, classes: [name] }))
+  const results = apiResults(report, files)
+  assert.deepEqual(results.map(({ file, ok }) => [file, ok]), [["GoodTests", true], ["BadTests", false], ["InnerTests", true], ["SkippedTests", false], ["AbsentTests", false]])
+  assert.match(results[1].output, /BadTests.*\nExpected 1/)
+  assert.match(results[4].output, /no test ran for AbsentTests/)
 })
 
 test("a release takes the newest commit that every suite passed", () => {
