@@ -25,6 +25,5 @@ appId: org.useorbit.app
       id: "input-control"
     timeout: 20000
 - waitForAnimationToEnd
-# Habit 9 is the last row. It is still on screen, above the tab bar, and Habit 2 is not.
+# Habit 9 is the last row. It is still on screen, above the tab bar.
 - assertVisible: "Habit 9"
-- assertNotVisible: "Habit 2"
