@@ -449,7 +449,7 @@ function webFlow({ ports, ui, state }, files) {
   const web = join(ui, "apps", "web")
   const result = spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", ...files.map((file) => relative(web, file))], {
     cwd: web,
-    env: { ...process.env, FLOW_BASE_URL: `http://localhost:${ports.web}`, FLOW_OUTPUT: join(state, "flows", "web"), FLOW_EVERY: files.length === 0 ? "1" : "0" },
+    env: { ...process.env, FLOW_BASE_URL: `http://localhost:${ports.web}`, FLOW_OUTPUT: join(state, "flows", "web") },
     stdio: "inherit",
   })
   process.exitCode = result.status ?? 1

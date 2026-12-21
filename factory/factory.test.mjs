@@ -276,7 +276,7 @@ test("a change to the app needs a flow, and a change to tools, texts or tests do
   assert.equal(needsFlow({ ui: ["apps/web/components/habits/habit-row.tsx"] }), true)
   assert.equal(needsFlow({ ui: ["packages/shared/src/i18n/en.json"] }), true)
   assert.equal(needsFlow({ api: ["src/Orbit.Api/Controllers/HabitsController.cs"] }), true)
-  assert.equal(needsFlow({ ui: ["apps/web/__tests__/a.test.tsx", "apps/web/e2e/flows/a.spec.ts", "factory/run.mjs", "DESIGN.md"], api: ["tests/Orbit.Domain.Tests/HabitTests.cs"] }), false)
+  assert.equal(needsFlow({ ui: ["apps/web/__tests__/a.test.tsx", "apps/web/e2e/flows/a.spec.ts", "apps/web/playwright.flows.config.ts", "factory/run.mjs", "DESIGN.md"], api: ["tests/Orbit.Domain.Tests/HabitTests.cs"] }), false)
 })
 
 test("the proof finds the flows of each kind and leaves their shared parts out", () => {
