@@ -358,7 +358,9 @@ async function verify({ ticket, folder, agent }) {
       const [step, broken] = await runStep("check").then(async (check) => (check === null ? ["proof", await runStep("proof")] : ["check", check]))
       if (broken === null) return null
       if (round === 2) return `the local ${step} fails:\n${broken}`
-      say(`#${ticket.number} ${step} failed: ${broken.split("\n")[0].slice(0, 200)}`)
+      const lines = broken.split("\n")
+      const first = lines.find((line) => line.startsWith("FAIL")) ?? lines[0]
+      say(`#${ticket.number} ${step} failed: ${first.slice(0, 200)}`)
       await agent.work(`${step}-fix`, `\`node ui/factory/${step}.mjs\` fails. Find the cause, fix it and commit.\n\n${broken}`)
       await changedIn(folder)
     }
