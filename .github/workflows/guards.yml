@@ -1,6 +1,6 @@
 name: Guards
 
-# The product rules that a type or a unit test cannot hold. `node factory/check.mjs` runs the same script on a pull request.
+# The product rules that a type or a unit test cannot hold. The check job of CI (`factory/check.mjs`) runs the same script on a pull request.
 on:
   workflow_dispatch:
   push:

@@ -4,13 +4,13 @@ The factory delivers the open tickets of `thomasluizon/orbit-tickets`. One agent
 
 1. `run.mjs` takes the most urgent ticket and makes a clean copy of the three repositories.
 2. The agent gets its own app, API, database and phones (`app.mjs`). It sees the problem in the app, writes a flow that fails, builds the change and makes the flow pass (`worker.md`).
-3. `check.mjs` runs the types, the lint and the tests that the change reaches. Two checks run at a time on the computer, and the others wait. `proof.mjs` runs each flow on the old code, where it must fail, and on the new code, where it must pass.
+3. `proof.mjs` runs each flow on the old code, where it must fail, and on the new code, where it must pass.
 4. A second agent reads a change to sign-in, money, the database or an old test (`review.md`).
-5. The factory opens the pull request. GitHub merges it when `CI` is green.
+5. The factory opens the pull request. CI runs `check.mjs` in parts on separate machines: the types, the lint and the tests that the change reaches. GitHub merges the pull request when `CI` is green, and a red CI goes back to the agent.
 
-A red step goes back to the agent. When the check, the proof or the review still refuses a finished change, a stronger model goes on in the same files. Any other failed attempt throws the work away, and the stronger model starts clean. After two failed attempts the ticket gets `needs:owner` with the reason, and the Mac shows a notice. To start it again, answer in a comment and remove the label.
+A red step goes back to the agent. When the proof or the review still refuses a finished change, a stronger model goes on in the same files. Any other failed attempt throws the work away, and the stronger model starts clean. After two failed attempts the ticket gets `needs:owner` with the reason, and the Mac shows a notice. To start it again, answer in a comment and remove the label.
 
-A lost network or a restart loses no work: the factory waits, and each agent goes on in its own session. After `main` gets a change to `factory/`, the factory stops at the first moment with no local check or proof, or after one hour, and launchd starts it again on the new code. The accounts and models stay the ones in `config.json`.
+A lost network or a restart loses no work: the factory waits, and each agent goes on in its own session. After `main` gets a change to `factory/`, the factory stops at the first moment with no proof, or after one hour, and launchd starts it again on the new code. The accounts and models stay the ones in `config.json`.
 
 | Need | Command |
 |---|---|

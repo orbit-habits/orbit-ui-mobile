@@ -340,13 +340,13 @@ async function weakensTest(folder) {
 /** A result that changed no file says that `main` already does the work, also when the agent wrote `done` with a measured proof. */
 export const isAlreadyDone = (result, changedRepositories) => result?.status === "already-done" || (result?.status === "done" && changedRepositories === 0)
 
-/** The local checks and proofs that run now. A restart kills them, and each one starts again from zero. */
+/** The proofs that run now. A restart kills them, and each one starts again from zero. */
 let checks = 0
 
-/** Newer factory code waits for a moment with no check or proof, for at most one hour. */
+/** Newer factory code waits for a moment with no proof, for at most one hour. */
 export const restartsNow = ({ newer, running, waited }) => newer && (running === 0 || waited > 3_600_000)
 
-/** The local check and the proof, then the second agent for a risky change. Returns null, or the reason of the failure. */
+/** The proof on the app, then the second agent for a risky change. CI runs the types, the lint and the complete tests on the pull request. Returns null, or the reason of the failure. */
 async function verify({ ticket, folder, agent }) {
   const runStep = async (step) => {
     if (hasPass(folder, step)) return null
@@ -364,7 +364,8 @@ async function verify({ ticket, folder, agent }) {
   }
   const settle = async () => {
     for (let round = 0; ; round += 1) {
-      const [step, broken] = await runStep("check").then(async (check) => (check === null ? ["proof", await runStep("proof")] : ["check", check]))
+      const step = "proof"
+      const broken = await runStep(step)
       if (broken === null) return null
       if (round === 2) return `the local ${step} fails:\n${broken}`
       const lines = broken.split("\n")

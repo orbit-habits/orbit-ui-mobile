@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { spawn, spawnSync } from "node:child_process"
+import { spawnSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -11,7 +11,7 @@ import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { flowsOf, needsFlow, testFilter } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
-import { inTurn, sleep } from "./shared.mjs"
+import { sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
 
@@ -179,7 +179,7 @@ test("a stop reaches each process under the agent, also a shell in its own proce
   assert.deepEqual(treeOf(table, [999]), [])
 })
 
-test("newer factory code waits for a moment with no check or proof, for at most one hour", () => {
+test("newer factory code waits for a moment with no proof, for at most one hour", () => {
   assert.equal(restartsNow({ newer: true, running: 0, waited: 0 }), true)
   assert.equal(restartsNow({ newer: true, running: 2, waited: 600_000 }), false)
   assert.equal(restartsNow({ newer: true, running: 2, waited: 3_700_000 }), true)
@@ -274,35 +274,6 @@ test("a release takes the newest commit that every suite passed", () => {
 test("Android and iPhone share the next version, and each store keeps its counter", () => {
   const android = [{ app_version: "1.3.9", android_version_code: "40" }, { app_version: "1.3.10", android_version_code: "41" }]
   assert.deepEqual(nextMobile(android, [{ app_version: "1.3.9", ios_build_number: "7" }]), { version: "1.3.11", code: 42, build: 8 })
-})
-
-test("two heavy checks run at a time, and a check that fails or is killed gives its place to the next one", async () => {
-  const ports = [45190, 45191]
-  const told = []
-  let now = 0
-  let most = 0
-  const check = (fails) =>
-    inTurn(
-      async () => {
-        now += 1
-        most = Math.max(most, now)
-        await sleep(50)
-        now -= 1
-        if (fails) throw new Error("red")
-        return "green"
-      },
-      { ports, tell: (text) => told.push(text) },
-    )
-  const ends = await Promise.allSettled([check(true), check(true), check(false), check(false)])
-  assert.deepEqual(ends.map(({ status }) => status), ["rejected", "rejected", "fulfilled", "fulfilled"])
-  assert.equal(most, 2)
-  assert.equal(told.length, 2)
-
-  const shared = new URL("./shared.mjs", import.meta.url).href
-  const other = spawn(process.execPath, ["--input-type=module", "-e", `import { inTurn, sleep } from ${JSON.stringify(shared)}; await inTurn(() => { console.log("holds"); return sleep(60_000) }, { ports: [45190] })`], { stdio: ["ignore", "pipe", "inherit"] })
-  await new Promise((done) => other.stdout.once("data", done))
-  const next = inTurn(() => "free", { ports: [45190], tell: () => other.kill("SIGKILL") })
-  assert.equal(await next, "free")
 })
 
 test("a refused change keeps its files and its branch for the stronger model, and its old result no longer counts", () => {
