@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { describeSupportFlowStep, SUPPORT_SUBJECT_OPTIONS, type SupportSubjectId } from '@orbit/shared/utils'
 import { FlowScreen } from '@/components/ui/flow-screen'
@@ -47,8 +48,18 @@ function SubjectOptions({ props }: Readonly<{ props: SupportFlowProps }>) {
   ))
 }
 
+function useFocusAfterQuestionTakesFocus() {
+  const [opened, setOpened] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setOpened(true), 0)
+    return () => clearTimeout(timer)
+  }, [])
+  return opened ? 1 : 0
+}
+
 function MessageStep({ props }: Readonly<{ props: SupportFlowProps }>) {
   const t = useTranslations()
+  const openedFocus = useFocusAfterQuestionTakesFocus()
   return (
     <>
       {props.error ? (
@@ -72,8 +83,7 @@ function MessageStep({ props }: Readonly<{ props: SupportFlowProps }>) {
         autoComplete="off"
         multiline
         rows={6}
-        autoFocus
-        focusRequest={props.messageFocusRequest}
+        focusRequest={props.messageFocusRequest + openedFocus}
         onBlur={props.onMessageBlur}
       />
       <SupportReplyEmail email={props.email} />
