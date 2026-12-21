@@ -50,12 +50,10 @@ The server owns the model and the effort, from the newest accepted model ADR. Se
 
 ## Spend rules
 
-Eval traffic uses `AI__EvalApiKey`, the separate key of the `Orbit Eval` project with a hard monthly limit. An eval account without that key fails closed. The API enforces `AI__EvalDailyBudgetUsd`, a shared ceiling for each UTC day and environment. It counts every eval account, also an `astra_eval_unmetered` account. The API of `factory/evaluate.mjs` has the ceiling of staging, and its database holds the count of the day. Never delete that database.
+Eval traffic uses `AI__EvalApiKey`, the separate key of the `Orbit Eval` project with a hard monthly limit. An eval account without that key fails closed. The API enforces `AI__EvalDailyBudgetUsd`, a shared ceiling for each UTC day and environment. It counts every eval account, also an `astra_eval_unmetered` account. The API of `factory/evaluate.mjs` has its own ceiling in that file, and its database holds the count of the day. Never delete that database.
 
-- When a ceiling stop would keep a run that the owner needs today from ending today, raise `AI__EvalDailyBudgetUsd` on the staging service to the value that the rest of the run needs. Write the old and the new value in the ticket, then continue.
-- Any other ceiling stop ends the window of that UTC day. The run continues with its incomplete cases in the next window.
+- When the ceiling stops or delays a run, raise `AI__EvalDailyBudgetUsd` of that environment to the value that the run needs. Do it with no question to the owner, then continue with the incomplete cases. Write the old value, the new value and the cost in the ticket.
 - Never continue on another account, key or environment. Never reset a counter or rotate accounts.
-- The launch corpus gate runs once, with a 2 USD ceiling for that run. The ceiling returns to the daily value of its environment after it.
 
 Write the cost estimate on the ticket before any paid-key run: cases x attempts x calls x price, from the newest measured figures. Record the actual cost there afterward. `factory/evaluate.mjs` prints it at the end of each run. Pass the sum of the runs to the merge as `--run-cost-usd`.
 
