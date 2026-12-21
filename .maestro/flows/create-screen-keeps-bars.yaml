@@ -1,8 +1,5 @@
 # A person scrolls Today to its end, presses the plus and comes back. Today is where they left it: the bars stayed while the create screen arrived, so the list did not move.
 appId: org.useorbit.app
-# Only Android clamps the scroll offset when the list grows, so only Android fails on the old code. iOS keeps the offset and must pass on both.
-tags:
-  - regression-android
 ---
 - runScript:
     file: parts/seed-habits.js
