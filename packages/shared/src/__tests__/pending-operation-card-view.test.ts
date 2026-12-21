@@ -352,6 +352,24 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(update.summarize([...base, description('By the river')])).toBe(`${before} · ${at} · By the river → ${messages.habits.frequency.everyDay} · ${at} · Around the park`)
   })
 
+  it('does not show a time or an end date that the habit never had on the before side', () => {
+    const at = messages.chat.preview.atTime.replace('{time}', 'clock:21:30')
+    const update = buildPendingOperationCardLabels({ ...operation, actionKey: 'updateHabit' }, (key, values) => translateMessages(messages, key, values), (value) => `clock:${value}`, locale)
+    const base = fields.filter((field) => !['sub_habits', 'parent_habit_id', 'description', 'due_time', 'end_date'].includes(field.field)).map((field) => ({ ...field, oldValue: field.field === 'frequency_quantity' ? '2' : field.newValue }))
+    base.push({ ...fields[0]!, field: 'days', newValue: '[]', proposedValue: [] })
+    const added = (field: string, oldValue: string | null, newValue: string) => ({ ...fields[0]!, field, oldValue, newValue, proposedValue: newValue })
+    const before = locale === 'en' ? 'Every 2 days' : 'A cada 2 dias'
+    const ends = messages.chat.preview.summary.endsOn.replace('{date}', '')
+    for (const empty of [null, '']) {
+      const labels = update.summarize([...base, added('due_time', empty, '21:30'), added('end_date', empty, '2027-01-31')])
+      expect(labels.startsWith(`${before} → `)).toBe(true)
+      expect(labels.split(' → ')[0]).not.toContain(at)
+      expect(labels.split(' → ')[1]).toContain(at)
+      expect(labels.split(' → ')[0]).not.toContain(ends)
+      expect(labels.split(' → ')[1]).toContain(ends)
+    }
+  })
+
   it('keeps a complete update cadence and its explicit boolean change', () => {
     const updateFields = fields.filter((field) => !['sub_habits', 'parent_habit_id'].includes(field.field)).map((field) => ({ ...field, oldValue: field.field === 'frequency_quantity' ? '2' : field.newValue }))
     updateFields.push({ ...fields[0]!, field: 'days', newValue: '[]', proposedValue: [] })
