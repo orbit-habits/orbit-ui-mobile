@@ -1907,7 +1907,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 2lh;
+  /* Two lines of the smaller type, so the card keeps its height when the guided flows flag answers after the first frame and the type size changes. */
+  min-height: 44px;
 }
 
 .today-astra-sentence > span:not([data-summary-skeleton], .sr-only) {
