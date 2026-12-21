@@ -95,16 +95,21 @@ export function weekOf(own, chat, now = Date.now()) {
 const RED = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"]
 const redChecks = (pull) => (pull.checks ?? []).filter((check) => check.isRequired && RED.includes(check.conclusion ?? check.state))
 
-/** `merged`, `closed`, `conflict`, `failed` or `waiting`. Only a required check decides. */
 /** GitHub sometimes leaves a green pull request with auto-merge on unmerged. After this time the factory merges it itself. */
 const STALL_MS = 10 * 60 * 1000
 
+/**
+ * `merged`, `closed`, `conflict`, `failed`, `stalled` or `waiting`. Only a required check decides. The stall time starts when
+ * auto-merge is on and the last required check has ended, because GitHub merges only after both.
+ */
 export function verdictOf(pull, now = Date.now()) {
   if (pull.state !== "OPEN") return pull.state.toLowerCase()
   if (pull.mergeable === "CONFLICTING") return "conflict"
   if (redChecks(pull).length > 0) return "failed"
-  const enabled = Date.parse(pull.autoMergeRequest?.enabledAt ?? "")
-  return pull.mergeStateStatus === "CLEAN" && now - enabled > STALL_MS ? "stalled" : "waiting"
+  if (pull.mergeStateStatus !== "CLEAN" || !pull.autoMergeRequest) return "waiting"
+  const ends = (pull.checks ?? []).filter((check) => check.isRequired).map((check) => Date.parse(check.completedAt ?? check.createdAt ?? ""))
+  const green = Math.max(Date.parse(pull.autoMergeRequest.enabledAt), ...ends)
+  return now - green > STALL_MS ? "stalled" : "waiting"
 }
 
 export function pullTextOf(ticket, result) {
@@ -454,8 +459,8 @@ async function land({ ticket, folder, agent, branch, pulls }) {
 const PULL_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
   state mergeable mergeStateStatus headRefOid autoMergeRequest{enabledAt}
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
-    ... on CheckRun{name conclusion detailsUrl isRequired(pullRequestNumber:$number)}
-    ... on StatusContext{name:context state targetUrl isRequired(pullRequestNumber:$number)}}}}}}}}}}`
+    ... on CheckRun{name conclusion completedAt detailsUrl isRequired(pullRequestNumber:$number)}
+    ... on StatusContext{name:context state createdAt targetUrl isRequired(pullRequestNumber:$number)}}}}}}}}}}`
 
 async function readPull(name, number) {
   const [owner, repository] = REPOSITORIES[name].split("/")
@@ -479,6 +484,7 @@ async function merge({ ticket, folder, agent, branch, name, number }) {
   const cwd = join(folder, name)
   let fixes = 0
   let rebases = 0
+  let forced = false
   for (;;) {
     const pull = await readPull(name, number)
     const verdict = verdictOf(pull)
@@ -501,9 +507,11 @@ async function merge({ ticket, folder, agent, branch, name, number }) {
       await changedIn(folder)
       await git(cwd, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`)
       await untilMoved(name, number, pull.headRefOid)
-    } else if (verdict === "stalled") {
+    } else if (verdict === "stalled" && !forced) {
+      // GitHub can merge it in the same moment. The next read of the pull request decides, so a failed merge only waits.
+      forced = true
       say(`#${ticket.number} ${name}#${number} is green with auto-merge on for more than ${STALL_MS / 60_000} min: the factory merges it`)
-      await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--delete-branch"])
+      await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--delete-branch"]).catch((error) => say(`#${ticket.number} ${name}#${number} did not merge: ${error.message.slice(0, 200)}`))
     } else if (!pull.autoMergeRequest) {
       await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--auto", "--delete-branch"])
     }

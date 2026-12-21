@@ -106,12 +106,16 @@ test("only a required check decides a pull request", () => {
   assert.equal(verdictOf(pull([], { state: "MERGED" })), "merged")
 })
 
-test("a green pull request whose auto-merge waits for more than ten minutes is stalled", () => {
-  const pull = (enabledAt, mergeStateStatus = "CLEAN") => ({ state: "OPEN", mergeable: "MERGEABLE", mergeStateStatus, checks: [], autoMergeRequest: { enabledAt } })
-  const now = Date.parse("2026-12-21T07:11:00Z")
-  assert.equal(verdictOf(pull("2026-12-21T06:38:49Z"), now), "stalled")
-  assert.equal(verdictOf(pull("2026-12-21T07:05:00Z"), now), "waiting")
-  assert.equal(verdictOf(pull("2026-12-21T06:38:49Z", "BLOCKED"), now), "waiting")
+test("a pull request is stalled ten minutes after auto-merge is on and its last required check ended", () => {
+  const pull = (enabledAt, { mergeStateStatus = "CLEAN", checks = [] } = {}) => ({ state: "OPEN", mergeable: "MERGEABLE", mergeStateStatus, checks, autoMergeRequest: { enabledAt } })
+  const now = Date.parse("2026-12-21T07:28:43Z")
+  assert.equal(verdictOf(pull("2026-12-21T07:04:53Z"), now), "stalled")
+  assert.equal(verdictOf(pull("2026-12-21T07:25:00Z"), now), "waiting")
+  assert.equal(verdictOf(pull("2026-12-21T07:04:53Z", { mergeStateStatus: "BLOCKED" }), now), "waiting")
+  const lateCheck = [{ isRequired: true, conclusion: "SUCCESS", completedAt: "2026-12-21T07:28:30Z" }, { isRequired: false, conclusion: "SUCCESS", completedAt: "2026-12-21T06:00:00Z" }]
+  assert.equal(verdictOf(pull("2026-12-21T07:04:53Z", { checks: lateCheck }), now), "waiting")
+  const earlyCheck = [{ isRequired: true, state: "SUCCESS", createdAt: "2026-12-21T07:10:00Z" }]
+  assert.equal(verdictOf(pull("2026-12-21T07:04:53Z", { checks: earlyCheck }), now), "stalled")
   assert.equal(verdictOf({ state: "OPEN", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", checks: [], autoMergeRequest: null }, now), "waiting")
 })
 
