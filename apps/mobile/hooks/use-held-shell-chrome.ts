@@ -1,8 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { SHELL_ROOT_PATHS } from '@orbit/shared/utils'
 
-// The longest that the bars stay when the push never reports its end.
-const HOLD_LIMIT_MS = 3000
+const HOLD_LIMIT_WHEN_PUSH_NEVER_ENDS_MS = 3000
 
 const openedScreens = new Map<string, number>()
 const listeners = new Set<() => void>()
@@ -32,7 +31,7 @@ export function useHeldShellChrome(pathname: string, withoutChrome: boolean, rou
   const heldFrom = withoutChrome && opened === state.opened ? state.heldFrom : null
   useEffect(() => {
     if (heldFrom === null) return undefined
-    const timer = setTimeout(() => setState((current) => ({ ...current, heldFrom: null })), HOLD_LIMIT_MS)
+    const timer = setTimeout(() => setState((current) => ({ ...current, heldFrom: null })), HOLD_LIMIT_WHEN_PUSH_NEVER_ENDS_MS)
     return () => clearTimeout(timer)
   }, [heldFrom])
   return heldFrom

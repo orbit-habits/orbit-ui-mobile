@@ -119,6 +119,15 @@ function AccountAutomaticEffects({ profile }: Readonly<{ profile: ReturnType<typ
   return null
 }
 
+const SHELL_CHROME_FREE_SEGMENTS: readonly (string | undefined)[] = [
+  'login', 'auth-callback', 'chat', 'step-up', 'upgrade', 'wrapped', 'privacy', 'terms', 'r',
+]
+
+function hidesShellChrome(pathname: string, topSegment: string | undefined, heldFrom: string | null) {
+  if (pathname === '/habits/new' && heldFrom === null) return true
+  return SHELL_CHROME_FREE_SEGMENTS.includes(topSegment)
+}
+
 function RootLayoutNav() {
   const { t } = useTranslation()
   const router = useRouter()
@@ -156,17 +165,7 @@ function RootLayoutNav() {
     linkingUrl,
   )
   const heldFrom = useHeldShellChrome(pathname, pathname === '/habits/new', 'habits/new')
-  const hideAppShellChrome =
-    (pathname === '/habits/new' && heldFrom === null) ||
-    topSegment === 'login' ||
-    topSegment === 'auth-callback' ||
-    topSegment === 'chat' ||
-    topSegment === 'step-up' ||
-    topSegment === 'upgrade' ||
-    topSegment === 'wrapped' ||
-    topSegment === 'privacy' ||
-    topSegment === 'terms' ||
-    topSegment === 'r'
+  const hideAppShellChrome = hidesShellChrome(pathname, topSegment, heldFrom)
 
   const showBottomNav = isAuthenticated && !hideAppShellChrome
   const shellPathname = heldFrom ?? pathname
