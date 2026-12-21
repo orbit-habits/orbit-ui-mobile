@@ -10,6 +10,21 @@ const NO_HABITS_FOR_PERIOD = 'NO_HABITS_FOR_PERIOD'
 /** What the 30-day window of Progresso can show. `locked` is the Pro gate, `empty` is the window with no habit. */
 export type ProgressWindowStatus = 'locked' | 'loading' | 'empty' | 'error' | 'ready'
 
+/**
+ * TanStack Query v5 sets a query that errored with no data back to `pending` when it refetches, so a person with no habit would see the placeholders again at each refetch.
+ * Returns the error to hold while that refetch runs, or null once the query has an answer.
+ * https://github.com/TanStack/query/blob/main/packages/query-core/src/query.ts
+ */
+export function nextHeldNoHabitsError(query: { readonly data?: unknown; readonly error: unknown; readonly isError: boolean }, held: unknown): unknown {
+  if (query.isError) return extractBackendErrorCode(query.error) === NO_HABITS_FOR_PERIOD ? query.error : null
+  return query.data === undefined ? held : null
+}
+
+export function holdNoHabitsWhileRefetching<Q extends { readonly isLoading: boolean }>(query: Q, held: unknown): Q {
+  if (!held || !query.isLoading) return query
+  return { ...query, error: held, isError: true, isLoading: false, isPending: false, status: 'error' }
+}
+
 export function resolveProgressWindowStatus(query: {
   readonly data?: RetrospectiveResponse | undefined
   readonly error: unknown
