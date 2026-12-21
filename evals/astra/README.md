@@ -336,9 +336,9 @@ gate verdict. The gate passes when:
   any preview, and keeps that count);
 - one model call costs at most 0.0009 USD, the D147 limit of the `orbit-api` `AiInputBudgetTests`.
 
-The merge also records its verdict in `eval-gate.json` of the driver state directory, under the API commit of
-the last build that it measured. The release train releases an API commit that changes the AI to production
-only with a `pass` there (`tools/lib/release-train.mjs`).
+The merge also records its verdict in `eval-gate.json` of the factory state folder (`stateDirectory` in
+`tools/lib/eval-hold.mjs`), under the API commit of the last build that it measured. `factory/release.mjs` releases an API
+commit that changes the AI to production only with a `pass` there.
 
 The baseline is the merged report of `main` in which every case has a verdict. The merge refuses a window
 summary, a report of another corpus and a report with an incomplete case. The baseline run of `main`
@@ -417,7 +417,7 @@ build. Each other case keeps its verdict of the first build.
 
 Offline checks (`npm test --prefix evals/astra -- __tests__/core-outcome.test.mjs __tests__/core-corpus.test.mjs
 __tests__/core-report.test.mjs __tests__/core-cli.test.mjs`) replay recorded staging streams of the
-owner's Water request through the real driver, grader and promptfoo CLI. One stream is the recorded
+owner's Water request through the real client path, grader and promptfoo CLI. One stream is the recorded
 reply that held only a list card for a log; the grader must fail it. They never prove live behavior.
 
 ### Proactive offer gate
@@ -705,7 +705,7 @@ description, days, interval weeks, due times, reminders, slip alert, flags, end 
 |---|---|
 | `ORBIT_EVAL_BASE_URL` | `https://localhost:5109` (the API of `factory/evaluate.mjs`), `https://orbit-api-staging-uqu2.onrender.com` (staging) or `https://api.useorbit.org` (production); destructive fixture resets reject every other origin and every non-eval account |
 | `ORBIT_EVAL_CREDENTIALS_FILE` | Private JSON file containing account refresh tokens and the stable habit registry; owned by the runner user, regular file, mode 600 |
-| `ORBIT_EVAL_GRADER` | From `evals/astra`, set `file://$PWD/claude-grader.mjs` for the installed Claude Code CLI grader (it runs on a row that the driver names, see the grader section); promptfoo resolves a relative `file://` grader from the folder of the run's config, so a relative value fails the core runs in `core/` |
+| `ORBIT_EVAL_GRADER` | From `evals/astra`, set `file://$PWD/claude-grader.mjs` for the installed Claude Code CLI grader (it signs in as the first Claude account of the factory, see the grader section); promptfoo resolves a relative `file://` grader from the folder of the run's config, so a relative value fails the core runs in `core/` |
 | `OPENAI_API_KEY` | Grader credential when using an OpenAI provider; Astra uses the refreshed Orbit bearer token |
 | `ORBIT_EVAL_HABIT_ID` | Optional existing Water UUID to adopt on the Pro account; must agree with its private registry |
 | `ORBIT_EVAL_SECOND_HABIT_ID` | Optional existing Walk UUID to adopt on the Pro account; must agree with its private registry |
@@ -880,17 +880,11 @@ relative `file://` grader from the folder of the run's config, and the core conf
 turn, each graded run (`hooks.mjs`, and `core/hooks.mjs` when a case has a rubric or a same-title card answer) sends
 one small rubric through the configured grader from the folder of its config (`grader-preflight.mjs`). When the grader
 returns an error or no grade, the run stops before it spends the eval key. That check costs one grader call.
-The provider runs the installed Claude Code CLI (`claude` on the runner's `PATH`) on a Claude row that has room, never on the
-account of the runner by default. On each tick the driver writes `orbit-drive/claude-rows.json` in the git directory of
-this repository: the rows that a worker launch could take (Workers above 0, under the line of their day, no stop), the most
-free slots first. The grader takes the first one and sets `CLAUDE_CONFIG_DIR` to its profile, or removes it for the row of
-the default config. While the file names no row, is older than 30 minutes or is missing, the grade waits, reads it again each
-minute and prints one line that says so, so an eval run needs a running driver. `ORBIT_EVAL_HOLD_DIR` names another driver
-state directory (the offline tests use it). Every `ANTHROPIC_`, `CLAUDE_CODE_`, `CCR_` and `ORBIT_EVAL_` variable and
-`AWS_BEARER_TOKEN_BEDROCK` are removed, so the sign-in of that profile is the only credential the CLI can select. After that
-filter, the child also gets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`: the grading prompt holds Astra's answer, and the CLI would
-otherwise turn an `@/path` mention in it into a file attachment. The offline test holds the removed variables equal to the
-worker launch. From the harness the grader imports only `tools/lib/eval-hold.mjs`, which needs no package.
+The provider runs the installed Claude Code CLI (`claude` on the runner's `PATH`), signed in as the first Claude account
+of `factory/config.json`, or as the account whose home `ORBIT_EVAL_CLAUDE_HOME` names. Every `ANTHROPIC_`, `CLAUDE_CODE_`,
+`CCR_` and `ORBIT_EVAL_` variable and `AWS_BEARER_TOKEN_BEDROCK` are removed, so the sign-in of that account is the only
+credential the CLI can select. After that filter, the child also gets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`: the grading
+prompt holds Astra's answer, and the CLI would otherwise turn an `@/path` mention in it into a file attachment.
 The grader spends no eval key and does not count against the 0.50 USD daily eval ceiling.
 The provider executes
 `claude -p --model claude-opus-5-5 --output-format json --json-schema <schema JSON> --tools "" --strict-mcp-config --safe-mode --no-session-persistence`
