@@ -3,7 +3,7 @@
  * The model of a local API. The factory API has no AI key, so a flow that opens a chat preview needs an answer that
  * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls, and it knows one request:
  * "Change <habit> to <weekdays> with the description <text>" or "Change <habit> to <weekdays> at <HH:mm> until <date>" proposes an update_habit call, as the model does: daily with weekdays is Day, 1. Anything else gets one
- * short text answer, and "Fail this turn" gets a provider error. Orbit code runs as in production: tools, previews and the database are real.
+ * short text answer, and "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts. Orbit code runs as in production: tools, previews and the database are real.
  * With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
  */
 import { createServer } from "node:http"
@@ -33,10 +33,10 @@ export function proposal(input) {
 /** A composition client asks for a tool-free reply as {"aiMessage", "kind":"answer"}, and a plain text is no answer for it. */
 const asksForJsonAnswer = (request) => JSON.stringify(request).includes("kind=answer")
 
-/** True when the last user message asks for a failed turn, as a provider that is down. */
+/** True when the last user message is "Plan my week": the flow of a failed turn needs a provider that is down. */
 export function failsTurn(input) {
   const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
-  return /^Fail this turn$/i.test(user ? textOf(user).trim() : "")
+  return /^Plan my week$/i.test(user ? textOf(user).trim() : "")
 }
 
 /** Every required field of the tool, null unless the proposal sets it. */
