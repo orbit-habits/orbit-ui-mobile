@@ -14,6 +14,12 @@ import { apiEnvironment, background, context, must, psql, setFlags, stop, TEST_C
 const SLOT = 9
 const EVAL_KEY = "/orbit/staging/api/AI__EvalApiKey"
 const ACCOUNTS = ["ORBIT_EVAL_TOKEN", ...Array.from({ length: 7 }, (_, index) => `ORBIT_EVAL_TOKEN_${index + 2}`)]
+/**
+ * The attempts that run at once. Each chat call asks the provider for about 48,000 tokens. Eight attempts at once reached the
+ * provider limit of 2,000,000 tokens per minute, and the API answered each throttled turn with AI_UNAVAILABLE, which fails
+ * the attempt. Four attempts at once use about half of that limit.
+ */
+const PARALLEL = 4
 const PAYMENT_SETTINGS = [
   ...["MonthlyPriceIdUsd", "YearlyPriceIdUsd", "MonthlyPriceIdBrl", "YearlyPriceIdBrl"].map((name) => `Stripe__${name}`),
   ...["PackageName", "ServiceAccountJson", "ProductId", "MonthlyBasePlanId", "YearlyBasePlanId", "ReferralOfferId", "RtdnAudience", "RtdnServiceAccountEmail"].map((name) => `GooglePlay__${name}`),
@@ -183,12 +189,12 @@ async function evaluate(target, path, run, options) {
     ORBIT_EVAL_CREDENTIALS_FILE: accounts,
     ORBIT_EVAL_GRADER: `file://${join(astra, "claude-grader.mjs")}`,
     ORBIT_EVAL_ASTRA_PATH: path,
-    ORBIT_EVAL_POOL_SIZE: String(ACCOUNTS.length),
+    ORBIT_EVAL_POOL_SIZE: String(PARALLEL),
   }
   const before = spentToday(ports)
   const failed = []
   for (const name of run ? [run] : ["must-pass", "other"]) {
-    const args = ["promptfoo", "eval", "--config", `core/${name}.promptfooconfig.yaml`, "--max-concurrency", String(ACCOUNTS.length), ...options]
+    const args = ["promptfoo", "eval", "--config", `core/${name}.promptfooconfig.yaml`, "--max-concurrency", String(PARALLEL), ...options]
     const code = await new Promise((done) => {
       spawn("npx", args, { cwd: astra, env: environment, stdio: "inherit" }).on("exit", done)
     })
