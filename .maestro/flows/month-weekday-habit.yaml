@@ -2,6 +2,7 @@
 appId: org.useorbit.app
 tags:
   - regression-android
+  - regression-ios
 ---
 - runFlow: parts/sign-in.yaml
 - scrollUntilVisible:
