@@ -14,17 +14,18 @@ const usage = { input_tokens: 1, output_tokens: 1, total_tokens: 2, input_tokens
 
 const textOf = (message) => (typeof message.content === "string" ? message.content : (message.content ?? []).map((part) => part.text ?? "").join(""))
 
-/** The update_habit call for "Change Walk to Tuesdays and Thursdays with the description Around the park" or "... at 09:00 until 2027-01-31", or null. */
+/** The update_habit call for "Change Walk to Tuesdays and Thursdays with the description Around the park", "... at 09:00 until 2027-01-31" or only "Change Walk to Tuesdays and Thursdays" (days alone, no frequency), or null. */
 export function proposal(input) {
   const messages = input.filter((item) => item.type === "message")
   const user = messages.findLast((item) => item.role === "user")
-  const asked = /^Change (.+?) to (.+?)(?: with the description (.+)| at (\d{2}:\d{2}) until (\d{4}-\d{2}-\d{2}))$/.exec(user ? textOf(user).trim() : "")
+  const asked = /^Change (.+?) to (.+?)(?: with the description (.+)| at (\d{2}:\d{2}) until (\d{4}-\d{2}-\d{2}))?$/.exec(user ? textOf(user).trim() : "")
   if (!asked || input.some((item) => item.type === "function_call_output")) return null
   const [, title, when, description, dueTime, endDate] = asked
   const days = WEEKDAYS.filter((day) => when.includes(day))
   const index = messages.filter((item) => item.role === "system").map(textOf).join("\n")
   const habit = new RegExp(`- "${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" \\| (\\S+)`).exec(index)
   if (!habit || days.length === 0) return null
+  if (!description && !dueTime) return { habit_id: habit[1], days }
   const change = description ? { description: description.replace(/\.$/, "") } : { due_time: dueTime, end_date: endDate }
   return { habit_id: habit[1], frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days, ...change }
 }

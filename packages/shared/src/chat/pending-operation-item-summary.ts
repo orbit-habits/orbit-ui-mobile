@@ -169,7 +169,7 @@ function additionalChanges(
 }
 
 function scheduleAndListChanges(field: PendingOperationChange, translate: PreviewTranslation, formatTime: (value: string) => string, locale: string, hasCadence: boolean, monthly: boolean): string[] {
-  if (field.field === 'days' && !hasCadence) return [weekdaySummary(field, translate)]
+  if (field.field === 'days' && !hasCadence) return field.oldValue === field.newValue && !weekdayNames(field).length ? [] : [weekdaySummary(field, translate)]
   if (field.field === 'month_days' && !hasCadence) return monthDaySummary(field, translate, monthly)
   if (['due_date', 'date', 'due_time'].includes(field.field) && !field.newValue) return [translate(`chat.preview.summary.${field.field === 'due_time' ? 'removeTime' : 'removeDate'}`)]
   if (field.field === 'end_date') return [field.newValue ? translate('chat.preview.summary.endsOn', { date: formatLocaleDate(parseAPIDate(field.newValue), locale, { dateStyle: 'medium' }) }) : translate('chat.preview.summary.removeEndDate')]
@@ -185,8 +185,12 @@ function createReminderSummary(fields: readonly PendingOperationChange[], transl
   return reminders.join(', ') || translate('chat.preview.summary.sendReminders')
 }
 
+function weekdayNames(field: PendingOperationChange): string[] {
+  return PENDING_OPERATION_WEEKDAYS.filter((day) => Array.isArray(field.proposedValue) ? field.proposedValue.includes(day) : field.newValue?.split(',').some((name) => name.trim() === day))
+}
+
 function weekdaySummary(field: PendingOperationChange, translate: PreviewTranslation): string {
-  return PENDING_OPERATION_WEEKDAYS.filter((day) => Array.isArray(field.proposedValue) ? field.proposedValue.includes(day) : field.newValue?.split(',').some((name) => name.trim() === day)).map((day) => translate(`dates.daysShort.${day.toLowerCase()}`)).join(', ') || translate('chat.preview.summary.clearDays')
+  return weekdayNames(field).map((day) => translate(`dates.daysShort.${day.toLowerCase()}`)).join(', ') || translate('chat.preview.summary.clearDays')
 }
 
 function readMonthDays(field: PendingOperationChange): number[] | null {
