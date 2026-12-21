@@ -92,6 +92,22 @@ export async function invalidateAgentQueries(queryClient: QueryClient): Promise<
  * it would hold the reconciliation pending, and every next send with it, for as long as the query stays cached.
  */
 export async function reconcileAgentQueries(queryClient: QueryClient): Promise<void> {
+  reconcilingAgentQueries += 1
+  try {
+    await refetchAgentQueries(queryClient)
+  } finally {
+    reconcilingAgentQueries -= 1
+  }
+}
+
+let reconcilingAgentQueries = 0
+
+/** True while the chat refresh refetches cached queries, so a read of an entity that is gone does not toast over the conversation. */
+export function isReconcilingAgentQueries(): boolean {
+  return reconcilingAgentQueries > 0
+}
+
+async function refetchAgentQueries(queryClient: QueryClient): Promise<void> {
   await waitForHabitListWrites(queryClient)
   const queries = AGENT_INVALIDATION_KEY_FAMILIES.flatMap((queryKey) => {
     void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { createUseDelayedLoading } from '@orbit/shared/hooks'
+import { createUseDelayedLoading, isReconcilingAgentQueries } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { CancelledError, hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { habitListQueryOptions, adjacentHabitDayFilters, dropStaleHabitDeletion, isCachedHabitDeleted, habitKeys, pickQueryFields, waitForHabitListWrites, QUERY_STALE_TIMES, type HabitListOptions } from '@orbit/shared/query'
@@ -43,6 +43,8 @@ const habitPageSchema = createPaginatedSchema(habitScheduleItemSchema)
 export const EMPTY_HABITS_BY_ID: Map<string, NormalizedHabit> = new Map()
 export const EMPTY_CHILDREN_BY_PARENT: Map<string, string[]> = new Map()
 export const EMPTY_NORMALIZED_HABITS: NormalizedHabit[] = []
+
+const handlesErrorWhileChatRefreshes = () => ({ handlesError: isReconcilingAgentQueries() })
 
 const useDelayedLoading = createUseDelayedLoading({ useState, useEffect })
 const habitListAdapters = {
@@ -108,7 +110,7 @@ export function useHabitDetail(id: string | null) {
     queryKey: habitKeys.detail(id ?? ''),
     queryFn: async ({ signal }) => {
       if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitDetailSchema.parse(await fetchJson<unknown>(API.habits.get(id ?? ''), undefined, undefined, signal))
+      return habitDetailSchema.parse(await fetchJson<unknown>(API.habits.get(id ?? ''), undefined, handlesErrorWhileChatRefreshes(), signal))
     },
     enabled: !!id && !isCachedHabitDeleted(queryClient, id),
     staleTime: QUERY_STALE_TIMES.habits,
@@ -128,7 +130,7 @@ export function useHabitMetrics(id: string | null) {
     queryKey: habitKeys.metrics(id ?? ''),
     queryFn: async ({ signal }) => {
       if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitMetricsSchema.parse(await fetchJson<unknown>(API.habits.metrics(id ?? ''), undefined, undefined, signal))
+      return habitMetricsSchema.parse(await fetchJson<unknown>(API.habits.metrics(id ?? ''), undefined, handlesErrorWhileChatRefreshes(), signal))
     },
     enabled: !!id && !isCachedHabitDeleted(queryClient, id),
     staleTime: QUERY_STALE_TIMES.habits,
@@ -147,7 +149,7 @@ export function useHabitLogs(id: string | null) {
     queryKey: habitKeys.logs(id ?? ''),
     queryFn: async ({ signal }) => {
       if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitLogSchema.array().parse(await fetchJson<unknown>(`${API.habits.get(id ?? '')}/logs`, undefined, undefined, signal))
+      return habitLogSchema.array().parse(await fetchJson<unknown>(`${API.habits.get(id ?? '')}/logs`, undefined, handlesErrorWhileChatRefreshes(), signal))
     },
     enabled: !!id && !isCachedHabitDeleted(queryClient, id),
     staleTime: QUERY_STALE_TIMES.habits,
@@ -161,7 +163,7 @@ export function useHabitFullDetail(id: string | null) {
     queryKey: habitKeys.fullDetail(id ?? ''),
     queryFn: async ({ signal }) => {
       if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitFullDetailSchema.parse(await fetchJson<unknown>(API.habits.detail(id ?? ''), undefined, undefined, signal))
+      return habitFullDetailSchema.parse(await fetchJson<unknown>(API.habits.detail(id ?? ''), undefined, handlesErrorWhileChatRefreshes(), signal))
     },
     enabled: !!id && !isCachedHabitDeleted(queryClient, id),
     staleTime: QUERY_STALE_TIMES.habits,
