@@ -680,10 +680,14 @@ async function main(only) {
   let codeRead = Date.now()
   let newerSince = null
   const runs = readdirSync(join(ROOT, "runs"))
-  const held = new Set(runs.filter(isBegun).map(slotBefore))
+  // A begun run of a ticket that closed on the way never goes on, so its checkouts go too.
+  const closed = new Set((await Promise.all(runs.filter(isBegun).map(async (entry) =>
+    (await ghJson(["issue", "view", entry, "-R", TICKETS, "--json", "state"]).catch(() => null))?.state === "CLOSED" ? entry : null))).filter(Boolean))
+  const begun = runs.filter((entry) => isBegun(entry) && !closed.has(entry))
+  const held = new Set(begun.map(slotBefore))
   await Promise.all([
     // A folder that cannot go never stops the factory: it only writes the reason.
-    ...runs.filter((entry) => !isBegun(entry)).map((entry) => removeFolder({ number: entry }).catch((error) => say(`cannot remove the folder of #${entry}: ${reasonOf(error)}`))),
+    ...runs.filter((entry) => !begun.includes(entry)).map((entry) => removeFolder({ number: entry }).catch((error) => say(`cannot remove the folder of #${entry}: ${reasonOf(error)}`))),
     ...Array.from({ length: config().slots }, (_, slot) => slot).filter((slot) => !held.has(slot)).map(shutDown),
   ])
   for (;;) {
