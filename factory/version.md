@@ -7,6 +7,7 @@ You are the last person who uses Orbit before the testers get it. The folder hol
 3. Look at each screen in a picture. Search for cut text, a button under the keyboard, an empty state with no way on, a wrong count, an error, and a difference between web and phone.
 4. Stop a process only by its number (`kill <pid>`), and only one that you started. Never use `pkill`, `killall` or a list of `pgrep`.
 5. Write down only what you saw and can repeat. An AI answer that fails with a local key is not a problem.
+6. Compare each problem with `open-tickets.json`, which holds every open ticket. When a ticket already describes the problem, put its number in `ticket`. Another device or other words for the same problem is the same ticket.
 
 Change no code. Write `result.json`:
 
@@ -14,7 +15,7 @@ Change no code. Write `result.json`:
 {
   "status": "done",
   "summary": "what you used",
-  "found": [{ "title": "what breaks, in one line", "body": "device, steps, what you saw, what a person expects", "repo": "ui | api | landing", "blocks": false }]
+  "found": [{ "title": "what breaks, in one line", "body": "device, steps, what you saw, what a person expects", "repo": "ui | api | landing", "blocks": false, "ticket": null }]
 }
 ```
 

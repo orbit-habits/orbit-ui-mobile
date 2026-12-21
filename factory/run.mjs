@@ -585,8 +585,9 @@ async function watchMain() {
 }
 
 /**
- * One version: an agent uses the whole app on every device, each problem becomes a ticket at the front of the queue, and
- * staging gets what is on `main`. Production waits for the owner.
+ * One version: an agent uses the whole app on every device, each problem that no open ticket holds becomes a ticket at the front
+ * of the queue, and staging gets what is on `main`. The agent has no GitHub login, so the open tickets wait in its folder.
+ * Production waits for the owner.
  */
 async function makeVersion(slot, pool) {
   const ticket = { number: "version", title: "Use the whole app", body: "", comments: [] }
@@ -598,13 +599,16 @@ async function makeVersion(slot, pool) {
       await discard(ticket, slot)
       await checkouts(ticket, branch)
     }
+    const open = await ghJson(["issue", "list", "-R", TICKETS, "--state", "open", "--limit", "1000", "--json", "number,title,body"])
+    writeFileSync(join(folder, "open-tickets.json"), JSON.stringify(open.map(({ number, title, body }) => ({ number, title, body: body.slice(0, 600) })), null, 1))
     // The second attempt has the strongest model, and this pass needs it from the start.
     const agent = agentOf({ ticket, slot, folder, attempt: 2, pool, branch, session: begun?.session })
     const run = readResult(folder) === null ? await agent.work("build", readFileSync(join(HERE, "version.md"), "utf8"), { resumed: begun !== null }) : { failed: null }
     const result = readResult(folder)
     if (result?.status !== "done") throw new Error(`Nobody used the whole app: ${run.failed ?? result?.summary ?? "the agent wrote no result"}`)
     const { found = [] } = result
-    for (const problem of found) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, ["priority:first", ...repoLabel(problem.repo)])}`)
+    const fresh = found.filter(({ ticket: known }) => !open.some(({ number }) => number === known))
+    for (const problem of fresh) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, ["priority:first", ...repoLabel(problem.repo)])}`)
     const blocking = found.filter((problem) => problem.blocks).length
     if (blocking > 0) return `waits for ${blocking} blocking problems`
     await shutDown(slot)
