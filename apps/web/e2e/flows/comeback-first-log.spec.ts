@@ -1,0 +1,70 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from './support'
+
+test.use({ person: 'pro' })
+test.setTimeout(180_000)
+
+const DAY_MS = 86_400_000
+const DAILY = { frequencyUnit: 'Day', frequencyQuantity: 1 }
+const dayIn = (timeZone: string, daysAgo: number) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(Date.now() - daysAgo * DAY_MS))
+
+async function setTimeZone(page: Page, timeZone: string) {
+  expect((await page.request.put('/api/profile/timezone', { data: { timeZone } })).ok()).toBe(true)
+}
+
+async function createHabit(page: Page, title: string, schedule: object) {
+  expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+  const created = await page.request.post('/api/habits', { data: { title, ...schedule } })
+  expect(created.ok(), await created.text()).toBe(true)
+  return ((await created.json()) as { id: string }).id
+}
+
+async function logOnToday(page: Page, id: string, title: string) {
+  await page.goto('/')
+  // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
+  const logged = page.waitForResponse((response) => {
+    const request = response.request()
+    return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(id)
+  })
+  await page.getByRole('button', { name: new RegExp(`^(Not done|Overdue), Log Habit: ${title}$`) }).click()
+  expect((await logged).ok()).toBe(true)
+}
+
+const tile = (page: Page, id: string) => page.locator(`[data-achievement-id="${id}"]`)
+
+test('the first log of a new account earns Liftoff and leaves Comeback locked', async ({ page }) => {
+  const id = await createHabit(page, 'Stretch', DAILY)
+  await logOnToday(page, id, 'Stretch')
+  await expect(page.getByText('You did it')).toBeVisible()
+
+  await page.goto('/progress/achievements')
+  await expect(tile(page, 'liftoff')).toContainText('Earned')
+  await expect(tile(page, 'comeback')).toContainText('Resume after 7+ days of inactivity')
+  await expect(tile(page, 'comeback')).not.toContainText('Earned')
+})
+
+test.describe('a person who comes back', () => {
+  test.use({ timezoneId: 'Pacific/Kiritimati' })
+
+  // WHY: the reset of an account keeps its time zone, and the next flow of this worker uses the same account. https://github.com/orbit-habits/orbit-api/blob/main/src/Orbit.Domain/Entities/User.cs
+  test.afterEach(({ page }) => setTimeZone(page, new Intl.DateTimeFormat().resolvedOptions().timeZone))
+
+  // WHY: the API takes a log at most 7 days back, and Comeback needs an older one. Kiritimati is 25 hours ahead of Pago Pago, so a log 7 days back there is at least 8 days back here. https://www.iana.org/time-zones
+  test('the first log after 7 quiet days earns Comeback', async ({ page }) => {
+    await setTimeZone(page, 'Pacific/Pago_Pago')
+    const earlier = dayIn('Pacific/Pago_Pago', 7)
+    const task = await createHabit(page, 'Buy a mat', { dueDate: earlier })
+    const logged = await page.request.post(`/api/habits/${task}/log`, { data: { date: earlier } })
+    expect(logged.ok(), await logged.text()).toBe(true)
+    await page.goto('/progress/achievements')
+    await expect(tile(page, 'comeback')).toContainText('Resume after 7+ days of inactivity')
+    await expect(tile(page, 'comeback')).not.toContainText('Earned')
+
+    await setTimeZone(page, 'Pacific/Kiritimati')
+    const id = await createHabit(page, 'Stretch', DAILY)
+    await logOnToday(page, id, 'Stretch')
+    await page.goto('/progress/achievements')
+    await expect(tile(page, 'comeback')).toContainText('Earned')
+  })
+})
