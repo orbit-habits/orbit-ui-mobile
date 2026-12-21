@@ -3,7 +3,7 @@
  * The model of a local API. The factory API has no AI key, so a flow that opens a chat preview needs an answer that
  * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls, and it knows one request:
  * "Change <habit> to <weekdays> with the description <text>" or "Change <habit> to <weekdays> at <HH:mm> until <date>" proposes an update_habit call, as the model does: daily with weekdays is Day, 1. Anything else gets one
- * short text answer. Orbit code runs as in production: tools, previews and the database are real.
+ * short text answer, and "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts. Orbit code runs as in production: tools, previews and the database are real.
  * With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
  */
 import { createServer } from "node:http"
@@ -30,6 +30,15 @@ export function proposal(input) {
   return { habit_id: habit[1], frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days, ...change }
 }
 
+/** A composition client asks for a tool-free reply as {"aiMessage", "kind":"answer"}, and a plain text is no answer for it. */
+const asksForJsonAnswer = (request) => JSON.stringify(request).includes("kind=answer")
+
+/** True when the last user message holds "Plan my week", also as the question of a card that it answers: the flows of a failed turn need a provider that is down. */
+export function failsTurn(input) {
+  const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
+  return /Plan my week/i.test(user ? textOf(user) : "")
+}
+
 /** Every required field of the tool, null unless the proposal sets it. */
 function callArguments(tool, set) {
   const values = Object.fromEntries(tool.parameters.required.map((name) => [name, null]))
@@ -42,9 +51,10 @@ function answer(request) {
   const set = proposal(request.input ?? [])
   const tool = set && (request.tools ?? []).find((candidate) => candidate.name === "update_habit")
   const id = `resp_${Date.now()}`
+  const text = "Tell me what to change."
   const item = tool
     ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "update_habit", arguments: JSON.stringify(callArguments(tool, set)), status: "completed" }
-    : { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Tell me what to change.", annotations: [] }] }
+    : { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: asksForJsonAnswer(request) ? JSON.stringify({ aiMessage: text, kind: "answer" }) : text, annotations: [] }] }
   const response = { id, object: "response", created_at: 0, status: "completed", model: request.model, output: [item], usage, parallel_tool_calls: true, tools: [], tool_choice: "auto" }
   return { item, response }
 }
@@ -77,6 +87,7 @@ export function serve(port) {
       if (req.url?.includes("/moderations")) return json({ id: "modr", model: "omni-moderation-latest", results: [{ flagged: false, categories: {}, category_scores: {} }] })
       if (!req.url?.includes("/responses")) return res.writeHead(404).end()
       const request = JSON.parse(raw || "{}")
+      if (failsTurn(request.input ?? [])) return res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "The model is down.", type: "server_error" } }))
       const reply = answer(request)
       if (!request.stream) return json(reply.response)
       res.writeHead(200, { "content-type": "text/event-stream" }).end(stream(reply))

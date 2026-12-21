@@ -11,7 +11,7 @@ const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
 
 function storeAskedMultipleChoiceCard(userId: string, blockId: string) {
   const options = [{ Id: 'morning', Label: 'Morning' }, { Id: 'evening', Label: 'Evening' }]
-  const definition = { Form: 'choice', Title: 'When do you want to walk?', Options: options, Items: [], MultiSelect: true, AllowFreeText: true }
+  const definition = { Form: 'choice', Title: 'Plan my week: when do you want to walk?', Options: options, Items: [], MultiSelect: true, AllowFreeText: true }
   const card = { blockId, question: definition.Title, options: options.map(({ Id, Label }) => ({ id: Id, label: Label })), multiSelect: true, allowFreeText: true, expiresAtUtc: '2099-01-01T00:00:00Z' }
   const response = { aiMessage: '', actions: [], parts: [{ type: 'block', kind: 'choice', block: card }] }
   const conversationId = randomUUID()

@@ -3,7 +3,7 @@
 The factory delivers the open tickets of `thomasluizon/orbit-tickets`. One agent owns one ticket from start to end, on Claude or on Codex.
 
 1. `run.mjs` takes the most urgent ticket and makes a clean copy of the three repositories.
-2. The agent gets its own app, API, database and phones (`app.mjs`). The local API has no AI key, so `fake-model.mjs` answers in its place and knows one chat request, "Change <habit> to <weekdays> with the description <text>", which gives an update_habit preview. With `ORBIT_AI_KEY` set, the API talks to the real provider, and the API of `evaluate.mjs` always does. It sees the problem in the app, writes a flow that fails, builds the change and makes the flow pass (`worker.md`).
+2. The agent gets its own app, API, database and phones (`app.mjs`). The local API has no AI key, so `fake-model.mjs` answers in its place and knows one chat request, "Change <habit> to <weekdays> with the description <text>", which gives an update_habit preview; a message that holds "Plan my week" fails the turn as a provider that is down, and any other message gets a short text answer. With `ORBIT_AI_KEY` set, the API talks to the real provider, and the API of `evaluate.mjs` always does. It sees the problem in the app, writes a flow that fails, builds the change and makes the flow pass (`worker.md`).
 3. `proof.mjs` runs each flow on the old code, where it must fail, and on the new code, where it must pass.
 4. A second agent reads a change to sign-in, money, the database or an old test (`review.md`).
 5. The factory opens the pull request. CI runs `check.mjs` in parts on separate machines: the types, the lint and the tests that the change reaches. GitHub merges the pull request when `CI` is green, and a red CI goes back to the agent.
