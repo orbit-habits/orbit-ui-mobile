@@ -9,6 +9,7 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 import { readTargetGeometry } from './press-shape-helpers'
 
 const finalEvent = chatStreamEventSchema.parse({ type: 'final', response: {
@@ -45,7 +46,7 @@ for (const width of [412, 1280]) {
           const frameStyle = getComputedStyle(frame)
           return { intrinsicWidth, contentEnd: frame.getBoundingClientRect().right - parseFloat(frameStyle.paddingRight) - parseFloat(frameStyle.borderRightWidth) }
         })
-        const loneGeometry = await readTargetGeometry(profile)
+        const loneGeometry = await onLiveNode(profile, () => readTargetGeometry(profile))
         expect(Math.abs(loneGeometry.width - lone.intrinsicWidth)).toBeLessThanOrEqual(1)
         expect(Math.abs(loneGeometry.painted.right - lone.contentEnd)).toBeLessThanOrEqual(0.5)
         const pair = await preview.evaluate(frame => {
@@ -56,7 +57,7 @@ for (const width of [412, 1280]) {
           return { pills, contentEnd: frame.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth) }
         })
         const [reject, approve] = pair.pills
-        const [rejectGeometry, approveGeometry] = await Promise.all((await preview.locator('.orbit-pill-action').all()).map(control => readTargetGeometry(control)))
+        const [rejectGeometry, approveGeometry] = await Promise.all((await preview.locator('.orbit-pill-action').all()).map(control => onLiveNode(control, () => readTargetGeometry(control))))
         expect(reject!.variant).toBe('ghost')
         expect(approve!.variant).not.toBe('ghost')
         expect(Math.abs(rejectGeometry!.painted.top - approveGeometry!.painted.top)).toBeLessThanOrEqual(0.5)

@@ -7,6 +7,7 @@ import { chatStreamEventSchema } from '@orbit/shared/types/chat'
 import { formatLocaleDate } from '@orbit/shared/utils'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { getShellConversationEntry } from './shell-conversation-entry'
+import { onLiveNode } from './on-live-node'
 import { readTargetGeometry } from './press-shape-helpers'
 import { test } from './upgrade-fixtures'
 
@@ -41,7 +42,7 @@ for (const width of [320, 1280]) {
           await expect(save).toBeVisible()
           await expect(cancel).toBeVisible()
           for (const control of [date, endDate, clear, save, cancel]) {
-            const { hit } = await readTargetGeometry(control)
+            const { hit } = await onLiveNode(control, () => readTargetGeometry(control))
             expect(hit.width).toBeGreaterThanOrEqual(48)
             expect(hit.height).toBeGreaterThanOrEqual(48)
             expect(hit.left).toBeGreaterThanOrEqual(0)

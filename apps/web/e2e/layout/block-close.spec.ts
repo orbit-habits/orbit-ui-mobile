@@ -8,6 +8,7 @@ import { questionBlockFixture } from '@orbit/shared/test-support/question-fixtur
 import { choiceBlockSchema } from '@orbit/shared/types/chat'
 import { questionBlockSchema } from '@orbit/shared/types/question-block'
 import { setLayoutFixtureSession } from './profile-session'
+import { onLiveNode } from './on-live-node'
 import { readTargetGeometry } from './press-shape-helpers'
 import { test } from './upgrade-fixtures'
 
@@ -50,7 +51,7 @@ for (const width of [320, 412]) {
           await expect(close).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
 
-          const geometry = await readTargetGeometry(close)
+          const geometry = await onLiveNode(close, () => readTargetGeometry(close))
           expect(geometry.hit.width).toBeGreaterThanOrEqual(48)
           expect(geometry.hit.height).toBeGreaterThanOrEqual(48)
           test.info().annotations.push({ type: 'measured', description: `${geometry.hit.width} x ${geometry.hit.height} px` })
