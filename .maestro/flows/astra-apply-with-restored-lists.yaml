@@ -1,0 +1,59 @@
+# A person looks at yesterday, closes the app and opens it again, so the app restores its stored habit lists.
+# Then Astra proposes a change and the person saves it. Nothing shows a send error and the card settles as Done.
+# Ticket 2886: the restored lists hold no query function, and the chat refresh must skip them.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- assertVisible: "Habit 1"
+- tapOn: "Previous day|Dia anterior"
+- waitForAnimationToEnd
+- assertVisible: ".*(Yesterday|Ontem).*"
+- tapOn: "Next day|Próximo dia"
+- waitForAnimationToEnd
+# iOS asks before it opens a link, so only Android restarts the app here.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Home
+      - stopApp
+      - runScript:
+          file: parts/dev-client-link.js
+          env:
+            API: ${API}
+      - retry:
+          maxRetries: 2
+          commands:
+            - openLink: ${output.link}
+            - extendedWaitUntil:
+                visible: "Habit 1"
+                timeout: 45000
+- assertVisible: "Habit 1"
+- tapOn:
+    id: "astra-button"
+- extendedWaitUntil:
+    visible: "What would you like to do.|O que você quer fazer."
+    timeout: 20000
+- tapOn: "What would you like to do.|O que você quer fazer."
+- inputText: Change Habit 1 to Tuesdays and Thursdays
+- tapOn: "Send|Enviar"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- extendedWaitUntil:
+    visible: "Save|Salvar|Update habit|Atualizar hábito"
+    timeout: 90000
+- tapOn: "Save|Salvar|Update habit|Atualizar hábito"
+- extendedWaitUntil:
+    visible: "Done|Concluído|Feito"
+    timeout: 60000
+- assertNotVisible: "Could not send.*|Não foi possível.*|Failed to send message.*|Falha ao enviar.*"
+- assertNotVisible: "An error occurred|Ocorreu um erro"
