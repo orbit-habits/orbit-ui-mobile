@@ -1,0 +1,24 @@
+# A person sends a plain message to Astra, such as "Hello". Astra answers in text and the panel shows no error.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- tapOn:
+    id: "astra-button"
+- extendedWaitUntil:
+    visible: "What would you like to do.|O que você quer fazer."
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "What would you like to do.|O que você quer fazer."
+- inputText: Hello
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible: "Tell me what to change."
+    timeout: 90000
+- assertNotVisible: "Failed to send message.*|Falha ao enviar.*"

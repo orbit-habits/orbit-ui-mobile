@@ -27,7 +27,7 @@ test('a person retries a failed chat turn while a deleted habit is still cached'
   await getShellConversationEntry(page, 360, en).click()
   const conversation = page.getByRole('dialog', { name: 'Orbit' })
   const composer = conversation.locator('[data-composer-input]')
-  await composer.fill('Plan my week')
+  await composer.fill('Fail this turn')
   await composer.press('Enter')
 
   await expect(conversation.getByText('Failed to send message. Please try again.')).toBeVisible({ timeout: 90_000 })
