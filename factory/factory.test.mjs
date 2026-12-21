@@ -10,7 +10,7 @@ import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -197,6 +197,16 @@ test("a stop reaches each process under the agent, also a shell in its own proce
   const table = ["  1     0", "500     1", "510   500", "520   510", "521   510", "600     1", "610   600"].join("\n")
   assert.deepEqual(treeOf(table, [500]).sort(), [510, 520, 521])
   assert.deepEqual(treeOf(table, [999]), [])
+})
+
+test("only a module that the factory loads asks for a restart, not a test, a script or a text file", () => {
+  const folder = mkdtempSync(join(tmpdir(), "loaded-"))
+  writeFileSync(join(folder, "run.mjs"), 'import { gh } from "./shared.mjs"\nimport { evaluate } from "./evaluate.mjs"\n')
+  writeFileSync(join(folder, "evaluate.mjs"), 'import { up } from "./app.mjs"\n')
+  writeFileSync(join(folder, "app.mjs"), 'import { gh } from "./shared.mjs"\n')
+  writeFileSync(join(folder, "shared.mjs"), 'import { join } from "node:path"\n')
+  writeFileSync(join(folder, "proof.mjs"), 'import { up } from "./app.mjs"\n')
+  assert.deepEqual([...loadedBy("run.mjs", folder)].sort(), ["app.mjs", "evaluate.mjs", "run.mjs", "shared.mjs"])
 })
 
 test("newer factory code waits for a moment with no proof, for at most one hour", () => {
