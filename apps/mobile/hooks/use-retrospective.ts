@@ -22,5 +22,6 @@ export function useProgressRetrospective(period: RetrospectivePeriod = 'month', 
   })
   const nextHeld = nextHeldNoHabitsError(query, held)
   if (nextHeld !== held) setHeld(nextHeld)
-  return holdNoHabitsWhileRefetching(query, nextHeld)
+  const { data, error, isError, isLoading } = holdNoHabitsWhileRefetching(query, nextHeld)
+  return { data, error, isError, isLoading, refetch: query.refetch }
 }

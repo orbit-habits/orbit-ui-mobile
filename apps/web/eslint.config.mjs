@@ -45,6 +45,8 @@ import willChangeDiscipline from "../../eslint-rules/will-change-discipline.cjs"
 import maxButtonWords from "../../eslint-rules/max-button-words.cjs"
 import noTextIconAction from "../../eslint-rules/no-text-icon-action.cjs"
 import noMutatingServerAuthFetch from "../../eslint-rules/no-mutating-server-auth-fetch.cjs"
+import storeSelectorRequired from "../../eslint-rules/store-selector-required.cjs"
+import noQuerySpread from "../../eslint-rules/no-query-spread.cjs"
 
 const maxButtonWordControls = [
   { name: "button", labelProps: ["children"] },
@@ -194,6 +196,8 @@ export default [
           "max-button-words": maxButtonWords,
           "no-text-icon-action": noTextIconAction,
           "no-mutating-server-auth-fetch": noMutatingServerAuthFetch,
+          "store-selector-required": storeSelectorRequired,
+          "no-query-spread": noQuerySpread,
         },
       },
     },
@@ -269,6 +273,8 @@ export default [
       "local/spacing-scale": "error",
 
       "local/no-mutating-server-auth-fetch": "error",
+      "local/store-selector-required": "error",
+      "local/no-query-spread": "error",
     },
   },
   {
