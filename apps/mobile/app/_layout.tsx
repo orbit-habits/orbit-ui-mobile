@@ -24,6 +24,7 @@ import { statusBarStyleForTheme } from '@/lib/status-bar-style'
 import { useGamificationProfile } from '@/hooks/use-gamification'
 import { useHasProAccess, useProfile } from '@/hooks/use-profile'
 import { useOrbitMotionSync } from '@/hooks/use-mascot-motion'
+import { useHeldShellChrome } from '@/hooks/use-held-shell-chrome'
 import { useTimezoneAutoSync } from '@/hooks/use-timezone-auto-sync'
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import { createTokensV2 } from '@/lib/theme'
@@ -118,6 +119,15 @@ function AccountAutomaticEffects({ profile }: Readonly<{ profile: ReturnType<typ
   return null
 }
 
+const SHELL_CHROME_FREE_SEGMENTS: readonly (string | undefined)[] = [
+  'login', 'auth-callback', 'chat', 'step-up', 'upgrade', 'wrapped', 'privacy', 'terms', 'r',
+]
+
+function hidesShellChrome(pathname: string, topSegment: string | undefined, heldFrom: string | null) {
+  if (pathname === '/habits/new' && heldFrom === null) return true
+  return SHELL_CHROME_FREE_SEGMENTS.includes(topSegment)
+}
+
 function RootLayoutNav() {
   const { t } = useTranslation()
   const router = useRouter()
@@ -154,19 +164,11 @@ function RootLayoutNav() {
     captureBuildEnabled,
     linkingUrl,
   )
-  const hideAppShellChrome =
-    pathname === '/habits/new' ||
-    topSegment === 'login' ||
-    topSegment === 'auth-callback' ||
-    topSegment === 'chat' ||
-    topSegment === 'step-up' ||
-    topSegment === 'upgrade' ||
-    topSegment === 'wrapped' ||
-    topSegment === 'privacy' ||
-    topSegment === 'terms' ||
-    topSegment === 'r'
+  const heldFrom = useHeldShellChrome(pathname, pathname === '/habits/new', 'habits/new')
+  const hideAppShellChrome = hidesShellChrome(pathname, topSegment, heldFrom)
 
   const showBottomNav = isAuthenticated && !hideAppShellChrome
+  const shellPathname = heldFrom ?? pathname
   const notificationDeleteNoticeOwner = useSyncExternalStore(
     subscribePendingNotificationDeleteIds,
     getNotificationDeleteNoticeSnapshot,
@@ -252,7 +254,7 @@ function RootLayoutNav() {
       <View style={{ flex: 1 }}>
         {showBottomNav ? (
           <Shell412
-            safeAreaTop={isNotFound || pathname === '/search' || SHELL_ROOT_PATHS.includes(pathname)}
+            safeAreaTop={isNotFound || shellPathname === '/search' || SHELL_ROOT_PATHS.includes(shellPathname)}
             {...conversation}
             composer={!isNotFound && shellChrome.composer ? <ShellChatComposer /> : undefined}
             notice={<>
@@ -260,12 +262,12 @@ function RootLayoutNav() {
               {notificationDeleteNotice}
               {offlineNotice}
             </>}
-            tabBar={<DestinationTabBar pathname={pathname} notFound={isNotFound} />}
-            fab={pathname === '/' && !todayFabHidden && !astraConversationOpen
+            tabBar={<DestinationTabBar pathname={shellPathname} notFound={isNotFound} />}
+            fab={shellPathname === '/' && !todayFabHidden && !astraConversationOpen
               ? <AppCreateFab onCreate={handleCreate} />
               : undefined}
-            astraButton={pathname === '/' && !isNotFound}
-            headerSlot={pathname === '/'}
+            astraButton={shellPathname === '/' && !isNotFound}
+            headerSlot={shellPathname === '/'}
           >
             <RootStackScreens />
           </Shell412>

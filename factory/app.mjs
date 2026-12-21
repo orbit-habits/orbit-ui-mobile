@@ -516,7 +516,7 @@ async function phoneFlow(target, platform, files) {
     const output = join(state, "flows", platform, basename(file, ".yaml"))
     rmSync(output, { recursive: true, force: true })
     const runFlow = (fixture = []) => new Promise((resolve, reject) => {
-      const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, ...fixture, "--test-output-dir", output, file], {
+      const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "-e", `API=http://localhost:${ports.api}`, ...fixture, "--test-output-dir", output, file], {
         env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
       })
       let stdout = ""
