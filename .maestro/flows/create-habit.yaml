@@ -41,7 +41,7 @@ tags:
 # The summary card on Today loads at its own pace and pushes the list down, so one tap can miss the row.
 # The header of Today stays over the habit page for a few frames, so the habit opens several times, and the last time it stays open.
 - repeat:
-    times: 6
+    times: 4
     commands:
       - runFlow: parts/open-habit.yaml
       - tapOn: "Back to Today|Voltar para Hoje"

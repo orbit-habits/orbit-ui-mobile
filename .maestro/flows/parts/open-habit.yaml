@@ -1,22 +1,22 @@
 # Opens the habit "Read ten pages" from Today and fails when the header of Today is still over the habit page.
-# A `when` looks once and does not wait, and one selector holds both parts, so a pencil that is drawn below the search row of Today, even for a moment, fails the flow.
+# The copy polls without a pause until the pencil is on the screen, and one selector holds both parts. So the first
+# screen that has the pencil is the one that is checked, and a pencil that is drawn below the search row of Today fails the flow.
 appId: org.useorbit.app
 ---
 - tapOn:
     text: "Read ten pages"
     waitToSettleTimeoutMs: 0
-- repeat:
-    times: 3
+- copyTextFrom:
+    text: "Edit habit|Editar hábito"
+    below: "Dark mode|Light mode|Modo escuro|Modo claro"
+    optional: true
+- runFlow:
+    when:
+      true: ${!!maestro.copiedText}
     commands:
-      - runFlow:
-          when:
-            visible:
-              text: "Edit habit|Editar hábito"
-              below: "Dark mode|Light mode|Modo escuro|Modo claro"
-          commands:
-            - assertTrue:
-                condition: ${false}
-                label: Today header stays over the habit page
+      - assertTrue:
+          condition: ${false}
+          label: Today header stays over the habit page
 - extendedWaitUntil:
     visible: "Edit habit|Editar hábito"
     timeout: 20000
