@@ -14,7 +14,11 @@ const EMAIL = "web0@orbit.test"
 const CIMD_CLIENT = "https://antigravity.google/oauth/client-metadata.json"
 const CIMD_CALLBACK = "https://antigravity.google/oauth-callback"
 
+// CI runs every factory test on a machine with no .NET to start the API: the proof of the ticket runs this file where the API runs.
+const missing = spawnSync("dotnet", ["--version"]).error ? "dotnet is not installed, so the API cannot start" : false
+
 before(() => {
+  if (missing) return
   const up = spawnSync("node", [join(here, "app.mjs"), "up", "web"], { encoding: "utf8" })
   assert.equal(up.status, 0, up.stdout + up.stderr)
 })
@@ -109,7 +113,7 @@ async function grantAndCallMcp({ clientId, redirectUri, verifier, state, cookie,
   return { html }
 }
 
-test("a client whose metadata document lists an https callback signs in with that callback", async () => {
+test("a client whose metadata document lists an https callback signs in with that callback", { skip: missing }, async () => {
   const { verifier, challenge } = pkce()
   const state = base64Url(randomBytes(12))
   const { cookie, consent } = await signIn(CIMD_CLIENT, CIMD_CALLBACK, challenge, state)
@@ -119,7 +123,7 @@ test("a client whose metadata document lists an https callback signs in with tha
   assert.doesNotMatch(html, /oauth-local-callback/)
 })
 
-test("a client that registers a loopback callback signs in with another port, and the page warns", async () => {
+test("a client that registers a loopback callback signs in with another port, and the page warns", { skip: missing }, async () => {
   const registered = await postJson("/oauth/register", { client_name: "Local CLI", redirect_uris: ["http://127.0.0.1:53111/callback"], token_endpoint_auth_method: "none" })
   assert.equal(registered.status, 201)
   const { client_id } = await registered.json()
@@ -132,7 +136,7 @@ test("a client that registers a loopback callback signs in with another port, an
   assert.match(html, /oauth-local-callback/)
 })
 
-test("a client that registers a private-use scheme callback signs in with it", async () => {
+test("a client that registers a private-use scheme callback signs in with it", { skip: missing }, async () => {
   const redirectUri = "com.example.editor:/oauth2/callback"
   const registered = await postJson("/oauth/register", { client_name: "Desktop editor", redirect_uris: [redirectUri], token_endpoint_auth_method: "none" })
   assert.equal(registered.status, 201)
@@ -144,7 +148,7 @@ test("a client that registers a private-use scheme callback signs in with it", a
   assert.match(html, /oauth-local-callback/)
 })
 
-test("a redirect_uri that the client did not register gets the error page and no redirect", async () => {
+test("a redirect_uri that the client did not register gets the error page and no redirect", { skip: missing }, async () => {
   const { challenge } = pkce()
   const document = await authorize(CIMD_CLIENT, "https://evil.example/cb", challenge, "x")
   assert.equal(document.status, 400)
@@ -158,7 +162,7 @@ test("a redirect_uri that the client did not register gets the error page and no
   }
 })
 
-test("registration refuses http on a public host and javascript:", async () => {
+test("registration refuses http on a public host and javascript:", { skip: missing }, async () => {
   for (const uri of ["http://evil.example/cb", "javascript:alert(1)", "data:text/html,x", "file:///etc/passwd"]) {
     const response = await postJson("/oauth/register", { client_name: "Bad", redirect_uris: [uri] })
     assert.equal(response.status, 400, uri)
@@ -166,7 +170,7 @@ test("registration refuses http on a public host and javascript:", async () => {
   }
 })
 
-test("the Claude connector registers its https callback and signs in as before", async () => {
+test("the Claude connector registers its https callback and signs in as before", { skip: missing }, async () => {
   const redirectUri = "https://claude.ai/api/mcp/auth_callback"
   const registered = await postJson("/oauth/register", { client_name: "Claude", redirect_uris: [redirectUri], token_endpoint_auth_method: "none" })
   assert.equal(registered.status, 201)
