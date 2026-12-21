@@ -375,7 +375,7 @@ async function weakensTest(folder) {
  */
 export const isAlreadyDone = (result, changedRepositories) => result?.status === "already-done" || (result?.status === "done" && changedRepositories === 0)
 
-/** The proofs that run now. A restart kills them, and each one starts again from zero. */
+/** The proofs and the staging releases that run now. A restart kills them, and each one starts again from zero. */
 let checks = 0
 
 /** Newer factory code waits for a moment with no proof, for at most one hour. */
@@ -588,20 +588,32 @@ async function watchMain() {
  */
 async function makeVersion(slot, pool) {
   const ticket = { number: "version", title: "Use the whole app", body: "", comments: [] }
-  await discard(ticket, slot)
-  const folder = await checkouts(ticket, "factory/version")
-  const agent = agentOf({ ticket, slot, folder, attempt: 1, pool })
-  await agent.work("version", readFileSync(join(HERE, "version.md"), "utf8"), { fresh: true })
-  const { found = [] } = readResult(folder) ?? {}
-  for (const problem of found) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, ["priority:first", ...repoLabel(problem.repo)])}`)
-  await discard(ticket, slot)
-  if (found.some((problem) => problem.blocks)) return `waits for ${found.filter((problem) => problem.blocks).length} blocking problems`
+  const branch = "factory/version"
+  const folder = folderOf(ticket)
+  const begun = readJson(join(folder, "work.json"))
   try {
-    const done = await release("staging", { say })
+    if (begun === null) {
+      await discard(ticket, slot)
+      await checkouts(ticket, branch)
+    }
+    // The second attempt has the strongest model, and this pass needs it from the start.
+    const agent = agentOf({ ticket, slot, folder, attempt: 2, pool, branch, session: begun?.session })
+    const run = readResult(folder) === null ? await agent.work("build", readFileSync(join(HERE, "version.md"), "utf8"), { resumed: begun !== null }) : { failed: null }
+    const result = readResult(folder)
+    if (result?.status !== "done") throw new Error(`Nobody used the whole app: ${run.failed ?? result?.summary ?? "the agent wrote no result"}`)
+    const { found = [] } = result
+    for (const problem of found) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, ["priority:first", ...repoLabel(problem.repo)])}`)
+    const blocking = found.filter((problem) => problem.blocks).length
+    if (blocking > 0) return `waits for ${blocking} blocking problems`
+    await shutDown(slot)
+    checks += 1
+    const done = await release("staging", { say }).finally(() => (checks -= 1))
     return done.length > 0 ? `staging has ${done.length} new parts` : "staging already had everything"
   } catch (error) {
     await fileBug(`The staging release stopped`, error.message, ["priority:first", "repo:ui"])
     return `the staging release stopped: ${error.message}`
+  } finally {
+    await discard(ticket, slot)
   }
 }
 
@@ -687,6 +699,10 @@ async function main(only) {
 
   const before = readJson(STATE, [])
   const slotBefore = (number) => before.find(({ ticket }) => String(ticket) === String(number))?.slot
+  const placeOf = (number) => {
+    const old = slotBefore(number)
+    return old === undefined || [...active.values()].some((entry) => entry.slot === old) ? freeSlot() : old
+  }
   say(`factory started with ${config().slots} places`)
   const loaded = loadedBy("run.mjs")
   let codeRead = Date.now()
@@ -727,16 +743,14 @@ async function main(only) {
       await watchMain().catch((error) => say(`cannot read main: ${error.message.slice(0, 200)}`))
       const last = readJson(VERSION, { at: 0 }).at
       if (Date.now() - last > config().versionHours * 3_600_000 && !active.has("version") && freeSlot() !== undefined) {
-        writeFileSync(VERSION, JSON.stringify({ at: Date.now() }))
-        start({ number: "version", title: "Use the whole app and release staging" }, freeSlot(), (slot) => makeVersion(slot, pool))
+        // The time counts from the end, so a pass that a restart stops goes on after it.
+        const work = (slot) => makeVersion(slot, pool).finally(() => writeFileSync(VERSION, JSON.stringify({ at: Date.now() })))
+        start({ number: "version", title: "Use the whole app and release staging" }, placeOf("version"), work)
       }
     }
     for (const ticket of queue) {
-      const slot = freeSlot()
-      if (slot === undefined) break
-      const old = slotBefore(ticket.number)
-      const taken = [...active.values()].some((entry) => entry.slot === old)
-      start(ticket, old === undefined || taken ? slot : old, (place) => deliver(ticket, place, pool))
+      if (freeSlot() === undefined) break
+      start(ticket, placeOf(ticket.number), (place) => deliver(ticket, place, pool))
     }
     save()
     if (only !== null && active.size === 0) return
