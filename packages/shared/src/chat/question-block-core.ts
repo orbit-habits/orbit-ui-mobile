@@ -158,7 +158,7 @@ export class QuestionBlockController {
       if (result.ok) this.settleSubmit(words.answered(formatBlockAnswer(labels, undefined, locale)), true, focusMovedAway)
       else if (result.dailyBudgetReached || result.allowanceReached) this.update({ error: null, uncertainAnswer: null })
       else {
-        const key = blockAnswerErrorKey(result.status)
+        const key = blockAnswerErrorKey(result.status, result.code)
         if (key === 'closed' || key === 'alreadyAnswered') this.settleSubmit(words[key], false, focusMovedAway)
         else this.update({ error: words[key] })
       }

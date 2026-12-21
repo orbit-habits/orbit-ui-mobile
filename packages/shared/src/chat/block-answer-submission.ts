@@ -67,7 +67,7 @@ export class BlockAnswerSubmission {
   private async handleFailure(outcome: Extract<ChatStreamResult, { kind: 'failed' }>, context: BlockSubmissionContext, kind: BlockAnswerRequest['kind']): Promise<BlockAnswerResult | null> {
     const failure = classifySendFailure({ ...outcome.failure, reason: outcome.failure.error })
     if (failure.kind !== 'dailyBudget' && failure.kind !== 'limit') {
-      const key = blockAnswerErrorKey(outcome.failure.status)
+      const key = blockAnswerErrorKey(outcome.failure.status, outcome.failure.code)
       if (key === 'error' || key === 'invalid') reportFailedAnswer(context, kind, outcome.failure)
       return null
     }
@@ -75,11 +75,11 @@ export class BlockAnswerSubmission {
     this.uncertainRequest = null
     if (failure.kind === 'dailyBudget') {
       context.onDailyBudgetExceeded(outcome.draftMessageId)
-      return { ok: false, status: outcome.failure.status, dailyBudgetReached: true }
+      return { ok: false, status: outcome.failure.status, code: outcome.failure.code, dailyBudgetReached: true }
     }
     context.onAllowanceExceeded(outcome.draftMessageId)
     await context.refreshProfile()
-    return { ok: false, status: outcome.failure.status, allowanceReached: true }
+    return { ok: false, status: outcome.failure.status, code: outcome.failure.code, allowanceReached: true }
   }
 
   async send(request: BlockAnswerRequest, context: BlockSubmissionContext): Promise<BlockAnswerResult> {
@@ -115,7 +115,7 @@ export class BlockAnswerSubmission {
       }
       const result: BlockAnswerResult = outcome.kind === 'final'
         ? { ok: true }
-        : { ok: false, status: outcome.failure.status }
+        : { ok: false, status: outcome.failure.status, code: outcome.failure.code }
       if (outcome.kind === 'final') {
         this.uncertainAnswer = null
         this.uncertainRequest = null

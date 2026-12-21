@@ -2,7 +2,7 @@ import { formatConjunctionList } from '../utils/conjunction-list'
 import type { ChatStoreState } from '../stores/chat-store'
 import type { BlockAnswer, ChatMessage, ChoiceBlock, PickListBlock } from '../types/chat'
 
-export type BlockAnswerResult = { ok: true } | { ok: false; status: number | null; dailyBudgetReached?: true; allowanceReached?: true }
+export type BlockAnswerResult = { ok: true } | { ok: false; status: number | null; code?: string | null; dailyBudgetReached?: true; allowanceReached?: true }
 
 export interface BlockAnswerRequest {
   kind: 'choice' | 'pickList' | 'question'
@@ -32,7 +32,7 @@ export type AnswerBlockProps = Readonly<{
 /** What a close request leaves on the card. A refusal that says the block is gone or answered settles the card, and any other failure reopens it. */
 export function blockCloseOutcome(result: BlockAnswerResult): 'closed' | 'alreadyAnswered' | 'error' {
   if (result.ok) return 'closed'
-  const key = blockAnswerErrorKey(result.status)
+  const key = blockAnswerErrorKey(result.status, result.code)
   return key === 'closed' || key === 'alreadyAnswered' ? key : 'error'
 }
 
@@ -66,10 +66,11 @@ export function formatBlockAnswer(labels: readonly string[], freeText: string | 
   return formatConjunctionList(words, locale)
 }
 
-export function blockAnswerErrorKey(status: number | null): 'closed' | 'alreadyAnswered' | 'invalid' | 'error' {
+/** A 400 blames the selection only when the API says so. Other 400 bodies, such as AI_UNAVAILABLE, are failures of the send. */
+export function blockAnswerErrorKey(status: number | null, code?: string | null): 'closed' | 'alreadyAnswered' | 'invalid' | 'error' {
   if (status === 404 || status === 410) return 'closed'
   if (status === 409) return 'alreadyAnswered'
-  if (status === 400) return 'invalid'
+  if (status === 400 && (!code || code.startsWith('ASTRA_BLOCK_INVALID_'))) return 'invalid'
   return 'error'
 }
 
@@ -85,7 +86,7 @@ export function hasBlockAnswer(definition: AnswerBlockProps['definition'], selec
 }
 
 export function recordBlockAnswer(chat: Pick<ChatStoreState, 'messages' | 'transitionMessage'>, blockId: string, result: BlockAnswerResult, answeredText: string, closedText: string, alreadyAnsweredText: string): void {
-  const key = result.ok ? 'answered' : blockAnswerErrorKey(result.status)
+  const key = result.ok ? 'answered' : blockAnswerErrorKey(result.status, result.code)
   if (key === 'invalid' || key === 'error') return
   const owner = chat.messages.find(message => message.parts?.some(part =>
     part?.type === 'block' && (part.kind === 'choice' || part.kind === 'pickList' || part.kind === 'question') && part.block.blockId === blockId))
