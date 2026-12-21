@@ -83,7 +83,7 @@ export function TodayAstraLine({ text, destination, role = 'button', onPress, di
         {loading ? <View testID="summary-skeleton" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.skeleton, { minHeight: type.lineHeight * 2 }]}>
           <View style={styles.placeholder}><Skeleton variant="fill" grouped /></View>
           <View style={[styles.placeholder, styles.placeholderShort]}><Skeleton variant="fill" grouped /></View>
-        </View> : <Animated.View testID="today-astra-sentence" style={[styles.sentence, sentenceStyle]}>
+        </View> : <Animated.View testID="today-astra-sentence" style={[styles.sentence, { minHeight: type.lineHeight * 2 }, sentenceStyle]}>
           <Text numberOfLines={2} ellipsizeMode="tail" style={[type, { color: tokens.fg2 }]}>
             {text}
           </Text>
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
   skeleton: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 8 },
   placeholder: { height: 14, width: '100%' },
   placeholderShort: { width: '66.67%' },
-  sentence: { minWidth: 0, flex: 1 },
+  sentence: { minWidth: 0, flex: 1, justifyContent: 'center' },
   text: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 14 * 1.55 },
   orbitLineText: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 16 * 1.4 },
 })

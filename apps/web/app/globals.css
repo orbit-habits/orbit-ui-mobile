@@ -1898,25 +1898,19 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
 .today-astra-sentence {
   position: relative;
-  display: -webkit-box;
   flex: 1;
   min-width: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
   max-width: 65ch;
   text-wrap: pretty;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.today-astra-line[data-orbit-line] .today-astra-sentence {
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-height: 2lh;
 }
 
-.today-astra-line[data-orbit-line] .today-astra-sentence > span:not([data-summary-skeleton], .sr-only) {
+.today-astra-sentence > span:not([data-summary-skeleton], .sr-only) {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

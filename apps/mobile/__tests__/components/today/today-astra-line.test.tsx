@@ -31,4 +31,16 @@ describe('Hoje Orbit line on Android', () => {
     expect(colours).toContain(tokens.bgWell)
     await act(() => tree!.unmount())
   })
+
+  it('holds the room of two lines for a short sentence, the same as the wait, so the card does not change height', async () => {
+    let tree: ReactTestRenderer | undefined
+    await act(() => { tree = create(<TodayAstraLine text="Sua rotina mudou." destination="Abre a conversa" onPress={vi.fn()} />) })
+    const sentence = tree!.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'today-astra-sentence')[0]!
+    const settled = StyleSheet.flatten(sentence.props.style as StyleProp<ViewStyle>)
+    await act(() => tree!.update(<TodayAstraLine text="summary.loading" destination="Abre a conversa" disabled loading />))
+    const wait = tree!.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'summary-skeleton')[0]!
+    expect(settled.minHeight).toBeGreaterThan(0)
+    expect(settled.minHeight).toBe(StyleSheet.flatten(wait.props.style as StyleProp<ViewStyle>).minHeight)
+    await act(() => tree!.unmount())
+  })
 })

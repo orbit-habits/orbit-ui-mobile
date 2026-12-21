@@ -261,7 +261,7 @@ describe('web Today Astra', () => {
               canvas: getComputedStyle(document.body).backgroundColor,
               expectedBackground: getComputedStyle(reference).backgroundColor,
               proseHeight: prose.height, lineHeight: parseFloat(sentenceStyle.lineHeight),
-              clamp: sentenceStyle.webkitLineClamp,
+              clamp: getComputedStyle(sentence.firstElementChild!).webkitLineClamp,
               fullText: sentence.textContent, name: element.textContent,
               feedbackEvents: getComputedStyle(element, '::before').pointerEvents,
               feedbackInset: getComputedStyle(element, '::before').top,
