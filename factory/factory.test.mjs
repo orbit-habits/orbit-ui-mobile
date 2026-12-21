@@ -106,6 +106,15 @@ test("only a required check decides a pull request", () => {
   assert.equal(verdictOf(pull([], { state: "MERGED" })), "merged")
 })
 
+test("a green pull request whose auto-merge waits for more than ten minutes is stalled", () => {
+  const pull = (enabledAt, mergeStateStatus = "CLEAN") => ({ state: "OPEN", mergeable: "MERGEABLE", mergeStateStatus, checks: [], autoMergeRequest: { enabledAt } })
+  const now = Date.parse("2026-12-21T07:11:00Z")
+  assert.equal(verdictOf(pull("2026-12-21T06:38:49Z"), now), "stalled")
+  assert.equal(verdictOf(pull("2026-12-21T07:05:00Z"), now), "waiting")
+  assert.equal(verdictOf(pull("2026-12-21T06:38:49Z", "BLOCKED"), now), "waiting")
+  assert.equal(verdictOf({ state: "OPEN", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", checks: [], autoMergeRequest: null }, now), "waiting")
+})
+
 test("Claude and Codex return the same result shape", () => {
   const claude = readEvents("claude", [JSON.stringify({ type: "result", session_id: "s", result: "ok", is_error: false })])
   const codex = readEvents("codex", [

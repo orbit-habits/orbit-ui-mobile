@@ -96,10 +96,15 @@ const RED = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"]
 const redChecks = (pull) => (pull.checks ?? []).filter((check) => check.isRequired && RED.includes(check.conclusion ?? check.state))
 
 /** `merged`, `closed`, `conflict`, `failed` or `waiting`. Only a required check decides. */
-export function verdictOf(pull) {
+/** GitHub sometimes leaves a green pull request with auto-merge on unmerged. After this time the factory merges it itself. */
+const STALL_MS = 10 * 60 * 1000
+
+export function verdictOf(pull, now = Date.now()) {
   if (pull.state !== "OPEN") return pull.state.toLowerCase()
   if (pull.mergeable === "CONFLICTING") return "conflict"
-  return redChecks(pull).length > 0 ? "failed" : "waiting"
+  if (redChecks(pull).length > 0) return "failed"
+  const enabled = Date.parse(pull.autoMergeRequest?.enabledAt ?? "")
+  return pull.mergeStateStatus === "CLEAN" && now - enabled > STALL_MS ? "stalled" : "waiting"
 }
 
 export function pullTextOf(ticket, result) {
@@ -445,7 +450,7 @@ async function land({ ticket, folder, agent, branch, pulls }) {
 }
 
 const PULL_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-  state mergeable headRefOid autoMergeRequest{enabledAt}
+  state mergeable mergeStateStatus headRefOid autoMergeRequest{enabledAt}
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
     ... on CheckRun{name conclusion detailsUrl isRequired(pullRequestNumber:$number)}
     ... on StatusContext{name:context state targetUrl isRequired(pullRequestNumber:$number)}}}}}}}}}}`
@@ -494,6 +499,9 @@ async function merge({ ticket, folder, agent, branch, name, number }) {
       await changedIn(folder)
       await git(cwd, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`)
       await untilMoved(name, number, pull.headRefOid)
+    } else if (verdict === "stalled") {
+      say(`#${ticket.number} ${name}#${number} is green with auto-merge on for more than ${STALL_MS / 60_000} min: the factory merges it`)
+      await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--delete-branch"])
     } else if (!pull.autoMergeRequest) {
       await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--auto", "--delete-branch"])
     }
