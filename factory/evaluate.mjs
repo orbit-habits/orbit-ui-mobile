@@ -15,11 +15,12 @@ const SLOT = 9
 export const EVALUATION_KEY = "/orbit/staging/api/AI__EvalApiKey"
 const ACCOUNTS = ["ORBIT_EVAL_TOKEN", ...Array.from({ length: 7 }, (_, index) => `ORBIT_EVAL_TOKEN_${index + 2}`)]
 /**
- * The attempts that run at once. Each chat call asks the provider for about 48,000 tokens. Eight attempts at once reached the
- * provider limit of 2,000,000 tokens per minute, and the API answered each throttled turn with AI_UNAVAILABLE, which fails
- * the attempt. Four attempts at once use about half of that limit.
+ * The attempts that run at once. Each chat call asks the provider for about 25,000 tokens. Eight attempts at once with 42,000
+ * tokens for each call reached the provider limit of 2,000,000 tokens per minute, and the API answered each throttled turn
+ * with AI_UNAVAILABLE, which fails the attempt. Six attempts at once use less than half of that limit. They take turns on all
+ * the accounts, because the API allows each account 15 approvals and resets per minute.
  */
-const PARALLEL = 4
+const PARALLEL = 6
 const PAYMENT_SETTINGS = [
   ...["MonthlyPriceIdUsd", "YearlyPriceIdUsd", "MonthlyPriceIdBrl", "YearlyPriceIdBrl"].map((name) => `Stripe__${name}`),
   ...["PackageName", "ServiceAccountJson", "ProductId", "MonthlyBasePlanId", "YearlyBasePlanId", "ReferralOfferId", "RtdnAudience", "RtdnServiceAccountEmail"].map((name) => `GooglePlay__${name}`),
@@ -190,7 +191,7 @@ async function evaluate(target, path, run, options) {
     ORBIT_EVAL_CREDENTIALS_FILE: accounts,
     ORBIT_EVAL_GRADER: `file://${join(astra, "claude-grader.mjs")}`,
     ORBIT_EVAL_ASTRA_PATH: path,
-    ORBIT_EVAL_POOL_SIZE: String(PARALLEL),
+    ORBIT_EVAL_POOL_SIZE: String(ACCOUNTS.length),
   }
   const before = spentToday(ports)
   const failed = []

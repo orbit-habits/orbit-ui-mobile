@@ -800,6 +800,21 @@ describe('the report files', () => {
       { kind: 'update', record: 'walk', fields: { title: 'Walk 2' } }, { kind: 'create', record: null, fields: { title: 'Read 2' } }])
   })
 
+  it('writes only the new attempt while a run goes on, and every attempt in the last write', () => {
+    const target = directory()
+    const results = attempts(required, 2)
+    const written = new Map()
+    writeResults(results, target, written)
+    const first = join(target, 'attempts/required-r1.json')
+    writeFileSync(first, 'kept')
+    results.push(result(required, { pass: false }))
+    writeResults(results, target, written)
+    expect(readFileSync(first, 'utf8')).toBe('kept')
+    expect(JSON.parse(readFileSync(join(target, 'results.json'), 'utf8')).map(({ repeat, pass }) => [repeat, pass])).toEqual([[1, true], [2, true], [3, false]])
+    writeResults(results, target)
+    expect(JSON.parse(readFileSync(first, 'utf8'))).toMatchObject({ caseId: 'required', repeat: 1, pass: true })
+  })
+
   // Producer: core/hooks.mjs writes each window and its attempts to reports/core-<run>; a reader keeps an earlier window
   // in another directory before the next run overwrites it.
   it('links each attempt of a failed case in the merged report to the window that measured it', () => {
