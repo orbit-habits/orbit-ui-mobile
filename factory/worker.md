@@ -42,8 +42,10 @@ Write `result.json` in your folder, then stop:
   "proof": "the flow that failed before and passes now, and what you saw on the screen",
   "risk": "what could break, or none",
   "flows": ["apps/web/e2e/flows/name.spec.ts"],
-  "found": [{ "title": "another real bug", "body": "how to make it happen", "repo": "ui | api | landing" }]
+  "found": [{ "title": "another real bug", "body": "how to make it happen", "repo": "ui | api | landing", "blocks": false }]
 }
 ```
+
+`blocks` is true when a person loses data, cannot sign in, cannot pay, or cannot do a daily habit.
 
 Use `blocked` only when the ticket needs a password, a payment, a legal choice or a product choice of the owner. Write the exact question in `summary`, in Brazilian Portuguese, with the options.

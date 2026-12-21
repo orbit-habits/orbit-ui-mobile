@@ -10,7 +10,7 @@ import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -18,6 +18,12 @@ const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}
 test("the queue takes priority first, then bugs, then the oldest", () => {
   const queue = queueOf([ticket(1), ticket(2, ["Bug"]), ticket(3, ["priority:first"]), ticket(4)])
   assert.deepEqual(queue.map(({ number }) => number), [3, 2, 1, 4])
+})
+
+test("a find goes to the front only when it stops a person", () => {
+  assert.deepEqual(findLabels({ repo: "ui", blocks: true }), ["repo:ui", "priority:first"])
+  assert.deepEqual(findLabels({ repo: "api", blocks: false }), ["repo:api"])
+  assert.deepEqual(findLabels({ repo: "other" }), [])
 })
 
 test("a ticket that a launch ticket waits for goes first", () => {
