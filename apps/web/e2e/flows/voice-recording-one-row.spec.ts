@@ -23,6 +23,14 @@ async function giveMicrophone(page: Page) {
   })
 }
 
+async function openConversation(page: Page, width: number, messages: typeof en) {
+  const dialog = page.getByRole('dialog', { name: 'Orbit' })
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await getShellConversationEntry(page, width, messages).click({ timeout: 3_000 })
+    await expect(dialog).toBeVisible({ timeout: 8_000 })
+  }).toPass({ timeout: 40_000 })
+}
+
 for (const [language, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
   test.describe(`in ${language}`, () => {
   test.use({ language })
@@ -34,10 +42,7 @@ for (const [language, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
       expect((await page.request.put('/api/profile/ai-summary', { data: { enabled: false } })).ok()).toBe(true)
       await page.goto('/')
       await page.waitForLoadState('networkidle')
-      await expect(async () => {
-        await getShellConversationEntry(page, width, messages).click({ timeout: 3_000 })
-        await expect(page.getByRole('dialog', { name: 'Orbit' })).toBeVisible({ timeout: 5_000 })
-      }).toPass({ timeout: 40_000 })
+      await openConversation(page, width, messages)
       const conversation = page.getByRole('dialog', { name: 'Orbit' })
       const field = conversation.locator('[data-composer-input-row]')
       await expect(field).toBeVisible()
@@ -95,10 +100,7 @@ test.describe('with reduced motion, in the dark', () => {
     expect((await page.request.put('/api/profile/ai-summary', { data: { enabled: false } })).ok()).toBe(true)
     await page.goto('/')
     await page.waitForLoadState('networkidle')
-    await expect(async () => {
-      await getShellConversationEntry(page, 360, en).click({ timeout: 3_000 })
-      await expect(page.getByRole('dialog', { name: 'Orbit' })).toBeVisible({ timeout: 5_000 })
-    }).toPass({ timeout: 40_000 })
+    await openConversation(page, 360, en)
     const conversation = page.getByRole('dialog', { name: 'Orbit' })
     await conversation.getByRole('button', { name: en.shell.composer.voice.start, exact: true }).click()
     await expect(conversation.locator('[data-composer-waveform]')).toBeVisible()
