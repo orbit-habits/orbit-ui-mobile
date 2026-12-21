@@ -44,6 +44,9 @@ async function apiTests(file) {
   return result.ok && total === 0 ? { ok: false, output: `no test ran for the filter ${filter}\n${result.output}` } : result
 }
 
+/** The node tests of the scripts, the tools and the factory. Only the proof of an already-works close runs them. */
+export const scriptTestsOf = (uiPaths = []) => uiPaths.filter((path) => /^(\.github\/scripts|tools|factory)\/.+\.test\.mjs$/.test(path))
+
 /** A change to what a person uses needs a flow. A change to tools, text files or tests does not. */
 export const needsFlow = ({ ui: uiPaths = [], api: apiPaths = [] }) => uiPaths.some((path) => APP_CODE.ui.test(path)) || apiPaths.some((path) => APP_CODE.api.test(path))
 
@@ -134,6 +137,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const changed = { ui: changedPaths(ui), api: changedPaths(api) }
   const flows = flowsOf(changed, (path) => readFileSync(join(api, path), "utf8"))
   const count = flows.web.length + flows.phone.length + flows.api.length
+  // An already-works close (ORBIT_PROOF_WORKS=1) adds only flows, so they pass on both revisions: each must pass on this code.
+  if (process.env.ORBIT_PROOF_WORKS === "1") {
+    const scripts = scriptTestsOf(changed.ui)
+    if (count + scripts.length === 0) {
+      console.log("NO FLOW: an already-works close needs the flow of the ticket that passes on this code. Write it, commit it, and run `ORBIT_PROOF_WORKS=1 node ui/factory/proof.mjs`.")
+      process.exit(1)
+    }
+    await start(flows)
+    const results = [...(await runFlows(flows)), ...(await Promise.all(scripts.map(async (file) => ({ file, ...(await run("node", ["--test", file], ui)) }))))]
+    const broken = results.filter(({ ok }) => !ok)
+    for (const { file, output } of broken) console.log(`FAIL ${file} fails on this code, so the ticket does not work yet:\n${output}`)
+    if (broken.length === 0) {
+      savePass(folder, "proof")
+      console.log(`ok   ${results.length} flows show that the ticket already works`)
+    }
+    process.exit(broken.length === 0 ? 0 : 1)
+  }
   if (count === 0) {
     console.log(needsFlow(changed) ? "NO FLOW: the change has no flow test." : "ok   the change needs no flow")
     if (!needsFlow(changed)) savePass(folder, "proof")

@@ -316,11 +316,12 @@ export async function deliver(listed, slot, pool) {
     if (readResult(folder) === null && !run.failed) await agent.work("finish", "You stopped with no `result.json`. Finish what is missing and write it.")
     const result = readResult(folder)
     if (result?.status === "blocked") return await askOwner(ticket, slot, result.summary)
-    if (isAlreadyDone(result, Object.keys(await changedIn(folder)).length)) return await close(ticket, slot, { ...result, summary: `Already works on \`main\`. ${result.summary}` })
-    if (result?.status === "done") {
-      const refused = await verify({ ticket, folder, agent })
-      const failure = refused ?? (await publish({ ticket, folder, branch, agent, attempt, result }))
-      if (failure === null) return await close(ticket, slot, result)
+    const works = isAlreadyDone(result, Object.keys(await changedIn(folder)).length)
+    if (result?.status === "done" || works) {
+      const shown = works ? { ...result, summary: `Already works on \`main\`. ${result.summary}` } : result
+      const refused = await verify({ ticket, folder, agent, works })
+      const failure = refused ?? (await publish({ ticket, folder, branch, agent, attempt, result: shown }))
+      if (failure === null) return await close(ticket, slot, shown)
       reason = failure
       if (refused !== null && attempt === 1) begun = handOver(folder, { branch, attempt: 2, session: null, reason })
     } else reason = run.failed ?? result?.summary ?? "the agent wrote no result"
@@ -338,7 +339,10 @@ async function weakensTest(folder) {
   })
 }
 
-/** A result that changed no file says that `main` already does the work, also when the agent wrote `done` with a measured proof. */
+/**
+ * A result that changed no app code says that `main` already does the work, also when the agent wrote `done` with a measured proof.
+ * Its proof is the flow of the ticket that passes on this code, and the flow goes to `main` as a guard.
+ */
 export const isAlreadyDone = (result, changedRepositories) => result?.status === "already-done" || (result?.status === "done" && changedRepositories === 0)
 
 /** The proofs that run now. A restart kills them, and each one starts again from zero. */
@@ -348,13 +352,14 @@ let checks = 0
 export const restartsNow = ({ newer, running, waited }) => newer && (running === 0 || waited > 3_600_000)
 
 /** The proof on the app, then the second agent for a risky change. CI runs the types, the lint and the complete tests on the pull request. Returns null, or the reason of the failure. */
-async function verify({ ticket, folder, agent }) {
+async function verify({ ticket, folder, agent, works = false }) {
   const runStep = async (step) => {
     if (hasPass(folder, step)) return null
     const started = Date.now()
     checks += 1
     try {
-      await exec("node", [`ui/factory/${step}.mjs`], { cwd: folder, env: { ...process.env, ...agent.env }, encoding: "utf8", maxBuffer: 1 << 28 })
+      const env = { ...process.env, ...agent.env, ...(works ? { ORBIT_PROOF_WORKS: "1" } : {}) }
+      await exec("node", [`ui/factory/${step}.mjs`], { cwd: folder, env, encoding: "utf8", maxBuffer: 1 << 28 })
       say(`#${ticket.number} ${step} passed in ${Math.round((Date.now() - started) / 1000)} s`)
       return null
     } catch (error) {
