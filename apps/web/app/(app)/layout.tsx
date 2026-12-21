@@ -125,7 +125,7 @@ function resolveDestinationHref(target: EventTarget | null): string | null {
   return `${url.pathname}${url.search}`
 }
 
-// WHY: the first plus press must not wait for the form code, and an import() inside a component stops the compiler https://react.dev/reference/react-compiler
+// WHY: a touch or a hover on the plus starts the form code before the press ends, and an import() inside a component stops the compiler https://react.dev/reference/react-compiler. A load after the first screen put 200 KB of script into the speed budget of Today.
 function preloadCreateForm() {
   void import('@/components/habits/create-habit-modal')
 }
@@ -135,6 +135,7 @@ function useDestinationIntentPrefetch(router: ReturnType<typeof useRouter>) {
     const prefetchDestination = (event: Event) => {
       const href = resolveDestinationHref(event.target)
       if (href) router.prefetch(href, { kind: PrefetchKind.FULL })
+      else if (event.target instanceof Element && event.target.closest('[data-fab]')) preloadCreateForm()
     }
     for (const type of DESTINATION_INTENT_EVENTS) {
       document.addEventListener(type, prefetchDestination, { capture: true, passive: true })
@@ -217,7 +218,6 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
 
   useEffect(() => scheduleAfterFirstScreen(() => {
     for (const tabRoute of SHELL_ROOT_PATHS) router.prefetch(tabRoute)
-    preloadCreateForm()
   }), [router])
   useDestinationIntentPrefetch(router)
   const todayFabHidden = useUIStore((s) => s.todayFabHidden)
