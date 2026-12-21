@@ -3,9 +3,12 @@ import { expect, test } from './support'
 test('the feature guide gives each feature one sentence and names no fixed tool count', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 })
   await page.goto('/about')
-  await page.getByRole('button', { name: 'Orbit guide' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
+  // WHY: a click that opens the sheet lets the sheet cover the button while Playwright still checks the click target, and a busy runner then waits on the covered button until the timeout. The Enter key opens the same guide with no target check. https://playwright.dev/docs/actionability
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await page.getByRole('button', { name: 'Orbit guide' }).press('Enter')
+    await expect(dialog).toBeVisible({ timeout: 2_000 })
+  }).toPass()
 
   await dialog.getByRole('tab', { name: 'Orbit', exact: true }).click()
   await expect(dialog.getByText('Built-in tools', { exact: true })).toBeVisible()
