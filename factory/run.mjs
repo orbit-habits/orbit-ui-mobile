@@ -340,17 +340,26 @@ async function weakensTest(folder) {
 /** A result that changed no file says that `main` already does the work, also when the agent wrote `done` with a measured proof. */
 export const isAlreadyDone = (result, changedRepositories) => result?.status === "already-done" || (result?.status === "done" && changedRepositories === 0)
 
+/** The local checks and proofs that run now. A restart kills them, and each one starts again from zero. */
+let checks = 0
+
+/** Newer factory code waits for a moment with no check or proof, for at most one hour. */
+export const restartsNow = ({ newer, running, waited }) => newer && (running === 0 || waited > 3_600_000)
+
 /** The local check and the proof, then the second agent for a risky change. Returns null, or the reason of the failure. */
 async function verify({ ticket, folder, agent }) {
   const runStep = async (step) => {
     if (hasPass(folder, step)) return null
     const started = Date.now()
+    checks += 1
     try {
       await exec("node", [`ui/factory/${step}.mjs`], { cwd: folder, env: { ...process.env, ...agent.env }, encoding: "utf8", maxBuffer: 1 << 28 })
       say(`#${ticket.number} ${step} passed in ${Math.round((Date.now() - started) / 1000)} s`)
       return null
     } catch (error) {
       return [error.stdout, error.stderr].filter((text) => text?.trim()).join("\n").slice(0, 8000) || error.message
+    } finally {
+      checks -= 1
     }
   }
   const settle = async () => {
@@ -619,6 +628,7 @@ async function main(only) {
   say(`factory started with ${config().slots} places`)
   const code = await git(HERE, "rev-parse", "HEAD:factory")
   let codeRead = Date.now()
+  let newerSince = null
   const runs = readdirSync(join(ROOT, "runs"))
   const held = new Set(runs.filter(isBegun).map(slotBefore))
   await Promise.all([
@@ -635,7 +645,9 @@ async function main(only) {
     if (only === null && Date.now() - codeRead > 300_000) {
       codeRead = Date.now()
       await fetchMain(HERE)
-      if ((await git(HERE, "rev-parse", "origin/main:factory")) !== code) {
+      const newer = (await git(HERE, "rev-parse", "origin/main:factory")) !== code
+      if (newer && newerSince === null) newerSince = Date.now()
+      if (restartsNow({ newer, running: checks, waited: Date.now() - (newerSince ?? Date.now()) })) {
         say("main has newer factory code: the factory restarts on it, and each agent goes on in its own session")
         stopAgents()
         process.exit(0)

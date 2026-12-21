@@ -10,7 +10,7 @@ import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { flowsOf, needsFlow, testFilter } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { inTurn, sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -177,6 +177,13 @@ test("a stop reaches each process under the agent, also a shell in its own proce
   const table = ["  1     0", "500     1", "510   500", "520   510", "521   510", "600     1", "610   600"].join("\n")
   assert.deepEqual(treeOf(table, [500]).sort(), [510, 520, 521])
   assert.deepEqual(treeOf(table, [999]), [])
+})
+
+test("newer factory code waits for a moment with no check or proof, for at most one hour", () => {
+  assert.equal(restartsNow({ newer: true, running: 0, waited: 0 }), true)
+  assert.equal(restartsNow({ newer: true, running: 2, waited: 600_000 }), false)
+  assert.equal(restartsNow({ newer: true, running: 2, waited: 3_700_000 }), true)
+  assert.equal(restartsNow({ newer: false, running: 0, waited: 0 }), false)
 })
 
 test("a result that changed no file closes as already done, and a change goes to the check", () => {
