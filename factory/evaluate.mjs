@@ -57,19 +57,19 @@ function certificateOf(state) {
   return certificate
 }
 
-const healthy = (origin) =>
+const healthy = (origin, certificate) =>
   new Promise((done) => {
-    get(`${origin}/health`, { rejectUnauthorized: false, timeout: 5000 }, (answer) => done(answer.resume().statusCode === 200)).on("error", () => done(false))
+    get(`${origin}/health`, { ca: readFileSync(certificate.file), timeout: 5000 }, (answer) => done(answer.resume().statusCode === 200)).on("error", () => done(false))
   })
 
-async function start(target, origin, settings) {
+async function start(target, origin, certificate, settings) {
   stop(target, "api")
-  await until("The end of the old API", async () => !(await healthy(origin)), 30)
+  await until("The end of the old API", async () => !(await healthy(origin, certificate)), 30)
   const log = background(target, "api", "dotnet", ["run", "--no-build", "--no-launch-profile", "--project", "src/Orbit.Api"], {
     cwd: target.api,
     env: { ...process.env, ...settings },
   })
-  await until("The API", () => healthy(origin), 120, log)
+  await until("The API", () => healthy(origin, certificate), 120, log)
 }
 
 const SIGN_IN = `
@@ -180,11 +180,11 @@ async function evaluate(target, path, run, options) {
   if (!existsSync(join(astra, "node_modules"))) must("npm", ["ci", "--no-audit", "--no-fund"], { cwd: astra })
   must("node", [join(astra, "generate-catalog.mjs"), api], { cwd: ui })
 
-  await start(target, origin, evaluationEnvironment(ports, { commit, key, certificate }))
+  await start(target, origin, certificate, evaluationEnvironment(ports, { commit, key, certificate }))
   const sessions = signIn(origin, certificate)
   const ids = sessions.map(({ userId }) => userId)
   prepareAccounts(ports, ids, path)
-  await start(target, origin, evaluationEnvironment(ports, { commit, key, certificate, ids }))
+  await start(target, origin, certificate, evaluationEnvironment(ports, { commit, key, certificate, ids }))
 
   const accounts = join(state, "accounts.json")
   for (const file of [accounts, `${accounts}.lock`, `${accounts}.refresh-failed`]) rmSync(file, { force: true })

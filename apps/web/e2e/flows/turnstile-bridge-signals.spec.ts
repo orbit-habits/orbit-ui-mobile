@@ -19,9 +19,11 @@ async function openBridge(page: Page, siteKey: string): Promise<string[]> {
   return posted
 }
 
+const isChallenge = (frame: Frame) => URL.canParse(frame.url()) && new URL(frame.url()).hostname === 'challenges.cloudflare.com'
+
 async function cloudflareFrame(page: Page): Promise<{ frame: Frame; widgetId: string }> {
-  await expect.poll(() => page.frames().some((frame) => frame.url().includes('challenges.cloudflare.com')), { timeout: 20_000 }).toBe(true)
-  const frame = page.frames().find((candidate) => candidate.url().includes('challenges.cloudflare.com'))!
+  await expect.poll(() => page.frames().some(isChallenge), { timeout: 20_000 }).toBe(true)
+  const frame = page.frames().find(isChallenge)!
   const widgetId = frame.url().match(/\/rch\/([a-z0-9]+)\//)?.[1]
   expect(widgetId, `widget id in ${frame.url()}`).toBeTruthy()
   return { frame, widgetId: widgetId! }
