@@ -34,7 +34,9 @@ export async function* readBodyChunks(body: BodySource | null | undefined): Asyn
       result = await reader.read()
     }
   } finally {
-    void reader.cancel?.().catch(() => {})
+    void reader.cancel?.().catch(() => {
+      // WHY: The read loop already decided the outcome, so a failed cancel changes nothing: https://developer.mozilla.org/en-US/docs/Web/API/ReadableStreamDefaultReader/cancel
+    })
     reader.releaseLock()
   }
 }

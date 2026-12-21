@@ -68,7 +68,7 @@ describe('day completion after skipping', () => {
     const hook = await harness.renderHook(() => useBulkSkipHabits())
 
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync([{ habitId: 'old-account-habit' }]).catch(() => undefined) })
+    await act(() => { pending = hook.current.mutateAsync([{ habitId: 'old-account-habit' }]) })
     await vi.waitFor(() => expect(requestsTo(API.habits.bulkSkip)).toHaveLength(1))
     advanceAccountGeneration()
     harness.queryClient.setQueryData(todayKey, [

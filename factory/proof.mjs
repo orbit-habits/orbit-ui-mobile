@@ -44,7 +44,7 @@ async function apiTests(file) {
   return result.ok && total === 0 ? { ok: false, output: `no test ran for the filter ${filter}\n${result.output}` } : result
 }
 
-/** The node tests of the scripts, the tools and the factory. Only the proof of an already-works close runs them. */
+/** The node tests of the scripts, the tools and the factory. They are the flows of a ticket with no screen. */
 export const scriptTestsOf = (uiPaths = []) => uiPaths.filter((path) => /^(\.github\/scripts|tools|factory)\/.+\.test\.mjs$/.test(path))
 
 /** A change to what a person uses needs a flow. A change to tools, text files or tests does not. */
@@ -74,7 +74,7 @@ async function run(program, args, cwd) {
 const app = (...args) => run("node", [join(here, "app.mjs"), ...args], ui)
 
 /** Runs independent device flows in parallel and gives flows that raise the API version floor exclusive access. */
-async function runFlows({ web, phone, api: tests }) {
+async function runFlows({ web, phone, api: tests, scripts = [] }) {
   const platforms = ["android", "ios"]
   const phoneFlows = phone.map((file) => ({ file, tags: phoneFlowTags(join(ui, file)) }))
   const independent = phoneFlows.filter(({ tags }) => !tags.includes("minimum-version"))
@@ -93,6 +93,7 @@ async function runFlows({ web, phone, api: tests }) {
     line(web, async (file) => ({ file, ...(await app("flow", "web", join(ui, file))) })),
     ...platforms.map((platform) => line(independent, (flow) => runPhone(platform, flow))),
     line(tests, async (file) => ({ file, ...(await apiTests(file)) })),
+    line(scripts, async (file) => ({ file, ...(await run("node", ["--test", file], ui)) })),
   ])
   for (const platform of platforms) {
     results.push(await line(minimumVersion, (flow) => runPhone(platform, flow)))
@@ -112,7 +113,7 @@ async function start({ web, phone }) {
 /** Puts the old code in the checkouts with the new flows on top, runs `work`, and puts the change back. */
 async function onOldCode(flows, changed, work) {
   const checkouts = [
-    { name: "ui", cwd: ui, keep: ["factory", "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro"] },
+    { name: "ui", cwd: ui, keep: ["factory", "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro", ...(flows.scripts ?? [])] },
     { name: "api", cwd: api, keep: flows.api },
   ].filter(({ name }) => changed[name]?.length > 0)
   const heads = checkouts.map(({ cwd }) => git(cwd, "symbolic-ref", "--short", "HEAD"))
@@ -154,7 +155,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
     process.exit(broken.length === 0 ? 0 : 1)
   }
-  if (count === 0) {
+  flows.scripts = scriptTestsOf(changed.ui)
+  if (count + flows.scripts.length === 0) {
     console.log(needsFlow(changed) ? "NO FLOW: the change has no flow test." : "ok   the change needs no flow")
     if (!needsFlow(changed)) savePass(folder, "proof")
     process.exit(needsFlow(changed) ? 1 : 0)
@@ -175,7 +177,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const passed = empty.length === 0 && regressions.length === 0
   if (passed) {
     savePass(folder, "proof")
-    console.log(`ok   ${count} flows prove the change and pass on the new code`)
+    console.log(`ok   ${count + flows.scripts.length} flows prove the change and pass on the new code`)
   }
   process.exit(passed ? 0 : 1)
 }

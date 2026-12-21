@@ -14,6 +14,7 @@ const GUARDS = {
   "the padding follows the scale": ["node", ["eslint-rules/_spacing-contract.cjs"]],
   "the text follows BRAND.md": ["node", ["tools/check-copy.mjs", "--check"]],
   "the text has no new long dash": ["node", ["tools/check-dashes.mjs", "--check-baseline"]],
+  "no error is dropped with no comment that says why": ["node", ["tools/check-empty-catch.mjs"]],
   "each translation key exists": ["node", ["tools/check-i18n-usage.mjs"]],
   "each native module has one copy": ["node", ["tools/check-native-module-copies.mjs"]],
   "the packages are the set of the Expo SDK": ["sh", ["-c", "cd apps/mobile && EXPO_OFFLINE=1 ../../node_modules/.bin/expo install --check"]],

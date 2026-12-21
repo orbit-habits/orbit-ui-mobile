@@ -441,10 +441,7 @@ describe('web tag hooks', () => {
     })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync('tag-1')
-      } catch {
-      }
+      await expect(result.current.mutateAsync('tag-1')).rejects.toThrow()
     })
 
     expect(mockShowError).toHaveBeenCalledWith('undo.restoreFailed')

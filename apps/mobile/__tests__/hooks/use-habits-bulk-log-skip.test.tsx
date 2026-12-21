@@ -107,7 +107,7 @@ describe('mobile habit hooks rejected bulk deletes, bulk skips and bulk logs', (
     const hook = await harness.renderHook(() => useBulkSkipHabits())
 
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2025-02-01' }]).catch(() => undefined) })
+    await act(() => { pending = hook.current.mutateAsync([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2025-02-01' }]) })
     await vi.waitFor(() => expect(requestsTo(API.habits.bulkSkip)).toHaveLength(1))
     expect(byId(listOf(), 'habit-1')?.scheduledDates).not.toContain(today)
     expect(byId(listOf(), 'habit-2')?.scheduledDates).not.toContain('2025-02-01')
@@ -157,7 +157,7 @@ describe('mobile habit hooks rejected bulk deletes, bulk skips and bulk logs', (
     const hook = await harness.renderHook(() => useBulkLogHabits())
 
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2025-02-01' }]).catch(() => undefined) })
+    await act(() => { pending = hook.current.mutateAsync([{ habitId: 'habit-1' }, { habitId: 'habit-2', date: '2025-02-01' }]) })
     await vi.waitFor(() => expect(requestsTo(API.habits.bulkLog)).toHaveLength(1))
     expect(listOf().every((habit) => habit.isCompleted)).toBe(true)
 

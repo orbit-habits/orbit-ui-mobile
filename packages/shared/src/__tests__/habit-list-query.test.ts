@@ -129,7 +129,7 @@ describe('habit list requests', () => {
       getAccountGeneration: () => 0,
       readPage: async () => page([]),
     })
-    await client.fetchQuery({ ...options, staleTime: 0 }).catch(() => undefined)
+    await client.fetchQuery({ ...options, staleTime: 0 })
     expect(client.getQueryState(key)?.fetchStatus).toBe('idle')
     endWrite()
     await write

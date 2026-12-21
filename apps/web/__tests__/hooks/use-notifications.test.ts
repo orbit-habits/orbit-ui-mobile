@@ -384,10 +384,7 @@ describe('useMarkAllNotificationsRead optimistic update', () => {
     const { result } = renderHook(() => useMarkAllNotificationsRead(), { wrapper: Wrapper })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync()
-      } catch {
-      }
+      await expect(result.current.mutateAsync()).rejects.toThrow()
     })
 
     const cached = queryClient.getQueryData<NotificationsResponse>(notificationKeys.lists())
@@ -462,10 +459,7 @@ describe('useDeleteNotification', () => {
     const { result } = renderHook(() => useDeleteNotification(), { wrapper: Wrapper })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync('n-1')
-      } catch {
-      }
+      await expect(result.current.mutateAsync('n-1')).rejects.toThrow()
     })
 
     const cached = queryClient.getQueryData<NotificationsResponse>(notificationKeys.lists())
@@ -571,7 +565,7 @@ describe('useDeleteNotification', () => {
 
     await act(async () => {
       rejectDelete(new Error('Late delete failure'))
-      await deletePromise.catch(() => undefined)
+      await expect(deletePromise).rejects.toThrow()
     })
 
     expect(queryClient.getQueryData(notificationKeys.lists())).toEqual(accountBNotifications)
@@ -699,10 +693,7 @@ describe('useDeleteAllNotifications', () => {
     const { result } = renderHook(() => useDeleteAllNotifications(), { wrapper: Wrapper })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync()
-      } catch {
-      }
+      await expect(result.current.mutateAsync()).rejects.toThrow()
     })
 
     const cached = queryClient.getQueryData<NotificationsResponse>(notificationKeys.lists())
@@ -893,7 +884,7 @@ describe('notification mutations across an account switch', () => {
 
     await act(async () => {
       rejectAction(new Error('Late mark read failure'))
-      await pending.catch(() => undefined)
+      await expect(pending).rejects.toThrow()
     })
 
     scenario.expectReplacementAccountUntouched()
@@ -918,7 +909,7 @@ describe('notification mutations across an account switch', () => {
 
     await act(async () => {
       rejectAction(new Error('Late mark all read failure'))
-      await pending.catch(() => undefined)
+      await expect(pending).rejects.toThrow()
     })
 
     scenario.expectReplacementAccountUntouched()
@@ -943,7 +934,7 @@ describe('notification mutations across an account switch', () => {
 
     await act(async () => {
       rejectAction(new Error('Late clear all failure'))
-      await pending.catch(() => undefined)
+      await expect(pending).rejects.toThrow()
     })
 
     scenario.expectReplacementAccountUntouched()
@@ -1047,7 +1038,7 @@ describe('notification mutations across an account switch', () => {
 
     await act(async () => {
       rejectAction(new Error('Late clear all failure'))
-      await pending.catch(() => undefined)
+      await expect(pending).rejects.toThrow()
     })
 
     const { notificationKeys } = await import('@orbit/shared/query')
