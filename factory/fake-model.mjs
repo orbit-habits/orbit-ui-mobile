@@ -3,7 +3,7 @@
  * The model of a local API. The factory API has no AI key, so a flow that opens a chat preview needs an answer that
  * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls, and it knows one request:
  * "Change <habit> to <weekdays> with the description <text>" or "Change <habit> to <weekdays> at <HH:mm> until <date>" proposes an update_habit call, as the model does: daily with weekdays is Day, 1. Anything else gets one
- * short text answer, "Ask me a choice" and "Ask me a form" make an ask call (the choice card and the question card of the chat), and "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts. Orbit code runs as in production: tools, previews and the database are real.
+ * short text answer, "Rename a habit that is gone" proposes a change on a habit that the account does not hold, which the server refuses (the failed turn of the failed turn record), "Ask me a choice" and "Ask me a form" make an ask call (the choice card and the question card of the chat), and "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts. Orbit code runs as in production: tools, previews and the database are real.
  * With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
  */
 import { createServer } from "node:http"
@@ -58,6 +58,16 @@ export function failsTurn(input) {
   return /Plan my week/i.test(user ? textOf(user) : "")
 }
 
+/** The unknown habit that "Rename a habit that is gone" names. The server refuses a change on a record that the account does not hold. */
+const GONE_HABIT = "00000000-0000-4000-8000-000000000bad"
+
+/** The bulk_update_habits call of a change list that names no stored habit, for "Rename a habit that is gone", or null. */
+export function refusal(input) {
+  const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
+  const asked = /^Rename a habit that is gone$/i.test(user ? textOf(user).trim().replace(/\.$/, "") : "")
+  return asked ? { filter: { habit_ids: [GONE_HABIT] }, updates: { title: "Run" } } : null
+}
+
 const ASKS = {
   "ask me a choice": { form: "choice", missing_input: "preference", question: "What do you want to build?", options: [{ id: "routine", label: "Routine" }, { id: "goal", label: "Goal" }], allowFreeText: false },
   "ask me a form": {
@@ -88,10 +98,13 @@ function answer(request) {
   const set = proposal(request.input ?? [])
   const tool = set && (request.tools ?? []).find((candidate) => candidate.name === "update_habit")
   const ask = !set && (request.tools ?? []).some((candidate) => candidate.name === "ask") ? asking(request.input ?? []) : null
+  const refused = !set && !ask && (request.tools ?? []).find((candidate) => candidate.name === "bulk_update_habits") && refusal(request.input ?? [])
   const id = `resp_${Date.now()}`
   const text = "Tell me what to change."
   const json = request.text?.format?.type === "json_object" ? JSON.stringify(jsonAnswer(request)) : null
-  const item = ask
+  const item = refused
+    ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "bulk_update_habits", arguments: JSON.stringify(callArguments(request.tools.find((candidate) => candidate.name === "bulk_update_habits"), refused)), status: "completed" }
+    : ask
     ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "ask", arguments: JSON.stringify(ask), status: "completed" }
     : tool
     ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "update_habit", arguments: JSON.stringify(callArguments(tool, set)), status: "completed" }
