@@ -10,7 +10,7 @@ import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -104,6 +104,13 @@ test("only a required check decides a pull request", () => {
   assert.equal(verdictOf(pull([{ isRequired: true, conclusion: "FAILURE" }])), "failed")
   assert.equal(verdictOf(pull([], { mergeable: "CONFLICTING" })), "conflict")
   assert.equal(verdictOf(pull([], { state: "MERGED" })), "merged")
+})
+
+test("a failed command shows its error output in the reason of a stopped run", () => {
+  const failed = Object.assign(new Error(`Command failed: gh pr create --body ${"x".repeat(600)}\n`), { stderr: "a pull request for branch \"b\" already exists:\nhttps://github.com/o/r/pull/1\n" })
+  assert.match(reasonOf(failed), /already exists:\nhttps:\/\/github.com\/o\/r\/pull\/1$/)
+  assert.ok(reasonOf(failed).length < 420)
+  assert.equal(reasonOf(new Error("the review still blocks")), "the review still blocks")
 })
 
 test("a pull request is stalled ten minutes after auto-merge is on and its last required check ended", () => {

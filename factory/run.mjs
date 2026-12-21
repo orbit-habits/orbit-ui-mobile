@@ -102,6 +102,10 @@ const STALL_MS = 10 * 60 * 1000
  * `merged`, `closed`, `conflict`, `failed`, `stalled` or `waiting`. Only a required check decides. The stall time starts when
  * auto-merge is on and the last required check has ended, because GitHub merges only after both.
  */
+/** The reason of a failed run for the log: a failed command gives its first line and its error output, never only its long arguments. */
+export const reasonOf = (error) =>
+  error.stderr?.trim() ? `${error.message.split("\n")[0].slice(0, 150)}: ${error.stderr.trim().slice(-250)}` : error.message.slice(0, 400)
+
 export function verdictOf(pull, now = Date.now()) {
   if (pull.state !== "OPEN") return pull.state.toLowerCase()
   if (pull.mergeable === "CONFLICTING") return "conflict"
@@ -431,7 +435,11 @@ async function publish({ ticket, folder, branch, agent, attempt, result }) {
   const pulls = []
   for (const name of ["api", "ui", "landing"].filter((name) => changed[name])) {
     await git(join(folder, name), "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`)
-    const url = await gh(["pr", "create", "-R", REPOSITORIES[name], "--head", branch, "--base", "main", "--title", result.title.slice(0, 200), "--body", pullTextOf(ticket, result)])
+    // A run that stopped after GitHub made the pull request, or a create that GitHub made but answered with an error, finds it here.
+    const openPull = async () => (await ghJson(["pr", "list", "-R", REPOSITORIES[name], "--head", branch, "--state", "open", "--json", "url"]))[0]?.url
+    const url = (await openPull())
+      ?? (await gh(["pr", "create", "-R", REPOSITORIES[name], "--head", branch, "--base", "main", "--title", result.title.slice(0, 200), "--body", pullTextOf(ticket, result)])
+        .catch(async (error) => (await openPull()) ?? Promise.reject(error)))
     pulls.push({ name, number: Number(url.split("/").pop()) })
     say(`#${ticket.number} opened ${url}`)
   }
@@ -650,7 +658,7 @@ async function main(only) {
     active.set(ticket.number, { ticket: ticket.number, title: ticket.title, slot, started: new Date(started).toISOString() })
     save()
     work(slot)
-      .catch((error) => `stopped: ${error.message.slice(0, 400)}`)
+      .catch((error) => `stopped: ${reasonOf(error)}`)
       .then((outcome) => {
         say(`#${ticket.number} ${outcome} after ${Math.round((Date.now() - started) / 60_000)} min`)
         finished.set(ticket.number, Date.now() + PAUSE)
