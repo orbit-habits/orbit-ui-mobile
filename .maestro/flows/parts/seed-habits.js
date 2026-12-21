@@ -1,4 +1,4 @@
-// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`.
+// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none.
 const headers = { 'Content-Type': 'application/json' }
 const call = (path, body, token) => http.post(`${API}/api/${path}`, {
   headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
@@ -18,6 +18,8 @@ const send = (path, body, token) => {
 }
 send('auth/send-code', { email: EMAIL, language: 'en' })
 const { token } = json(send('auth/verify-code', { email: EMAIL, code: CODE, language: 'en' }).body)
+const tomorrow = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.now() + 86400000).getDay()]
+const days = typeof OTHER_DAY === 'undefined' ? {} : { days: [tomorrow] }
 for (let number = 1; number <= Number(COUNT); number += 1) {
-  send('habits', { title: `Habit ${number}`, frequencyUnit: 'Day', frequencyQuantity: 1 }, token)
+  send('habits', { title: `Habit ${number}`, frequencyUnit: 'Day', frequencyQuantity: 1, ...days }, token)
 }

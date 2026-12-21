@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   routerPush: vi.fn(),
   lastCompletionDate: undefined as string | null | undefined,
   noHabits: false,
+  accountHabits: undefined as number | undefined,
   hasData: true,
   isFetching: false,
   isError: false,
@@ -75,6 +76,7 @@ vi.mock('@/hooks/use-habits', () => ({
 vi.mock('@/hooks/use-habit-queries', () => {
 
 return { EMPTY_HABITS_BY_ID: new Map(),
+  useHabitCountLoaded: () => ({ count: mocks.accountHabits ?? (mocks.noHabits ? 0 : 1), isLoaded: true }),
   useHabits: () => ({
     data: mocks.hasData ? { habitsById: mocks.noHabits ? new Map() : new Map([[mocks.habit.id, mocks.habit]]), childrenByParent: new Map() } : undefined,
     isLoading: !mocks.hasData && mocks.isFetching,
@@ -313,6 +315,7 @@ describe('mobile Today Astra owned surfaces', () => {
     mocks.routerPush.mockReset()
     mocks.lastCompletionDate = undefined
     mocks.noHabits = false
+    mocks.accountHabits = undefined
     mocks.habit = createMockHabit({ id: 'habit-1', title: 'Walk', scheduledDates: ['2026-08-29'] })
     mocks.hasData = true
     mocks.isFetching = false
@@ -409,6 +412,16 @@ describe('mobile Today Astra owned surfaces', () => {
       mocks.hasData = false
       await TestRenderer.act(() => { tree.update(<TodayScreen />) })
       expect(useUIStore.getState().todayFabHidden).toBe(true)
+    } finally { await TestRenderer.act(() => tree.unmount()) }
+  })
+
+  it('keeps the FAB on a day with no habit when the account has habits on other days', async () => {
+    mocks.noHabits = true
+    mocks.accountHabits = 2
+    let tree!: ReturnType<typeof TestRenderer.create>
+    await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
+    try {
+      expect(useUIStore.getState().todayFabHidden).toBe(false)
     } finally { await TestRenderer.act(() => tree.unmount()) }
   })
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
+import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import type { ActiveView } from '@orbit/shared/stores'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
@@ -67,6 +68,7 @@ export function useTodayPage(
   const setShowCreateModal = useUIStore((state) => state.setShowCreateModal)
   const showCreateModal = useUIStore((state) => state.showCreateModal)
   const setTodayFabHidden = useUIStore((state) => state.setTodayFabHidden)
+  const accountHabitCount = useHabitCountLoaded()
   const habitListRef = useRef<HabitListHandle>(null)
   const [allLoadedIds, setAllLoadedIds] = useState<Set<string> | null>(null)
   const [habitListAllCollapsed, setHabitListAllCollapsed] = useState(false)
@@ -74,10 +76,14 @@ export function useTodayPage(
   const [listSurfaceOpen, setListSurfaceOpen] = useState(false)
 
   useLayoutEffect(() => {
+    const emptyListCreates = !(accountHabitCount.isLoaded && accountHabitCount.count > 0) || search.query !== ''
     const hidden = isSelectMode || showCreateModal || listSurfaceOpen ||
-      data.showLoadError || (data.hasFetched && data.habitsCount === 0)
+      data.showLoadError || (data.hasFetched && data.habitsCount === 0 && emptyListCreates)
     setTodayFabHidden(hidden)
   }, [
+    accountHabitCount.count,
+    accountHabitCount.isLoaded,
+    search.query,
     data.hasFetched,
     data.habitsCount,
     data.showLoadError,

@@ -1,0 +1,26 @@
+# A person whose habits are all on other days opens Today with none due and still creates a habit from it.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      COUNT: 1
+      OTHER_DAY: 1
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Nothing open on this day.|Nada em aberto neste dia."
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Create habit|Criar hábito"
+    timeout: 20000
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 20000

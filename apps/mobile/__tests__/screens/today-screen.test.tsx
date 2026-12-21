@@ -190,6 +190,7 @@ vi.mock('@/hooks/use-habits', () => ({
 vi.mock('@/hooks/use-habit-queries', () => {
 
 return { EMPTY_HABITS_BY_ID: new Map<string, NormalizedHabit>(),
+  useHabitCountLoaded: () => ({ count: 1, isLoaded: true }),
   useHabits: (filters: HabitsFilter) => {
     mocks.habitFilters.push(filters)
     return {

@@ -170,6 +170,7 @@ vi.mock('@/hooks/use-habit-queries', async (importOriginal) => {
 const actual = await importOriginal<typeof import('@/hooks/use-habit-queries')>()
 return { ...actual,
   EMPTY_HABITS_BY_ID: new Map<string, NormalizedHabit>(),
+  useHabitCountLoaded: () => ({ count: mocks.habitsById.size, isLoaded: true }),
   useHabits: () => ({ data: { habitsById: mocks.habitsById, childrenByParent: new Map() } }) }
 })
 
