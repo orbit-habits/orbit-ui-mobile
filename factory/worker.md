@@ -5,7 +5,8 @@ Your folder holds three checkouts on your own branch: `ui` (web, iPhone, Android
 ## Work
 
 1. Start the app: `node ui/factory/app.mjs up web`. Add `android ios` when the ticket touches the phone. It prints the addresses, the test accounts and their code. The database is yours and starts empty.
-2. See the problem first. For a bug, use the app like a person until the bug happens. For a feature, use the app to see what is there today. When the bug does not happen on this code, write why and stop with `already-done`.
+2. See the problem first, where a person meets it: in the app on each device that the ticket names, or, for a ticket with no screen, in the real program (the API, the script or the workflow) that you run here. For a bug, use the app like a person until the bug happens. For a feature, use the app to see what is there today.
+   When the bug does not happen on this code, stop with `already-done`, and write in `proof` what you did on which device and what you saw. A passing unit test or a merged fix in the code is no proof that a bug is gone. A case of the ticket that you did not see work is not done: make it happen, or fix it. Never leave a check for the owner.
 3. Write the flow that does what you just did, and run it: it must fail now.
    - Web: a Playwright test in `ui/apps/web/e2e/flows/<name>.spec.ts`. Import `test` and `expect` from `./support`. Run it with `node ui/factory/app.mjs flow web <file>`.
    - Phone: a Maestro flow in `ui/.maestro/flows/<name>.yaml` that starts with `parts/sign-in.yaml`. Run it with `node ui/factory/app.mjs flow android <file>` and `flow ios <file>`.
