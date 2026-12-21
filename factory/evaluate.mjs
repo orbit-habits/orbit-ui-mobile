@@ -103,8 +103,12 @@ const signIn = (origin, certificate) =>
 export const credentialsOf = (sessions) =>
   Object.fromEntries(ACCOUNTS.map((name, index) => [name, { email: emailOf(name), code: TEST_CODE, smokeBypass: "local", refreshToken: sessions[index].refreshToken }]))
 
-/** Gives each account the flags of an evaluation, and the path of this run to every account. */
+/**
+ * Gives each account the flags of an evaluation, and the path of this run to every account. A run that was stopped leaves its
+ * open chat turns behind, and the API then refuses those accounts for 5 minutes, so this also ends them.
+ */
 function prepareAccounts({ database }, ids, path) {
+  psql(`DELETE FROM "DistributedRateLimitBuckets" WHERE "PolicyName" = 'chat-in-flight'`, database)
   for (const flag of ["astra_eval_trace", "astra_eval_unmetered"]) {
     psql(`INSERT INTO "AppFeatureFlagAccounts" ("FlagKey", "UserId", "CreatedAtUtc") SELECT '${flag}', unnest('{${ids.join(",")}}'::uuid[]), now() ON CONFLICT DO NOTHING`, database)
   }
