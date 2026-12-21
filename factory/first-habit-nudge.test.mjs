@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
+import { existsSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { createECDH, randomBytes } from "node:crypto"
-import { test } from "node:test"
+import { before, test } from "node:test"
 import { TEST_ACCOUNTS, TEST_CODE, context, psql } from "./app.mjs"
 import { sleep } from "./shared.mjs"
 
@@ -13,8 +15,17 @@ const sql = (statement) => psql(statement, database)
 const PORTUGUESE = "Que hábito você quer manter? Conte para o Orbit e ele organiza os dias."
 const ENGLISH = "What is one thing you want to keep up? Tell Orbit and it sets the days."
 
-const up = spawnSync("node", ["factory/app.mjs", "up", "web"], { cwd: new URL("..", import.meta.url), encoding: "utf8", env: process.env })
-assert.equal(up.status, 0, `the app does not start:\n${up.stdout}\n${up.stderr}`)
+/**
+ * It drives the real API with its Postgres and Hangfire, so it needs the API checkout beside `ui`, which only the factory has.
+ */
+const ui = resolve(new URL("..", import.meta.url).pathname)
+const missing = existsSync(join(resolve(process.env.ORBIT_API ?? join(ui, "..", "api")), "src", "Orbit.Api")) ? false : "the API checkout is not next to this one"
+
+before(() => {
+  if (missing) return
+  const up = spawnSync("node", ["factory/app.mjs", "up", "web"], { cwd: ui, encoding: "utf8", env: process.env })
+  assert.equal(up.status, 0, `the app does not start:\n${up.stdout}\n${up.stderr}`)
+}, { timeout: 600_000 })
 
 /** The offset that puts the local clock of an Etc zone at the given hour right now. */
 const zoneAt = (localHour) => {
@@ -70,7 +81,7 @@ async function within(seconds, check) {
 /** Moves the day-later job to now, as the clock of Hangfire would after 24 hours. */
 const bringForward = (jobId) => sql(`UPDATE hangfire.set SET score = extract(epoch from now()) WHERE key = 'schedule' AND value = '${jobId}'`)
 
-test("signup schedules the job 24 hours later", async () => {
+test("signup schedules the job 24 hours later", { skip: missing }, async () => {
   const { userId } = await signUp(TEST_ACCOUNTS.web3.email)
   const jobId = await within(20, () => nudgeJob(userId))
   assert.ok(jobId, "no job waits for the new account")
@@ -78,7 +89,7 @@ test("signup schedules the job 24 hours later", async () => {
   assert.ok(hours > 23.9 && hours < 24.1, `the job waits ${hours} hours`)
 })
 
-test("an account with no habit and a device gets one message in English, and a repeat gets none", async () => {
+test("an account with no habit and a device gets one message in English, and a repeat gets none", { skip: missing }, async () => {
   const { token, userId } = await signUp(TEST_ACCOUNTS.web3.email)
   await addDevice(token, "first")
   sql(`UPDATE "Users" SET "TimeZone" = '${zoneAt(14)}' WHERE "Id" = '${userId}'`)
@@ -95,7 +106,7 @@ test("an account with no habit and a device gets one message in English, and a r
   assert.deepEqual(messages(userId).split("\n"), [`Orbit|${ENGLISH}|/`])
 })
 
-test("a person who signed up in Portuguese gets the message in Portuguese", async () => {
+test("a person who signed up in Portuguese gets the message in Portuguese", { skip: missing }, async () => {
   const { token, userId } = await signUp(TEST_ACCOUNTS.web0.email, "pt-BR")
   await addDevice(token, "portuguese")
   sql(`UPDATE "Users" SET "TimeZone" = '${zoneAt(14)}' WHERE "Id" = '${userId}'`)
@@ -105,7 +116,7 @@ test("a person who signed up in Portuguese gets the message in Portuguese", asyn
   assert.deepEqual(sql(`SELECT "Title" || '|' || "Body" || '|' || "Url" FROM "Notifications" WHERE "UserId" = '${userId}' AND "Body" = '${PORTUGUESE}'`).split("\n"), [`Orbit|${PORTUGUESE}|/`])
 })
 
-test("local time of 23:30 moves the message to 09:00 and sends nothing now", async () => {
+test("local time of 23:30 moves the message to 09:00 and sends nothing now", { skip: missing }, async () => {
   const { token, userId } = await signUp(TEST_ACCOUNTS.web2.email)
   await addDevice(token, "night")
   sql(`UPDATE "Users" SET "TimeZone" = '${zoneAt(23)}' WHERE "Id" = '${userId}'`)
@@ -120,7 +131,7 @@ test("local time of 23:30 moves the message to 09:00 and sends nothing now", asy
   assert.equal(messages(userId), "")
 })
 
-test("an account that made a habit gets nothing", async () => {
+test("an account that made a habit gets nothing", { skip: missing }, async () => {
   const { token, userId } = await signUp(TEST_ACCOUNTS.web3.proEmail)
   await addDevice(token, "habit")
   await post("/api/habits", { title: "Read", frequencyUnit: "Day", frequencyQuantity: 1 }, token)
@@ -133,7 +144,7 @@ test("an account that made a habit gets nothing", async () => {
   assert.equal(messages(userId), "")
 })
 
-test("an account with no device, or with the switch off, gets nothing", async () => {
+test("an account with no device, or with the switch off, gets nothing", { skip: missing }, async () => {
   for (const [email, prepare] of [
     [TEST_ACCOUNTS.web1.email, async () => {}],
     [TEST_ACCOUNTS.web1.proEmail, async ({ userId }) => sql(`UPDATE "Users" SET "ProactiveAstraEnabled" = false WHERE "Id" = '${userId}'`)],
