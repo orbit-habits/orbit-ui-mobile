@@ -6,6 +6,8 @@ import type { CompletionSeries } from '../types/gamification'
 import { createApiClientError } from '../utils/error-utils'
 import {
   hasReturnedAfterGap,
+  holdNoHabitsWhileRefetching,
+  nextHeldNoHabitsError,
   resolveProgressOrbitLine,
   resolveProgressWindowStatus,
   resolveStreakOrbitLine,
@@ -50,6 +52,23 @@ describe('resolveProgressWindowStatus', () => {
     [{ isLoading: false, isError: false, error: null }, 'loading'],
   ] as const)('reads a query as %#', (query, expected) => {
     expect(resolveProgressWindowStatus(query)).toBe(expected)
+  })
+})
+
+describe('holding the no-habits answer while Progress asks again', () => {
+  const pending = { data: undefined, isLoading: true, isError: false, error: null }
+  it('keeps the empty answer through the refetch, so the placeholders never come back', () => {
+    const held = nextHeldNoHabitsError({ data: undefined, isError: true, error: noHabits }, null)
+    const refetching = holdNoHabitsWhileRefetching(pending, nextHeldNoHabitsError(pending, held))
+    expect(resolveProgressWindowStatus(refetching)).toBe('empty')
+  })
+  it('still shows the placeholders on a first load and after another error', () => {
+    expect(resolveProgressWindowStatus(holdNoHabitsWhileRefetching(pending, nextHeldNoHabitsError(pending, null)))).toBe('loading')
+    const held = nextHeldNoHabitsError({ data: undefined, isError: true, error: serverError }, null)
+    expect(resolveProgressWindowStatus(holdNoHabitsWhileRefetching(pending, nextHeldNoHabitsError(pending, held)))).toBe('loading')
+  })
+  it('lets go once the query has data', () => {
+    expect(nextHeldNoHabitsError({ data: { metrics }, isError: false, error: null }, noHabits)).toBeNull()
   })
 })
 

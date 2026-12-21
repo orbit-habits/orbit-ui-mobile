@@ -828,7 +828,7 @@ export type {
   ProgressGoalFilter,
   StreakRepairState,
 } from './progress'
-export { hasReturnedAfterGap, resolveProgressOrbitLine, resolveProgressWindowStatus, resolveStreakOrbitLine } from './progress-orbit-line'
+export { hasReturnedAfterGap, holdNoHabitsWhileRefetching, nextHeldNoHabitsError, resolveProgressOrbitLine, resolveProgressWindowStatus, resolveStreakOrbitLine } from './progress-orbit-line'
 export type { ProgressOrbitLine, ProgressWindowStatus, StreakOrbitLine } from './progress-orbit-line'
 export { changedProgressFigures, parseProgressFigures, PROGRESS_FIGURE_KEYS, readProgressFigures } from './progress-figures'
 export type { ProgressFigureKey, ProgressFigureValues } from './progress-figures'
