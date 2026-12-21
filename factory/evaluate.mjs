@@ -28,7 +28,7 @@ const PAYMENT_SETTINGS = [
 const emailOf = (key) => `thomaslrgregorio+orbit-eval-${ACCOUNTS.indexOf(key) + 1}@gmail.com`
 
 /**
- * The settings of the API of an evaluation: the local settings, the checks and the daily limit of staging, and the key of the evaluation.
+ * The settings of the API of an evaluation: the local settings, the checks of staging, a daily limit that holds a full round and the runs of the agents, and the key of the evaluation.
  * An evaluation measures the real model, so the API keeps its own model address and never talks to the stand-in model of a slot.
  */
 export const evaluationEnvironment = (ports, { commit, key, certificate, ids = [] }) => ({
@@ -41,7 +41,7 @@ export const evaluationEnvironment = (ports, { commit, key, certificate, ids = [
   // The checks of staging ask for a value of each payment setting. No payment runs here.
   ...Object.fromEntries(PAYMENT_SETTINGS.map((name) => [name, "local"])),
   AI__EvalApiKey: key,
-  AI__EvalDailyBudgetUsd: "1.20",
+  AI__EvalDailyBudgetUsd: "5.00",
   StagingEval__AccountIds: ids.join(","),
   TEST_ACCOUNTS: ACCOUNTS.map((name) => `${emailOf(name)}:${TEST_CODE}:pro`).join(","),
 })
