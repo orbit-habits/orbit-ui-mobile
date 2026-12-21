@@ -48,4 +48,6 @@ Write `result.json` in your folder, then stop:
 
 `blocks` is true when a person loses data, cannot sign in, cannot pay, or cannot do a daily habit.
 
-Use `blocked` only when the ticket needs a password, a payment, a legal choice or a product choice of the owner. Write the exact question in `summary`, in Brazilian Portuguese, with the options.
+Never ask a question. For each choice (product, design, text, target number), take the option that you recommend, build it, and write the choice and its reason in `summary`. When a proof needs an access that you do not have, give the best proof that you can run here, and write in `risk` what it leaves out.
+
+Use `blocked` only when the ticket itself needs a password, a code or a payment. Write in `summary` what is missing.
