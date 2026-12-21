@@ -33,6 +33,25 @@ export function proposal(input) {
 /** A composition client asks for a tool-free reply as {"aiMessage", "kind":"answer"}, and a plain text is no answer for it. */
 const asksForJsonAnswer = (request) => JSON.stringify(request).includes("kind=answer")
 
+/** The JSON object of a request with text.format json_object: the daily summary gets its sentence and the id of the next step from the fact sheet, any other client an empty object. */
+export function jsonAnswer(request) {
+  const user = (request.input ?? []).filter((item) => item.type === "message").findLast((item) => item.role === "user")
+  const facts = /^Daily facts \(JSON\):\n([\s\S]*)$/.exec(user ? textOf(user).trim() : "")
+  if (!facts) return {}
+  let sheet
+  try {
+    sheet = JSON.parse(facts[1])
+  } catch {
+    return {}
+  }
+  const portuguese = sheet.profileLanguage === "Brazilian Portuguese"
+  const step = sheet.nextStep
+  const summary = step
+    ? portuguese ? `Quando estiver pronto, o próximo passo é ${step.title}.` : `When you are ready, your next step is ${step.title}.`
+    : portuguese ? "Por hoje, não há mais nada na sua lista." : "There is nothing left on your list for today."
+  return { summary, nextStepHabitId: step?.id ?? null }
+}
+
 /** True when the last user message holds "Plan my week", also as the question of a card that it answers: the flows of a failed turn need a provider that is down. */
 export function failsTurn(input) {
   const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
@@ -52,9 +71,10 @@ function answer(request) {
   const tool = set && (request.tools ?? []).find((candidate) => candidate.name === "update_habit")
   const id = `resp_${Date.now()}`
   const text = "Tell me what to change."
+  const json = request.text?.format?.type === "json_object" ? JSON.stringify(jsonAnswer(request)) : null
   const item = tool
     ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "update_habit", arguments: JSON.stringify(callArguments(tool, set)), status: "completed" }
-    : { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: asksForJsonAnswer(request) ? JSON.stringify({ aiMessage: text, kind: "answer" }) : text, annotations: [] }] }
+    : { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: json ?? (asksForJsonAnswer(request) ? JSON.stringify({ aiMessage: text, kind: "answer" }) : text), annotations: [] }] }
   const response = { id, object: "response", created_at: 0, status: "completed", model: request.model, output: [item], usage, parallel_tool_calls: true, tools: [], tool_choice: "auto" }
   return { item, response }
 }
