@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { agentLog, home, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
@@ -381,6 +381,18 @@ let checks = 0
 /** Newer factory code waits for a moment with no proof, for at most one hour. */
 export const restartsNow = ({ newer, running, waited }) => newer && (running === 0 || waited > 3_600_000)
 
+/** The modules that `entry` loads, with each module that they import. The process holds these in memory, so only a change to one of them needs a restart. */
+export function loadedBy(entry, folder = HERE) {
+  const loaded = new Set()
+  const read = (file) => {
+    if (loaded.has(file)) return
+    loaded.add(file)
+    for (const [, next] of readFileSync(join(folder, file), "utf8").matchAll(/from "\.\/([\w.-]+\.mjs)"/g)) read(next)
+  }
+  read(entry)
+  return loaded
+}
+
 /** The proof on the app, then the second agent for a risky change. CI runs the types, the lint and the complete tests on the pull request. Returns null, or the reason of the failure. */
 async function verify({ ticket, folder, agent, works = false }) {
   const runStep = async (step) => {
@@ -676,7 +688,7 @@ async function main(only) {
   const before = readJson(STATE, [])
   const slotBefore = (number) => before.find(({ ticket }) => String(ticket) === String(number))?.slot
   say(`factory started with ${config().slots} places`)
-  const code = await git(HERE, "rev-parse", "HEAD:factory")
+  const loaded = loadedBy("run.mjs")
   let codeRead = Date.now()
   let newerSince = null
   const runs = readdirSync(join(ROOT, "runs"))
@@ -700,7 +712,10 @@ async function main(only) {
     if (only === null && Date.now() - codeRead > 300_000) {
       codeRead = Date.now()
       await fetchMain(HERE)
-      const newer = (await git(HERE, "rev-parse", "origin/main:factory")) !== code
+      const changed = (await git(HERE, "diff", "--name-only", "HEAD", "origin/main", "--", ".")).split("\n").filter(Boolean).map((path) => basename(path))
+      const newer = changed.some((file) => loaded.has(file))
+      // The factory reads or starts each other file fresh at each use, so the checkout takes it with no restart.
+      if (changed.length > 0 && !newer) await git(HERE, "checkout", "-q", "-f", "--detach", "origin/main").catch((error) => say(`cannot take the new factory files: ${reasonOf(error)}`))
       if (newer && newerSince === null) newerSince = Date.now()
       if (restartsNow({ newer, running: checks, waited: Date.now() - (newerSince ?? Date.now()) })) {
         say("main has newer factory code: the factory restarts on it, and each agent goes on in its own session")
