@@ -3,7 +3,7 @@
  * The model of a local API. The factory API has no AI key, so a flow that opens a chat preview needs an answer that
  * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls, and it knows one request:
  * "Change <habit> to <weekdays> with the description <text>" or "Change <habit> to <weekdays> at <HH:mm> until <date>" proposes an update_habit call, as the model does: daily with weekdays is Day, 1. Anything else gets one
- * short text answer, and "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts. Orbit code runs as in production: tools, previews and the database are real.
+ * short text answer, "Ask me a choice" and "Ask me a form" make an ask call (the choice card and the question card of the chat), and "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts. Orbit code runs as in production: tools, previews and the database are real.
  * With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
  */
 import { createServer } from "node:http"
@@ -58,6 +58,24 @@ export function failsTurn(input) {
   return /Plan my week/i.test(user ? textOf(user) : "")
 }
 
+const ASKS = {
+  "ask me a choice": { form: "choice", missing_input: "preference", question: "What do you want to build?", options: [{ id: "routine", label: "Routine" }, { id: "goal", label: "Goal" }], allowFreeText: false },
+  "ask me a form": {
+    form: "question", missing_input: "habit_setup", title: "Your habit",
+    questions: [
+      { id: "kind", type: "singleChoice", prompt: "What do you want to build?", options: [{ id: "routine", label: "Routine" }, { id: "goal", label: "Goal" }] },
+      { id: "reminder", type: "yesNo", prompt: "Do you want a reminder?" },
+    ],
+  },
+}
+
+/** The ask call for "Ask me a choice" or "Ask me a form", or null. */
+export function asking(input) {
+  const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
+  const form = ASKS[(user ? textOf(user) : "").trim().toLowerCase().replace(/\.$/, "")]
+  return form && !input.some((item) => item.type === "function_call_output") ? { input: form } : null
+}
+
 /** Every required field of the tool, null unless the proposal sets it. */
 function callArguments(tool, set) {
   const values = Object.fromEntries(tool.parameters.required.map((name) => [name, null]))
@@ -69,10 +87,13 @@ const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify({ type: na
 function answer(request) {
   const set = proposal(request.input ?? [])
   const tool = set && (request.tools ?? []).find((candidate) => candidate.name === "update_habit")
+  const ask = !set && (request.tools ?? []).some((candidate) => candidate.name === "ask") ? asking(request.input ?? []) : null
   const id = `resp_${Date.now()}`
   const text = "Tell me what to change."
   const json = request.text?.format?.type === "json_object" ? JSON.stringify(jsonAnswer(request)) : null
-  const item = tool
+  const item = ask
+    ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "ask", arguments: JSON.stringify(ask), status: "completed" }
+    : tool
     ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "update_habit", arguments: JSON.stringify(callArguments(tool, set)), status: "completed" }
     : { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: json ?? (asksForJsonAnswer(request) ? JSON.stringify({ aiMessage: text, kind: "answer" }) : text), annotations: [] }] }
   const response = { id, object: "response", created_at: 0, status: "completed", model: request.model, output: [item], usage, parallel_tool_calls: true, tools: [], tool_choice: "auto" }

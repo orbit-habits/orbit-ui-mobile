@@ -1,0 +1,45 @@
+# A person answers an Astra choice card and an Astra question card with the card's own Send, with no focus in the composer.
+# The closed line "You chose ..." shows and Astra answers. The accessibility focus event of the closed line (#2718) is read
+# on the device with `adb shell uiautomator events`: this flow cannot see it, so it guards the path that sends it.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runFlow: parts/sign-in.yaml
+- tapOn:
+    id: "astra-button"
+- extendedWaitUntil:
+    visible: "What would you like to do.|O que você quer fazer."
+    timeout: 30000
+- tapOn: "What would you like to do.|O que você quer fazer."
+- inputText: Ask me a choice
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible: "What do you want to build.*"
+    timeout: 60000
+# Back closes the keyboard and Dpad Up takes the focus off the composer, so the card's Send settles the card with no focus move.
+- pressKey: Back
+- pressKey: Remote Dpad Up
+- tapOn: "Routine"
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible: "You chose Routine"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Tell me what to change."
+    timeout: 60000
+- tapOn: "What would you like to do.|O que você quer fazer."
+- inputText: Ask me a form
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible: "Send|Enviar"
+    timeout: 60000
+- pressKey: Back
+- pressKey: Remote Dpad Up
+- tapOn: "Routine"
+- tapOn: "Next question|Próxima pergunta"
+- tapOn: "Yes|Sim"
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible: "You chose What do you want to build.*Routine.*Yes"
+    timeout: 60000
