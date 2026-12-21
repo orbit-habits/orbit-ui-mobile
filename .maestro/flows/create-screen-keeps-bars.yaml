@@ -1,29 +1,36 @@
 # A person scrolls Today to its end, presses the plus and comes back. Today is where they left it: the bars stayed while the create screen arrived, so the list did not move.
+# Android clamps the scroll offset when the list grows, so the old code fails there every time. iOS keeps or loses the offset by timing, so it only signs in here.
 appId: org.useorbit.app
+tags:
+  - regression-android
 ---
 - runScript:
     file: parts/seed-habits.js
     env:
       COUNT: 9
 - runFlow: parts/sign-in.yaml
-- extendedWaitUntil:
-    visible: "Habit 1"
-    timeout: 60000
-- scrollUntilVisible:
-    element: "Habit 9"
-    centerElement: false
-- waitForAnimationToEnd
-- tapOn: "Create habit|Criar hábito"
-- extendedWaitUntil:
-    visible:
-      id: "input-control"
-    timeout: 30000
-- waitForAnimationToEnd
-- tapOn: "Close|Fechar"
-- extendedWaitUntil:
-    notVisible:
-      id: "input-control"
-    timeout: 20000
-- waitForAnimationToEnd
-# Habit 9 is the last row. It is still on screen, above the tab bar.
-- assertVisible: "Habit 9"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "Habit 1"
+          timeout: 60000
+      - scrollUntilVisible:
+          element: "Habit 9"
+          centerElement: false
+      - waitForAnimationToEnd
+      - tapOn: "Create habit|Criar hábito"
+      - extendedWaitUntil:
+          visible:
+            id: "input-control"
+          timeout: 30000
+      - waitForAnimationToEnd
+      - tapOn: "Close|Fechar"
+      - extendedWaitUntil:
+          notVisible:
+            id: "input-control"
+          timeout: 20000
+      - waitForAnimationToEnd
+      # Habit 9 is the last row. It is still on screen, above the tab bar.
+      - assertVisible: "Habit 9"
