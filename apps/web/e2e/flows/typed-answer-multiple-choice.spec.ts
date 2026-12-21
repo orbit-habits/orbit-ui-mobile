@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import en from '@orbit/shared/i18n/en.json'
 import { expect, test } from './support'
 
-const database = `orbit_factory_${process.env.ORBIT_SLOT}`
+const database = `orbit_factory_${Number(process.env.ORBIT_SLOT ?? 0)}`
 const psql = (statement: string) =>
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- docker is the only way into the database of the flow
   execFileSync('docker', ['exec', 'orbit-factory-postgres', 'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-tAc', statement], { encoding: 'utf8' })
