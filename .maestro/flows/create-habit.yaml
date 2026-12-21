@@ -1,5 +1,7 @@
 # A person signs in, creates a daily habit and sees it on Today.
 appId: org.useorbit.app
+tags:
+  - regression-android
 ---
 - runFlow: parts/sign-in.yaml
 - scrollUntilVisible:
@@ -37,17 +39,20 @@ appId: org.useorbit.app
     timeout: 20000
 # The edit flow opens over the screen, in its own window. Continue stays above the keyboard there too.
 # The summary card on Today loads at its own pace and pushes the list down, so one tap can miss the row.
-- retry:
-    maxRetries: 2
+# The header of Today stays over the habit page for a few frames, so the habit opens several times, and the last time it stays open.
+- repeat:
+    times: 4
     commands:
-      - tapOn: "Read ten pages"
+      - runFlow: parts/open-habit.yaml
+      - tapOn: "Back to Today|Voltar para Hoje"
       - extendedWaitUntil:
-          visible: "Edit habit|Editar hábito"
+          notVisible: "Edit habit|Editar hábito"
           timeout: 20000
-# The header of Today can stay over the habit page for a moment and push the pencil down, so a tap then misses it.
-- extendedWaitUntil:
-    notVisible: "Dark mode|Light mode|Modo escuro|Modo claro"
-    timeout: 60000
+      - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible: "Read ten pages"
+          timeout: 20000
+- runFlow: parts/open-habit.yaml
 - tapOn: "Edit habit|Editar hábito"
 - extendedWaitUntil:
     visible: "(Name|Nome), Read ten pages"

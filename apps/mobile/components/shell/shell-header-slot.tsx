@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
 interface ShellHeaderSlotContextValue {
   register: (content: ReactNode) => () => void
@@ -20,9 +20,10 @@ export function ShellHeaderSlotProvider({ value, children }: Readonly<{ value: S
   return <ShellHeaderSlotContext.Provider value={value}>{children}</ShellHeaderSlotContext.Provider>
 }
 
+/** A layout effect frees the slot in the commit that changes the route, before the next page paints under a stale header. */
 export function useShellHeaderSlot(enabled: boolean, content: ReactNode) {
   const host = useContext(ShellHeaderSlotContext)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (enabled) return host?.register(content)
   }, [content, enabled, host])
   return host !== null

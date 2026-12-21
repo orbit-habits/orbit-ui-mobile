@@ -227,7 +227,7 @@ function useFabColumn({ astraButton, conversationOpen, floating, reservesSpace }
   return { astraVisible, scrollerClearance, height: astraVisible && floating ? ASTRA_STACK_CLEARANCE : SHELL_SCROLLER_CLEARANCE }
 }
 
-export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean; astraButton?: boolean }>) {
+export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean; astraButton?: boolean; headerSlot?: boolean }>) {
   const [slotHeight, setSlotHeight] = useState(0)
   const mainRef = useRef<View>(null)
   const focusTarget = useRef<number | null>(null)
@@ -236,7 +236,8 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
   const focusCapture = { onFocusCapture: (event: { nativeEvent: { target: number }; target?: HostInstance }) => { focusTarget.current = event.nativeEvent.target; focusElement.current = event.target ?? null } }
   const registeredScrollToTop = useShellScrollToTopHost()
   const registeredHeader = useShellHeaderHost()
-  const header = registeredHeader.content ?? props.header
+  const registeredHeaderShown = props.headerSlot !== false
+  const header = registeredHeaderShown ? registeredHeader.content ?? props.header : props.header
   const registeredComposer = useShellComposerHost()
   const registeredNotice = useShellNoticeHost()
   const navigationEnabled = props.nav !== false

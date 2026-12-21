@@ -213,8 +213,8 @@ async function launchApi(target) {
   await until("The API", () => answers(`http://localhost:${ports.api}/health`), 120, log)
 }
 
-/** The API accepts a few sign-ins for each minute. Tests that run again and again pass that number, so each run starts from zero. */
-export const forgetSignIns = ({ database }) => psql(`DELETE FROM "DistributedRateLimitBuckets" WHERE "PolicyName" LIKE 'auth%'`, database)
+/** The API accepts a few sign-ins for each minute and a number of code emails for each day and address. Tests that run again and again pass those numbers, so each run starts from zero. */
+export const forgetSignIns = ({ database }) => psql(`DELETE FROM "DistributedRateLimitBuckets" WHERE "PolicyName" LIKE 'auth%' OR "PolicyName" LIKE 'send-code%'`, database)
 
 /** Puts both test accounts of a platform back to a person who finished the first steps and has no data. */
 async function freshAccounts({ ports }, platform) {
