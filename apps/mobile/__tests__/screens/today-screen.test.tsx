@@ -236,6 +236,7 @@ vi.mock('@/components/habit-list', () => ({
       props.onSeeUpcoming
         ? React.createElement('UpcomingAction', { onPress: props.onSeeUpcoming })
         : null,
+      props.listFooter as React.ReactNode,
     )
   }),
 }))

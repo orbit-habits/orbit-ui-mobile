@@ -1,0 +1,43 @@
+# A person with a Pro account creates a habit, and the Get started card sits below the habit on Today.
+appId: org.useorbit.app
+---
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- scrollUntilVisible:
+    element: "Create habit|Criar hábito|Create manually|Criar manualmente"
+    centerElement: true
+- tapOn: "Create habit|Criar hábito|Create manually|Criar manualmente"
+- tapOn:
+    id: "input-control"
+- inputText: Read ten pages
+- waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "Every day|Todo dia"
+    timeout: 45000
+# The keyboard closes with the text field, and the step settles into the whole screen.
+- waitForAnimationToEnd
+- tapOn: "Every day|Todo dia"
+- extendedWaitUntil:
+    visible: "No set time|Sem hora"
+    timeout: 10000
+- tapOn: "No set time|Sem hora"
+# Maestro counts a timeout from the last input, so a busy Mac needs the longer wait here too.
+- extendedWaitUntil:
+    visible: "Is this right.|É isso."
+    timeout: 45000
+- scrollUntilVisible:
+    element: "Create habit|Criar hábito"
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible: "View today.s habits|Ver hábitos de hoje"
+    timeout: 20000
+- tapOn: "View today.s habits|Ver hábitos de hoje"
+- extendedWaitUntil:
+    visible: "Read ten pages"
+    timeout: 20000
+- assertVisible:
+    text: "Get started|Primeiros passos"
+    below: "Read ten pages"

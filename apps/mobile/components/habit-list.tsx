@@ -39,6 +39,7 @@ export interface HabitListProps {
   onBulkMove?: (habitIds: string[], parentId: string | null) => Promise<BulkMoveHabitParentResult | undefined>
   selectedHabitIds?: Set<string>
   listHeader?: ReactElement | null
+  listFooter?: ReactElement | null
   onCreatePress: () => void
   onSeeUpcoming?: () => void
   onDetailHabit?: (habit: NormalizedHabit) => void
@@ -211,6 +212,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
       selectedHabitIds,
       onBulkMove,
       listHeader = null,
+      listFooter = null,
       onCreatePress,
       onSeeUpcoming,
       onDetailHabit,
@@ -223,7 +225,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
     },
     ref,
   ) {
-    const state = useHabitListModel({ view, filters, requestedDate, showCompleted, onShowCompleted, searchQuery, onClearSearch, isSelectMode, selectedHabitIds, onBulkMove, listHeader, onCreatePress, onSeeUpcoming, onDetailHabit, onEditHabit, onScrollBeginDrag, onScroll, onAllCollapsedChange, onSurfaceOpenChange, onAllLoadedIdsChange, ref })
+    const state = useHabitListModel({ view, filters, requestedDate, showCompleted, onShowCompleted, searchQuery, onClearSearch, isSelectMode, selectedHabitIds, onBulkMove, listHeader, listFooter, onCreatePress, onSeeUpcoming, onDetailHabit, onEditHabit, onScrollBeginDrag, onScroll, onAllCollapsedChange, onSurfaceOpenChange, onAllLoadedIdsChange, ref })
     const { t, styles } = state.account
     const { scrollContainerRef, revealListFocus, bulkBarStyle, handleMainListOffsetChange } = state.scroll
     const { launchFromCache } = state.queries
@@ -232,7 +234,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
     const { cellMotion, scope } = state.motion
     const { measureList } = state.items
     const { rows, renderItem } = state.rowItems
-    const { keyExtractor } = state.empty
+    const { keyExtractor, listFooterComponent } = state.empty
     const { refreshControl } = state.refresh
     const { activeListHeader } = state.completion
     const { renderCurrentViewEmptyState } = state.rendering
@@ -260,6 +262,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
           refreshControl={refreshControl}
           onDragEnd={(params) => void handleDragEnd(params)}
           ListHeaderComponent={activeListHeader}
+          ListFooterComponent={listFooterComponent}
           ListEmptyComponent={status === 'ready' ? <TodayLaunchContent enabled={view === 'today'} fromCache={launchFromCache} empty>{renderCurrentViewEmptyState()}</TodayLaunchContent> : renderHabitListStatusBody(state, status)}
           // WHY: DraggableFlatList overwrites any caller onScroll with its own reanimated handler; onScrollOffsetChange is its supported scroll-offset API https://github.com/computerjazz/react-native-draggable-flatlist/blob/v4.0.3/src/components/DraggableFlatList.tsx#L396
           onScrollOffsetChange={offset => { keyboard.onScrollOffsetChange(offset); handleMainListOffsetChange(offset) }}
@@ -385,9 +388,9 @@ function useHabitListItemRendering({ presentation }: Pick<HabitListItemRendering
   return { renderItem, renderAllItem }
 }
 
-type HabitListEmptyRenderingInputs = Pick<ReturnType<typeof useHabitListAccount>, 'styles' | 't'> & Pick<HabitListProps, 'searchQuery' | 'onClearSearch' | 'onCreatePress' | 'listHeader'> & { view: NonNullable<HabitListProps['view']> }
+type HabitListEmptyRenderingInputs = Pick<ReturnType<typeof useHabitListAccount>, 'styles' | 't'> & Pick<HabitListProps, 'searchQuery' | 'onClearSearch' | 'onCreatePress' | 'listHeader' | 'listFooter'> & { view: NonNullable<HabitListProps['view']> }
 
-function useHabitListEmptyRendering({ styles, t }: Pick<HabitListEmptyRenderingInputs, 'styles' | 't'>, { searchQuery, onClearSearch, onCreatePress, view, listHeader }: Pick<HabitListEmptyRenderingInputs, 'searchQuery' | 'onClearSearch' | 'onCreatePress' | 'view' | 'listHeader'>) {
+function useHabitListEmptyRendering({ styles, t }: Pick<HabitListEmptyRenderingInputs, 'styles' | 't'>, { searchQuery, onClearSearch, onCreatePress, view, listHeader, listFooter }: Pick<HabitListEmptyRenderingInputs, 'searchQuery' | 'onClearSearch' | 'onCreatePress' | 'view' | 'listHeader' | 'listFooter'>) {
   const keyExtractor = useCallback((item: DragItem) => item.id, [])
 
   const renderEmptyState = useCallback(
@@ -412,7 +415,11 @@ function useHabitListEmptyRendering({ styles, t }: Pick<HabitListEmptyRenderingI
       ) : null,
     [listHeader, styles.sectionInset],
   )
-  return { listHeaderComponent, renderEmptyState, keyExtractor }
+  const listFooterComponent = useMemo(
+    () => listFooter ? <View style={styles.sectionInset}>{listFooter}</View> : null,
+    [listFooter, styles.sectionInset],
+  )
+  return { listHeaderComponent, listFooterComponent, renderEmptyState, keyExtractor }
 }
 
 type HabitListRefreshInputs = Pick<ReturnType<typeof useHabitListQueries>, 'isFetching' | 'isLoading' | 'refetch'>
@@ -464,7 +471,7 @@ function createHabitListRendering(context: HabitListRenderingContext) {
   return { renderCurrentViewEmptyState: renderCurrentViewEmptyState.bind(null, context) }
 }
 
-type HabitListModelInputs = { view: NonNullable<HabitListProps['view']> } & Pick<HabitListProps, 'filters' | 'showCompleted' | 'onShowCompleted' | 'searchQuery' | 'onClearSearch' | 'isSelectMode' | 'selectedHabitIds' | 'onBulkMove' | 'listHeader' | 'onCreatePress' | 'onSeeUpcoming' | 'onDetailHabit' | 'onEditHabit' | 'onScrollBeginDrag' | 'onScroll' | 'onAllCollapsedChange' | 'onSurfaceOpenChange' | 'onAllLoadedIdsChange'> & { requestedDate: HabitListProps['selectedDate'] } & { ref: React.ForwardedRef<HabitListHandle> }
+type HabitListModelInputs = { view: NonNullable<HabitListProps['view']> } & Pick<HabitListProps, 'filters' | 'showCompleted' | 'onShowCompleted' | 'searchQuery' | 'onClearSearch' | 'isSelectMode' | 'selectedHabitIds' | 'onBulkMove' | 'listHeader' | 'listFooter' | 'onCreatePress' | 'onSeeUpcoming' | 'onDetailHabit' | 'onEditHabit' | 'onScrollBeginDrag' | 'onScroll' | 'onAllCollapsedChange' | 'onSurfaceOpenChange' | 'onAllLoadedIdsChange'> & { requestedDate: HabitListProps['selectedDate'] } & { ref: React.ForwardedRef<HabitListHandle> }
 
 function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListAccount = useHabitListAccount(parameters)
@@ -598,7 +605,7 @@ function renderHabitDrillState(state: Readonly<HabitListScreenState & { commonOv
   const { drillListRef, handleListScroll, revealListFocus, bulkBarStyle } = state.scroll
   const { drill, commonOverlays } = state
   const { startAddSubHabit } = state.subHabits
-  const { listHeaderComponent } = state.empty
+  const { listHeaderComponent, listFooterComponent } = state.empty
   const { refreshControl, pending } = state.refresh
   const { renderHabitCard } = state.rows
   return ((
@@ -608,6 +615,7 @@ function renderHabitDrillState(state: Readonly<HabitListScreenState & { commonOv
         styles={styles}
         t={t}
         listHeaderComponent={listHeaderComponent}
+        listFooterComponent={listFooterComponent}
         drillListRef={drillListRef}
         refreshControl={refreshControl}
         busy={pending}
@@ -652,7 +660,7 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
   const { listExtraData } = state.selection
   const { measureList } = state.items
   const { rows, renderAllItem } = state.rowItems
-  const { listHeaderComponent, keyExtractor } = state.empty
+  const { listHeaderComponent, listFooterComponent, keyExtractor } = state.empty
   const { refreshControl } = state.refresh
   const { renderCurrentViewEmptyState } = state.rendering
   const { commonOverlays } = state
@@ -673,6 +681,7 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
       contentContainerStyle={[styles.listContent, bulkBarStyle]}
       refreshControl={refreshControl}
       ListHeaderComponent={listHeaderComponent}
+      ListFooterComponent={listFooterComponent}
       ListEmptyComponent={status === 'ready' ? renderCurrentViewEmptyState() : renderHabitListStatusBody(state, status)}
       onScroll={handleListScroll}
       scrollEventThrottle={16}

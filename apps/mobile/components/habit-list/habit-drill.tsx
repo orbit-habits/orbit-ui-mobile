@@ -35,6 +35,7 @@ interface HabitDrillProps {
   styles: ReturnType<typeof createStyles>
   t: (key: string, values?: Record<string, string | number>) => string
   listHeaderComponent: ReactNode
+  listFooterComponent?: ReactElement | null
   drillListRef: RefObject<FlatList<NormalizedHabit> | null>
   refreshControl: ReactElement<RefreshControlProps>
   busy: boolean
@@ -79,6 +80,7 @@ export function HabitDrill({
   styles,
   t,
   listHeaderComponent,
+  listFooterComponent,
   drillListRef,
   refreshControl,
   busy,
@@ -192,7 +194,7 @@ export function HabitDrill({
       renderItem={renderItem}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
-      ListFooterComponent={presentation.items.length > 0 ? addRow : null}
+      ListFooterComponent={presentation.items.length > 0 ? <>{addRow}{listFooterComponent}</> : listFooterComponent ?? null}
       contentContainerStyle={[styles.listContent, bulkBarStyle, { minHeight: reservation.minimumHeight }]}
       refreshControl={refreshControl}
       onScroll={onListScroll}
