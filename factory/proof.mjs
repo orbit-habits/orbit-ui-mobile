@@ -14,7 +14,7 @@ import { exec, savePass } from "./shared.mjs"
 const here = dirname(fileURLToPath(import.meta.url))
 const ui = resolve(here, "..")
 const api = resolve(process.env.ORBIT_API ?? join(ui, "..", "api"))
-const APP_CODE = { ui: /^(apps\/(web|mobile)|packages\/shared\/src)\/(?!.*(__tests__|e2e|test-|\.test\.|\.spec\.|eslint|vitest))/, api: /^src\// }
+const APP_CODE = { ui: /^(apps\/(web|mobile)|packages\/shared\/src)\/(?!.*(__tests__|e2e|test-|\.test\.|\.spec\.|eslint|vitest|playwright))/, api: /^src\// }
 
 /** The flows of a change, by the way that each one runs. `read` gives the text of an API file, because only its tests tell a test file from a helper. */
 export function flowsOf({ ui: uiPaths = [], api: apiPaths = [] }, read = () => "") {
