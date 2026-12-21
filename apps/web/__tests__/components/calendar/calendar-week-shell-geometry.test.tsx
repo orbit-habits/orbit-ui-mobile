@@ -11,6 +11,7 @@ import { enUS } from 'date-fns/locale'
 import en from '@orbit/shared/i18n/en.json'
 import { DestinationShell } from '@/components/shell/destination-shell'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
+import { calendarPageLayout } from '@/app/(app)/calendar/_components/calendar-page-layout'
 import { CalendarWeekView } from '@/components/calendar/calendar-week-view'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -38,9 +39,10 @@ function renderDestination(content: React.ReactNode) {
 }
 
 function weekBody(entries = dayMap) {
-  return <div data-page-viewport="" className="relative flex h-full min-h-0 flex-col">
-    <div className="shrink-0"><button type="button" style={{ minHeight: 48 }}>Calendar options</button></div>
-    <div className="relative flex min-h-0 flex-1 flex-col">
+  const layout = calendarPageLayout('week', true, false, false, <button type="button" style={{ minHeight: 48 }}>Calendar options</button>, true)
+  return <div {...layout.viewportProps} className={layout.pageClass}>
+    {layout.header}
+    <div className={layout.contentClass}>
       <CalendarWeekView columns={columns} dayMap={entries} slideDirection={null} onSelectDay={vi.fn()} displayTime={(time) => time} dateFnsLocale={enUS} allDayLabel={en.calendar.timeGrid.noSetTime} nowLabel={en.calendar.timeGrid.now} timeZone="UTC" />
     </div>
   </div>

@@ -39,7 +39,8 @@ async function scrollAncestors(hour: Locator) {
       const overflow = getComputedStyle(parent).overflowY
       if (overflow !== 'auto' && overflow !== 'scroll') continue
       const rect = parent.getBoundingClientRect()
-      ancestors.push({ top: rect.top + parent.clientTop, bottom: rect.top + parent.clientTop + parent.clientHeight,
+      const owner = parent.dataset.testid ?? (parent.hasAttribute('data-shell-scroller') ? 'shell' : parent.tagName.toLowerCase())
+      ancestors.push({ owner, top: rect.top + parent.clientTop, bottom: rect.top + parent.clientTop + parent.clientHeight,
         ownsScroll: parent.scrollHeight > parent.clientHeight + 1, scrollTop: parent.scrollTop })
     }
     return ancestors
@@ -99,10 +100,11 @@ async function hasVisibleHour(scroller: Locator) {
   })
 }
 
-for (const viewport of [{ width: 1352, height: 726 }, { width: 1100, height: 726 }, { width: 412, height: 640 }]) {
+for (const viewport of [{ width: 1352, height: 726 }, { width: 1100, height: 726 }, { width: 412, height: 915 }, { width: 412, height: 640 }]) {
   for (const themeMode of ['dark', 'light'] as const) {
     test.describe(`Week scroll at ${viewport.width}x${viewport.height} in ${themeMode}`, () => {
       const themedProfile = profileSchema.parse({ ...profile, themePreference: themeMode })
+      const expectedOwners = viewport.height === 640 ? ['time-grid-hour-scroller', 'shell'] : ['time-grid-hour-scroller']
       test.use({ appLocale: 'pt-BR', viewport, layoutProfile: themedProfile })
       test.beforeEach(async ({ context }) => {
         await setLayoutProfileSession(context, themedProfile)
@@ -115,28 +117,33 @@ for (const viewport of [{ width: 1352, height: 726 }, { width: 1100, height: 726
         await page.getByRole('radio', { name: ptBR.calendar.view.week, exact: true }).click()
         const hour = page.getByTestId('time-grid-hour-label').first()
         const scroller = page.getByTestId('time-grid-hour-scroller')
+        const shell = page.locator('[data-shell-scroller]')
         const header = page.getByTestId('time-grid-col-header').first().locator('..')
         const options = page.getByRole('button', { name: ptBR.calendar.options, exact: true })
         await expect(hour).toBeAttached()
-        await expect.poll(async () => (await scrollAncestors(hour)).filter((ancestor) => ancestor.ownsScroll).length).toBe(1)
+        await expect.poll(async () => (await scrollAncestors(hour)).filter((ancestor) => ancestor.ownsScroll).map((ancestor) => ancestor.owner)).toEqual(expectedOwners)
 
         for (const textScale of viewport.width === 412 ? [1] : [1, 2]) {
           await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px` }, textScale)
           await waitForWeekGeometry(scroller)
-          for (const position of ['start', 'end'] as const) {
-            await scrollHours(hour, position)
-            await expect.poll(async () => {
-              const headerBox = await header.boundingBox()
-              const optionsBox = await options.boundingBox()
-              if (!headerBox || !optionsBox) return false
-              const ancestors = await scrollAncestors(hour)
-              const pinned = await scroller.getByTestId('time-grid-day-pane').getAttribute('data-pinning') === 'pinned'
-              const within = !pinned || ancestors.every((ancestor) => headerBox.y >= ancestor.top - 1
-                && headerBox.y + headerBox.height <= ancestor.bottom + 1)
-              const overlaps = headerBox.x < optionsBox.x + optionsBox.width && optionsBox.x < headerBox.x + headerBox.width
-                && headerBox.y < optionsBox.y + optionsBox.height && optionsBox.y < headerBox.y + headerBox.height
-              return ancestors.filter((ancestor) => ancestor.ownsScroll).length === 1 && within && !overlaps
-            }).toBe(true)
+          for (const shellPosition of viewport.height === 640 ? ['start', 'end'] as const : ['start'] as const) {
+            await shell.evaluate((node, pos) => { node.scrollTop = pos === 'start' ? 0 : node.scrollHeight }, shellPosition)
+            for (const position of ['start', 'end'] as const) {
+              await scrollHours(hour, position)
+              await expect.poll(async () => {
+                const headerBox = await header.boundingBox()
+                const optionsBox = await options.boundingBox()
+                if (!headerBox || !optionsBox) return false
+                const ancestors = await scrollAncestors(hour)
+                const owners = ancestors.filter((ancestor) => ancestor.ownsScroll).map((ancestor) => ancestor.owner)
+                const pinned = await scroller.getByTestId('time-grid-day-pane').getAttribute('data-pinning') === 'pinned'
+                const within = !pinned || ancestors.every((ancestor) => headerBox.y >= ancestor.top - 1
+                  && headerBox.y + headerBox.height <= ancestor.bottom + 1)
+                const overlaps = headerBox.x < optionsBox.x + optionsBox.width && optionsBox.x < headerBox.x + headerBox.width
+                  && headerBox.y < optionsBox.y + optionsBox.height && optionsBox.y < headerBox.y + headerBox.height
+                return JSON.stringify(owners) === JSON.stringify(expectedOwners) && (textScale !== 1 || pinned) && within && !overlaps
+              }).toBe(true)
+            }
           }
         }
       })
