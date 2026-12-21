@@ -346,6 +346,9 @@ async function startMetro(target) {
     env: {
       ...process.env,
       ...PHONE_ENV,
+      // The dev server serves a lazy import() as a bundle URL under its server root. With the root pinned to apps/mobile,
+      // the chat modules of packages/shared cannot load and the chat panel shows an error (#2958). metro.config.js pins release builds.
+      EXPO_NO_METRO_WORKSPACE_ROOT: "0",
       // Keep Metro from generating ignored declarations that alter the factory type check.
       EXPO_NO_TYPESCRIPT_SETUP: "1",
       // Local Metro builds have no release environment to supply the store ID.

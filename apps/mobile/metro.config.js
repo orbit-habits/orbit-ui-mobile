@@ -18,7 +18,12 @@ config.watchFolders = Array.from(new Set([monorepoRoot, realMonorepoRoot]));
 // relative to apps/mobile, not the monorepo root (C:\orbit).
 // Without this, @expo/config's getMetroServerRoot walks up to the workspace
 // root and entry-file resolution fails in release builds.
-config.server = { ...config.server, unstable_serverRoot: __dirname };
+// The dev server keeps the monorepo root: it serves each lazy `import()` as a bundle URL
+// relative to the server root, and a file of packages/shared sits outside apps/mobile, so
+// its URL loses the `../..` and Metro answers "Unable to resolve module" (chat history and send).
+if (process.env.NODE_ENV !== "development") {
+  config.server = { ...config.server, unstable_serverRoot: __dirname };
+}
 
 // Resolve node_modules from the app first, then monorepo root
 config.resolver.nodeModulesPaths = Array.from(new Set([mobileModules, rootModules, realRootModules]));
