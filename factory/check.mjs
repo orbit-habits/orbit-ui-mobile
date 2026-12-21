@@ -7,7 +7,6 @@ import { spawn, spawnSync } from "node:child_process"
 import { existsSync, rmSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { inTurn, savePass } from "./shared.mjs"
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const CODE = /\.[cm]?[jt]sx?$/
@@ -102,11 +101,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const option = (flag) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined)
   const only = option("--only")
   const commands = partOf(commandsOf(paths, roots), { only, shard: option("--shard") })
-  const results = await inTurn(() => {
-    if (commands.some(({ name }) => name === "types")) removeMetroTypes(ui)
-    return Promise.all(commands.map((command) => runOne(command).then(report)))
-  })
-  const passed = results.every(({ ok }) => ok)
-  if (passed && !only) savePass(resolve(ui, ".."), "check")
-  process.exit(passed ? 0 : 1)
+  if (commands.some(({ name }) => name === "types")) removeMetroTypes(ui)
+  const results = await Promise.all(commands.map((command) => runOne(command).then(report)))
+  process.exit(results.every(({ ok }) => ok) ? 0 : 1)
 }

@@ -1,6 +1,5 @@
 import { execFile, spawnSync } from "node:child_process"
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { createServer } from "node:net"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -84,34 +83,6 @@ export async function fileBug(title, body, labels = []) {
   const same = known.find((ticket) => ticket.title === title)
   if (same) return same.url
   return await gh(["issue", "create", "-R", TICKETS, "--title", title, "--body", body, ...["Bug", ...labels].flatMap((label) => ["--label", label])])
-}
-
-/** The ports that stand for the places of heavy work on this computer. */
-export const HEAVY_PORTS = [5190, 5191]
-
-/** Takes a port and holds it. The system frees the port when the program ends in any way, so a place never stays taken. */
-const hold = (port) =>
-  new Promise((done, fail) => {
-    const server = createServer()
-    server.once("error", (error) => (error.code === "EADDRINUSE" ? done(null) : fail(error)))
-    server.listen(port, "127.0.0.1", () => done(server))
-  })
-
-/** Runs `work` when a place is free. The complete suites of each agent at the same time fill the memory, and then each one takes several times as long. */
-export async function inTurn(work, { ports = HEAVY_PORTS, tell = console.log } = {}) {
-  for (let told = false; ; told = true) {
-    for (const port of ports) {
-      const place = await hold(port)
-      if (!place) continue
-      try {
-        return await work()
-      } finally {
-        await new Promise((done) => place.close(done))
-      }
-    }
-    if (!told) tell("waits for the checks of other agents to end")
-    await sleep(1000)
-  }
 }
 
 /** One name for the exact files of a run folder, committed or not. The same files always give the same name. */

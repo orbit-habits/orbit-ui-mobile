@@ -8,7 +8,7 @@ Orbit is a personal habit tracker with an AI. This repository holds its apps: `a
 |---|---|
 | The app with its own API and database | `node factory/app.mjs up web`, plus `android` and `ios` for the phones |
 | One flow | `node factory/app.mjs flow web apps/web/e2e/flows/<name>.spec.ts`, or `flow android .maestro/flows/<name>.yaml`, or `flow ios ...` |
-| The check before a push | `node factory/check.mjs` |
+| The tests of one change | `npx vitest related <files>` in the workspace. CI runs `factory/check.mjs`, the complete check, on the pull request |
 | The proof: the flows fail on the old code and pass on the new code | `node factory/proof.mjs` |
 | Stop it and drop the database | `node factory/app.mjs down` |
 
