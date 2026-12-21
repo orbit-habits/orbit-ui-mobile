@@ -4674,8 +4674,8 @@
     "inApp": {
       "title": "Apagar pelo aplicativo",
       "intro": "O jeito mais rápido de apagar a sua conta é pelo aplicativo:",
-      "step1": "1. Abra o Orbit e vá até a aba Perfil.",
-      "step2": "2. Toque em \"Apagar a conta\".",
+      "step1": "1. Abra o Orbit e vá em Perfil.",
+      "step2": "2. Abra Conta e selecione \"Apagar a conta\".",
       "step3": "3. Enviamos um código de confirmação de 6 dígitos por e-mail.",
       "step4": "4. Digite o código para confirmar. Sua conta é desativada na hora."
     },

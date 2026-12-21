@@ -37,6 +37,22 @@ describe.each(locales)('account deletion rule in $locale', ({ locale, messages, 
     expect(pageText).not.toMatch(/7-day|grace period|carência/i)
   })
 
+  it('names Profile, then Account, then Delete account in the in-app steps', () => {
+    render(
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <DeleteAccountPage />
+      </NextIntlClientProvider>,
+    )
+
+    const pageText = document.body.textContent
+    expect(pageText).toContain(messages.deleteAccount.inApp.step1)
+    expect(pageText).toContain(messages.deleteAccount.inApp.step2)
+    expect(messages.deleteAccount.inApp.step1).toContain(messages.nav.profile)
+    expect(messages.deleteAccount.inApp.step2).toContain(messages.profile.submenus.account)
+    expect(messages.deleteAccount.inApp.step2).toContain(`"${messages.profile.settingsRows.deleteAccount}"`)
+    expect(pageText).not.toMatch(/Profile tab|aba Perfil/i)
+  })
+
   it('gives the privacy page the same rule as the delete page', () => {
     expect(messages.privacy.retention.afterDeletion).toContain(rule)
     expect(messages.privacy.deletion.step4).toContain(rule)
