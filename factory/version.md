@@ -13,7 +13,7 @@ Change no code. Write `result.json`:
 {
   "status": "done",
   "summary": "what you used",
-  "found": [{ "title": "what breaks, in one line", "body": "device, steps, what you saw, what a person expects", "blocks": false }]
+  "found": [{ "title": "what breaks, in one line", "body": "device, steps, what you saw, what a person expects", "repo": "ui | api | landing", "blocks": false }]
 }
 ```
 
