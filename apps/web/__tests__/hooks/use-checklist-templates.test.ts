@@ -110,10 +110,7 @@ describe('useCreateChecklistTemplate', () => {
     })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync({ name: 'Workout', items: ['Warmup'] })
-      } catch {
-      }
+      await expect(result.current.mutateAsync({ name: 'Workout', items: ['Warmup'] })).rejects.toThrow()
     })
 
     expect(invalidateSpy).toHaveBeenCalledWith({
@@ -169,10 +166,7 @@ describe('useCreateChecklistTemplate', () => {
     })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync({ name: 'New', items: ['B'] })
-      } catch {
-      }
+      await expect(result.current.mutateAsync({ name: 'New', items: ['B'] })).rejects.toThrow()
     })
 
     const data = client.getQueryData<ChecklistTemplate[]>(
@@ -234,10 +228,7 @@ describe('useDeleteChecklistTemplate', () => {
     })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync('t1')
-      } catch {
-      }
+      await expect(result.current.mutateAsync('t1')).rejects.toThrow()
     })
 
     const data = client.getQueryData<ChecklistTemplate[]>(

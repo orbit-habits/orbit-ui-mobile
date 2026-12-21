@@ -254,10 +254,11 @@ describe('offline mutation backoff', () => {
     harness.failOnce(networkFailure())
     const serverHabits = new Set(['habit-1'])
     let loseFinalResponse!: () => void
+    let serverReply: Promise<Response> | undefined
     const send = globalThis.fetch
     vi.stubGlobal('fetch', (...args: Parameters<typeof fetch>) => {
       if (harness.requests.length < 2) return send(...args)
-      void send(...args).catch(() => {})
+      serverReply = send(...args)
       return new Promise<Response>((_resolve, reject) => {
         serverHabits.delete('habit-1')
         loseFinalResponse = () => reject(networkFailure())
@@ -280,6 +281,7 @@ describe('offline mutation backoff', () => {
     await finalReplay
 
     expect(await undo).toBe('dropped')
+    await expect(serverReply).resolves.toBeInstanceOf(Response)
     expect(serverHabits.has('habit-1')).toBe(false)
     expect(harness.requests.map((request) => request.idempotencyKey)).toEqual([mutation.id, mutation.id, mutation.id])
     expect(harness.queued()).toHaveLength(0)

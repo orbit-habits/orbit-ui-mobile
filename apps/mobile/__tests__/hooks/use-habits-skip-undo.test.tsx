@@ -179,7 +179,7 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
     harness.setRoute(`POST ${API.habits.skip('habit-1')}`, () => skipGate.promise.then(() => new Response(null, { status: 204 })))
     const hook = await harness.renderHook(() => useSkipHabit())
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync({ habitId: 'habit-1' }).catch(() => undefined) })
+    await act(() => { pending = expect(hook.current.mutateAsync({ habitId: 'habit-1' })).rejects.toThrow('Account changed') })
     await vi.waitFor(() => expect(harness.requests).toHaveLength(1))
 
     advanceAccountGeneration()
@@ -200,7 +200,7 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
     const hook = await harness.renderHook(() => useUpdateHabit())
 
     let failed!: Promise<unknown>
-    await act(() => { failed = hook.current.mutateAsync({ habitId: 'habit-1', data: { title: 'Run 5k', isBadHabit: false } }).catch(() => undefined) })
+    await act(() => { failed = expect(hook.current.mutateAsync({ habitId: 'habit-1', data: { title: 'Run 5k', isBadHabit: false } })).rejects.toThrow('Update failed') })
     await vi.waitFor(() => expect(habitList()[0]?.title).toBe('Run 5k'))
     await act(async () => { updateGate.release(); await failed })
     expect(habitList()[0]?.title).toBe('Exercise')
@@ -222,7 +222,7 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
 
     let pending!: Promise<unknown>
     await act(() => {
-      pending = hook.current.mutateAsync({ positions: [{ habitId: 'habit-1', position: 1 }, { habitId: 'habit-2', position: 0 }] }).catch(() => undefined)
+      pending = expect(hook.current.mutateAsync({ positions: [{ habitId: 'habit-1', position: 1 }, { habitId: 'habit-2', position: 0 }] })).rejects.toThrow('Reorder failed')
     })
     await vi.waitFor(() => expect(byId('habit-1')?.position).toBe(1))
     expect(byId('habit-2')?.position).toBe(0)
@@ -239,7 +239,7 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
     const hook = await harness.renderHook(() => useDeleteHabit())
 
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync('habit-1').catch(() => undefined) })
+    await act(() => { pending = expect(hook.current.mutateAsync('habit-1')).rejects.toThrow('Delete failed') })
     await vi.waitFor(() => expect(habitList().map((habit) => habit.id)).toEqual(['habit-2']))
     expect(habitCount()).toBe(2)
 
@@ -259,7 +259,7 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
     const children = () => harness.queryClient.getQueryData<HabitDetail>(detailKey)?.children
 
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync('child-1').catch(() => undefined) })
+    await act(() => { pending = expect(hook.current.mutateAsync('child-1')).rejects.toThrow('Delete failed') })
     await vi.waitFor(() => expect(children()).toEqual([]))
 
     await act(async () => { deleteGate.release(); await pending })
@@ -273,7 +273,7 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
     const hook = await harness.renderHook(() => useDuplicateHabit())
 
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync('habit-1').catch(() => undefined) })
+    await act(() => { pending = expect(hook.current.mutateAsync('habit-1')).rejects.toThrow('Duplicate failed') })
     await vi.waitFor(() => expect(habitList()).toHaveLength(2))
     expect(habitList().find((habit) => habit.id !== 'habit-1')?.title).toBe('Exercise')
     expect(habitCount()).toBe(2)
@@ -290,7 +290,7 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
     const hook = await harness.renderHook(() => useDuplicateHabit())
 
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync('missing-habit').catch(() => undefined) })
+    await act(() => { pending = hook.current.mutateAsync('missing-habit') })
     await vi.waitFor(() => expect(harness.requests).toHaveLength(1))
     expect(habitList().map((habit) => habit.id)).toEqual(['habit-1'])
     expect(habitCount()).toBe(1)
@@ -305,7 +305,7 @@ describe('mobile habit hooks skip undo, account guards and single-habit optimism
     const hook = await harness.renderHook(() => useBulkCreateHabits())
 
     let pending!: Promise<unknown>
-    await act(() => { pending = hook.current.mutateAsync({ habits: [{ title: 'Read' }, { title: 'Meditate' }] }).catch(() => undefined) })
+    await act(() => { pending = expect(hook.current.mutateAsync({ habits: [{ title: 'Read' }, { title: 'Meditate' }] })).rejects.toThrow('Bulk create failed') })
     await vi.waitFor(() => expect(habitList().map((habit) => habit.title)).toEqual(['Exercise', 'Read', 'Meditate']))
     expect(habitCount()).toBe(1)
 

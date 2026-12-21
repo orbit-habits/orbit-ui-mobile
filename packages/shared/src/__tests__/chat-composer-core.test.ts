@@ -191,7 +191,7 @@ describe('invalidateAgentQueries', () => {
     const gone = { queryKey: ['habits', 'detail', 'gone'], queryFn: () => Promise.reject(new ApiClientError(404, 'That habit is not here any more.')) }
     const goals = { queryKey: ['goals'], queryFn: () => Promise.resolve(1) }
     try {
-      await Promise.all([queryClient.fetchQuery(goals), queryClient.fetchQuery(gone).catch(() => undefined)])
+      await Promise.all([queryClient.fetchQuery(goals), expect(queryClient.fetchQuery(gone)).rejects.toMatchObject({ status: 404 })])
       await expect(reconcileAgentQueries(queryClient)).resolves.toBeUndefined()
     } finally {
       queryClient.clear()
@@ -202,7 +202,7 @@ describe('invalidateAgentQueries', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const down = { queryKey: ['goals'], queryFn: () => Promise.reject(new ApiClientError(500, 'Server error')) }
     try {
-      await queryClient.fetchQuery(down).catch(() => undefined)
+      await expect(queryClient.fetchQuery(down)).rejects.toMatchObject({ status: 500 })
       await expect(reconcileAgentQueries(queryClient)).rejects.toMatchObject({ status: 500 })
     } finally {
       queryClient.clear()

@@ -1079,7 +1079,7 @@ describe('useUpdateHabit', () => {
     const refresh = queryClient.fetchQuery({
       queryKey: habitKeys.detail(habit.id),
       queryFn: () => new Promise<HabitDetail>((resolve) => { finishRefresh = resolve }),
-    }).catch(() => undefined)
+    })
     let finishWrite!: () => void
     vi.mocked(updateHabit).mockImplementation(() => new Promise<void>((resolve) => { finishWrite = resolve }))
     const { result } = renderHook(() => useUpdateHabit(), { wrapper: createWrapper(queryClient) })
@@ -1215,15 +1215,14 @@ describe('useReorderHabits', () => {
     })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync({
+      await expect(
+        result.current.mutateAsync({
           positions: [
             { habitId: 'h-2', position: 0 },
             { habitId: 'h-1', position: 1 },
           ],
-        })
-      } catch {
-      }
+        }),
+      ).rejects.toThrow()
     })
 
     const cached = queryClient.getQueryData<HabitScheduleItem[]>(habitKeys.list({}))!
@@ -1354,13 +1353,12 @@ describe('useUpdateChecklist', () => {
     const { result } = renderHook(() => useUpdateChecklist(), { wrapper })
 
     await act(async () => {
-      try {
-        await result.current.mutateAsync({
+      await expect(
+        result.current.mutateAsync({
           habitId: 'h-1',
           items: [{ text: 'Optimistic', isChecked: true }],
-        })
-      } catch {
-      }
+        }),
+      ).rejects.toThrow()
     })
 
     const detail = queryClient.getQueryData<typeof originalDetail>(

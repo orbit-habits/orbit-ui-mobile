@@ -445,7 +445,7 @@ describe('shared composer stream over a real fetch', () => {
   it('leaves a cloned body that stays open after final to the end grace', async () => {
     route = (_request, response) => sse(response, finalFrame)
     let settled = false
-    readSecondBranch = response => { void response.clone().text().catch(() => {}).finally(() => { settled = true }) }
+    readSecondBranch = response => { void response.clone().text().then(() => { settled = true }, () => { settled = true }) }
     const { result } = await send()
     expect(result).toEqual({ kind: 'final' })
     expect(settled).toBe(false)
