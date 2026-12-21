@@ -34,8 +34,9 @@ appId: org.useorbit.app
 - inputText: Ask me a form
 - tapOn: "Send|Enviar"
 - hideKeyboard
+# The question text, not the header "Your habit": the list follows the end of a tall card and can scroll the header out of view.
 - extendedWaitUntil:
-    visible: "Your habit"
+    visible: "What do you want to build\\?"
     timeout: 120000
 - runFlow:
     when:
