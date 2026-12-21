@@ -53,7 +53,18 @@ export class ChatTurnReconciliation {
 
   async reconcileAfterTurn(outcome: ChatTurnOutcome, refresh: () => Promise<void>): Promise<void> {
     this.observe(outcome)
-    if (!isDailyBudgetRefusal(outcome)) await this.reconcile(refresh)
+    if (isDailyBudgetRefusal(outcome)) return
+    if (outcome.kind === 'final') await this.reconcile(refresh)
+    else await this.reconcileQuietly(refresh)
+  }
+
+  /** A refresh that fails stays pending for the next try. It never decides the outcome of a turn or stops a send. */
+  async reconcileQuietly(refresh: () => Promise<void>): Promise<void> {
+    try {
+      await this.reconcile(refresh)
+    } catch {
+      return
+    }
   }
 
   async reconcile(refresh: () => Promise<void>): Promise<void> {
