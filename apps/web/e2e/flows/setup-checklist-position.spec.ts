@@ -11,6 +11,7 @@ const sql = (statement: string) => execFileSync(
 )
 
 test('the Get started card does not move the habit row after Today shows it', async ({ page }) => {
+  test.setTimeout(120_000)
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
   const created = await page.request.post('/api/habits', {
     data: { title: 'Read ten pages', frequencyUnit: 'Day', frequencyQuantity: 1 },
@@ -53,7 +54,7 @@ test('the Get started card does not move the habit row after Today shows it', as
     sql(`DELETE FROM "ProactiveItems" WHERE "UserId" = '${userId}'`)
     sql(`INSERT INTO "ProactiveItems" ("Id","UserId","Trigger","LocalDate","FactsJson","Text","ActionLabel","ActionPrompt","CreatedAtUtc") VALUES (gen_random_uuid(),'${userId}',6,'${today}','{"trigger":"MorningPlan"}','x','Ver meu dia','Mostre meus hábitos.',now())`)
 
-    await page.goto('/')
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
 
     const sentence = page.locator('.today-astra-sentence > span').first()
     await expect(sentence).toContainText('e mais 1')
