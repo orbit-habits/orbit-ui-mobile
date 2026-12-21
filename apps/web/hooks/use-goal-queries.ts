@@ -13,6 +13,8 @@ import type {
 } from '@orbit/shared/types/goal'
 import { fetchJson } from '@/lib/api-fetch'
 
+const goalReadBehavior = { handlesMissing: true }
+
 export { type NormalizedGoalsData } from '@orbit/shared/utils'
 
 export function useGoals(status?: GoalStatus | null) {
@@ -40,7 +42,7 @@ export function useGoals(status?: GoalStatus | null) {
 export function useGoalDetail(id: string | null) {
   return useQuery({
     queryKey: goalKeys.detail(id ?? ''),
-    queryFn: () => fetchJson<GoalDetailWithMetrics>(API.goals.detail(id ?? '')),
+    queryFn: () => fetchJson<GoalDetailWithMetrics>(API.goals.detail(id ?? ''), undefined, goalReadBehavior),
     enabled: !!id,
     staleTime: QUERY_STALE_TIMES.goals,
   })
@@ -49,7 +51,7 @@ export function useGoalDetail(id: string | null) {
 export function useGoalMetrics(id: string | null) {
   return useQuery({
     queryKey: goalKeys.metrics(id ?? ''),
-    queryFn: () => fetchJson<GoalMetrics>(API.goals.metrics(id ?? '')),
+    queryFn: () => fetchJson<GoalMetrics>(API.goals.metrics(id ?? ''), undefined, goalReadBehavior),
     enabled: !!id,
     staleTime: QUERY_STALE_TIMES.goals,
   })
