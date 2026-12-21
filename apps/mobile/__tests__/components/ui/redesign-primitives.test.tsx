@@ -6,6 +6,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { Columns } from '@/components/ui/columns'
 import { Fab } from '@/components/ui/fab'
 import { Icon } from '@/components/ui/icon'
+import { Plus } from '@/components/ui/icons'
 import { Lockup } from '@/components/ui/lockup'
 import { LOCKUP_MARK_PATHS } from '@orbit/shared/contracts/brand'
 import { ProgressRing } from '@/components/ui/progress-ring'
@@ -157,11 +158,16 @@ describe('redesign primitives on mobile', () => {
     expect(prop(byType(tree.root, 'Circle')[1]!, 'stroke')).toBe(tokens.fg3)
   })
 
-  it('keeps the FAB labelled and actionable', () => {
+  it('keeps the FAB labelled, white on the primary fill, and actionable', () => {
     const onClick = vi.fn()
-    const tree = render(<Fab label="Create" onClick={onClick}>+</Fab>)
+    const tree = render(
+      <Fab label="Create" onClick={onClick}>
+        <Plus size={24} strokeWidth={2} />
+      </Fab>,
+    )
     const button = tree.root.findByProps({ testID: 'fab' })
     expect(prop(button, 'accessibilityLabel')).toBe('Create')
+    expect(prop(byType(tree.root, 'Plus')[0]!, 'color')).toBe(tokens.fgOnPrimary)
     prop<() => void>(button, 'onPress')()
     expect(onClick).toHaveBeenCalledOnce()
   })
