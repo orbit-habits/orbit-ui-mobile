@@ -108,12 +108,13 @@ test("a refused turn of a named account is one case with its habits after the to
   copyFileSync(corpus, file)
   const original = readFileSync(file, "utf8")
 
+  // The reset of the account removes the records that an earlier run left in this database.
+  const named = await startingWith(NAMED)
   const empty = readTool(file)
   assert.equal(empty.status, 0, empty.stdout + empty.stderr)
   assert.match(empty.stdout, /0 case\(s\) added/)
   assert.equal(readFileSync(file, "utf8"), original, "the tool does nothing while the API returns no record")
 
-  const named = await startingWith(NAMED)
   assert.match(await say(named, REFUSED), /I could not prepare that change yet/)
 
   const first = readTool(file)
