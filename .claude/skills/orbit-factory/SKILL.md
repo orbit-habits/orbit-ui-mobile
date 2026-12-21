@@ -18,7 +18,7 @@ argument-hint: "[status | start | stop]"
 
 `gh issue list -R thomasluizon/orbit-tickets --label needs:owner --state open --json number,title,comments`
 
-The last comment holds the reason. Read the code, `DESIGN.md`, `design/decisions.md`, `BRAND.md` and the brain first, and answer what they answer. Take the engineering decisions yourself. Ask the owner the rest in one batch, each with a recommendation. Write the answer in the ticket, then remove the label, and the factory takes the ticket again.
+The last comment holds the reason. Read the code, `DESIGN.md`, `design/decisions.md`, `BRAND.md` and the brain first, and answer what they answer. Take every other decision yourself: choose the option that you recommend, and never ask the owner. Write the answer in the ticket, then remove the label, and the factory takes the ticket again. Only a ticket that needs a password, a code or a payment keeps the label.
 
 ## Start and stop
 

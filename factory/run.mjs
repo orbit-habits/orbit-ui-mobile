@@ -8,7 +8,7 @@
  *
  * One ticket: checkouts, agent, check, proof, push, pull request with auto-merge, done. GitHub merges a green pull request.
  * A red check goes back to the same agent once. A second red check throws the work away and starts clean with the
- * stronger model. A second failed attempt stops the ticket and asks the owner.
+ * stronger model. A second failed attempt holds the ticket. The factory asks nobody: an agent takes the option that it recommends.
  */
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url"
 import { agentLog, home, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
 import { release } from "./release.mjs"
-import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, notice, online, readJson, say, sh, sleep } from "./shared.mjs"
+import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, online, readJson, say, sh, sleep } from "./shared.mjs"
 
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
 const WAITS = "needs:owner"
@@ -246,6 +246,7 @@ const promptOf = (ticket, before = "") =>
 
 const GO_ON = "The work stopped in the middle, through no fault of yours. Look at the files and the app, and go on to the end."
 const LOST_RUNS = 10
+const DECIDE = "Nobody answers a question. Take the option that you recommend, build it and finish the ticket. Write the choice and its reason in `summary`. When a proof needs an access that you do not have, give the best proof that you can run here, and write in `risk` what it leaves out. Then write `result.json` again. Keep `blocked` only when the ticket itself needs a password, a code or a payment."
 
 /**
  * The agent of one attempt. Each step goes on in the same session, also after a lost network or a restart of the factory.
@@ -326,6 +327,15 @@ export function handOver(folder, work) {
   return work
 }
 
+/** The result of an attempt. An agent that stopped with a question gets one answer: do what you recommend. */
+export async function decided(folder, agent) {
+  const result = readResult(folder)
+  if (result?.status !== "blocked") return result
+  rmSync(join(folder, "result.json"))
+  await agent.work("decide", DECIDE)
+  return readResult(folder) ?? result
+}
+
 /** Delivers one ticket and returns the line that the log shows. */
 export async function deliver(listed, slot, pool) {
   const ticket = { ...listed, ...(await ghJson(["issue", "view", String(listed.number), "-R", TICKETS, "--json", "comments"])) }
@@ -348,8 +358,8 @@ export async function deliver(listed, slot, pool) {
     const run = built ? { failed: null } : await agent.work("build", promptOf(ticket, reason), { resumed: begun !== null })
     begun = null
     if (readResult(folder) === null && !run.failed) await agent.work("finish", "You stopped with no `result.json`. Finish what is missing and write it.")
-    const result = readResult(folder)
-    if (result?.status === "blocked") return await askOwner(ticket, slot, result.summary)
+    const result = await decided(folder, agent)
+    if (result?.status === "blocked") return await hold(ticket, slot, result.summary)
     const works = isAlreadyDone(result, Object.keys(await changedIn(folder)).length)
     if (result?.status === "done" || works) {
       const shown = works ? { ...result, summary: `Already works on \`main\`. ${result.summary}` } : result
@@ -361,7 +371,7 @@ export async function deliver(listed, slot, pool) {
     } else reason = run.failed ?? result?.summary ?? "the agent wrote no result"
     say(`#${ticket.number} attempt ${attempt} failed: ${reason.slice(0, 300)}`)
   }
-  return await askOwner(ticket, slot, `Two attempts failed. The last reason:\n\n${reason.slice(0, 1500)}`)
+  return await hold(ticket, slot, `Two attempts failed. The last reason:\n\n${reason.slice(0, 1500)}`)
 }
 
 /** A change that takes lines out of a test that `main` has. A second agent decides if the test still guards the same thing. */
@@ -562,12 +572,11 @@ async function close(ticket, slot, result) {
   return "done"
 }
 
-async function askOwner(ticket, slot, question) {
-  await gh(["issue", "comment", String(ticket.number), "-R", TICKETS, "--body", question])
+async function hold(ticket, slot, reason) {
+  await gh(["issue", "comment", String(ticket.number), "-R", TICKETS, "--body", reason])
   await gh(["issue", "edit", String(ticket.number), "-R", TICKETS, "--add-label", WAITS])
-  await notice(`Orbit: o ticket ${ticket.number} precisa de você`, question)
   await discard(ticket, slot)
-  return "waits for the owner"
+  return "on hold"
 }
 
 // ---------------------------------------------------------------- main and the versions

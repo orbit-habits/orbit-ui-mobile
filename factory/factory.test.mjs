@@ -10,7 +10,7 @@ import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -287,6 +287,19 @@ test("a result that changed no file closes as already done, and a change goes to
   assert.equal(isAlreadyDone({ status: "done" }, 1), false)
   assert.equal(isAlreadyDone({ status: "blocked" }, 0), false)
   assert.equal(isAlreadyDone(null, 0), false)
+})
+
+test("an agent that stops with a question takes the option that it recommends, and only a missing password, code or payment holds the ticket", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "decided-"))
+  const write = (result) => writeFileSync(join(folder, "result.json"), JSON.stringify(result))
+  const steps = []
+  const agentThatWrites = (next) => ({ work: async (step) => { steps.push(step); if (next) write(next) } })
+  write({ status: "blocked", summary: "Option A or option B?" })
+  assert.deepEqual(await decided(folder, agentThatWrites({ status: "done", summary: "Option A, because it is faster" })), { status: "done", summary: "Option A, because it is faster" })
+  assert.deepEqual(await decided(folder, agentThatWrites(null)), { status: "done", summary: "Option A, because it is faster" })
+  assert.deepEqual(steps, ["decide"])
+  write({ status: "blocked", summary: "The store password is missing" })
+  assert.deepEqual(await decided(folder, agentThatWrites(null)), { status: "blocked", summary: "The store password is missing" })
 })
 
 test("each CI machine runs one part of the check, and one shard of each test run", () => {
