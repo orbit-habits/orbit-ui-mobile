@@ -1,9 +1,21 @@
+import { execFileSync } from 'node:child_process'
 import en from '@orbit/shared/i18n/en.json'
 import { expect, test } from './support'
 
-test.use({ person: 'pro', viewport: { width: 360, height: 640 } })
+const offsetToNineLocal = (((9 - new Date().getUTCHours() + 12) % 24) + 24) % 24 - 12
+const timeZone = offsetToNineLocal === 0 ? 'Etc/GMT' : `Etc/GMT${offsetToNineLocal > 0 ? '-' : '+'}${Math.abs(offsetToNineLocal)}`
+
+test.use({ person: 'pro', viewport: { width: 360, height: 640 }, timezoneId: timeZone })
+
+const database = `orbit_factory_${Number(new URL(process.env.FLOW_BASE_URL ?? 'http://localhost:3100').port) - 3100}`
+const sql = (statement: string) => execFileSync(
+  'docker',  // eslint-disable-line sonarjs/no-os-command-from-path -- the proactive item lives only in the docker database of this run, as in factory/app.mjs `psql`
+  ['exec', 'orbit-factory-postgres', 'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-tAc', statement],
+)
 
 test('the Get started card does not move the habit row after Today shows it', async ({ page }) => {
+  test.setTimeout(120_000)
+  expect((await page.request.put('/api/profile/timezone', { data: { timeZone } })).ok()).toBe(true)
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
   const created = await page.request.post('/api/habits', {
     data: { title: 'Read ten pages', frequencyUnit: 'Day', frequencyQuantity: 1 },
@@ -36,4 +48,21 @@ test('the Get started card does not move the habit row after Today shows it', as
   const cardBox = (await card.boundingBox())!
   expect(rowBox.y + rowBox.height, 'the row is inside the first screen').toBeLessThanOrEqual(640)
   expect(cardBox.y, 'the card follows the list').toBeGreaterThan(rowBox.y)
+
+  await test.step('a proactive sentence of the morning shows whole in the two lines of the Hoje line', async () => {
+    const { userId } = (await (await page.request.get('/api/auth/session')).json()) as { userId: string }
+    expect((await page.request.put('/api/profile/language', { data: { language: 'pt-BR' } })).ok()).toBe(true)
+    expect((await page.request.post('/api/habits', { data: { title: 'Drink water', frequencyUnit: 'Day', frequencyQuantity: 1 } })).ok()).toBe(true)
+    const today = new Date().toLocaleDateString('en-CA', { timeZone })
+    sql(`DELETE FROM "ProactiveItems" WHERE "UserId" = '${userId}'`)
+    sql(`INSERT INTO "ProactiveItems" ("Id","UserId","Trigger","LocalDate","FactsJson","Text","ActionLabel","ActionPrompt","CreatedAtUtc") VALUES (gen_random_uuid(),'${userId}',6,'${today}','{"trigger":"MorningPlan"}','x','Ver meu dia','Mostre meus hábitos.',now())`)
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+    const sentence = page.locator('.today-astra-sentence > span').first()
+    await expect(sentence).toContainText('e mais 1')
+    const text = (await sentence.textContent()) ?? ''
+    expect(text.length).toBeLessThanOrEqual(57)
+    expect(await sentence.evaluate((element) => element.scrollHeight > element.clientHeight + 1), text).toBe(false)
+  })
 })
