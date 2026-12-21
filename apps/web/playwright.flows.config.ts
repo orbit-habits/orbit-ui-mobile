@@ -1,7 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const GLOBAL_FLAG_FLOWS = /summary-card-height\.spec\.ts$/
-const runsEveryFlow = process.env.FLOW_EVERY === '1'
 
 /** The flows of a person on the real web app, with the real API and the real database of `factory/app.mjs`. */
 export default defineConfig({
@@ -21,10 +20,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
-  projects: runsEveryFlow
-    ? [
-        { name: 'parallel', testIgnore: GLOBAL_FLAG_FLOWS },
-        { name: 'global-flag', testMatch: GLOBAL_FLAG_FLOWS, dependencies: ['parallel'] },
-      ]
-    : [{ name: 'parallel' }],
+  // The spec changes a flag of the shared database, so it runs alone, after every other flow, however many files are named.
+  projects: [
+    { name: 'parallel', testIgnore: GLOBAL_FLAG_FLOWS },
+    { name: 'global-flag', testMatch: GLOBAL_FLAG_FLOWS, dependencies: ['parallel'] },
+  ],
 })
