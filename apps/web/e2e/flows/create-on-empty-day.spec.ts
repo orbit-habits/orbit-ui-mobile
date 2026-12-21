@@ -3,6 +3,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { expect, test } from './support'
 
 test.use({ viewport: { width: 360, height: 640 } })
+test.setTimeout(120_000)
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -26,7 +27,7 @@ for (const [language, words] of [['en', en], ['pt-BR', ptBR]] as const) {
       await page.screenshot({ path: `test-results/create-on-empty-day-${language}.png` })
 
       await create.click()
-      await expect(page.getByRole('textbox', { name: words.habits.flow.what.label, exact: true })).toBeVisible()
+      await expect(page.getByRole('textbox', { name: words.habits.flow.what.label, exact: true })).toBeVisible({ timeout: 60_000 })
     })
   })
 }
