@@ -4,7 +4,8 @@
  * A flow that also passes on the old code proves nothing, so the change goes back to its agent.
  */
 import { spawnSync } from "node:child_process"
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { phoneFlowTags } from "./app.mjs"
@@ -25,6 +26,8 @@ export function flowsOf({ ui: uiPaths = [], api: apiPaths = [] }, read = () => "
   }
 }
 
+const testClasses = (source) => [...new Set([...source.matchAll(/\bclass\s+([A-Za-z_]\w*)/g)].map(([, name]) => name))]
+
 /**
  * The `dotnet test` filter of the classes in one API test file, or null for a file with no test.
  * The name of a file does not name its class: `AiApprovalPathTests.Suggestions.cs` holds a part of `AiApprovalPathTests`.
@@ -32,16 +35,45 @@ export function flowsOf({ ui: uiPaths = [], api: apiPaths = [] }, read = () => "
  */
 export function testFilter(source) {
   if (!/\[(Fact|Theory)\b/.test(source)) return null
-  const classes = [...new Set([...source.matchAll(/\bclass\s+([A-Za-z_]\w*)/g)].map(([, name]) => name))]
-  return classes.flatMap((name) => [`FullyQualifiedName~.${name}.`, `FullyQualifiedName~+${name}.`]).join("|")
+  return testClasses(source).flatMap((name) => [`FullyQualifiedName~.${name}.`, `FullyQualifiedName~+${name}.`]).join("|")
 }
 
-/** Runs the test classes of one API test file. `dotnet test` exits 0 when no test matches, so a run with no test fails. */
-async function apiTests(file) {
-  const filter = testFilter(readFileSync(join(api, file), "utf8"))
-  const result = await run("dotnet", ["test", "--nologo", "-v", "q", "--filter", filter, projectOf(file)], api)
-  const total = [...result.output.matchAll(/Total:\s+(\d+)/g)].reduce((sum, [, count]) => sum + Number(count), 0)
-  return result.ok && total === 0 ? { ok: false, output: `no test ran for the filter ${filter}\n${result.output}` } : result
+/**
+ * The result of each API test file from the TRX report of one run. A file with no test that ran fails, because `dotnet test` exits 0 then.
+ * https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-platform-extensions-test-reports
+ */
+export function apiResults(report, files) {
+  const classOf = new Map([...report.matchAll(/<UnitTest\s[^>]*\bid="([^"]+)"[\s\S]*?<TestMethod\s[^>]*\bclassName="([^"]+)"/g)].map(([, id, name]) => [id, name.split(/[.+]/)]))
+  const runs = [...report.matchAll(/<UnitTestResult\s([^>]*?)(?:\/>|>([\s\S]*?)<\/UnitTestResult>)/g)].map(([, head, body = ""]) => {
+    const value = (name) => new RegExp(`\\b${name}="([^"]*)"`).exec(head)?.[1]
+    return { classes: classOf.get(value("testId")) ?? [], name: value("testName"), outcome: value("outcome"), message: /<Message>([\s\S]*?)<\/Message>/.exec(body)?.[1] ?? "" }
+  })
+  return files.map(({ file, classes }) => {
+    const own = runs.filter((result) => result.outcome !== "NotExecuted" && classes.some((name) => result.classes.includes(name)))
+    const failed = own.filter(({ outcome }) => outcome !== "Passed")
+    const output = own.length === 0 ? `no test ran for ${classes.join(", ")}` : failed.map(({ name, message }) => `${name}\n${message}`).join("\n").slice(0, 5000)
+    return { file, ok: own.length > 0 && failed.length === 0, output }
+  })
+}
+
+/** Runs the API test files, with one build and one test run for each project, because the build is the slow part. */
+async function apiTests(files) {
+  const results = []
+  for (const project of new Set(files.map(projectOf))) {
+    const own = files.filter((file) => projectOf(file) === project).map((file) => {
+      const source = readFileSync(join(api, file), "utf8")
+      return { file, classes: testClasses(source), filter: testFilter(source) }
+    })
+    const build = await run("dotnet", ["build", "--nologo", "-v", "q", project], api)
+    const folder = mkdtempSync(join(tmpdir(), "orbit-proof-"))
+    const test = build.ok
+      ? await run("dotnet", ["test", "--no-build", "--nologo", "-v", "q", "--filter", own.map(({ filter }) => filter).join("|"), "--logger", "trx;LogFileName=proof.trx", "--results-directory", folder, project], api)
+      : build
+    const report = join(folder, "proof.trx")
+    results.push(...(existsSync(report) ? apiResults(readFileSync(report, "utf8"), own) : own.map(({ file }) => ({ file, ok: false, output: test.output }))))
+    rmSync(folder, { recursive: true, force: true })
+  }
+  return results
 }
 
 /** The node tests of the scripts, the tools and the factory. They are the flows of a ticket with no screen. */
@@ -92,7 +124,7 @@ async function runFlows({ web, phone, api: tests, scripts = [] }) {
   const results = await Promise.all([
     line(web, async (file) => ({ file, ...(await app("flow", "web", join(ui, file))) })),
     ...platforms.map((platform) => line(independent, (flow) => runPhone(platform, flow))),
-    line(tests, async (file) => ({ file, ...(await apiTests(file)) })),
+    apiTests(tests),
     line(scripts, async (file) => ({ file, ...(await run("node", ["--test", file], ui)) })),
   ])
   for (const platform of platforms) {
