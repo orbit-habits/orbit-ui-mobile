@@ -4,11 +4,11 @@ const call = (path, body, token) => http.post(`${API}/api/${path}`, {
   headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
   body: JSON.stringify(body),
 })
-// The API lets a few sign-ins through each minute, and the other phone signs in at the same time. Maestro has no sleep, so this waits for the minute to pass.
+// The API lets a few sign-ins through each minute (429), and it answers 409 when the other phone signs in at the same moment and asks to redo the call. Maestro has no sleep, so this waits and calls again.
 const send = (path, body, token) => {
   const until = Date.now() + 90000
   let response = call(path, body, token)
-  while (response.status === 429 && Date.now() < until) {
+  while ((response.status === 429 || response.status === 409) && Date.now() < until) {
     const pause = Date.now() + 5000
     while (Date.now() < pause) { /* waiting */ }
     response = call(path, body, token)
