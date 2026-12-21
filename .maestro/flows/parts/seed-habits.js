@@ -1,10 +1,18 @@
 // Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`.
 const headers = { 'Content-Type': 'application/json' }
+const call = (path, body, token) => http.post(`${API}/api/${path}`, {
+  headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
+  body: JSON.stringify(body),
+})
+// The API lets a few sign-ins through each minute, and the other phone signs in at the same time. Maestro has no sleep, so this waits for the minute to pass.
 const send = (path, body, token) => {
-  const response = http.post(`${API}/api/${path}`, {
-    headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
-    body: JSON.stringify(body),
-  })
+  const until = Date.now() + 90000
+  let response = call(path, body, token)
+  while (response.status === 429 && Date.now() < until) {
+    const pause = Date.now() + 5000
+    while (Date.now() < pause) { /* waiting */ }
+    response = call(path, body, token)
+  }
   if (response.status >= 300) throw new Error(`Could not call ${path}: ${response.status} ${response.body}`)
   return response
 }
