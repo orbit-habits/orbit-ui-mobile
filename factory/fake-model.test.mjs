@@ -81,3 +81,15 @@ test("a turn that holds a tool result gets no second ask", async () => {
   assert.equal(reply.output[0].type, "message")
 })
 
+
+test("Rename a habit that is gone makes the change list call on a habit that no account holds", async () => {
+  const tools = [{ type: "function", name: "bulk_update_habits", parameters: { required: ["filter", "updates", "orbit_write_complete"] } }]
+  const response = await fetch(url, {
+    method: "POST",
+    body: JSON.stringify({ model: "m", tools, input: [{ type: "message", role: "system", content: "You are Orbit." }, { type: "message", role: "user", content: "Rename a habit that is gone" }] }),
+  })
+  const call = (await response.json()).output[0]
+  assert.equal(call.name, "bulk_update_habits")
+  assert.deepEqual(JSON.parse(call.arguments).updates, { title: "Run" })
+  assert.equal(JSON.parse(call.arguments).filter.habit_ids.length, 1)
+})
