@@ -372,7 +372,9 @@ async function verify({ ticket, folder, agent, works = false }) {
     const started = Date.now()
     checks += 1
     try {
-      const env = { ...process.env, ...agent.env, ...(works ? { ORBIT_PROOF_WORKS: "1" } : {}) }
+      // A change that a fix emptied is an already-works close too, so it needs the flow of the ticket.
+      const empty = Object.keys(await changedIn(folder)).length === 0
+      const env = { ...process.env, ...agent.env, ...(works || empty ? { ORBIT_PROOF_WORKS: "1" } : {}) }
       await exec("node", [`ui/factory/${step}.mjs`], { cwd: folder, env, encoding: "utf8", maxBuffer: 1 << 28 })
       say(`#${ticket.number} ${step} passed in ${Math.round((Date.now() - started) / 1000)} s`)
       return null
