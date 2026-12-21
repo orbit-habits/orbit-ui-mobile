@@ -79,6 +79,27 @@ describe.each([
 })
 
 
+it('reports a slow tap of the browser as a ui.tap.response span', async () => {
+  const delivery: { send: (entries: object[]) => void } = { send: vi.fn() }
+  const observe = vi.fn()
+  vi.stubGlobal('PerformanceObserver', class {
+    constructor(callback: (list: { getEntries: () => object[] }) => void) { delivery.send = (entries) => callback({ getEntries: () => entries }) }
+    observe = observe
+    disconnect = vi.fn()
+  })
+  const end = vi.fn()
+  vi.mocked(Sentry.startInactiveSpan).mockClear()
+  vi.mocked(Sentry.startInactiveSpan).mockReturnValue({ setAttribute: vi.fn(), end } as never)
+  initialization = import('../instrumentation-client')
+  await initialization
+  expect(observe).toHaveBeenCalledExactlyOnceWith({ type: 'event', buffered: true, durationThreshold: 16 })
+  vi.mocked(Sentry.startInactiveSpan).mockClear()
+  delivery.send([{ name: 'click', startTime: 10, duration: 250, interactionId: 1 }])
+  expect(Sentry.startInactiveSpan).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'ui.tap.response', attributes: expect.objectContaining({ 'ui.platform': 'web', 'ui.tap.slow': true }) }))
+  expect(end).toHaveBeenCalledOnce()
+  vi.unstubAllGlobals()
+})
+
 it.each(['/habits/new', '/profile', '/login'])('recovers a missing webpack module once on %s', async (pathname) => {
   const reload = vi.fn()
   Object.defineProperty(window, 'location', { configurable: true, value: { pathname, reload } })

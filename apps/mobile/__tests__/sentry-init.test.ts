@@ -49,6 +49,29 @@ describe('initSentry deployment environment', () => {
   })
 })
 
+describe('the tap response observer', () => {
+  it('starts with Sentry and reports a slow tap as a ui.tap.response span', async () => {
+    const delivery: { send: (entries: object[]) => void } = { send: vi.fn() }
+    const observe = vi.fn()
+    vi.stubGlobal('PerformanceObserver', class {
+      constructor(callback: (list: { getEntries: () => object[] }) => void) { delivery.send = (entries) => callback({ getEntries: () => entries }) }
+      observe = observe
+      disconnect = vi.fn()
+    })
+    const end = vi.fn()
+    vi.mocked(Sentry.startInactiveSpan).mockClear()
+    vi.mocked(Sentry.startInactiveSpan).mockReturnValue({ setAttribute: vi.fn(), end } as never)
+    const { initSentry } = await import('@/lib/sentry')
+    initSentry()
+    expect(observe).toHaveBeenCalledExactlyOnceWith({ type: 'event', buffered: true, durationThreshold: 16 })
+    vi.mocked(Sentry.startInactiveSpan).mockClear()
+    delivery.send([{ name: 'click', startTime: 10, duration: 250, interactionId: 1 }])
+    expect(Sentry.startInactiveSpan).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'ui.tap.response', attributes: expect.objectContaining({ 'ui.platform': 'mobile', 'ui.tap.slow': true }) }))
+    expect(end).toHaveBeenCalledOnce()
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('the Sentry beforeSend hook', () => {
   function apiError(status: number, code?: string): Error {
     return Object.assign(new Error(`Failed with status ${status}`), { name: 'ApiClientError', status, code })

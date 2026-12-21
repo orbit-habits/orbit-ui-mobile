@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs'
-import { sampleTodayLaunch } from '@orbit/shared/utils/today-launch'
+import { sampleOrbitSpans } from '@orbit/shared/utils/tap-response'
 import { startTodayLaunch } from '@/lib/today-launch'
+import { startTapResponse } from '@/lib/tap-response'
 import { beforeSendEvent } from '@/lib/sentry-scrub'
 import { installStaleBuildRecovery } from '@/lib/stale-build-recovery'
 import { claimRouteTransitionIntent } from '@/lib/motion/route-intent'
@@ -13,13 +14,14 @@ Sentry.init({
   release: process.env.NEXT_PUBLIC_WEB_COMMIT_SHA || undefined,
   enabled: Boolean(dsn),
   environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || 'production',
-  tracesSampler: sampleTodayLaunch,
+  tracesSampler: sampleOrbitSpans,
   tunnel: SENTRY_TUNNEL_ROUTE,
   sendDefaultPii: false,
   beforeSend: beforeSendEvent,
 })
 
 startTodayLaunch()
+startTapResponse()
 installStaleBuildRecovery()
 
 export function onRouterTransitionStart(href: string, navigationType: string) {

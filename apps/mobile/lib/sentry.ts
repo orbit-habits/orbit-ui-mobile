@@ -1,8 +1,9 @@
 import * as Sentry from '@sentry/react-native'
 import type { ErrorEvent } from '@sentry/react-native'
 import { isExpectedApiClientError } from '@orbit/shared/utils/expected-api-error'
-import { sampleTodayLaunch } from '@orbit/shared/utils/today-launch'
+import { sampleOrbitSpans } from '@orbit/shared/utils/tap-response'
 import { startTodayLaunch } from './today-launch'
+import { startTapResponse } from './tap-response'
 import { scrubAuthNavigation } from '@orbit/shared/utils/auth-navigation-privacy'
 import { titleSentryEventByContent } from '@orbit/shared/utils/sentry-event-title'
 
@@ -57,10 +58,11 @@ export function initSentry(): void {
     enabled: Boolean(dsn),
     environment: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT || 'production',
     sendDefaultPii: false,
-    tracesSampler: sampleTodayLaunch,
+    tracesSampler: sampleOrbitSpans,
     beforeSend: beforeSendEvent,
   })
   startTodayLaunch()
+  startTapResponse()
 }
 
 /**
