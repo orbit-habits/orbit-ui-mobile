@@ -1,0 +1,27 @@
+# A person opens Astra from Today and sends a message. The panel opens with no error and Astra answers.
+# The dev server loads each chat module on demand, so the old setup showed an error here and sent nothing.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- tapOn:
+    id: "astra-button"
+- extendedWaitUntil:
+    visible: "What would you like to do.|O que você quer fazer."
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible: "An error occurred|Ocorreu um erro"
+- tapOn: "What would you like to do.|O que você quer fazer."
+- inputText: Change Habit 1 to Tuesdays and Thursdays
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible: ".*(Tue|ter).*(Thu|qui).*"
+    timeout: 90000
+- assertNotVisible: "Failed to send message.*|Falha ao enviar.*"
+- assertNotVisible: "An error occurred|Ocorreu um erro"

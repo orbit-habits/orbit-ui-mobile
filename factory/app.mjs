@@ -340,12 +340,23 @@ const upMetro = (target) => startOnce(metros, target.ports.metro, () => startMet
 async function startMetro(target) {
   const { ports, ui } = target
   const status = `http://localhost:${ports.metro}/status`
-  if (await answers(status)) return
+  // Metro reads its config once, so a Metro that started on another revision of metro.config.js serves the wrong setup.
+  const config = readFileSync(join(ui, "apps", "mobile", "metro.config.js"), "utf8")
+  const stamp = join(target.state, "metro.config")
+  if (await answers(status)) {
+    if (existsSync(stamp) && readFileSync(stamp, "utf8") === config) return
+    stop(target, "metro")
+    await until("The old Metro stopping", async () => !(await answers(status)), 30)
+  }
+  writeFileSync(stamp, config)
   const log = background(target, "metro", join(ui, "node_modules", ".bin", "expo"), ["start", "--dev-client", "--localhost", "--port", String(ports.metro)], {
     cwd: join(ui, "apps", "mobile"),
     env: {
       ...process.env,
       ...PHONE_ENV,
+      // The dev server serves a lazy import() as a bundle URL under its server root. With the root pinned to apps/mobile,
+      // the chat modules of packages/shared cannot load and the chat panel shows an error (#2958). metro.config.js pins release builds.
+      EXPO_NO_METRO_WORKSPACE_ROOT: "0",
       // Keep Metro from generating ignored declarations that alter the factory type check.
       EXPO_NO_TYPESCRIPT_SETUP: "1",
       // Local Metro builds have no release environment to supply the store ID.
