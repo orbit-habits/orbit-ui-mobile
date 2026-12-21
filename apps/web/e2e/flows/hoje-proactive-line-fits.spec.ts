@@ -20,7 +20,7 @@ test('the proactive sentence of the morning shows whole in the two lines of the 
   await page.goto('/')
 
   const sentence = page.locator('.today-astra-sentence > span').first()
-  await expect(sentence).toContainText('Água - 2L')
+  await expect(sentence).toContainText('e mais 1')
   const text = (await sentence.textContent()) ?? ''
   expect(text.length).toBeLessThanOrEqual(57)
   const clipped = await sentence.evaluate((element) => element.scrollHeight > element.clientHeight + 1)
