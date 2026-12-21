@@ -22,7 +22,8 @@ import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, f
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
 const WAITS = "needs:owner"
 const AGENT_MINUTES = 240
-const CHECK_FIXES = 1
+/** CI is the only check, so a red CI gets as many fixes as the local check had. */
+const CHECK_FIXES = 2
 const REBASES = 3
 /** A ticket that stopped on an error of the factory itself starts again after this time. */
 const PAUSE = 30 * 60_000
@@ -447,7 +448,7 @@ async function failureText(name, pull) {
   return parts.join("\n\n")
 }
 
-/** Waits for the merge of one pull request. A red check goes back to the agent once, and a conflict up to three times. */
+/** Waits for the merge of one pull request. A red check goes back to the agent twice, and a conflict up to three times. */
 async function merge({ ticket, folder, agent, branch, name, number }) {
   const cwd = join(folder, name)
   let fixes = 0
@@ -463,13 +464,13 @@ async function merge({ ticket, folder, agent, branch, name, number }) {
     if (verdict === "failed" || verdict === "conflict") {
       await fetchMain(cwd)
       if (verdict === "failed") {
-        if (fixes === CHECK_FIXES) return `${name}#${number} is red for the second time:\n${await failureText(name, pull)}`
+        if (fixes === CHECK_FIXES) return `${name}#${number} is red after ${CHECK_FIXES} fixes:\n${await failureText(name, pull)}`
         fixes += 1
-        await agent.work("ci-fix", `The checks of \`${name}\` failed. Find the cause, fix it, and run the same test here before you commit.\n\n${await failureText(name, pull)}`)
+        await agent.work("ci-fix", `The checks of \`${name}\` failed. Find the cause, fix it, and run only the failed test files here before you commit. Never run \`check.mjs\`: CI runs it again after the push.\n\n${await failureText(name, pull)}`)
       } else {
         if (rebases === REBASES) return `${name}#${number} conflicts with main again`
         rebases += 1
-        await agent.work("rebase", `\`${name}\` conflicts with \`origin/main\`. Run \`git rebase origin/main\` there, keep both intents, and run the check again.`)
+        await agent.work("rebase", `\`${name}\` conflicts with \`origin/main\`. Run \`git rebase origin/main\` there, keep both intents, and run the tests of the files that conflicted. CI runs the complete check after the push.`)
       }
       await changedIn(folder)
       await git(cwd, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`)
