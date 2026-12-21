@@ -38,10 +38,10 @@ describe('widget color generator', () => {
 
     try {
       const npmCli = process.env.npm_execpath
-      expect(npmCli, 'run this suite through npm so npm_execpath names the npm CLI').toBeDefined()
+      const [program, npmArguments] = npmCli ? [process.execPath, [npmCli]] : ['npm', []]
       const run = spawnSync(
-        process.execPath,
-        [String(npmCli), 'run', 'generate:widget-colors', '-w', '@orbit/mobile'],
+        program,
+        [...npmArguments, 'run', 'generate:widget-colors', '-w', '@orbit/mobile'],
         { cwd: repositoryRoot, encoding: 'utf8' },
       )
 
