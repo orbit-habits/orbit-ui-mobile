@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+/**
+ * The model of a local API. The factory API has no AI key, so a flow that opens a chat preview needs an answer that
+ * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls, and it knows one request:
+ * "Change <habit> to <weekdays> with the description <text>" proposes an update_habit call, as the model does: daily with weekdays is Day, 1. Anything else gets one
+ * short text answer. Orbit code runs as in production: tools, previews and the database are real.
+ * With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
+ */
+import { createServer } from "node:http"
+import { fileURLToPath } from "node:url"
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+const usage = { input_tokens: 1, output_tokens: 1, total_tokens: 2, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } }
+
+const textOf = (message) => (typeof message.content === "string" ? message.content : (message.content ?? []).map((part) => part.text ?? "").join(""))
+
+/** The update_habit call for "Change Walk to Tuesdays and Thursdays with the description Around the park", or null. */
+export function proposal(input) {
+  const messages = input.filter((item) => item.type === "message")
+  const user = messages.findLast((item) => item.role === "user")
+  const asked = /^Change (.+?) to (.+?) with the description (.+)$/.exec(user ? textOf(user).trim() : "")
+  if (!asked || input.some((item) => item.type === "function_call_output")) return null
+  const [, title, when, description] = asked
+  const days = WEEKDAYS.filter((day) => when.includes(day))
+  const index = messages.filter((item) => item.role === "system").map(textOf).join("\n")
+  const habit = new RegExp(`- "${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" \\| (\\S+)`).exec(index)
+  if (!habit || days.length === 0) return null
+  return { habit_id: habit[1], frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days, description: description.replace(/\.$/, "") }
+}
+
+/** Every required field of the tool, null unless the proposal sets it. */
+function callArguments(tool, set) {
+  const values = Object.fromEntries(tool.parameters.required.map((name) => [name, null]))
+  return { ...values, request_actions: ["edit"], orbit_write_complete: true, ...set }
+}
+
+const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify({ type: name, ...data })}\n\n`
+
+function answer(request) {
+  const set = proposal(request.input ?? [])
+  const tool = set && (request.tools ?? []).find((candidate) => candidate.name === "update_habit")
+  const id = `resp_${Date.now()}`
+  const item = tool
+    ? { type: "function_call", id: "fc_1", call_id: "call_1", name: "update_habit", arguments: JSON.stringify(callArguments(tool, set)), status: "completed" }
+    : { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Tell me what to change.", annotations: [] }] }
+  const response = { id, object: "response", created_at: 0, status: "completed", model: request.model, output: [item], usage, parallel_tool_calls: true, tools: [], tool_choice: "auto" }
+  return { item, response }
+}
+
+function stream({ item, response }) {
+  const pending = { ...item, status: "in_progress", ...(item.type === "function_call" ? { arguments: "" } : { content: [] }) }
+  let sequence = 0
+  const send = (name, data) => event(name, { sequence_number: sequence++, ...data })
+  const body = [send("response.created", { response: { ...response, status: "in_progress", output: [] } }), send("response.output_item.added", { output_index: 0, item: pending })]
+  if (item.type === "function_call") {
+    body.push(send("response.function_call_arguments.delta", { item_id: item.id, output_index: 0, delta: item.arguments }))
+    body.push(send("response.function_call_arguments.done", { item_id: item.id, output_index: 0, arguments: item.arguments }))
+  } else {
+    const part = item.content[0]
+    body.push(send("response.content_part.added", { item_id: item.id, output_index: 0, content_index: 0, part: { ...part, text: "" } }))
+    body.push(send("response.output_text.delta", { item_id: item.id, output_index: 0, content_index: 0, delta: part.text }))
+    body.push(send("response.output_text.done", { item_id: item.id, output_index: 0, content_index: 0, text: part.text }))
+    body.push(send("response.content_part.done", { item_id: item.id, output_index: 0, content_index: 0, part }))
+  }
+  body.push(send("response.output_item.done", { output_index: 0, item }), send("response.completed", { response }))
+  return body.join("")
+}
+
+export function serve(port) {
+  return createServer((req, res) => {
+    let raw = ""
+    req.on("data", (chunk) => (raw += chunk))
+    req.on("end", () => {
+      const json = (value) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value))
+      if (req.url?.includes("/moderations")) return json({ id: "modr", model: "omni-moderation-latest", results: [{ flagged: false, categories: {}, category_scores: {} }] })
+      if (!req.url?.includes("/responses")) return res.writeHead(404).end()
+      const request = JSON.parse(raw || "{}")
+      const reply = answer(request)
+      if (!request.stream) return json(reply.response)
+      res.writeHead(200, { "content-type": "text/event-stream" }).end(stream(reply))
+    })
+  }).listen(port)
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) serve(Number(process.argv[2]))
