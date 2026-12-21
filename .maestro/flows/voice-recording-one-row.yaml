@@ -1,0 +1,43 @@
+# A person dictates in the Astra composer. The composer stays one row: the waveform, the timer, the + and the stop
+# while recording. The factory API answers the transcription at once, so the transcribing row is only checked when it shows.
+# WHY: on the iPhone simulator the first recording aborts the app inside CoreAudio ("Initialize: RPC timeout. Apparently deadlocked"), so the recording runs on Android only.
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "astra-button"
+      - extendedWaitUntil:
+          visible: "What would you like to do.|O que você quer fazer."
+          timeout: 20000
+      - waitForAnimationToEnd
+      - tapOn: "Voice|Voz"
+      - runFlow:
+          when:
+            visible: "While using the app|Durante o uso do app|Allow|Permitir"
+          commands:
+            - tapOn: "While using the app|Durante o uso do app|Allow|Permitir"
+      - extendedWaitUntil:
+          visible:
+            id: "composer-voice-row"
+          timeout: 20000
+      - waitForAnimationToEnd
+      - assertVisible:
+          text: "Stop|Parar"
+          rightOf:
+            id: "composer-voice-row"
+      - assertNotVisible:
+          text: "Stop|Parar"
+          below:
+            id: "composer-voice-row"
+      - takeScreenshot: voice-recording
+      - tapOn: "Stop|Parar"
+      - extendedWaitUntil:
+          visible:
+            id: "composer-voice-word"
+          timeout: 5000
+          optional: true
+      - takeScreenshot: voice-transcribing
