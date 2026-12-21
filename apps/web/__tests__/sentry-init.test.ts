@@ -56,7 +56,7 @@ describe.each([
         release: 'a'.repeat(40),
         environment: environment || 'production',
         ...(runtime === 'browser'
-          ? { tracesSampler: expect.any(Function), tunnel: SENTRY_TUNNEL_ROUTE }
+          ? { tracesSampler: expect.any(Function), beforeSendTransaction: expect.any(Function), tunnel: SENTRY_TUNNEL_ROUTE }
           : { tracesSampleRate: 0 }),
         sendDefaultPii: false,
         beforeSend: beforeSendEvent,
@@ -78,6 +78,23 @@ describe.each([
   })
 })
 
+
+it.each(['ui.tap.response', 'app.launch.to_today_content'])('sends the span %s with no sign-in secret and no label of a control', async (transaction) => {
+  initialization = import('../instrumentation-client')
+  await initialization
+  const link = 'https://app.example.test/login?email=person%40example.test&code=135790'
+  const sent = vi.mocked(Sentry.init).mock.calls[0]?.[0]?.beforeSendTransaction?.({
+    type: 'transaction',
+    transaction,
+    request: { url: link, headers: { Referer: link } },
+    breadcrumbs: [{ category: 'ui.click', message: 'button[aria-label="Log Habit: Read ten pages"]' }],
+  }, {})
+  expect(sent).toEqual({
+    type: 'transaction',
+    transaction,
+    request: { url: 'https://app.example.test/login', headers: { Referer: 'https://app.example.test/login' } },
+  })
+})
 
 it.each(['/habits/new', '/profile', '/login'])('recovers a missing webpack module once on %s', async (pathname) => {
   const reload = vi.fn()

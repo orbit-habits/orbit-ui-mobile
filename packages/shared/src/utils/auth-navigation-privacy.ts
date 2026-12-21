@@ -10,6 +10,10 @@ function scrubAuthLink(value: string): string {
     .replace(/(\/api\/events\?[^\s"'<>#]*?\bticket=)[^&#\s"'<>]*/gi, '$1[Filtered]')
 }
 
+function withoutQuery(address: string): string {
+  return address.replace(/[?#].*$/s, '')
+}
+
 function scrubLinkValues(values: Record<string, unknown>): void {
   for (const [name, value] of Object.entries(values)) {
     if (typeof value === 'string') values[name] = scrubAuthLink(value)
@@ -29,5 +33,18 @@ export function scrubAuthNavigation<T extends AuthNavigationEvent>(event: T): T 
     if (!breadcrumb.data) continue
     scrubLinkValues(breadcrumb.data)
   }
+  return event
+}
+
+/**
+ * Cleans a timing span before it leaves the device. Sentry adds to each span the address and the referrer of the page,
+ * whose query can hold a sign-in code or the title of a habit, and the breadcrumbs, whose clicks hold the label of the
+ * control. A span needs only the path.
+ */
+export function scrubSpanEvent<T extends AuthNavigationEvent>(event: T): T {
+  delete event.breadcrumbs
+  const { request } = scrubAuthNavigation(event)
+  if (request?.url) request.url = withoutQuery(request.url)
+  if (request?.headers?.Referer) request.headers.Referer = withoutQuery(request.headers.Referer)
   return event
 }

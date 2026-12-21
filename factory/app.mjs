@@ -50,6 +50,7 @@ export function slotOf(value) {
     web: 3100 + slot,
     metro: 8200 + slot,
     model: 9300 + slot,
+    sentry: 9400 + slot,
     database: `orbit_factory_${slot}`,
     emulatorPort: 5600 + slot * 2,
     avd: `Orbit_Factory_${slot}`,
@@ -216,6 +217,15 @@ async function launchApi(target) {
 /** The API accepts a few sign-ins for each minute and a number of code emails for each day and address. Tests that run again and again pass those numbers, so each run starts from zero. */
 export const forgetSignIns = ({ database }) => psql(`DELETE FROM "DistributedRateLimitBuckets" WHERE "PolicyName" LIKE 'auth%' OR "PolicyName" LIKE 'send-code%'`, database)
 
+/** The address of the local Sentry (`fake-sentry.mjs`). The apps send to it as they send to the real one. */
+const sentryDsn = (ports) => `http://local@localhost:${ports.sentry}/1`
+
+async function upSentry(target) {
+  const ready = () => answers(`http://localhost:${target.ports.sentry}/transactions`)
+  if (await ready()) return
+  await until("The local Sentry", ready, 30, background(target, "sentry", process.execPath, [join(here, "fake-sentry.mjs"), String(target.ports.sentry)], {}))
+}
+
 /** Puts both test accounts of a platform back to a person who finished the first steps and has no data. */
 async function freshAccounts({ ports }, platform) {
   forgetSignIns(ports)
@@ -240,7 +250,7 @@ async function freshAccounts({ ports }, platform) {
   )
 }
 
-const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_TELEMETRY_DISABLED: "1" })
+const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_TELEMETRY_DISABLED: "1" })
 
 const buildWeb = ({ ports, ui }) => must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env: webEnvironment(ports) })
 
@@ -362,6 +372,7 @@ async function startMetro(target) {
       // Local Metro builds have no release environment to supply the store ID.
       ORBIT_IOS_APP_STORE_ID: IOS_APP_STORE_ID,
       EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}`,
+      EXPO_PUBLIC_SENTRY_DSN: sentryDsn(ports),
     },
   })
   await until("Metro", () => answers(status), 120, log)
@@ -423,7 +434,7 @@ const openFresh = {
     const adb = (...args) => must(ADB, ["-s", `emulator-${ports.emulatorPort}`, ...args])
     adb("shell", "pm", "clear", PHONE_APP)
     adb("shell", `run-as ${PHONE_APP} sh -c 'mkdir -p shared_prefs && cat > shared_prefs/expo.modules.devmenu.sharedpreferences.xml' <<'XML'\n${DEV_MENU_OFF}\nXML`)
-    for (const port of [ports.metro, ports.api]) adb("reverse", `tcp:${port}`, `tcp:${port}`)
+    for (const port of [ports.metro, ports.api, ports.sentry]) adb("reverse", `tcp:${port}`, `tcp:${port}`)
     adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", `'${openLink(ports)}'`, PHONE_APP)
   },
   ios({ ports }) {
@@ -527,7 +538,7 @@ async function phoneFlow(target, platform, files) {
     const output = join(state, "flows", platform, basename(file, ".yaml"))
     rmSync(output, { recursive: true, force: true })
     const runFlow = (fixture = []) => new Promise((resolve, reject) => {
-      const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "-e", `API=http://localhost:${ports.api}`, ...fixture, "--test-output-dir", output, file], {
+      const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "-e", `API=http://localhost:${ports.api}`, "-e", `SENTRY=http://localhost:${ports.sentry}`, ...fixture, "--test-output-dir", output, file], {
         env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
       })
       let stdout = ""
@@ -566,7 +577,7 @@ async function main([command, ...parts]) {
   const target = context()
   if (command === "up") {
     const started = Date.now()
-    await upApi(target)
+    await Promise.all([upApi(target), upSentry(target)])
     const [, android, ios] = await Promise.all([
       parts.length === 0 || parts.includes("web") ? upWeb(target) : null,
       parts.includes("android") ? upAndroid(target) : null,
@@ -599,7 +610,7 @@ async function main([command, ...parts]) {
     console.log(buildWeb(target))
   } else if (command === "down") {
     downPhones(target)
-    for (const name of ["web", "metro", "api", "model", "emulator"]) stop(target, name)
+    for (const name of ["web", "metro", "api", "model", "sentry", "emulator"]) stop(target, name)
     psql(`DROP DATABASE IF EXISTS ${target.ports.database} WITH (FORCE)`)
   } else {
     throw new Error("usage: app.mjs up [web] [android] [ios] | build | flow web [file...] | flow <android|ios> <file>... | stop <api|web|metro>... | down")
