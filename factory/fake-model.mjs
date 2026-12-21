@@ -2,7 +2,7 @@
 /**
  * The model of a local API. The factory API has no AI key, so a flow that opens a chat preview needs an answer that
  * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls, and it knows one request:
- * "Change <habit> to <weekdays> with the description <text>" proposes an update_habit call, as the model does: daily with weekdays is Day, 1. Anything else gets one
+ * "Change <habit> to <weekdays> with the description <text>" or "Change <habit> to <weekdays> at <HH:mm> until <date>" proposes an update_habit call, as the model does: daily with weekdays is Day, 1. Anything else gets one
  * short text answer. Orbit code runs as in production: tools, previews and the database are real.
  * With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
  */
@@ -14,18 +14,19 @@ const usage = { input_tokens: 1, output_tokens: 1, total_tokens: 2, input_tokens
 
 const textOf = (message) => (typeof message.content === "string" ? message.content : (message.content ?? []).map((part) => part.text ?? "").join(""))
 
-/** The update_habit call for "Change Walk to Tuesdays and Thursdays with the description Around the park", or null. */
+/** The update_habit call for "Change Walk to Tuesdays and Thursdays with the description Around the park" or "... at 09:00 until 2027-01-31", or null. */
 export function proposal(input) {
   const messages = input.filter((item) => item.type === "message")
   const user = messages.findLast((item) => item.role === "user")
-  const asked = /^Change (.+?) to (.+?) with the description (.+)$/.exec(user ? textOf(user).trim() : "")
+  const asked = /^Change (.+?) to (.+?)(?: with the description (.+)| at (\d{2}:\d{2}) until (\d{4}-\d{2}-\d{2}))$/.exec(user ? textOf(user).trim() : "")
   if (!asked || input.some((item) => item.type === "function_call_output")) return null
-  const [, title, when, description] = asked
+  const [, title, when, description, dueTime, endDate] = asked
   const days = WEEKDAYS.filter((day) => when.includes(day))
   const index = messages.filter((item) => item.role === "system").map(textOf).join("\n")
   const habit = new RegExp(`- "${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" \\| (\\S+)`).exec(index)
   if (!habit || days.length === 0) return null
-  return { habit_id: habit[1], frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days, description: description.replace(/\.$/, "") }
+  const change = description ? { description: description.replace(/\.$/, "") } : { due_time: dueTime, end_date: endDate }
+  return { habit_id: habit[1], frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days, ...change }
 }
 
 /** Every required field of the tool, null unless the proposal sets it. */
