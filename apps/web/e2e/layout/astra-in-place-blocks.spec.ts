@@ -12,6 +12,7 @@ import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fix
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 import { readTargetGeometry } from './press-shape-helpers'
 
 for (const width of [320, 412, 1352]) {
@@ -44,7 +45,7 @@ for (const width of [320, 412, 1352]) {
         const targets = blocks.locator('button[aria-label]')
         expect(await targets.count()).toBeGreaterThanOrEqual(41)
         for (const target of await targets.all()) {
-          const { hit } = await readTargetGeometry(target)
+          const { hit } = await onLiveNode(target, () => readTargetGeometry(target))
           expect(hit.width).toBeGreaterThanOrEqual(48)
           expect(hit.height).toBeGreaterThanOrEqual(48)
         }
