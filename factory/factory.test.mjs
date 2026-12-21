@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
-import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
+import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
@@ -302,12 +302,25 @@ test("each CI machine runs one part of the check, and one shard of each test run
   assert.deepEqual(partOf(commands, { only: "lint,product rules", shard: "1/3" }).map(({ name, args }) => [name, args.length]), [["lint apps/web", 2], ["product rules", 0]])
 })
 
+test("a pull request runs the browser tests that import a changed web file, and the changed tests", () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "browser-tests-")))
+  const write = (file, text) => { mkdirSync(dirname(join(folder, file)), { recursive: true }); writeFileSync(join(folder, file), text) }
+  write("apps/web/__tests__/list.test.tsx", "import { List } from '@/components/list'")
+  write("apps/web/__tests__/row.test.tsx", "import { Row } from '@/components/list-row'")
+  write("apps/web/__tests__/support/list.ts", "import { List } from '@/components/list'")
+  spawnSync("git", ["init", "-q"], { cwd: folder })
+  spawnSync("git", ["add", "."], { cwd: folder })
+  assert.deepEqual(browserTestsOf(["apps/web/components/list/index.tsx", "apps/web/app/globals.css"], folder), ["__tests__/list.test.tsx"])
+  assert.deepEqual(browserTestsOf(["apps/web/__tests__/row.test.tsx"], folder), ["__tests__/row.test.tsx"])
+  assert.deepEqual(browserTestsOf(["packages/shared/src/list.ts"], folder), [])
+})
+
 test("the parts of CI together run every command of the check", () => {
   const parts = [...readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows", "ci.yml"), "utf8").matchAll(/only: "([^"]+)"/g)].map(([, only]) => only)
   const kinds = [...new Set(parts)]
   const paths = { ui: ["apps/web/a.tsx", "apps/mobile/a.tsx", "packages/shared/src/a.ts", "factory/a.mjs"] }
-  const names = commandsOf(paths, { ui: "/ui", api: "/api", landing: "/landing" }).map(({ name }) => name)
-  assert.ok(names.length >= 8)
+  const names = commandsOf(paths, { ui: "/ui", api: "/api", landing: "/landing" }, ["__tests__/a.test.tsx"]).map(({ name }) => name)
+  assert.ok(names.length >= 9)
   for (const name of names) assert.equal(kinds.filter((only) => partOf([{ name, args: [] }], { only }).length > 0).length, 1, name)
 })
 

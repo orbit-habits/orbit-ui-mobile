@@ -42,8 +42,20 @@ exit $status`
 export const relatedTests = (paths) =>
   [...new Set(paths.filter((path) => path.endsWith(".cs")).map((path) => basename(path).split(".")[0].replace(/Tests?$/, "")))].map((name) => `FullyQualifiedName~${name}`).join("|") || "FullyQualifiedName~Guards"
 
+/**
+ * The web tests that import a changed file by name, and the changed tests. All the tests that open a browser need ten machines, so they run on `main`,
+ * and a pull request runs the ones that look at the changed component itself.
+ */
+export function browserTestsOf(paths, root) {
+  const isTest = (path) => /^apps\/web\/__tests__\/.*\.test\.tsx?$/.test(path)
+  const imports = paths.filter((path) => path.startsWith("apps/web/") && !path.startsWith("apps/web/__tests__/") && CODE.test(path))
+    .flatMap((path) => ["-e", `'@/${relative("apps/web", path).replace(CODE, "").replace(/\/index$/, "")}'`])
+  const found = imports.length === 0 ? "" : (spawnSync("git", ["grep", "-l", "-F", ...imports, "--", "apps/web/__tests__"], { cwd: root, encoding: "utf8" }).stdout ?? "")
+  return [...new Set([...paths, ...found.split("\n")].filter(isTest))].map((path) => relative("apps/web", path))
+}
+
 /** The commands for the changed paths of each checkout. */
-export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: landingPaths = [] }, roots) {
+export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: landingPaths = [] }, roots, browserTests = browserTestsOf(uiPaths, roots.ui)) {
   const commands = []
   const bin = (name) => join(roots.ui, "node_modules", ".bin", name)
   const code = uiPaths.filter((path) => CODE.test(path))
@@ -58,6 +70,7 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
     const project = workspace === "apps/web" ? ["--project=jsdom"] : []
     commands.push({ name: `tests ${workspace}`, cwd: join(roots.ui, workspace), program: bin("vitest"), args: ["run", "--changed", "origin/main", "--passWithNoTests", ...project] })
   }
+  if (browserTests.length > 0) commands.push({ name: "browser tests apps/web", cwd: join(roots.ui, "apps/web"), program: bin("vitest"), args: ["run", "--project=chromium", "--passWithNoTests", ...browserTests] })
   if (uiPaths.length > 0) commands.push({ name: "product rules", cwd: roots.ui, program: "node", args: ["tools/guards.mjs"] })
   if (uiPaths.some((path) => path.startsWith("factory/"))) commands.push({ name: "factory", cwd: roots.ui, program: "node", args: ["--test", "factory/*.test.mjs"] })
   if (apiPaths.some((path) => /\.(cs|csproj|props|targets)$/.test(path))) commands.push({ name: "api", cwd: roots.api, program: "bash", args: ["-c", API_CHECK, "api", relatedTests(apiPaths)] })
