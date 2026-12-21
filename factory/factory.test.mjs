@@ -127,6 +127,9 @@ test("agy reads its prompt as an event and gives its answer or its error", () =>
   assert.deepEqual(readEvents("agy", [start, end({ status: "SUCCESS", response: "ok" })]), { session: "s", text: "ok", failed: null, restUntil: null, week: null })
   assert.equal(readEvents("agy", [start, end({ status: "ERROR", error: "RESOURCE_EXHAUSTED (code 429)" })], 0).restUntil, 30 * 60 * 1000)
   assert.equal(isLost("MODEL_CAPACITY_EXHAUSTED"), true)
+  assert.equal(isLost("NOT_FOUND (code 404): Requested entity was not found."), true)
+  assert.equal(isLost("UNAVAILABLE (code 503): The service is currently unavailable."), true)
+  assert.equal(isLost("INVALID_ARGUMENT (code 400): The prompt is too long."), false)
 })
 
 test("both engines give the used share of the week", () => {

@@ -79,7 +79,7 @@ export function agentEnvironment(base, extra) {
 
 const LIMIT_TEXT = /(usage|rate|weekly|session|5-hour) limit|limit (reached|resets)|out of (credits|usage)|too many requests|RESOURCE_EXHAUSTED|quota (is |has been )?(exhausted|exceeded|reached)/i
 const REST_MS = 30 * 60 * 1000
-const LOST = new RegExp(`${OFFLINE.source}|API Error: (5\\d\\d|Connection)|overloaded|stream disconnected|MODEL_CAPACITY_EXHAUSTED`, "i")
+const LOST = new RegExp(`${OFFLINE.source}|API Error: (5\\d\\d|Connection)|overloaded|stream disconnected|MODEL_CAPACITY_EXHAUSTED|\\(code (404|5\\d\\d)\\)`, "i")
 
 /** A lost network or a busy model server ended the run. The session and the files are whole, so the agent can go on. */
 export const isLost = (failed) => failed !== null && LOST.test(failed)
