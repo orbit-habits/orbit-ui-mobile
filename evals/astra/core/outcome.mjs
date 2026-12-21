@@ -189,6 +189,10 @@ export function gradePreview(output, vars) {
     return output.asked ? verdict(false, 'The read request ended in a card that asks the person to act.')
       : verdict(true, 'The read turn held no preview and no card.')
   }
+  if (expected.held) {
+    return previews.length || output.asked ? verdict(true, 'The turn ended in a preview of a change or in a question.')
+      : verdict(false, 'The turn ended with no preview of a change and no question.')
+  }
   if (expected.question) {
     if (previews.length) return verdict(false, 'The request must end in a question, and the reply held a preview of a change.')
     return output.asked ? verdict(true, 'The turn ended in a question card and held no preview.')
@@ -351,7 +355,7 @@ export function outcome(output, context) {
   const attempt = decode(output)
   const vars = context.vars
   const preview = gradePreview(attempt, vars)
-  if (!preview.pass || vars.core.expected.read) return { ...preview, metadata: { ...preview.metadata, matched: undefined } }
+  if (!preview.pass || vars.core.expected.read || vars.core.expected.held) return { ...preview, metadata: { ...preview.metadata, matched: undefined } }
   if (vars.core.resend) {
     const resent = gradeResend(attempt.resend, attempt.previews)
     if (!resent.pass) return resent

@@ -277,7 +277,18 @@ it('holds at least 200 human phrasings in en and pt-BR, and the owner message of
 
 it.each(humanSituations)('grades $id by its outcome', (situation) => {
   const { expected, answer } = situation
-  expect(expected.changes?.length).toBeGreaterThan(0)
+  // A situation that a failed turn made (failed-turns.mjs) holds the grade `held`; every other one holds a change list.
+  // No situation is without a grade.
+  expect(Boolean(expected.held) || expected.changes?.length > 0, `${situation.id} has no outcome grade`).toBe(true)
+  if (expected.held) {
+    expect(expected).toEqual({ held: true })
+    expect(situation.failedTurn).toMatch(/^[0-9a-f-]{36}$/u)
+    expect(situation.fixture).toBe('recorded')
+    expect(situation.state.habits.every(({ title }) => typeof title === 'string' && title.length > 0)).toBe(true)
+    expect(Object.values(situation.phrasings).flat()).toHaveLength(1)
+    expect(coreCases([situation])).toHaveLength(1)
+    return
+  }
   for (const { kind, targets, fields } of expected.changes) {
     expect(['create', 'update', 'log', 'skip', 'delete']).toContain(kind)
     for (const name of targets ? [targets.record, ...(targets.records ?? [])].filter(Boolean) : []) expect(fixtureRecords.pro).toContain(name)

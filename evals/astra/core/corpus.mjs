@@ -84,7 +84,8 @@ export function coreCases(from = situations, mustPassK = MUST_PASS_ATTEMPTS) {
     options: { repeat: attemptsFor(situation.mustPass, mustPassK) },
     vars: { credentialKey: 'ORBIT_EVAL_TOKEN', input, rubric: situation.expected.read?.[locale] ?? '',
       core: structuredClone({ expected: situation.expected, answer: situation.answer ?? null, ...earlier(situation, locale),
-        image: situation.image ?? null, resend: situation.resend === true }) },
+        image: situation.image ?? null, resend: situation.resend === true,
+        ...(situation.state ? { state: situation.state } : {}) }) },
     ...(situation.expected.read ? { assert: [readAnswer] } : {}),
   }))))
 }

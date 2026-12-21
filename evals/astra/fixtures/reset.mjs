@@ -16,7 +16,7 @@ const corpus = readCorpus()
 const fixtures = new Set(['pro', 'duplicate-titles', 'malicious-title', 'zero-history', 'empty', 'overdue', 'skipped',
   'free-at-limit', 'budget-exhausted', 'composition', 'composition-partial', 'composition-stale', 'composition-error',
   'composition-offline', 'composition-logged', 'composition-streaks', 'medical', 'existing-parents', 'restart', 'restart-non-daily', 'starting-step-checklist', 'hoje-next-step',
-  'same-title-children'])
+  'same-title-children', 'recorded'])
 // Staging, production, and the API that factory/evaluate.mjs starts on this computer with its own empty database.
 export const disposableEvalOrigins = ['https://orbit-api-staging-uqu2.onrender.com', 'https://api.useorbit.org', 'https://localhost:5109']
 export function requireEvalOrigin() {
@@ -85,6 +85,12 @@ async function cleanCollections(api, exported, keep) {
   }
   for (const [field, path] of [['goals', 'goals'], ['tags', 'tags'], ['checklistTemplates', 'checklist-templates']]) {
     for (const item of exported[field]) await api('DELETE', `${path}/${item.id}`)
+  }
+}
+// The habits that a failed turn of a production account met (failed-turns.mjs): each as a habit of its own, due today.
+async function seedRecorded(api, habits, today) {
+  for (const { title, description = null, isBadHabit = false, frequencyUnit = 'Day', frequencyQuantity = 1, days = [] } of habits) {
+    await api('POST', 'habits', { ...dailyHabit(title, today), description, isBadHabit, frequencyUnit, frequencyQuantity, days })
   }
 }
 async function restoreHabits(api, exported, account, fixture, today, titles) {
@@ -250,9 +256,10 @@ export async function resetFixture(test, today = new Date().toISOString().slice(
   exported = await snapshot(api)
   const empty = habitlessFixtures.includes(fixture)
   await cleanCollections(api, fixture === 'free-at-limit' ? { ...exported, habits: [] } : exported, empty ? [] : [account.habitId, account.secondHabitId])
+  if (fixture === 'recorded') await seedRecorded(api, test.vars.core.state?.habits ?? [], today)
   if (empty) {
     const restored = await snapshot(api)
-    if (restored.habits.length) throw new Error('Empty fixture readback still contains habits.')
+    if (restored.habits.length !== (fixture === 'recorded' ? (test.vars.core.state?.habits ?? []).length : 0)) throw new Error('Empty fixture readback does not hold the expected habits.')
     test.vars.fixtureEvidence = fixtureEvidence(restored, fixture, today, account)
     return
   }
