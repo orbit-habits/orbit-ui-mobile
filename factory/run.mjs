@@ -39,6 +39,8 @@ const DAY = 86_400_000
 const labels = (ticket) => ticket.labels.map((label) => label.name)
 /** The label that routes a filed ticket to its repository: `ui`, `api` or `landing`, as an agent names it. */
 const repoLabel = (name) => (SOURCES[name] ? [`repo:${name}`] : [])
+/** A find waits its turn. Only one that stops a person goes before the launch, so the finds of the launch tickets do not make the launch list grow. */
+export const findLabels = ({ repo, blocks }) => [...repoLabel(repo), ...(blocks === true ? ["priority:first"] : [])]
 
 /**
  * The tickets that a run may take now, the most urgent first. A ticket that an urgent ticket waits for is as urgent.
@@ -554,8 +556,7 @@ async function untilMoved(name, number, head) {
 async function close(ticket, slot, result) {
   await gh(["issue", "close", String(ticket.number), "-R", TICKETS, "--comment", pullTextOf(ticket, result)])
   for (const found of (result.found ?? []).slice(0, 3)) {
-    const route = [...repoLabel(found.repo), ...labels(ticket).filter((name) => name === "priority:first")]
-    say(`#${ticket.number} filed ${await fileBug(found.title.slice(0, 200), `${found.body}\n\nFound in the work on #${ticket.number}.`, route)}`)
+    say(`#${ticket.number} filed ${await fileBug(found.title.slice(0, 200), `${found.body}\n\nFound in the work on #${ticket.number}.`, findLabels(found))}`)
   }
   await discard(ticket, slot)
   return "done"
@@ -585,8 +586,8 @@ async function watchMain() {
 }
 
 /**
- * One version: an agent uses the whole app on every device, each problem that no open ticket holds becomes a ticket at the front
- * of the queue, and staging gets what is on `main`. The agent has no GitHub login, so the open tickets wait in its folder.
+ * One version: an agent uses the whole app on every device, each problem that no open ticket holds becomes a ticket, one that
+ * stops a person at the front of the queue, and staging gets what is on `main`. The agent has no GitHub login, so the open tickets wait in its folder.
  * Production waits for the owner.
  */
 async function makeVersion(slot, pool) {
@@ -608,7 +609,7 @@ async function makeVersion(slot, pool) {
     if (result?.status !== "done") throw new Error(`Nobody used the whole app: ${run.failed ?? result?.summary ?? "the agent wrote no result"}`)
     const { found = [] } = result
     const fresh = found.filter(({ ticket: known }) => !open.some(({ number }) => number === known))
-    for (const problem of fresh) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, ["priority:first", ...repoLabel(problem.repo)])}`)
+    for (const problem of fresh) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, findLabels(problem))}`)
     const blocking = found.filter((problem) => problem.blocks).length
     if (blocking > 0) return `waits for ${blocking} blocking problems`
     await shutDown(slot)
