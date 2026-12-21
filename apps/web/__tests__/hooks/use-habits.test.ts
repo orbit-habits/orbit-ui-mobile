@@ -682,7 +682,7 @@ describe('useDeleteHabit', () => {
     }
   })
 
-  it('still reports a habit deleted on another device after a local deletion', async () => {
+  it('still reads a habit deleted on another device after a local deletion, and leaves the missing habit to its screen instead of a toast', async () => {
     const { deleteHabit } = await import('@/lib/actions/habits')
     vi.mocked(deleteHabit).mockResolvedValue(undefined)
     const queryClient = createQueryClient()
@@ -694,7 +694,9 @@ describe('useDeleteHabit', () => {
     const remote = renderHook(() => useHabitDetail('remote'), { wrapper: createWrapper(queryClient) })
     try {
       await waitFor(() => expect(remote.result.current.isError).toBe(true))
-      expect(toast).toHaveBeenCalledWith(expect.stringContaining(message))
+      expect(mockFetch).toHaveBeenCalled()
+      expect(remote.result.current.error).toMatchObject({ status: 404 })
+      expect(toast).not.toHaveBeenCalled()
     } finally {
       remote.unmount()
       unmount()
