@@ -1,0 +1,49 @@
+# A person asks Orbit for a new title and edits it on the card at 360 by 640, so the keyboard opens.
+# The whole row with Save stays above the composer. The first press keeps the typed title on the card, and the next one saves it.
+# https://github.com/thomasluizon/orbit-tickets/issues/2985
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- assertVisible: "Habit 1"
+- tapOn:
+    id: "astra-button"
+- extendedWaitUntil:
+    visible: "What would you like to do.|O que você quer fazer."
+    timeout: 60000
+- tapOn: "What would you like to do.|O que você quer fazer."
+- assertVisible:
+    text: "What would you like to do.|O que você quer fazer."
+    focused: true
+- inputText: Rename Habit 1 to Morning walk
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible:
+      id: "block-frame-action-row"
+    timeout: 120000
+- hideKeyboard
+- tapOn: "Morning walk"
+- assertVisible:
+    text: "Morning walk"
+    focused: true
+- eraseText
+- inputText: Evening walk
+# The row is 46 dp high, so 138 pixels at the 480 dpi of the test phone. A covered row is shorter.
+- assertVisible:
+    id: "block-frame-action-row"
+    height: 138
+    tolerance: 3
+- tapOn: "Save|Salvar"
+- extendedWaitUntil:
+    visible: ".*(Edited|Editado).*"
+    timeout: 60000
+- tapOn: "Save|Salvar"
+- extendedWaitUntil:
+    visible: "Done|Concluído|Feito"
+    timeout: 60000
+- assertVisible: "Evening walk"

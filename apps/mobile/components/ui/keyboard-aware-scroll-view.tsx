@@ -97,7 +97,7 @@ interface KeyboardAwareKeyboardFrame {
 }
 
 interface KeyboardAwareContextValue {
-  revealInput: (input: KeyboardAwareInputTarget) => void
+  revealInput: (input: KeyboardAwareInputTarget, action?: MeasurableInWindow | null) => void
   handleScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   refresh: () => void
   clearInput: (input: KeyboardAwareInputTarget) => void
@@ -125,6 +125,7 @@ function resolveKeyboardBehavior(
 function scrollFocusedInputIntoView(
   scrollable: KeyboardAwareScrollable | null,
   input: KeyboardAwareInputTarget,
+  action: MeasurableInWindow | null,
   keyboardFrame: KeyboardAwareKeyboardFrame | null,
   currentScrollY: number,
   additionalOffset: number,
@@ -150,9 +151,9 @@ function scrollFocusedInputIntoView(
     return
   }
 
-  measurableInput.measureInWindow((_x, y, _width, height) => {
-    const desiredBottom = keyboardFrame.top - additionalOffset
-    const desiredTop = (keyboardFrame.visibleTop ?? 0) + additionalOffset
+  const reveal = (y: number, height: number, margin: number) => {
+    const desiredBottom = keyboardFrame.top - margin
+    const desiredTop = (keyboardFrame.visibleTop ?? 0) + margin
     const delta = y < desiredTop || height > desiredBottom - desiredTop
       ? y - desiredTop
       : Math.max(0, y + height - desiredBottom)
@@ -190,6 +191,16 @@ function scrollFocusedInputIntoView(
       additionalOffset,
       true,
     )
+  }
+
+  measurableInput.measureInWindow((_x, y, _width, height) => {
+    if (!action) return reveal(y, height, additionalOffset)
+    action.measureInWindow((_actionX, actionY, _actionWidth, actionHeight) => {
+      const together = actionY + actionHeight - y
+      const spare = keyboardFrame.top - (keyboardFrame.visibleTop ?? 0) - together
+      if (together < height || spare < 0) return reveal(y, height, additionalOffset)
+      reveal(y, together, Math.min(additionalOffset, spare / 2))
+    })
   })
 }
 
@@ -198,6 +209,7 @@ function useKeyboardAwareContextValue(
   keyboardVerticalOffset: number,
 ) {
   const focusedInputRef = useRef<KeyboardAwareInputTarget>(null)
+  const focusedActionRef = useRef<MeasurableInWindow | null>(null)
   const focusFrameRef = useRef<number | null>(null)
   const keyboardFrameRef = useRef<KeyboardAwareKeyboardFrame | null>(null)
   const scrollOffsetYRef = useRef(0)
@@ -226,6 +238,7 @@ function useKeyboardAwareContextValue(
       scrollFocusedInputIntoView(
         scrollable,
         focusedInputRef.current,
+        focusedActionRef.current,
         { top: visibleBottom, visibleTop: y },
         scrollOffsetYRef.current,
         REVEAL_MARGIN,
@@ -241,12 +254,15 @@ function useKeyboardAwareContextValue(
       refresh()
     })
   }, [refresh])
-  const revealInput = useCallback((input: KeyboardAwareInputTarget) => {
+  const revealInput = useCallback((input: KeyboardAwareInputTarget, action: MeasurableInWindow | null = null) => {
     focusedInputRef.current = input
+    focusedActionRef.current = action
     refreshNextFrame()
   }, [refreshNextFrame])
   const clearInput = useCallback((input: KeyboardAwareInputTarget) => {
-    if (focusedInputRef.current === input) focusedInputRef.current = null
+    if (focusedInputRef.current !== input) return
+    focusedInputRef.current = null
+    focusedActionRef.current = null
   }, [])
   const yieldRevealMargin = useCallback(() => {
     marginYieldsRef.current += 1

@@ -4,6 +4,9 @@ import { useKeyboardAwareInputReveal } from './keyboard-aware-scroll-view'
 
 const KeyboardRevealGroupContext = createContext<RefObject<View | null> | null>(null)
 
+/** The main action that belongs to a field, such as the Save of a card. The scroller shows both when they fit above the keyboard, else the field alone. */
+export const KeyboardRevealActionContext = createContext<RefObject<View | null> | null>(null)
+
 /**
  * Brings a field, its check and its main action above the keyboard together. The group needs its
  * scroller to reach the keyboard edge, so the scrollers around that scroller reserve no reveal margin.

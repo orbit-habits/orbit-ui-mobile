@@ -1,6 +1,7 @@
 import Animated from 'react-native-reanimated'
 import { ConversationChange, useConversationLayout } from '@/components/chat/conversation-motion'
 import { IconButton } from '@/components/ui/icon-button'
+import { KeyboardRevealActionContext } from '@/components/ui/keyboard-reveal-group'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { ActionRow } from './action-row'
 
@@ -15,7 +16,7 @@ import {
   PROPOSED_RADIUS,
   resolveBlockFrameRows,
 } from '@orbit/shared/contracts/blocks'
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AccessibilityInfo, findNodeHandle, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
@@ -196,11 +197,12 @@ function FrameRows({ frameProps, tokens }: Readonly<{
   ))
 }
 
-function FrameFooter({ frameProps, canRenderActions, hasIrreversibleItem, tokens }: Readonly<{
+function FrameFooter({ frameProps, canRenderActions, hasIrreversibleItem, tokens, actionRef }: Readonly<{
   frameProps: Readonly<BlockFrameProps>
   canRenderActions: boolean
   hasIrreversibleItem: boolean
   tokens: AppTokensV2
+  actionRef: RefObject<View | null>
 }>) {
 
   if (frameProps.state === 'stale') return <StaleFrameFooter frameProps={frameProps} />
@@ -208,7 +210,7 @@ function FrameFooter({ frameProps, canRenderActions, hasIrreversibleItem, tokens
   if (!hasIrreversibleItem && (!canRenderActions || frameProps.actions == null)) return null
 
   return (
-    <View style={styles.actionRow} testID="block-frame-action-row">
+    <View ref={actionRef} style={styles.actionRow} testID="block-frame-action-row">
       {hasIrreversibleItem && frameProps.confirmNote ? (
         <Text style={[styles.confirmNote, { color: tokens.fg2 }]}>{frameProps.confirmNote}</Text>
       ) : null}
@@ -272,6 +274,7 @@ export function BlockFrame(props: Readonly<BlockFrameProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { missingLabels, hasIrreversibleItem, canRenderActions } = resolveBlockFrameState(props)
+  const actionRef = useRef<View>(null)
   if (__DEV__ && missingLabels.length > 0) {
     throw new Error(`Missing BlockFrame props: ${missingLabels.join(', ')}`)
   }
@@ -297,7 +300,7 @@ export function BlockFrame(props: Readonly<BlockFrameProps>) {
           rows={props.items.length}
         />
       ) : (
-        <>
+        <KeyboardRevealActionContext.Provider value={actionRef}>
           {props.body}
           {props.items.length > 0 ? <ScrollView
             accessibilityLiveRegion="polite"
@@ -313,8 +316,9 @@ export function BlockFrame(props: Readonly<BlockFrameProps>) {
             frameProps={props}
             hasIrreversibleItem={hasIrreversibleItem}
             tokens={tokens}
+            actionRef={actionRef}
           />
-        </>
+        </KeyboardRevealActionContext.Provider>
       )}
       </ConversationChange>
     </Animated.View>
