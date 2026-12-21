@@ -294,6 +294,7 @@ export type {
 } from './habit-form-helpers'
 export {
   canLogHabitOnDate,
+  canSkipHabitOnDate,
   getHabitLogDateDecision,
   getHabitLogDateConfirmationKeys,
   computeHabitCardStatus,

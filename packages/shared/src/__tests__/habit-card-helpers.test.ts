@@ -6,6 +6,7 @@ import ptBR from '../i18n/pt-BR.json'
 import { parseAPIDate } from '../utils/dates'
 import {
   canLogHabitOnDate,
+  canSkipHabitOnDate,
   computeHabitCardStatus,
   computeHabitFrequencyLabel,
   computeHabitRowNextDueHint,
@@ -498,5 +499,28 @@ describe('isLoggedParentHabitRow', () => {
       isLoggedParentHabitRow(createMockHabit({ hasSubHabits: true, isLoggedInRange: true }), false),
       isLoggedParentHabitRow(createMockHabit({ hasSubHabits: true }), true),
     ]).toEqual([true, true, false])
+  })
+})
+
+describe('canSkipHabitOnDate', () => {
+  const today = '2025-01-10'
+  const due = { frequencyUnit: 'Day' as const, isFlexible: false, isCompleted: false, isOverdue: false, scheduledDates: [today], instances: [] }
+
+  it('offers skip for a habit due today and for an overdue one', () => {
+    expect(canSkipHabitOnDate(createMockHabit({ ...due, dueDate: today }), today, today)).toBe(true)
+    expect(canSkipHabitOnDate(createMockHabit({ ...due, dueDate: '2025-01-08', isOverdue: true }), today, today)).toBe(true)
+  })
+
+  it('offers no skip for a habit done today whose next due date is tomorrow', () => {
+    expect(canSkipHabitOnDate(createMockHabit({ ...due, dueDate: '2025-01-11' }), today, today)).toBe(false)
+  })
+
+  it('offers no skip for a completed habit', () => {
+    expect(canSkipHabitOnDate(createMockHabit({ ...due, isCompleted: true, dueDate: today }), today, today)).toBe(false)
+  })
+
+  it('keeps skip for one-time and flexible habits whatever their due date', () => {
+    expect(canSkipHabitOnDate(createMockHabit({ frequencyUnit: null, isCompleted: false, dueDate: '2025-01-20' }), today, today)).toBe(true)
+    expect(canSkipHabitOnDate(createMockHabit({ frequencyUnit: 'Week', isFlexible: true, isCompleted: false, dueDate: '2025-01-13' }), today, today)).toBe(true)
   })
 })

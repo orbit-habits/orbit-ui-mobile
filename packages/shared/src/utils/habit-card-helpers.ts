@@ -124,6 +124,20 @@ export function canLogHabitOnDate(
   return true
 }
 
+/**
+ * Mirrors the API rule that refuses a skip while the next due date is after the date (`SkipHabitArgumentChecks`).
+ * A habit done today has its next due date tomorrow, so it has nothing to skip.
+ */
+export function canSkipHabitOnDate(
+  habit: Parameters<typeof canLogHabitOnDate>[0] & Pick<NormalizedHabit, 'isCompleted'>,
+  date: string,
+  today: string,
+): boolean {
+  if (habit.isCompleted || !canLogHabitOnDate(habit, date, today)) return false
+  const dueOnDemand = habit.frequencyUnit == null || habit.isFlexible
+  return dueOnDemand || habit.dueDate <= date
+}
+
 export function getHabitLogDateDecision(
   habit: (Parameters<typeof canLogHabitOnDate>[0] & Pick<NormalizedHabit, 'createdAtUtc' | 'createdAtUtcIsInherited' | 'parentId'>) | null | undefined,
   date: string,

@@ -7,7 +7,7 @@ import { SPACING } from '@orbit/shared/theme'
 import { forwardRef,memo,useCallback,useLayoutEffect,useMemo,useRef,type ReactElement,type RefObject } from 'react'
 import { View,Text,RefreshControl } from 'react-native'
 import DraggableFlatList,{ type RenderItemParams } from 'react-native-draggable-flatlist'
-import { canLogHabitOnDate,formatAPIDate,getAllDoneOnDate,type HabitResolution } from '@orbit/shared/utils'
+import { canSkipHabitOnDate,formatAPIDate,getAllDoneOnDate,type HabitResolution } from '@orbit/shared/utils'
 import type { NormalizedHabit,HabitsFilter,BulkMoveHabitParentResult } from '@orbit/shared/types/habit'
 import { useUIStore } from '@/stores/ui-store'
 import { CreateHabitModal } from '@/components/habits/create-habit-modal'
@@ -335,7 +335,7 @@ function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>,
         <ActionRow
           key={habit.id}
           habit={habit}
-          canSkip={canLogHabitOnDate(habit, selectedDateStr, todayStr)}
+          canSkip={canSkipHabitOnDate(habit, selectedDateStr, todayStr)}
           structuralColumn
           selectedDate={rowDate}
           today={todayStr}

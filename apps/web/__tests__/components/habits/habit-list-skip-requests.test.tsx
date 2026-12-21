@@ -237,7 +237,7 @@ it('does not settle a parent when a delayed child result arrives after account m
 
 it.each(['date-changed', 'account-changed'] as const)('does not settle a parent when a row skip resolves after the %s', async (change) => {
   const date = change === 'date-changed' ? YESTERDAY : TODAY
-  server.habits = [makeRoot(PARENT, { hasSubHabits: true, scheduledDates: [YESTERDAY, TODAY], instances: [{ date, status: 'Pending', logId: null }], children: [makeChild(CHILD, { scheduledDates: [YESTERDAY, TODAY] })] })]
+  server.habits = [makeRoot(PARENT, { hasSubHabits: true, scheduledDates: [YESTERDAY, TODAY], instances: [{ date, status: 'Pending', logId: null }], children: [makeChild(CHILD, { dueDate: date, scheduledDates: [YESTERDAY, TODAY] })] })]
   const release = holdSkips()
   const { client, rerenderList } = await renderHabitList(dayOf(date))
   await skipRow(CHILD)
