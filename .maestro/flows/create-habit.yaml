@@ -1,5 +1,7 @@
 # A person signs in, creates a daily habit and sees it on Today.
 appId: org.useorbit.app
+tags:
+  - regression-android
 ---
 - runFlow: parts/sign-in.yaml
 - scrollUntilVisible:
