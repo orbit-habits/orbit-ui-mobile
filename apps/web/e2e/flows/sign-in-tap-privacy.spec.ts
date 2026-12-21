@@ -16,9 +16,17 @@ for (const { name, path, address, secrets } of [
         while (performance.now() < end);
       })
     })
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    await page.route('**/*', async (route) => {
+      const headers = route.request().headers()
+      if (headers['next-action'] || headers.rsc) await held
+      await route.continue()
+    })
     await page.goto(address)
     await page.mouse.click(180, 320)
     await expect.poll(() => spans.length).toBeGreaterThan(0)
+    release()
     for (const { envelope, span } of spans) {
       expect(new URL(span.request?.url ?? '').pathname).toBe(path)
       for (const secret of secrets) expect(envelope).not.toContain(secret)
