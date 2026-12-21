@@ -235,6 +235,7 @@ for (const width of [412, 1280] as const) {
       await page.goto('/support')
       await page.getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
       const message = page.locator('[data-question-flow] textarea')
+      await expect(message).toBeFocused()
       await expectOneFieldIndicator(page, message, '[data-input-root]', `support forced colors ${width}px`, { forcedColors: true })
 
       await openCreateForm(page)
