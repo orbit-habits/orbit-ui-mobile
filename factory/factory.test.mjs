@@ -5,12 +5,12 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
-import { agentEnvironment, codexWeek, commandOf, isLost, readEvents, treeOf } from "./agent.mjs"
+import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -45,7 +45,8 @@ test("only sign-in, money and the database get a second agent", () => {
 
 test("an account at its limit or with no free place is skipped", () => {
   const accounts = [{ name: "a", agents: 2 }, { name: "b", agents: 2 }]
-  assert.equal(accountFor(accounts, { a: 1 }, {}).name, "b")
+  assert.equal(accountFor(accounts, { a: 1 }, {}).name, "a")
+  assert.equal(accountFor(accounts, { a: 2 }, {}).name, "b")
   assert.equal(accountFor(accounts, { a: 1, b: 0 }, { b: 2000 }, 1000).name, "a")
   assert.equal(accountFor(accounts, { a: 2, b: 2 }, {}), null)
 })
@@ -71,11 +72,11 @@ test("an account works again at once when the config takes its day line away", a
   const folder = mkdtempSync(join(tmpdir(), "pool-"))
   const chat = join(folder, "chat.json")
   writeFileSync(chat, JSON.stringify({ rateLimits: { seven_day: { used_percentage: 99, resets_at: Math.round(Date.now() / 1000) + 6 * 86_400 } } }))
-  const first = { name: "pool-test-first", agents: 1, chat }
-  const second = { name: "pool-test-second", agents: 1 }
+  const first = { name: "pool-test-first", engine: "claude", agents: 1, chat }
+  const second = { name: "pool-test-second", engine: "claude", agents: 1 }
   let accounts = [{ ...first, dayLine: true }, second]
   const said = []
-  const pool = poolOf(() => ({ accounts }), (text) => said.push(text))
+  const pool = poolOf(() => ({ accounts, models: { claude: [{}, {}] } }), (text) => said.push(text))
   assert.equal((await pool.take()).name, second.name)
   assert.match(said.join(), /^pool-test-first used 99% of its week/)
   accounts = [first, second]
@@ -88,6 +89,38 @@ test("a chat of the owner counts only on the same account and in a live week", (
   assert.equal(weekOf({ used: 0.6, resetsAt: 9 }, { used: 0.7, resetsAt: 8 }, 1).used, 0.6)
   assert.equal(weekOf({ used: 0.6, resetsAt: 1 }, { used: 0.1, resetsAt: 8 }, 2).used, 0.1)
   assert.equal(weekOf({ used: 0.6, resetsAt: 1 }, null, 2), null)
+})
+
+test("an account with one model takes only first attempts", async () => {
+  const accounts = [{ name: "one", engine: "agy", agents: 9 }, { name: "two", engine: "claude", agents: 9 }]
+  const settings = { accounts, models: { one: [{ model: "a" }], claude: [{ model: "b" }, { model: "c" }] } }
+  assert.equal(modelsOf(settings, accounts[1])[1].model, "c")
+  const pool = poolOf(() => settings)
+  assert.equal((await pool.take(undefined, 0)).name, "one")
+  assert.equal((await pool.take("one", 1)).name, "two")
+})
+
+test("each quota of agy gives its week, and an empty window gives the time of its reset", () => {
+  const bucket = (window, remaining_fraction, reset_time) => ({ window, remaining_fraction, reset_time })
+  const groups = [
+    { name: "Gemini Models", buckets: [bucket("weekly", 0.7, "2030-01-05T00:00:00Z"), bucket("5h", 0, "2030-01-01T05:00:00Z")] },
+    { name: "Claude and GPT models", buckets: [bucket("weekly", 1), bucket("5h", 1)] },
+  ]
+  const text = JSON.stringify({ command: { data: { groups } } })
+  const gemini = agyQuota(text, "gemini-x")
+  assert.equal(gemini.week.used.toFixed(2), "0.30")
+  assert.equal(gemini.restUntil, Date.parse("2030-01-01T05:00:00Z"))
+  assert.deepEqual(agyQuota(text, "claude-x"), { week: null, restUntil: null })
+})
+
+test("agy reads its prompt as an event and gives its answer or its error", () => {
+  assert.deepEqual(JSON.parse(inputOf("agy", "go\nnow")), { event: "user", message: { content: "go\nnow" } })
+  assert.equal(inputOf("claude", "go"), "go")
+  const start = JSON.stringify({ event: "init", conversation_id: "s" })
+  const end = (result) => JSON.stringify({ event: "result", result: { conversation_id: "s", ...result } })
+  assert.deepEqual(readEvents("agy", [start, end({ status: "SUCCESS", response: "ok" })]), { session: "s", text: "ok", failed: null, restUntil: null, week: null })
+  assert.equal(readEvents("agy", [start, end({ status: "ERROR", error: "RESOURCE_EXHAUSTED (code 429)" })], 0).restUntil, 30 * 60 * 1000)
+  assert.equal(isLost("MODEL_CAPACITY_EXHAUSTED"), true)
 })
 
 test("both engines give the used share of the week", () => {
@@ -155,7 +188,10 @@ test("a lost network or a busy model server does not end the work", () => {
   assert.equal(isLost(null), false)
 })
 
-test("an agent on Claude stops no process by a pattern", () => {
+test("an agent on Claude or agy stops no process by a pattern", () => {
+  const agy = commandOf({ engine: "agy", model: "m", cwd: "/w", session: "id" }).args
+  assert.deepEqual(JSON.parse(agy[agy.indexOf("--settings") + 1]).permissions.deny, ["command(pkill)", "command(killall)"])
+  assert.equal(agy.at(-1), "id")
   const { args } = commandOf({ engine: "claude", home: "~/x", model: "m", effort: "high", cwd: "/w", session: null })
   const from = args.indexOf("--disallowedTools")
   assert.deepEqual(args.slice(from + 1, from + 3), ["Bash(pkill:*)", "Bash(killall:*)"])

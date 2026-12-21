@@ -1,5 +1,5 @@
 /**
- * The only file of the factory that starts an AI model. It runs one headless agent on Claude or on Codex and
+ * The only file of the factory that starts an AI model. It runs one headless agent on Claude, Codex or Antigravity (`agy`) and
  * returns one result shape, so nothing else knows which engine did the work.
  */
 import { execFileSync, spawn } from "node:child_process"
@@ -10,7 +10,10 @@ import { OFFLINE } from "./shared.mjs"
 
 export const home = (path) => path.replace(/^~/, homedir())
 
-/** The program, the arguments and the account folder of one run. The prompt goes to stdin for both engines. */
+/** The programs that an agent never starts. On macOS `pkill -f <pattern> -n` reads `-n` as a second pattern and stops each program with that text in its command line. */
+const BLOCKED = ["pkill", "killall"]
+
+/** The program, the arguments and the account folder of one run. The prompt goes to stdin for each engine. */
 export function commandOf({ engine, home: folder, model, effort, cwd, session }) {
   if (engine === "claude") {
     return {
@@ -20,8 +23,7 @@ export function commandOf({ engine, home: folder, model, effort, cwd, session })
         ...["--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions"],
         // The personal hooks and MCP servers of the owner stay out: only the repository configures an agent.
         ...["--setting-sources", "project", "--strict-mcp-config"],
-        // On macOS `pkill -f <pattern> -n` reads `-n` as a second pattern and stops each program with that text in its command line.
-        ...["--disallowedTools", "Bash(pkill:*)", "Bash(killall:*)"],
+        ...["--disallowedTools", ...BLOCKED.map((name) => `Bash(${name}:*)`)],
         ...["--model", model, "--effort", effort],
         ...(session ? ["--resume", session] : []),
       ],
@@ -39,10 +41,26 @@ export function commandOf({ engine, home: folder, model, effort, cwd, session })
       env: { CODEX_HOME: home(folder) },
     }
   }
+  if (engine === "agy") {
+    // `agy` keeps one login in ~/.gemini and rewrites its settings file, so these settings go in for this run only. Paid credits stay off.
+    const settings = { useG1Credits: false, permissions: { deny: BLOCKED.map((name) => `command(${name})`) } }
+    return {
+      program: "agy",
+      args: [
+        ...["--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions"],
+        ...["--model", model, "--settings", JSON.stringify(settings)],
+        ...(session ? ["--conversation", session] : []),
+      ],
+      env: {},
+    }
+  }
   throw new Error(`unknown engine: ${engine}`)
 }
 
-const LOGIN_NAME = /^(GH_|GITHUB_|AWS_|CLAUDE|ANTHROPIC_|OPENAI_|CODEX_|STRIPE_|RENDER_|SENTRY_)/
+/** `agy` reads one JSON event for each turn, and the other engines read the plain text. */
+export const inputOf = (engine, prompt) => (engine === "agy" ? `${JSON.stringify({ event: "user", message: { content: prompt } })}\n` : prompt)
+
+const LOGIN_NAME = /^(GH_|GITHUB_|AWS_|CLAUDE|ANTHROPIC_|OPENAI_|CODEX_|GEMINI_|GOOGLE_|STRIPE_|RENDER_|SENTRY_)/
 
 /** An agent holds no GitHub login and no cloud login: the factory pushes, opens the pull request and releases. */
 export function agentEnvironment(base, extra) {
@@ -59,14 +77,14 @@ export function agentEnvironment(base, extra) {
   }
 }
 
-const LIMIT_TEXT = /(usage|rate|weekly|session|5-hour) limit|limit (reached|resets)|out of (credits|usage)|too many requests/i
+const LIMIT_TEXT = /(usage|rate|weekly|session|5-hour) limit|limit (reached|resets)|out of (credits|usage)|too many requests|RESOURCE_EXHAUSTED|quota (is |has been )?(exhausted|exceeded|reached)/i
 const REST_MS = 30 * 60 * 1000
-const LOST = new RegExp(`${OFFLINE.source}|API Error: (5\\d\\d|Connection)|overloaded|stream disconnected`, "i")
+const LOST = new RegExp(`${OFFLINE.source}|API Error: (5\\d\\d|Connection)|overloaded|stream disconnected|MODEL_CAPACITY_EXHAUSTED`, "i")
 
 /** A lost network or a busy model server ended the run. The session and the files are whole, so the agent can go on. */
 export const isLost = (failed) => failed !== null && LOST.test(failed)
 
-/** Reads the JSON lines of either engine into { session, text, failed, restUntil, week }. `week` is the used share of the weekly quota. */
+/** Reads the JSON lines of an engine into { session, text, failed, restUntil, week }. `week` is the used share of the weekly quota. */
 export function readEvents(engine, lines, now = Date.now()) {
   const result = { session: null, text: "", failed: null, restUntil: null, week: null }
   for (const line of lines) {
@@ -87,6 +105,13 @@ export function readEvents(engine, lines, now = Date.now()) {
         result.text = event.result ?? ""
         result.failed = event.is_error ? result.text || event.subtype : null
       }
+    } else if (engine === "agy") {
+      const id = event.conversation_id ?? event.step_update?.conversation_id ?? event.result?.conversation_id
+      if (id) result.session = id
+      if (event.event === "result") {
+        result.text = event.result.response ?? ""
+        result.failed = event.result.status === "SUCCESS" ? null : String(event.result.error ?? event.result.status)
+      }
     } else {
       if (event.type === "thread.started") result.session = event.thread_id
       if (event.type === "item.completed" && event.item?.type === "agent_message") result.text = event.item.text
@@ -103,6 +128,31 @@ export function readEvents(engine, lines, now = Date.now()) {
 export function codexWeek(text) {
   const last = [...text.matchAll(/"used_percent":([\d.]+),"window_minutes":10080,"resets_at":(\d+)/g)].at(-1)
   return last ? { used: Number(last[1]) / 100, resetsAt: Number(last[2]) * 1000 } : null
+}
+
+/**
+ * The quota of one `agy` model from `agy usage --json`. The Gemini models share one quota and the Claude models another.
+ * `restUntil` is the reset of an empty window, the later one when both are empty.
+ */
+export function agyQuota(text, model) {
+  const groups = JSON.parse(text).command?.data?.groups ?? []
+  const buckets = groups.find(({ name }) => name.startsWith("Gemini") === model.startsWith("gemini"))?.buckets ?? []
+  const resetOf = ({ reset_time: reset }) => (reset ? Date.parse(reset) : 0)
+  const week = buckets.find((bucket) => bucket.window === "weekly")
+  const empty = buckets.filter((bucket) => bucket.remaining_fraction < 0.005).map(resetOf)
+  return {
+    week: week && resetOf(week) ? { used: 1 - week.remaining_fraction, resetsAt: resetOf(week) } : null,
+    restUntil: Math.max(0, ...empty) || null,
+  }
+}
+
+function readAgyQuota(model) {
+  try {
+    return agyQuota(execFileSync("agy", ["usage", "--json"], { encoding: "utf8", timeout: 15_000 }), model)
+  } catch {
+    // The quota only plans the next run, so a run without a reading keeps its result.
+    return { week: null, restUntil: null }
+  }
 }
 
 function weekOfSession(folder, session) {
@@ -189,7 +239,9 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
       if (late) result.failed = `stopped after ${minutes} minutes`
       else if (code !== 0 && result.failed === null) result.failed = errors.trim() || `exit ${code}`
       if (result.failed && result.restUntil === null && LIMIT_TEXT.test(errors)) result.restUntil = Date.now() + REST_MS
-      const week = account.engine === "codex" ? weekOfSession(account.home, result.session ?? session) : null
+      const quota = account.engine === "agy" ? readAgyQuota(model) : null
+      if (result.failed && quota?.restUntil) result.restUntil = quota.restUntil
+      const week = account.engine === "codex" ? weekOfSession(account.home, result.session ?? session) : quota?.week
       if (week) onWeek(week)
       done({ ...result, session: result.session ?? session })
     }
@@ -202,7 +254,7 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
     child.stdin.on("error", (error) => {
       errors += error.message
     })
-    child.stdin.end(prompt)
+    child.stdin.end(inputOf(account.engine, prompt))
   })
 }
 
