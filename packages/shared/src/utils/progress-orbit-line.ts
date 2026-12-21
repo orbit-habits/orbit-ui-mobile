@@ -20,9 +20,12 @@ export function nextHeldNoHabitsError(query: { readonly data?: unknown; readonly
   return query.data === undefined ? held : null
 }
 
-export function holdNoHabitsWhileRefetching<Q extends { readonly isLoading: boolean }>(query: Q, held: unknown): Q {
-  if (!held || !query.isLoading) return query
-  return { ...query, error: held, isError: true, isLoading: false, isPending: false, status: 'error' }
+export function holdNoHabitsWhileRefetching<Q extends { readonly data?: unknown; readonly error: unknown; readonly isError: boolean; readonly isLoading: boolean }>(
+  query: Q,
+  held: unknown,
+): { data: Q['data']; error: unknown; isError: boolean; isLoading: boolean } {
+  if (!held || !query.isLoading) return { data: query.data, error: query.error, isError: query.isError, isLoading: query.isLoading }
+  return { data: query.data, error: held, isError: true, isLoading: false }
 }
 
 export function resolveProgressWindowStatus(query: {

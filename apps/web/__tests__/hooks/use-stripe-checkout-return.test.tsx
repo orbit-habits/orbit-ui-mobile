@@ -56,7 +56,7 @@ describe('Stripe return', () => {
     onlineManager.setOnline(false)
     const view = renderHook(() => {
       const profile = useQuery({ queryKey: profileKeys.detail(), queryFn: () => fetchJson<Profile>(API.profile.get), initialData: free, staleTime: Infinity })
-      return { ...profile, ...useStripeCheckoutReturn() }
+      return { fetchStatus: profile.fetchStatus, isError: profile.isError, ...useStripeCheckoutReturn() }
     }, { wrapper })
     await waitFor(() => expect(view.result.current.fetchStatus).toBe('paused'))
     expect(profileReads()).toHaveLength(0)
@@ -117,7 +117,7 @@ describe('Stripe return', () => {
     function useReturnWithProfile() {
       const profile = useQuery({ queryKey: profileKeys.detail(), queryFn: () => fetchJson<Profile>(API.profile.get), initialData: free, staleTime: Infinity })
       const settlement = useStripeCheckoutReturn()
-      return { ...profile, ...settlement }
+      return { fetchStatus: profile.fetchStatus, isError: profile.isError, ...settlement }
     }
     const view = renderHook(useReturnWithProfile, { wrapper })
     await waitFor(() => expect(view.result.current.isError).toBe(true))

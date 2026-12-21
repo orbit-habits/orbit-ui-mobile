@@ -115,8 +115,8 @@ it.each([
   [{ isPending: true, isError: false, isRefetchError: false }, 'loading'],
   [{ isPending: false, isError: true, isRefetchError: false }, 'partiallyFailed'],
   [{ isPending: false, isError: true, isRefetchError: true }, 'stale'],
-] as const)('shares query states across action queries while metrics retain their snapshot: %s', (query, expected) => {
-  state.query = { ...query }
+] as const)('shares query states across action queries while metrics retain their snapshot: %s', (flags, expected) => {
+  state.query = { ...flags }
   state.goals.set('goal-1', createMockGoal({ id: 'goal-1' }))
   const view = render(<>
     <DaySummaryCard daySummary={inPlaceDayFixture} />
