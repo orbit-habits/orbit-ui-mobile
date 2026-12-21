@@ -4,13 +4,15 @@ test.use({ person: 'signed-out' })
 
 const signInLimit = 10
 
-test('a test account signs in more than ten times in a minute and no sign-in gets a 429', async ({ request }, { parallelIndex }) => {
+test('a test account signs in more than ten times in a minute and no sign-in gets a 429', async ({ playwright, baseURL }, { parallelIndex }) => {
   const email = `web${parallelIndex}@orbit.test`
   for (let attempt = 1; attempt <= signInLimit + 3; attempt++) {
+    const request = await playwright.request.newContext({ baseURL })
     const sent = await request.post('/api/auth/send-code', { data: { email, language: 'en' } })
     expect(sent.status(), `send-code ${attempt}`).toBe(200)
     const verified = await request.post('/api/auth/verify-code', { data: { email, code: '424242', language: 'en' } })
     expect(verified.status(), `verify-code ${attempt}`).toBe(200)
+    await request.dispose()
   }
 })
 
