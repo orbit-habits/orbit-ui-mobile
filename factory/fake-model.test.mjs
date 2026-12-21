@@ -64,3 +64,20 @@ test("the daily summary of a day without a next step closes the day in the langu
 test("any other JSON request gets a JSON object, never plain text", async () => {
   assert.deepEqual(JSON.parse(textOf(await askJson("Hello"))), {})
 })
+
+test("Ask me a choice makes the ask call of a choice card, and Ask me a form that of a question card with two questions", async () => {
+  const choice = await fetch(url, { method: "POST", body: JSON.stringify({ model: "m", tools: [{ name: "ask" }], input: [{ type: "message", role: "user", content: "Ask me a choice" }] }) }).then((response) => response.json())
+  const call = JSON.parse(choice.output[0].arguments).input
+  assert.equal(choice.output[0].name, "ask")
+  assert.equal(call.form, "choice")
+  assert.deepEqual(call.options.map((option) => option.label), ["Routine", "Goal"])
+  const form = await fetch(url, { method: "POST", body: JSON.stringify({ model: "m", tools: [{ name: "ask" }], input: [{ type: "message", role: "user", content: "Ask me a form" }] }) }).then((response) => response.json())
+  assert.equal(JSON.parse(form.output[0].arguments).input.questions.length, 2)
+})
+
+test("a turn that holds a tool result gets no second ask", async () => {
+  const input = [{ type: "message", role: "user", content: "Ask me a choice" }, { type: "function_call_output", call_id: "call_1", output: "{}" }]
+  const reply = await fetch(url, { method: "POST", body: JSON.stringify({ model: "m", tools: [{ name: "ask" }], input }) }).then((response) => response.json())
+  assert.equal(reply.output[0].type, "message")
+})
+
