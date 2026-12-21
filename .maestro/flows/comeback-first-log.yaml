@@ -1,0 +1,29 @@
+# A new Pro account logs its first habit on Today. It earns Liftoff, and Comeback stays locked.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      COUNT: 1
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- tapOn: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
+- extendedWaitUntil:
+    visible: "You did it|Você conseguiu.*"
+    timeout: 30000
+- openLink: orbit://progress/achievements
+- extendedWaitUntil:
+    visible: "Liftoff, earned|Decolagem, conquistada"
+    timeout: 60000
+# Comeback is near the end of a long list, and a busy Mac makes each swipe slow.
+- scrollUntilVisible:
+    element: "(Comeback|Retorno), .*"
+    speed: 80
+    timeout: 180000
+- assertVisible: "Comeback, not earned yet|Retorno, ainda não conquistada"
