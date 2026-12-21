@@ -2,11 +2,15 @@
 # set is (situations.yaml states the format), never by exact text. It runs in the must-pass run, each case at the k of a
 # must-pass case. A situation here takes family human, defectClass human, mustPass true, fixture pro (water, walk) and
 # platform mobile. It holds at most 9 phrasings in each locale, so no case ID is a part of another.
-# The ticket asks that a production turn that ends with no change list and no question becomes a new situation or
-# phrasing within 24 hours, with the message and the account state that it needs. That rule is not in force yet: the
-# `held nothing` warning of orbit-api (EventId 33) logs the round, the request ID and the error codes, and leaves the
-# message out on purpose, and the dead-end answer (`chat.answer.requestNotPrepared`) has no log line of its own.
-# A failed turn can become a case only after orbit-api records its message, its locale and the habits of the account.
+# The rule is in force (thomasluizon/orbit-tickets#2881): each failed AI turn that orbit-api records for a named account
+# becomes a situation of this file within 24 hours. `node evals/astra/failed-turns.mjs` reads the records after
+# `failedTurnsAfter`, the time of the last record that it took, and appends one situation for each at the end of the file: the
+# message as the only phrasing in the locale of the record, `state.habits` as the habits that the account held (fixture
+# `recorded` gives the eval account them), and the outcome grade `held`: the turn ends in a preview of a change or in a
+# question. A record is taken once: the cursor and the `failedTurn` ID of each situation stop a second run from adding it, and
+# a message that the set already holds adds no second case. The run that calls the tool opens the change as a pull request,
+# never as a push to main, and the tool changes nothing while the API returns no record. A person may tighten the grade of a
+# generated situation to the exact change list or question after reading the turn.
 
 situations:
   # The owner's message of 2026-12-18 on production, as far as the ticket quotes it: it got "Mande de novo" (#2877).
