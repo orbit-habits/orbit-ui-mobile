@@ -37,12 +37,6 @@ export function sampleOrbitSpan(context: { name: string }): number {
   return context.name === TAP_RESPONSE_SPAN_NAME ? 1 : sampleTodayLaunch(context)
 }
 
-/** Sentry adds the breadcrumbs of the page to each span, and the breadcrumb of a click holds the label of the control, which can be the title of a habit. */
-export function withoutBreadcrumbs<Event extends { breadcrumbs?: unknown }>(event: Event): Event {
-  delete event.breadcrumbs
-  return event
-}
-
 /**
  * Sends the time from a tap to the next paint: the first tap of an app start, which proves that the measurement works,
  * and each tap above 200 ms. `tapEvent` is the one event that the platform reports for a tap, and `buffered` also reads

@@ -1,21 +1,7 @@
-import type { Page } from '@playwright/test'
 import { expect, test } from './support'
+import { tapSpansOf } from './tap-spans'
 
 type FirstDonePaint = { first: string; full: string }
-
-type TapSpan = { transaction: string; start_timestamp: number; timestamp: number; contexts: { trace: { data: Record<string, unknown> } } }
-
-function tapSpansOf(page: Page) {
-  const sent: { envelope: string; span: TapSpan }[] = []
-  page.on('response', (response) => {
-    const envelope = response.request().postData() ?? ''
-    if (new URL(response.url()).pathname !== '/monitoring' || !response.ok()) return
-    for (const line of envelope.split('\n')) {
-      if (line.includes('"transaction":"ui.tap.response"') && line.includes('"spans"')) sent.push({ envelope, span: JSON.parse(line) as TapSpan })
-    }
-  })
-  return sent
-}
 
 test('a person logs a habit, the check is full on the first frame that shows it done, and Sentry gets the time of the tap', async ({ page }) => {
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)

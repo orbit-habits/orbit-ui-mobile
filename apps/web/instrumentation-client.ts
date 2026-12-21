@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/nextjs'
-import { sampleOrbitSpan, withoutBreadcrumbs } from '@orbit/shared/utils/tap-response'
+import { scrubSpanEvent } from '@orbit/shared/utils/auth-navigation-privacy'
+import { sampleOrbitSpan } from '@orbit/shared/utils/tap-response'
 import { startTodayLaunch } from '@/lib/today-launch'
 import { startTapResponse } from '@/lib/tap-response'
 import { beforeSendEvent } from '@/lib/sentry-scrub'
@@ -18,7 +19,7 @@ Sentry.init({
   tunnel: SENTRY_TUNNEL_ROUTE,
   sendDefaultPii: false,
   beforeSend: beforeSendEvent,
-  beforeSendTransaction: withoutBreadcrumbs,
+  beforeSendTransaction: scrubSpanEvent,
 })
 
 startTodayLaunch()

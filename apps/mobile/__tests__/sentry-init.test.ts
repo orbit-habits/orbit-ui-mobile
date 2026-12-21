@@ -50,6 +50,18 @@ describe('initSentry deployment environment', () => {
   })
 })
 
+it.each(['ui.tap.response', 'app.launch.to_today_content'])('sends the span %s with no sign-in secret and no label of a control', async (transaction) => {
+  const { initSentry } = await import('@/lib/sentry')
+  initSentry()
+  const sent = vi.mocked(Sentry.init).mock.calls[0]?.[0]?.beforeSendTransaction?.({
+    type: 'transaction',
+    transaction,
+    request: { url: 'orbit://login?email=person%40example.test&code=135790' },
+    breadcrumbs: [{ category: 'touch', message: 'Log Habit: Read ten pages' }],
+  }, {})
+  expect(sent).toEqual({ type: 'transaction', transaction, request: { url: 'orbit://login' } })
+})
+
 describe('the Sentry beforeSend hook', () => {
   function apiError(status: number, code?: string): Error {
     return Object.assign(new Error(`Failed with status ${status}`), { name: 'ApiClientError', status, code })

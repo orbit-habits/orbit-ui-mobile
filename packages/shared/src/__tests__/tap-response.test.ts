@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { observeTapResponse, sampleOrbitSpan, withoutBreadcrumbs } from '../utils/tap-response'
+import { observeTapResponse, sampleOrbitSpan } from '../utils/tap-response'
 import { TODAY_LAUNCH_SPAN_NAME } from '../utils/today-launch'
 
 type Entry = { name: string; startTime: number; duration: number }
@@ -59,10 +59,5 @@ describe('tap response', () => {
     expect(sampleOrbitSpan({ name: 'ui.tap.response' })).toBe(1)
     expect(sampleOrbitSpan({ name: TODAY_LAUNCH_SPAN_NAME })).toBe(1)
     expect(sampleOrbitSpan({ name: 'GET /api/habits' })).toBe(0)
-  })
-
-  it('takes the labels of the pressed controls out of a span', () => {
-    const event = { transaction: 'ui.tap.response', breadcrumbs: [{ message: 'button[aria-label="Log Habit: Read ten pages"]' }] }
-    expect(withoutBreadcrumbs(event)).toEqual({ transaction: 'ui.tap.response' })
   })
 })
