@@ -538,7 +538,7 @@ describe('card answer send beside cached habit queries with no query function', 
 
   it('reports the status of a turn that the server ends with an error, not the refetch after it', async () => {
     const { result, reportFailure } = await answerCard(failed, { reconciliationPending: false })
-    expect(result).toEqual({ ok: false, status: 500 })
+    expect(result).toEqual({ ok: false, status: 500, code: 'AI_UNAVAILABLE' })
     expect(reportFailure).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
       tags: expect.objectContaining({ status: '500', code: 'AI_UNAVAILABLE' }), extra: { cause: 'none' },
     }))

@@ -577,7 +577,7 @@ describe('web useChatComposer streaming send', () => {
     act(() => composer.current.setInput(draft))
     await act(async () => {
       if (submission === 'message') await composer.current.sendMessage()
-      else expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: 400, dailyBudgetReached: true })
+      else expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: 400, code: 'AI_DAILY_BUDGET_EXCEEDED', dailyBudgetReached: true })
     })
     expect(composer.current.composerProps.state).toBe('atLimit')
     if (composer.current.composerProps.state === 'atLimit') expect(composer.current.composerProps.limitReason).toBe('chat.dailyBudgetReached')
@@ -840,7 +840,7 @@ describe('web useChatComposer streaming send', () => {
       if (submission === 'message') await composer.current.sendMessage('Plan my morning')
       else {
         vi.mocked(captureException).mockClear()
-        expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: 503 })
+        expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: 503, code: null })
         expect(captureException).toHaveBeenCalledExactlyOnceWith(expect.any(Error),
           expect.objectContaining({ tags: expect.objectContaining({ operation: 'chat_block_answer', status: '503' }) }))
       }
@@ -1737,7 +1737,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.fetch.mockResolvedValue(Response.json({ error: 'Invalid answer' }, { status }))
     const { result } = renderHook(() => useChatComposer())
     await act(async () => {
-      expect(await result.current.blockAnswerInteraction.send({ kind: 'choice', answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'] }, labels: ['Evening'] })).toEqual({ ok: false, status })
+      expect(await result.current.blockAnswerInteraction.send({ kind: 'choice', answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'] }, labels: ['Evening'] })).toEqual({ ok: false, status, code: null })
     })
     expect(useChatStore.getState().messages).toEqual([])
     expect(result.current.canRetryLastSend).toBe(false)

@@ -29,7 +29,7 @@ describe('shared block answer submission', () => {
     const context = submissionContext()
     context.run.mockResolvedValueOnce({ kind: 'failed', failure: { status: 403, error: body.error, code: body.errorCode }, draftMessageId: 'partial-reply' })
     const submission = new BlockAnswerSubmission()
-    expect(await submission.send(choice, context)).toEqual({ ok: false, status: 403, allowanceReached: true })
+    expect(await submission.send(choice, context)).toEqual({ ok: false, status: 403, code: body.errorCode, allowanceReached: true })
     expect(context.onAllowanceExceeded).toHaveBeenCalledWith('partial-reply')
     expect(context.refreshProfile).toHaveBeenCalledOnce()
     expect(await submission.send(choice, { ...context, atMessageLimit: true })).toEqual({ ok: false, status: null })
@@ -41,7 +41,7 @@ describe('shared block answer submission', () => {
     context.run.mockResolvedValueOnce({ kind: 'failed', failure: { status: 400, error: 'Daily budget reached', code: 'AI_DAILY_BUDGET_EXCEEDED' }, draftMessageId: 'partial-reply' })
     const request = { ...choice, kind }
     const submission = new BlockAnswerSubmission()
-    expect(await submission.send(request, context)).toEqual({ ok: false, status: 400, dailyBudgetReached: true })
+    expect(await submission.send(request, context)).toEqual({ ok: false, status: 400, code: 'AI_DAILY_BUDGET_EXCEEDED', dailyBudgetReached: true })
     expect(context.onDailyBudgetExceeded).toHaveBeenCalledWith('partial-reply')
     expect(await submission.send(request, { ...context, dailyBudgetReached: true })).toEqual({ ok: false, status: null })
     expect(context.run).toHaveBeenCalledTimes(1)
@@ -132,7 +132,7 @@ describe('shared block answer submission', () => {
     context.run.mockResolvedValueOnce({ kind: 'failed', failure: { status: 500, error: 'Reply failed', code: null }, draftMessageId: null })
     await submission.send(choice, context)
     context.run.mockResolvedValueOnce({ kind: 'failed', failure: { status: 409, error: 'Already answered', code: 'AstraBlockAnswered' }, draftMessageId: null })
-    expect(await submission.send({ ...choice, answer: { ...choice.answer, selectedIds: ['morning'] } }, context)).toEqual({ ok: false, status: 409 })
+    expect(await submission.send({ ...choice, answer: { ...choice.answer, selectedIds: ['morning'] } }, context)).toEqual({ ok: false, status: 409, code: 'AstraBlockAnswered' })
     expect(context.run.mock.calls.map(([attempt]) => attempt)).toEqual([
       expect.objectContaining({ messageCost: 1 }), expect.objectContaining({ messageCost: 1 }),
     ])
