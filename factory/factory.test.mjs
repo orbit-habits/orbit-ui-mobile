@@ -9,7 +9,7 @@ import { agentEnvironment, codexWeek, commandOf, isLost, readEvents, treeOf } fr
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { backToBranches, flowsOf, needsFlow, testFilter } from "./proof.mjs"
-import { newestGreen, nextMobile } from "./release.mjs"
+import { evaluated, newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
@@ -301,4 +301,18 @@ test("a refused change keeps its files and its branch for the stronger model, an
   assert.deepEqual(readdirSync(folder).sort(), ["change.cs", "work.json"])
   assert.deepEqual(JSON.parse(readFileSync(join(folder, "work.json"), "utf8")), work)
   rmSync(folder, { recursive: true })
+})
+
+test("a production release reuses a passed evaluation while the AI code is the same", () => {
+  const changes = {
+    "old...new": { status: "ahead", files: ["src/Orbit.Api/RateLimiting/SendCodeQuotaAttribute.cs", "tests/Orbit.Application.Tests/Chat/X.cs"] },
+    "old...ai": { status: "ahead", files: ["src/Orbit.Application/Chat/ChangeListCompiler.cs"] },
+    "newer...new": { status: "behind", files: [] },
+  }
+  const compare = (from, to) => changes[`${from}...${to}`]
+  assert.equal(evaluated("old", ["old"], compare), true)
+  assert.equal(evaluated("new", ["old"], compare), true)
+  assert.equal(evaluated("ai", ["old"], compare), false)
+  assert.equal(evaluated("new", ["newer"], compare), false)
+  assert.equal(evaluated("new", [], compare), false)
 })
