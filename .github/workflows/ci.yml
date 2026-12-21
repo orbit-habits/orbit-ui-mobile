@@ -29,6 +29,7 @@ jobs:
           - { part: web 1, only: "tests apps/web", shard: 1/3 }
           - { part: web 2, only: "tests apps/web", shard: 2/3 }
           - { part: web 3, only: "tests apps/web", shard: 3/3 }
+          - { part: browser, only: "browser tests" }
           - { part: mobile 1, only: "tests apps/mobile", shard: 1/2 }
           - { part: mobile 2, only: "tests apps/mobile", shard: 2/2 }
     steps:
@@ -44,6 +45,8 @@ jobs:
           path: .turbo
           key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
           restore-keys: ${{ runner.os }}-turbo-type-check-
+      - if: matrix.part == 'browser'
+        uses: ./.github/actions/install-playwright-chromium
       - env: { ONLY: "${{ matrix.only }}", SHARD: "${{ matrix.shard }}" }
         run: node factory/check.mjs --only "$ONLY" ${SHARD:+--shard "$SHARD"}
 
@@ -53,8 +56,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # A ticket that changes the API and the app uses one branch name in both repositories. Its flows need that API before it is on main.
+      - name: Find the API of this change
+        id: api
+        env: { BRANCH: "${{ github.head_ref }}" }
+        run: |
+          ref=main
+          if [ -n "$BRANCH" ] && git ls-remote --exit-code https://github.com/orbit-habits/orbit-api.git "refs/heads/$BRANCH" > /dev/null; then ref=$BRANCH; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
-        with: { repository: orbit-habits/orbit-api, path: api }
+        with: { repository: orbit-habits/orbit-api, path: api, ref: "${{ steps.api.outputs.ref }}" }
       - uses: actions/setup-node@v7
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache

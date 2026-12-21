@@ -82,8 +82,14 @@ describe('Hoje completion text and action geometry', () => {
         expect(geometry.mark!.centre).toBeCloseTo(geometry.finish.centre, 0)
         expect(geometry.carrier!.centre).toBeCloseTo(geometry.finish.centre, 0)
         expect(geometry.actionCentre).toBeCloseTo(geometry.finish.centre, 0)
-        for (const text of geometry.text) {
-          expect(text.lines).toBe(1)
+        const besideButtons = width < 1024
+        for (const [index, text] of geometry.text.entries()) {
+          const hintBesideButtons = besideButtons && index === 1
+          expect(text.lines).toBeLessThanOrEqual(hintBesideButtons ? 3 : 1)
+          if (hintBesideButtons) {
+            expect(text.left).toBeGreaterThanOrEqual(geometry.finish.left + 60)
+            expect(text.right).toBeLessThanOrEqual(geometry.finish.right - 60)
+          }
           expect(text.left).toBeGreaterThanOrEqual(geometry.finish.left + 24)
           expect(text.right).toBeLessThanOrEqual(geometry.finish.right - 24)
         }

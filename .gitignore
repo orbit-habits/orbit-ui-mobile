@@ -45,7 +45,7 @@ coverage-*/
 apps/web/e2e/.auth/
 apps/web/e2e/.report/
 apps/web/e2e/.results/
-/test-results/
+test-results/
 .cache/ms-playwright/
 
 # Temporary files
