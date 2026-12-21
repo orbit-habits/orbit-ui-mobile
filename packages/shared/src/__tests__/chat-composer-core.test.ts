@@ -1,6 +1,7 @@
 import allowanceRefusals from '../test-support/astra-allowance-refusals.fixture.json'
 import { describe, expect, it } from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
+import { ApiClientError } from '../utils/error-utils'
 import type {
   ActionResult,
 } from '../types/index'
@@ -180,6 +181,29 @@ describe('invalidateAgentQueries', () => {
       await reconcileAgentQueries(queryClient)
       expect(queryClient.getQueryData(habits.queryKey)).toBe(2)
       expect(queryClient.getQueryData(goals.queryKey)).toBe(2)
+    } finally {
+      queryClient.clear()
+    }
+  })
+
+  it('does not fail the refresh for a cached habit that is gone', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const gone = { queryKey: ['habits', 'detail', 'gone'], queryFn: () => Promise.reject(new ApiClientError(404, 'That habit is not here any more.')) }
+    const goals = { queryKey: ['goals'], queryFn: () => Promise.resolve(1) }
+    try {
+      await Promise.all([queryClient.fetchQuery(goals), queryClient.fetchQuery(gone).catch(() => undefined)])
+      await expect(reconcileAgentQueries(queryClient)).resolves.toBeUndefined()
+    } finally {
+      queryClient.clear()
+    }
+  })
+
+  it('still fails the refresh when a cached query fails for another reason', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const down = { queryKey: ['goals'], queryFn: () => Promise.reject(new ApiClientError(500, 'Server error')) }
+    try {
+      await queryClient.fetchQuery(down).catch(() => undefined)
+      await expect(reconcileAgentQueries(queryClient)).rejects.toMatchObject({ status: 500 })
     } finally {
       queryClient.clear()
     }

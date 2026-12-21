@@ -13,10 +13,11 @@ import {
   subscriptionKeys,
   tagKeys,
 } from '../query/keys'
-import { refetchFetchableQueries, refetchHabitLists, waitForHabitListWrites } from '../query/habit-cache'
+import { refetchHabitLists, waitForHabitListWrites } from '../query/habit-cache'
 import type {
   ActionResult,
 } from '../types/index'
+import { extractBackendStatus } from '../utils/error-utils'
 import {
   resolveUpgradeEntitlementDenial,
   type UpgradeEntitlementResolution,
@@ -86,13 +87,21 @@ export async function invalidateAgentQueries(queryClient: QueryClient): Promise<
   )
 }
 
+/**
+ * A cached detail, metrics or logs query of an entity that is gone answers 404 for good. It is not a failure of the refresh:
+ * it would hold the reconciliation pending, and every next send with it, for as long as the query stays cached.
+ */
 export async function reconcileAgentQueries(queryClient: QueryClient): Promise<void> {
   await waitForHabitListWrites(queryClient)
-  await Promise.all(
-    AGENT_INVALIDATION_KEY_FAMILIES.map((queryKey) =>
-      refetchFetchableQueries(queryClient, queryKey, { throwOnError: true }),
-    ),
+  const queries = AGENT_INVALIDATION_KEY_FAMILIES.flatMap((queryKey) => {
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
+    return queryClient.getQueryCache().findAll({ queryKey, predicate: (query) => query.options.queryFn !== undefined || query.getObserversCount() > 0 })
+  })
+  const results = await Promise.allSettled(
+    queries.map((query) => queryClient.refetchQueries({ queryKey: query.queryKey, exact: true }, { throwOnError: true })),
   )
+  const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected' && extractBackendStatus(result.reason) !== 404)
+  if (failed) throw failed.reason instanceof Error ? failed.reason : new Error(String(failed.reason))
 }
 
 type SendFailureKind = 'upgrade' | 'timeout' | 'limit' | 'dailyBudget' | 'generic'

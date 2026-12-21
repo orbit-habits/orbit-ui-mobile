@@ -140,6 +140,16 @@ describe('manual chat turn recovery', () => {
     expect(refresh).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps the failure of a turn when the refresh after it fails, and tries the refresh again on the next send', async () => {
+    const recovery = new ChatTurnReconciliation()
+    const refresh = vi.fn().mockRejectedValueOnce(new Error('Not found')).mockResolvedValue(undefined)
+    await expect(recovery.reconcileAfterTurn({ kind: 'error', status: 500, error: 'The AI is not answering', code: null }, refresh)).resolves.toBeUndefined()
+    expect(recovery.isPending).toBe(true)
+    await recovery.reconcileQuietly(refresh)
+    expect(recovery.isPending).toBe(false)
+    expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
   it('does not let an old account refresh clear a new account obligation', async () => {
     const recovery = new ChatTurnReconciliation()
     const { open, options } = setup()
