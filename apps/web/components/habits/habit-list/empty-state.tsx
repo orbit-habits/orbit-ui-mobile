@@ -154,10 +154,10 @@ export function HabitListAllDone({ onSeeUpcoming }: Readonly<{ onSeeUpcoming?: (
         {guided ? <OrbitHop active={celebrating} className="flex"><OrbitMascot size={mascotSize} state="feliz" /></OrbitHop> : <OrbitMascot size={mascotSize} state="feliz" />}
       </div>
       <div className="flex min-w-0 flex-col items-center" style={{ gap: 8 }}>
-        <p style={{ fontFamily: 'var(--font-display)', fontSize: 22, lineHeight: 1.2, fontWeight: 500, letterSpacing: '-0.02em', color: 'var(--fg-1)', textWrap: 'balance' }}>
+        <p style={{ fontFamily: 'var(--font-display)', fontSize: 22, lineHeight: 1.2, fontWeight: 500, letterSpacing: '-0.02em', color: 'var(--fg-1)', textWrap: 'pretty' }}>
           {t('habits.allDoneToday')}
         </p>
-        <p style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--fg-2)', textWrap: 'pretty' }}>
+        <p className="max-lg:max-w-[calc(100%-120px)]" style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--fg-2)', textWrap: 'pretty' }}>
           {t('habits.allDoneHint')}
         </p>
       </div>
