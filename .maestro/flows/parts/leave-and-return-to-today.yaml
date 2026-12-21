@@ -1,0 +1,14 @@
+# Opens a screen that hides the bars over Today from a link, comes back with the system back button, and checks that Today is still scrolled to its end. LINK comes from the flow.
+appId: org.useorbit.app
+---
+- openLink: ${LINK}
+- extendedWaitUntil:
+    notVisible: "Create habit|Criar hábito"
+    timeout: 30000
+- waitForAnimationToEnd
+- back
+- extendedWaitUntil:
+    visible: "Create habit|Criar hábito"
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible: "Habit 10"
