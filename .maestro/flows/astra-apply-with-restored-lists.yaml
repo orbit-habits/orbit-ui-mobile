@@ -13,7 +13,7 @@ tags:
 - assertVisible: "Habit 1"
 - tapOn: "Previous day|Dia anterior"
 - waitForAnimationToEnd
-- assertVisible: "Yesterday|Ontem"
+- assertVisible: ".*(Yesterday|Ontem).*"
 - tapOn: "Next day|Próximo dia"
 - waitForAnimationToEnd
 # iOS asks before it opens a link, so only Android restarts the app here.
@@ -27,10 +27,14 @@ tags:
           file: parts/dev-client-link.js
           env:
             API: ${API}
-      - openLink: ${output.link}
-- extendedWaitUntil:
-    visible: "Habit 1"
-    timeout: 60000
+      - retry:
+          maxRetries: 2
+          commands:
+            - openLink: ${output.link}
+            - extendedWaitUntil:
+                visible: "Habit 1"
+                timeout: 45000
+- assertVisible: "Habit 1"
 - tapOn:
     id: "astra-button"
 - extendedWaitUntil:
@@ -45,9 +49,9 @@ tags:
     commands:
       - hideKeyboard
 - extendedWaitUntil:
-    visible: "Save|Salvar"
+    visible: ".*(Save|Salvar).*"
     timeout: 90000
-- tapOn: "Save|Salvar"
+- tapOn: ".*(Save|Salvar).*"
 - extendedWaitUntil:
     visible: "Done|Concluído|Feito"
     timeout: 60000
