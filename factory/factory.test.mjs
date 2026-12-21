@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
-import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, treeOf } from "./agent.mjs"
+import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
@@ -192,6 +192,28 @@ test("a lost network or a busy model server does not end the work", () => {
   assert.equal(isLost("API Error: 400 the prompt is too long"), false)
   assert.equal(isLost("stopped after 240 minutes"), false)
   assert.equal(isLost(null), false)
+})
+
+test("an agy agent that answers and never closes ends, and one with a silent command goes on", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "agy-"))
+  const step = (type, state) => JSON.stringify({ event: "step_update", step_update: { conversation_id: "s", step_type: type, state } })
+  const run = (events, end) => {
+    writeFileSync(join(folder, "agy"), `#!/bin/sh\n[ "$1" = usage ] && exit 1\nprintf '%s\\n' ${events.map((event) => `'${event}'`).join(" ")}\n${end}\n`)
+    chmodSync(join(folder, "agy"), 0o755)
+    const account = { name: "agy-gemini", engine: "agy", agents: 1 }
+    return runAgent({ account, model: "m", cwd: folder, prompt: "go", log: join(folder, "log.jsonl"), minutes: 0.1, silentMinutes: 0.01 })
+  }
+  const path = process.env.PATH
+  process.env.PATH = `${folder}:${path}`
+  try {
+    const open = await run([step("tool", "DONE"), step("agent_response", "DONE")], "sleep 60")
+    assert.deepEqual([open.session, open.failed], ["s", null])
+    const busy = await run([step("agent_response", "DONE"), step("tool", "ACTIVE")], `sleep 2\necho '${JSON.stringify({ event: "result", result: { conversation_id: "s", status: "SUCCESS", response: "ok" } })}'`)
+    assert.deepEqual([busy.text, busy.failed], ["ok", null])
+  } finally {
+    process.env.PATH = path
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 test("an agent on Claude or agy stops no process by a pattern", () => {

@@ -160,6 +160,10 @@ function weekOfSession(folder, session) {
   return file ? codexWeek(readFileSync(file, "utf8")) : null
 }
 
+/** `agy` can write its last answer, send no end event and stay open. A command of an agent can also be silent for more than 20 minutes. */
+const SILENT_MINUTES = 30
+const hasAnswered = (engine, line = "") => engine === "agy" && line.includes('"step_type":"agent_response"') && line.includes('"state":"DONE"')
+
 const alive = new Set()
 
 /** Each process under the roots in a `ps -axo pid=,ppid=` table. A shell command of an agent runs in its own process group, so a kill of the group misses it. */
@@ -195,8 +199,8 @@ export function stopAgents() {
   for (const child of alive) stopTree(child.pid)
 }
 
-/** Runs one agent to its end and writes its full event log to `log`. */
-export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes, onSession = () => {}, onWeek = () => {} }) {
+/** Runs one agent to its end and writes its full event log to `log`. A silence of `silentMinutes` after an answer is also the end. */
+export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes, silentMinutes = SILENT_MINUTES, onSession = () => {}, onWeek = () => {} }) {
   const command = commandOf({ ...account, model, effort, cwd, session })
   mkdirSync(dirname(log), { recursive: true })
   return new Promise((done) => {
@@ -204,6 +208,8 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
     let rest = ""
     let errors = ""
     let late = false
+    let silent = false
+    let silence
     let known = null
     const file = createWriteStream(log, { flags: "a" })
     const child = spawn(command.program, command.args, {
@@ -222,6 +228,13 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
       const parts = (rest + chunk).split("\n")
       rest = parts.pop()
       lines.push(...parts)
+      clearTimeout(silence)
+      if (hasAnswered(account.engine, parts.at(-1))) {
+        silence = setTimeout(() => {
+          silent = true
+          stopTree(child.pid)
+        }, silentMinutes * 60_000)
+      }
       const seen = readEvents(account.engine, parts)
       if (seen.week) onWeek(seen.week)
       if (known !== null || seen.session === null) return
@@ -233,11 +246,12 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
     })
     const finish = (code) => {
       clearTimeout(timer)
+      clearTimeout(silence)
       alive.delete(child)
       file.end()
       const result = readEvents(account.engine, [...lines, rest])
       if (late) result.failed = `stopped after ${minutes} minutes`
-      else if (code !== 0 && result.failed === null) result.failed = errors.trim() || `exit ${code}`
+      else if (code !== 0 && !silent && result.failed === null) result.failed = errors.trim() || `exit ${code}`
       if (result.failed && result.restUntil === null && LIMIT_TEXT.test(errors)) result.restUntil = Date.now() + REST_MS
       const quota = account.engine === "agy" ? readAgyQuota(model) : null
       if (result.failed && quota?.restUntil) result.restUntil = quota.restUntil
