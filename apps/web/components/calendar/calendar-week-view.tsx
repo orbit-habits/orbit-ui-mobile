@@ -34,7 +34,7 @@ export function CalendarWeekView({
 }: Readonly<CalendarWeekViewProps>) {
   const weekKey = columns[0]?.dateStr ?? 'week'
   return (
-    <CalendarSlide direction={slideDirection} stepKey={weekKey} className="flex min-h-0 flex-1 flex-col">
+    <CalendarSlide direction={slideDirection} stepKey={weekKey} className="flex min-h-0 flex-1 flex-col max-lg:min-h-[min(28rem,calc(100dvh-10rem))]">
       <CalendarTimeGrid
         key={weekKey}
         columns={columns}
