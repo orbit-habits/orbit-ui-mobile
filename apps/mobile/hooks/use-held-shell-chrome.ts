@@ -20,6 +20,7 @@ function subscribe(listener: () => void) {
 /**
  * Keeps the top and tab bars of a destination until a screen without them has opened over it.
  * Hiding them at the press resizes Today under the screen that has not arrived yet and shifts its list: https://github.com/thomasluizon/orbit-tickets/issues/2944
+ * The same holds for every screen that hides them: https://github.com/thomasluizon/orbit-tickets/issues/2962
  * Returns the destination that the bars still belong to, or null when they can go.
  */
 export function useHeldShellChrome(pathname: string, withoutChrome: boolean, routeName: string): string | null {

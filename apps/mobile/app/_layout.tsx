@@ -123,8 +123,17 @@ const SHELL_CHROME_FREE_SEGMENTS: readonly (string | undefined)[] = [
   'login', 'auth-callback', 'chat', 'step-up', 'upgrade', 'wrapped', 'privacy', 'terms', 'r',
 ]
 
+const HELD_CHROME_ROUTES: Readonly<Record<string, string>> = {
+  '/habits/new': 'habits/new',
+  '/upgrade': 'upgrade',
+  '/chat': 'chat',
+  '/wrapped': 'wrapped',
+  '/step-up': 'step-up',
+}
+
 function hidesShellChrome(pathname: string, topSegment: string | undefined, heldFrom: string | null) {
-  if (pathname === '/habits/new' && heldFrom === null) return true
+  if (heldFrom !== null) return false
+  if (pathname === '/habits/new') return true
   return SHELL_CHROME_FREE_SEGMENTS.includes(topSegment)
 }
 
@@ -164,7 +173,8 @@ function RootLayoutNav() {
     captureBuildEnabled,
     linkingUrl,
   )
-  const heldFrom = useHeldShellChrome(pathname, pathname === '/habits/new', 'habits/new')
+  const heldRoute = HELD_CHROME_ROUTES[pathname]
+  const heldFrom = useHeldShellChrome(pathname, heldRoute !== undefined, heldRoute ?? '')
   const hideAppShellChrome = hidesShellChrome(pathname, topSegment, heldFrom)
 
   const showBottomNav = isAuthenticated && !hideAppShellChrome
