@@ -370,6 +370,18 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     }
   })
 
+  it('does not show cleared days on the before side when the habit had no days', () => {
+    const update = buildPendingOperationCardLabels({ ...operation, actionKey: 'updateHabit' }, (key, values) => translateMessages(messages, key, values), (value) => `clock:${value}`, locale)
+    const days = (oldValue: string | null) => ({ ...fields[0]!, field: 'days', oldValue, newValue: 'Tuesday, Thursday', proposedValue: ['Tuesday', 'Thursday'] })
+    const shown = `${messages.dates.daysShort.tuesday}, ${messages.dates.daysShort.thursday}`
+    for (const empty of [null, '']) {
+      const label = update.summarize([days(empty)])
+      expect(label).toBe(shown)
+      expect(label).not.toContain(messages.chat.preview.summary.clearDays)
+    }
+    expect(update.summarize([days('Monday')])).toBe(`${messages.dates.daysShort.monday} → ${shown}`)
+  })
+
   it('keeps a complete update cadence and its explicit boolean change', () => {
     const updateFields = fields.filter((field) => !['sub_habits', 'parent_habit_id'].includes(field.field)).map((field) => ({ ...field, oldValue: field.field === 'frequency_quantity' ? '2' : field.newValue }))
     updateFields.push({ ...fields[0]!, field: 'days', newValue: '[]', proposedValue: [] })
