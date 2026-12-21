@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { createHash, randomBytes } from "node:crypto"
 import { spawnSync } from "node:child_process"
+import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { before, test } from "node:test"
 import { fileURLToPath } from "node:url"
@@ -8,14 +9,15 @@ import { context, TEST_CODE } from "./app.mjs"
 
 // Signs in to the real Orbit MCP server as an MCP client does: each client with its own callback.
 const here = dirname(fileURLToPath(import.meta.url))
-const { ports } = context()
+const { ports, api: apiCheckout } = context()
 const api = `http://localhost:${ports.api}`
 const EMAIL = "web0@orbit.test"
 const CIMD_CLIENT = "https://antigravity.google/oauth/client-metadata.json"
 const CIMD_CALLBACK = "https://antigravity.google/oauth-callback"
 
-// CI runs every factory test on a machine with no .NET to start the API: the proof of the ticket runs this file where the API runs.
-const missing = spawnSync("dotnet", ["--version"]).error ? "dotnet is not installed, so the API cannot start" : false
+// CI runs every factory test with only the ui checkout. The proof of the ticket runs this file where the API checkout and .NET are.
+const missing = !existsSync(join(apiCheckout, "src", "Orbit.Api")) ? "the API checkout is not next to this one"
+  : spawnSync("dotnet", ["--version"]).error ? "dotnet is not installed, so the API cannot start" : false
 
 before(() => {
   if (missing) return
