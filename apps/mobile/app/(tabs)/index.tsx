@@ -307,7 +307,6 @@ function TodayScreenContent() {
           onGoToNextDay={date.goToNextDay}
         />
       </View>
-      <SetupChecklistCard />
       {boundaryKey ? (
         <View style={styles.notice}>
           <CapacityNotice message={t(boundaryKey)} />
@@ -333,6 +332,7 @@ function TodayScreenContent() {
           selectedHabitIds={selectedHabitIds}
           onBulkMove={selection.confirmBulkMove}
           listHeader={listHeader}
+          listFooter={<SetupChecklistCard />}
           onCreatePress={() => setShowCreateModal(true)}
           onSeeUpcoming={getSeeUpcomingAction(activeView, date.nextDisabled, date.goToNextDay)}
           onDetailHabit={(habit) => openHabit(habit.id, actionDate, true)}

@@ -141,10 +141,12 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
               suppressed={completedDay || view.isSelectMode || view.showCreateModal || view.listSurfaceOpen || !view.data.hasFetched || view.data.showLoadError}
             />
           </TodayHeaderRegion>
-          <SetupChecklistCard />
         </PreloadedProfileContext.Provider>
 
         <TodayHabitsPanel view={view} />
+        <PreloadedProfileContext.Provider value={preloadedProfile}>
+          <SetupChecklistCard />
+        </PreloadedProfileContext.Provider>
       </TodayDayTransition>
 
       <TodayOverlays view={view} />
