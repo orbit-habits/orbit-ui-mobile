@@ -47,7 +47,8 @@ export function buildCalendarMonthModel(
 ): CalendarMonthModel {
   const gridDays = buildMonthGridDays(currentMonth, dayMap, weekStartsOn, todayKey, dateRange)
   const monthDays = gridDays.filter((day) => day.isCurrentMonth)
-  return { gridDays, monthStats: deriveCalendarStats(monthDays, todayKey) }
+  const monthStats = { ...deriveCalendarStats(monthDays, todayKey), hasEntries: monthDays.some((day) => day.totalCount > 0) }
+  return { gridDays, monthStats }
 }
 
 export function deriveCalendarStats(

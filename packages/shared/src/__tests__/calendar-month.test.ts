@@ -77,6 +77,16 @@ describe('buildCalendarMonthModel', () => {
     })
   })
 
+  it('counts a month as holding habits when its only entries fall after today', () => {
+    const upcoming = new Map<string, CalendarDayEntry[]>([
+      ['2026-06-23', [entry('upcoming')]],
+      ['2026-06-25', [entry('upcoming')]],
+    ])
+    const model = buildCalendarMonthModel(june, upcoming, 1, '2026-06-22')
+
+    expect(model.monthStats).toEqual({ totalLogs: 0, missed: 0, bestStreak: 0, hasEntries: true })
+  })
+
   it('computes tile counts from scheduled days through today', () => {
     const august = new Date(2026, 7, 1)
     const dayMap = new Map<string, CalendarDayEntry[]>([
