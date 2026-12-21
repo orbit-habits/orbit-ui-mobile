@@ -8,7 +8,7 @@ import { test } from "node:test"
 import { agentEnvironment, codexWeek, commandOf, isLost, readEvents, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
-import { backToBranches, flowsOf, needsFlow, testFilter } from "./proof.mjs"
+import { backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
@@ -315,4 +315,9 @@ test("a production release reuses a passed evaluation while the AI code is the s
   assert.equal(evaluated("ai", ["old"], compare), false)
   assert.equal(evaluated("new", ["newer"], compare), false)
   assert.equal(evaluated("new", [], compare), false)
+})
+
+test("an already-works close of a ticket with no screen can show it with a node test of a script, a tool or the factory", () => {
+  const paths = [".github/scripts/staging-reseed.test.mjs", "tools/lib/eval-hold.test.mjs", "factory/evaluate.test.mjs", "apps/web/lib/a.test.ts", "factory/run.mjs"]
+  assert.deepEqual(scriptTestsOf(paths), paths.slice(0, 3))
 })
