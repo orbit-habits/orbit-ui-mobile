@@ -7,6 +7,7 @@ describe('shouldRetryQuery', () => {
     ...[424, 429, 500].map((status) => createApiClientError(status, { error: 'Try again later', errorCode: 'AI_PROVIDER_QUOTA_EXHAUSTED' }, 'Unavailable')),
     createApiClientError(401, { error: 'Unauthorized' }, 'Unauthorized'),
     createApiClientError(403, { error: 'Pro access required', errorCode: 'PAY_GATE' }, 'Forbidden'),
+    createApiClientError(400, { errorCode: 'NO_HABITS_FOR_PERIOD' }, 'Empty'),
   ])('never retries a final response with status $status', (error) => {
     for (const failureCount of [0, 1, 2, 3]) {
       expect(shouldRetryQuery(failureCount, error)).toBe(false)
