@@ -7,6 +7,7 @@ import { useGoogleErrorLogin } from '@/lib/google-auth-callback'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { mobileMotion, usePrefersReducedMotion } from '@/lib/motion'
 import { captureBuildEnabled, shouldExposeOnboardingRoute } from '@/lib/capture-mode'
+import { reportScreenOpened } from '@/hooks/use-held-shell-chrome'
 import { orbitScreenLayout } from '@/components/navigation/orbit-screen-layout'
 
 const SLIDE_FROM_RIGHT_SCREENS = [
@@ -26,6 +27,7 @@ export function RootStackScreens() {
   return (
     <Stack
       screenLayout={orbitScreenLayout}
+      screenListeners={({ route }) => ({ transitionEnd: (event) => { if (!event.data.closing) reportScreenOpened(route.name) } })}
       screenOptions={{
         headerShown: false,
         // iOS asks the presented screen controller, which follows the system appearance without a style: https://github.com/software-mansion/react-native-screens/blob/4.30.1/ios/RNSScreen.mm

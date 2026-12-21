@@ -1,0 +1,30 @@
+# A person scrolls Today to its end, presses the plus and comes back. Today is where they left it: the bars stayed while the create screen arrived, so the list did not move.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 9
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Habit 9"
+    centerElement: false
+- waitForAnimationToEnd
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: "Close|Fechar"
+- extendedWaitUntil:
+    notVisible:
+      id: "input-control"
+    timeout: 20000
+- waitForAnimationToEnd
+# Habit 9 is the last row. It is still on screen, above the tab bar, and Habit 2 is not.
+- assertVisible: "Habit 9"
+- assertNotVisible: "Habit 2"
