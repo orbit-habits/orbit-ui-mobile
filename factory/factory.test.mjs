@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
-import { agentEnvironment, codexWeek, commandOf, isLost, readEvents } from "./agent.mjs"
+import { agentEnvironment, codexWeek, commandOf, isLost, readEvents, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { flowsOf, needsFlow, testFilter } from "./proof.mjs"
@@ -171,6 +171,12 @@ test("the check runs only what the change reaches", () => {
   assert.deepEqual(commandsOf({ ui: ["README.md"] }, roots).map(({ name }) => name), ["product rules"])
   assert.deepEqual(commandsOf({ ui: ["apps/web/a.tsx"] }, roots).map(({ name }) => name), ["types", "lint apps/web", "tests apps/web", "product rules"])
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
+})
+
+test("a stop reaches each process under the agent, also a shell in its own process group", () => {
+  const table = ["  1     0", "500     1", "510   500", "520   510", "521   510", "600     1", "610   600"].join("\n")
+  assert.deepEqual(treeOf(table, [500]).sort(), [510, 520, 521])
+  assert.deepEqual(treeOf(table, [999]), [])
 })
 
 test("a result that changed no file closes as already done, and a change goes to the check", () => {
