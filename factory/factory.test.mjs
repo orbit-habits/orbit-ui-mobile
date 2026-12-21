@@ -8,7 +8,7 @@ import { test } from "node:test"
 import { agentEnvironment, codexWeek, commandOf, isLost, readEvents, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
-import { flowsOf, needsFlow, testFilter } from "./proof.mjs"
+import { backToBranches, flowsOf, needsFlow, testFilter } from "./proof.mjs"
 import { newestGreen, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, handOver, isAlreadyDone, isRisky, poolOf, queueOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
@@ -184,6 +184,23 @@ test("newer factory code waits for a moment with no proof, for at most one hour"
   assert.equal(restartsNow({ newer: true, running: 2, waited: 600_000 }), false)
   assert.equal(restartsNow({ newer: true, running: 2, waited: 3_700_000 }), true)
   assert.equal(restartsNow({ newer: false, running: 0, waited: 0 }), false)
+})
+
+test("a proof that was killed on the old code leaves its branches, and the next proof puts them back", () => {
+  const folder = mkdtempSync(join(tmpdir(), "old-code-"))
+  const cwd = join(folder, "ui")
+  const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8" }).stdout.trim()
+  mkdirSync(cwd)
+  git("init", "-q", "-b", "feature/ticket-1")
+  git("-c", "user.email=f@x", "-c", "user.name=f", "commit", "-q", "--allow-empty", "-m", "old")
+  git("-c", "user.email=f@x", "-c", "user.name=f", "commit", "-q", "--allow-empty", "-m", "new")
+  git("switch", "-q", "--detach", "HEAD~1")
+  const file = join(folder, "old-code.json")
+  writeFileSync(file, JSON.stringify([{ cwd, head: "feature/ticket-1" }]))
+  backToBranches(file)
+  assert.equal(git("branch", "--show-current"), "feature/ticket-1")
+  assert.equal(existsSync(file), false)
+  backToBranches(file)
 })
 
 test("a result that changed no file closes as already done, and a change goes to the check", () => {
