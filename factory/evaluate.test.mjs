@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { background, slotOf, until } from "./app.mjs"
-import { evaluationEnvironment } from "./evaluate.mjs"
+import { credentialsOf, evaluationEnvironment } from "./evaluate.mjs"
 
 const ports = slotOf(9)
 const settings = evaluationEnvironment(ports, { commit: "c".repeat(40), key: "key", certificate: { file: "a.pem", key: "a.key" }, ids: ["one", "two"] })
@@ -41,4 +41,15 @@ test("the wait for a program that dies at its start ends at once, and a newer pr
   const alive = background({ state }, "api", "node", ["-e", "setTimeout(() => {}, 3000)"], {})
   await until("The API", () => true, 5, alive)
   rmSync(state, { recursive: true })
+})
+
+test("each account of an evaluation can sign in again when a refresh fails", () => {
+  const credentials = credentialsOf(Array.from({ length: 8 }, (_, index) => ({ refreshToken: `refresh-${index}` })))
+  const emails = settings.TEST_ACCOUNTS.split(",").map((account) => account.split(":")[0])
+  assert.equal(Object.keys(credentials).length, 8)
+  for (const [index, account] of Object.values(credentials).entries()) {
+    assert.equal(account.email, emails[index])
+    assert.equal(account.refreshToken, `refresh-${index}`)
+    for (const field of ["email", "code", "smokeBypass"]) assert.ok(typeof account[field] === "string" && account[field].trim(), field)
+  }
 })

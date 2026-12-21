@@ -87,6 +87,14 @@ const signIn = (origin, certificate) =>
     }),
   )
 
+/**
+ * The credentials file of a run. Each account also holds its address and its fixed code, so the run signs the account in
+ * again when a refresh fails (`evals/astra/credentials.mjs`). Without them one lost refresh answer marks the file, and
+ * every later refresh of every account fails. The local API needs no smoke bypass, but the file asks for a value.
+ */
+export const credentialsOf = (sessions) =>
+  Object.fromEntries(ACCOUNTS.map((name, index) => [name, { email: emailOf(name), code: TEST_CODE, smokeBypass: "local", refreshToken: sessions[index].refreshToken }]))
+
 /** Gives each account the flags of an evaluation, and the path of this run to every account. */
 function prepareAccounts({ database }, ids, path) {
   for (const flag of ["astra_eval_trace", "astra_eval_unmetered"]) {
@@ -122,7 +130,7 @@ async function main([path, run, ...options]) {
 
   const accounts = join(state, "accounts.json")
   for (const file of [accounts, `${accounts}.lock`, `${accounts}.refresh-failed`]) rmSync(file, { force: true })
-  writeFileSync(accounts, JSON.stringify(Object.fromEntries(ACCOUNTS.map((name, index) => [name, { refreshToken: sessions[index].refreshToken }]))), { mode: 0o600 })
+  writeFileSync(accounts, JSON.stringify(credentialsOf(sessions)), { mode: 0o600 })
 
   const environment = {
     ...process.env,
