@@ -200,9 +200,11 @@ async function removeFolder(ticket) {
   const folder = folderOf(ticket)
   if (!existsSync(folder)) return
   for (const name of Object.keys(REPOSITORIES)) {
-    if (existsSync(join(folder, name))) await git(sourceOf(name), "worktree", "remove", "--force", join(folder, name))
+    // A process of the run can write into a checkout after its removal, so a folder with no `.git` holds only loose files.
+    if (existsSync(join(folder, name, ".git"))) await git(sourceOf(name), "worktree", "remove", "--force", join(folder, name))
   }
   rmSync(folder, { recursive: true, force: true })
+  await Promise.all(Object.keys(REPOSITORIES).map((name) => git(sourceOf(name), "worktree", "prune")))
 }
 
 /** Commits what the agent left uncommitted and returns the changed paths of each checkout. */
@@ -678,9 +680,14 @@ async function main(only) {
   let codeRead = Date.now()
   let newerSince = null
   const runs = readdirSync(join(ROOT, "runs"))
-  const held = new Set(runs.filter(isBegun).map(slotBefore))
+  // A begun run of a ticket that closed on the way never goes on, so its checkouts go too.
+  const closed = new Set((await Promise.all(runs.filter(isBegun).map(async (entry) =>
+    (await ghJson(["issue", "view", entry, "-R", TICKETS, "--json", "state"]).catch(() => null))?.state === "CLOSED" ? entry : null))).filter(Boolean))
+  const begun = runs.filter((entry) => isBegun(entry) && !closed.has(entry))
+  const held = new Set(begun.map(slotBefore))
   await Promise.all([
-    ...runs.filter((entry) => !isBegun(entry)).map((entry) => removeFolder({ number: entry })),
+    // A folder that cannot go never stops the factory: it only writes the reason.
+    ...runs.filter((entry) => !begun.includes(entry)).map((entry) => removeFolder({ number: entry }).catch((error) => say(`cannot remove the folder of #${entry}: ${reasonOf(error)}`))),
     ...Array.from({ length: config().slots }, (_, slot) => slot).filter((slot) => !held.has(slot)).map(shutDown),
   ])
   for (;;) {
