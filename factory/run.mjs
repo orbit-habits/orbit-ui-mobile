@@ -10,12 +10,14 @@
  * A red check goes back to the same agent once. A second red check throws the work away and starts clean with the
  * stronger model. A second failed attempt stops the ticket and asks the owner.
  */
+import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { agentLog, home, isLost, runAgent, stopAgents } from "./agent.mjs"
+import { EVALUATION_KEY } from "./evaluate.mjs"
 import { release } from "./release.mjs"
 import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, notice, online, readJson, say, sh, sleep } from "./shared.mjs"
 
@@ -233,8 +235,18 @@ const LOST_RUNS = 10
  * An account that meets its limit rests, and another account goes on in the same files. `fresh` starts a separate agent
  * that knows nothing of the work.
  */
+/**
+ * The key of the AI evaluation, which the factory reads once with its own AWS login. An agent has no cloud login, so this key
+ * is the only way its `evaluate.mjs` reaches the real model. The API of slot 9 still holds each run to its daily ceiling.
+ */
+let evaluationKey
+const evaluationKeyOf = () => {
+  evaluationKey ??= spawnSync("aws", ["ssm", "get-parameter", "--with-decryption", "--name", EVALUATION_KEY, "--query", "Parameter.Value", "--output", "text"], { encoding: "utf8" }).stdout?.trim() || null
+  return evaluationKey ? { ORBIT_EVAL_KEY: evaluationKey } : {}
+}
+
 function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch = null, reason = "" }) {
-  const env = { ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui"), ORBIT_API: join(folder, "api") }
+  const env = { ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui"), ORBIT_API: join(folder, "api"), ...evaluationKeyOf() }
   const agent = {
     session,
     env,

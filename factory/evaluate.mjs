@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url"
 import { apiEnvironment, background, context, must, psql, setFlags, stop, TEST_CODE, until, upServices } from "./app.mjs"
 
 const SLOT = 9
-const EVAL_KEY = "/orbit/staging/api/AI__EvalApiKey"
+export const EVALUATION_KEY = "/orbit/staging/api/AI__EvalApiKey"
 const ACCOUNTS = ["ORBIT_EVAL_TOKEN", ...Array.from({ length: 7 }, (_, index) => `ORBIT_EVAL_TOKEN_${index + 2}`)]
 /**
  * The attempts that run at once. Each chat call asks the provider for about 48,000 tokens. Eight attempts at once reached the
@@ -166,7 +166,8 @@ async function evaluate(target, path, run, options) {
   const origin = `https://localhost:${ports.api}`
   const certificate = certificateOf(state)
   const commit = must("git", ["-C", api, "rev-parse", "HEAD"])
-  const key = must("aws", ["ssm", "get-parameter", "--with-decryption", "--name", EVAL_KEY, "--query", "Parameter.Value", "--output", "text"])
+  // An agent has no AWS login: the factory gives it the key in ORBIT_EVAL_KEY.
+  const key = process.env.ORBIT_EVAL_KEY || must("aws", ["ssm", "get-parameter", "--with-decryption", "--name", EVALUATION_KEY, "--query", "Parameter.Value", "--output", "text"])
   await upServices(target)
   must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
   if (!existsSync(join(astra, "node_modules"))) must("npm", ["ci", "--no-audit", "--no-fund"], { cwd: astra })
