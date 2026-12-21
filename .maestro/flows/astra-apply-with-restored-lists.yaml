@@ -49,9 +49,9 @@ tags:
     commands:
       - hideKeyboard
 - extendedWaitUntil:
-    visible: ".*(Save|Salvar).*"
+    visible: "Save|Salvar|Update habit|Atualizar hábito"
     timeout: 90000
-- tapOn: ".*(Save|Salvar).*"
+- tapOn: "Save|Salvar|Update habit|Atualizar hábito"
 - extendedWaitUntil:
     visible: "Done|Concluído|Feito"
     timeout: 60000
