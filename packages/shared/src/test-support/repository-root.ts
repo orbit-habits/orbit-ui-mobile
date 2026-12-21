@@ -10,8 +10,5 @@ function findRepositoryRoot(directory: string): string {
   return findRepositoryRoot(parent)
 }
 
-/**
- * The repository root, found by its `workspaces` manifest. Stryker runs a copy of this package in
- * `packages/shared/.stryker-tmp/sandbox-*`, so a fixed `../` depth from a test resolves to `packages/shared`.
- */
+/** The repository root, found by its `workspaces` manifest, so no test depends on a fixed `../` depth. */
 export const repositoryRoot = findRepositoryRoot(dirname(fileURLToPath(import.meta.url)))

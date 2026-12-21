@@ -34,7 +34,6 @@ function partitionByDuration(files, count, durationOf, keyOf) {
 /**
  * Vitest `--shard=i/n` by recorded duration instead of by file count; the order inside a shard stays Vitest's own.
  * It loads Vitest's sequencer only at run time, so tooling can import the config through tsx without the runner.
- * Regenerate the durations with `.github/scripts/record-web-shard-timings.mjs`.
  */
 export class TimedSequencer {
   constructor(ctx) {

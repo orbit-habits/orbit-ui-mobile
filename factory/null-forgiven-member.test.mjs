@@ -35,7 +35,7 @@ const buildSample = (source) => {
   }
 }
 
-test("the build fails on the instance that Pullfrog named at PendingOperationChangePreviewer.Offers.cs:109", { skip: missing, timeout: 600000 }, () => {
+test("the build fails on a member set to null! in a record", { skip: missing, timeout: 600000 }, () => {
   const result = buildSample("public sealed record OfferPreparation(System.Guid UserId)\n{\n    public object Records { get; set; } = null!;\n}\n")
   assert.notEqual(result.status, 0, result.output)
   assert.match(result.output, /Sample\.cs\(3,\d+\): error ORBIT0012: .*CODING_STANDARDS\.md CODE-1\)\. Assign it at construction, mark it required, or declare it nullable/)

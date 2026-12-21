@@ -6,7 +6,7 @@ argument-hint: "[status | start | stop]"
 
 # /orbit-factory
 
-`factory/README.md` explains the factory. It runs as the launchd job `com.thomas.orbit-factory` from `~/Developer/orbit-factory/live`.
+`factory/README.md` explains the factory. It runs as the launchd job `com.thomas.delivery` from `~/Developer/orbit-factory/live`.
 
 ## Status
 
@@ -22,6 +22,6 @@ The last comment holds the reason. Read the code, `DESIGN.md`, `design/decisions
 
 ## Start and stop
 
-- Start: `launchctl enable gui/$(id -u)/com.thomas.orbit-factory && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.thomas.orbit-factory.plist`
-- Stop: `launchctl bootout gui/$(id -u)/com.thomas.orbit-factory; launchctl disable gui/$(id -u)/com.thomas.orbit-factory`. Work that was not pushed starts again later. Open pull requests go on.
+- Start: `launchctl enable gui/$(id -u)/com.thomas.delivery && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.thomas.delivery.plist`
+- Stop: `launchctl bootout gui/$(id -u)/com.thomas.delivery; launchctl disable gui/$(id -u)/com.thomas.delivery`. Work that was not pushed starts again later. Open pull requests go on.
 - The accounts, the models and the number of places are in `factory/config.json`.

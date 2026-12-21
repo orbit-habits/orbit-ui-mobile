@@ -65,5 +65,5 @@ belong in `DESIGN.md`, not here.
 - The Orbit logo is the same mark in every place it appears, in and out of the repositories.
 - Orbit has no ads and never will. Orbit Pro is the only way it earns money, so any ad code is dead code to delete.
 - In career or public copy about Orbit, describe what it is now. Never claim past infrastructure migrations. Orbit is not launched yet.
-- Claude writes and approves all product copy itself: against this file, then `/humanizer`, then `/second-opinion`. Never ask the owner to approve copy.
+- Claude writes and approves all product copy itself: against this file, then `/humanizer`. Never ask the owner to approve copy.
 - Orbit keeps its Instagram and X accounts on contact@useorbit.org for news and launch only. The focus is the founder accounts.
