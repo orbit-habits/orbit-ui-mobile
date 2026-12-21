@@ -39,3 +39,28 @@ test("Plan my week fails the turn as a provider that is down", async () => {
 test("a card answer to a question that holds Plan my week fails the turn", async () => {
   assert.equal((await ask("Plan my week: when do you want to walk?\nMorning", "You are Orbit.")).status, 500)
 })
+
+const askJson = async (user, system = "You are Orbit.") => {
+  const response = await fetch(url, {
+    method: "POST",
+    body: JSON.stringify({ model: "m", text: { format: { type: "json_object" } }, input: [{ type: "message", role: "system", content: system }, { type: "message", role: "user", content: user }] }),
+  })
+  return { status: response.status, body: await response.json() }
+}
+
+test("the daily summary request gets JSON with one sentence and the id of the next step", async () => {
+  const facts = { profileLanguage: "English", nextStep: { id: "7b7f6f3e-0000-4000-8000-000000000001", title: "Walk" } }
+  const answer = JSON.parse(textOf(await askJson(`Daily facts (JSON):\n${JSON.stringify(facts)}`)))
+  assert.equal(answer.nextStepHabitId, facts.nextStep.id)
+  assert.match(answer.summary, /Walk\.$/)
+})
+
+test("the daily summary of a day without a next step closes the day in the language of the profile", async () => {
+  const answer = JSON.parse(textOf(await askJson(`Daily facts (JSON):\n${JSON.stringify({ profileLanguage: "Brazilian Portuguese", nextStep: null })}`)))
+  assert.equal(answer.nextStepHabitId, null)
+  assert.match(answer.summary, /^Por hoje/)
+})
+
+test("any other JSON request gets a JSON object, never plain text", async () => {
+  assert.deepEqual(JSON.parse(textOf(await askJson("Hello"))), {})
+})
