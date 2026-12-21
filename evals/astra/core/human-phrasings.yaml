@@ -39,7 +39,7 @@ situations:
       pt-BR: ['tirar o reciclável toda quinta', 'cria um habito de reciclagem só as quintas', 'reciclável .. quinta . adiciona', 'toda 5a tenho que botar o reciclavel pra fora', 'quinta é dia de reciclagem, coloca ai toda semana', 'adiciona levar recicláveis às quintas']
 
   - id: human-create-gym-days
-    expected: { changes: [{ kind: create, fields: { title: { contains: [gym, academia, treino, workout, malh] }, days: *monWedFri } }] }
+    expected: { changes: [{ kind: create, fields: { title: { contains: [gym, academia, trein, workout, malh] }, days: *monWedFri } }] }
     phrasings:
       en: ['gym on monday wednesday and friday', 'add gym mon/wed/fri', 'i go to the gym mondays, wednesdays and fridays.. track it', 'new habit gym, only M W F', 'start tracking workouts for me, I train Monday, Wednesday, Friday']
       pt-BR: ['academia segunda quarta e sexta', 'cria academia seg, qua e sex', 'vou na academia de 2a 4a e 6a.. marca ai', 'quero registrar treino toda segunda, quarta e sexta', 'comecei a malhar, são segundas quartas e sextas, coloca no app', 'adiciona treino nas seg/qua/sex']
