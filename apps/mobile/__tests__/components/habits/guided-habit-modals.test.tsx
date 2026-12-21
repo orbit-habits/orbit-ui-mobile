@@ -398,6 +398,40 @@ describe('a guided create on Android from a phrase with a repeat', () => {
   })
 
   it.each([
+    ['pt-BR', ptBR, 'alongar todo dia às 7h', 'alongar'],
+    ['en', en, 'stretch every day at 7am', 'stretch'],
+  ] as const)('drops the schedule words from the saved title of a sub-habit and keeps the schedule in %s', async (locale, words, sentence, title) => {
+    await i18n.changeLanguage(locale)
+    const parent = createMockHabit({ id: 'parent-1', title: 'Treino', isFlexible: true, frequencyUnit: 'Week', frequencyQuantity: 3, dueTime: null })
+    const tree = renderNavigation(<QueryClientProvider client={new QueryClient()}><CreateHabitModal open onClose={vi.fn()} parentHabit={parent} /></QueryClientProvider>)
+    await settle()
+    const input = tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === words.habits.flow.what.label)!
+    await act(async () => { (input.props as unknown as { onChangeText: (value: string) => void }).onChangeText(sentence); await Promise.resolve() })
+    await primary(tree)
+    await tap(tree, words.habits.flow.reminder.no)
+    await primary(tree)
+    expect(state.subCreate).toHaveBeenCalledTimes(1)
+    const sent = (state.subCreate.mock.calls[0]![0] as { parentId: string; data: Record<string, unknown> })
+    expect(sent.parentId).toBe('parent-1')
+    expect(sent.data).toMatchObject({ title, frequencyUnit: 'Day', frequencyQuantity: 1, dueTime: '07:00' })
+    tree.unmount()
+  })
+
+  it('keeps the schedule words in the title of a child of a General parent', async () => {
+    const parent = createMockHabit({ id: 'parent-1', title: 'Casa', isGeneral: true, frequencyUnit: null, frequencyQuantity: null, dueTime: null })
+    const tree = renderNavigation(<QueryClientProvider client={new QueryClient()}><CreateHabitModal open onClose={vi.fn()} parentHabit={parent} /></QueryClientProvider>)
+    await settle()
+    await phrase(tree, 'alongar todo dia às 7h')
+    await primary(tree)
+    expect(state.subCreate).toHaveBeenCalledTimes(1)
+    const sent = (state.subCreate.mock.calls[0]![0] as { data: Record<string, unknown> }).data
+    expect(sent.title).toBe('alongar todo dia às 7h')
+    expect(sent).not.toHaveProperty('frequencyUnit')
+    expect(sent).not.toHaveProperty('dueTime')
+    tree.unmount()
+  })
+
+  it.each([
     ['the day', ptBR.habits.flow.when.tomorrow, { read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] }, { dueDate: '2026-11-14' }],
     ['the repeat', ptBR.habits.flow.when.everyDay, { read: true, emoji: null, frequencyUnit: 'Week', frequencyQuantity: 1, days: ['Monday'], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }, { startDate: '2026-11-13', frequencyUnit: 'Day', frequencyQuantity: 1 }],
   ] as const)('keeps %s the person answered when a later free read of the phrase proposes a repeat', async (_label, answer, laterRead, expected) => {

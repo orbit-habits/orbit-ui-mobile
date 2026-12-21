@@ -385,11 +385,13 @@ export function CreateHabitModal({
 
       startRequest()
       try {
+        const title = data.isGeneral
+          ? data.title.trim()
+          : getHabitPhraseTitle(data.title, resolveSupportedLocale(locale), phraseOwnershipRef.current, guided)
         if (isSubHabitMode) {
-          const subRequest = buildSubHabitRequest(data, reminderTimes, tags.selectedTagIds)
+          const subRequest = buildSubHabitRequest({ ...data, title }, reminderTimes, tags.selectedTagIds)
           await createSubHabit.mutateAsync({ parentId: parentHabit.id, data: subRequest })
         } else {
-          const title = getHabitPhraseTitle(data.title, resolveSupportedLocale(locale), phraseOwnershipRef.current, guided)
           const request = buildCreateHabitRequest({ ...data, title }, reminderTimes, tags.selectedTagIds, selectedGoalIds, subHabitValues)
           const created = await createHabit.mutateAsync(request)
           if (guided && getAccountGeneration() === submittingAccount) {
