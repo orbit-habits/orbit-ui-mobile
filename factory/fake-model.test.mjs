@@ -35,3 +35,7 @@ test("a plain message gets a short text when no JSON answer is required", async 
 test("Plan my week fails the turn as a provider that is down", async () => {
   assert.equal((await ask("Plan my week", "You are Orbit.")).status, 500)
 })
+
+test("a card answer to a question that holds Plan my week fails the turn", async () => {
+  assert.equal((await ask("Plan my week: when do you want to walk?\nMorning", "You are Orbit.")).status, 500)
+})

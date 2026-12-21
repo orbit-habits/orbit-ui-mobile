@@ -33,10 +33,10 @@ export function proposal(input) {
 /** A composition client asks for a tool-free reply as {"aiMessage", "kind":"answer"}, and a plain text is no answer for it. */
 const asksForJsonAnswer = (request) => JSON.stringify(request).includes("kind=answer")
 
-/** True when the last user message is "Plan my week": the flow of a failed turn needs a provider that is down. */
+/** True when the last user message holds "Plan my week", also as the question of a card that it answers: the flows of a failed turn need a provider that is down. */
 export function failsTurn(input) {
   const user = input.filter((item) => item.type === "message").findLast((item) => item.role === "user")
-  return /^Plan my week$/i.test(user ? textOf(user).trim() : "")
+  return /Plan my week/i.test(user ? textOf(user) : "")
 }
 
 /** Every required field of the tool, null unless the proposal sets it. */
