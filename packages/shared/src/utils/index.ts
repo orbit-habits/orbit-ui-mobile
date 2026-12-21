@@ -925,7 +925,6 @@ export type { MoveParentOption, MoveParentPickerProps, MoveParentRowProps, MoveT
 export { optimisticMoveHabitParent } from './habit-parent-optimistic'
 
 export { TODAY_LAUNCH_SPAN_NAME, sampleTodayLaunch, startTodayLaunchTiming, isTodayLaunchCache } from './today-launch'
-export { TAP_RESPONSE_SPAN_NAME, TAP_RESPONSE_SLOW_MS, sampleOrbitSpans, observeTapResponse } from './tap-response'
 
 export { readHabitRecurrencePhrase, type HabitRecurrence, type HabitRecurrencePhrase } from './habit-recurrence-phrase'
 
