@@ -19,7 +19,6 @@ appId: org.useorbit.app
     visible:
       id: "composer-voice-row"
     timeout: 20000
-- waitForAnimationToEnd
 - assertVisible:
     text: "Stop|Parar"
     rightOf:
