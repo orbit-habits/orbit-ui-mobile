@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { background, slotOf, until } from "./app.mjs"
-import { credentialsOf, evaluationEnvironment } from "./evaluate.mjs"
+import { credentialsOf, evaluationEnvironment, holdSlot } from "./evaluate.mjs"
 
 const ports = slotOf(9)
 const settings = evaluationEnvironment(ports, { commit: "c".repeat(40), key: "key", certificate: { file: "a.pem", key: "a.key" }, ids: ["one", "two"] })
@@ -51,5 +51,26 @@ test("each account of an evaluation can sign in again when a refresh fails", () 
     assert.equal(account.email, emails[index])
     assert.equal(account.refreshToken, `refresh-${index}`)
     for (const field of ["email", "code", "smokeBypass"]) assert.ok(typeof account[field] === "string" && account[field].trim(), field)
+  }
+})
+
+test("a second evaluation waits for the first, and takes the lock of a process that ended", async () => {
+  const state = mkdtempSync(join(tmpdir(), "evaluate-lock-"))
+  try {
+    const lock = join(state, "evaluation.lock")
+    const release = await holdSlot(state, 10)
+    assert.equal(readFileSync(lock, "utf8"), String(process.pid))
+    let second = null
+    const waiting = holdSlot(state, 10).then((give) => (second = give))
+    await new Promise((done) => setTimeout(done, 50))
+    assert.equal(second, null)
+    release()
+    ;(await waiting)()
+    assert.equal(existsSync(lock), false)
+    writeFileSync(lock, "999999")
+    ;(await holdSlot(state, 10))()
+    assert.equal(existsSync(lock), false)
+  } finally {
+    rmSync(state, { recursive: true, force: true })
   }
 })

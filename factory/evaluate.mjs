@@ -5,7 +5,7 @@
  * node factory/evaluate.mjs <block-first|change-plan> [must-pass|other [promptfoo option]...]
  */
 import { spawn } from "node:child_process"
-import { existsSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { get } from "node:https"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -103,6 +103,40 @@ function prepareAccounts({ database }, ids, path) {
   setFlags({ database }, path === "change-plan" ? [] : ["ai_change_plan"])
 }
 
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code === "EPERM"
+  }
+}
+
+/**
+ * One evaluation at a time: each run uses the API, the database and the accounts of slot 9. A run waits while the process
+ * named in the lock file lives, and it takes the lock of a process that ended. The returned function gives the lock back.
+ */
+export async function holdSlot(state, wait = 60_000) {
+  const lock = join(state, "evaluation.lock")
+  let told = false
+  for (;;) {
+    try {
+      writeFileSync(lock, String(process.pid), { flag: "wx" })
+      return () => rmSync(lock, { force: true })
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error
+    }
+    const holder = Number(readFileSync(lock, "utf8"))
+    if (!alive(holder)) {
+      rmSync(lock, { force: true })
+      continue
+    }
+    if (!told) console.log(`The evaluation of process ${holder} uses slot ${SLOT}. This run starts when it ends.`)
+    told = true
+    await new Promise((done) => setTimeout(done, wait))
+  }
+}
+
 /** What the evaluations of this computer cost today, in USD. The API counts it against its daily limit. */
 const spentToday = ({ database }) =>
   Number(psql(`SELECT coalesce(sum("ChargedMicroDollars"), 0) / 1000000.0 FROM "AiBudgetCalls" WHERE "EvalDateUtc" = (now() AT TIME ZONE 'utc')::date`, database))
@@ -112,6 +146,15 @@ async function main([path, run, ...options]) {
     throw new Error("usage: evaluate.mjs <block-first|change-plan> [must-pass|other [promptfoo option]...]")
   }
   const target = context(SLOT)
+  const release = await holdSlot(target.state)
+  try {
+    await evaluate(target, path, run, options)
+  } finally {
+    release()
+  }
+}
+
+async function evaluate(target, path, run, options) {
   const { ports, api, ui, state } = target
   const astra = join(ui, "evals", "astra")
   const origin = `https://localhost:${ports.api}`
@@ -120,6 +163,7 @@ async function main([path, run, ...options]) {
   const key = must("aws", ["ssm", "get-parameter", "--with-decryption", "--name", EVAL_KEY, "--query", "Parameter.Value", "--output", "text"])
   await upServices(target)
   must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
+  if (!existsSync(join(astra, "node_modules"))) must("npm", ["ci", "--no-audit", "--no-fund"], { cwd: astra })
   must("node", [join(astra, "generate-catalog.mjs"), api], { cwd: ui })
 
   await start(target, origin, evaluationEnvironment(ports, { commit, key, certificate }))
