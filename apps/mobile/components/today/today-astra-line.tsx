@@ -80,10 +80,10 @@ export function TodayAstraLine({ text, destination, role = 'button', onPress, di
         <View ref={mascotRef} accessible={false} style={{ width: 48, flexShrink: 0, alignItems: 'center' }}>
           {guided ? <OrbitMascot size={48} live="withLead" state={mascotState} lookAt={lookAt} turnKey={turnKey} /> : <OrbitMascot size={48} live="withLead" />}
         </View>
-        {loading ? <View testID="summary-skeleton" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.skeleton, { minHeight: type.lineHeight * 2 }]}>
+        {loading ? <View testID="summary-skeleton" accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.skeleton, { minHeight: styles.orbitLineText.lineHeight * 2 }]}>
           <View style={styles.placeholder}><Skeleton variant="fill" grouped /></View>
           <View style={[styles.placeholder, styles.placeholderShort]}><Skeleton variant="fill" grouped /></View>
-        </View> : <Animated.View testID="today-astra-sentence" style={[styles.sentence, { minHeight: type.lineHeight * 2 }, sentenceStyle]}>
+        </View> : <Animated.View testID="today-astra-sentence" style={[styles.sentence, { minHeight: styles.orbitLineText.lineHeight * 2 }, sentenceStyle]}>
           <Text numberOfLines={2} ellipsizeMode="tail" style={[type, { color: tokens.fg2 }]}>
             {text}
           </Text>

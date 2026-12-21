@@ -1849,6 +1849,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 .today-astra-line {
+  --today-astra-room: calc(2 * 16px * 1.4);
   position: relative;
   display: flex;
   align-items: center;
@@ -1907,8 +1908,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  /* Two lines of the smaller type, so the card keeps its height when the guided flows flag answers after the first frame and the type size changes. */
-  min-height: 44px;
+  /* The room of two lines at the guided size, in each state: the guided flag can resolve after the first frame, and 2lh would then follow the 14 px type and move the habit row below by 2 px. */
+  min-height: var(--today-astra-room);
 }
 
 .today-astra-sentence > span:not([data-summary-skeleton], .sr-only) {

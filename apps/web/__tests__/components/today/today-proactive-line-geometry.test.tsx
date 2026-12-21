@@ -107,7 +107,7 @@ describe('Hoje proactive line perimeter', () => {
       expect(geometry.outlineStyle).toBe('solid')
       expect(geometry.shadow).toBe('none')
       expect(geometry.height).toBeGreaterThanOrEqual(48)
-      expect(geometry.sentenceHeight).toBeLessThanOrEqual(geometry.lineHeight * 2 + 1)
+      expect(geometry.sentenceHeight).toBeLessThanOrEqual(Math.max(geometry.lineHeight * 2 + 1, 2 * 16 * 1.4 + 0.01))
       expect(geometry.mascot.width).toBe(48)
       expect(geometry.mascot.left).toBeGreaterThanOrEqual(geometry.line.left)
       expect(geometry.mascot.bottom).toBeLessThanOrEqual(geometry.line.bottom)

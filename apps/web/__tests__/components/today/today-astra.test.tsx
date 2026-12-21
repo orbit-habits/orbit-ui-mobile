@@ -274,7 +274,7 @@ describe('web Today Astra', () => {
             background: appearance.expectedBackground, clamp: '2', feedbackEvents: 'none', feedbackInset: '0px', feedbackOpacity: '0', overflow: false,
           })
           expect(appearance.height).toBeGreaterThanOrEqual(48)
-          expect(appearance.proseHeight).toBeLessThanOrEqual(appearance.lineHeight * 2)
+          expect(appearance.proseHeight).toBeLessThanOrEqual(Math.max(appearance.lineHeight * 2, 2 * 16 * 1.4) + 0.01)
           expect(appearance.name).toBe(appearance.fullText)
           if (fontSize === 28) expect(appearance.height).toBeGreaterThan(48)
           expect(contrastOnSurface(appearance.textColor, [appearance.canvas, appearance.background])).toBeGreaterThanOrEqual(4.5)
