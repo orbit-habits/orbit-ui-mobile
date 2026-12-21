@@ -1,7 +1,7 @@
 import type { FabProps } from '@orbit/shared/contracts/actions'
 import { FAB_SIZE } from '@orbit/shared/theme'
 import { StyleSheet, type PressableProps } from 'react-native'
-import { useMemo } from 'react'
+import { cloneElement, isValidElement, useMemo } from 'react'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { MotionPressable } from '@/components/ui/motion-pressable'
@@ -12,6 +12,9 @@ export function Fab({ label, children, onClick, ...buttonProps }: Readonly<FabPr
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
+  const glyph = isValidElement<{ color?: string }>(children) && children.props.color === undefined
+    ? cloneElement(children, { color: tokens.fgOnPrimary })
+    : children
 
   return (
     <MotionPressable
@@ -28,7 +31,7 @@ export function Fab({ label, children, onClick, ...buttonProps }: Readonly<FabPr
         },
       ]}
     >
-      {children}
+      {glyph}
     </MotionPressable>
   )
 }

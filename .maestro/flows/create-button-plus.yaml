@@ -1,0 +1,34 @@
+# A person signs in with one habit on Today and sees the create button with a white plus sign.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "fab"
+    timeout: 20000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertScreenshot:
+          path: parts/create-button-plus-android.png
+          cropOn:
+            id: "fab"
+          thresholdPercentage: 99.5
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertScreenshot:
+          path: parts/create-button-plus-ios.png
+          cropOn:
+            id: "fab"
+          thresholdPercentage: 99.5
