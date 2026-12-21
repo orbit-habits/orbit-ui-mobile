@@ -21,9 +21,12 @@ const PAYMENT_SETTINGS = [
 /** The reset of a fixture accepts only the names of evaluation accounts. No mail leaves a local API. */
 const emailOf = (key) => `thomaslrgregorio+orbit-eval-${ACCOUNTS.indexOf(key) + 1}@gmail.com`
 
-/** The settings of the API of an evaluation: the local settings, the checks and the daily limit of staging, and the key of the evaluation. */
+/**
+ * The settings of the API of an evaluation: the local settings, the checks and the daily limit of staging, and the key of the evaluation.
+ * An evaluation measures the real model, so the API keeps its own model address and never talks to the stand-in model of a slot.
+ */
 export const evaluationEnvironment = (ports, { commit, key, certificate, ids = [] }) => ({
-  ...apiEnvironment(ports),
+  ...Object.fromEntries(Object.entries(apiEnvironment(ports)).filter(([name]) => name !== "AI__BaseUrl")),
   ASPNETCORE_ENVIRONMENT: "Staging",
   ASPNETCORE_URLS: `https://localhost:${ports.api}`,
   Kestrel__Certificates__Default__Path: certificate.file,
