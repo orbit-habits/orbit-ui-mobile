@@ -440,6 +440,37 @@ describe('the create surface behind orbit_guided_flows', () => {
     expect(sent).not.toHaveProperty('dueDate')
   })
 
+  it.each([
+    ['pt-BR', 'alongar todo dia às 7h', 'alongar'],
+    ['en', 'stretch every day at 7am', 'stretch'],
+  ] as const)('drops the schedule words from the saved title of a sub-habit and keeps the schedule in %s', async (locale, sentence, title) => {
+    state.locale = locale
+    const parent = createMockHabit({ id: 'parent-1', title: 'Treino', isFlexible: true, frequencyUnit: 'Week', frequencyQuantity: 3, dueTime: null })
+    render(<QueryClientProvider client={new QueryClient()}><CreateHabitModal open onOpenChange={vi.fn()} parentHabit={parent} /></QueryClientProvider>)
+    await waitFor(() => expect(document.querySelector('[data-question-flow]')).not.toBeNull())
+    await phrase(sentence)
+    await press(messages().habits.flow.reminder.no)
+    await press(messages().common.create)
+    expect(state.subCreate).toHaveBeenCalledTimes(1)
+    const sent = (state.subCreate.mock.calls[0]![0] as { parentId: string; data: Record<string, unknown> })
+    expect(sent.parentId).toBe('parent-1')
+    expect(sent.data).toMatchObject({ title, frequencyUnit: 'Day', frequencyQuantity: 1, dueTime: '07:00' })
+  })
+
+  it('keeps the schedule words in the title of a child of a General parent', async () => {
+    state.locale = 'pt-BR'
+    const parent = createMockHabit({ id: 'parent-1', title: 'Casa', isGeneral: true, frequencyUnit: null, frequencyQuantity: null, dueTime: null })
+    render(<QueryClientProvider client={new QueryClient()}><CreateHabitModal open onOpenChange={vi.fn()} parentHabit={parent} /></QueryClientProvider>)
+    await waitFor(() => expect(document.querySelector('[data-question-flow]')).not.toBeNull())
+    await phrase('alongar todo dia às 7h')
+    await press(ptBR.common.create)
+    expect(state.subCreate).toHaveBeenCalledTimes(1)
+    const sent = (state.subCreate.mock.calls[0]![0] as { data: Record<string, unknown> }).data
+    expect(sent.title).toBe('alongar todo dia às 7h')
+    expect(sent).not.toHaveProperty('frequencyUnit')
+    expect(sent).not.toHaveProperty('dueTime')
+  })
+
   it('keeps the day the person answered when a later free read of the phrase proposes a repeat', async () => {
     state.locale = 'en'
     state.phraseRead

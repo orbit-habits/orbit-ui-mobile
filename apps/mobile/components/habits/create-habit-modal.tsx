@@ -466,9 +466,12 @@ export function CreateHabitModal({
 
     startRequest()
     try {
+      const title = data.isGeneral
+        ? data.title.trim()
+        : getHabitPhraseTitle(data.title, resolveSupportedLocale(i18n.language), phraseOwnershipRef.current, guided)
       if (isSubHabitMode) {
         const subRequest = buildSubHabitRequest(
-          data,
+          { ...data, title },
           reminderTimes,
           tags.selectedTagIds,
         )
@@ -477,7 +480,6 @@ export function CreateHabitModal({
           data: subRequest,
         })
       } else {
-        const title = getHabitPhraseTitle(data.title, resolveSupportedLocale(i18n.language), phraseOwnershipRef.current, guided)
         const request = buildCreateHabitRequest(
           { ...data, title },
           reminderTimes,
