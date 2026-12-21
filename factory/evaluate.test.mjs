@@ -18,6 +18,11 @@ test("the API of an evaluation has each setting that the staging checks refuse t
   assert.equal(settings.StagingEval__AccountIds, "one,two")
 })
 
+test("the API of an evaluation talks to the real model, not to the stand-in model of a slot", () => {
+  assert.equal(settings.AI__BaseUrl, undefined)
+  assert.equal(settings.AI__EvalApiKey, "key")
+})
+
 test("the fixture reset accepts the server and each account of an evaluation", () => {
   const origins = /disposableEvalOrigins = \[(.*)\]/.exec(reset)[1]
   assert.ok(origins.includes(`'${settings.ASPNETCORE_URLS}'`), origins)
