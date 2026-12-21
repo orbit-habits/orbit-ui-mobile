@@ -4674,8 +4674,8 @@
     "inApp": {
       "title": "Delete From Inside the App",
       "intro": "The fastest way to delete your account is from the app:",
-      "step1": "1. Open Orbit and go to the Profile tab.",
-      "step2": "2. Tap \"Delete account\".",
+      "step1": "1. Open Orbit and go to Profile.",
+      "step2": "2. Open Account and select \"Delete account\".",
       "step3": "3. We email you a 6-digit confirmation code.",
       "step4": "4. Enter the code to confirm. Your account is deactivated immediately."
     },
