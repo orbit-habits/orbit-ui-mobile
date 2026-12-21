@@ -76,7 +76,7 @@ test("a sub-habit is created through the evaluation API after a test run and an 
     assert.equal(child.status, 201, `${JSON.stringify(body)}: ${child.text}`)
   }
 
-  const tag = await call("POST", "/api/tags", { name: "Guard", color: "#112233" }, token)
+  const tag = await call("POST", "/api/tags", { name: `Guard ${Date.now()}`, color: "#112233" }, token)
   assert.equal(tag.status, 201, tag.text)
   const tagged = await call("POST", `/api/habits/${parentId}/sub-habits`, { title: "Tagged", tagIds: [JSON.parse(tag.text).id] }, token)
   assert.equal(tagged.status, 201, tagged.text)
