@@ -1,6 +1,6 @@
 ---
 name: ios-generate
-description: Build the current checkout as Orbit Staging for an iPhone simulator, install it and open it in Xcode Device Hub. Use for a fresh local iOS build or /ios-generate. For TestFlight publishing use /ios-release.
+description: Build the current checkout as Orbit Staging for an iPhone simulator, install it and open it in Xcode Device Hub. Use for a fresh local iOS build or /ios-generate. For TestFlight publishing use /release.
 ---
 
 # iOS Generate

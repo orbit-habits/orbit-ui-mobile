@@ -1,5 +1,5 @@
-import { spawn, spawnSync } from "node:child_process"
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
@@ -70,57 +70,6 @@ export const processIsRunning = (pid) => {
   } catch {
     return false
   }
-}
-
-/** Interrupt only after the fake GitHub read has started its complete process tree. */
-export const interruptGithubRead = async ({ path, args, env, signal, pidFile, descendantPidFile, startupTimeoutMs = 60000, cleanupPids = () => [] }) => {
-  const child = spawn(process.execPath, [path, ...args], {
-    env: { ...process.env, ...env }, detached: process.platform !== "win32",
-  })
-  const killTree = () => {
-    if (process.platform === "win32") {
-      spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true })
-      return
-    }
-    try { process.kill(-child.pid, "SIGKILL") } catch { /* the process group may have already exited */ }
-  }
-  let stdout = ""
-  let stderr = ""
-  child.stdout.on("data", (chunk) => { stdout += chunk })
-  child.stderr.on("data", (chunk) => { stderr += chunk })
-  let exited = false
-  child.once("exit", () => { exited = true })
-  const closed = new Promise((resolve) => child.once("close", (status, signal) => resolve({ status, signal })))
-  const readPid = (file) => existsSync(file) ? Number(readFileSync(file, "utf8")) : null
-  const startupDeadline = Date.now() + startupTimeoutMs
-  let pids
-  while (true) {
-    pids = [readPid(pidFile), readPid(descendantPidFile)]
-    if (pids.every(processIsRunning) || exited || Date.now() >= startupDeadline) break
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  const started = !exited && pids.every(processIsRunning)
-  const startupError = started ? null : exited
-    ? "Tool exited before both GitHub shim pid files held live pids"
-    : `GitHub shim pid files did not hold live pids within ${startupTimeoutMs}ms`
-  if (started) child.kill(signal)
-  else if (!exited) killTree()
-  const watchdog = setTimeout(killTree, 3000)
-  const exit = await closed
-  clearTimeout(watchdog)
-  // Extra cleanup pids must not turn an unreported process tree into successful GitHub startup.
-  pids = [...pids, child.pid, ...cleanupPids()]
-  const cleanupDeadline = Date.now() + 1000
-  while (pids.some(processIsRunning) && Date.now() < cleanupDeadline) {
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  const terminated = pids.every((pid) => !processIsRunning(pid))
-  for (const pid of pids) {
-    if (processIsRunning(pid)) {
-      try { process.kill(pid, "SIGKILL") } catch { /* the child can exit before cleanup */ }
-    }
-  }
-  return { ...exit, started, startupError, terminated, stdout, stderr }
 }
 
 /**
@@ -197,28 +146,9 @@ export const orcaEnv = (plan) => {
   return {
     ORCA_BIN: process.execPath,
     GH_BIN: process.execPath,
-    PULLFROG_BIN: process.execPath,
     NODE_OPTIONS: `--require "${ORCA_SHIM.replaceAll("\\", "/")}"`,
     ORBIT_ORCA_STUB: JSON.stringify(plan),
   }
-}
-
-/**
- * The environment of a case that tests the owner-step check: a vault file with two allowed steps, and a stand-in for the claude CLI
- * that answers from the text. A text with "rejects the build" holds a step outside the list. A text with "Type the SMS code" holds an allowed step.
- */
-export const ownerStepsEnv = (label) => {
-  const file = stage(`${label}/owner-steps.json`, JSON.stringify({ allowed: [{ id: "password-or-code", step: "Type a password or a code." }, { id: "payment", step: "Make a payment." }], judge: { model: "stand-in", timeoutSeconds: 20, prompt: ["Judge the TEXT.", "{{ALLOWED}}"] } }))
-  const bin = stage(`${label}/claude`, `#!/usr/bin/env node
-const prompt = process.argv[process.argv.length - 1]
-const text = prompt.slice(prompt.indexOf("TEXT:"))
-const steps = []
-if (text.includes("rejects the build")) steps.push({ quote: "The owner rejects the build in the store console.", category: "other" })
-if (text.includes("Type the SMS code")) steps.push({ quote: "Type the SMS code.", category: "password-or-code" })
-process.stdout.write(JSON.stringify({ structured_output: { steps } }))
-`)
-  chmodSync(bin, 0o755)
-  return { OWNER_STEPS_FILE: file, OWNER_STEPS_CLAUDE_BIN: bin }
 }
 
 export const run = (file, argv, options = {}) => {
@@ -232,8 +162,7 @@ export const run = (file, argv, options = {}) => {
     encoding: "utf8",
     cwd: options.cwd ?? REPO_ROOT,
     input: options.input ?? "",
-    // The owner-step check reads a vault file that a test machine may have, so a case that does not test it gets a missing file and the check cannot run.
-    env: { ...process.env, OWNER_STEPS_FILE: join(root, "no-owner-steps.json"), ...(options.env ?? {}) },
+    env: { ...process.env, ...(options.env ?? {}) },
     timeout: 180000,
   })
   return {
@@ -265,15 +194,6 @@ export const check = (file, name, argv, expect, options = {}) => {
   }
   T(`${file}: ${name}`, true)
   return result
-}
-
-/** A copy of one tool and of tools/lib under the fixture root, so a case can run the tool beside a stub of its sibling files. */
-export const stageTool = (label, tool) => {
-  const base = join(root, "staged", label)
-  mkdirSync(join(base, "tools"), { recursive: true })
-  cpSync(join(TOOLS_DIR, tool), join(base, "tools", tool))
-  cpSync(join(TOOLS_DIR, "lib"), join(base, "tools", "lib"), { recursive: true })
-  return { path: join(base, "tools", tool), base }
 }
 
 /** A real git repository with a bare origin and one commit on main, under the fixture root. */

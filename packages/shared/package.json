@@ -47,7 +47,6 @@
     "test:barrel-import": "vitest run --config vitest.barrel-import.config.ts",
     "test:theme": "vitest run src/__tests__/theme.test.ts",
     "generate:zod": "node scripts/generate-contract.mjs",
-    "mutation": "stryker run",
     "clean": "rm -rf dist"
   },
   "dependencies": {
@@ -61,8 +60,6 @@
   "devDependencies": {
     "@fast-check/vitest": "^0.5.0",
     "@orval/zod": "^8.46.0",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/istanbul-lib-coverage": "^2.0.6",
     "@types/istanbul-lib-report": "^3.0.3",
     "@types/istanbul-reports": "^3.0.4",

@@ -228,7 +228,7 @@ describe.each(consumers.map((consumer) => ({ ...consumer, label: consumer.task ?
   }, 30_000)
 })
 
-const skippedDirectories = new Set(['node_modules', '.next', '.expo', '.turbo', '.gradle', '.stryker-tmp', 'coverage',
+const skippedDirectories = new Set(['node_modules', '.next', '.expo', '.turbo', '.gradle', 'coverage',
   'dist', 'build', 'android', 'ios', 'target'])
 const codeFile = /\.[cm]?[jt]sx?$/
 const compiledFile = /\.(?:[cm]?tsx?|jsx)$/

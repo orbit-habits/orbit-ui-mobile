@@ -15,7 +15,7 @@ test("this repository drops no error without a comment that says why", () => {
   assert.equal(result.status, 0, `${result.stdout}${result.stderr}`)
 })
 
-test("the check fails on the instance of the class that Pullfrog named", () => {
+test("the check fails on an empty catch in tools/lib", () => {
   const root = mkdtempSync(join(tmpdir(), "empty-catch-"))
   try {
     execFileSync("git", ["init", "-q"], { cwd: root })
