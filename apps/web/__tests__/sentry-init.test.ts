@@ -56,7 +56,7 @@ describe.each([
         release: 'a'.repeat(40),
         environment: environment || 'production',
         ...(runtime === 'browser'
-          ? { tracesSampler: expect.any(Function), tunnel: SENTRY_TUNNEL_ROUTE }
+          ? { tracesSampler: expect.any(Function), beforeSendTransaction: expect.any(Function), tunnel: SENTRY_TUNNEL_ROUTE }
           : { tracesSampleRate: 0 }),
         sendDefaultPii: false,
         beforeSend: beforeSendEvent,

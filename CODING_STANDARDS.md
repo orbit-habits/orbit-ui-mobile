@@ -22,6 +22,7 @@ The lint rules and the tests name a rule of this file by its id. A lint rule, th
 - PERF-11 A prefetch of a neighbour day passes `staleTime: 'static'`, so it reads only a day with no data. A stale day reads again when the person opens it. Check: `apps/web/__tests__/hooks/use-habit-day-navigation.test.tsx` and `apps/mobile/__tests__/hooks/use-habit-day-navigation.test.tsx`.
 - PERF-12 A mobile tab switch renders the tab layout once: the scene motion lives in `Animated` values that an effect writes, never in state set during render. Check: `apps/mobile/__tests__/lib/tab-scene-motion.test.tsx`.
 - PERF-13 A mobile tab renders nothing while another tab shows: the `screenLayout` of the tabs freezes it after its fade. `freezeOnBlur` has no effect in Expo Router. Check: `apps/mobile/__tests__/app/tab-freeze.test.tsx`.
+- PERF-14 A tap answers in 200 ms or less in the real apps, and `packages/shared/src/utils/tap-response.ts` measures it: one Event Timing observer sends the span `ui.tap.response` for the first tap of an app start and for each tap above 200 ms, with 0 React renders and no text of a person. Check: `packages/shared/src/__tests__/tap-response.test.ts`, `apps/web/e2e/flows/log-habit.spec.ts` and `.maestro/flows/tap-response.yaml`.
 
 ## Tests
 

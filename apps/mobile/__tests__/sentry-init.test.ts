@@ -31,6 +31,7 @@ describe('initSentry deployment environment', () => {
         sendDefaultPii: false,
         tracesSampler: expect.any(Function),
         beforeSend: beforeSendEvent,
+        beforeSendTransaction: expect.any(Function),
       })
     },
   )

@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type BrowserContext } from '@playwright/test'
 
 type Person = 'free' | 'pro' | 'new' | 'signed-out'
 type Language = 'en' | 'pt-BR'
@@ -7,6 +7,19 @@ async function send(request: APIRequestContext, method: 'post' | 'put', path: st
   const response = await request[method](`/api/${path}`, { data })
   expect(response.ok(), `${method} ${path}: ${response.status()}`).toBe(true)
   return response
+}
+
+type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>
+
+const workerSessions = new Map<string, Cookies>()
+
+// WHY: The API takes 30 sign-in calls a minute from one address, so a sign-in for each test ends in 429, https://github.com/orbit-habits/orbit-api/blob/main/src/Orbit.Infrastructure/Services/DistributedRateLimitService.cs
+async function signIn(context: BrowserContext, email: string, language: Language) {
+  const kept = workerSessions.get(email)
+  if (kept) return context.addCookies(kept)
+  await send(context.request, 'post', 'auth/send-code', { email, language })
+  await send(context.request, 'post', 'auth/verify-code', { email, code: '424242', language })
+  workerSessions.set(email, await context.cookies())
 }
 
 /**
@@ -20,8 +33,7 @@ export const test = base.extend<{ person: Person; language: Language }>({
   page: async ({ page, person, language }, provide, { parallelIndex }) => {
     if (person !== 'signed-out') {
       const email = `web${parallelIndex}${person === 'pro' ? '-pro' : ''}@orbit.test`
-      await send(page.request, 'post', 'auth/send-code', { email, language })
-      await send(page.request, 'post', 'auth/verify-code', { email, code: '424242', language })
+      await signIn(page.context(), email, language)
       await send(page.request, 'post', 'profile/reset')
       await send(page.request, 'put', 'profile/language', { language })
       if (person !== 'new') {
