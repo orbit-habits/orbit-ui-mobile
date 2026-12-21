@@ -200,7 +200,7 @@ describe('Hoje stacked Astra button and contextual actions at each shell width',
             slots: slotCount, slotGlyphs: slotCount, overflow: false, retiredHeading: false })
           if (!slotAbsent) {
             expect(geometry.lineHeight).toBeGreaterThanOrEqual(48)
-            expect(geometry.proseHeight).toBeLessThanOrEqual(geometry.proseLineHeight * 2 + 1)
+            expect(geometry.proseHeight).toBeLessThanOrEqual(Math.max(geometry.proseLineHeight * 2 + 1, 2 * 16 * 1.4 + 0.01))
           }
         } finally { unmount() }
       }

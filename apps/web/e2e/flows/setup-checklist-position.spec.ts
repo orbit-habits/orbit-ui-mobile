@@ -15,7 +15,7 @@ test('the Get started card does not move the habit row after Today shows it', as
     ;(window as unknown as { rowTops: number[] }).rowTops = tops
     const record = () => {
       const row = document.querySelector('[data-habit-check]')
-      if (row) tops.push(Math.round(row.getBoundingClientRect().top))
+      if (row) tops.push(Math.round(row.getBoundingClientRect().top * 100) / 100)
       requestAnimationFrame(record)
     }
     requestAnimationFrame(record)
@@ -26,6 +26,8 @@ test('the Get started card does not move the habit row after Today shows it', as
   await expect(row).toBeVisible()
   const card = page.getByRole('heading', { name: en.today.setupChecklist.title })
   await expect(card).toBeVisible()
+  await expect(page.locator('[data-summary-skeleton]')).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator('.today-astra-sentence').first()).toHaveText(/\S/)
   await page.waitForTimeout(500)
 
   const tops = await page.evaluate(() => (window as unknown as { rowTops: number[] }).rowTops)
