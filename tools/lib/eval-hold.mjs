@@ -64,5 +64,5 @@ export const recordGate = (stateDir, summary) => {
   writeFileSync(join(stateDir, GATE_FILE), `${JSON.stringify({ ...gateRecords(stateDir), [commit]: summary.status })}\n`)
 }
 
-/** True when the newest merged report of the core gate for this API commit passed. */
-export const gatePassed = (stateDir, commit) => gateRecords(stateDir)[commit] === "pass"
+/** The API commits whose newest merged report of the core gate passed. */
+export const passedCommits = (stateDir) => Object.entries(gateRecords(stateDir)).filter(([, status]) => status === "pass").map(([commit]) => commit)

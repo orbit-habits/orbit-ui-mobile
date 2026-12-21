@@ -11,7 +11,7 @@
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { gatePassed, liveHold, stateDirectory } from "../tools/lib/eval-hold.mjs"
+import { liveHold, passedCommits, stateDirectory } from "../tools/lib/eval-hold.mjs"
 import { REPOSITORIES, TEST_PATH, sleep } from "./shared.mjs"
 
 /** The API paths that change what the assistant reads or does. Production takes them only after the evaluation passed on staging. */
@@ -66,6 +66,21 @@ function brings(repository, paths, from, to) {
   return ahead > 0 && (files.length >= 300 || files.some((file) => paths.test(file) && !TEST_PATH.test(file)))
 }
 
+/**
+ * True when `target` holds the AI code of a commit whose evaluation passed: that commit is `target` or an older commit of
+ * its history, and no commit since then changed an AI path. A change outside the AI needs no new paid evaluation.
+ * `compare(from, to)` gives the `status` and the changed `files` of the GitHub compare of the two commits.
+ */
+export function evaluated(target, passed, compare) {
+  return passed.some((commit) => {
+    if (commit === target) return true
+    const { status, files } = compare(commit, target)
+    return status === "ahead" && files.length < 300 && !files.some((file) => AI.test(file) && !TEST_PATH.test(file))
+  })
+}
+
+const compareOf = (repository) => (from, to) => api(`repos/${repository}/compare/${from}...${to}`, "{status: .status, files: [.files[]?.filename]}")
+
 /** The next shared version and the build counters, from the records of the past releases. */
 export function nextMobile(android, ios) {
   const versions = [...android, ...ios].map((entry) => entry.app_version.split(".").map(Number))
@@ -107,7 +122,7 @@ export async function release(environment, { dryRun = false, say = console.log }
       tell("api waits, because an evaluation of the AI runs on staging")
       continue
     }
-    if (service.name === "api" && environment === "production" && brings(service.repository, AI, live, target) && !gatePassed(stateDirectory(), target)) {
+    if (service.name === "api" && environment === "production" && brings(service.repository, AI, live, target) && !evaluated(target, passedCommits(stateDirectory()), compareOf(service.repository))) {
       throw new Error(`the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run the ai-eval skill on staging first.`)
     }
     if (!dryRun) {
