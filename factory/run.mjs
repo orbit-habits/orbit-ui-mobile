@@ -35,6 +35,8 @@ const DAY = 86_400_000
 // ---------------------------------------------------------------- decisions
 
 const labels = (ticket) => ticket.labels.map((label) => label.name)
+/** The label that routes a filed ticket to its repository: `ui`, `api` or `landing`, as an agent names it. */
+const repoLabel = (name) => (SOURCES[name] ? [`repo:${name}`] : [])
 
 /**
  * The tickets that a run may take now, the most urgent first. A ticket that an urgent ticket waits for is as urgent.
@@ -498,7 +500,8 @@ async function untilMoved(name, number, head) {
 async function close(ticket, slot, result) {
   await gh(["issue", "close", String(ticket.number), "-R", TICKETS, "--comment", pullTextOf(ticket, result)])
   for (const found of (result.found ?? []).slice(0, 3)) {
-    say(`#${ticket.number} filed ${await fileBug(found.title.slice(0, 200), `${found.body}\n\nFound in the work on #${ticket.number}.`)}`)
+    const route = [...repoLabel(found.repo), ...labels(ticket).filter((name) => name === "priority:first")]
+    say(`#${ticket.number} filed ${await fileBug(found.title.slice(0, 200), `${found.body}\n\nFound in the work on #${ticket.number}.`, route)}`)
   }
   await discard(ticket, slot)
   return "done"
@@ -522,7 +525,7 @@ async function watchMain() {
       const [run] = runs
       if (!run || !["failure", "timed_out", "startup_failure"].includes(run.conclusion)) continue
       const log = await gh(["run", "view", String(run.id), "-R", repository, "--log-failed"]).catch((error) => error.message)
-      await fileBug(`main is red: ${workflow} of ${repository.split("/")[1]}`, `${run.html_url}\n\nFind the cause and make \`main\` green.\n\n\`\`\`\n${log.slice(-6000)}\n\`\`\``, ["priority:first"])
+      await fileBug(`main is red: ${workflow} of ${repository.split("/")[1]}`, `${run.html_url}\n\nFind the cause and make \`main\` green.\n\n\`\`\`\n${log.slice(-6000)}\n\`\`\``, ["priority:first", repository === REPOSITORIES.ui ? "repo:ui" : "repo:api"])
     }
   }
 }
@@ -538,14 +541,14 @@ async function makeVersion(slot, pool) {
   const agent = agentOf({ ticket, slot, folder, attempt: 1, pool })
   await agent.work("version", readFileSync(join(HERE, "version.md"), "utf8"), { fresh: true })
   const { found = [] } = readResult(folder) ?? {}
-  for (const problem of found) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, ["priority:first"])}`)
+  for (const problem of found) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, ["priority:first", ...repoLabel(problem.repo)])}`)
   await discard(ticket, slot)
   if (found.some((problem) => problem.blocks)) return `waits for ${found.filter((problem) => problem.blocks).length} blocking problems`
   try {
     const done = await release("staging", { say })
     return done.length > 0 ? `staging has ${done.length} new parts` : "staging already had everything"
   } catch (error) {
-    await fileBug(`The staging release stopped`, error.message, ["priority:first"])
+    await fileBug(`The staging release stopped`, error.message, ["priority:first", "repo:ui"])
     return `the staging release stopped: ${error.message}`
   }
 }

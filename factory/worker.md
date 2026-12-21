@@ -41,7 +41,7 @@ Write `result.json` in your folder, then stop:
   "proof": "the flow that failed before and passes now, and what you saw on the screen",
   "risk": "what could break, or none",
   "flows": ["apps/web/e2e/flows/name.spec.ts"],
-  "found": [{ "title": "another real bug", "body": "how to make it happen" }]
+  "found": [{ "title": "another real bug", "body": "how to make it happen", "repo": "ui | api | landing" }]
 }
 ```
 
