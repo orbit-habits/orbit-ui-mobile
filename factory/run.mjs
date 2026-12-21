@@ -77,10 +77,9 @@ const RISKY = [
 /** A change to sign-in, money or the database gets a second agent before the merge. Every other change merges on the checks. */
 export const isRisky = (paths) => paths.some((path) => !TEST_PATH.test(path) && RISKY.some((rule) => rule.test(path)))
 
-/** The account with room that is the least busy for its size. The order of the config breaks a tie. */
+/** The first account of the config with room, so the quota that must be used first stands first. */
 export function accountFor(accounts, running, resting, now = Date.now()) {
-  const load = (account) => (running[account.name] ?? 0) / account.agents
-  return accounts.filter((account) => (resting[account.name] ?? 0) <= now && load(account) < 1).sort((a, b) => load(a) - load(b))[0] ?? null
+  return accounts.find((account) => (resting[account.name] ?? 0) <= now && (running[account.name] ?? 0) < account.agents) ?? null
 }
 
 /** An account spends at most one seventh of its week for each day that began. Returns the time from which it has room. */
@@ -261,6 +260,9 @@ const evaluationKeyOf = () => {
   return evaluationKey ? { ORBIT_EVAL_KEY: evaluationKey } : {}
 }
 
+/** The models of an account, one for each attempt. The second one also reviews. An account with one model takes only first attempts. */
+export const modelsOf = ({ models }, account) => models[account.name] ?? models[account.engine]
+
 function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch = null, reason = "" }) {
   const env = { ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui"), ORBIT_API: join(folder, "api"), ...evaluationKeyOf() }
   const agent = {
@@ -274,9 +276,9 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
       let lost = 0
       for (let again = resumed; ; again = true) {
         const known = fresh ? null : agent.session
-        const account = await pool.take(known?.account)
-        const tiers = config().models[account.engine]
-        const tier = tiers[fresh ? tiers.length - 1 : attempt - 1]
+        const level = fresh ? 1 : attempt - 1
+        const account = await pool.take(known?.account, level)
+        const tier = modelsOf(config(), account)[level]
         const same = known?.account === account.name
         const build = step === "build"
         const text = textOf()
@@ -640,9 +642,10 @@ export function poolOf(read = config, tell = say) {
       weeks[account.name] = week
       writeFileSync(WEEKS, JSON.stringify(weeks))
     },
-    async take(preferred) {
+    async take(preferred, level = 0) {
       for (;;) {
-        const { accounts } = read()
+        const current = read()
+        const accounts = current.accounts.filter((account) => modelsOf(current, account)[level])
         const rests = Object.fromEntries(accounts.map((account) => [account.name, Math.max(resting[account.name] ?? 0, untilDayLine(account))]))
         const same = accounts.filter((account) => account.name === preferred)
         const account = accountFor(same, running, rests) ?? accountFor(accounts, running, rests)

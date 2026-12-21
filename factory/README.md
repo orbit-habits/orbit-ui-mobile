@@ -19,7 +19,9 @@ A lost network or a restart loses no work: the factory waits, and each agent goe
 | See what runs now | `node factory/run.mjs --status` |
 | Evaluate the Orbit AI with real model calls (`ai-eval` skill). One run at a time: a second run waits for the first. An agent runs only the situations of its ticket. | `node factory/evaluate.mjs change-plan` |
 
-`config.json` holds the number of places, the accounts and the models. The running factory reads it again for each agent. `agent.mjs` is the only file that starts a model. The factory runs only on the Claude accounts until the owner moves it to Codex. To move to Codex, replace the `claude` accounts in `config.json` with `{ "name": "codex", "engine": "codex", "home": "~/.codex", "agents": 6 }`.
+`config.json` holds the number of places, the accounts and the models. The running factory reads it again for each agent. `agent.mjs` is the only file that starts a model. The first account with room takes the work, so the order of the accounts is the order of their use. An account or an engine lists one model for each attempt, and the second model also reviews. An account with one model takes only first attempts.
+
+The engine `agy` is the Antigravity CLI with the login of `~/.gemini`. That login has one quota for the Gemini models and one for the Claude models, so each quota is an account here. The factory uses no Codex account until the owner moves it there. To move to Codex, replace the accounts in `config.json` with `{ "name": "codex", "engine": "codex", "home": "~/.codex", "agents": 6 }`.
 
 An account with `dayLine` spends at most one seventh of its week for each day that began, and then it rests until the next day. Its work goes on with another account. `chat` names the file where the chats of the owner write the use of the same account.
 
