@@ -141,7 +141,7 @@ describe.each(authLocales)('mobile auth composition in %s', (locale) => {
     setFixture('code', locale)
     const tree = render()
     act(() => (host(tree.root, 'TextInput')[0]!.props.onFocus as () => void)())
-    expect(mocks.revealInput).toHaveBeenCalledWith(expect.objectContaining({ measureInWindow: expect.any(Function) }))
+    expect(mocks.revealInput).toHaveBeenCalledWith(expect.objectContaining({ measureInWindow: expect.any(Function) }), undefined)
     act(() => tree.unmount())
   })
   it('keeps the wide panel centred while the keyboard is open', () => {

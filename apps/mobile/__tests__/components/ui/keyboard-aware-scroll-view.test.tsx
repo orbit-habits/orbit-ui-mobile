@@ -18,7 +18,7 @@ import {
   KeyboardAwareView,
   useKeyboardAwareInputReveal,
 } from '@/components/ui/keyboard-aware-scroll-view'
-import { KeyboardRevealGroup } from '@/components/ui/keyboard-reveal-group'
+import { KeyboardRevealActionContext, KeyboardRevealGroup } from '@/components/ui/keyboard-reveal-group'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
 
 const TestRenderer = require('react-test-renderer')
@@ -257,6 +257,48 @@ describe('KeyboardAwareScrollView (mobile)', () => {
       __emitKeyboardEvent('keyboardDidShow', { endCoordinates: { screenY: 400 } })
     })
     expect(measureSpy).not.toHaveBeenCalled()
+  })
+
+  describe('a card field above the chat composer at 360 x 640 with the keyboard open', () => {
+    const LIST = { y: 80, height: 141 }
+
+    function focusCardField(field: MeasureResult, action: MeasureResult | null) {
+      const scrollTo = vi.fn()
+      __setScrollToImpl(scrollTo)
+      __setMeasureInWindowImpl((callback, _props, name) => {
+        const { y, height } = name === 'ScrollView' ? LIST : field
+        callback(0, y, 360, height)
+      })
+      const save = { current: action && { measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => callback(32, action.y, 296, action.height) } }
+      let tree!: ReturnType<typeof TestRenderer.create>
+      TestRenderer.act(() => {
+        tree = TestRenderer.create(
+          <KeyboardAwareScrollView>
+            <KeyboardRevealActionContext.Provider value={save as unknown as React.RefObject<View | null>}>
+              <TypedTextInput accessibilityLabel="Title" />
+            </KeyboardRevealActionContext.Provider>
+          </KeyboardAwareScrollView>,
+        )
+      })
+      TestRenderer.act(() => tree.root.findByType(TextInput).props.onFocus({ nativeEvent: {} }))
+      TestRenderer.act(() => __emitKeyboardEvent('keyboardDidShow', { endCoordinates: { screenY: LIST.y + LIST.height } }))
+      const scrolled = scrollTo.mock.lastCall?.[0].y ?? 0
+      TestRenderer.act(() => tree.unmount())
+      return { top: field.y - scrolled, bottom: action ? action.y + action.height - scrolled : null, scrolled }
+    }
+
+    it('shows the whole field and the whole Save row when both fit', () => {
+      const shown = focusCardField({ y: 143, height: 54 }, { y: 221, height: 46 })
+      expect(shown.top).toBeGreaterThanOrEqual(LIST.y)
+      expect(shown.bottom).toBeLessThanOrEqual(LIST.y + LIST.height)
+    })
+
+    it.each([
+      ['the Save row is too far away to fit', { y: 420, height: 46 }],
+      ['the card has no Save row', null],
+    ])('shows the field alone when %s', (_case, action) => {
+      expect(focusCardField({ y: 230, height: 54 }, action).scrolled).toBe(230 + 54 - (LIST.y + LIST.height - 24))
+    })
   })
 
   describe('a field and its action at 375 x 667 with the keyboard top at 432', () => {

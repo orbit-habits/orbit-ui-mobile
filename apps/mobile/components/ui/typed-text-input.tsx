@@ -1,7 +1,7 @@
-import { forwardRef, useCallback, useEffect, useMemo, useRef, type ComponentProps } from 'react'
+import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, type ComponentProps } from 'react'
 import { markFieldBlurred, markFieldFocused } from '@/lib/focused-field'
 import { useKeyboardAwareInputReveal } from './keyboard-aware-scroll-view'
-import { useKeyboardRevealGroup } from './keyboard-reveal-group'
+import { KeyboardRevealActionContext, useKeyboardRevealGroup } from './keyboard-reveal-group'
 import { Platform, StyleSheet, TextInput, type StyleProp, type TextStyle } from 'react-native'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -35,6 +35,7 @@ export const TypedTextInput = forwardRef<TextInput, TypedTextInputProps>(
     }, [])
     const keyboardAware = useKeyboardAwareInputReveal()
     const revealGroup = useKeyboardRevealGroup()
+    const revealAction = useContext(KeyboardRevealActionContext)
     const assignRef = useCallback((node: TextInput | null) => {
       inputRef.current = node
       if (typeof ref === 'function') {
@@ -46,7 +47,7 @@ export const TypedTextInput = forwardRef<TextInput, TypedTextInputProps>(
     const revealTarget = () => revealGroup?.current ?? inputRef.current
     const reveal = () => {
       if (focusedRef.current) {
-        keyboardAware?.revealInput(revealTarget())
+        keyboardAware?.revealInput(revealTarget(), revealAction?.current)
       }
     }
     const { currentScheme, currentTheme } = useAppTheme()
