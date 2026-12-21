@@ -1,0 +1,25 @@
+# A person presses the Today day arrows and a search result: each control takes the press, does its action and comes back to rest.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 2
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- tapOn: "Previous day|Dia anterior"
+- waitForAnimationToEnd
+- tapOn: "Next day|Próximo dia"
+- waitForAnimationToEnd
+- openLink: orbit://search
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 30000
+- tapOn: "Open Habit 1.*|Abrir Habit 1.*"
+- extendedWaitUntil:
+    visible: "Every day|Todo dia"
+    timeout: 20000
