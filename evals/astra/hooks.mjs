@@ -22,13 +22,14 @@ import { holdApiRelease, releaseApiHold } from './eval-hold.mjs'
 const { buildChatClientContext } = await tsImport('../../packages/shared/src/chat/client-context.ts', import.meta.url)
 
 let completedResults = []
+let writtenResults = new Map()
 let selectedCases = []
 let runPath = null
 const accountAccess = new Map()
 const freshFreeWindows = new Set()
 
-function persistResults(results, expectedCases) {
-  writeResults(results)
+function persistResults(results, expectedCases, written) {
+  writeResults(results, undefined, written)
   const summary = summarize(results, expectedCases, runPath)
   const completeCorpus = descriptors.every(({ id }) => summary.cases.some((entry) => entry.id === id))
   summary.gateStatus = !completeCorpus && summary.status === 'pass' ? 'incomplete' : summary.status
@@ -38,6 +39,7 @@ function persistResults(results, expectedCases) {
 export async function beforeAll({ suite }) {
   runPath = runPathOf()
   completedResults = []
+  writtenResults = new Map()
   selectedCases = suite.tests.map(describeCase)
   accountAccess.clear()
   freshFreeWindows.clear()
@@ -166,7 +168,7 @@ async function prepareAttempt(test) {
 
 export function afterEach({ result }) {
   completedResults.push(result)
-  persistResults(completedResults, selectedCases)
+  persistResults(completedResults, selectedCases, writtenResults)
 }
 
 export function afterAll({ results, suite }) {

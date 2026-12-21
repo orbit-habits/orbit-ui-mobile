@@ -7,13 +7,16 @@ import { BLOCK_FIRST_PATH } from './trace-policy.mjs'
 
 const providerUnavailable = (entry) => entry.response?.output?.unavailable === true
 
-export function writeResults(results, directory = 'reports') {
+// `written` holds the row of each attempt that this run already wrote. The redaction of one attempt takes about 25 ms, so a
+// run that wrote every attempt again after each new one spent most of its time here.
+export function writeResults(results, directory = 'reports', written = new Map()) {
   openPrivateEvidence(directory)
   const repeats = new Map()
   const attempts = results.map((entry) => {
     const caseId = entry.testCase.metadata.id
     const repeat = (repeats.get(caseId) ?? 0) + 1
     repeats.set(caseId, repeat)
+    if (written.has(entry)) return written.get(entry)
     const unavailable = providerUnavailable(entry) || entry.response?.metadata?.astraPreconditionFailure === true
       || entry.gradingResult?.componentResults?.some(unavailableAssertion)
     const attempt = { caseId, repeat, pass: entry.success === true && !unavailable,
@@ -30,7 +33,9 @@ export function writeResults(results, directory = 'reports') {
       groundingEvidence: groundingEvidence(entry.response?.output ?? {}, entry.testCase.vars ?? {}),
     })
     writePrivateJson(`${directory}/${evidencePath(caseId, repeat)}`, evidence)
-    return Object.fromEntries(Object.keys(attempt).map((key) => [key, evidence[key]]))
+    const row = Object.fromEntries(Object.keys(attempt).map((key) => [key, evidence[key]]))
+    written.set(entry, row)
+    return row
   })
   writePrivateJson(`${directory}/results.json`, attempts)
 }

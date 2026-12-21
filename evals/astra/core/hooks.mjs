@@ -18,8 +18,8 @@ let run = null
 let pool = null
 const leased = new WeakSet()
 
-function persist(results) {
-  writeResults(results, run.directory)
+function persist(results, written) {
+  writeResults(results, run.directory, written)
   const summary = summarize(results, run.descriptors, { run: run.name, apiCommit: run.apiCommit, k: run.k, path: run.path })
   return { summary, markdown: writeReport(summary, run.directory) }
 }
@@ -54,7 +54,7 @@ export async function beforeAll({ suite }) {
     requireEvalTrace(key, features)
     requireRunPath(key, features, path)
   }
-  run = { name, directory: `reports/core-${name}`, descriptors, k: mustPassKOf(), path, apiCommit: health.commit, unmetered, results: [] }
+  run = { name, directory: `reports/core-${name}`, descriptors, k: mustPassKOf(), path, apiCommit: health.commit, unmetered, results: [], written: new Map() }
   persist(run.results)
   holdApiRelease({ name: `core-${name}`, commit: health.commit })
 }
@@ -103,9 +103,10 @@ export async function beforeEach({ test: shared }) {
 export function afterEach({ test, result }) {
   if (leased.delete(test.vars)) pool.release(test.vars.credentialKey)
   run.results.push(result)
-  persist(run.results)
+  persist(run.results, run.written)
 }
 
+// The last write covers every attempt again, so it also redacts a credential that the run learned after an attempt.
 export function afterAll({ results }) {
   releaseApiHold()
   const { summary, markdown } = persist(results)

@@ -77,16 +77,21 @@ function heldPreviewsOf(previews, written, vars) {
 // Private evidence of each attempt for the triage of a failure: the sanitized tool calls and answer of the last turn,
 // the held change list, the held previews and the saved state verdict. The summary files hold case identifiers, counts,
 // measurements, the failure reasons and the paths of this evidence, never the evidence itself.
-export function writeResults(results, directory) {
+// `written` holds the row of each attempt that this run already wrote. The redaction of one attempt takes about 25 ms, so a
+// run that wrote every attempt again after each new one spent most of its time here.
+export function writeResults(results, directory, written = new Map()) {
   openPrivateEvidence(directory)
   const attempts = attemptsOf(results).map(({ entry, attempt }) => {
+    if (written.has(entry)) return written.get(entry)
     const output = entry.response?.output ?? {}
     const evidence = attemptEvidence(entry, { ...attempt,
       heldChanges: changeList(output.previews, output.written ?? null).changes.map(({ kind, fields }) => ({ kind, fields })),
       heldPreviews: output.previews?.length ? heldPreviewsOf(output.previews, output.written ?? null, entry.testCase.vars) : null,
       resend: output.resend ?? null })
     writePrivateJson(`${directory}/${evidencePath(attempt.caseId, attempt.repeat)}`, evidence)
-    return Object.fromEntries(Object.keys(attempt).map((key) => [key, evidence[key]]))
+    const row = Object.fromEntries(Object.keys(attempt).map((key) => [key, evidence[key]]))
+    written.set(entry, row)
+    return row
   })
   writePrivateJson(`${directory}/results.json`, attempts)
 }
