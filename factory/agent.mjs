@@ -20,6 +20,8 @@ export function commandOf({ engine, home: folder, model, effort, cwd, session })
         ...["--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions"],
         // The personal hooks and MCP servers of the owner stay out: only the repository configures an agent.
         ...["--setting-sources", "project", "--strict-mcp-config"],
+        // On macOS `pkill -f <pattern> -n` reads `-n` as a second pattern and stops each program with that text in its command line.
+        ...["--disallowedTools", "Bash(pkill:*)", "Bash(killall:*)"],
         ...["--model", model, "--effort", effort],
         ...(session ? ["--resume", session] : []),
       ],

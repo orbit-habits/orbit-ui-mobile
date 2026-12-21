@@ -155,6 +155,12 @@ test("a lost network or a busy model server does not end the work", () => {
   assert.equal(isLost(null), false)
 })
 
+test("an agent on Claude stops no process by a pattern", () => {
+  const { args } = commandOf({ engine: "claude", home: "~/x", model: "m", effort: "high", cwd: "/w", session: null })
+  const from = args.indexOf("--disallowedTools")
+  assert.deepEqual(args.slice(from + 1, from + 3), ["Bash(pkill:*)", "Bash(killall:*)"])
+})
+
 test("both engines resume a session", () => {
   const base = { home: "~/x", model: "m", effort: "high", cwd: "/w", session: "id" }
   assert.ok(commandOf({ ...base, engine: "claude" }).args.join(" ").includes("--resume id"))
