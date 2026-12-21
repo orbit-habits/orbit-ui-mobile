@@ -44,7 +44,7 @@ export const EMPTY_HABITS_BY_ID: Map<string, NormalizedHabit> = new Map()
 export const EMPTY_CHILDREN_BY_PARENT: Map<string, string[]> = new Map()
 export const EMPTY_NORMALIZED_HABITS: NormalizedHabit[] = []
 
-const handlesErrorWhileChatRefreshes = () => ({ handlesError: isReconcilingAgentQueries() })
+const habitReadBehavior = () => ({ handlesError: isReconcilingAgentQueries(), handlesMissing: true })
 
 const useDelayedLoading = createUseDelayedLoading({ useState, useEffect })
 const habitListAdapters = {
@@ -110,7 +110,7 @@ export function useHabitDetail(id: string | null) {
     queryKey: habitKeys.detail(id ?? ''),
     queryFn: async ({ signal }) => {
       if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitDetailSchema.parse(await fetchJson<unknown>(API.habits.get(id ?? ''), undefined, handlesErrorWhileChatRefreshes(), signal))
+      return habitDetailSchema.parse(await fetchJson<unknown>(API.habits.get(id ?? ''), undefined, habitReadBehavior(), signal))
     },
     enabled: !!id && !isCachedHabitDeleted(queryClient, id),
     staleTime: QUERY_STALE_TIMES.habits,
@@ -130,7 +130,7 @@ export function useHabitMetrics(id: string | null) {
     queryKey: habitKeys.metrics(id ?? ''),
     queryFn: async ({ signal }) => {
       if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitMetricsSchema.parse(await fetchJson<unknown>(API.habits.metrics(id ?? ''), undefined, handlesErrorWhileChatRefreshes(), signal))
+      return habitMetricsSchema.parse(await fetchJson<unknown>(API.habits.metrics(id ?? ''), undefined, habitReadBehavior(), signal))
     },
     enabled: !!id && !isCachedHabitDeleted(queryClient, id),
     staleTime: QUERY_STALE_TIMES.habits,
@@ -149,7 +149,7 @@ export function useHabitLogs(id: string | null) {
     queryKey: habitKeys.logs(id ?? ''),
     queryFn: async ({ signal }) => {
       if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitLogSchema.array().parse(await fetchJson<unknown>(`${API.habits.get(id ?? '')}/logs`, undefined, handlesErrorWhileChatRefreshes(), signal))
+      return habitLogSchema.array().parse(await fetchJson<unknown>(`${API.habits.get(id ?? '')}/logs`, undefined, habitReadBehavior(), signal))
     },
     enabled: !!id && !isCachedHabitDeleted(queryClient, id),
     staleTime: QUERY_STALE_TIMES.habits,
@@ -163,7 +163,7 @@ export function useHabitFullDetail(id: string | null) {
     queryKey: habitKeys.fullDetail(id ?? ''),
     queryFn: async ({ signal }) => {
       if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitFullDetailSchema.parse(await fetchJson<unknown>(API.habits.detail(id ?? ''), undefined, handlesErrorWhileChatRefreshes(), signal))
+      return habitFullDetailSchema.parse(await fetchJson<unknown>(API.habits.detail(id ?? ''), undefined, habitReadBehavior(), signal))
     },
     enabled: !!id && !isCachedHabitDeleted(queryClient, id),
     staleTime: QUERY_STALE_TIMES.habits,

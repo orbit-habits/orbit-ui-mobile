@@ -293,6 +293,16 @@ describe('apiFetch', () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
+  it('raises no toast for a missing entity its caller shows itself, and still does for other failures', async () => {
+    mockFetch.mockResolvedValue(Response.json({ error: 'That habit is not here any more.', errorCode: 'HABIT_NOT_FOUND' }, { status: 404 }))
+    await expect(apiFetch('/api/habits/1', undefined, undefined, { handlesMissing: true })).rejects.toMatchObject({ status: 404 })
+    expect(toastError).not.toHaveBeenCalled()
+
+    mockFetch.mockResolvedValue(Response.json({ error: 'Server broke' }, { status: 500 }))
+    await expect(apiFetch('/api/habits/1', undefined, undefined, { handlesMissing: true })).rejects.toMatchObject({ status: 500 })
+    expect(toastError).toHaveBeenCalledTimes(1)
+  })
+
   it('does not redirect on a non-PAY_GATE 403 and shows an error toast', async () => {
     const mockHref = { href: '', pathname: '/today' }
     Object.defineProperty(globalThis, 'location', {

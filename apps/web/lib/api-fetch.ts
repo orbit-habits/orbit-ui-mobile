@@ -22,6 +22,8 @@ type TranslateFn = (key: string) => string
 
 export interface ApiFetchBehavior {
   handlesError?: boolean
+  /** The caller shows its own state for a missing entity, so a 404 raises no toast. Other failures still do. */
+  handlesMissing?: boolean
   handlesPayGate?: boolean
 }
 
@@ -199,7 +201,7 @@ export async function apiFetch<T>(
     if (status === 429 && ['GET', 'HEAD'].includes((options?.method ?? 'GET').toUpperCase())) throw error
 
     const throttled = useThrottleStore.getState().show(status, body)
-    if (!throttled && !behavior?.handlesError) reportApiError(error)
+    if (!throttled && !behavior?.handlesError && !(behavior?.handlesMissing && status === 404)) reportApiError(error)
 
     throw error
   }
