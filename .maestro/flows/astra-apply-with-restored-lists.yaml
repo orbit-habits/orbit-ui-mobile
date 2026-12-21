@@ -11,20 +11,23 @@ tags:
       COUNT: 1
 - runFlow: parts/sign-in.yaml
 - assertVisible: "Habit 1"
-- tapOn:
-    point: 11%,46%
+- tapOn: "Previous day|Dia anterior"
 - waitForAnimationToEnd
 - assertVisible: "Yesterday|Ontem"
-- tapOn:
-    point: 89%,46%
+- tapOn: "Next day|Próximo dia"
 - waitForAnimationToEnd
-- pressKey: Home
-- stopApp
-- runScript:
-    file: parts/dev-client-link.js
-    env:
-      API: ${API}
-- openLink: ${output.link}
+# iOS asks before it opens a link, so only Android restarts the app here.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Home
+      - stopApp
+      - runScript:
+          file: parts/dev-client-link.js
+          env:
+            API: ${API}
+      - openLink: ${output.link}
 - extendedWaitUntil:
     visible: "Habit 1"
     timeout: 60000
@@ -36,7 +39,11 @@ tags:
 - tapOn: "What would you like to do.|O que você quer fazer."
 - inputText: Change Habit 1 to Tuesdays and Thursdays
 - tapOn: "Send|Enviar"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - extendedWaitUntil:
     visible: "Save|Salvar"
     timeout: 90000
