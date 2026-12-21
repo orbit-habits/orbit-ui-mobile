@@ -23,10 +23,11 @@ tags:
 - scrollUntilVisible:
     element: "Create habit|Criar hábito"
 - tapOn: "Create habit|Criar hábito"
+# The button names Today when the habit starts today and Calendar when it starts later.
 - extendedWaitUntil:
-    visible: "View today.s habits|Ver hábitos de hoje"
+    visible: "View today.s habits|Ver hábitos de hoje|View in Calendar|Ver no Calendário"
     timeout: 20000
-- tapOn: "View today.s habits|Ver hábitos de hoje"
+- tapOn: "View today.s habits|Ver hábitos de hoje|View in Calendar|Ver no Calendário"
 - extendedWaitUntil:
     visible: "Calendar|Calendário"
     timeout: 20000
