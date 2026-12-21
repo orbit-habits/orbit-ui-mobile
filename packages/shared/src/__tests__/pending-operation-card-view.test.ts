@@ -341,6 +341,17 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(summarize(taskFields)).toBe(`${locale === 'en' ? 'Oct 25, 2026' : '25 de out. de 2026'} · ${messages.chat.preview.atTime.replace('{time}', 'clock:21:30')}`)
   })
 
+  it('does not show a description that the habit never had on the before side', () => {
+    const at = messages.chat.preview.atTime.replace('{time}', 'clock:21:30')
+    const update = buildPendingOperationCardLabels({ ...operation, actionKey: 'updateHabit' }, (key, values) => translateMessages(messages, key, values), (value) => `clock:${value}`, locale)
+    const base = fields.filter((field) => !['sub_habits', 'parent_habit_id', 'description'].includes(field.field)).map((field) => ({ ...field, oldValue: field.field === 'frequency_quantity' ? '2' : field.newValue }))
+    base.push({ ...fields[0]!, field: 'days', newValue: '[]', proposedValue: [] })
+    const description = (oldValue: string | null) => ({ ...fields[0]!, field: 'description', oldValue, newValue: 'Around the park', proposedValue: 'Around the park' })
+    const before = locale === 'en' ? 'Every 2 days' : 'A cada 2 dias'
+    expect(update.summarize([...base, description(null)])).toBe(`${before} · ${at} → ${messages.habits.frequency.everyDay} · ${at} · Around the park`)
+    expect(update.summarize([...base, description('By the river')])).toBe(`${before} · ${at} · By the river → ${messages.habits.frequency.everyDay} · ${at} · Around the park`)
+  })
+
   it('keeps a complete update cadence and its explicit boolean change', () => {
     const updateFields = fields.filter((field) => !['sub_habits', 'parent_habit_id'].includes(field.field)).map((field) => ({ ...field, oldValue: field.field === 'frequency_quantity' ? '2' : field.newValue }))
     updateFields.push({ ...fields[0]!, field: 'days', newValue: '[]', proposedValue: [] })

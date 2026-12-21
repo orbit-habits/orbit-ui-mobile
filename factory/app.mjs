@@ -49,6 +49,7 @@ export function slotOf(value) {
     api: 5100 + slot,
     web: 3100 + slot,
     metro: 8200 + slot,
+    model: 9300 + slot,
     database: `orbit_factory_${slot}`,
     emulatorPort: 5600 + slot * 2,
     avd: `Orbit_Factory_${slot}`,
@@ -86,6 +87,7 @@ export function apiEnvironment(ports, host = "localhost") {
     "Frontend:BaseUrl": `http://localhost:${ports.web}`,
     "Cors:AllowedOrigins:0": `http://localhost:${ports.web}`,
     "AI:ApiKey": process.env.ORBIT_AI_KEY ?? "local",
+    ...(process.env.ORBIT_AI_KEY ? {} : { "AI:BaseUrl": `http://localhost:${ports.model}/v1` }),
     "Stripe:SecretKey": "local",
     "Stripe:WebhookSecret": "local",
     "Google:ClientId": "local",
@@ -199,6 +201,11 @@ async function upApi(target) {
 
 async function launchApi(target) {
   const { ports, api } = target
+  if (!process.env.ORBIT_AI_KEY) {
+    stop(target, "model")
+    await until("The model", async () => (await fetch(`http://localhost:${ports.model}/`).catch(() => null)) !== null, 30,
+      background(target, "model", process.execPath, [join(here, "fake-model.mjs"), String(ports.model)], {}))
+  }
   const log = background(target, "api", "dotnet", ["run", "--no-build", "--no-launch-profile", "--project", "src/Orbit.Api"], {
     cwd: api,
     env: { ...process.env, ...apiEnvironment(ports) },
@@ -581,7 +588,7 @@ async function main([command, ...parts]) {
     console.log(buildWeb(target))
   } else if (command === "down") {
     downPhones(target)
-    for (const name of ["web", "metro", "api", "emulator"]) stop(target, name)
+    for (const name of ["web", "metro", "api", "model", "emulator"]) stop(target, name)
     psql(`DROP DATABASE IF EXISTS ${target.ports.database} WITH (FORCE)`)
   } else {
     throw new Error("usage: app.mjs up [web] [android] [ios] | build | flow web [file...] | flow <android|ios> <file>... | stop <api|web|metro>... | down")
