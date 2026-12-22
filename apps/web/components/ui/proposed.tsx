@@ -153,7 +153,7 @@ export function Proposed({ proposed, scope, label, children, inset = false, keep
       aria-label={proposed ? label : undefined}
       className={appearance === 'plain' || !proposed ? 'm-0 min-w-0 border-0 p-0' : inset ? "relative m-0 min-w-0 border-0 p-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] after:outline after:outline-1 after:outline-dashed after:outline-[var(--hairline-strong)] after:-outline-offset-1 has-[input:focus-visible]:after:outline-none has-[textarea:focus-visible]:after:outline-none forced-colors:after:outline-none" : "m-0 min-w-0 p-0 border border-dashed border-[var(--hairline-strong)]"}
       data-proposed={proposed ? '' : undefined}
-      style={{ borderRadius: PROPOSED_RADIUS[scope] }}
+      style={proposed ? { borderRadius: PROPOSED_RADIUS[scope] } : undefined}
     >
       {tintProposedChildren(children, proposed ? tintAdapter : mountedAdapter)}
     </fieldset>
