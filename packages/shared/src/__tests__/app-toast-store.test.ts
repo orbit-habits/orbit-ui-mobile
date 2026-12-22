@@ -109,18 +109,50 @@ describe('shared action toast dismissal', () => {
     expect(undo).not.toHaveBeenCalled()
   })
 
-  it('advances from a completed success to a dismissible error', () => {
+  it('advances from a completed success to a passive error without an action', () => {
     const { get } = createQueue()
     get().showSuccess('Saved')
-    get().showError('Unavailable', 'Dismiss')
+    get().showError('Unavailable')
     const toast = get().currentToast?.toast
     if (toast?.kind !== 'done') throw new Error('Expected success toast')
     toast.onDone()
     expect(get().currentToast?.toast.message).toBe('Unavailable')
-    get().triggerAction()
+    get().dismissToast()
     expect(get().currentToast).toBeNull()
     get().dismissToast()
     get().triggerAction()
+  })
+
+  it('replaces a confirmation message at once when an action message arrives, while keeping actions queued behind actions', () => {
+    const { get } = createQueue()
+    const firstUndo = vi.fn()
+    const secondUndo = vi.fn()
+    get().showSuccess('Restored')
+    const restored = get().currentToast?.toast
+    if (restored?.kind !== 'done') throw new Error('Expected confirmation toast')
+
+    get().showQueued('Habit deleted', 'Undo', firstUndo)
+    expect(get().currentToast?.toast).toMatchObject({ kind: 'neutral', message: 'Habit deleted', actionLabel: 'Undo' })
+    expect(get().queue).toEqual([])
+    restored.onDone()
+    expect(get().currentToast?.toast.message).toBe('Habit deleted')
+
+    get().showSuccess('Restored')
+    get().showQueued('Second habit deleted', 'Undo', secondUndo)
+    expect(get().currentToast?.toast.message).toBe('Habit deleted')
+    expect(get().queue.map((item) => item.toast.message)).toEqual(['Second habit deleted'])
+
+    get().triggerAction()
+    expect(firstUndo).toHaveBeenCalledOnce()
+    expect(get().currentToast?.toast.message).toBe('Second habit deleted')
+
+    get().showSuccess('Restored')
+    get().dismissToast()
+    expect(get().currentToast?.toast.message).toBe('Restored')
+    get().showError('Unavailable', 'Dismiss')
+    expect(get().currentToast?.toast).toMatchObject({ message: 'Unavailable', actionLabel: 'Dismiss' })
+    get().triggerAction()
+    expect(get().currentToast).toBeNull()
   })
 
   it('rejects blank notices and preserves directly supplied toast actions', () => {

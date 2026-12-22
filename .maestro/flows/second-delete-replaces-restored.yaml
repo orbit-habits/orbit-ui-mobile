@@ -1,0 +1,92 @@
+# Deleting a habit again while Restored is on the screen replaces Restored with Undo at once.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 20000
+- tapOn: "All|Todos"
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 10000
+- tapOn: "More actions|Mais ações"
+- extendedWaitUntil:
+    visible: "Delete|Apagar"
+    timeout: 5000
+- waitForAnimationToEnd
+- tapOn: "Delete|Apagar"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "Delete habit|Apagar hábito"
+    commands:
+      - tapOn: "Close|Fechar"
+      - tapOn: "More actions|Mais ações"
+      - extendedWaitUntil:
+          visible: "Delete|Apagar"
+          timeout: 5000
+      - waitForAnimationToEnd
+      - tapOn: "Delete|Apagar"
+- extendedWaitUntil:
+    visible: "Delete habit|Apagar hábito"
+    timeout: 5000
+- waitForAnimationToEnd
+- tapOn:
+    text: "Delete habit|Apagar hábito"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible:
+      id: "toast-action"
+    timeout: 5000
+# The message leaves after 5 seconds. A tap by id first waits for a still screen, which takes longer, so this tap goes to the place of Undo.
+- tapOn:
+    point: "70%,76%"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "toast-done"
+    timeout: 5000
+# Tap More actions on All while the 5-second Restored message is still on the screen.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          point: "89%,38%"
+          waitToSettleTimeoutMs: 0
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: "90%,31%"
+          waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "Delete|Apagar"
+    timeout: 5000
+- waitForAnimationToEnd
+- tapOn: "Delete|Apagar"
+- extendedWaitUntil:
+    visible: "Delete habit|Apagar hábito"
+    timeout: 5000
+- waitForAnimationToEnd
+- tapOn:
+    text: "Delete habit|Apagar hábito"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible:
+      id: "toast-action"
+    timeout: 500
+- tapOn:
+    point: "70%,76%"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 15000
