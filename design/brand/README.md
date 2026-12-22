@@ -23,7 +23,7 @@ The planet and the ring paint with `currentColor`. The moon paints with `var(--p
 
 **Inline these files. Never load one through an image primitive.** `currentColor` and the custom properties resolve against the render tree the SVG participates in. An `<img src>`, a CSS `background-image` or a React Native `<Image source>` puts the file in its own document, where the surrounding `color` does not reach it. A surface that needs a flat file takes a baked raster instead.
 
-**There is no 24 grid variant of the rig.** The live mascot renders at 48, 96 and 128 and never below 40, because each eye needs at least 2px. From 16 to 24 the mark is the small static face. Export sizes stay 16, 48, 128 and 512.
+**There is no 24 grid variant of the rig.** In the app, the live mascot renders at 48, 96 and 128 and never below 40, because each eye needs at least 2px. The landing page draws Orbit in 3D at the size of each scene. From 16 to 24 the mark is the small static face. Export sizes stay 16, 48, 128 and 512.
 
 **The accent tints exactly one element.** `design/spec/identity.md` (`## The accent: warm orange`) gives the accent four roles and this is the fourth: the moon carries it and nothing else does. A second tinted element is a violation, not a variation.
 

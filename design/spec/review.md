@@ -1,5 +1,5 @@
 # Design review
-Read this file before you shape, build or review a surface.
+Read this file before you shape, build or review a surface of the app. The landing page has a different anchor: read `### The landing page` in `DESIGN.md`.
 
 ## Working model
 

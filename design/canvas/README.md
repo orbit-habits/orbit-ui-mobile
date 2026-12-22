@@ -453,6 +453,15 @@ no-time wording and gutter geometry rather than the calendar's state or disclosu
 
 One amendment covers every active drawing. Each Astra glyph, each hollow Orbit mark, each "Astra" label, the conversation header mark, the participant mark, the empty thread mark and the conversation entry follow `design/spec/identity.md` (`## Identity & anchor (locked)`): Orbit is the app, the AI and the mascot, and there is one mark. A drawing that shows a retired mark or the old second name draws the mascot and the name Orbit when a surface is built.
 
+## The landing page drawing
+
+`Orbit Landing.dc.html` is the granted drawing of the landing page. It is not part of the export. It shows the whole page at 1440 and at 390, in Brazilian Portuguese and in English.
+Source of the live code: the repository `orbit-landing-page`.
+
+The four pictures are in `landing/`. Each one shows the still picture of each scene. The pictures at 1440 are stored at 1080 pixels wide to keep the files small.
+The rules of the page are in `DESIGN.md` (`### The landing page`). The page also has a button that pauses all the motion, and the pictures do not show it.
+When the design of the page changes, replace the four pictures.
+
 ## The create flow drawing
 
 `Orbit Criar.dc.html` is the granted drawing for the create flow on a phone. It replaces the retired Habit Create drawing and takes that drawing's surface ids. It draws the one-question flow, the Orbit line, the quick options with one free path, the summary and the result dialog. Where it conflicts with a rule that protects people, `DESIGN.md` wins. Each row below is an amendment to the drawing.
@@ -506,6 +515,7 @@ build.
 | `Orbit Sobre.dc.html` | sobre |
 | `Orbit Sobreposicoes.dc.html` | the overlay set |
 | `Orbit Widget Android.dc.html` | the Android home screen widget |
+| `Orbit Landing.dc.html` | the landing page, `orbit-landing-page` |
 
 ### Pro plan-card surfaces
 
@@ -513,7 +523,8 @@ build.
    annual or monthly selection, coupon arithmetic and checkout pending or failed.
 2. The final onboarding paywall on web and Android: the same annual and monthly cards,
    with price loading, price failure, retry and offline states shared with `/upgrade`.
-3. The final onboarding trial step on web and Android: the pitch and 5 against 50 comparison,
+3. The final onboarding trial step on web and Android: the pitch and the comparison of
+   5 messages a day against 100 messages a week,
    with outcomes owned by purchasable tier cards rather than a standalone pitch list.
 
 Both card owners cover loaded prices, loading reservations, absent prices, retry and offline
