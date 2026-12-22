@@ -2,6 +2,8 @@
 
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { attachAllDoneReconciliation } from '@orbit/shared/query'
+import { useUIStore } from '@/stores/ui-store'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { ServiceWorkerBridge } from '@/components/service-worker-bridge'
 import { clearDesignCookie } from './design-cookie'
@@ -17,6 +19,8 @@ export function Providers({ children }: Readonly<{ children: ReactNode }>) {
     clearDesignCookie()
     void useOnboardingDraftStore.persist.rehydrate()
   }, [])
+
+  useEffect(() => attachAllDoneReconciliation(queryClient, useUIStore.getState), [queryClient])
 
   return (
     <QueryClientProvider client={queryClient}>

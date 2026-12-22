@@ -165,6 +165,35 @@ describe("shared ui store", () => {
     expect(store.getState().activeCelebration?.payload).toEqual({ count: 1 });
   });
 
+  it('takes the day-done panel away when a habit is open again, and celebrates the day again when it is done', () => {
+    const store = createStoreHarness();
+    const date = '2026-04-06';
+    const habit = createMockHabit({ id: 'water', scheduledDates: [date], isLoggedInRange: true });
+    store.getState().checkAllDoneCelebration(new Map([[habit.id, habit]]), new Map(), date, 'UTC');
+    expect(store.getState().activeCelebration?.kind).toBe('all-done');
+
+    const open = { ...habit, isLoggedInRange: false, isCompleted: false };
+    store.getState().reconcileAllDoneCelebration(new Map([[habit.id, open]]), new Map(), date, 'UTC');
+    expect(store.getState().activeCelebration).toBeNull();
+    expect(store.getState().allDoneCelebratedDate).toBe('');
+
+    store.getState().checkAllDoneCelebration(new Map([[habit.id, habit]]), new Map(), date, 'UTC');
+    expect(store.getState().activeCelebration?.kind).toBe('all-done');
+  });
+
+  it('takes the day-done panel away when the only habit of the day is gone, and keeps it while the day is done', () => {
+    const store = createStoreHarness();
+    const date = '2026-04-06';
+    const habit = createMockHabit({ id: 'water', scheduledDates: [date], isLoggedInRange: true });
+    store.getState().checkAllDoneCelebration(new Map([[habit.id, habit]]), new Map(), date, 'UTC');
+
+    store.getState().reconcileAllDoneCelebration(new Map([[habit.id, habit]]), new Map(), date, 'UTC');
+    expect(store.getState().activeCelebration?.kind).toBe('all-done');
+
+    store.getState().reconcileAllDoneCelebration(new Map(), new Map(), date, 'UTC');
+    expect(store.getState().activeCelebration).toBeNull();
+  });
+
   it("clears the last created habit id after the timeout", async () => {
     const store = createStoreHarness();
 

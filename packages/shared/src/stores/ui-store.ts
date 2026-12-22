@@ -126,6 +126,12 @@ export interface UIStoreState {
     timeZone?: string | null,
     confirmedSkippedIds?: ReadonlySet<string>,
   ) => void;
+  reconcileAllDoneCelebration: (
+    habitsById: Map<string, NormalizedHabit>,
+    childrenByParent: Map<string, string[]>,
+    date: string,
+    timeZone?: string | null,
+  ) => void;
 
   isSelectMode: boolean;
   selectedHabitIds: Set<string>;
@@ -363,6 +369,22 @@ export function createUIStoreState(
           };
         });
       }
+    },
+
+    reconcileAllDoneCelebration: (habitsById, childrenByParent, date, timeZone) => {
+      const today = getAccountDay(new Date(), timeZone);
+      if (date !== today) return;
+      if (getAllDoneOnDate(habitsById, childrenByParent, today).allDone) return;
+      set((state) => {
+        const shown =
+          state.activeCelebration?.kind === "all-done" ||
+          state.queuedCelebrations.some((item) => item.kind === "all-done");
+        if (!shown && state.allDoneCelebratedDate !== today) return {};
+        return {
+          ...clearCelebrationKind(state, "all-done", { allDoneCelebration: false }),
+          allDoneCelebratedDate: "",
+        };
+      });
     },
 
     isSelectMode: false,

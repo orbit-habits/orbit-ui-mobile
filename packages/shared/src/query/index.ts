@@ -25,6 +25,7 @@ export {
 
 export type { HabitListKey, HabitListSnapshots } from './keys'
 export { attachNotificationPolling } from './notification-polling'
+export { attachAllDoneReconciliation } from './all-done-reconciliation'
 export { pickQueryFields } from './pick-query-fields'
 export {
   restoreCachedHabitDetails,
@@ -41,6 +42,7 @@ export {
   rollbackCachedHabitPatch,
   restoreCachedHabitSkip,
   getTodayHabitList,
+  getPartialTodayHabitList,
   getCachedCalendarDayMap,
   getTodayHabitListAfterRefetch,
   checkTodayAllDoneOrDefer,
