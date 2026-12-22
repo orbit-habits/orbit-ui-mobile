@@ -8,15 +8,28 @@ tags:
     file: parts/seed-habits.js
     env:
       COUNT: 1
-# A busy Mac starves the emulator: Android covers the first screen with "Orbit isn't responding", and the first screen comes late.
-- runFlow:
-    when:
-      visible: ".*isn.t responding.*"
+# A busy Mac starves the emulator: Android covers the first screen with "Orbit isn't responding", or stops the app before its first screen, so the flow opens it again.
+- runScript:
+    file: parts/dev-client-link.js
+    env:
+      API: ${API}
+- retry:
+    maxRetries: 2
     commands:
-      - tapOn: "Wait"
-- extendedWaitUntil:
-    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-    timeout: 300000
+      - runFlow:
+          when:
+            platform: Android
+            notVisible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+          commands:
+            - openLink: ${output.link}
+      - runFlow:
+          when:
+            visible: ".*isn.t responding.*"
+          commands:
+            - tapOn: "Wait"
+      - extendedWaitUntil:
+          visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+          timeout: 150000
 - runFlow: parts/sign-in.yaml
 - extendedWaitUntil:
     visible: "Habit 1"
