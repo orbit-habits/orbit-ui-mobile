@@ -186,6 +186,16 @@ describe('Progresso root with orbit_guided_flows on', () => {
     expect(rootMascots(container)).toHaveLength(1)
   })
 
+  it.each(['en', 'pt-BR'] as const)('invites a person who already has habits with no log in the last 30 days to log one, in %s', (locale) => {
+    const quiet = readyWindow([day('2026-09-10', 0)], 0)
+    mocks.retrospective = { ...quiet, data: { ...quiet.data, metrics: { ...quiet.data.metrics, completionRate: 0, totalCompletions: 0 } } }
+    const { container } = renderIn(locale, <ProgressContent />)
+    expect(orbitLine(container)).toHaveTextContent(catalogs[locale].progressScreen.orbit.quietWindow)
+    expect(within(container.querySelector('[data-progress-orbit]')!).getByRole('link', { name: catalogs[locale].progressScreen.window.quietAction })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('heading', { name: catalogs[locale].progressScreen.sections.windowQuestion })).toBeNull()
+    expect(screen.queryByText('0%')).toBeNull()
+  })
+
   it('shows the lock card with its upgrade route, with Orbit in Parado and no line', () => {
     mocks.retrospective = { isLoading: false, isError: true, error: createApiClientError(403, { errorCode: 'PAY_GATE' }, 'Pro') }
     const { container } = renderIn('en', <ProgressContent />)

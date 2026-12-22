@@ -91,7 +91,7 @@ function GuidedWindowSection({ status, retrospective, chartRef, onSelectPoint }:
   const t = useTranslations()
   const locale = useLocale()
   const title = t('progressScreen.sections.windowQuestion')
-  if (status === 'empty') return null
+  if (status === 'empty' || status === 'quiet') return null
   if (status === 'locked') return <WindowFrame title={title}><LockedCard title={t('progressScreen.window.lockedTitle')} body={t('progressScreen.window.lockedBody')} action={t('progressScreen.window.lockedAction')} /></WindowFrame>
   if (status === 'loading') return <GuidedWindowLoading />
   if (status === 'error') {
@@ -152,10 +152,11 @@ export function GuidedProgressOverview() {
   const status = resolveProgressWindowStatus(retrospective)
   const { selectedDate, select, mascotRef, lookAt } = useBarSelection(chartRef)
   const line = resolveProgressOrbitLine(status, retrospective.data?.metrics, selectedDate, locale)
-  const emptyAction = status === 'empty' ? <PillLink href="/" variant={isDesktop ? 'secondary' : 'primary'} size="sm">{t('progressScreen.window.emptyAction')}</PillLink> : undefined
+  const actionKey = status === 'empty' ? 'progressScreen.window.emptyAction' : status === 'quiet' ? 'progressScreen.window.quietAction' : null
+  const orbitAction = actionKey ? <PillLink href="/" variant={isDesktop ? 'secondary' : 'primary'} size="sm">{t(actionKey)}</PillLink> : undefined
   return (
     <GuidedProgressFrame>
-      <ProgressOrbitGroup line={line ? t(line.key, line.values) : null} mascotRef={mascotRef} lookAt={lookAt} action={emptyAction} />
+      <ProgressOrbitGroup line={line ? t(line.key, line.values) : null} mascotRef={mascotRef} lookAt={lookAt} action={orbitAction} />
       <GuidedWindowSection status={status} retrospective={retrospective} chartRef={chartRef} onSelectPoint={select} />
       <AvoidSection />
       <section aria-labelledby={rowsHeadingId} className="flex flex-col gap-section-title-gap">

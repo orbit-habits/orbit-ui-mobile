@@ -4,10 +4,9 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { SPACING } from '@orbit/shared/theme'
 import {
-  extractBackendErrorCode,
   getBestRetrospectiveWeekdayKey,
-  isPayGateError,
   mapCompletionSeries,
+  resolveProgressWindowStatus,
 } from '@orbit/shared/utils'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 import { ActionRow } from '@/components/ui/action-row'
@@ -25,8 +24,6 @@ import { useProgressRetrospective } from '@/hooks/use-retrospective'
 import type { AppTokensV2 } from '@/lib/theme'
 import { LockedCard } from './locked-card'
 import { progressStyles } from './progress-styles'
-
-const NO_HABITS_FOR_PERIOD = 'NO_HABITS_FOR_PERIOD'
 
 export function WindowFigureGrid({ children }: Readonly<{ children: ReactNode[] }>) {
   const { width, fontScale } = useWindowDimensions()
@@ -105,19 +102,22 @@ export function WindowSection({ tokens }: Readonly<{ tokens: AppTokensV2 }>) {
   const router = useRouter()
   const { width } = useWindowDimensions()
   const retrospective = useProgressRetrospective()
-  if (isPayGateError(retrospective.error)) return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens}><View style={progressStyles.windowLock}><LockedCard title={t('progressScreen.window.lockedTitle')} body={t('progressScreen.window.lockedBody')} action={t('progressScreen.window.lockedAction')} tokens={tokens} /></View></WindowFrame>
-  if (retrospective.isLoading) return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens} statusText={t('progressScreen.loading')}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
-  const hasNoHabits = retrospective.isError && extractBackendErrorCode(retrospective.error) === NO_HABITS_FOR_PERIOD
-  if (hasNoHabits) {
+  const status = resolveProgressWindowStatus(retrospective)
+  if (status === 'locked') return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens}><View style={progressStyles.windowLock}><LockedCard title={t('progressScreen.window.lockedTitle')} body={t('progressScreen.window.lockedBody')} action={t('progressScreen.window.lockedAction')} tokens={tokens} /></View></WindowFrame>
+  if (status === 'loading') return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens} statusText={t('progressScreen.loading')}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
+  if (status === 'empty') {
     const emptyAction = (
       // eslint-disable-next-line local/max-button-words -- Canvas-owned control copy.
       <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.push('/')}>{t('progressScreen.window.emptyAction')}</PillButton>
     )
     return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens} statusText={t('progressScreen.window.empty')}><EmptyState title={t('progressScreen.window.empty')} action={emptyAction} /></WindowFrame>
   }
-  if (retrospective.isError) return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens}><ErrorState message={t('progressScreen.error')} action={<IconButton label={t('progressScreen.retry')} onClick={() => void retrospective.refetch()}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>} /></WindowFrame>
-  if (!retrospective.data) return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
-  const metrics = retrospective.data.metrics
+  if (status === 'quiet') {
+    const quietAction = <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.navigate('/(tabs)')}>{t('progressScreen.window.quietAction')}</PillButton>
+    return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens} statusText={t('progressScreen.window.quiet')}><EmptyState title={t('progressScreen.window.quiet')} action={quietAction} /></WindowFrame>
+  }
+  if (status === 'error') return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens}><ErrorState message={t('progressScreen.error')} action={<IconButton label={t('progressScreen.retry')} onClick={() => void retrospective.refetch()}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>} /></WindowFrame>
+  const metrics = retrospective.data!.metrics
   const bestWeekday = getBestRetrospectiveWeekdayKey(metrics.weeklyConsistency)
   const topHabit = metrics.topHabits[0]
   const points = metrics.completionSeries ? mapCompletionSeries(metrics.completionSeries, i18n.language) : []

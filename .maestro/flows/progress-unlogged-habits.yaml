@@ -1,0 +1,50 @@
+# A person who already has a habit with no log in the last 30 days opens Progresso and is invited to log a habit, not to start one.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      COUNT: "1"
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Profile"
+    commands:
+      - tapOn: "Profile"
+      - extendedWaitUntil:
+          visible: "Preferences"
+          timeout: 20000
+      - tapOn: "Preferences"
+      - extendedWaitUntil:
+          visible: ".*Language.*"
+          timeout: 20000
+      - tapOn: ".*Language.*"
+      - extendedWaitUntil:
+          visible: "Português"
+          timeout: 15000
+      - tapOn: "Português"
+      - extendedWaitUntil:
+          visible: "Voltar para Perfil|Voltar para o Perfil"
+          timeout: 15000
+      - tapOn: "Voltar para Perfil|Voltar para o Perfil"
+      - extendedWaitUntil:
+          visible: "Progresso"
+          timeout: 15000
+- tapOn: "Progresso"
+- extendedWaitUntil:
+    visible: "Ainda não tem registro nos últimos 30 dias."
+    timeout: 20000
+- assertVisible: "Registrar hábito"
+- assertNotVisible: "Ainda não tem nada para medir."
+- assertNotVisible: "Começar um hábito"
+- tapOn: "Registrar hábito"
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 20000

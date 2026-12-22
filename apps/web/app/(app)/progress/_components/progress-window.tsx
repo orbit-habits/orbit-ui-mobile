@@ -4,10 +4,9 @@ import { useId, useState } from 'react'
 import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import {
-  extractBackendErrorCode,
   getBestRetrospectiveWeekdayKey,
-  isPayGateError,
   mapCompletionSeries,
+  resolveProgressWindowStatus,
 } from '@orbit/shared/utils'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 import { ActionRow } from '@/components/ui/action-row'
@@ -24,8 +23,6 @@ import { useIsDesktop } from '@/hooks/use-is-desktop'
 import { useProgressRetrospective } from '@/hooks/use-retrospective'
 import { LockedCard } from './locked-card'
 import { WindowFigureGrid, WindowFigureLoading, WindowFrame } from './progress-window-skeleton'
-
-const NO_HABITS_FOR_PERIOD = 'NO_HABITS_FOR_PERIOD'
 
 export function TopHabitRow({ habit }: Readonly<{ habit?: { name: string; emoji: string | null; habitId?: string | null } }>) {
   const t = useTranslations()
@@ -53,11 +50,12 @@ export function WindowSection() {
   const locale = useLocale()
   const isDesktop = useIsDesktop()
   const retrospective = useProgressRetrospective()
-  if (isPayGateError(retrospective.error)) return <WindowFrame title={t('progressScreen.sections.window')}><LockedCard title={t('progressScreen.window.lockedTitle')} body={t('progressScreen.window.lockedBody')} action={t('progressScreen.window.lockedAction')} /></WindowFrame>
-  if (retrospective.isLoading) return <WindowFrame title={t('progressScreen.sections.window')} statusText={t('progressScreen.loading')}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
-  const hasNoHabits = retrospective.isError && extractBackendErrorCode(retrospective.error) === NO_HABITS_FOR_PERIOD
-  if (hasNoHabits) return <WindowFrame title={t('progressScreen.sections.window')} statusText={t('progressScreen.window.empty')}><EmptyState title={t('progressScreen.window.empty')} action={<PillLink href="/" variant={isDesktop ? 'secondary' : 'primary'} size="sm">{t('progressScreen.window.emptyAction')}</PillLink>} /></WindowFrame>
-  if (retrospective.isError) {
+  const status = resolveProgressWindowStatus(retrospective)
+  if (status === 'locked') return <WindowFrame title={t('progressScreen.sections.window')}><LockedCard title={t('progressScreen.window.lockedTitle')} body={t('progressScreen.window.lockedBody')} action={t('progressScreen.window.lockedAction')} /></WindowFrame>
+  if (status === 'loading') return <WindowFrame title={t('progressScreen.sections.window')} statusText={t('progressScreen.loading')}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
+  if (status === 'empty') return <WindowFrame title={t('progressScreen.sections.window')} statusText={t('progressScreen.window.empty')}><EmptyState title={t('progressScreen.window.empty')} action={<PillLink href="/" variant={isDesktop ? 'secondary' : 'primary'} size="sm">{t('progressScreen.window.emptyAction')}</PillLink>} /></WindowFrame>
+  if (status === 'quiet') return <WindowFrame title={t('progressScreen.sections.window')} statusText={t('progressScreen.window.quiet')}><EmptyState title={t('progressScreen.window.quiet')} action={<PillLink href="/" variant={isDesktop ? 'secondary' : 'primary'} size="sm">{t('progressScreen.window.quietAction')}</PillLink>} /></WindowFrame>
+  if (status === 'error') {
     return (
       <WindowFrame title={t('progressScreen.sections.window')}>
         <ErrorState
@@ -67,8 +65,7 @@ export function WindowSection() {
       </WindowFrame>
     )
   }
-  if (!retrospective.data) return <WindowFrame title={t('progressScreen.sections.window')}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
-  const metrics = retrospective.data.metrics
+  const metrics = retrospective.data!.metrics
   const bestWeekday = getBestRetrospectiveWeekdayKey(metrics.weeklyConsistency)
   const topHabit = metrics.topHabits[0]
   const points = metrics.completionSeries ? mapCompletionSeries(metrics.completionSeries, locale) : []

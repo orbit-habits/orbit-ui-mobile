@@ -7,8 +7,8 @@ import { getReturningIntervalBetween } from './returning-interval'
 
 const NO_HABITS_FOR_PERIOD = 'NO_HABITS_FOR_PERIOD'
 
-/** What the 30-day window of Progresso can show. `locked` is the Pro gate, `empty` is the window with no habit. */
-export type ProgressWindowStatus = 'locked' | 'loading' | 'empty' | 'error' | 'ready'
+/** What the 30-day window of Progresso can show. `locked` is the Pro gate, `empty` is no habit, `quiet` is habits with no log in the window. */
+export type ProgressWindowStatus = 'locked' | 'loading' | 'empty' | 'quiet' | 'error' | 'ready'
 
 /**
  * TanStack Query v5 sets a query that errored with no data back to `pending` when it refetches, so a person with no habit would see the placeholders again at each refetch.
@@ -37,7 +37,8 @@ export function resolveProgressWindowStatus(query: {
   if (isPayGateError(query.error)) return 'locked'
   if (query.isLoading) return 'loading'
   if (query.isError) return extractBackendErrorCode(query.error) === NO_HABITS_FOR_PERIOD ? 'empty' : 'error'
-  return query.data ? 'ready' : 'loading'
+  if (!query.data) return 'loading'
+  return query.data.metrics.activeDays === 0 && query.data.metrics.totalCompletions === 0 ? 'quiet' : 'ready'
 }
 
 /** One full templated string per case. The caller passes it to its translator. */
@@ -98,6 +99,7 @@ export function resolveProgressOrbitLine(
   locale: string,
 ): ProgressOrbitLine | null {
   if (status === 'empty') return { key: 'progressScreen.orbit.empty' }
+  if (status === 'quiet') return { key: 'progressScreen.orbit.quietWindow' }
   if (status !== 'ready' || !metrics) return null
   const series = metrics.completionSeries
   const selected = series?.granularity === 'day' ? series.points.find((point) => point.startDate === selectedDate) : undefined

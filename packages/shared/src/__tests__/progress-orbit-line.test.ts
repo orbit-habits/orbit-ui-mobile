@@ -43,11 +43,25 @@ const payGate = createApiClientError(403, { errorCode: 'PAY_GATE' }, 'Pro')
 const noHabits = createApiClientError(400, { errorCode: 'NO_HABITS_FOR_PERIOD' }, 'Empty')
 const serverError = createApiClientError(500, { errorCode: 'INTERNAL_SERVER_ERROR' }, 'Server')
 
+const quietResponse = {
+  period: 'month' as const,
+  fromCache: false,
+  narrative: { highlights: '', missed: '', trends: '', suggestion: '' },
+  metrics: {
+    completionRate: 0, totalCompletions: 0, totalScheduled: 2, activeDays: 0, periodDays: 30,
+    currentStreak: 0, bestStreak: 0, badHabitSlips: 0, weeklyConsistency: [0, 0, 0, 0, 0, 0, 0],
+    topHabits: [], needsAttention: [], completionSeries: dailySeries({}),
+  },
+}
+const readyResponse = { ...quietResponse, metrics: { ...quietResponse.metrics, completionRate: 50, totalCompletions: 6, activeDays: 4, completionSeries: steady } }
+
 describe('resolveProgressWindowStatus', () => {
   it.each([
     [{ isLoading: true, isError: false, error: null }, 'loading'],
     [{ isLoading: false, isError: true, error: payGate }, 'locked'],
     [{ isLoading: false, isError: true, error: noHabits }, 'empty'],
+    [{ isLoading: false, isError: false, error: null, data: quietResponse }, 'quiet'],
+    [{ isLoading: false, isError: false, error: null, data: readyResponse }, 'ready'],
     [{ isLoading: false, isError: true, error: serverError }, 'error'],
     [{ isLoading: false, isError: false, error: null }, 'loading'],
   ] as const)('reads a query as %#', (query, expected) => {
@@ -105,6 +119,12 @@ describe('resolveProgressOrbitLine', () => {
     expect(line.key).toBe('progressScreen.orbit.returned')
     expect(render('en', line)).toBe('You are back. We go on from here.')
     expect(render('pt-BR', line)).toBe('Você voltou. Daqui a gente continua.')
+  })
+
+  it('states that nothing is logged in the last 30 days for a window with habits and no logs', () => {
+    const line = resolveProgressOrbitLine('quiet', quietResponse.metrics, null, 'en')!
+    expect(render('en', line)).toBe('Nothing is logged in the last 30 days yet.')
+    expect(render('pt-BR', line)).toBe('Ainda não tem registro nos últimos 30 dias.')
   })
 
   it('states that there is nothing to measure for a window with no habit', () => {

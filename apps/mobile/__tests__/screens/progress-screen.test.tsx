@@ -1627,6 +1627,28 @@ describe('mobile ProgressContent', () => {
     }
   })
 
+  it('invites a person who already has habits with no log in the period to log one', async () => {
+    const retrospectiveData = mocks.retrospective.data
+    mocks.retrospective.data = {
+      ...retrospectiveData,
+      metrics: { ...retrospectiveData.metrics, completionRate: 0, totalCompletions: 0, activeDays: 0 },
+    }
+    mocks.retrospective.isError = false
+    mocks.retrospective.error = null
+
+    try {
+      const tree = await renderProgress()
+      const text = tree.root.findAll((node) => typeof node.props.children === 'string').map((node) => node.props.children)
+      expect(text).toContain('progressScreen.window.quiet')
+      expect(findPill(tree.root, 'progressScreen.window.quietAction').props.testID).toBe('button-primary-sm')
+      expect(text).not.toContain('progressScreen.window.emptyAction')
+      const figures = tree.root.findAll((node) => node.type === 'StatTile').map((node) => node.props.value)
+      expect(figures).not.toContain('0%')
+    } finally {
+      mocks.retrospective.data = retrospectiveData
+    }
+  })
+
   it('keeps the freeze legend inside one sheet', async () => {
     const tree = await renderProgress(undefined, 'streak')
     const sheets = tree.root.findAll((node) => node.type === 'Sheet')

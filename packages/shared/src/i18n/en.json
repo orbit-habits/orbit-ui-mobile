@@ -4223,6 +4223,8 @@
     "window": {
       "empty": "Nothing to measure yet",
       "emptyAction": "Start a habit",
+      "quiet": "Nothing logged yet",
+      "quietAction": "Log habit",
       "chartLabel": "Last 30 days",
       "completionRate": "Completion",
       "activeDays": "Active days",
