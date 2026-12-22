@@ -27,10 +27,12 @@ type GetState = () => AppToastStore
 
 let toastCounter = 0
 
-function hasRemovalPath(toast: StoredToast): boolean {
-  return toast.kind === 'done'
-    || toast.kind === 'lost'
-    || (toast.kind === 'neutral' && Boolean(toast.actionLabel))
+function hasAction(toast: StoredToast): boolean {
+  return toast.kind === 'lost' || (toast.kind === 'neutral' && Boolean(toast.actionLabel))
+}
+
+function holdsQueue(existing: StoredToast, incoming: StoredToast): boolean {
+  return hasAction(existing) || (existing.kind === 'done' && !hasAction(incoming))
 }
 
 function enqueueToast(set: SetState, get: GetState, toast: StoredToast, onDismiss?: () => void, presentation?: 'error'): number | undefined {
@@ -45,11 +47,11 @@ function enqueueToast(set: SetState, get: GetState, toast: StoredToast, onDismis
   const nextToast = { id: ++toastCounter, toast: { ...toast, message }, onDismiss, ...(presentation ? { presentation } : {}) } as AppToastItem
   let discarded: AppToastItem[] = []
   set((current) => {
-    if (!current.currentToast || !hasRemovalPath(current.currentToast.toast)) {
-      discarded = current.currentToast ? [current.currentToast] : []
-      return { currentToast: nextToast }
+    if (!current.currentToast || !holdsQueue(current.currentToast.toast, nextToast.toast)) {
+      discarded = current.currentToast ? [current.currentToast, ...current.queue] : []
+      return { currentToast: nextToast, queue: [] }
     }
-    const blockerIndex = current.queue.findIndex((item) => !hasRemovalPath(item.toast))
+    const blockerIndex = current.queue.findIndex((item) => !holdsQueue(item.toast, nextToast.toast))
     if (blockerIndex >= 0) {
       discarded = current.queue.slice(blockerIndex)
       return { queue: [...current.queue.slice(0, blockerIndex), nextToast] }
