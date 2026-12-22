@@ -8,7 +8,7 @@ import { createMockGamificationProfile, createMockHabitScheduleChild, createMock
 import en from '@orbit/shared/i18n/en.json'
 import { ACCOUNT_A_ACCESS_TOKEN, makeAccessToken } from '@/__tests__/helpers/auth-token'
 import {
-  useBulkMoveHabitParent, useBulkSkipHabits, useDeleteHabit, useLogHabit, useRestoreHabit, useSkipHabit, useUpdateChecklist, useUpdateHabit,
+  useBulkCreateHabits, useBulkMoveHabitParent, useBulkSkipHabits, useCreateHabit, useDeleteHabit, useLogHabit, useRestoreHabit, useSkipHabit, useUpdateChecklist, useUpdateHabit,
 } from '@/hooks/use-habits'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useAuthStore } from '@/stores/auth-store'
@@ -56,14 +56,16 @@ afterEach(() => {
 
 describe('returning profile after other completion writes', () => {
   it.each([
-    ['skip', () => useSkipHabit(), { habitId: 'h-1' }],
-    ['edit bad-habit flag', () => useUpdateHabit(), { habitId: 'h-1', data: { title: 'Exercise', isBadHabit: true } }],
-    ['delete', () => useDeleteHabit(), 'h-1'],
-    ['restore', () => useRestoreHabit(), 'h-1'],
-    ['checklist', () => useUpdateChecklist(), { habitId: 'h-1', items: [] }],
-    ['bulk skip', () => useBulkSkipHabits(), [{ habitId: 'h-1' }]],
-  ] as const)('marks the cached profile stale after %s', async (_name, useWrite, variables) => {
-    fetchMock.mockImplementation(async () => Response.json({ results: [{ index: 0, status: 'Success', habitId: 'h-1', error: null }] }))
+    ['create', () => useCreateHabit(), { title: 'Exercise' }, { id: 'h-1' }],
+    ['bulk create', () => useBulkCreateHabits(), { habits: [{ title: 'Exercise' }] }, { results: [{ index: 0, status: 'Success', habitId: 'h-1', title: 'Exercise', error: null, field: null }] }],
+    ['skip', () => useSkipHabit(), { habitId: 'h-1' }, null],
+    ['edit bad-habit flag', () => useUpdateHabit(), { habitId: 'h-1', data: { title: 'Exercise', isBadHabit: true } }, null],
+    ['delete', () => useDeleteHabit(), 'h-1', null],
+    ['restore', () => useRestoreHabit(), 'h-1', null],
+    ['checklist', () => useUpdateChecklist(), { habitId: 'h-1', items: [] }, null],
+    ['bulk skip', () => useBulkSkipHabits(), [{ habitId: 'h-1' }], { results: [{ index: 0, status: 'Success', habitId: 'h-1', error: null }] }],
+  ] as const)('marks the cached profile stale after %s', async (_name, useWrite, variables, body) => {
+    fetchMock.mockImplementation(async () => body ? Response.json(body) : new Response(null, { status: 204 }))
     client.setQueryData(profileKeys.detail(), createMockProfile({ lastCompletionDate: '2026-08-20' }))
     const { result } = renderHook(
       () => useWrite() as unknown as { mutateAsync: (input: never) => Promise<unknown> },

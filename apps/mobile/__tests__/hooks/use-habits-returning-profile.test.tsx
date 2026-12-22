@@ -6,8 +6,10 @@ import { habitKeys, profileKeys } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import { installHabitHookHarness, makeHabit } from '@/__tests__/support/habit-hook-harness'
 import {
+  useBulkCreateHabits,
   useBulkDeleteHabits,
   useBulkSkipHabits,
+  useCreateHabit,
   useDeleteHabit,
   useRestoreHabit,
   useSkipHabit,
@@ -19,6 +21,24 @@ import { useProfile } from '@/hooks/use-profile'
 const harness = installHabitHookHarness()
 
 const completionWriteCases = [
+  {
+    name: 'create',
+    route: `POST ${API.habits.create}`,
+    response: () => Response.json({ id: 'habit-2' }),
+    useRun: () => {
+      const mutation = useCreateHabit()
+      return () => mutation.mutateAsync({ title: 'Habit' })
+    },
+  },
+  {
+    name: 'bulk create',
+    route: `POST ${API.habits.bulk}`,
+    response: () => Response.json({ results: [{ index: 0, status: 'Success', habitId: 'habit-2', title: 'Habit', error: null, field: null }] }),
+    useRun: () => {
+      const mutation = useBulkCreateHabits()
+      return () => mutation.mutateAsync({ habits: [{ title: 'Habit' }] })
+    },
+  },
   {
     name: 'skip',
     route: `POST ${API.habits.skip('habit-1')}`,

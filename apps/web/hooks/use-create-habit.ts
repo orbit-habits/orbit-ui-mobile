@@ -6,7 +6,7 @@ import { createHabit as createHabitAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useUIStore } from '@/stores/ui-store'
 import { invalidateHabitInventoryQueries } from './use-habit-mutation-shared'
-import { habitListMutationKey } from '@orbit/shared/query'
+import { gamificationKeys, habitListMutationKey, profileKeys } from '@orbit/shared/query'
 
 export function useCreateHabit() {
   const queryClient = useQueryClient()
@@ -22,6 +22,8 @@ export function useCreateHabit() {
 
     onSettled: () => {
       invalidateHabitInventoryQueries(queryClient)
+      void queryClient.invalidateQueries({ queryKey: profileKeys.all })
+      void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
     },
   })
 }

@@ -94,6 +94,6 @@ export function useBulkCreateHabits() {
     },
 
     onSettled: (data, error) =>
-      finalizeHabitMutation(queryClient, data, error, { includeCount: true }),
+      finalizeHabitMutation(queryClient, data, error, { includeCount: true, includeProfile: true, includeGamification: true }),
   })
 }
