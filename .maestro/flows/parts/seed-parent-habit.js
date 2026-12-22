@@ -23,5 +23,5 @@ const now = new Date()
 const dueDate = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
 const daily = { frequencyUnit: 'Day', frequencyQuantity: 1, dueDate }
 const parent = json(send('habits', { title: PARENT, ...daily }, token).body)
-send(`habits/${parent.id}/sub-habits`, { title: CHILD }, token)
+send(`habits/${parent.id}/sub-habits`, { title: CHILD, dueDate }, token)
 send('habits', { title: PLAIN, ...daily }, token)
