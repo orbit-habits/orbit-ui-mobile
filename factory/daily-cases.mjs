@@ -139,7 +139,9 @@ export async function collectCases({
   } catch (error) {
     return `failed turn cases stopped: ${error.message.split("\n")[0].slice(0, 300)}`
   } finally {
-    if (folder) await dropCheckout(source, folder).catch(() => {})
+    if (folder) await dropCheckout(source, folder).catch(() => {
+      // The run already has its one line. checkoutOf removes a checkout that stayed before the next run makes its own.
+    })
   }
 }
 
