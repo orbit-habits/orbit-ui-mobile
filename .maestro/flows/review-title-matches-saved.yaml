@@ -1,0 +1,37 @@
+# A person types a phrase with the time and the repeat in it. The review shows the title that is saved, not the whole phrase.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- scrollUntilVisible:
+    element: "Create habit|Criar hábito|Create manually|Criar manualmente"
+    centerElement: true
+- tapOn: "Create habit|Criar hábito|Create manually|Criar manualmente"
+- tapOn:
+    id: "input-control"
+- runFlow:
+    when:
+      visible: "O que você quer fazer.*"
+    commands:
+      - inputText: Beber 2 litros de água todo dia às 8h
+- runFlow:
+    when:
+      visible: "What do you want to do.*"
+    commands:
+      - inputText: Walk the dog every day at 7pm
+- waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "Not now|Agora não"
+    timeout: 45000
+- tapOn: "Not now|Agora não"
+- extendedWaitUntil:
+    visible: "Is this right.|É isso."
+    timeout: 45000
+- extendedWaitUntil:
+    visible: "(Name|Nome), (Walk the dog|Beber 2 litros de água)"
+    timeout: 10000
+- assertNotVisible: "(Name|Nome), .* (every day|at 7pm|todo dia|às 8h)"
+- takeScreenshot: review-title-matches-saved

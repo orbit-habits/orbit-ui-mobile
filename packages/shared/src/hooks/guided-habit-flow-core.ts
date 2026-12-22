@@ -26,6 +26,7 @@ import {
   type HabitFormSuggestionPatch,
   type HabitPhraseFormOwnership,
 } from '../utils/habit-form-helpers'
+import { getHabitPhraseTitle } from '../utils/habit-phrase-title'
 import { habitPhraseRepeats, readTypedHabitPhrase, type HabitPhraseRead, type HabitPhraseSpan } from '../utils/habit-phrase-parser'
 import { resolveSupportedLocale } from '../utils/locale-format'
 import { markHabitChoice } from '../utils/suggestion-ownership'
@@ -122,6 +123,8 @@ export interface GuidedHabitFlowState {
   offline: boolean
   open: (target: HabitFlowDetailStep | HabitFlowStepId) => void
   position: ReturnType<typeof habitFlowPosition>
+  /** The title that the create modal saves: the typed words without the repeat, the time and the date that the form holds from them. */
+  savedTitle: (title: string, isGeneral: boolean) => string
   proposals: GuidedHabitProposals
   reading: boolean
   /** A phrase read ran while the open step was on the screen, so a proposal can arrive there. The step keeps the place of each control that a proposal adds. */
@@ -693,11 +696,14 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const awaitsProposal = useAwaitsProposal(current.step, readingPhrase)
     useFieldErrorSteps(helpers, open)
     const answeredController = useAnsweredScheduleController(controller, setProposals, setAnswers, releasePhraseDate)
+    const savedTitle = useCallback((title: string, general: boolean) => (
+      mode === 'edit' ? title : general ? title.trim() : getHabitPhraseTitle(title, supportedLocale, ownership.current, true)
+    ), [mode, ownership, supportedLocale])
     const shownProposals = useMemo(() => (proposals.time && !watched.dueTime ? { ...proposals, time: false } : proposals), [proposals, watched.dueTime])
 
     return {
       answers, answerReminder, keepProposedWhen, chooseDate, chooseEmoji, chooseItemType: switches.chooseItemType, changeTitle, controller: answeredController, markTypeDeliberate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerWhen, advance, back, current, leavePhrase,
-      localRead, mode, offline: !isOnline, open, position, proposals: shownProposals, reading, awaitsProposal, replace, steps, suggestEmoji, today, touchTime, usedAiRead,
+      localRead, mode, offline: !isOnline, open, position, proposals: shownProposals, reading, awaitsProposal, replace, savedTitle, steps, suggestEmoji, today, touchTime, usedAiRead,
     }
   }
 }
