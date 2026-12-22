@@ -157,7 +157,7 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
     <FlowLookProvider look={lookControls}>
       <View testID="question-flow" style={styles.root} accessibilityElementsHidden={false}>
         <FlowHeader props={props} wide={wide} />
-        <KeyboardAwareScrollView testID="question-flow-scroll" avoidKeyboard={false} keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle(keyboardOpen, short)} showsVerticalScrollIndicator={false}>
+        <KeyboardAwareScrollView testID="question-flow-scroll" avoidKeyboard={false} revealMargin={0} keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle(keyboardOpen, short)} showsVerticalScrollIndicator={false}>
           <EntranceView key={stepKey} testID={`question-flow-step-${stepKey}`} motion={entering} style={[styles.block, short ? styles.blockShort : null]}>
             <FlowOrbitGroup props={props} mascotRef={mascotRef} look={shownLook} color={tokens.fg2} />
             <Text ref={headingRef} accessibilityRole="header" accessibilityHint={line ?? undefined} style={[styles.question, { color: tokens.fg1 }]} textBreakStrategy="balanced">{question}</Text>
@@ -168,7 +168,7 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
           </EntranceView>
         </KeyboardAwareScrollView>
         <Text accessibilityLiveRegion="polite" style={styles.status}>{announcement || statusText || ''}</Text>
-        {wide || !primaryRow ? null : <View style={styles.primaryCompact}><View style={styles.primaryColumn}>{primaryRow}</View></View>}
+        {wide || !primaryRow ? null : <View style={[styles.primaryCompact, short ? styles.primaryCompactShort : null]}><View style={styles.primaryColumn}>{primaryRow}</View></View>}
       </View>
     </FlowLookProvider>
   )
@@ -192,6 +192,7 @@ const styles = StyleSheet.create({
   freePath: { width: '100%', gap: 12 },
   status: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent' },
   primaryCompact: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8, alignItems: 'center' },
+  primaryCompactShort: { paddingBottom: 8 },
   primaryColumn: { width: '100%', maxWidth: 592 },
   primaryWide: { maxWidth: 360 },
   reserved: { opacity: 0 },

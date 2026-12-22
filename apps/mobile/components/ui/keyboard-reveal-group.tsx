@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { useKeyboardAwareInputReveal } from './keyboard-aware-scroll-view'
 
@@ -23,6 +23,18 @@ export function KeyboardRevealGroup({ children, style, testID }: Readonly<{
   return (
     <KeyboardRevealGroupContext.Provider value={groupRef}>
       <View ref={groupRef} testID={testID} style={style} onLayout={() => keyboardAware?.refresh()}>{children}</View>
+    </KeyboardRevealGroupContext.Provider>
+  )
+}
+
+/** Keeps a standalone field together with its marks and captions during keyboard reveal without overriding an outer group. */
+export function FieldRevealGroup({ children, onLayout, ...props }: Readonly<ComponentProps<typeof View>>) {
+  const fieldRef = useRef<View>(null)
+  const enclosing = useContext(KeyboardRevealGroupContext)
+  const keyboardAware = useKeyboardAwareInputReveal()
+  return (
+    <KeyboardRevealGroupContext.Provider value={enclosing ?? fieldRef}>
+      <View {...props} ref={fieldRef} onLayout={(event) => { keyboardAware?.refresh(); onLayout?.(event) }}>{children}</View>
     </KeyboardRevealGroupContext.Provider>
   )
 }

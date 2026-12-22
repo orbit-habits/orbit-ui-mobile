@@ -1,4 +1,5 @@
 import { SPACING } from '@orbit/shared/theme'
+import { FieldRevealGroup } from '@/components/ui/keyboard-reveal-group'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
 import type { InputProps } from '@orbit/shared/contracts/forms'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -59,7 +60,7 @@ function Captions({ error, hint, tokens }: Readonly<{ error?: string; hint?: str
 export function Input(props: Readonly<InputProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
-  return <View style={styles.root} data-multiline={props.multiline ? '' : undefined} data-error={props.error ? '' : undefined}>{props.hideLabel ? null : <View style={styles.labelRow}>{props.labelIcon}<Text style={[styles.label, styles.labelWithIcon, { color: tokens.fg2 }]}>{props.label}</Text></View>}<Control props={props} tokens={tokens} /><Captions error={props.error} hint={props.hint} tokens={tokens} /></View>
+  return <FieldRevealGroup style={styles.root} data-multiline={props.multiline ? '' : undefined} data-error={props.error ? '' : undefined}>{props.hideLabel ? null : <View style={styles.labelRow}>{props.labelIcon}<Text style={[styles.label, styles.labelWithIcon, { color: tokens.fg2 }]}>{props.label}</Text></View>}<Control props={props} tokens={tokens} /><Captions error={props.error} hint={props.hint} tokens={tokens} /></FieldRevealGroup>
 }
 
 const RESTING_BORDER_WIDTH = 1
