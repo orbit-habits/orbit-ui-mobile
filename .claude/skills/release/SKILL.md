@@ -8,6 +8,14 @@ argument-hint: "[staging | production]"
 
 The factory releases staging by itself once a day, after an agent used the whole app.
 
+## The pace of production
+
+- Production gets at most one release a day. Start it at night, between 22:00 and 06:00 America/Sao_Paulo.
+- Only a critical bug goes out at another time: the app does not open, a person cannot sign in or pay, a person loses data, the AI answers nobody, or private data is visible to another person.
+- All other work waits for the release of the night, also when it is ready.
+
+## Release
+
 1. Run `node factory/release.mjs <environment> --dry-run`. Show what goes out.
 2. For production, the owner says yes in this session. Then run `node factory/release.mjs production` as a background task. It can take 2 hours.
 3. The script stops at the first failure and prints the link of the run. Find the cause, fix it, and run the script again. It skips what is already out.
