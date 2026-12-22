@@ -6,6 +6,7 @@ test.setTimeout(180_000)
 
 const DAY_MS = 86_400_000
 const DAILY = { frequencyUnit: 'Day', frequencyQuantity: 1 }
+const FLEXIBLE = { frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true }
 const dayIn = (timeZone: string, daysAgo: number) =>
   new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(Date.now() - daysAgo * DAY_MS))
 
@@ -64,6 +65,38 @@ test.describe('a person who comes back', () => {
     await setTimeZone(page, 'Pacific/Kiritimati')
     const id = await createHabit(page, 'Stretch', DAILY)
     await logOnToday(page, id, 'Stretch')
+    await page.goto('/progress/achievements')
+    await expect(tile(page, 'comeback')).toContainText('Earned')
+  })
+
+  test('a skipped flexible habit more than 7 days back leaves Comeback locked on the first real log', async ({ page }) => {
+    await setTimeZone(page, 'Pacific/Pago_Pago')
+    const earlier = dayIn('Pacific/Pago_Pago', 7)
+    const id = await createHabit(page, 'Read', { ...FLEXIBLE, dueDate: earlier })
+    const skipped = await page.request.post(`/api/habits/${id}/skip`, { data: { date: earlier } })
+    expect(skipped.ok(), await skipped.text()).toBe(true)
+
+    await setTimeZone(page, 'Pacific/Kiritimati')
+    await logOnToday(page, id, 'Read')
+    await page.goto('/progress/achievements')
+    await expect(tile(page, 'comeback')).toContainText('Resume after 7+ days of inactivity')
+    await expect(tile(page, 'comeback')).not.toContainText('Earned')
+  })
+
+  test('a skipped flexible habit in the 7 quiet days still earns Comeback on the next real log', async ({ page }) => {
+    await setTimeZone(page, 'Pacific/Pago_Pago')
+    const earlier = dayIn('Pacific/Pago_Pago', 7)
+    const task = await createHabit(page, 'Buy a mat', { dueDate: earlier })
+    const logged = await page.request.post(`/api/habits/${task}/log`, { data: { date: earlier } })
+    expect(logged.ok(), await logged.text()).toBe(true)
+
+    await setTimeZone(page, 'Pacific/Kiritimati')
+    const yesterday = dayIn('Pacific/Kiritimati', 1)
+    const id = await createHabit(page, 'Read', { ...FLEXIBLE, dueDate: yesterday })
+    const skipped = await page.request.post(`/api/habits/${id}/skip`, { data: { date: yesterday } })
+    expect(skipped.ok(), await skipped.text()).toBe(true)
+
+    await logOnToday(page, id, 'Read')
     await page.goto('/progress/achievements')
     await expect(tile(page, 'comeback')).toContainText('Earned')
   })
