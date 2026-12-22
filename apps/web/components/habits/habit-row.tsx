@@ -213,6 +213,7 @@ function HabitRowView({
   const supportingMeta = depthSupportingMeta || narrow
   const isChild = child || depth > 0
   const titleSize = isChild ? 'sm' : 'md'
+  const showsDisclosure = structuralColumn && hasChildren
   const emojiSize = isChild ? 16 : 22
   const wellSize = isChild ? 32 : 46
   const wellRadius = 12
@@ -259,6 +260,7 @@ function HabitRowView({
       />
 
       <HabitRowContent expanded={selectMode && selected}
+        fullTitle={showsDisclosure}
         descriptionId={descriptionId}
         typeOnSupportingLine={supportingMeta}
         largeText={largeText}

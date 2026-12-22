@@ -410,6 +410,7 @@ export const HabitRow = memo(function HabitRow({
       />
 
       <HabitRowContent expanded={isSelectMode && isSelected}
+        fullTitle={structuralColumn && hasChildren}
         onContentWidth={onContentWidth} onTokenWidth={onTokenWidth}
         largeText={largeText}
         habit={habit}

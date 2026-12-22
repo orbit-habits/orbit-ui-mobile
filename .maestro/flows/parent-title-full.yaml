@@ -1,0 +1,28 @@
+# A habit with a sub-habit shows its full name on a 360 by 640 phone, as a habit without one does.
+# Ticket 3001: the arrow that opens the sub-habits took the width of the name, and the name ended in an ellipsis.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-parent-habit.js
+    env:
+      PARENT: Beber 2 litros de água
+      CHILD: Manhã
+      PLAIN: Beber 2 litros de chá
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Manhã"
+    timeout: 30000
+- assertVisible: ".*Beber 2 litros de água.*"
+# At 360 wide the name takes the lines that it needs: its last word draws on its own line, and no line squeezes "litros de água" into an ellipsis.
+# The iPhone of the factory is 390 wide, so its lines break at other words.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Beber 2"
+      - assertVisible: "litros de"
+      - assertVisible: "água"
+      - assertNotVisible: "litros de água"
+- takeScreenshot: parent-title-full

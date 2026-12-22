@@ -34,6 +34,7 @@ interface HabitRowContentProps {
   titleSize: HabitRowTitleSize
   titleTone: HabitRowTitleTone
   expanded?: boolean
+  fullTitle?: boolean
   descriptionId?: string
   largeText?: boolean
   typeOnSupportingLine?: boolean
@@ -46,6 +47,7 @@ export function HabitRowContent({
   titleSize,
   titleTone,
   expanded = false,
+  fullTitle = false,
   descriptionId,
   largeText = false,
   typeOnSupportingLine = false,
@@ -55,7 +57,7 @@ export function HabitRowContent({
   const description = stripInlineMarkdown(habit.description ?? '')
   return (
     <div data-habit-row-title-block="" className="flex-1 min-w-0 flex flex-col" style={{ gap: 4 }}>
-      <TitleText expanded={expanded} title={habit.title} size={titleSize} tone={titleTone} />
+      <TitleText expanded={expanded} unclamped={fullTitle} title={habit.title} size={titleSize} tone={titleTone} />
       {description ? <span id={descriptionId} aria-hidden={descriptionId ? true : undefined} data-habit-row-description=""
         className={`habit-row-description min-w-0 overflow-hidden ${largeText ? 'line-clamp-2' : 'block whitespace-nowrap text-ellipsis'}`}
         style={{ fontFamily: 'var(--font-sans)', fontSize: '0.875rem', fontWeight: 400, lineHeight: 1.55, overflowWrap: 'anywhere' }}>
@@ -69,13 +71,14 @@ export function HabitRowContent({
 
 interface TitleTextProps {
   expanded?: boolean
+  unclamped?: boolean
   title: string
   size: HabitRowTitleSize
   tone: HabitRowTitleTone
 }
 
-function TitleText({ title, size, tone, expanded }: Readonly<TitleTextProps>) {
-  const text = <PersonalText expanded={expanded} size={size} weight={500} leading="readable" tone={tone === 'meta' ? undefined : tone}>{title}</PersonalText>
+function TitleText({ title, size, tone, expanded, unclamped }: Readonly<TitleTextProps>) {
+  const text = <PersonalText expanded={expanded} unclamped={unclamped} size={size} weight={500} leading="readable" tone={tone === 'meta' ? undefined : tone}>{title}</PersonalText>
   return tone === 'meta' ? <span className="min-w-0 text-[var(--habit-row-meta-color)]">{text}</span> : text
 }
 
