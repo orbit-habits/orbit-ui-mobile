@@ -161,11 +161,22 @@ export function background({ state }, name, command, args, options) {
 export function stop({ state }, name) {
   const file = join(state, `${name}.pid`)
   if (!existsSync(file)) return
-  try {
-    process.kill(-Number(readFileSync(file, "utf8")), "SIGTERM")
-  } catch (error) {
-    if (error.code !== "ESRCH") throw error
+  const group = -Number(readFileSync(file, "utf8"))
+  const signal = (kind) => {
+    try {
+      return process.kill(group, kind)
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error
+      return false
+    }
   }
+  // A Next server can ignore SIGTERM and keep its memory and its port, so one that is still there after five seconds is killed.
+  let on = signal("SIGTERM")
+  for (let wait = 0; on && wait < 50; wait += 1) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    on = signal(0)
+  }
+  if (on) signal("SIGKILL")
   rmSync(file)
 }
 

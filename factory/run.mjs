@@ -392,6 +392,13 @@ export const isAlreadyDone = (result, changedRepositories) => result?.status ===
 /** The proofs and the staging releases that run now. A restart kills them, and each one starts again from zero. */
 let checks = 0
 
+/** The place of the next run: the place that it had before, while the config still has it, or the first free one. A full factory has none. */
+export function placeFor({ slots, used, old }) {
+  if (used.length >= slots) return undefined
+  const free = Array.from({ length: slots }, (_, slot) => slot).filter((slot) => !used.includes(slot))
+  return free.includes(old) ? old : free[0]
+}
+
 /** Newer factory code waits for a moment with no proof, for at most one hour. */
 export const restartsNow = ({ newer, running, waited }) => newer && (running === 0 || waited > 3_600_000)
 
@@ -709,17 +716,9 @@ async function main(only) {
         save()
       })
   }
-  const freeSlot = () => {
-    const used = new Set([...active.values()].map((entry) => entry.slot))
-    return Array.from({ length: config().slots }, (_, index) => index).find((index) => !used.has(index))
-  }
-
   const before = readJson(STATE, [])
   const slotBefore = (number) => before.find(({ ticket }) => String(ticket) === String(number))?.slot
-  const placeOf = (number) => {
-    const old = slotBefore(number)
-    return old === undefined || [...active.values()].some((entry) => entry.slot === old) ? freeSlot() : old
-  }
+  const placeOf = (number) => placeFor({ slots: config().slots, used: [...active.values()].map((entry) => entry.slot), old: slotBefore(number) })
   say(`factory started with ${config().slots} places`)
   const loaded = loadedBy("run.mjs")
   let codeRead = Date.now()
@@ -733,7 +732,8 @@ async function main(only) {
   await Promise.all([
     // A folder that cannot go never stops the factory: it only writes the reason.
     ...runs.filter((entry) => !begun.includes(entry)).map((entry) => removeFolder({ number: entry }).catch((error) => say(`cannot remove the folder of #${entry}: ${reasonOf(error)}`))),
-    ...Array.from({ length: config().slots }, (_, slot) => slot).filter((slot) => !held.has(slot)).map(shutDown),
+    // A place that the config lost keeps its phones on, so it stops too.
+    ...[...new Set([...Array.from({ length: config().slots }, (_, slot) => slot), ...before.map(({ slot }) => slot)])].filter((slot) => !held.has(slot) || slot >= config().slots).map(shutDown),
   ])
   for (;;) {
     const tickets = await readTickets().catch((error) => {
@@ -759,15 +759,16 @@ async function main(only) {
     if (only === null) {
       await watchMain().catch((error) => say(`cannot read main: ${error.message.slice(0, 200)}`))
       const last = readJson(VERSION, { at: 0 }).at
-      if (Date.now() - last > config().versionHours * 3_600_000 && !active.has("version") && freeSlot() !== undefined) {
+      if (Date.now() - last > config().versionHours * 3_600_000 && !active.has("version") && placeOf("version") !== undefined) {
         // The time counts from the end, so a pass that a restart stops goes on after it.
         const work = (slot) => makeVersion(slot, pool).finally(() => writeFileSync(VERSION, JSON.stringify({ at: Date.now() })))
         start({ number: "version", title: "Use the whole app and release staging" }, placeOf("version"), work)
       }
     }
     for (const ticket of queue) {
-      if (freeSlot() === undefined) break
-      start(ticket, placeOf(ticket.number), (place) => deliver(ticket, place, pool))
+      const slot = placeOf(ticket.number)
+      if (slot === undefined) break
+      start(ticket, slot, (place) => deliver(ticket, place, pool))
     }
     save()
     if (only !== null && active.size === 0) return

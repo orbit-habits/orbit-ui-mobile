@@ -1,16 +1,16 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
-import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
+import { apiEnvironment, slotOf, startOnce, stop } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile, stagedApp } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -242,11 +242,32 @@ test("an agent gets no GitHub, cloud or payment login", () => {
   assert.equal(env.GH_CONFIG_DIR, "/var/empty")
 })
 
+test("a run keeps its place, and a smaller number of places moves it or makes it wait", () => {
+  assert.equal(placeFor({ slots: 6, used: [0, 1], old: 4 }), 4)
+  assert.equal(placeFor({ slots: 6, used: [0, 4], old: 4 }), 1)
+  assert.equal(placeFor({ slots: 2, used: [0], old: 5 }), 1)
+  assert.equal(placeFor({ slots: 2, used: [], old: undefined }), 0)
+  assert.equal(placeFor({ slots: 2, used: [0, 1], old: 5 }), undefined)
+  assert.equal(placeFor({ slots: 2, used: [4, 5], old: 0 }), undefined)
+})
+
 test("two slots share no port, database or device", () => {
   const [a, b] = [slotOf(1), slotOf(2)]
   for (const key of Object.keys(a)) assert.notEqual(a[key], b[key])
   assert.throws(() => slotOf(10))
   assert.ok(apiEnvironment(a).ConnectionStrings__DefaultConnection.includes("orbit_factory_1"))
+})
+
+test("a server that ignores the stop signal still stops", async () => {
+  const state = mkdtempSync(join(tmpdir(), "factory-stop-"))
+  const server = spawn("node", ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('on')"], { detached: true, stdio: ["ignore", "pipe", "ignore"] })
+  await new Promise((on) => server.stdout.once("data", on))
+  const ended = new Promise((done) => server.once("exit", (_, signal) => done(signal)))
+  writeFileSync(join(state, "web.pid"), String(server.pid))
+  stop({ state }, "web")
+  assert.equal(await ended, "SIGKILL")
+  assert.equal(existsSync(join(state, "web.pid")), false)
+  rmSync(state, { recursive: true })
 })
 
 test("two phones that ask for Metro at once start one Metro", async () => {
