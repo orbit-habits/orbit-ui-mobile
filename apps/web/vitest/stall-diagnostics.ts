@@ -80,18 +80,20 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
       this.expire(timeoutMs, () => this.fail(timeoutMs))
     }
 
-    // WHY: an expired timer runs before the poll phase reads a queued worker reply, so blocked main-thread time is not worker time. https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick
+    // WHY: an expired timer runs before the poll phase reads a queued worker reply, and libuv truncates timer deadlines to integer milliseconds so setTimeout can wake up sub-millisecond early relative to performance.now(). https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick https://nodejs.org/api/timers.html#settimeoutcallback-delay-args
     private expire(delayMs: number, callback: () => void, generation = this.generation): void {
+      const armedAt = performance.now()
       const blockedAtArm = this.blockedMs
       const timer = setTimeout(() => {
         this.timers.delete(timer)
         setImmediate(() => {
           if (generation !== this.generation || this.failed) return
           const blockedMs = this.blockedMs - blockedAtArm
-          if (blockedMs > 0) this.expire(blockedMs, callback, generation)
+          const remainingMs = Math.max(blockedMs, delayMs - (performance.now() - armedAt))
+          if (remainingMs > 0) this.expire(remainingMs, callback, generation)
           else callback()
         })
-      }, delayMs).unref()
+      }, Math.ceil(delayMs)).unref()
       this.timers.add(timer)
     }
 
