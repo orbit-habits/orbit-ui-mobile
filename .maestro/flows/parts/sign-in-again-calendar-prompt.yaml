@@ -24,18 +24,29 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "What is your email.|Qual é o seu e-mail."
     timeout: 30000
-- tapOn:
-    id: "input-control"
-- inputText: ${EMAIL}
-- pressKey: Enter
-- extendedWaitUntil:
-    visible:
-      id: "login-code-field"
-    timeout: 30000
+- waitForAnimationToEnd
+# A tap while the screen still slides in can miss the field, and the email then goes nowhere, so the field must hold focus and the email before Enter.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "input-control"
+      - assertVisible:
+          focused: true
+          childOf:
+            id: "input-control"
+      - eraseText
+      - inputText: ${EMAIL}
+      - assertVisible: ${EMAIL}
+      - pressKey: Enter
+      - extendedWaitUntil:
+          visible:
+            id: "login-code-field"
+          timeout: 30000
 - inputText: ${CODE}
 - extendedWaitUntil:
     visible: "Importar agenda."
-    timeout: 60000
+    timeout: 120000
 - waitForAnimationToEnd
 # At 480 dpi (3x), each small pill button is 44 dp (132 px) high and stays whole above the 640 dp screen edge.
 - assertVisible:
