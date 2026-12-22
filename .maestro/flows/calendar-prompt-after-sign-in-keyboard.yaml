@@ -1,0 +1,27 @@
+# On a 360 by 640 Android phone a person signs out, signs in again and types the code while the keyboard is open.
+# Today opens at once and the calendar import prompt opens as the keyboard closes: both of its buttons stay whole on the screen.
+# The app keeps a dismissed prompt hidden for the last account until it restarts, so the sign-ins take turns between the two accounts.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: parts/sign-in-again-calendar-prompt.yaml
+          env:
+            EMAIL: ${PRO_EMAIL}
+      - runFlow:
+          file: parts/sign-in-again-calendar-prompt.yaml
+          env:
+            EMAIL: ${EMAIL}
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 30000
