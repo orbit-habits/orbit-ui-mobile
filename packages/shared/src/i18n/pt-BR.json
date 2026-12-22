@@ -3228,7 +3228,7 @@
     "deletion": {
       "title": "Apagar os seus dados",
       "body": "Você pode apagar a sua conta e todos os dados ligados a ela quando quiser, pela página de Perfil no app. O processo precisa de confirmação por e-mail:",
-      "step1": "1. Vá ao Perfil e selecione \"Apagar a conta\"",
+      "step1": "1. Vá em Perfil, abra Conta e selecione \"Apagar a conta\"",
       "step2": "2. Enviamos um código de confirmação para o seu e-mail",
       "step3": "3. Digite o código para confirmar que quer apagar a conta",
       "step4": "7 dias depois que você confirma, o Orbit apaga de vez a sua conta e os seus dados. Com um plano pago ativo, o Orbit apaga tudo 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma. Isso inclui hábitos, histórico de conclusão, conversas com a IA e configurações. Esta ação não tem volta."

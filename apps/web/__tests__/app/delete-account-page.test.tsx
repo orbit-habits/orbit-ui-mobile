@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import DeleteAccountPage from '@/app/(public)/delete-account/page'
+import PrivacyPage from '@/app/(public)/privacy/page'
 import { useAuthStore } from '@/stores/auth-store'
 
 const router = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }))
@@ -53,7 +54,18 @@ describe.each(locales)('account deletion rule in $locale', ({ locale, messages, 
     expect(pageText).not.toMatch(/Profile tab|aba Perfil/i)
   })
 
-  it('gives the privacy page the same rule as the delete page', () => {
+  it('gives the privacy page the same rule and in-app navigation path as the delete page', () => {
+    render(
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <PrivacyPage />
+      </NextIntlClientProvider>,
+    )
+
+    const pageText = document.body.textContent
+    expect(pageText).toContain(messages.privacy.deletion.step1)
+    expect(messages.privacy.deletion.step1).toContain(messages.nav.profile)
+    expect(messages.privacy.deletion.step1).toContain(messages.profile.submenus.account)
+    expect(messages.privacy.deletion.step1).toContain(`"${messages.profile.settingsRows.deleteAccount}"`)
     expect(messages.privacy.retention.afterDeletion).toContain(rule)
     expect(messages.privacy.deletion.step4).toContain(rule)
   })

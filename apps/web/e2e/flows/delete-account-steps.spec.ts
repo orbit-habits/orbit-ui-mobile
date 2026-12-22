@@ -1,24 +1,42 @@
 import { expect, test } from './support'
 
-test.describe('public account deletion page in English', () => {
+test.describe('public account deletion steps in English', () => {
   test.use({ person: 'signed-out', language: 'en' })
 
-  test('names Profile, then Account, then Delete account', async ({ page }) => {
+  test('names Profile, then Account, then Delete account on /delete-account', async ({ page }) => {
     await page.goto('/delete-account')
     await expect(page.getByText('Delete From Inside the App')).toBeVisible()
     await expect(page.getByText(/1\. Open Orbit and go to Profile\. 2\. Open Account and select "Delete account"\./)).toBeVisible()
     await expect(page.getByText(/Profile tab/)).toHaveCount(0)
   })
+
+  test('names Profile, then Account, then Delete account in /privacy Data Deletion', async ({ page }) => {
+    await page.goto('/privacy')
+    const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Data Deletion', exact: true }) })
+    await section.scrollIntoViewIfNeeded()
+    await expect(section.getByRole('heading', { name: 'Data Deletion', exact: true })).toBeVisible()
+    await expect(section.getByText('1. Go to Profile, open Account, and select "Delete account"', { exact: true })).toBeVisible()
+    await expect(section.getByText('1. Go to Profile and select "Delete account"')).toHaveCount(0)
+  })
 })
 
-test.describe('public account deletion page in Brazilian Portuguese', () => {
+test.describe('public account deletion steps in Brazilian Portuguese', () => {
   test.use({ person: 'signed-out', language: 'pt-BR' })
 
-  test('names Perfil, then Conta, then Apagar a conta', async ({ page }) => {
+  test('names Perfil, then Conta, then Apagar a conta on /delete-account', async ({ page }) => {
     await page.goto('/delete-account')
     await expect(page.getByText('Apagar pelo aplicativo')).toBeVisible()
     await expect(page.getByText(/1\. Abra o Orbit e vá em Perfil\. 2\. Abra Conta e selecione "Apagar a conta"\./)).toBeVisible()
     await expect(page.getByText(/aba Perfil/)).toHaveCount(0)
+  })
+
+  test('names Perfil, then Conta, then Apagar a conta in /privacy Data Deletion', async ({ page }) => {
+    await page.goto('/privacy')
+    const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Apagar os seus dados', exact: true }) })
+    await section.scrollIntoViewIfNeeded()
+    await expect(section.getByRole('heading', { name: 'Apagar os seus dados', exact: true })).toBeVisible()
+    await expect(section.getByText('1. Vá em Perfil, abra Conta e selecione "Apagar a conta"', { exact: true })).toBeVisible()
+    await expect(section.getByText('1. Vá ao Perfil e selecione "Apagar a conta"')).toHaveCount(0)
   })
 })
 

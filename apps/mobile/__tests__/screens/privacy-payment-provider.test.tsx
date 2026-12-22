@@ -56,4 +56,12 @@ describe('the privacy screen names only the payment processor of its own platfor
     expect(text).toContain(processor)
     expect(text).not.toMatch(/Stripe/)
   })
+
+  it.each([
+    ['en', '1. Go to Profile, open Account, and select "Delete account"'],
+    ['pt-BR', '1. Vá em Perfil, abra Conta e selecione "Apagar a conta"'],
+  ])('names Profile, then Account, then Delete account in %s on iPhone and Android', (locale, step) => {
+    expect(privacyText('ios', locale)).toContain(step)
+    expect(privacyText('android', locale)).toContain(step)
+  })
 })
