@@ -80,7 +80,7 @@ async function layOut(title: string, width: number) {
 const hostStyle = (matches: (props: Record<string, unknown>) => boolean) =>
   StyleSheet.flatten(tree.root.findAll((node) => typeof node.type === 'string' && matches(node.props))[0]!.props.style as StyleProp<ViewStyle & TextStyle>)
 
-const OFFER_ROWS = ['calendar', 'import', 'consent', 'referral', 'review'].flatMap((sheet) => [[320, 568], [375, 667], [412, 915]].map(([width, height]) => ({ sheet, slot: 'sentence', width: width!, height: height! })))
+const OFFER_ROWS = ['calendar', 'import', 'consent', 'referral', 'review'].flatMap((sheet) => [[320, 568], [360, 640], [375, 667], [412, 915]].map(([width, height]) => ({ sheet, slot: 'sentence', width: width!, height: height! })))
 const MILESTONE_ROWS = ['milestone', 'achievement'].flatMap((sheet) => ['sentence', 'share error'].flatMap((slot) => [[320, 568], [375, 667], [412, 915], [1280, 800]].map(([width, height]) => ({ sheet, slot, width: width!, height: height! }))))
 const ROWS = [...OFFER_ROWS, ...MILESTONE_ROWS].flatMap((row) => ['en', 'pt-BR'].map((locale) => ({ ...row, locale })))
 

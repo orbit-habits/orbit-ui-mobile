@@ -125,9 +125,12 @@ const settle = (step: () => void) => TestRenderer.act(async () => { step(); awai
 const reportMount = (tree: any) => settle(() => tree.root.findByType(TrueSheet).props.onMount())
 const reportFooterHeight = (tree: any, height: number) => settle(() =>
   tree.root.findByType(TrueSheet).props.footer.props.onLayout({ nativeEvent: { layout: { height } } }))
+const reportFooterSpaceHeight = (tree: any, height: number) => settle(() =>
+  tree.root.findByProps({ testID: 'sheet-footer-space' }).props.onLayout({ nativeEvent: { layout: { height } } }))
 async function openSheetWithActions(tree: any) {
   await reportMount(tree)
   await reportFooterHeight(tree, 76)
+  await reportFooterSpaceHeight(tree, 76)
 }
 
 const namedKey = apiKeySchema.parse({
@@ -540,7 +543,7 @@ describe('Sheet (mobile)', () => {
     expect(nativeSheet.props.insetAdjustment).toBe('automatic')
   })
 
-  it('opens a sheet with actions once, after it is mounted and the height of its actions is part of the content', async () => {
+  it('opens a sheet with actions once, after it is mounted and the height of its actions is laid out in the content', async () => {
     let tree: any
     const sheet = (label: string) => <Sheet open actions={<PillButton onClick={vi.fn()}>{label}</PillButton>}><Text>Body</Text></Sheet>
     await settle(() => { tree = TestRenderer.create(sheet('Delete')) })
@@ -548,9 +551,12 @@ describe('Sheet (mobile)', () => {
     await reportMount(tree)
     expect(present).not.toHaveBeenCalled()
     await reportFooterHeight(tree, 84)
-    expect(present).toHaveBeenCalledTimes(1)
     expect(tree.root.findByProps({ testID: 'sheet-footer-space' }).props.style.height).toBe(84)
+    expect(present).not.toHaveBeenCalled()
+    await reportFooterSpaceHeight(tree, 84)
+    expect(present).toHaveBeenCalledTimes(1)
     await reportFooterHeight(tree, 112)
+    await reportFooterSpaceHeight(tree, 112)
     await settle(() => tree.update(sheet('Remove')))
     expect(present).toHaveBeenCalledTimes(1)
   })

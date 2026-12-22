@@ -80,7 +80,7 @@ describe('measured prompt sheet in Chromium', () => {
   }
 
   const offerRows = [
-    ...(['calendar', 'import', 'consent', 'referral', 'review'] as const).flatMap((sheet) => [[320, 568], [375, 667], [1280, 800]].map(([width, height]) => ({ sheet, width: width!, height: height! }))),
+    ...(['calendar', 'import', 'consent', 'referral', 'review'] as const).flatMap((sheet) => [[320, 568], [360, 640], [375, 667], [1280, 800]].map(([width, height]) => ({ sheet, width: width!, height: height! }))),
     ...[623, 624].map((height) => ({ sheet: 'referral' as const, width: 320, height })),
   ].flatMap((row) => (['en', 'pt-BR'] as const).map((locale) => ({ ...row, locale })))
 
