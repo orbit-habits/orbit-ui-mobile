@@ -1,4 +1,4 @@
-// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none.
+// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none. With OTHER_DAY 2, it is due on tomorrow's weekday and on the one 2 days after it, as a habit on Tuesday and Thursday seen on a Monday. LANGUAGE sets the language of the account.
 const headers = { 'Content-Type': 'application/json' }
 const call = (path, body, token) => http.post(`${API}/api/${path}`, {
   headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
@@ -16,16 +16,23 @@ const send = (path, body, token) => {
   if (response.status >= 300) throw new Error(`Could not call ${path}: ${response.status} ${response.body}`)
   return response
 }
-send('auth/send-code', { email: EMAIL, language: 'en' })
-const { token } = json(send('auth/verify-code', { email: EMAIL, code: CODE, language: 'en' }).body)
+send('auth/send-code', { email: EMAIL, language: typeof LANGUAGE === 'undefined' ? 'en' : LANGUAGE })
+const { token } = json(send('auth/verify-code', { email: EMAIL, code: CODE, language: typeof LANGUAGE === 'undefined' ? 'en' : LANGUAGE }).body)
 // A new account has no time zone until its first request from the app, and the API gives a habit the day of the account. The phones run in the zone of this computer.
 const zone = http.put(`${API}/api/profile/timezone`, {
   headers: { ...headers, Authorization: `Bearer ${token}` },
   body: JSON.stringify({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
 })
 if (zone.status >= 300) throw new Error(`Could not set the time zone: ${zone.status} ${zone.body}`)
-const tomorrow = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.now() + 86400000).getDay()]
-const days = typeof OTHER_DAY === 'undefined' ? {} : { days: [tomorrow] }
+if (typeof LANGUAGE !== 'undefined') {
+  const language = http.put(`${API}/api/profile/language`, {
+    headers: { ...headers, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ language: LANGUAGE }),
+  })
+  if (language.status >= 300) throw new Error(`Could not set the language: ${language.status} ${language.body}`)
+}
+const weekday = (ahead) => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.now() + ahead * 86400000).getDay()]
+const days = typeof OTHER_DAY === 'undefined' ? {} : { days: Number(OTHER_DAY) === 2 ? [weekday(1), weekday(3)] : [weekday(1)] }
 for (let number = 1; number <= Number(COUNT); number += 1) {
   send('habits', { title: `Habit ${number}`, frequencyUnit: 'Day', frequencyQuantity: 1, ...days }, token)
 }

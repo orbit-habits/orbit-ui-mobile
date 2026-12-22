@@ -41,7 +41,7 @@ appId: org.useorbit.app
 - inputText: ${CODE}
 - extendedWaitUntil:
     visible: "Today|Hoje|Maybe later|Talvez depois|Don.t Allow|Não Permitir"
-    timeout: 30000
+    timeout: 90000
 - runFlow:
     when:
       platform: iOS
@@ -49,6 +49,7 @@ appId: org.useorbit.app
       - tapOn:
           text: "Don.t Allow|Não Permitir"
           optional: true
+# The first sign-in on a cold phone leaves a blank screen for over 30 seconds while the screens load, so the wait above is long.
 # Maestro counts a timeout from the last input, so this one also covers the wait for Today. On a busy Mac the sheet opens after it.
 - extendedWaitUntil:
     visible: "Maybe later|Talvez depois"
