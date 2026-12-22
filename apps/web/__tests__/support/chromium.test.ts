@@ -9,6 +9,7 @@ vi.mock('@playwright/test', () => ({ chromium: mocks }))
 
 import {
   closeChrome,
+  CHROME_CLOSED_ERROR_PATTERN,
   CHROME_LAUNCH_HOOK_TIMEOUT_MS,
   CHROME_WARM_START_TIMEOUT_MS,
   launchChrome,
@@ -106,7 +107,10 @@ describe('Chromium test lifecycle', () => {
 
     try {
       await vi.advanceTimersByTimeAsync(launchDelay)
-      await expect(browserLaunch).resolves.toBe(browser)
+      const connected = await browserLaunch
+      expect(connected.isConnected()).toBe(true)
+      await expect(connected.newPage()).resolves.toBe(page)
+      expect(browser.newPage).toHaveBeenCalledOnce()
       const [, { timeout: connectionTimeout }] = mocks.connect.mock.calls[0] as [string, { timeout: number }]
       expect(connectionTimeout).toBeGreaterThanOrEqual(10_000)
       expect(launchDelay + connectionTimeout).toBeLessThan(CHROME_LAUNCH_HOOK_TIMEOUT_MS)
@@ -370,6 +374,84 @@ describe('Chromium test lifecycle', () => {
       resolveClose()
       await teardown
       vi.useRealTimers()
+    }
+  })
+
+  it('replaces a disconnected browser on the next newPage and closes the replacement at teardown', async () => {
+    let firstConnected = true
+    const firstServer = { close: vi.fn().mockResolvedValue(undefined), kill: vi.fn().mockResolvedValue(undefined), wsEndpoint: () => 'ws://127.0.0.1:1234/first' }
+    const secondServer = { close: vi.fn().mockResolvedValue(undefined), kill: vi.fn().mockResolvedValue(undefined), wsEndpoint: () => 'ws://127.0.0.1:1235/second' }
+    const firstBrowser = { close: vi.fn().mockResolvedValue(undefined), isConnected: () => firstConnected, newPage: vi.fn().mockResolvedValue(page) } as unknown as Browser
+    const secondBrowser = { close: vi.fn().mockResolvedValue(undefined), isConnected: () => true, newPage: vi.fn().mockResolvedValue(page) } as unknown as Browser
+    mocks.launchServer.mockResolvedValueOnce(firstServer).mockResolvedValueOnce(secondServer)
+    mocks.connect.mockResolvedValueOnce(firstBrowser).mockResolvedValueOnce(secondBrowser)
+
+    const browserLaunch = launchChrome()
+    const managed = await browserLaunch
+    await expect(managed.newPage()).resolves.toBe(page)
+    firstConnected = false
+    expect(managed.isConnected()).toBe(false)
+
+    await expect(managed.newPage()).resolves.toBe(page)
+    expect(firstServer.kill).toHaveBeenCalledOnce()
+    expect(firstBrowser.close).toHaveBeenCalledOnce()
+    expect(secondBrowser.newPage).toHaveBeenCalledOnce()
+    expect(managed.isConnected()).toBe(true)
+
+    await closeChrome(browserLaunch)
+    expect(secondServer.close).toHaveBeenCalledOnce()
+    expect(secondBrowser.close).toHaveBeenCalledOnce()
+  })
+
+  it('retries newPage on a fresh server when Chrome closes mid-call', async () => {
+    let firstConnected = true
+    const firstServer = { close: vi.fn().mockResolvedValue(undefined), kill: vi.fn().mockResolvedValue(undefined), wsEndpoint: () => 'ws://127.0.0.1:1234/first' }
+    const secondServer = { close: vi.fn().mockResolvedValue(undefined), kill: vi.fn().mockResolvedValue(undefined), wsEndpoint: () => 'ws://127.0.0.1:1235/second' }
+    const firstBrowser = {
+      close: vi.fn().mockResolvedValue(undefined),
+      isConnected: () => firstConnected,
+      newPage: vi.fn(async () => {
+        firstConnected = false
+        throw new Error('browser.newPage: Browser closed')
+      }),
+    } as unknown as Browser
+    const secondBrowser = { close: vi.fn().mockResolvedValue(undefined), isConnected: () => true, newPage: vi.fn().mockResolvedValue(page) } as unknown as Browser
+    mocks.launchServer.mockResolvedValueOnce(firstServer).mockResolvedValueOnce(secondServer)
+    mocks.connect.mockResolvedValueOnce(firstBrowser).mockResolvedValueOnce(secondBrowser)
+
+    const browserLaunch = launchChrome()
+    const managed = await browserLaunch
+    await expect(managed.newPage()).resolves.toBe(page)
+    expect(firstServer.kill).toHaveBeenCalledOnce()
+    expect(secondBrowser.newPage).toHaveBeenCalledOnce()
+    await closeChrome(browserLaunch)
+  })
+
+  it('retries Chromium cases once only on closed or crashed browser errors', () => {
+    const chromiumProject = vitestConfig.test?.projects
+      ?.flatMap((project) => typeof project === 'object' && 'test' in project ? [project.test] : [])
+      .find((project) => project?.name === 'chromium')
+    const retry = chromiumProject?.retry
+    expect(retry).toEqual({ count: 1, condition: CHROME_CLOSED_ERROR_PATTERN })
+    if (typeof retry !== 'object' || !(retry.condition instanceof RegExp)) throw new Error('Chromium retry condition must be a RegExp')
+
+    for (const crashMessage of [
+      'page.setContent: Browser closed',
+      'browser.newPage: page.setContent: Browser closed',
+      'page.goto: Target page, context or browser has been closed',
+      'page.evaluate: Page crashed',
+      'page.setContent: Target crashed',
+      'Pipe has been closed',
+    ]) {
+      expect(retry.condition.test(crashMessage), crashMessage).toBe(true)
+    }
+    for (const nonCrashMessage of [
+      'expected 44 to be greater than or equal to 48',
+      'locator.hover: Timeout 3000ms exceeded',
+      'Test timed out in 15000ms.',
+      'Chrome launch failed.',
+    ]) {
+      expect(retry.condition.test(nonCrashMessage), nonCrashMessage).toBe(false)
     }
   })
 })
