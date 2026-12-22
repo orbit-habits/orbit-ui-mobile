@@ -4,13 +4,14 @@
 > - Semantic tokens only (`--bg`, `--bg-card`, `--bg-elev`, `--fg-1..4`, `--primary`, `--primary-soft`, `--primary-text`, `--primary-rgb`, `--hairline`, `--scrim`, ...); no raw hex in UI.
 > - Scales: type, spacing (enumerated, gated by `local/spacing-scale`), radius, motion. Ships light AND dark, **two variants, not twelve**; mobile-first 412px shell.
 > - Tokens live in `apps/web/app/globals.css` + `apps/mobile/lib/theme.ts` + `packages/shared/src/theme/`; the shared padding contract names screen, card, section, row and sheet roles on the spacing scale.
+> - The landing page has its own rules: `### The landing page` in **Special surfaces**. They hold only there.
 > - **Read `## Information architecture` FIRST.** It says what each surface IS, and it decides whether a surface should exist before any other section decides how it looks.
 
 # Orbit Design System
 
 **Authority note:** this DESIGN.md is authoritative over any generic or user-global design default. Deliberate emoji use (habit emoji wells, celebration heroes) is part of the language and overrides the global anti-emoji rule on those surfaces only.
 
-It is authoritative for **both platforms** (`apps/web`, `apps/mobile`) and for the `orbit-landing-page` mirror. A rule is cross-platform unless it names a platform.
+It is authoritative for **both platforms** (`apps/web`, `apps/mobile`) and for the `orbit-landing-page` mirror. A rule is cross-platform unless it names a platform. On the landing page, `### The landing page` wins over each other rule of this document.
 
 **Authority (D42).** Where this document and the granted canvas disagree below Information architecture and Bans, the drawing wins.
 
@@ -32,6 +33,8 @@ The twenty-one-screen Claude Design export is committed at
    this document says.
 
 Read the drawing for the surface you are building before you read the section here that describes it.
+
+The drawing of the landing page is `design/canvas/Orbit Landing.dc.html`. It is granted, and it is not part of the export.
 
 Use the granted canvas. An export without a grant carries no authority.
 
@@ -1451,6 +1454,8 @@ Motion preserves spatial consistency during navigation and prevents jarring over
 
 ### Whether (the gate)
 
+This section governs the app. The scenes of the landing page follow `### The landing page` in **Special surfaces**.
+
 **Gate every animation on its cause.** Motion that answers the person is on, on every surface. Motion that plays with no cause is limited to three things: Orbit's idle loop, the skeleton pulse, and the pending-reply dots.
 
 | Cause | Motion | Tokens |
@@ -1475,6 +1480,8 @@ The state changes first. Motion follows it, and motion never delays a press or a
 **The recording waveform** is feedback to the person's voice. The stop control ends it, so it meets the 5 second pause rule. Under reduced motion, each bar still follows the level with no tween, and the row does not scroll.
 
 ### Orbit's motion
+
+This part governs Orbit in the app. On the landing page, Orbit follows `### The landing page` in **Special surfaces**.
 
 **The idle loop** is a blink, a slow ring tilt and a moon orbit. It runs only at 48, 96 and 128. The planet does not move, scale or bob. The ring tilts at most 5 degrees each side of rest. The moon passes behind the planet. The loop draws at most 30 frames per second. A view has at most one live Orbit, except a view that shows the conversation entry: there the entry and every Orbit line run the loop together, and every other Orbit is still. An Orbit inside a button is still, except the conversation entry, an Orbit line on its view, and a small face whose Orbit read runs: that face plays the small face read motion (`orbitSmallFaceFrame`), which runs on its own clock and takes no live slot.
 
@@ -1716,6 +1723,7 @@ to `--bg-hover`, and light uses the stronger opaque-control hover value.
 - **A reveal never gates content visibility.** The pre-reveal state IS the visible state.
 - **A scroll reveal fires once per element** and never replays on scroll-back.
 - **Whole-section fade-and-rise on scroll is a slop tell, not choreography.** Never add page-load choreography.
+- These rules hold in the app. The landing page brings in its titles word by word, as `### The landing page` states.
 
 ## Accessibility
 
@@ -1735,7 +1743,7 @@ The floor is **WCAG 2.2 Level AA**, and **WCAG is the gate while APCA is the tie
 - **Non-text UI elements meet 3:1 against their adjacent surface.** `--track-empty` is derived to clear this floor on its worst permitted surface. `--fg-4` is canvas-only when used as a graphic.
 - **Measure the pair that actually renders**, not the page background, and remeasure in both modes. A pair that passes in light can fail in dark.
 - **Honour `prefers-reduced-transparency`** (raise surface opacity toward solid) and **`prefers-contrast: more`** (see derivation rule 9). The whole dark ladder is white-alpha translucency, so reduced-transparency is directly load-bearing.
-- **Never ship a full-viewport moving background or an abrupt light/dark brightness jump.** Nothing wider than 128px oscillates slowly near 0.2 Hz. Orbit's idle loop is the one slow periodic motion in the product. It stays inside its own box, and nothing else moves with it.
+- **Never ship a full-viewport moving background or an abrupt light/dark brightness jump.** Nothing wider than 128px oscillates slowly near 0.2 Hz. Orbit's idle loop is the one slow periodic motion in the app. It stays inside its own box, and nothing else moves with it. The landing page changes between a dark and a light paper at each section and repeats its scenes, and its pause button stops all the motion.
 - **Person-typed and Google-provided text gets the full row width first**: habit names, event titles and emails own the headline, with time, source and other metadata beneath. If the headline still does not fit, wrap only between words to at most two lines, then use an ellipsis. An unbroken token (an email, a URL, a code or a word longer than the row) never breaks inside itself: it stays on its line and ends in an ellipsis. Keep the full text one tap away in the row's destination or expanded state and in its accessible name. Habit detail reading headings remain unclamped: words wrap and oversized tokens ellipsize without scrolling, with the full title in the pencil editor input. Running prose, such as a paragraph or a sentence in a message, keeps `overflow-wrap: anywhere` as its last resort. App-authored labels never truncate.
 
 ### Keyboard and focus
@@ -1814,9 +1822,43 @@ autocomplete, with one accessible editable field. Provider suggestions remain op
 
 **Paywall.** At most 3 plans. Mark exactly one recommended and style it with the composed TierCard selected treatment. Write bullets as outcomes, not feature names, 3 to 6 visible per plan. Keep the CTA verb identical across every tier. Pair the monthly/annual toggle with an explicit savings callout: the arithmetic is visible, never implied.
 
-**Landing hero (`orbit-landing-page`).** A 3-second message gate: the headline and CTA are readable within 3 seconds, with no visual treatment between the visitor and the offer. If a treatment competes, reduce the treatment, not the copy.
+### The landing page
 
-**Landing structure (`orbit-landing-page`).** The page follows the long-scroll reference `lp.pierre.finance/lp/converse` in Orbit's design, with the Orbit AI as the focus, never a description beside a phone mockup. Below the headline and the buttons, the hero shows three phones side by side, centred. The centre phone stands upright and in front. The left and right phones sit behind it and tilt away from it. Each phone shows a different real Orbit surface at the app's logical size, drawn in HTML from the landing components. Hoje is on the left, an Orbit conversation that answers with a data block is in the centre, and Calendário is on the right. The phone screens use the tokens of the `Light mode` section, byte-exact, and the page around them stays dark. The phone screens are the one place where the landing shows light tokens. Each phone frame is a generic device: a plain rounded body with no sensor cutout, no notch, no island and no side buttons. Apple's marketing guidelines forbid iPhone-specific details on a generic device. The phones do not float, do not tilt toward the pointer and never scroll on their own. They arrive with the hero on the scroll timeline, like every other section. Nothing on the page, the hero included, changes without a visitor action. The hero has no floating side cards and no phone carousel. The interactive Orbit demo (ask, propose, approve, edit, reject) is the first row of the features section.
+**Scope.** These rules hold only for the pages of `orbit-landing-page`: the home page, the page of a missing address and the page of the waitlist link. On those pages they win over each other rule of this document. The app takes none of them. A rule that this part does not change also holds there. The drawing is `design/canvas/Orbit Landing.dc.html`.
+
+**Papers.** The page is two flat papers: dark `#09090B` and light `#FAFAFA`. Each section fills one paper from edge to edge. The papers alternate from section to section. Two papers meet at a straight edge, with no fade. The page shows both papers in each mode of the device. The text, the surfaces and the lines of a paper use the token values of its mode.
+
+**Hero.** The hero is centred on the dark paper. Never put the text on one side and a picture on the other. The order is the scene, the headline, the sentence field, the supporting line, the buttons, the downloads and the three phones. The headline states the problem in the text colour and the answer in the accent. The headline and the main button are readable within 3 seconds, on the first screen. They never wait for the 3D. If the scene competes with the words, reduce the scene.
+
+**Phones.** Three phones stand side by side below the buttons. They stand across the edge between the dark and the light paper. The centre phone stands upright and in front. The left and right phones stand behind it and tilt away from it. The left phone shows Hoje, the centre phone shows an Orbit conversation with a data block, and the right phone shows Calendário. The phone screens are dark. They are HTML with the data of the product, not pictures. Each frame is a generic device: draw no sensor cutout, no notch, no island and no side button. The phones do not float, do not scroll and take no focus. Orbit moves in front of them.
+
+**Sections.** Each section has one title and one scene. The section of the three facts has one small scene for each fact. A feature section also has one real card of the product, in HTML. The scene shows what the title says, and Orbit acts on the card. A short line above a title is the voice of Orbit, in the first person. Never describe a feature beside a picture of a phone.
+
+**Accent.** The orange `#C4530F` fills the main buttons and the whole Pro plan, with white text. The second part of each title takes the accent: `#ED773E` on the dark paper and `#C4530F` on the light paper. The accent also marks the bars, the rings and the marks of the product cards. The limit of four roles does not hold on this page.
+
+**Orbit.** Orbit is large and alive. It looks, blinks, jumps, turns its ring and follows the pointer. It is a solid with one plain colour and one darker tone. It is near-white on the dark paper and near-black on the light paper. Its size comes from its scene, so the enumerated sizes do not hold. Orbit keeps its drawing: one planet, two eyes, one ring and one orange moon. It has no mouth and is never sad. It is never happy because of a price.
+
+**Objects.** Six objects stand for the habits of the person: the shoe, the clock, the medicine bottle, the plant, the glass and the book. A scene adds another object only when its section needs it, such as the house, the chain, the flag or the gift. An object has no face, because Orbit is the only character. Each object has flat colours, so colour is decoration here and never data.
+
+**Motion.** Each scene repeats without an action of the visitor. A scene stops when it is out of view. One button on each page pauses all the motion and starts it again. With reduced motion, each scene shows one still picture. A spring may pass its target in a scene and on a button. A title below the first screen comes in word by word, one time. The page never moves the scroll position on its own.
+
+**Without the 3D.** The words, the cards, the buttons and the form are HTML. The page stays complete without WebGL and without JavaScript.
+
+**Type and shape.** The families stay Space Grotesk, Geist and Geist Mono. The titles use Space Grotesk 600 at a fluid size, up to 132px. A title may take more than one line. The titles and the text of a section may be centred. The radii, the space and the shadows of the page come from its drawing and not from the scales.
+
+**Buttons.** A main button is an orange pill. The other buttons are a pill with a line or a neutral pill. The button inside the Pro plan is white. A button lifts on hover and shrinks on press.
+
+**Lifted bans.** Only these bans do not hold on the landing page:
+
+- the accent outside the list of roles;
+- a light paper beside a dark paper;
+- objects and scenes around Orbit;
+- a pill in the hero, a pill outside `PillButton`, and a hover that uses `transform`;
+- a spring that passes its target;
+- a radius, a space or a shadow outside the scales;
+- a title that wraps.
+
+The bans of glow, gradient wash, Liquid Glass, sparkle icon, a fourth font family, false numbers, long dashes and text below 12 hold on the landing page too.
 
 **Landing reference galleries.** `saaspo.com` and `saasframe.io` are recorded references for **landing and marketing surfaces only**, and for the shape of a spec rather than its content. **Never cite either for a product surface.** Marketing calm is not product density.
 
@@ -1827,6 +1869,8 @@ autocomplete, with one accessible editable field. Provider suggestions remain op
 The same test governs any future external component, from any source. Nothing enters the codebase because it looked right on someone else's canvas.
 
 ## Bans
+
+Each ban holds in the app. Each ban also holds on the landing page, except the bans that `### The landing page` lifts.
 
 - **The internal AI risk class never renders to the person.** Every AI write shows a preview that the person approves first. Risk stays an internal input to irreversible marks and destructive confirmation.
 - **No decorative glow.** Not on the CTA, not on the FAB, not anywhere. A softened glow is still a glow.
