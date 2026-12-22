@@ -36,6 +36,14 @@ export const exchangePlayToken = async (saJson, send = fetch, nowSec = Math.floo
   return (await res.json()).access_token
 }
 
+const messageOf = (text) => {
+  try {
+    return JSON.parse(text).error.message
+  } catch {
+    return text.slice(0, 300)
+  }
+}
+
 export const pushGooglePlayListing = async ({ packageName = "org.useorbit.app", storeDir = STORE_DIR, token, send = fetch }) => {
   const entries = loadPlaySource(storeDir)
   const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${packageName}/edits`
@@ -43,7 +51,8 @@ export const pushGooglePlayListing = async ({ packageName = "org.useorbit.app", 
   const call = async (method, url, body, type = "application/json") => {
     const res = await send(url, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": type } : {}) }, body })
     const text = await res.text()
-    if (!res.ok) throw new Error(`Play API ${method} ${new URL(url).pathname} failed (HTTP ${res.status})`)
+    // Google names the missing permission or the wrong field only in the answer, so the error shows it.
+    if (!res.ok) throw new Error(`Play API ${method} ${new URL(url).pathname} failed (HTTP ${res.status}): ${messageOf(text)}`)
     return text ? JSON.parse(text) : null
   }
   const edit = await call("POST", base, "{}")

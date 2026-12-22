@@ -47,6 +47,10 @@ export const cases = async () => {
   T("google-play-listing: a read-back with other text rejects", await rejects(() => pushGooglePlayListing({ storeDir, token: "tok", send: playSend }), /read-back text mismatch/)); playState.over = {}; playState.drop = true
   T("google-play-listing: a read-back that misses an uploaded image rejects", await rejects(() => pushGooglePlayListing({ storeDir, token: "tok", send: playSend }), /count mismatch/))
 
+  const refused = (url, init) => new URL(url).pathname.endsWith(":commit") ? Response.json({ error: { message: "The caller does not have permission" } }, { status: 403 }) : playSend(url, init)
+  playState.drop = false
+  T("google-play-listing: a refused call shows the reason that Google gives", await rejects(() => pushGooglePlayListing({ storeDir, token: "tok", send: refused }), /HTTP 403\): The caller does not have permission/))
+
   const ascState = { infoLocs: new Map(), verLocs: new Map(), sets: new Map(), shots: new Map(), puts: 0, seq: 0, deleted: [], patched: 0 }
   const ascSend = async (url, init) => {
     const u = new URL(url)
