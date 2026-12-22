@@ -37,6 +37,8 @@ const STAGED = join(ROOT, "state", "staged.json")
 const PRODUCTION = join(ROOT, "state", "production.json")
 const WEEKS = join(ROOT, "state", "weeks.json")
 const DAY = 86_400_000
+/** agy calls a window empty below half a percent of room, so a week used this far has no room left. */
+const FULL_WEEK = 0.995
 
 // ---------------------------------------------------------------- decisions
 
@@ -688,11 +690,11 @@ export function poolOf(read = config, tell = say) {
   const resting = {}
   const told = {}
   const weeks = readJson(WEEKS, {})
-  const untilDayLine = (account) => {
-    if (!account.dayLine) return 0
+  /** The saved week outlives a restart, so a full week rests its account until the reset and no run starts there only to fail. */
+  const untilRoom = (account) => {
     const chat = account.chat ? readJson(home(account.chat))?.rateLimits?.seven_day : null
     const week = weekOf(weeks[account.name], chat && { used: chat.used_percentage / 100, resetsAt: chat.resets_at * 1000 })
-    const from = week ? dayLine(week) : 0
+    const from = !week ? 0 : week.used >= FULL_WEEK ? week.resetsAt : account.dayLine ? dayLine(week) : 0
     if (from > Date.now() && told[account.name] !== from) {
       told[account.name] = from
       tell(`${account.name} used ${Math.round(week.used * 100)}% of its week, so it rests until ${brasilia(from)}`)
@@ -708,7 +710,7 @@ export function poolOf(read = config, tell = say) {
       for (;;) {
         const current = read()
         const accounts = current.accounts.filter((account) => modelsOf(current, account)[level])
-        const rests = Object.fromEntries(accounts.map((account) => [account.name, Math.max(resting[account.name] ?? 0, untilDayLine(account))]))
+        const rests = Object.fromEntries(accounts.map((account) => [account.name, Math.max(resting[account.name] ?? 0, untilRoom(account))]))
         const same = accounts.filter((account) => account.name === preferred)
         const account = accountFor(same, running, rests) ?? accountFor(accounts, running, rests)
         if (account) {
