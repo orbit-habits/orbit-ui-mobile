@@ -3,6 +3,20 @@
 appId: org.useorbit.app
 ---
 - extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir|Could not connect to development server.|There was a problem loading the project."
+    timeout: 60000
+# When Metro builds the first bundle for both phones at once, the iPhone development build can stop waiting for it and show one of these errors. Reload asks for the bundle again.
+- repeat:
+    while:
+      visible: "Could not connect to development server.|There was a problem loading the project."
+    times: 5
+    commands:
+      - tapOn: "Reload[\\s\\S]*"
+      - extendedWaitUntil:
+          visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+          timeout: 30000
+          optional: true
+- extendedWaitUntil:
     visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
     timeout: 60000
 - runFlow:
