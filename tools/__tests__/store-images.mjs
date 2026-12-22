@@ -40,7 +40,7 @@ const undefinedPixels = async (path, allowed) => {
     .sort()
 }
 
-const STORE_IMAGES = ["apps/mobile/store/images/icon/play-icon-512.png", "design/brand/exports/play-icon-512.png", "apps/mobile/store/feature-graphic.png"]
+const STORE_IMAGES = ["apps/mobile/store/images/icon/play-icon-512.png", "design/brand/exports/play-icon-512.png"]
 
 /** The class: a brand image of a store paints a colour or an opacity that the dark block of DESIGN.md does not define. */
 export const cases = async () => {

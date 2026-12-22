@@ -126,10 +126,6 @@ const generatedAssets = [
   { path: "apps/mobile/assets/notification-icon.png", width: 96, height: 96, ink: WHITE, scale: 0.8, face: "rig", holes: true },
   // Eye ink: CANVAS, the splash background colour in apps/mobile/app.json (expo-splash-screen).
   { path: "apps/mobile/assets/splash-icon.png", width: 1024, height: 1024, ink: FOREGROUND, scale: 0.4, face: "rig", accent: true },
-  // Google Play accepts this listing asset as 24-bit RGB PNG but rejects an alpha channel, even
-  // when every alpha value is opaque. Other canvases retain alpha because their platform contracts
-  // need transparency or accept RGBA.
-  { path: "apps/mobile/store/feature-graphic.png", width: 1024, height: 500, ink: FOREGROUND, background: CANVAS, scale: 0.36, face: "rig", accent: true, opaque: true },
   // Browser tabs render against uncontrolled light and dark chrome. The canvas disc keeps the face
   // visible in both. Below 40px the face is the small static face.
   { path: "apps/web/public/favicon-16.png", width: 16, height: 16, ink: FOREGROUND, face: "small", smallSize: 16, disc: true },
@@ -137,8 +133,6 @@ const generatedAssets = [
   { path: "apps/web/app/apple-icon.png", width: 180, height: 180, ink: FOREGROUND, background: CANVAS, scale: 0.7, face: "rig", accent: true },
   // Eye ink: CANVAS, for the same reason as apps/mobile/assets/logo-no-bg.png: a dark-ground logo.
   { path: "apps/web/public/logo-no-bg.png", width: 96, height: 96, ink: FOREGROUND, scale: 0.8, face: "rig", accent: true },
-  { path: "apps/web/app/opengraph-image.png", width: 1200, height: 630, ink: FOREGROUND, background: CANVAS, scale: 0.36, face: "rig", accent: true },
-  { path: "apps/web/public/og-image.png", width: 1200, height: 630, ink: FOREGROUND, background: CANVAS, scale: 0.36, face: "rig", accent: true },
   { path: "apps/web/public/pwa-192x192.png", width: 192, height: 192, ink: FOREGROUND, background: CANVAS, scale: 0.7, face: "rig", accent: true },
   { path: "apps/web/public/pwa-512x512.png", width: 512, height: 512, ink: FOREGROUND, background: CANVAS, scale: 0.7, face: "rig", accent: true },
   // apps/web/__tests__/manifest.test.ts requires this maskable copy to equal the canonical platform

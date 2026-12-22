@@ -84,8 +84,11 @@ They are committed so the console updates do not depend on a local render at upl
 | `oauth-consent-logo-512.png` | Google Auth Platform Branding page app logo |
 | `play-icon-512.png` | Google Play Console store listing app icon |
 
-The Play feature graphic remains at `apps/mobile/store/feature-graphic.png` because it is a mobile
-store asset rather than a reusable brand export.
+## Covers and link cards
+
+The Play feature graphics (`apps/mobile/store/images/feature-graphic/`) and the link card of the web app
+(`apps/web/app/opengraph-image.png`, `apps/web/public/og-image.png`) come from
+`thomas-brain/orbit/brand/src/render-covers.mjs`. The generator of this folder does not write them.
 
 ## Type, in `fonts/`
 

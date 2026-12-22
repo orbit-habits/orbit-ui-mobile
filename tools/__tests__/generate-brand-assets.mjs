@@ -30,13 +30,10 @@ const expectedAssets = [
   ["apps/mobile/assets/logo-no-bg.png", 96, 96],
   ["apps/mobile/assets/notification-icon.png", 96, 96],
   ["apps/mobile/assets/splash-icon.png", 1024, 1024],
-  ["apps/mobile/store/feature-graphic.png", 1024, 500],
   ["apps/web/app/apple-icon.png", 180, 180],
-  ["apps/web/app/opengraph-image.png", 1200, 630],
   ["apps/web/public/favicon-16.png", 16, 16],
   ["apps/web/public/favicon-32.png", 32, 32],
   ["apps/web/public/logo-no-bg.png", 96, 96],
-  ["apps/web/public/og-image.png", 1200, 630],
   ["apps/web/public/pwa-192x192.png", 192, 192],
   ["apps/web/public/pwa-512x512.png", 512, 512],
   ["apps/web/public/pwa-maskable-512x512.png", 512, 512],
@@ -81,7 +78,7 @@ export const cases = async () => {
     "generate-brand-assets.mjs",
     "writes the complete derived asset inventory",
     ["--write", "--root", outputRoot],
-    { status: 0, stdout: /generated 37 brand assets/ },
+    { status: 0, stdout: /generated 34 brand assets/ },
   )
 
   for (const [relativePath, width, height] of expectedAssets) {
@@ -144,13 +141,14 @@ export const cases = async () => {
     "an ICO layer is not an embedded PNG",
   )
 
-  const featureGraphic = join(outputRoot, "apps", "mobile", "store", "feature-graphic.png")
-  const featureGraphicMetadata = await sharp(featureGraphic).metadata()
-  T(
-    "generate-brand-assets.mjs: Play feature graphic is a 24-bit RGB PNG with no alpha channel",
-    featureGraphicMetadata.channels === 3 && featureGraphicMetadata.hasAlpha === false,
-    JSON.stringify(featureGraphicMetadata),
-  )
+  for (const locale of ["en-US", "pt-BR"]) {
+    const featureGraphicMetadata = await sharp(join(REPO_ROOT, "apps", "mobile", "store", "images", "feature-graphic", `${locale}.png`)).metadata()
+    T(
+      `store images: the ${locale} Play feature graphic is a 24-bit RGB PNG of 1024 x 500 with no alpha channel`,
+      featureGraphicMetadata.channels === 3 && featureGraphicMetadata.hasAlpha === false && featureGraphicMetadata.width === 1024 && featureGraphicMetadata.height === 500,
+      JSON.stringify(featureGraphicMetadata),
+    )
+  }
 
   const oauthLogo = join(outputRoot, "design", "brand", "exports", "oauth-consent-logo-512.png")
   const oauthLogoMetadata = await sharp(oauthLogo).metadata()
