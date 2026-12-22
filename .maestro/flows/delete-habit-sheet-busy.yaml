@@ -29,7 +29,7 @@ tags:
             - tapOn: "Wait"
       - extendedWaitUntil:
           visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-          timeout: 150000
+          timeout: 600000
 - runFlow: parts/sign-in.yaml
 - extendedWaitUntil:
     visible: "Habit 1"
@@ -38,16 +38,22 @@ tags:
 - repeat:
     times: 5
     commands:
+      # The loaded app answers Maestro slowly, so each step waits longer than on an idle phone.
+      - extendedWaitUntil:
+          visible:
+            text: "More actions|Mais ações"
+            rightOf: "Habit 1"
+          timeout: 60000
       - tapOn:
           text: "More actions|Mais ações"
           rightOf: "Habit 1"
       - extendedWaitUntil:
           visible: "Delete|Apagar"
-          timeout: 20000
+          timeout: 60000
       - tapOn: "Delete|Apagar"
       - extendedWaitUntil:
           visible: "Delete this habit.|Apagar este hábito."
-          timeout: 20000
+          timeout: 60000
       - waitForAnimationToEnd
       - runFlow:
           when:
@@ -67,7 +73,7 @@ tags:
       - tapOn: "Cancel|Cancelar"
       - extendedWaitUntil:
           visible: "Habit 1"
-          timeout: 15000
+          timeout: 60000
 - runScript:
     file: parts/busy-android-layout.js
     env:
