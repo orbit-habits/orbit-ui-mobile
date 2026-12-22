@@ -1,8 +1,9 @@
 # A person creates a habit with day and time in one phrase on a 360 by 640 phone.
 # Ticket 3034: Orbit, the understood chips and More options stay whole above the keyboard and the primary button.
+# Ticket 3049: iOS VoiceOver reaches each understood phrase chip inside Input alongside Orbit understood.
 appId: org.useorbit.app
 tags:
-  - regression-android
+  - regression-ios
 ---
 - runFlow: parts/sign-in.yaml
 - scrollUntilVisible:
@@ -18,6 +19,8 @@ tags:
 - inputText: Read ten pages every day at 9pm
 - waitForAnimationToEnd
 - assertVisible: "Orbit understood|O Orbit entendeu"
+- assertVisible: "every day"
+- assertVisible: "at 9pm"
 - assertVisible: "Got it:.*|Entendi:.*"
 - runFlow:
     when:

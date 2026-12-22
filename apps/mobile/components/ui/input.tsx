@@ -20,7 +20,7 @@ function Marks({ props, tokens }: Readonly<{ props: InputProps; tokens: Tokens }
   const marks = props.multiline && 'marks' in props ? props.marks : undefined
   const label = props.multiline && 'marksLabel' in props ? props.marksLabel : undefined
   if (!marks?.length) return null
-  return <View accessible accessibilityLabel={label} style={[styles.marks, { borderTopColor: tokens.hairline }]}>{marks.map((mark) => <Text key={`${mark.start}-${mark.end}`} style={[styles.mark, { backgroundColor: tokens.bgWell, color: tokens.fg2 }]}>{props.value.slice(mark.start, mark.end)}</Text>)}</View>
+  return <View accessibilityRole="list" style={[styles.marks, { borderTopColor: tokens.hairline }]}>{label ? <Text accessible accessibilityLabel={label} style={styles.marksLabel}>{label}</Text> : null}{marks.map((mark) => <Text key={`${mark.start}-${mark.end}`} style={[styles.mark, { backgroundColor: tokens.bgWell, color: tokens.fg2 }]}>{props.value.slice(mark.start, mark.end)}</Text>)}</View>
 }
 
 function multilineControl(props: InputProps) {
@@ -77,5 +77,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.6 },
   caption: { fontFamily: 'Geist_400Regular', fontSize: 12 },
   marks: { borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 4, padding: SPACING.s8 },
+  marksLabel: { color: 'transparent', height: 1, overflow: 'hidden', position: 'absolute', width: 1 },
   mark: { borderRadius: 8, fontFamily: 'Geist_400Regular', fontSize: 12, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4 },
 })
