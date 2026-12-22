@@ -1,9 +1,17 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import test from "node:test"
-import { agyQuota, commandOf, home } from "./agent.mjs"
-import { modelsOf, poolOf } from "./run.mjs"
+
+// The pool reads the saved weeks of the factory, so the test gets its own factory folder and never the weeks of this machine.
+const root = mkdtempSync(join(tmpdir(), "agy-quotas-"))
+mkdirSync(join(root, "state"))
+process.env.ORBIT_FACTORY_ROOT = root
+const weeksFile = join(root, "state", "weeks.json")
+const { agyQuota, commandOf, home } = await import("./agent.mjs")
+const { modelsOf, poolOf } = await import("./run.mjs")
 
 const config = JSON.parse(readFileSync(new URL("./config.json", import.meta.url), "utf8"))
 const agyAccounts = config.accounts.filter((account) => account.engine === "agy")
@@ -42,6 +50,28 @@ test("the factory gives work to the Gemini quota of agy first, then to its Claud
   assert.equal((await resting.take(undefined, 0)).name, "agy-claude")
   // The Claude quota also takes a second attempt and a review.
   assert.equal((await resting.take(undefined, 1)).name, "agy-claude")
+})
+
+test("after a restart, an agy quota whose saved week is full rests until its reset, and its work starts on the next account at once", async () => {
+  const day = 86_400_000
+  const before = poolOf(() => config, () => {})
+  before.read(agyAccounts[0], { used: 1, resetsAt: Date.now() + 4 * day })
+  before.read(agyAccounts[1], { used: 1, resetsAt: Date.now() + 6 * day })
+
+  const said = []
+  const restarted = poolOf(() => config, (text) => said.push(text))
+  const firstClaude = config.accounts.find(({ engine }) => engine === "claude")
+  assert.equal((await restarted.take(undefined, 0)).name, firstClaude.name)
+  assert.equal((await restarted.take(undefined, 1)).name, firstClaude.name)
+  assert.match(said.join("\n"), /^agy-gemini used 100% of its week, so it rests until /m)
+  assert.match(said.join("\n"), /^agy-claude used 100% of its week, so it rests until /m)
+
+  // A week that has reset, or that still has room, gives the agy quota its work again.
+  writeFileSync(weeksFile, JSON.stringify({ "agy-gemini": { used: 1, resetsAt: Date.now() - 1000 }, "agy-claude": { used: 0.8, resetsAt: Date.now() + day } }))
+  const fresh = poolOf(() => config, () => {})
+  assert.equal((await fresh.take(undefined, 0)).name, "agy-gemini")
+  assert.equal((await fresh.take(undefined, 1)).name, "agy-claude")
+  writeFileSync(weeksFile, "{}")
 })
 
 test("each quota of agy runs its own models, and no factory account uses the primary Claude login of the owner", () => {
