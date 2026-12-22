@@ -74,6 +74,8 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
   }
   if (browserTests.length > 0) commands.push({ name: "browser tests apps/web", cwd: join(roots.ui, "apps/web"), program: bin("vitest"), args: ["run", "--project=chromium", "--passWithNoTests", ...browserTests] })
   if (uiPaths.length > 0) commands.push({ name: "product rules", cwd: roots.ui, program: "node", args: ["tools/guards.mjs"] })
+  // WHY: the guard tests of tools/ start Chromium, so the browser part of ci.yml runs them. https://github.com/orbit-habits/orbit-tickets/issues/3064
+  if (uiPaths.some((path) => path.startsWith("tools/"))) commands.push({ name: "tools", cwd: roots.ui, program: "node", args: ["--test", "tools/*.test.mjs"] })
   if (uiPaths.some((path) => path.startsWith("factory/"))) commands.push({ name: "factory", cwd: roots.ui, program: "node", args: ["--test", "factory/*.test.mjs"] })
   if (apiPaths.some((path) => /\.(cs|csproj|props|targets)$/.test(path))) commands.push({ name: "api", cwd: roots.api, program: "bash", args: ["-c", API_CHECK, "api", relatedTests(apiPaths)] })
   if (landingPaths.length > 0) commands.push({ name: "landing", cwd: roots.landing, program: "sh", args: ["-c", "npm ci --no-audit --fund=false && npm run build"] })
