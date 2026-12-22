@@ -1,0 +1,42 @@
+# Runs the smoke suite of `main` against production, with no release. Use it after a release of the API,
+# because release.yml runs the suite only after a release of the web app.
+# Repository secrets: SMOKE_TEST_EMAIL, SMOKE_TEST_CODE. Secret of the production environment: SMOKE_BOT_BYPASS (optional).
+name: Production smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Smoke suite on production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      deployment: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci || npm ci
+      - name: Install Playwright chromium
+        run: ./node_modules/.bin/playwright install chromium
+      - name: Run production smoke suite
+        env:
+          SMOKE_BASE_URL: https://${{ vars.PRODUCTION_WEB_HOST }}
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_CODE: ${{ secrets.SMOKE_TEST_CODE }}
+          SMOKE_BOT_BYPASS: ${{ secrets.SMOKE_BOT_BYPASS }}
+        run: npm run test:smoke --workspace @orbit/web

@@ -192,3 +192,18 @@ export async function expectCheckout(page: Page): Promise<void> {
   }
   await expect(checkout).toBeEnabled()
 }
+
+/** Sends one message to Orbit from the conversation and returns the conversation. */
+export async function askOrbit(page: Page, message: string): Promise<Locator> {
+  await handleSmokePrompts(page)
+  await localizedRole(page, 'button', en.shell.astraButton.open, ptBR.shell.astraButton.open).filter({ visible: true }).first().click()
+  const conversation = localizedRole(page, 'dialog', en.chat.title, ptBR.chat.title)
+  await conversation.locator('[data-composer-input]').fill(message)
+  await localizedRole(conversation, 'button', en.shell.composer.send, ptBR.shell.composer.send).click()
+  return conversation
+}
+
+/** The button of a preview card that saves a change of one habit. */
+export function updateHabitButton(conversation: Locator): Locator {
+  return localizedRole(conversation, 'button', en.chat.operation.source.updateHabit, ptBR.chat.operation.source.updateHabit)
+}
