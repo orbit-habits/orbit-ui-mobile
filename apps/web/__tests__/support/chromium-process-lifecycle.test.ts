@@ -6,19 +6,22 @@ import { closeChrome, launchChrome } from './chromium'
 
 describe('Chrome process lifecycle', () => {
   let server: BrowserServer | undefined
+  let launchedServers: BrowserServer[] = []
 
   beforeEach(() => {
     server = undefined
+    launchedServers = []
     const launchServer = chromium.launchServer.bind(chromium)
     vi.spyOn(chromium, 'launchServer').mockImplementation(async (options) => {
       server = await launchServer(options)
+      launchedServers.push(server)
       return server
     })
   })
 
   afterEach(async () => {
     vi.restoreAllMocks()
-    if (server) await server.kill()
+    for (const launched of launchedServers) await launched.kill()
   })
 
   it.each(['pass', 'fail'])('releases an open page and profile after cases %s', async (outcome) => {
@@ -67,5 +70,46 @@ describe('Chrome process lifecycle', () => {
     expect(kill).toHaveBeenCalledOnce()
     expect(browser.isConnected()).toBe(false)
     expect(performance.now() - shutdownStartedAt).toBeLessThan(30_000)
+  })
+
+  it('replaces an unexpectedly killed Chrome process and cleans up both profiles', async () => {
+    const browserLaunch = launchChrome()
+    const browser = await browserLaunch
+    const firstServer = server
+    if (!firstServer) throw new Error('Chrome must have an initial process')
+    const firstProcess = firstServer.process()
+    const firstProfile = firstProcess.spawnargs.find((argument) => argument.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length)
+    if (!firstProfile || !firstProcess.pid) throw new Error('Initial Chrome must own a PID and temporary profile')
+    const firstClosed = once(firstProcess, 'close')
+
+    const initialPage = await browser.newPage()
+    await initialPage.setContent('<button>Before crash</button>')
+    try {
+      process.kill(-firstProcess.pid, 'SIGKILL')
+    } catch {
+      // WHY: falls back to the direct PID when the child has no separate process group. https://github.com/orbit-habits/orbit-tickets/issues/3050
+      process.kill(firstProcess.pid, 'SIGKILL')
+    }
+    await firstClosed
+    await vi.waitFor(() => { expect(browser.isConnected()).toBe(false) })
+
+    const recoveredPage = await browser.newPage()
+    await recoveredPage.setContent('<button>After crash</button>')
+    expect(await recoveredPage.locator('button').textContent()).toBe('After crash')
+    expect(browser.isConnected()).toBe(true)
+
+    const secondServer = server
+    if (!secondServer || secondServer === firstServer) throw new Error('Chrome must have a replacement process')
+    const secondProcess = secondServer.process()
+    const secondProfile = secondProcess.spawnargs.find((argument) => argument.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length)
+    if (!secondProfile) throw new Error('Replacement Chrome must own a temporary profile')
+    const secondClosed = once(secondProcess, 'close')
+    expect(secondProfile).not.toBe(firstProfile)
+    expect(existsSync(firstProfile)).toBe(false)
+
+    await closeChrome(browserLaunch)
+    await secondClosed
+    expect(browser.isConnected()).toBe(false)
+    expect(existsSync(secondProfile)).toBe(false)
   })
 })

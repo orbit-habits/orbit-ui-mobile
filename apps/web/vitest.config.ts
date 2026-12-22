@@ -60,6 +60,11 @@ export default defineConfig({
           include: chromiumTests,
           maxWorkers: 1,
           fileParallelism: false,
+          // WHY: Chrome for Testing can exit mid-case on Linux (for example during page.setContent), closing the shared browser pipe; retrying closed-target failures lets launchChrome attach a fresh server without masking assertion or timeout failures. https://github.com/orbit-habits/orbit-tickets/issues/3050
+          retry: {
+            count: 1,
+            condition: /\b(?:Browser closed|Target page, context or browser has been closed|Page crashed|Target crashed|Pipe has been closed)\b/,
+          },
           sequence: { groupOrder: 2 },
         },
       },
