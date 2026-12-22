@@ -1,13 +1,15 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import test from "node:test"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const repository = join(dirname(fileURLToPath(import.meta.url)), "..")
 const web = join(repository, "apps", "web")
 const vitest = join(repository, "node_modules", "vitest", "vitest.mjs")
+const vitestBin = join(repository, "node_modules", ".bin", "vitest")
 const SAMPLE_COUNT = 20
 
 test("Vitest stall diagnostics wait the full monotonic phase and teardown deadlines across sub-millisecond boundaries", () => {
@@ -72,9 +74,9 @@ export default {
       timeout: 30_000,
     })
     assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    const lines = `${result.stdout}\n${result.stderr}`.split("\n")
-    const stillRunning = lines.filter((line) => line.includes("[vitest phase] still running:"))
-    const unfinished = lines.filter((line) => line.includes("[vitest phase] unfinished after 1200ms:"))
+    const lines = `${result.stdout}\n${result.stderr}`.split(/\r?\n/)
+    const stillRunning = lines.filter((line) => line.startsWith("[vitest phase] still running:"))
+    const unfinished = lines.filter((line) => line.startsWith("[vitest phase] unfinished after 1200ms:"))
     assert.equal(stillRunning.length, SAMPLE_COUNT, lines.join("\n"))
     assert.equal(unfinished.length, SAMPLE_COUNT, lines.join("\n"))
     for (const line of stillRunning) {
@@ -88,5 +90,36 @@ export default {
     }
   } finally {
     rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test("web jsdom stall-diagnostics suite counts each timed-out worker once when earlier worker waves fail teardown during the run", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "orbit-stall-waves-"))
+  try {
+    const preload = join(scratch, "slow-fixture-worker-boot.mjs")
+    writeFileSync(
+      preload,
+      `if (process.send && process.cwd().includes(".tmp-vitest-stall-")) await new Promise((resolve) => setTimeout(resolve, 350))\n`,
+    )
+    const nodeOptions = [process.env.NODE_OPTIONS, `--import=${pathToFileURL(preload).href}`].filter(Boolean).join(" ")
+    const result = spawnSync(
+      vitestBin,
+      [
+        "run",
+        "--project=jsdom",
+        "__tests__/harness/stall-diagnostics.test.ts",
+        "-t",
+        "never reports a warning or failure before the full monotonic deadline across sub-millisecond phase boundaries",
+      ],
+      {
+        cwd: web,
+        encoding: "utf8",
+        timeout: 60_000,
+        env: { ...process.env, CI: "1", GITHUB_ACTIONS: "true", FORCE_COLOR: "1", NODE_OPTIONS: nodeOptions },
+      },
+    )
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
   }
 })
