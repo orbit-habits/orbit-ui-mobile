@@ -46,6 +46,15 @@ describe('daily summary on Hoje', () => {
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
   })
 
+  it('opens the complete long summary through its shortened next-step preview when a long preamble would cut the habit name', () => {
+    mocks.summary = 'Quando estiver pronto, o próximo passo é Beber 2 litros de água.'
+    render(<TodayAISummary date="2026-08-29" />)
+    const slot = screen.getByRole('button', { name: 'Próximo passo: Beber 2 litros de água.' })
+    fireEvent.click(slot)
+    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useChatStore.getState().messages[0]).toMatchObject({ role: 'ai', content: mocks.summary })
+  })
+
   it('opens the complete long summary through its first sentence without an expand control', () => {
     mocks.summary = 'Your habits are ready for today. '.repeat(8)
     render(<TodayAISummary date="2026-08-29" />)
