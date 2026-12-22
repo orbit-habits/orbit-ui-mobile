@@ -11,10 +11,11 @@ appId: org.useorbit.app
 - tapOn: "What would you like to do.|O que você quer fazer."
 - inputText: Ask me a choice
 - tapOn: "Send|Enviar"
+# With the keyboard open, a small screen shows only the end of the card.
+- hideKeyboard
 - extendedWaitUntil:
     visible: "What do you want to build.*"
     timeout: 120000
-- hideKeyboard
 - tapOn: "Routine"
 - tapOn: "Send|Enviar"
 - tapOn: "What would you like to do.|O que você quer fazer."
