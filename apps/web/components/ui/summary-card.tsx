@@ -12,7 +12,7 @@ type SummaryCardProps = Readonly<{ lead: ReactNode; title: string; titleLabel: s
 /** The summary of a guided flow: the title on top and each value as a chip. A press on a value opens its step. */
 export function SummaryCard({ lead, title, titleLabel, onTitlePress, chips, proposedLabel, lockedLabel }: SummaryCardProps) {
   return (
-    <div data-summary-card="" className="flex w-full min-w-0 flex-col items-center gap-4 rounded-[20px] bg-[var(--bg-card)] px-4 py-6">
+    <div data-summary-card="" className="flex w-full min-w-0 flex-col items-center gap-4 rounded-[20px] bg-[var(--bg-card)] px-4 py-6 short:gap-2 short:py-4">
       {lead ? <div className="flex items-center justify-center gap-3">{lead}</div> : null}
       <button type="button" aria-label={`${titleLabel}, ${title}`} onClick={onTitlePress}
         className="min-h-12 w-full cursor-pointer break-words text-center text-[22px] font-medium leading-[1.2] text-[var(--fg-1)] transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] hover:text-[var(--fg-2)]">{title}</button>

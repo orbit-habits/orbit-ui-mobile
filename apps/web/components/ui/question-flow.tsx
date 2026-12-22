@@ -158,7 +158,7 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
         </motion.div>
       </div>
       <span role="status" aria-live="polite" className="sr-only">{announcement || statusText}</span>
-      {wide || !primaryAction ? null : <div className="flex w-full justify-center px-4 pb-4 pt-2"><div className="w-full max-w-[592px]">{primaryAction}</div></div>}
+      {wide || !primaryAction ? null : <div className="flex w-full justify-center px-4 pb-4 pt-2 short:pb-2"><div className="w-full max-w-[592px]">{primaryAction}</div></div>}
     </div>
   )
 }

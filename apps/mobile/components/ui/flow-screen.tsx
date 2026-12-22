@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { Keyboard, Modal, StyleSheet, View } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Keyboard, Modal, Platform, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FlowWindowProvider, type FlowWindowResultClose } from '@/components/ui/flow-window'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
@@ -18,12 +18,23 @@ interface FlowScreenProps {
   children: ReactNode
 }
 
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(() => Keyboard.metrics() !== undefined)
+  useEffect(() => {
+    const shown = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true))
+    const hidden = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false))
+    return () => { shown.remove(); hidden.remove() }
+  }, [])
+  return open
+}
+
 /** The one host of a one-question flow on Android and iOS. Every flow mounts inside it, and so does its result dialog. */
 export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = true, onDismissed, result, children }: Readonly<FlowScreenProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const reducedMotion = usePrefersReducedMotion()
   const insets = useSafeAreaInsets()
+  const keyboardOpen = useKeyboardOpen()
   const showsResult = Boolean(result)
   const resultClose: FlowWindowResultClose = useRef(null)
   useEffect(() => {
@@ -36,7 +47,7 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
       accessibilityElementsHidden={showsResult}
       importantForAccessibility={showsResult ? 'no-hide-descendants' : 'auto'}
       accessibilityLabel={label}
-      style={[styles.root, { backgroundColor: tokens.bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}
+      style={[styles.root, { backgroundColor: tokens.bg, paddingTop: insets.top, paddingBottom: keyboardOpen ? 0 : insets.bottom }]}
     >
       {children}
     </View>

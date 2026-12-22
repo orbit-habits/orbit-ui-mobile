@@ -45,6 +45,7 @@ interface KeyboardAwareScrollViewProps extends ComponentProps<typeof ScrollView>
   children: ReactNode
   containerStyle?: StyleProp<ViewStyle>
   keyboardVerticalOffset?: number
+  revealMargin?: number
   behavior?: Exclude<KeyboardAvoidingViewProps['behavior'], undefined>
   avoidKeyboard?: boolean
 }
@@ -207,6 +208,7 @@ function scrollFocusedInputIntoView(
 function useKeyboardAwareContextValue(
   scrollableRef: RefObject<KeyboardAwareScrollable | null>,
   keyboardVerticalOffset: number,
+  revealMargin = REVEAL_MARGIN,
 ) {
   const focusedInputRef = useRef<KeyboardAwareInputTarget>(null)
   const focusedActionRef = useRef<MeasurableInWindow | null>(null)
@@ -233,7 +235,7 @@ function useKeyboardAwareContextValue(
         y + viewportHeight,
         frame.top - (screenShift?.() ?? 0) - keyboardVerticalOffset,
       )
-      const revealSpace = marginYieldsRef.current > 0 ? 0 : REVEAL_MARGIN
+      const revealSpace = marginYieldsRef.current > 0 ? 0 : revealMargin
       setKeyboardSpace(Math.max(0, y + viewportHeight - visibleBottom) + revealSpace)
       scrollFocusedInputIntoView(
         scrollable,
@@ -241,11 +243,11 @@ function useKeyboardAwareContextValue(
         focusedActionRef.current,
         { top: visibleBottom, visibleTop: y },
         scrollOffsetYRef.current,
-        REVEAL_MARGIN,
+        revealMargin,
         !prefersReducedMotionRef.current,
       )
     })
-  }, [keyboardVerticalOffset, screenShift, scrollableRef])
+  }, [keyboardVerticalOffset, revealMargin, screenShift, scrollableRef])
   const refreshNextFrame = useCallback(() => {
     if (!keyboardFrameRef.current) return
     if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current)
@@ -398,6 +400,7 @@ export function KeyboardAwareScrollView({
   ref,
   containerStyle,
   keyboardVerticalOffset = 0,
+  revealMargin = REVEAL_MARGIN,
   behavior,
   avoidKeyboard = true,
   keyboardShouldPersistTaps = 'always',
@@ -408,6 +411,7 @@ export function KeyboardAwareScrollView({
   const keyboardAwareContext = useKeyboardAwareContextValue(
     scrollRef,
     keyboardVerticalOffset,
+    revealMargin,
   )
   const assignRef = useCallback((node: ScrollView | null) => {
     scrollRef.current = node

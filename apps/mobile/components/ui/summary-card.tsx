@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { SHORT_PHONE_HEIGHT, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { Chip } from '@/components/ui/chip'
 import { ChevronRight } from '@/components/ui/icons'
 import { MotionPressable } from '@/components/ui/motion-pressable'
@@ -15,8 +16,10 @@ type SummaryCardProps = Readonly<{ lead: ReactNode; title: string; titleLabel: s
 export function SummaryCard({ lead, title, titleLabel, onTitlePress, chips, proposedLabel, lockedLabel }: SummaryCardProps) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
+  const { width, height } = useWindowDimensions()
+  const short = width < WIDE_DESKTOP_BREAKPOINT && height <= SHORT_PHONE_HEIGHT
   return (
-    <View testID="summary-card" style={[styles.card, { backgroundColor: tokens.bgCard }]}>
+    <View testID="summary-card" style={[styles.card, short ? styles.cardShort : null, { backgroundColor: tokens.bgCard }]}>
       {lead ? <View style={styles.lead}>{lead}</View> : null}
       <MotionPressable focusInset accessibilityRole="button" accessibilityLabel={`${titleLabel}, ${title}`} onPress={onTitlePress} style={styles.titleButton}>
         <Text style={[styles.title, { color: tokens.fg1 }]}>{title}</Text>
@@ -50,6 +53,7 @@ export function SummaryLink({ label, onPress }: Readonly<{ label: string; onPres
 
 const styles = StyleSheet.create({
   card: { width: '100%', alignItems: 'center', gap: 16, borderRadius: 20, paddingVertical: 24, paddingHorizontal: 16 },
+  cardShort: { gap: 8, paddingVertical: 16 },
   lead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   titleButton: { width: '100%', alignSelf: 'stretch', minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   title: { width: '100%', textAlign: 'center', fontFamily: 'Geist_500Medium', fontSize: 22, lineHeight: 28 },

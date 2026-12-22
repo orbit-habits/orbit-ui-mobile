@@ -1,9 +1,10 @@
 'use no memo' // WHY: React Compiler would cache form reads on the stable form object, so the fields would keep old values. https://react.dev/reference/eslint-plugin-react-hooks/lints/incompatible-library
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
+import { SHORT_PHONE_HEIGHT, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 import type { WhenPreview } from '@orbit/shared/hooks/guided-habit-flow-core'
 import { buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, phraseLineKey, proposedWhenChoice, summaryValueStep, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitWhenChoice, type HabitFormCommonProps } from '@orbit/shared/utils'
@@ -267,13 +268,15 @@ function SummaryRows({ flow, formHelpers, props }: Readonly<ViewInput & { props:
 export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput & { props: GuidedHabitFlowProps }>): FlowStepView {
   const { t } = useTranslation()
   const tokens = useTokens()
+  const { width, height } = useWindowDimensions()
+  const short = width < WIDE_DESKTOP_BREAKPOINT && height <= SHORT_PHONE_HEIGHT
   const fromConversation = props.fromConversation ? t('habits.form.fromConversation') : t('habits.flow.confirm.line')
   const detailsReady = !props.detailsLoading && !props.detailsError
   const waiting = props.detailsLoading ? <SummaryCardSkeleton /> : props.detailsError ? <InlineLoadError message={props.detailsError.message} onRetry={props.detailsError.onRetry} /> : null
   return {
     question: t('habits.flow.confirm.question'),
     line: flow.offline ? t('habits.flow.orbit.offline') : fromConversation,
-    free: <View style={styles.group}>
+    free: <View style={[styles.group, short ? styles.groupShort : null]}>
       {waiting ?? <SummaryRows flow={flow} formHelpers={formHelpers} props={props} />}
       {props.notice}
       {props.saveError ? <Text accessibilityRole="alert" style={[styles.error, { color: tokens.statusBadText }]}>{props.saveError}</Text> : null}
@@ -285,6 +288,7 @@ export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput 
 
 const styles = StyleSheet.create({
   group: { gap: 12 },
+  groupShort: { gap: 8 },
   skeletonCard: { height: 224, width: '100%', borderRadius: 20, overflow: 'hidden' },
   skeletonLink: { height: 48, width: 160, alignSelf: 'center', borderRadius: 12, overflow: 'hidden' },
   error: { fontFamily: 'Geist_400Regular', fontSize: 14 },
