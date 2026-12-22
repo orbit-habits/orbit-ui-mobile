@@ -164,6 +164,7 @@ async function layOutFooter(height: number, footerSpaceHeight = height) {
   await TestRenderer.act(() => footerHost('sheet-footer')(layout(height)))
   await TestRenderer.act(() => footerHost('sheet-footer-space')(layout(footerSpaceHeight)))
 }
+const FOOTER_LAYOUT_STALL_MS = 5000
 const FOOTER_HEIGHT = 92
 const WINDOW_HEIGHT = 892
 const SHEET_HEIGHT = 400
@@ -249,7 +250,7 @@ describe('Play update sheet footer report', () => {
   it('warns once after the bounded wait when the footer measures 0', async () => {
     await mount()
     await layOutFooter(0)
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(FOOTER_LAYOUT_STALL_MS) })
     expect(sheetShown).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(900) })
     expect(sheetShown).not.toHaveBeenCalled()
@@ -267,7 +268,7 @@ describe('Play update sheet footer report', () => {
   it('opens a sheet whose footer never lays out, records it for PostHog and sends no Sentry warning', async () => {
     await mount()
     expect(mocks.present).not.toHaveBeenCalled()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(FOOTER_LAYOUT_STALL_MS) })
     expect(mocks.present).toHaveBeenCalledOnce()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     const footer = { ...DRAWN_FOOTER, footer_height: null, footer_space_height: null }
@@ -330,7 +331,7 @@ describe('Play update sheet footer report', () => {
   })
   it('records the sheet when it closes before the footer report settles', async () => {
     await mount()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(FOOTER_LAYOUT_STALL_MS) })
     await press('versionUpdate.laterCta')
     expect(sheetTitles()).toEqual([])
     expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
