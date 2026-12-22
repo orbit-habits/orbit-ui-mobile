@@ -38,7 +38,20 @@ export function useCreateSubHabit() {
       queryClient.setQueryData<HabitDetail>(habitKeys.detail(parentId), (detail) =>
         detail ? appendHabitDetailChild(detail, optimisticChildId, data) : detail,
       )
-      return { previousDetail }
+      return { previousDetail, optimisticChildId }
+    },
+
+    onSuccess: (result, { parentId }, context) => {
+      queryClient.setQueryData<HabitDetail>(habitKeys.detail(parentId), (detail) =>
+        detail
+          ? {
+              ...detail,
+              children: detail.children.map((child) =>
+                child.id === context.optimisticChildId ? { ...child, id: result.id } : child,
+              ),
+            }
+          : detail,
+      )
     },
 
     onError: (_error, { parentId }, context) => {

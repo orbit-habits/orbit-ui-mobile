@@ -1382,7 +1382,7 @@ describe('useCreateSubHabit', () => {
     const { useCreateSubHabit } = await import('@/hooks/use-habits')
     const { createSubHabit } = await import('@/lib/actions/habits')
     const mockedCreateSubHabit = vi.mocked(createSubHabit)
-    mockedCreateSubHabit.mockResolvedValue(undefined)
+    mockedCreateSubHabit.mockResolvedValue({ id: 'sub-1' })
 
     const queryClient = createQueryClient()
     queryClient.setQueryData(habitKeys.detail('h-1'), makeDetail({ id: 'h-1' }))
@@ -1398,7 +1398,7 @@ describe('useCreateSubHabit', () => {
 
     expect(mockedCreateSubHabit).toHaveBeenCalledWith('h-1', { title: 'Warmup' }, 'account-a')
     expect(queryClient.getQueryData<HabitDetail>(habitKeys.detail('h-1'))?.children[0])
-      .toMatchObject({ title: 'Warmup' })
+      .toMatchObject({ id: 'sub-1', title: 'Warmup' })
   })
 })
 
