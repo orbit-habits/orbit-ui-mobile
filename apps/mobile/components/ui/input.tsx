@@ -1,5 +1,6 @@
 import { SPACING } from '@orbit/shared/theme'
 import { FieldRevealGroup } from '@/components/ui/keyboard-reveal-group'
+import { Proposed } from '@/components/ui/proposed'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
 import type { InputProps } from '@orbit/shared/contracts/forms'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -35,22 +36,29 @@ function restingHeightStyle(minimumHeight: number | undefined) {
   return { minHeight: inner, paddingVertical: (inner - styles.input.lineHeight) / 2 }
 }
 
+function controlBorderStyle(focusedEnabled: boolean, error: string | undefined, proposed: boolean, tokens: Tokens) {
+  if (focusedEnabled) return { borderColor: tokens.primary, borderWidth: 2 }
+  if (error) return { borderColor: tokens.statusBad, borderWidth: 2 }
+  return { borderColor: proposed ? 'transparent' : tokens.borderControl, borderWidth: RESTING_BORDER_WIDTH }
+}
+
 function Control({ props, tokens }: Readonly<{ props: InputProps; tokens: Tokens }>) {
   const { t } = useTranslation()
   const inputRef = useRef<TextInput>(null)
   const [focused, setFocused] = useState(false)
   const multiline = multilineControl(props)
   const focusedEnabled = focused && !props.disabled
+  const isProposed = Boolean(props.proposed)
+  const plainOutline = focusedEnabled || Boolean(props.error)
   useEffect(() => { if (props.focusRequest) inputRef.current?.focus() }, [props.focusRequest])
   const keyEvents = { onKeyDown: (event: NativeSyntheticEvent<{ key: string }>) => {
     if (event.nativeEvent.key === 'Escape' && props.onCancel) { event.stopPropagation(); props.onCancel() }
   } }
-  const restingBorder = { borderColor: props.error ? tokens.statusBad : tokens.borderControl }
-  return <View {...keyEvents} testID="input-control" style={[styles.control, { borderRadius: props.radius ?? 12, backgroundColor: tokens.bgField, borderColor: focusedEnabled ? tokens.primary : restingBorder.borderColor, borderWidth: focusedEnabled || props.error ? 2 : RESTING_BORDER_WIDTH }, props.disabled ? styles.disabled : null]}>
-    <TypedTextInput proposed={props.proposed} ref={inputRef} value={props.value} onChangeText={props.onChange} placeholder={props.placeholder} placeholderTextColor={tokens.fg3} editable={!props.disabled} maxLength={props.maxLength} {...multiline.inputProps} keyboardType={getKeyboardType(props.kind, props.inputMode)} autoComplete={props.autoComplete === 'off' ? 'off' : props.autoComplete} autoCapitalize={props.kind === 'email' ? 'none' : 'sentences'} autoCorrect={props.kind !== 'email'} autoFocus={props.autoFocus} onSubmitEditing={props.onSubmit} returnKeyType={props.onSubmit ? 'done' : undefined} accessibilityLabel={props.label} accessibilityState={{ disabled: props.disabled }} accessibilityHint={[props.required ? t('common.required') : undefined, props.error, props.hint].filter(Boolean).join(' ') || undefined} onFocus={() => { setFocused(true); }} onBlur={() => { setFocused(false); props.onBlur?.() }} style={[styles.input, multiline.style, { color: tokens.fg1, paddingRight: props.trailing ? SPACING.s48 : SPACING.s16, fontFamily: props.mono ? 'GeistMono_400Regular' : 'Geist_400Regular' }, restingHeightStyle(props.multiline ? undefined : props.minimumHeight)]} />
+  return <Proposed keepMounted inset appearance={plainOutline ? 'plain' : undefined} proposed={isProposed} scope="field" label={props.proposed?.label ?? ''}><View {...keyEvents} testID="input-control" style={[styles.control, { borderRadius: props.radius ?? 12, backgroundColor: tokens.bgField, ...controlBorderStyle(focusedEnabled, props.error, isProposed, tokens) }, props.disabled ? styles.disabled : null]}>
+    <TypedTextInput proposed={isProposed} ref={inputRef} value={props.value} onChangeText={props.onChange} placeholder={props.placeholder} placeholderTextColor={tokens.fg3} editable={!props.disabled} maxLength={props.maxLength} {...multiline.inputProps} keyboardType={getKeyboardType(props.kind, props.inputMode)} autoComplete={props.autoComplete === 'off' ? 'off' : props.autoComplete} autoCapitalize={props.kind === 'email' ? 'none' : 'sentences'} autoCorrect={props.kind !== 'email'} autoFocus={props.autoFocus} onSubmitEditing={props.onSubmit} returnKeyType={props.onSubmit ? 'done' : undefined} accessibilityLabel={props.label} accessibilityState={{ disabled: props.disabled }} accessibilityHint={[props.required ? t('common.required') : undefined, props.error, props.hint].filter(Boolean).join(' ') || undefined} onFocus={() => { setFocused(true); }} onBlur={() => { setFocused(false); props.onBlur?.() }} style={[styles.input, multiline.style, { color: tokens.fg1, paddingRight: props.trailing ? SPACING.s48 : SPACING.s16, fontFamily: props.mono ? 'GeistMono_400Regular' : 'Geist_400Regular' }, restingHeightStyle(props.multiline ? undefined : props.minimumHeight)]} />
     {props.trailing ? <View style={styles.trailing}>{props.trailing}</View> : null}
     <Marks props={props} tokens={tokens} />
-  </View>
+  </View></Proposed>
 }
 
 function Captions({ error, hint, tokens }: Readonly<{ error?: string; hint?: string; tokens: Tokens }>) {

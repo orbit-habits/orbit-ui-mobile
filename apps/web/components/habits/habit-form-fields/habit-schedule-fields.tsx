@@ -30,21 +30,19 @@ export function HabitScheduleFields({ unit, quantity, flexible, disabled, onChan
         </Proposed>
       </RadioGroup>
       </div>}
-      <Proposed keepMounted inset proposed={proposed} scope="field" label={t('habits.detail.proposed')}>
-        <Input
-          proposed={proposed}
-          label={flexible ? t('habits.form.timesCount') : t('habits.form.everyCount', { unit: unit ?? 'Day' })}
-          name="frequencyQuantity"
-          autoComplete="off"
-          kind="number"
-          inputMode="numeric"
-          mono
-          value={quantity === null ? '' : String(quantity)}
-          disabled={disabled}
-          error={invalid ? t('habits.form.frequencyRequired') : undefined}
-          onChange={(value) => change(unit ?? 'Day', value.trim() === '' ? null : Number(value), flexible)}
-        />
-      </Proposed>
+      <Input
+        proposed={proposed ? { label: t('habits.detail.proposed') } : undefined}
+        label={flexible ? t('habits.form.timesCount') : t('habits.form.everyCount', { unit: unit ?? 'Day' })}
+        name="frequencyQuantity"
+        autoComplete="off"
+        kind="number"
+        inputMode="numeric"
+        mono
+        value={quantity === null ? '' : String(quantity)}
+        disabled={disabled}
+        error={invalid ? t('habits.form.frequencyRequired') : undefined}
+        onChange={(value) => change(unit ?? 'Day', value.trim() === '' ? null : Number(value), flexible)}
+      />
       <div className="flex min-w-0 flex-col gap-2">
         <span className="text-sm font-medium text-[var(--fg-2)]">{t('habits.form.unit')}</span>
         <RadioGroup aria-label={t('habits.form.unit')}>

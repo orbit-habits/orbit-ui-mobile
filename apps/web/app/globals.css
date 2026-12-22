@@ -1655,8 +1655,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 @layer utilities {
-  .orbit-field-hover:where(:not([aria-invalid="true"])),
-  .orbit-field-hover-overlay:where(:not(:has([aria-invalid="true"])))::after,
+  .orbit-field-hover:where(:not([aria-invalid="true"], [data-proposed] *)),
+  .orbit-field-hover-overlay:where(:not(:has([aria-invalid="true"]), [data-proposed] *))::after,
   .orbit-otp-hover [data-otp-cell]:where(:not([data-error], [data-active])) {
     box-shadow: inset 0 0 0 1px var(--border-control);
   }

@@ -19,7 +19,6 @@ import { Input } from '@/components/ui/input'
 import { OptionCard } from '@/components/ui/option-card'
 import { OptionIcon, type OptionGlyph } from '@/components/ui/option-icon'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { Proposed } from '@/components/ui/proposed'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SummaryCard, SummaryLink, type SummaryChipValue } from '@/components/ui/summary-card'
 import { TimeField } from '@/components/ui/time-field'
@@ -161,9 +160,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       {quick('noDate', t('habits.flow.when.noDate'))}
     </>,
     free: <>
-      <Proposed keepMounted inset proposed={keeping && guess === null} scope="field" label={proposedLabel}>
-        <Input label={t('habits.flow.when.freeLabel')} name="datePhrase" value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <span role="status" aria-busy aria-label={t('habits.form.dateInterpreting')}><OrbitMascot size={16} color="var(--fg-3)" reading /></span> : undefined} onChange={typeText} onSubmit={submitText} />
-      </Proposed>
+      <Input label={t('habits.flow.when.freeLabel')} name="datePhrase" proposed={keeping && guess === null ? { label: proposedLabel } : undefined} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <span role="status" aria-busy aria-label={t('habits.form.dateInterpreting')}><OrbitMascot size={16} color="var(--fg-3)" reading /></span> : undefined} onChange={typeText} onSubmit={submitText} />
       <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} />
     </>,
     primary: { label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, variant: proposed ? undefined : 'ghost' },
@@ -187,9 +184,7 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       <OptionCard label={t('habits.flow.time.none')} leading={<OptionIcon icon={X} />} onSelect={() => flow.answerTime(null)} />
     </>,
     free: (
-      <Proposed keepMounted inset proposed={proposed && !isQuickTime} scope="field" label={proposedLabel}>
-        <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={flow.answerTime} onClear={() => flow.answerTime(null)} onTyping={flow.touchTime} />
-      </Proposed>
+      <TimeField label={t('habits.flow.time.freeLabel')} proposed={proposed && !isQuickTime ? { label: proposedLabel } : undefined} value={toTime24(dueTime)} onChange={flow.answerTime} onClear={() => flow.answerTime(null)} onTyping={flow.touchTime} />
     ),
     ...(proposed || flow.awaitsProposal ? { primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(dueTime), reserved: !proposed } } : {}),
   }

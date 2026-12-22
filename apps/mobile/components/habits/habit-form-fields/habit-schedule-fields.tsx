@@ -41,21 +41,19 @@ export function HabitScheduleFields({ unit, quantity, flexible, disabled, onChan
         </Proposed>
       </RadioGroup>
       </View>}
-      <Proposed keepMounted inset proposed={proposed} scope="field" label={t('habits.detail.proposed')}>
-        <Input
-          proposed={proposed}
-          label={flexible ? t('habits.form.timesCount') : t('habits.form.everyCount', { unit: unit ?? 'Day' })}
-          name="frequencyQuantity"
-          autoComplete="off"
-          kind="number"
-          inputMode="numeric"
-          mono
-          value={quantity === null ? '' : String(quantity)}
-          disabled={locked}
-          error={invalid ? t('habits.form.frequencyRequired') : undefined}
-          onChange={guard((value) => change(unit ?? 'Day', value.trim() === '' ? null : Number(value), flexible))}
-        />
-      </Proposed>
+      <Input
+        proposed={proposed ? { label: t('habits.detail.proposed') } : undefined}
+        label={flexible ? t('habits.form.timesCount') : t('habits.form.everyCount', { unit: unit ?? 'Day' })}
+        name="frequencyQuantity"
+        autoComplete="off"
+        kind="number"
+        inputMode="numeric"
+        mono
+        value={quantity === null ? '' : String(quantity)}
+        disabled={locked}
+        error={invalid ? t('habits.form.frequencyRequired') : undefined}
+        onChange={guard((value) => change(unit ?? 'Day', value.trim() === '' ? null : Number(value), flexible))}
+      />
       <View style={styles.group}>
         <Text style={[styles.label, { color: tokens.fg2 }]}>{t('habits.form.unit')}</Text>
         <RadioGroup accessibilityLabel={t('habits.form.unit')}>

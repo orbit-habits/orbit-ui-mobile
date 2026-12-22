@@ -35,10 +35,14 @@ export function proposal(input) {
 /** A composition client asks for a tool-free reply as {"aiMessage", "kind":"answer"}, and a plain text is no answer for it. */
 const asksForJsonAnswer = (request) => JSON.stringify(request).includes("kind=answer")
 
-/** The JSON object of a request with text.format json_object: the daily summary gets its sentence and the id of the next step from the fact sheet, any other client an empty object. */
+/** The JSON object of a request with text.format json_object: the daily summary gets its sentence and the id of the next step from the fact sheet, a schedule read for "Musculacao" proposes fixed weekdays and 07:30, and any other client gets an empty object. */
 export function jsonAnswer(request) {
   const user = (request.input ?? []).filter((item) => item.type === "message").findLast((item) => item.role === "user")
-  const facts = /^Daily facts \(JSON\):\n([\s\S]*)$/.exec(user ? textOf(user).trim() : "")
+  const prompt = user ? textOf(user).trim() : ""
+  if (/^A user is creating a habit titled "Muscula(?:cao|ção)"\.\n[\s\S]*\bInfer the most sensible (?:schedule|setup)\b/.test(prompt)) {
+    return { emoji: "💪", frequencyUnit: "Day", frequencyQuantity: 1, days: ["Monday", "Wednesday", "Friday"], dueTime: "07:30" }
+  }
+  const facts = /^Daily facts \(JSON\):\n([\s\S]*)$/.exec(prompt)
   if (!facts) return {}
   let sheet
   try {

@@ -30,7 +30,7 @@ type SingleLineVariant = Extract<InputProps, { multiline?: never }>
 type MultilineVariant = Extract<InputProps, { multiline: true; marks?: never }>
 type MarkedVariant = Extract<InputProps, { marks: readonly { start: number; end: number }[] }>
 type ExpectedSingleLineVariant = {
-  proposed?: boolean
+  proposed?: { label: string }
   label: string
   labelIcon?: React.ReactNode
   hideLabel?: boolean
@@ -173,6 +173,7 @@ export type FormContractAssertionsWidthAssertions = [
   Assert<IsExactWidth<Fields<MultilineVariant>, Fields<ExpectedMultilineVariant>>>,
   Assert<IsExactWidth<Fields<MarkedVariant>, Fields<ExpectedMarkedVariant>>>,
   Assert<IsExactWidth<InputProps['label'], string>>,
+  Assert<IsExactWidth<InputProps['proposed'], { label: string } | undefined>>,
   Assert<IsExactWidth<InputProps['value'], string>>,
   Assert<IsExactWidth<InputProps['onChange'], (value: string) => void>>,
   Assert<IsExactWidth<InputProps['placeholder'], string | undefined>>,
@@ -223,6 +224,7 @@ export type FormContractAssertionsWidthAssertions = [
   Assert<IsExactWidth<SwitchProps['onChange'], (checked: boolean) => void>>,
   Assert<IsExactWidth<SwitchProps['disabled'], boolean | undefined>>,
   Assert<IsExactWidth<TimeFieldProps['label'], string | undefined>>,
+  Assert<IsExactWidth<TimeFieldProps['proposed'], { label: string } | undefined>>,
   Assert<IsExactWidth<TimeFieldProps['value'], ExpectedTime24 | ''>>,
   Assert<IsExactWidth<TimeFieldProps['onChange'], (value: ExpectedTime24) => void>>,
   Assert<IsExactWidth<TimeFieldProps['onClear'], (() => void) | undefined>>,

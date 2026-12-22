@@ -26,6 +26,7 @@ import {
 } from '@orbit/shared/utils'
 import { Clock3, X } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
+import { Proposed } from '@/components/ui/proposed'
 import { RadioGroup, RadioItem } from '@/components/ui/radio-group'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { useProfile } from '@/hooks/use-profile'
@@ -117,61 +118,72 @@ interface TimeEntryProps {
   onSubmit?: () => void
   open: boolean
   placeholder?: string
+  proposed?: { label: string }
   selectTimeLabel: string
   usesNumericKeyboard: boolean
+}
+
+function timeEntryInputClass(canClear: boolean, error: string | undefined, proposed: boolean) {
+  const ring = error ? 'shadow-[inset_0_0_0_2px_var(--status-bad)]' : proposed ? '' : 'shadow-[inset_0_0_0_1px_var(--border-control)]'
+  const color = proposed ? 'text-[var(--fg-3)]' : 'text-[var(--fg-1)]'
+  const paddingRight = canClear ? 'pr-[calc(2*var(--touch-min)+var(--orbit-space-8))]' : 'pr-[calc(var(--touch-min)+var(--orbit-space-8))]'
+  return `orbit-field-hover min-h-[54px] w-full rounded-[12px] border-0 bg-[var(--bg-field)] px-4 text-base ${color} outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--primary)] forced-colors:border-2 forced-colors:border-[CanvasText] forced-colors:focus-visible:border-[Highlight] ${paddingRight} ${ring} disabled:opacity-60`
 }
 
 function TimeEntry(props: Readonly<TimeEntryProps>) {
   const {
     canClear, clearLabel, descriptionId, disabled, error, hint, inputId, inputValue,
     label, onBlur, onChange, onClear, onFocus, onOpenPicker, open, placeholder,
-    selectTimeLabel, usesNumericKeyboard, onSubmit,
+    proposed, selectTimeLabel, usesNumericKeyboard, onSubmit,
   } = props
+  const isProposed = Boolean(proposed)
   return (
     <>
       <label htmlFor={inputId} className="text-sm font-medium text-[var(--fg-2)]">{label}</label>
-      <div className="relative">
-        <input
-          id={inputId}
-          type="text"
-          value={inputValue}
-          onChange={onChange}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          onKeyDown={(event) => { if (event.key === 'Enter' && onSubmit) { event.preventDefault(); onSubmit() } }}
-          disabled={disabled}
-          placeholder={placeholder}
-          inputMode={usesNumericKeyboard ? 'numeric' : 'text'}
-          data-hour-cycle={usesNumericKeyboard ? 'h23' : 'h12'}
-          data-focus-perimeter=""
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error || hint ? descriptionId : undefined}
-          className={`orbit-field-hover min-h-[54px] w-full rounded-[12px] border-0 bg-[var(--bg-field)] px-4 text-base text-[var(--fg-1)] outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--primary)] forced-colors:border-2 forced-colors:border-[CanvasText] forced-colors:focus-visible:border-[Highlight] ${canClear ? 'pr-[calc(2*var(--touch-min)+var(--orbit-space-8))]' : 'pr-[calc(var(--touch-min)+var(--orbit-space-8))]'} ${error ? 'shadow-[inset_0_0_0_2px_var(--status-bad)]' : 'shadow-[inset_0_0_0_1px_var(--border-control)]'} disabled:opacity-60`}
-        />
-        <button
-          type="button"
-          disabled={disabled}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-label={`${label}: ${selectTimeLabel}`}
-          onClick={onOpenPicker}
-          className="press-hit-layer absolute top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] disabled:opacity-60 transition-[background-color,scale] duration-[var(--dur-hover-control),var(--dur-press)] ease-[var(--ease-standard),var(--ease-out)]"
-          style={{ right: canClear ? TOUCH_TARGET_MIN + 4 : 4, width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN }}
-        >
-          <Clock3 size={20} strokeWidth={2} aria-hidden="true" />
-        </button>
-        {canClear ? (
+      <Proposed keepMounted inset appearance={error ? 'plain' : undefined} proposed={isProposed} scope="field" label={proposed?.label ?? ''}>
+        <div className="relative">
+          <input
+            id={inputId}
+            type="text"
+            value={inputValue}
+            onChange={onChange}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            onKeyDown={(event) => { if (event.key === 'Enter' && onSubmit) { event.preventDefault(); onSubmit() } }}
+            disabled={disabled}
+            placeholder={placeholder}
+            inputMode={usesNumericKeyboard ? 'numeric' : 'text'}
+            data-hour-cycle={usesNumericKeyboard ? 'h23' : 'h12'}
+            data-focus-perimeter=""
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error || hint ? descriptionId : undefined}
+            className={timeEntryInputClass(canClear, error, isProposed)}
+          />
           <button
             type="button"
-            onClick={onClear}
-            aria-label={clearLabel}
-            className="press-hit-layer absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] transition-[background-color,scale] duration-[var(--dur-hover-control),var(--dur-press)] ease-[var(--ease-standard),var(--ease-out)]"
-            style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN }}
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-label={`${label}: ${selectTimeLabel}`}
+            onClick={onOpenPicker}
+            className="press-hit-layer absolute top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] disabled:opacity-60 transition-[background-color,scale] duration-[var(--dur-hover-control),var(--dur-press)] ease-[var(--ease-standard),var(--ease-out)]"
+            style={{ right: canClear ? TOUCH_TARGET_MIN + 4 : 4, width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN }}
           >
-            <X size={16} strokeWidth={2} aria-hidden="true" />
+            <Clock3 size={20} strokeWidth={2} aria-hidden="true" />
           </button>
-        ) : null}
-      </div>
+          {canClear ? (
+            <button
+              type="button"
+              onClick={onClear}
+              aria-label={clearLabel}
+              className="press-hit-layer absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] transition-[background-color,scale] duration-[var(--dur-hover-control),var(--dur-press)] ease-[var(--ease-standard),var(--ease-out)]"
+              style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN }}
+            >
+              <X size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      </Proposed>
       {error || hint ? (
         <span id={descriptionId} role={error ? 'alert' : undefined} className={`text-xs ${error ? 'text-[var(--status-bad-text)]' : 'text-[var(--fg-3)]'}`}>
           {error ?? hint}
@@ -183,6 +195,7 @@ function TimeEntry(props: Readonly<TimeEntryProps>) {
 
 export function TimeField({
   label,
+  proposed,
   id,
   value,
   onChange,
@@ -285,6 +298,7 @@ export function TimeField({
         onOpenPicker={openPicker}
         open={open}
         placeholder={placeholder}
+        proposed={proposed}
         selectTimeLabel={t('common.selectTime')}
         usesNumericKeyboard={resolvedHourCycle === 'h23'}
       />
