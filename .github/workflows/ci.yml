@@ -29,7 +29,7 @@ jobs:
           - { part: web 1, only: "tests apps/web", shard: 1/3 }
           - { part: web 2, only: "tests apps/web", shard: 2/3 }
           - { part: web 3, only: "tests apps/web", shard: 3/3 }
-          - { part: browser, only: "browser tests,tools" }
+          - { part: browser, only: "browser tests,tools,github scripts" }
           - { part: mobile 1, only: "tests apps/mobile", shard: 1/2 }
           - { part: mobile 2, only: "tests apps/mobile", shard: 2/2 }
     steps:

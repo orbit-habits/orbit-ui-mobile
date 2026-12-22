@@ -54,6 +54,9 @@ export function browserTestsOf(paths, root) {
   return [...new Set([...paths, ...found.split("\n")].filter(isTest))].map((path) => relative("apps/web", path))
 }
 
+/** The paths that the tests of `.github/scripts/` read or run. */
+const GITHUB_SCRIPT_INPUTS = /^(?:\.github\/|apps\/web\/vitest\.config\.ts$|apps\/web\/vitest\/|apps\/web\/__tests__\/(?:harness\/stall-diagnostics\.test\.ts$|perf\/|hook-extraction-footprint\.test\.ts$)|tools\/__tests__\/(?:fixtures\/gate-github-responses|render-release-fixture)\.json$)/
+
 /** The commands for the changed paths of each checkout. */
 export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: landingPaths = [] }, roots, browserTests = browserTestsOf(uiPaths, roots.ui)) {
   const commands = []
@@ -76,6 +79,8 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
   if (uiPaths.length > 0) commands.push({ name: "product rules", cwd: roots.ui, program: "node", args: ["tools/guards.mjs"] })
   // WHY: the guard tests of tools/ start Chromium, so the browser part of ci.yml runs them. https://github.com/orbit-habits/orbit-tickets/issues/3064
   if (uiPaths.some((path) => path.startsWith("tools/"))) commands.push({ name: "tools", cwd: roots.ui, program: "node", args: ["--test", "tools/*.test.mjs"] })
+  // WHY: these tests read the workflows, the actions, the Vitest harness of apps/web and two fixtures of tools/, and guards.yml runs them only after the merge. https://github.com/orbit-habits/orbit-tickets/issues/3068
+  if (uiPaths.some((path) => GITHUB_SCRIPT_INPUTS.test(path))) commands.push({ name: "github scripts", cwd: roots.ui, program: "node", args: ["--test", ".github/scripts/*.test.mjs"] })
   if (uiPaths.some((path) => path.startsWith("factory/"))) commands.push({ name: "factory", cwd: roots.ui, program: "node", args: ["--test", "factory/*.test.mjs"] })
   if (apiPaths.some((path) => /\.(cs|csproj|props|targets)$/.test(path))) commands.push({ name: "api", cwd: roots.api, program: "bash", args: ["-c", API_CHECK, "api", relatedTests(apiPaths)] })
   if (landingPaths.length > 0) commands.push({ name: "landing", cwd: roots.landing, program: "sh", args: ["-c", "npm ci --no-audit --fund=false && npm run build"] })
