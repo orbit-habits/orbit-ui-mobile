@@ -8,7 +8,7 @@ tags:
     file: parts/seed-habits.js
     env:
       COUNT: 1
-# A busy Mac starves the emulator: Android covers the first screen with "Orbit isn't responding", or stops the app before its first screen, so the flow opens it again.
+# A busy Mac starves the phones: Android covers the first screen with "Orbit isn't responding" or stops the app before its first screen, and a slow Metro fails the first download, so the flow opens the app again.
 - runScript:
     file: parts/dev-client-link.js
     env:
@@ -27,9 +27,15 @@ tags:
             visible: ".*isn.t responding.*"
           commands:
             - tapOn: "Wait"
+      # A slow Metro fails the first download of the app, and the development build offers Reload.
+      - runFlow:
+          when:
+            visible: "There was a problem loading the project."
+          commands:
+            - tapOn: "Reload"
       - extendedWaitUntil:
           visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-          timeout: 600000
+          timeout: 150000
 - runFlow: parts/sign-in.yaml
 - extendedWaitUntil:
     visible: "Habit 1"
