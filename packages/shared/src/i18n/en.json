@@ -3228,7 +3228,7 @@
     "deletion": {
       "title": "Data Deletion",
       "body": "You can delete your account and all associated data at any time from the Profile page in the app. The process requires email confirmation:",
-      "step1": "1. Go to Profile and select \"Delete account\"",
+      "step1": "1. Go to Profile, open Account, and select \"Delete account\"",
       "step2": "2. A confirmation code will be sent to your email",
       "step3": "3. Enter the code to confirm deletion",
       "step4": "7 days after you confirm, Orbit permanently erases your account and its data. With an active paid plan, Orbit erases them 7 days after your paid period ends, and at most 30 days after you confirm. That includes habits, completion history, AI conversations, and settings. This action is irreversible."
