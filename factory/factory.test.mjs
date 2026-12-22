@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
-import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
+import { apiEnvironment, slotOf, startOnce, stop } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile, stagedApp } from "./release.mjs"
@@ -256,6 +256,18 @@ test("two slots share no port, database or device", () => {
   for (const key of Object.keys(a)) assert.notEqual(a[key], b[key])
   assert.throws(() => slotOf(10))
   assert.ok(apiEnvironment(a).ConnectionStrings__DefaultConnection.includes("orbit_factory_1"))
+})
+
+test("a server that ignores the stop signal still stops", async () => {
+  const state = mkdtempSync(join(tmpdir(), "factory-stop-"))
+  const server = spawn("node", ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('on')"], { detached: true, stdio: ["ignore", "pipe", "ignore"] })
+  await new Promise((on) => server.stdout.once("data", on))
+  const ended = new Promise((done) => server.once("exit", (_, signal) => done(signal)))
+  writeFileSync(join(state, "web.pid"), String(server.pid))
+  stop({ state }, "web")
+  assert.equal(await ended, "SIGKILL")
+  assert.equal(existsSync(join(state, "web.pid")), false)
+  rmSync(state, { recursive: true })
 })
 
 test("two phones that ask for Metro at once start one Metro", async () => {
