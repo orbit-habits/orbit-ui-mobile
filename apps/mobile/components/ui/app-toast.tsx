@@ -6,6 +6,7 @@ import { useResolvedMotionPreset } from '@/lib/motion'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressColor, usePressValue } from '@/components/motion/press-value'
 import Reanimated, { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
+import { useEntrance } from '@/components/ui/entrance'
 import * as Primitive from '@rn-primitives/toast'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -85,15 +86,12 @@ const AnimatedText = Reanimated.createAnimatedComponent(Text)
 
 function useToastMotion() {
   const preset = useResolvedMotionPreset('toast')
-  const entering = useMemo(() => new Keyframe({
-    0: { opacity: 0, transform: [{ translateY: preset.shift }, { scale: preset.scaleFrom }] },
-    100: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }], easing: Easing.bezier(...preset.enterEasing) },
-  }).duration(preset.reducedMotionEnabled ? 0 : preset.enterDuration).reduceMotion(ReduceMotion.System), [preset])
+  const entrance = useEntrance(preset.reducedMotionEnabled ? undefined : { shiftY: preset.shift, scaleFrom: preset.scaleFrom, duration: preset.enterDuration, easing: preset.enterEasing })
   const exiting = useMemo(() => new Keyframe({
     0: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
     100: { opacity: 0, transform: [{ translateY: preset.shift }, { scale: preset.scaleFrom }], easing: Easing.bezier(...preset.exitEasing) },
   }).duration(preset.reducedMotionEnabled ? 0 : preset.exitDuration).reduceMotion(ReduceMotion.System), [preset])
-  return { entering, exiting }
+  return { entrance, exiting }
 }
 
 export function Toast(props: Readonly<ToastProps & { onDismiss?: () => void; persistent?: boolean }>) {
@@ -127,7 +125,7 @@ export function Toast(props: Readonly<ToastProps & { onDismiss?: () => void; per
   if (dismissed) return null
 
   return (
-    <AnimatedToast ref={setPresentation} entering={motion.entering} exiting={motion.exiting} type="background" open onOpenChange={(open) => {
+    <AnimatedToast ref={setPresentation} exiting={motion.exiting} type="background" open onOpenChange={(open) => {
       if (actionClosing.current) { actionClosing.current = false; return }
       if (!open) dismiss()
     }}
@@ -146,7 +144,7 @@ export function Toast(props: Readonly<ToastProps & { onDismiss?: () => void; per
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.toast, { backgroundColor: colors.background, outlineColor: tokens.hairline }]}
+      style={[styles.toast, { backgroundColor: colors.background, outlineColor: tokens.hairline }, motion.entrance]}
       testID={`toast-${props.kind}`}
     >
       <ToastLeadingMark props={props} tokens={tokens} />

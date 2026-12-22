@@ -1,3 +1,4 @@
+import { entranceOf } from '@/__tests__/support/entrance'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
@@ -307,7 +308,7 @@ describe('tag step motion on Android', () => {
     const root = mount(<TagStepHarness onContinue={vi.fn()} />)
     await press(pressable(root, en.habits.flow.tags.manage))
     const rows = () => hosts(root).filter((node) => node.props.testID === 'tag-step-row')
-    expect(rows()[0]!.props.entering, 'a tag already there does not enter').toBeUndefined()
+    expect(entranceOf(rows()[0]), 'a tag already there does not enter').toBeUndefined()
     const { exiting, layout } = rows()[0]!.props as unknown as { layout?: unknown; exiting: Motion }
     expect(exiting.durationMs).toBe(resolveMotionPreset('list-exit', reduced).exitDuration)
     expect(exiting.definitions[100]!.transform[0]!.translateY).toBe(reduced ? 0 : resolveMotionPreset('list-exit', false).shift)
@@ -315,8 +316,8 @@ describe('tag step motion on Android', () => {
     type(field(root, en.habits.form.newTag), 'Work')
     await press(pressable(root, en.common.add))
     root.update(<TagStepHarness onContinue={vi.fn()} />)
-    const created = rows().find((node) => (node.props.entering as Motion | undefined) !== undefined)
-    expect((created?.props.entering as Motion | undefined)?.durationMs, 'a created tag enters').toBe(resolveMotionPreset('list-enter', reduced).enterDuration)
+    const created = rows().find((node) => entranceOf(node) !== undefined)
+    expect(entranceOf(created)?.duration, 'a created tag enters').toBe(resolveMotionPreset('list-enter', reduced).enterDuration)
     type(field(root, en.habits.form.searchTags), 'h')
     expect(rows().map((node) => [node.props.exiting, node.props.layout]).flat().every((value) => value === undefined), 'a keystroke moves no row: the rows it hides leave at once').toBe(true)
     await renderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
@@ -336,6 +337,6 @@ describe('tag step motion on Android', () => {
     await press(pressable(root, en.habits.flow.tags.manage))
     const rows = hosts(root).filter((node) => node.props.testID === 'tag-step-row')
     expect(rows).toHaveLength(2)
-    expect(rows.every((node) => node.props.entering === undefined)).toBe(true)
+    expect(rows.every((node) => entranceOf(node) === undefined)).toBe(true)
   })
 })

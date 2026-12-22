@@ -3,7 +3,7 @@ import { PersonalText } from '@/components/ui/personal-text'
 import { expectPressFill } from '../../support/press-feedback'
 import { deliverTitleLines } from '../../support/sheet-title-layout'
 import { createTokensV2 } from '@/lib/theme'
-import React from 'react'
+import React, { createRef } from 'react'
 import { AccessibilityInfo, Pressable, StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
@@ -120,6 +120,15 @@ vi.mock('@lodev09/react-native-true-sheet', () => ({
 }))
 
 const TestRenderer = require('react-test-renderer')
+
+const settle = (step: () => void) => TestRenderer.act(async () => { step(); await Promise.resolve() })
+const reportMount = (tree: any) => settle(() => tree.root.findByType(TrueSheet).props.onMount())
+const reportFooterHeight = (tree: any, height: number) => settle(() =>
+  tree.root.findByType(TrueSheet).props.footer.props.onLayout({ nativeEvent: { layout: { height } } }))
+async function openSheetWithActions(tree: any) {
+  await reportMount(tree)
+  await reportFooterHeight(tree, 76)
+}
 
 const namedKey = apiKeySchema.parse({
   id: 'long-key', name: 'Personal integration '.repeat(10).slice(0, 200), keyPrefix: 'orbit_sk_prefix',
@@ -333,6 +342,7 @@ describe('Sheet (mobile)', () => {
         (node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel?.startsWith('profile.apiKeys.revokeNamed'),
       )
       await TestRenderer.act(() => revoke.props.onPress())
+      await openSheetWithActions(tree)
       const title = tree.root.findByType(ConfirmSheet).props.title
       expect(title).toContain(namedKey.name)
       const heading = typedTitleControl(tree)
@@ -528,6 +538,32 @@ describe('Sheet (mobile)', () => {
     expect(nativeSheet.props.maxContentHeight).toBeCloseTo(892 * 0.85 - 24)
     expect(nativeSheet.props.maxContentWidth).toBe(740)
     expect(nativeSheet.props.insetAdjustment).toBe('automatic')
+  })
+
+  it('opens a sheet with actions once, after it is mounted and the height of its actions is part of the content', async () => {
+    let tree: any
+    const sheet = (label: string) => <Sheet open actions={<PillButton onClick={vi.fn()}>{label}</PillButton>}><Text>Body</Text></Sheet>
+    await settle(() => { tree = TestRenderer.create(sheet('Delete')) })
+    expect(tree.root.findByType(TrueSheet).props.lazy).toBe(false)
+    await reportMount(tree)
+    expect(present).not.toHaveBeenCalled()
+    await reportFooterHeight(tree, 84)
+    expect(present).toHaveBeenCalledTimes(1)
+    expect(tree.root.findByProps({ testID: 'sheet-footer-space' }).props.style.height).toBe(84)
+    await reportFooterHeight(tree, 112)
+    await settle(() => tree.update(sheet('Remove')))
+    expect(present).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes a sheet with actions that has not opened yet, and never opens it', async () => {
+    const onClose = vi.fn()
+    const sheet = createRef<SheetHandle>()
+    let tree: any
+    await settle(() => { tree = TestRenderer.create(<Sheet ref={sheet} open onClose={onClose} actions={<PillButton onClick={vi.fn()}>Delete</PillButton>}><Text>Body</Text></Sheet>) })
+    await settle(() => sheet.current!.requestClose())
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await openSheetWithActions(tree)
+    expect(present).not.toHaveBeenCalled()
   })
 
   it('lets a virtualized child own the body scroll container', async () => {

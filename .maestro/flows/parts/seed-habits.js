@@ -18,6 +18,12 @@ const send = (path, body, token) => {
 }
 send('auth/send-code', { email: EMAIL, language: 'en' })
 const { token } = json(send('auth/verify-code', { email: EMAIL, code: CODE, language: 'en' }).body)
+// A new account has no time zone until its first request from the app, and the API gives a habit the day of the account. The phones run in the zone of this computer.
+const zone = http.put(`${API}/api/profile/timezone`, {
+  headers: { ...headers, Authorization: `Bearer ${token}` },
+  body: JSON.stringify({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+})
+if (zone.status >= 300) throw new Error(`Could not set the time zone: ${zone.status} ${zone.body}`)
 const tomorrow = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.now() + 86400000).getDay()]
 const days = typeof OTHER_DAY === 'undefined' ? {} : { days: [tomorrow] }
 for (let number = 1; number <= Number(COUNT); number += 1) {

@@ -51,6 +51,8 @@ tags:
 - extendedWaitUntil:
     visible: "Save|Salvar|Update habit|Atualizar hábito"
     timeout: 90000
+# The keyboard closes on iOS while the card appears, and Save moves down with it.
+- waitForAnimationToEnd
 - tapOn: "Save|Salvar|Update habit|Atualizar hábito"
 - extendedWaitUntil:
     visible: "Done|Concluído|Feito"

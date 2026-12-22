@@ -45,6 +45,7 @@ export const test = base.extend<{ person: Person; language: Language }>({
       await signIn(page.context(), email, language)
       await send(page.request, 'post', 'profile/reset')
       await send(page.request, 'put', 'profile/language', { language })
+      await send(page.request, 'put', 'profile/timezone', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
       if (person !== 'new') {
         for (const step of ['onboarding', 'tour', 'import-prompt/dismiss']) await send(page.request, 'put', `profile/${step}`)
         await send(page.request, 'put', 'profile/marketing-consent', { enabled: false })

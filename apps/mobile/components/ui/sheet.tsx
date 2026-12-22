@@ -61,6 +61,8 @@ export function useSheetHost() {
   return { sheetRef, closeSheet }
 }
 
+const ACTIONS_WAIT_MS = 500
+
 /** Reads the footer and its reserved space as they lay out, for the Android update sheet footer report (#2030). */
 export interface SheetFooterProbe {
   footerRef: RefObject<View | null>
@@ -116,6 +118,8 @@ export function Sheet({
   const { titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, bodyRef, handleBodyScroll, toggleTitle } = useSheetTitleDisclosure(title)
   const [headerHeight, setHeaderHeight] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
+  const [isMounted, setIsMounted] = useState(false)
+  const [actionsWaitOver, setActionsWaitOver] = useState(false)
   const { t } = useTranslation()
   const closePress = usePressValue()
   const overlayId = useId()
@@ -124,11 +128,15 @@ export function Sheet({
   const unregisterOpenOverlay = useUIStore((state) => state.unregisterOpenOverlay)
   const topOverlayId = useUIStore((state) => state.openOverlayIds.at(-1))
   const modalError = useAppToastStore(getModalError)
+  // WHY: Android loses a content height that changes while the sheet starts to open, so a sheet with actions mounts first and opens when their height is known. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetView.kt#L586-L607
+  const canPresent = !actions || (isMounted && (footerHeight > 0 || actionsWaitOver))
   const sheetRef = useRef<TrueSheet>(null)
   const exitActionRef = useRef<(() => void) | null>(null)
   const onCloseRef = useRef(onClose)
   const closeCompletedRef = useRef(false)
   const presentationPendingRef = useRef(false)
+  const presentationRequestedRef = useRef(false)
+  const waitsForActionsRef = useRef(Boolean(actions))
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -153,9 +161,17 @@ export function Sheet({
   }, [sheetId, registerOpenOverlay, unregisterOpenOverlay])
 
   useEffect(() => {
+    if (!isMounted) return
+    const timer = setTimeout(() => { if (!presentationRequestedRef.current) setActionsWaitOver(true) }, ACTIONS_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [isMounted])
+
+  useEffect(() => {
+    if (!canPresent) return
     let active = true
     void getPrefersReducedMotion().then((reduceMotion) => {
-      if (!active || closeCompletedRef.current) return
+      if (!active || closeCompletedRef.current || presentationRequestedRef.current) return
+      presentationRequestedRef.current = true
       const presentation = sheetRef.current?.present(0, !reduceMotion)
       if (!presentation) return
       presentationPendingRef.current = true
@@ -165,11 +181,15 @@ export function Sheet({
       handleDidDismiss()
     })
     return () => { active = false }
-  }, [handleDidDismiss])
+  }, [handleDidDismiss, canPresent])
 
   const requestClose = useCallback((exitAction?: () => void, onRejected?: () => void) => {
     if (closeCompletedRef.current) return
     exitActionRef.current = exitAction ?? null
+    if (waitsForActionsRef.current && !presentationRequestedRef.current) {
+      handleDidDismiss()
+      return
+    }
     const presentationWasPending = presentationPendingRef.current
     // WHY: Cancelling a lazy presentation resolves dismiss() without onDidDismiss; both completions share one latch. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/src/TrueSheet.tsx#L524-L558
     void sheetRef.current?.dismiss(!reducedMotion).then(() => {
@@ -250,6 +270,8 @@ export function Sheet({
     <OrbitOverlayLayer>
     <TrueSheet
       ref={sheetRef}
+      lazy={!actions}
+      onMount={actions ? () => setIsMounted(true) : undefined}
       backgroundStyle={{ backgroundColor: tokens.bgSheet }}
       cornerRadius={28}
       // WHY: The last detent sets the expanded height, so a second stop would let short content expand into blank space. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetViewController.kt#L1095-L1114

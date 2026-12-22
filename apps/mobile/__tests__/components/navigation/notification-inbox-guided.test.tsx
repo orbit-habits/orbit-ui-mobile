@@ -1,3 +1,4 @@
+import { entranceOf } from '@/__tests__/support/entrance'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StyleSheet, type ViewStyle } from 'react-native'
@@ -253,7 +254,7 @@ describe('the Android Avisos inbox on the Orbit logic', () => {
     for (const row of motionRows()) {
       expect((row.props.exiting as { durationMs: number; definitions: Record<number, { transform: { translateY: number }[] }> }).durationMs).toBe(exit.exitDuration)
       expect((row.props.exiting as { definitions: Record<number, { transform: { translateY: number }[] }> }).definitions[100]!.transform).toEqual([{ translateY: exit.shift }])
-      expect((row.props.entering as { durationMs: number }).durationMs).toBe(enter.enterDuration)
+      expect(entranceOf(row)?.duration).toBe(enter.enterDuration)
       expect(row.props.layout).toBeDefined()
     }
     const wrapper = hosts((node) => String(node.type) === 'LayoutAnimationConfig')[0]!
@@ -282,7 +283,7 @@ describe('the Android Avisos inbox on the Orbit logic', () => {
     expect(rowNames()).toEqual(['New. unread', 'First. unread', 'Second. unread', 'Third. read'])
     expect(byTestId('notification-rows')[0]).toBe(rowsBefore)
     expect(motionRow('First')).toBe(firstBefore)
-    expect(motionRow('New').props.entering).toBeUndefined()
+    expect(entranceOf(motionRow('New'))).toBeUndefined()
 
     serve([createMockNotification({ id: 'new', title: 'New', isRead: false }), ...three().filter((item) => item.id !== 'second')])
     press('Delete: Second')
@@ -311,9 +312,7 @@ describe('the Android Avisos inbox on the Orbit logic', () => {
       const exiting = row.props.exiting as { durationMs: number; definitions: Record<number, { transform: { translateY: number }[] }> }
       expect(exiting.durationMs).toBe(resolveMotionPreset('list-exit', true).exitDuration)
       expect(exiting.definitions[100]!.transform).toEqual([{ translateY: 0 }])
-      const entering = row.props.entering as typeof exiting
-      expect(entering.durationMs).toBe(resolveMotionPreset('list-enter', true).enterDuration)
-      expect(entering.definitions[0]!.transform).toEqual([{ translateY: 0 }])
+      expect(entranceOf(row)).toMatchObject({ duration: resolveMotionPreset('list-enter', true).enterDuration, shiftY: 0 })
       expect(row.props.layout).toBeUndefined()
     }
     expect(byTestId('notification-unread-mark').map((mark) => flat(mark).transition)).toEqual(['none', 'none', 'none'])

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, Keyboard, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
-import Reanimated, { Easing as ReanimatedEasing, Keyframe, ReduceMotion } from 'react-native-reanimated'
+import { EntranceView, type EntranceMotion } from '@/components/ui/entrance'
 import type { QuestionFlowProps } from '@orbit/shared/contracts/flow'
 import { createQuestionFlowHooks } from '@orbit/shared/hooks/question-flow-core'
 import { createUseStepChange } from '@orbit/shared/hooks/step-change-core'
@@ -69,17 +69,9 @@ function scrollContentStyle(keyboardOpen: boolean, short: boolean) {
   return [styles.scrollContent, short ? styles.scrollContentShort : null, keyboardOpen ? styles.underHeader : null]
 }
 
-function stepKeyframe(direction: 1 | -1) {
-  return new Keyframe({
-    0: { opacity: 0, transform: [{ translateX: direction * motionLayerTiming.routeShift }] },
-    100: { opacity: 1, transform: [{ translateX: 0 }], easing: ReanimatedEasing.bezier(...motionEasings.standard) },
-  }).duration(motionDurations.slow).reduceMotion(ReduceMotion.System)
-}
+const STEP_FORWARD: EntranceMotion = { shiftX: motionLayerTiming.routeShift, duration: motionDurations.slow, easing: motionEasings.standard }
+const STEP_BACK: EntranceMotion = { ...STEP_FORWARD, shiftX: -motionLayerTiming.routeShift }
 
-const STEP_FORWARD = stepKeyframe(1)
-const STEP_BACK = stepKeyframe(-1)
-
-// WHY: A layout entrance starts natively with the mount of the step. A start from an effect leaves the step unseen until every effect of the commit ran. https://docs.swmansion.com/react-native-reanimated/docs/layout-animations/entering-exiting-animations/
 function useStepEntrance(stepKey: string, direction: 1 | -1) {
   const reducedMotion = usePrefersReducedMotion()
   const [step, setStep] = useState({ stepKey, changed: false })
@@ -166,14 +158,14 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
       <View testID="question-flow" style={styles.root} accessibilityElementsHidden={false}>
         <FlowHeader props={props} wide={wide} />
         <KeyboardAwareScrollView testID="question-flow-scroll" avoidKeyboard={false} keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle(keyboardOpen, short)} showsVerticalScrollIndicator={false}>
-          <Reanimated.View key={stepKey} testID={`question-flow-step-${stepKey}`} entering={entering} style={[styles.block, short ? styles.blockShort : null]}>
+          <EntranceView key={stepKey} testID={`question-flow-step-${stepKey}`} motion={entering} style={[styles.block, short ? styles.blockShort : null]}>
             <FlowOrbitGroup props={props} mascotRef={mascotRef} look={shownLook} color={tokens.fg2} />
             <Text ref={headingRef} accessibilityRole="header" accessibilityHint={line ?? undefined} style={[styles.question, { color: tokens.fg1 }]} textBreakStrategy="balanced">{question}</Text>
             {options ? <OptionGroup>{options}</OptionGroup> : null}
             {children ? <View style={styles.freePath}>{children}</View> : null}
             {wide ? primaryRow : null}
             {footer}
-          </Reanimated.View>
+          </EntranceView>
         </KeyboardAwareScrollView>
         <Text accessibilityLiveRegion="polite" style={styles.status}>{announcement || statusText || ''}</Text>
         {wide || !primaryRow ? null : <View style={styles.primaryCompact}><View style={styles.primaryColumn}>{primaryRow}</View></View>}

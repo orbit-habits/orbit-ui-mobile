@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
 import { Proposed } from '@/components/ui/proposed'
 import Animated from 'react-native-reanimated'
+import { EntranceView } from '@/components/ui/entrance'
 import { usePressColor, usePressValue } from '@/components/motion/press-value'
 import { useListRowMotion } from './flow-steps/list-row-motion'
 
@@ -464,7 +465,7 @@ export function HabitChecklist({
 
       {editable ? (
         <View style={styles.itemsList}>
-          {items.map((item, index) => (<Animated.View key={editableItemKeys[index]} entering={rowMotion.enteringFor(editableItemKeys[index] ?? '')} exiting={rowMotion.exiting} layout={rowMotion.layout}>
+          {items.map((item, index) => (<EntranceView key={editableItemKeys[index]} motion={rowMotion.entranceFor(editableItemKeys[index] ?? '')} exiting={rowMotion.exiting} layout={rowMotion.layout}>
             <Proposed
               keepMounted
               proposed={index >= items.length - proposedItemCount}
@@ -487,7 +488,7 @@ export function HabitChecklist({
                 styles={styles}
                 tokens={tokens}
               />
-            </Proposed></Animated.View>
+            </Proposed></EntranceView>
           ))}
         </View>
       ) : (

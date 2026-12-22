@@ -1,3 +1,4 @@
+import { entranceOf } from '@/__tests__/support/entrance'
 import { useEffect, useState } from 'react'
 import { StyleSheet } from 'react-native'
 import { act } from 'react-test-renderer'
@@ -149,17 +150,16 @@ describe('the checklist step on Android', () => {
       const tree = renderNavigation(<Harness initial={items('Alongar', 'Correr')} />)
       const rows = () => tree.hosts().filter((node) => (node.props as { exiting?: unknown }).exiting !== undefined)
       expect(rows()).toHaveLength(2)
-      expect(rows().map((row) => (row.props as { entering?: unknown }).entering), 'the rows already there stay still').toEqual([undefined, undefined])
+      expect(rows().map(entranceOf), 'the rows already there stay still').toEqual([undefined, undefined])
       await typeInto(tree, i18n.t('habits.form.checklistPlaceholder'), 'Beber água')
       await tap(tree, i18n.t('common.add'))
-      const added = rows().find((row) => (row.props as { entering?: unknown }).entering !== undefined)!
-      const { entering, exiting, layout } = added.props as unknown as { layout?: unknown; entering: Motion; exiting: Motion }
-      expect(entering.durationMs).toBe(resolveMotionPreset('list-enter', reduced).enterDuration)
+      const added = rows().find((row) => entranceOf(row) !== undefined)!
+      const { exiting, layout } = added.props as unknown as { layout?: unknown; exiting: Motion }
+      expect(entranceOf(added)).toMatchObject({ duration: resolveMotionPreset('list-enter', reduced).enterDuration, shiftY: reduced ? 0 : 12 })
       expect(exiting.durationMs).toBe(resolveMotionPreset('list-exit', reduced).exitDuration)
-      expect(entering.definitions[0]!.transform[0]!.translateY).toBe(reduced ? 0 : 12)
       expect(exiting.definitions[100]!.transform[0]!.translateY).toBe(reduced ? 0 : 10)
       expect(layout === undefined).toBe(reduced)
-      expect(rows().filter((row) => (row.props as { entering?: unknown }).entering !== undefined)).toHaveLength(1)
+      expect(rows().filter((row) => entranceOf(row) !== undefined)).toHaveLength(1)
       tree.unmount()
     }
   })
@@ -253,7 +253,7 @@ describe('the template question inside the checklist step on Android', () => {
     await tap(tree, 'Usar modelo')
     const rows = tree.hosts().filter((node) => (node.props as { exiting?: unknown }).exiting !== undefined)
     expect(rows).toHaveLength(2)
-    expect(rows.every((row) => (row.props as { entering?: unknown }).entering === undefined)).toBe(true)
+    expect(rows.every((row) => entranceOf(row) === undefined)).toBe(true)
     tree.unmount()
   })
 
@@ -264,9 +264,9 @@ describe('the template question inside the checklist step on Android', () => {
       const tree = renderNavigation(<Harness />)
       await tap(tree, 'Usar modelo')
       const row = tree.hosts().find((node) => (node.props as { exiting?: unknown }).exiting !== undefined)!
-      const { entering, exiting } = row.props as unknown as { entering?: unknown; exiting: { durationMs: number; definitions: Record<number, { transform: { translateY: number }[] }> } }
+      const { exiting } = row.props as unknown as { exiting: { durationMs: number; definitions: Record<number, { transform: { translateY: number }[] }> } }
       const exit = resolveMotionPreset('list-exit', reduced)
-      expect(entering, 'a template already saved does not enter').toBeUndefined()
+      expect(entranceOf(row), 'a template already saved does not enter').toBeUndefined()
       expect(exiting.durationMs).toBe(exit.exitDuration)
       expect(exiting.definitions[100]!.transform[0]!.translateY).toBe(reduced ? 0 : exit.shift)
       tree.unmount()
