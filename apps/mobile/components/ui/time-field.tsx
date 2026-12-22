@@ -37,6 +37,7 @@ import {
 } from '@orbit/shared/utils'
 import { Clock3, X } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
+import { Proposed } from '@/components/ui/proposed'
 import { RadioGroup, RadioItem } from '@/components/ui/radio-group'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { createTokensV2 } from '@/lib/theme'
@@ -201,9 +202,16 @@ interface TimeEntryProps {
   onOpenPicker: () => void
   onSubmit?: () => void
   placeholder?: string
+  proposed?: { label: string }
   selectTimeLabel: string
   tokens: Tokens
   usesNumericKeyboard: boolean
+}
+
+function timeEntryBorderStyle(focused: boolean, error: string | undefined, proposed: boolean, tokens: Tokens) {
+  if (focused) return { borderColor: tokens.primary, borderWidth: 2 }
+  if (error) return { borderColor: tokens.statusBad, borderWidth: 2 }
+  return { borderColor: proposed ? 'transparent' : tokens.borderControl, borderWidth: 1 }
 }
 
 function TimeEntry({
@@ -222,62 +230,67 @@ function TimeEntry({
   onOpenPicker,
   onSubmit,
   placeholder,
+  proposed,
   selectTimeLabel,
   tokens,
   usesNumericKeyboard,
 }: Readonly<TimeEntryProps>) {
+  const isProposed = Boolean(proposed)
+  const plainOutline = focused || Boolean(error)
   return (
     <>
       <Text style={[styles.label, { color: tokens.fg2 }]}>{label}</Text>
-      <View
-        style={[
-          styles.inputRow,
-          {
-            backgroundColor: tokens.bgField,
-            borderColor: focused ? tokens.primary : error ? tokens.statusBad : tokens.borderControl,
-            borderWidth: error || focused ? 2 : 1,
-          },
-          disabled ? styles.disabled : null,
-        ]}
-      >
-        <TypedTextInput
-          value={inputValue}
-          onChangeText={onChange}
-          editable={!disabled}
-          keyboardType={usesNumericKeyboard ? 'number-pad' : 'default'}
-          placeholder={placeholder}
-          accessibilityLabel={label}
-          accessibilityHint={error ?? hint}
-          accessibilityState={{ disabled }}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          onSubmitEditing={onSubmit}
-          style={[styles.input, { color: tokens.fg1 }]}
-        />
-        <MotionPressable
-          onPress={onOpenPicker}
-          disabled={disabled}
-          accessibilityRole="button"
-          accessibilityLabel={`${label}: ${selectTimeLabel}`}
-          accessibilityState={{ disabled }}
-          focusInset
-          style={({ pressed }) => [styles.icon, pressed ? { backgroundColor: tokens.bgHover } : null]}
+      <Proposed keepMounted inset appearance={plainOutline ? 'plain' : undefined} proposed={isProposed} scope="field" label={proposed?.label ?? ''}>
+        <View
+          style={[
+            styles.inputRow,
+            {
+              backgroundColor: tokens.bgField,
+              ...timeEntryBorderStyle(focused, error, isProposed, tokens),
+            },
+            disabled ? styles.disabled : null,
+          ]}
         >
-          <Clock3 size={20} color={tokens.fg3} strokeWidth={2} />
-        </MotionPressable>
-        {canClear ? (
+          <TypedTextInput
+            proposed={isProposed}
+            value={inputValue}
+            onChangeText={onChange}
+            editable={!disabled}
+            keyboardType={usesNumericKeyboard ? 'number-pad' : 'default'}
+            placeholder={placeholder}
+            accessibilityLabel={label}
+            accessibilityHint={error ?? hint}
+            accessibilityState={{ disabled }}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            onSubmitEditing={onSubmit}
+            style={[styles.input, { color: tokens.fg1 }]}
+          />
           <MotionPressable
-            onPress={onClear}
+            onPress={onOpenPicker}
             disabled={disabled}
             accessibilityRole="button"
-            accessibilityLabel={clearLabel}
+            accessibilityLabel={`${label}: ${selectTimeLabel}`}
+            accessibilityState={{ disabled }}
             focusInset
             style={({ pressed }) => [styles.icon, pressed ? { backgroundColor: tokens.bgHover } : null]}
           >
-            <X size={20} color={tokens.fg3} strokeWidth={2} />
+            <Clock3 size={20} color={tokens.fg3} strokeWidth={2} />
           </MotionPressable>
-        ) : null}
-      </View>
+          {canClear ? (
+            <MotionPressable
+              onPress={onClear}
+              disabled={disabled}
+              accessibilityRole="button"
+              accessibilityLabel={clearLabel}
+              focusInset
+              style={({ pressed }) => [styles.icon, pressed ? { backgroundColor: tokens.bgHover } : null]}
+            >
+              <X size={20} color={tokens.fg3} strokeWidth={2} />
+            </MotionPressable>
+          ) : null}
+        </View>
+      </Proposed>
       {error || hint ? (
         <Text
           accessibilityRole={error ? 'alert' : undefined}
@@ -292,6 +305,7 @@ function TimeEntry({
 
 export function TimeField({
   label,
+  proposed,
   value,
   onChange,
   onClear,
@@ -396,6 +410,7 @@ export function TimeField({
         }}
         onOpenPicker={openPicker}
         placeholder={placeholder}
+        proposed={proposed}
         selectTimeLabel={t('common.selectTime')}
         tokens={tokens}
         usesNumericKeyboard={resolvedHourCycle === 'h23'}

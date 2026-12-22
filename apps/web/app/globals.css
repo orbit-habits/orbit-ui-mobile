@@ -1655,8 +1655,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 @layer utilities {
-  .orbit-field-hover:where(:not([aria-invalid="true"])),
-  .orbit-field-hover-overlay:where(:not(:has([aria-invalid="true"])))::after,
+  .orbit-field-hover:where(:not([aria-invalid="true"], [data-proposed] *)),
+  .orbit-field-hover-overlay:where(:not(:has([aria-invalid="true"]), [data-proposed] *))::after,
   .orbit-otp-hover [data-otp-cell]:where(:not([data-error], [data-active])) {
     box-shadow: inset 0 0 0 1px var(--border-control);
   }
@@ -1667,8 +1667,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     transition: box-shadow var(--dur-hover-control) var(--ease-standard);
   }
 
-  .orbit-field-hover:is(:focus-within, :disabled, :has(:disabled)),
-  .orbit-field-hover-overlay:is(:focus-within, :has(:disabled, :autofill))::after,
+  .orbit-field-hover:is(:focus-within, :disabled, :has(:disabled), :where([data-proposed] *)),
+  .orbit-field-hover-overlay:is(:focus-within, :has(:disabled, :autofill), :where([data-proposed] *))::after,
   .orbit-otp-hover:is(:focus-within, :has(:disabled)) [data-otp-cell] {
     transition: none;
   }
@@ -1679,8 +1679,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
   @media (hover: hover) and (pointer: fine) {
     .orbit-field-hover[data-composer-input-row]:has(textarea:enabled:hover):not(:focus-within),
-    .orbit-field-hover:hover:is(:enabled, :has(:is(input, textarea):enabled)):not(:focus-within):not(:disabled):not([aria-invalid="true"]):not(:has(:disabled, [aria-invalid="true"], button:hover, a:hover, [role="button"]:hover)),
-    .orbit-field-hover-overlay:hover:not(:focus-within):not(:has(:disabled, [aria-invalid="true"], :autofill, button:hover, a:hover, [role="button"]:hover))::after,
+    .orbit-field-hover:hover:is(:enabled, :has(:is(input, textarea):enabled)):not(:focus-within):not(:disabled):not([aria-invalid="true"], [data-proposed] *):not(:has(:disabled, [aria-invalid="true"], button:hover, a:hover, [role="button"]:hover)),
+    .orbit-field-hover-overlay:hover:not(:focus-within):not([data-proposed] *):not(:has(:disabled, [aria-invalid="true"], :autofill, button:hover, a:hover, [role="button"]:hover))::after,
     .orbit-otp-hover:hover:not(:focus-within):not(:has(:disabled, [aria-invalid="true"])) [data-otp-cell] {
       box-shadow: inset 0 0 0 1px var(--border-control);
     }

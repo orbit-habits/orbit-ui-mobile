@@ -2,7 +2,7 @@
 type InputBase = {
   label: string
   labelIcon?: React.ReactNode
-  proposed?: boolean
+  proposed?: { label: string }
   hideLabel?: boolean
   value: string
   onChange: (value: string) => void

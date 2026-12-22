@@ -6,6 +6,7 @@ export type Time24 = `${Hour24}:${Minute}`
 
 export type TimeFieldProps = {
   label?: string
+  proposed?: { label: string }
   value: Time24 | ''
   onChange: (value: Time24) => void
   onClear?: () => void
