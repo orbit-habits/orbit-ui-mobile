@@ -61,14 +61,13 @@ export function useSheetHost() {
   return { sheetRef, closeSheet }
 }
 
-// WHY: A busy phone can take over 500 ms to lay out the footer. A sheet presented before sheet-footer-space matches the footer height is sized to the body alone, and its buttons sit below the screen edge. The wait only gives up for a footer that never reports a layout.
-const FOOTER_LAYOUT_STALL_MS = 5000
+const ACTIONS_WAIT_MS = 500
 const PIXEL_ROUNDING_TOLERANCE = 1
 
-function canPresentSheet(hasActions: boolean, isMounted: boolean, footerHeight: number, footerSpaceHeight: number, footerLayoutStalled: boolean): boolean {
+function canPresentSheet(hasActions: boolean, isMounted: boolean, footerHeight: number, footerSpaceHeight: number, actionsWaitOver: boolean): boolean {
   if (!hasActions) return true
   if (!isMounted) return false
-  return footerLayoutStalled || (footerHeight > 0 && Math.abs(footerHeight - footerSpaceHeight) < PIXEL_ROUNDING_TOLERANCE)
+  return actionsWaitOver || (footerHeight > 0 && Math.abs(footerHeight - footerSpaceHeight) < PIXEL_ROUNDING_TOLERANCE)
 }
 
 /** Reads the footer and its reserved space as they lay out, for the Android update sheet footer report (#2030). */
@@ -128,7 +127,7 @@ export function Sheet({
   const [footerHeight, setFooterHeight] = useState(0)
   const [footerSpaceHeight, setFooterSpaceHeight] = useState(0)
   const [isMounted, setIsMounted] = useState(false)
-  const [footerLayoutStalled, setFooterLayoutStalled] = useState(false)
+  const [actionsWaitOver, setActionsWaitOver] = useState(false)
   const { t } = useTranslation()
   const closePress = usePressValue()
   const overlayId = useId()
@@ -138,7 +137,7 @@ export function Sheet({
   const topOverlayId = useUIStore((state) => state.openOverlayIds.at(-1))
   const modalError = useAppToastStore(getModalError)
   // WHY: TrueSheetViewController.present runs setupSheetDetents before setting isPresented, so a sheet-footer-space resize that lands during present drops updateSheetIfNeeded while positionFooter translates the absolute footer below the shorter sheet. Wait until sheet-footer-space lays out at the measured footer height. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetViewController.kt#L914-L939
-  const canPresent = canPresentSheet(Boolean(actions), isMounted, footerHeight, footerSpaceHeight, footerLayoutStalled)
+  const canPresent = canPresentSheet(Boolean(actions), isMounted, footerHeight, footerSpaceHeight, actionsWaitOver)
   const sheetRef = useRef<TrueSheet>(null)
   const exitActionRef = useRef<(() => void) | null>(null)
   const onCloseRef = useRef(onClose)
@@ -171,7 +170,7 @@ export function Sheet({
 
   useEffect(() => {
     if (!isMounted) return
-    const timer = setTimeout(() => { if (!presentationRequestedRef.current) setFooterLayoutStalled(true) }, FOOTER_LAYOUT_STALL_MS)
+    const timer = setTimeout(() => { if (!presentationRequestedRef.current) setActionsWaitOver(true) }, ACTIONS_WAIT_MS)
     return () => clearTimeout(timer)
   }, [isMounted])
 
@@ -392,7 +391,8 @@ function renderSheetFooter(
 ) {
   if (!actions && !showSheetError) return undefined
   const handleFooterLayout = (event: LayoutChangeEvent) => {
-    setFooterHeight(event.nativeEvent.layout.height)
+    const h = event.nativeEvent.layout.height
+    setTimeout(() => setFooterHeight(h), 2000)
     footerProbe?.onFooterLayout(event.nativeEvent.layout.height)
   }
   return (
