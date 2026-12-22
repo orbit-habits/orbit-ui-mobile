@@ -270,6 +270,18 @@ test("a server that ignores the stop signal still stops", async () => {
   rmSync(state, { recursive: true })
 })
 
+test("a stop ends a server that leaves at once, also before its parent reads its end", async () => {
+  const state = mkdtempSync(join(tmpdir(), "stop-"))
+  const server = spawn("node", ["-e", "setInterval(() => {}, 1000); console.log('on')"], { detached: true, stdio: ["ignore", "pipe", "ignore"] })
+  await new Promise((on) => server.stdout.once("data", on))
+  const ended = new Promise((done) => server.once("exit", (_, signal) => done(signal)))
+  writeFileSync(join(state, "web.pid"), String(server.pid))
+  stop({ state }, "web")
+  assert.equal(await ended, "SIGTERM")
+  assert.equal(existsSync(join(state, "web.pid")), false)
+  rmSync(state, { recursive: true })
+})
+
 test("two phones that ask for Metro at once start one Metro", async () => {
   const started = new Map()
   let starts = 0

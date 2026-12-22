@@ -166,7 +166,8 @@ export function stop({ state }, name) {
     try {
       return process.kill(group, kind)
     } catch (error) {
-      if (error.code !== "ESRCH") throw error
+      // macOS answers EPERM, not ESRCH, for a group whose last process is dead and still waits for its parent.
+      if (error.code !== "ESRCH" && error.code !== "EPERM") throw error
       return false
     }
   }
