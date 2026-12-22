@@ -85,11 +85,11 @@ export function HabitListEmptyState({
       </div>
       {hasDistinctDescription && (
         <div
+          className="max-w-[300px] max-lg:max-w-[calc(100%-120px)]"
           style={{
             fontFamily: 'var(--font-sans)',
             fontSize: 16,
             color: 'var(--fg-2)',
-            maxWidth: 300,
             lineHeight: 1.5,
             textWrap: 'pretty',
           }}
