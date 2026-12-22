@@ -21,7 +21,7 @@ const RETRY_WAITS_MS = [1_000, 4_000, 16_000]
 // API rejects a request with a 429 (Identifying Rate Limits), so only that status sends a POST again. A thrown error
 // (a failed connection, the request deadline or an unreadable answer) sends a GET again and never a POST, because the
 // POST can have arrived.
-const RETRY_STATUSES = { GET: new Set([429, 500, 502, 503, 504]), POST: new Set([429]) }
+const RETRY_STATUSES = { GET: new Set([429, 500, 502, 503, 504]), POST: new Set([429]), PATCH: new Set([429]) }
 
 const ADDRESS_PATTERN = /[^\s@"'<>]+@[^\s@"'<>]+/g
 
@@ -36,7 +36,7 @@ const errorSummary = async (response) => {
 const thrownText = (error) => `${error?.message ?? String(error)}${typeof error?.cause?.code === "string" ? ` (${error.cause.code})` : ""}`.replace(ADDRESS_PATTERN, "[address]")
 
 /**
- * The one App Store Connect API transport: GET with pagination and JSON POST. The body of an answer is read inside the
+ * The one App Store Connect API transport: GET with pagination, JSON POST and JSON PATCH. The body of an answer is read inside the
  * attempt, so the limit and the next attempt cover the whole answer. Each attempt has a fresh bearer token
  * (a token lives 10 minutes) and a 30-second limit; a transient answer or a thrown GET gets the next attempt after a wait. A pagination
  * link must keep the API host and the first path, and is read once, so the token never goes to another host. A failure
@@ -83,5 +83,6 @@ export const apiClient = (createToken, request = fetch, wait = delay) => {
     return resources
   }
   const post = (path, body) => send(new URL(path, API_ORIGIN), { method: "POST", body: JSON.stringify(body) })
-  return { getAll, post }
+  const patch = (path, body) => send(new URL(path, API_ORIGIN), { method: "PATCH", body: JSON.stringify(body) })
+  return { getAll, post, patch }
 }

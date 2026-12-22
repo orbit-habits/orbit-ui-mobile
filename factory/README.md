@@ -10,6 +10,8 @@ The factory delivers the open tickets of `orbit-habits/orbit-tickets`. One agent
 
 A red step goes back to the agent. When the proof or the review still refuses a finished change, a stronger model goes on in the same files. Any other failed attempt throws the work away, and the stronger model starts clean. The factory asks nobody. An agent takes the option that it recommends, and it writes the choice in the ticket. After two failed attempts, or when a ticket needs a password, a code or a payment, the ticket gets `needs:owner` with the reason. To start it again, answer in a comment and remove the label.
 
+Staging gets one release a day (`versionHours` in `config.json`), after an agent used the whole app. Production gets one release each night, between 22:00 and 06:00 America/Sao_Paulo, and it takes what staging serves. The factory tries it once each night, and a stopped release is tried again the next night. A red smoke test on production becomes a ticket with `priority:first`. A critical bug goes out at any hour with `node factory/release.mjs production --critical "<reason>"`. The rules are in `.claude/skills/release/SKILL.md`.
+
 A lost network or a restart loses no work: the factory waits, and each agent goes on in its own session. After `main` gets a change to a module that the factory loads (`run.mjs` and its imports), the factory stops at the first moment with no proof and no staging release, or after one hour, and launchd starts it again on the new code. It takes each other change to `factory/` with no restart. The accounts and models stay the ones in `config.json`.
 
 | Need | Command |

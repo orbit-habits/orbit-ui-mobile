@@ -9,9 +9,9 @@ import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, read
 import { apiEnvironment, slotOf, startOnce, stop } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
-import { evaluated, newestGreen, nextMobile, stagedApp } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
-import { sleep } from "./shared.mjs"
+import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, stagedApp } from "./release.mjs"
+import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { config, sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
 
@@ -535,4 +535,76 @@ test("a production release reuses a passed evaluation while the AI code is the s
 test("an already-works close of a ticket with no screen can show it with a node test of a script, a tool or the factory", () => {
   const paths = [".github/scripts/staging-reseed.test.mjs", "tools/lib/eval-hold.test.mjs", "factory/evaluate.test.mjs", "apps/web/lib/a.test.ts", "factory/run.mjs"]
   assert.deepEqual(scriptTestsOf(paths), paths.slice(0, 3))
+})
+
+// Brasilia is UTC-3 all year, so 01:00 UTC is 22:00 of the day before.
+const at = (text) => Date.parse(`${text}-03:00`)
+const RULES = config().release
+
+test("production starts only between 22:00 and 06:00 in Sao Paulo", () => {
+  assert.deepEqual(["2026-12-22T21:59", "2026-12-22T22:00", "2026-12-23T00:00", "2026-12-23T05:59", "2026-12-23T06:00", "2026-12-23T12:00"].map((time) => inWindow(at(time), RULES)), [false, true, true, true, false, false])
+  assert.equal(nightOf(at("2026-12-23T02:00"), RULES), "2026-12-22")
+  assert.equal(nightOf(at("2026-12-22T23:00"), RULES), "2026-12-22")
+  assert.equal(nightOf(at("2026-12-22T12:00"), RULES), null)
+})
+
+test("outside the window production stops and says when the next release can start", () => {
+  const noon = pace({ now: at("2026-12-22T12:00"), deployments: [], rules: RULES })
+  assert.equal(noon.go, false)
+  assert.equal(noon.next, at("2026-12-22T22:00"))
+  assert.match(noon.why, /2026-12-22 22:00 America\/Sao_Paulo/)
+  const morning = pace({ now: at("2026-12-23T06:00"), deployments: [], rules: RULES })
+  assert.equal(morning.next, at("2026-12-23T22:00"))
+  assert.equal(pace({ now: at("2026-12-22T23:30"), deployments: [], rules: RULES }).go, true)
+})
+
+test("a second release in one night stops, also when it comes after midnight, and the next night is free", () => {
+  const first = { environment: "production", at: at("2026-12-22T23:00") }
+  const staged = { environment: "staging", at: at("2026-12-22T14:00") }
+  const second = (time) => pace({ now: at(time), deployments: [first, staged, { environment: "staging", at: at("2026-12-23T01:00") }], rules: RULES })
+  assert.equal(second("2026-12-23T03:00").go, false)
+  assert.equal(second("2026-12-23T03:00").next, at("2026-12-23T22:00"))
+  assert.match(second("2026-12-23T03:00").why, /released at 2026-12-22 23:00/)
+  assert.equal(second("2026-12-23T22:00").go, true)
+})
+
+test("a release that stopped half way goes on in the same night while staging holds the same version", () => {
+  const stopped = [{ environment: "staging", at: at("2026-12-22T14:00") }, { environment: "production", at: at("2026-12-22T22:40") }]
+  const later = pace({ now: at("2026-12-23T04:00"), deployments: stopped, rules: RULES })
+  assert.equal(later.go, true)
+  assert.equal(later.resumed, true)
+  assert.equal(pace({ now: at("2026-12-22T22:00"), deployments: [], rules: RULES }).resumed, undefined)
+})
+
+test("a release at noon for a critical bug does not use the release of the night", () => {
+  const noon = { environment: "production", at: at("2026-12-22T12:00") }
+  assert.equal(pace({ now: at("2026-12-22T23:00"), deployments: [noon], rules: RULES }).go, true)
+})
+
+test("a critical bug goes at any time, again and again, and the reason is in the answer", () => {
+  const deployments = [{ environment: "production", at: at("2026-12-22T23:00") }, { environment: "staging", at: at("2026-12-23T01:00") }]
+  for (const time of ["2026-12-22T12:00", "2026-12-23T03:00"]) {
+    const answer = pace({ now: at(time), critical: "nobody can sign in", deployments, rules: RULES })
+    assert.equal(answer.go, true)
+    assert.match(answer.why, /nobody can sign in/)
+  }
+})
+
+test("the phones wait until the ticket of the App Store approval is closed", () => {
+  assert.match(phoneHold("open", { phonesWaitFor: 2220 }), /#2220 is open/)
+  assert.match(phoneHold(null, { phonesWaitFor: 2220 }), /unreadable/)
+  assert.equal(phoneHold("closed", { phonesWaitFor: 2220 }), null)
+})
+
+test("the factory starts production once each night, after staging got a version, and a stopped release tries again the next night", () => {
+  const staged = { at: at("2026-12-22T14:00") }
+  assert.equal(productionDue({ now: at("2026-12-22T12:00"), staged, production: {} }), false)
+  assert.equal(productionDue({ now: at("2026-12-22T22:05"), staged, production: {} }), true)
+  assert.equal(productionDue({ now: at("2026-12-22T22:05"), staged: null, production: {} }), false)
+  const tried = { night: "2026-12-22" }
+  assert.equal(productionDue({ now: at("2026-12-23T03:00"), staged, production: tried }), false)
+  assert.equal(productionDue({ now: at("2026-12-23T22:05"), staged, production: tried }), true)
+  const completed = { night: "2026-12-22", completed: at("2026-12-22T23:30") }
+  assert.equal(productionDue({ now: at("2026-12-23T22:05"), staged, production: completed }), false)
+  assert.equal(productionDue({ now: at("2026-12-23T22:05"), staged: { at: at("2026-12-23T10:00") }, production: completed }), true)
 })

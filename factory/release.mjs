@@ -3,7 +3,14 @@
  * Releases what `main` has and an environment does not.
  *
  *   node factory/release.mjs staging [--dry-run]      the factory runs this by itself
- *   node factory/release.mjs production [--dry-run]   only with the owner present
+ *   node factory/release.mjs production [--dry-run]   the factory runs this by itself once each night
+ *   node factory/release.mjs production --critical "<reason>"   at any time, for a critical bug
+ *
+ * Production starts at most once in a night, and only between 22:00 and 06:00 America/Sao_Paulo. A critical bug goes at once:
+ * the app does not open, a person cannot sign in or pay, a person loses data, the AI answers nobody, or private data is
+ * visible to another person. `--dry-run` works at any time, and `--dry-run --at <time>` asks what would happen at that time.
+ * The time of the last release comes from the GitHub deployments of the three services and of the phones. A release that
+ * stopped half way goes on in the same night, because staging holds the same version as when it began.
  *
  * Production takes only what staging has, because a person can test that and each release workflow refuses any other commit.
  * The order is API, web, landing, Android, iPhone. Each step starts its GitHub workflow, waits for the result and reads the
@@ -13,7 +20,7 @@ import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { liveHold, passedCommits, stateDirectory } from "../tools/lib/eval-hold.mjs"
-import { REPOSITORIES, TEST_PATH, sleep } from "./shared.mjs"
+import { REPOSITORIES, TEST_PATH, TICKETS, config, say as log, sleep } from "./shared.mjs"
 
 /** The API paths that change what the assistant reads or does. Production takes them only after the evaluation passed on staging. */
 const AI = /^src\/(Orbit\.Application\/Chat\/|Orbit\.Infrastructure\/AI\/|Orbit\.Infrastructure\/Services\/(Prompts\/|SystemPromptBuilder|AiIntentService|Agent(Catalog|Operation)|Pending|Conversation|ModelToolPayload))/
@@ -32,7 +39,8 @@ export const SERVICES = [
     origins: { staging: "https://orbit-landing-staging.onrender.com", production: "https://useorbit.org" },
   },
 ]
-const TRACKS = { staging: "internal", production: "open" }
+/** `production` is the Google Play track that people install from. `open` was the track before the launch. */
+const TRACKS = { staging: "internal", production: "production" }
 const COMMIT = /"commit":"([0-9a-f]{40})"|name="orbit-build" content="([0-9a-f]{40})"/
 
 const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 26 }).trim()
@@ -115,12 +123,94 @@ async function passed({ repository, id, url }) {
   }
 }
 
+
+// ---------------------------------------------------------------- the pace of production
+
+const rulesOf = () => config().release
+const zoneParts = (at, zone) =>
+  Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    .formatToParts(at).map(({ type, value }) => [type, value]))
+const dayAfter = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+
+/** True between `from` and `to` o'clock of the zone, midnight inside. */
+export function inWindow(at, { zone, from, to } = rulesOf()) {
+  const hour = Number(zoneParts(at, zone).hour)
+  return hour >= from || hour < to
+}
+
+/** The local date on which the night of `at` began, or null outside the window. A release at 02:00 on Tuesday belongs to the night of Monday. */
+export function nightOf(at, rules = rulesOf()) {
+  if (!inWindow(at, rules)) return null
+  const { year, month, day, hour } = zoneParts(at, rules.zone)
+  const date = `${year}-${month}-${day}`
+  return Number(hour) < rules.to ? dayAfter(date, -1) : date
+}
+
+/** The moment at which the night of a local date begins. */
+export function nightStart(date, { zone, from } = rulesOf()) {
+  const guess = Date.parse(`${date}T${String(from).padStart(2, "0")}:00:00Z`)
+  const { year, month, day, hour, minute } = zoneParts(guess, zone)
+  return guess - (Date.UTC(year, month - 1, day, hour, minute) - guess)
+}
+
+const local = (at, rules = rulesOf()) => `${new Intl.DateTimeFormat("sv-SE", { timeZone: rules.zone, dateStyle: "short", timeStyle: "short" }).format(at)} ${rules.zone}`
+
+/**
+ * Whether a production release may start at `now`. `deployments` are the GitHub deployments of the three services and of the
+ * phones, each `{ environment, at }` with `at` in milliseconds. Only a deployment inside a night counts, so a critical release
+ * at noon does not use the release of the night. A night that already has a production deployment may go on, because a release
+ * that stopped half way has not made a second release, until staging got a deployment after the first one: then it is a new version.
+ */
+export function pace({ now, critical = null, deployments, rules = rulesOf() }) {
+  if (critical) return { go: true, critical: true, why: `critical bug: ${critical}` }
+  if (!inWindow(now, rules)) {
+    const date = zoneParts(now, rules.zone)
+    const next = nightStart(`${date.year}-${date.month}-${date.day}`, rules)
+    return { go: false, next, why: `production releases only between ${rules.from}:00 and ${String(rules.to).padStart(2, "0")}:00 ${rules.zone}. The next release can start at ${local(next, rules)}` }
+  }
+  const night = nightOf(now, rules)
+  const tonight = deployments.filter((entry) => entry.environment === "production" && nightOf(entry.at, rules) === night)
+  if (tonight.length === 0) return { go: true, why: "no release yet in this night" }
+  const began = Math.min(...tonight.map((entry) => entry.at))
+  if (deployments.some((entry) => entry.environment === "staging" && entry.at > began)) {
+    const next = nightStart(dayAfter(night, 1), rules)
+    return { go: false, next, why: `production released at ${local(began, rules)} and staging has a newer version since then. The next release can start at ${local(next, rules)}` }
+  }
+  return { go: true, resumed: true, why: `the release of ${local(began, rules)} goes on` }
+}
+
+/** The GitHub deployments of the three services and of the phones, with the time of each. */
+export function readDeployments() {
+  return Object.values(REPOSITORIES).flatMap((repository) =>
+    api(`repos/${repository}/deployments?per_page=100`, "[.[] | {environment, at: .created_at}]")
+      .filter(({ environment }) => environment === "production" || environment === "staging")
+      .map(({ environment, at }) => ({ environment, at: Date.parse(at) })))
+}
+
+/** Why the phones wait, or null. The App Store must approve the version of the ticket before another phone release starts. */
+export function phoneHold(ticketState, { phonesWaitFor } = rulesOf()) {
+  return ticketState === "closed" ? null : `the App Store has not approved 1.3.220 yet (#${phonesWaitFor} is ${ticketState ?? "unreadable"})`
+}
+
+const ticketState = (number) => {
+  try {
+    return gh("api", `repos/${TICKETS}/issues/${number}`, "--jq", ".state")
+  } catch {
+    return null
+  }
+}
+
 /** Releases to one environment and returns a line for each step. */
-export async function release(environment, { dryRun = false, say = console.log } = {}) {
+export async function release(environment, { dryRun = false, say = console.log, critical = null, now = Date.now() } = {}) {
   const done = []
   const tell = (line) => {
     say(`release ${environment}: ${line}`)
     done.push(line)
+  }
+  if (environment === "production") {
+    const allowed = pace({ now, critical, deployments: readDeployments() })
+    say(`release production: ${allowed.go ? "may start" : dryRun ? "may not start now, and this is a dry run" : "stops"}: ${allowed.why}`)
+    if (!allowed.go && !dryRun) throw new Error(allowed.why)
   }
   for (const service of SERVICES) {
     const live = await servedCommit(service.origins[environment])
@@ -130,8 +220,10 @@ export async function release(environment, { dryRun = false, say = console.log }
       tell("api waits, because an evaluation of the AI runs on staging")
       continue
     }
+    // Only the API waits. The web and the phones that do not need the new API code go out.
     if (service.name === "api" && environment === "production" && brings(service.repository, AI, live, target) && !evaluated(target, passedCommits(stateDirectory()), compareOf(service.repository))) {
-      throw new Error(`the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run the ai-eval skill on staging first.`)
+      tell(`api waits, because the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run the ai-eval skill on staging, then release again`)
+      continue
     }
     if (!dryRun) {
       await passed(start(service.repository, "release.yml", { environment, branch: "main", sha: target }))
@@ -141,6 +233,13 @@ export async function release(environment, { dryRun = false, say = console.log }
     tell(`${service.name} ${live.slice(0, 10)} to ${target.slice(0, 10)}`)
   }
 
+  if (environment === "production") {
+    const held = phoneHold(ticketState(rulesOf().phonesWaitFor))
+    if (held) {
+      tell(`the phones wait: ${held}`)
+      return done
+    }
+  }
   const records = (task) => api(`repos/${REPOSITORIES.ui}/deployments?task=${task}&per_page=100`, "[.[] | {sha, environment, payload}]")
   const [android, ios] = [records("android-release"), records("ios-release")]
   const target = environment === "production" ? stagedApp(android, ios) : greenCommit(SERVICES[1])
@@ -162,7 +261,20 @@ export async function release(environment, { dryRun = false, say = console.log }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [environment, ...options] = process.argv.slice(2)
-  if (!TRACKS[environment]) throw new Error("usage: node factory/release.mjs <staging|production> [--dry-run]")
-  const done = await release(environment, { dryRun: options.includes("--dry-run") })
+  const usage = 'usage: node factory/release.mjs <staging|production> [--dry-run] [--critical "<reason>"]'
+  if (!TRACKS[environment]) throw new Error(usage)
+  const flag = options.indexOf("--critical")
+  const critical = flag < 0 ? null : (options[flag + 1] ?? "").trim()
+  if (flag >= 0 && (!critical || critical.startsWith("--"))) throw new Error(`--critical needs the reason. ${usage}`)
+  if (critical && environment !== "production") throw new Error(`--critical is for production. ${usage}`)
+  const dryRun = options.includes("--dry-run")
+  const clock = options.indexOf("--at")
+  const now = clock < 0 ? Date.now() : Date.parse(options[clock + 1])
+  if (clock >= 0 && (!dryRun || Number.isNaN(now))) throw new Error(`--at takes a time such as 2026-12-23T01:00:00Z, and only with --dry-run. ${usage}`)
+  if (critical) log(`release production: critical bug, so the pace of the night does not apply: ${critical}`)
+  const done = await release(environment, { dryRun, critical, say: log, now }).catch((error) => {
+    console.error(error.message)
+    process.exit(1)
+  })
   if (done.length === 0) console.log(`${environment} already has everything`)
 }

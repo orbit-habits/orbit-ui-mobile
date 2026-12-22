@@ -18,7 +18,7 @@ import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { agentLog, home, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
-import { release } from "./release.mjs"
+import { inWindow, nightOf, release } from "./release.mjs"
 import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, online, readJson, say, sh, sleep } from "./shared.mjs"
 
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
@@ -31,6 +31,10 @@ const REBASES = 3
 const PAUSE = 30 * 60_000
 const STATE = join(ROOT, "state", "running.json")
 const VERSION = join(ROOT, "state", "version.json")
+/** When staging last got a version that an agent used from start to end. */
+const STAGED = join(ROOT, "state", "staged.json")
+/** The night of the last try of the production release, and when a release last went to its end. */
+const PRODUCTION = join(ROOT, "state", "production.json")
 const WEEKS = join(ROOT, "state", "weeks.json")
 const DAY = 86_400_000
 
@@ -604,7 +608,7 @@ async function watchMain() {
 /**
  * One version: an agent uses the whole app on every device, each problem that no open ticket holds becomes a ticket, one that
  * stops a person at the front of the queue, and staging gets what is on `main`. The agent has no GitHub login, so the open tickets wait in its folder.
- * Production waits for the owner.
+ * Production gets that version in the night, in `makeProduction`.
  */
 async function makeVersion(slot, pool) {
   const ticket = { number: "version", title: "Use the whole app", body: "", comments: [] }
@@ -631,12 +635,49 @@ async function makeVersion(slot, pool) {
     await shutDown(slot)
     checks += 1
     const done = await release("staging", { say }).finally(() => (checks -= 1))
+    writeFileSync(STAGED, JSON.stringify({ at: Date.now() }))
     return done.length > 0 ? `staging has ${done.length} new parts` : "staging already had everything"
   } catch (error) {
     await fileBug(`The staging release stopped`, error.message, ["priority:first", "repo:ui"])
     return `the staging release stopped: ${error.message}`
   } finally {
     await discard(ticket, slot)
+  }
+}
+
+const WAITS_LINE = /^(api waits|the phones wait)/
+
+/**
+ * True when the production release starts now: inside the night window, no try yet in this night, and staging got a version
+ * after the last release that went to its end. A release that stopped is tried again the next night, and a person can go on at once.
+ */
+export function productionDue({ now, staged, production }) {
+  const night = nightOf(now)
+  return inWindow(now) && night !== production?.night && (staged?.at ?? 0) > (production?.completed ?? 0)
+}
+
+/**
+ * The release of the night: production takes what staging serves, after an agent used that version from start to end.
+ * A red smoke test on production stops the rest, and the stop is a ticket at the front of the queue.
+ */
+async function makeProduction() {
+  const tried = Date.now()
+  const night = nightOf(tried)
+  const before = readJson(PRODUCTION, {})
+  writeFileSync(PRODUCTION, JSON.stringify({ ...before, night }))
+  checks += 1
+  try {
+    const done = await release("production", { say })
+    // A part that waits (the API for an evaluation, the phones for the App Store) is tried again the next night.
+    const waits = done.some((line) => WAITS_LINE.test(line))
+    if (!waits) writeFileSync(PRODUCTION, JSON.stringify({ night, completed: Date.now() }))
+    const parts = done.filter((line) => !WAITS_LINE.test(line)).length
+    return parts > 0 ? `production has ${parts} new parts${waits ? ", and one part waits" : ""}` : waits ? "production has a part that waits" : "production already had everything"
+  } catch (error) {
+    await fileBug("The production release stopped", `${error.message}\n\nThe release stopped at the first failure, and a red smoke test on production stops the rest. Find the cause and fix it. Then \`node factory/release.mjs production\` goes on in the same night, or the factory tries again the next night.`, ["priority:first", "repo:ui"])
+    return `the production release stopped: ${error.message}`
+  } finally {
+    checks -= 1
   }
 }
 
@@ -723,6 +764,7 @@ async function main(only) {
   const loaded = loadedBy("run.mjs")
   let codeRead = Date.now()
   let newerSince = null
+  let producing = false
   const runs = readdirSync(join(ROOT, "runs"))
   // A begun run of a ticket that closed on the way never goes on, so its checkouts go too.
   const closed = new Set((await Promise.all(runs.filter(isBegun).map(async (entry) =>
@@ -764,6 +806,10 @@ async function main(only) {
         const work = (slot) => makeVersion(slot, pool).finally(() => writeFileSync(VERSION, JSON.stringify({ at: Date.now() })))
         start({ number: "version", title: "Use the whole app and release staging" }, placeOf("version"), work)
       }
+    }
+    if (only === null && !producing && !active.has("version") && productionDue({ now: Date.now(), staged: readJson(STAGED), production: readJson(PRODUCTION) })) {
+      producing = true
+      makeProduction().then((outcome) => say(outcome), (error) => say(`the production release failed: ${reasonOf(error)}`)).finally(() => (producing = false))
     }
     for (const ticket of queue) {
       const slot = placeOf(ticket.number)
