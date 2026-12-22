@@ -166,7 +166,8 @@ export const iosDevice = ({ name, app, exec, sleep }) => {
   const axe = (...args) => exec("axe", [...args, "--udid", udid], { env })
   const read = async () => {
     const nodes = treeNodes(axe("describe-ui"))
-    return { keyboard: nodes.some((node) => node.id.startsWith("UIKeyboard")), nodes }
+    // WHY: a simulator with a hardware keyboard keeps the nodes of the screen keyboard below the screen.
+    return { keyboard: nodes.some((node) => node.id.startsWith("UIKeyboard") && node.top < nodes[0].bottom), nodes }
   }
   const manifestFile = () => join(simctl("get_app_container", udid, APP_ID, "data").trim(), "Library", "Application Support", APP_ID, "RCTAsyncLocalStorage_V1", "manifest.json")
   const launch = async () => {
@@ -175,8 +176,8 @@ export const iosDevice = ({ name, app, exec, sleep }) => {
       try {
         return simctl("launch", udid, APP_ID)
       } catch (error) {
-        if (tries === 4) throw error
-        await sleep(2000)
+        if (tries === 30) throw error
+        await sleep(4000)
       }
     }
   }

@@ -12,15 +12,14 @@
   "supportUrl": "https://useorbit.org",
   "privacyPolicyUrl": "https://app.useorbit.org/privacy",
   "featureGraphic": {
-    "headline": ["Habits without", "the homework."],
-    "supporting": "Tell Orbit what you did. It logs your habits."
+    "headline": ["Habits without", "the homework."]
   },
   "frames": [
-    { "slug": "01-conversation", "headline": ["Say what you did.", "Orbit logs it."] },
-    { "slug": "02-today", "headline": ["Only what", "today needs."] },
-    { "slug": "03-create", "headline": ["Write it your way.", "Orbit sets it up."] },
-    { "slug": "04-calendar", "headline": ["Missed a day?", "Just pick it back up."] },
-    { "slug": "05-progress", "headline": ["See what", "became a habit."] },
-    { "slug": "06-routine", "headline": ["Your routine,", "all in one place."] }
+    { "slug": "01-restart", "headline": ["Fell off your routine?", "Start again in one sentence."] },
+    { "slug": "02-conversation", "headline": ["Say what you did.", "Orbit logs it."] },
+    { "slug": "03-today", "headline": ["Only what", "today needs."] },
+    { "slug": "04-missed-day", "headline": ["Missed a day?", "Just pick it back up."] },
+    { "slug": "05-create", "headline": ["Write it your way.", "Orbit sets it up."] },
+    { "slug": "06-progress", "headline": ["See what", "became a habit."] }
   ]
 }

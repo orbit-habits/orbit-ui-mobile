@@ -21,11 +21,11 @@ export const cases = async () => {
   const store = fields("app-store", data)
   same("fields counts the keywords of the App Store in UTF-8 bytes and joins the description with its footer", [store[3][0], store[5]], ["Keywords (14/100 UTF-8 bytes)", ["Description + Subscription Footer (12/4000 chars)", "Full\n\nFooter"]])
   same("groups lists the Play phone, 7 inch and 10 inch sets, six images each, in listing order", groups("google-play", en).map((g) => [g.images.length, g.images[0].file, g.images[5].file]), [
-    [6, "play-phone/en-US/01-conversation.png", "play-phone/en-US/06-routine.png"],
-    [6, "play-tablet-7/en-US/01-conversation.png", "play-tablet-7/en-US/06-routine.png"],
-    [6, "play-tablet-10/en-US/01-conversation.png", "play-tablet-10/en-US/06-routine.png"],
+    [6, "play-phone/en-US/01-restart.png", "play-phone/en-US/06-progress.png"],
+    [6, "play-tablet-7/en-US/01-restart.png", "play-tablet-7/en-US/06-progress.png"],
+    [6, "play-tablet-10/en-US/01-restart.png", "play-tablet-10/en-US/06-progress.png"],
   ])
-  same("groups lists the three App Store sets of the pt-BR listing", groups("app-store", ptBr).map((g) => g.images[0].file), ["iphone-67/pt-BR/01-conversation.png", "iphone-65/pt-BR/01-conversation.png", "ipad-129/pt-BR/01-conversation.png"])
+  same("groups lists the three App Store sets of the pt-BR listing", groups("app-store", ptBr).map((g) => g.images[0].file), ["iphone-67/pt-BR/01-restart.png", "iphone-65/pt-BR/01-restart.png", "ipad-129/pt-BR/01-restart.png"])
 
   const brand = loadSheetBrand(REPO_ROOT)
   T("loadSheetBrand returns the lockup with its class and the three brand fonts", brand.lockupSvg.startsWith('<svg class="lockup"') && ["Space Grotesk", "Geist", "Geist Mono"].every((family) => brand.fontCss.includes(`font-family: '${family}'`)))

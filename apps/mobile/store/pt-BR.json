@@ -12,15 +12,14 @@
   "supportUrl": "https://useorbit.org",
   "privacyPolicyUrl": "https://app.useorbit.org/privacy",
   "featureGraphic": {
-    "headline": ["Hábitos sem", "dever de casa."],
-    "supporting": "Conte ao Orbit o que você fez. Ele registra seus hábitos."
+    "headline": ["Hábitos sem", "dever de casa."]
   },
   "frames": [
-    { "slug": "01-conversation", "headline": ["Conte o que fez.", "O Orbit registra."] },
-    { "slug": "02-today", "headline": ["Só o que", "o dia pede."] },
-    { "slug": "03-create", "headline": ["Escreva do seu jeito.", "O Orbit monta."] },
-    { "slug": "04-calendar", "headline": ["Perdeu um dia?", "É só retomar."] },
-    { "slug": "05-progress", "headline": ["Veja o que", "virou hábito."] },
-    { "slug": "06-routine", "headline": ["Sua rotina", "num lugar só."] }
+    { "slug": "01-restart", "headline": ["Perdeu o fio da rotina?", "Recomece com uma frase."] },
+    { "slug": "02-conversation", "headline": ["Conte o que fez.", "O Orbit registra."] },
+    { "slug": "03-today", "headline": ["Só o que", "o dia pede."] },
+    { "slug": "04-missed-day", "headline": ["Perdeu um dia?", "É só retomar."] },
+    { "slug": "05-create", "headline": ["Escreva do seu jeito.", "O Orbit monta."] },
+    { "slug": "06-progress", "headline": ["Veja o que", "virou hábito."] }
   ]
 }

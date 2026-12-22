@@ -33,18 +33,19 @@ const promptable = (signIns) => signIns.filter(([, canPrompt]) => canPrompt).map
  */
 const fakeApp = (faults) => {
   const state = {}
-  const start = () => Object.assign(state, { chat: false, all: false, keyboard: false, end: false, unread: 0 })
+  const start = () => Object.assign(state, { chat: false, all: false, keyboard: false, end: false, unread: 0, route: "login" })
   start()
   const parts = () => {
     const tab = { id: `segment-all-${state.all ? "selected" : "unselected"}-enabled`, label: "All", box: [376, 342, 670, 468] }
-    if (!state.chat) return [tab]
+    const marker = { id: `capture-route-${state.route}`, box: [0, 0, 1, 1] }
+    if (!state.chat) return [marker, tab]
     const y = state.end ? -1000 : 0
     const labels = [chat.userPrompt, ...[chat.walkIndex, chat.readIndex, chat.journalIndex].map((index) => seededHabits[index].title)]
     const [message, ...titles] = labels.map((label, i) => ({ label, box: [42, y + 363 + i * 200, 996, y + 500 + i * 200] }))
     // WHY: the body of each card of the app is a scroll view of its own, inside the scroll view of the thread.
     const card = { type: "ScrollArea", box: [42, y + 563, 996, y + 1100], children: titles }
     const thread = { type: "ScrollArea", box: [0, 289, 1080, 1982], children: [message, card] }
-    return [tab, { id: "shell-conversation", box: [0, 0, 1080, 2424], children: [thread] }]
+    return [marker, tab, { id: "shell-conversation", box: [0, 0, 1080, 2424], children: [thread] }]
   }
   const xml = ({ id = "", label = "", type, box: [left, top, right, bottom], children = [] }) => {
     const attributes = `resource-id="${id}" text="${label.replaceAll("'", "&apos;")}" class="${type ? "android.widget.ScrollView" : "android.view.View"}" bounds="[${left},${top}][${right},${bottom}]"`
@@ -55,8 +56,10 @@ const fakeApp = (faults) => {
     state,
     // WHY: a busy Mac draws a screen some reads after the command that opens it.
     xml: () => (state.unread-- > 0 ? "" : parts().map(xml).join("")),
-    tree: () => JSON.stringify([...parts(), ...(state.keyboard ? [{ id: "UIKeyboardLayoutStar Preview", box: [0, 653, 440, 898] }] : [])].map(tree)),
+    tree: () => JSON.stringify([{ box: [0, 0, 440, 956] }, ...parts(), { id: "UIKeyboardLayoutStar Preview", box: state.keyboard ? [0, 653, 440, 898] : [0, 956, 440, 1201] }].map(tree)),
     act: (line) => {
+      const link = line.match(/orbit:\/\/\/([a-z/]*)/)?.[1]
+      if (link !== undefined && link !== faults.stuckScreen) Object.assign(state, { route: ["", "login"].includes(link) ? "tabs-index" : link.replace("/", "-"), unread: faults.slow ?? 0 })
       if (/orbit:\/\/\/chat/.test(line)) Object.assign(state, { chat: true, keyboard: Boolean(faults.androidKeyboard) || line.startsWith("simctl"), end: line.startsWith("simctl"), unread: faults.slow ?? 0 })
       if (/pm clear|simctl uninstall/.test(line)) start()
       if (/am force-stop|simctl terminate/.test(line) && !faults.stuckChat) start()
@@ -133,10 +136,11 @@ export const cases = async () => {
     ["a chat that stays open", { stuckChat: true }, "06-routine", "the chat is open"],
     ["a tab that stays on Today", { stuckTab: true }, "06-routine", "the All tab is not selected"],
     ["an open keyboard", { androidKeyboard: true, stuckKeyboard: true }, "01-conversation", "the keyboard is open"],
+    ["a calendar that does not open", { stuckScreen: "calendar" }, "04-calendar", "the screen calendar is not open"],
   ]) {
     const stale = fakeSeams(faults)
     same(`store-capture: ${name} exits 1`, await run(args, ENV, stale), 1)
-    T(`store-capture: ${name} is named, its screen is not taken and the emulator stops`, stale.errors.some((line) => line.includes(`${slug}: ${reason}`)) && stale.shots.length === (slug === "06-routine" ? 5 : 4) && stale.log.at(-1).endsWith("emu kill"), stale.errors.join("\n"))
+    T(`store-capture: ${name} is named, its screen is not taken and the emulator stops`, stale.errors.some((line) => line.includes(`${slug}: ${reason}`)) && stale.shots.length === { "06-routine": 5, "01-conversation": 4, "04-calendar": 1 }[slug] && stale.log.at(-1).endsWith("emu kill"), stale.errors.join("\n"))
   }
 
   const dump = `<node class="android.widget.ScrollView" bounds="[0,0][9,9]"><node text="in" bounds="[0,0][9,5]" /></node><node text="after" bounds="[0,9][9,18]" />`
@@ -144,7 +148,7 @@ export const cases = async () => {
   same("store-capture: a node after a scroll view is in no scroll view", nodes.map((node) => Boolean(node.scroll)), [false, true, false])
 
   const slow = fakeSeams({ slow: 3 })
-  same("store-capture: a chat and a tab that are drawn late are waited for", await run(args, ENV, slow), 0)
+  same("store-capture: each screen that is drawn late is waited for", await run(args, ENV, slow), 0)
 
   const denied = fakeSeams({}, "pm grant")
   same("store-capture: a failed notification permission grant exits 1", await run(args, ENV, denied), 1)
@@ -183,6 +187,18 @@ export const cases = async () => {
     same(`store-capture: ${name} exits 1`, await run(iosArgs, ENV, stale), 1)
     T(`store-capture: ${name} is named and the simulator shuts down`, stale.errors.some((line) => line.includes(`01-conversation: ${reason}`)) && stale.log.at(-1) === "simctl shutdown PHONE", stale.errors.join("\n"))
   }
+
+  const onlyPad = fakeSeams({}, undefined, freshInstall)
+  same("store-capture: --device ipad exits 0", await run([...iosArgs, "--device", "ipad"], ENV, onlyPad), 0)
+  T("store-capture: --device ipad uses no iPhone", !onlyPad.log.some((line) => line.includes(" PHONE")) && onlyPad.log.some((line) => line.includes(" PAD")))
+  same("store-capture: an unknown --device exits 2", await run([...iosArgs, "--device", "watch"], ENV, fakeSeams()), 2)
+
+  let failures = 0
+  const deaf = fakeSeams({}, undefined, (line) => {
+    freshInstall(line)
+    if (line.startsWith("describe-ui") && failures++ < 3) throw new Error("axe failed")
+  })
+  same("store-capture: a failed read of the screen is one more wait", await run(iosArgs, ENV, deaf), 0)
 
   const lost = fakeSeams({}, undefined, (line) => {
     freshInstall(line)
