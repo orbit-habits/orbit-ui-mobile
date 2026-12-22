@@ -33,6 +33,8 @@ const ALLOWED_PREFIXES = [
   'reminders/',
 ]
 
+const ADMIN_EMAIL_PATH = 'admin/marketing/broadcast'
+
 const RETIRED_PROFILE_PATHS = new Set([
   'profile/handle',
   'profile/social-opt-in',
@@ -49,7 +51,7 @@ function isAllowedPath(path: string): boolean {
   ) {
     return false
   }
-  return ALLOWED_PREFIXES.some(
+  return normalizedPath === ADMIN_EMAIL_PATH || ALLOWED_PREFIXES.some(
     (prefix) =>
       normalizedPath.startsWith(prefix) || normalizedPath === prefix.slice(0, -1)
   )
