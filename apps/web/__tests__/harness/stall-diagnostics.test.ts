@@ -223,19 +223,22 @@ it('never reports a warning or failure before the full monotonic deadline across
     path.join(repositoryRoot, 'node_modules/vitest/vitest.mjs'),
     'run', '--config', path.join(directory, 'vitest.config.mts'),
   ], { cwd: directory, timeout: 25_000, maxBuffer: 1024 * 1024 }).then(
-    (result) => ({ code: 0 as number | string, output: result.stdout + result.stderr }),
-    (cause: Error & { code: number | string; stdout: string; stderr: string }) => ({ code: cause.code, output: cause.stdout + cause.stderr }),
+    (result) => ({ code: 0 as number | string, output: `${result.stdout}\n${result.stderr}` }),
+    (cause: Error & { code: number | string; stdout: string; stderr: string }) => ({ code: cause.code, output: `${cause.stdout}\n${cause.stderr}` }),
   )
   expect(failure.code).toBe(1)
-  const lines = failure.output.split('\n')
-  const stillRunning = lines.filter((line) => line.includes('[vitest phase] still running:'))
-  const unfinished = lines.filter((line) => line.includes('[vitest phase] unfinished after 1200ms:'))
+  const lines = failure.output.split(/\r?\n/)
+  const stillRunning = lines.filter((line) => line.startsWith('[vitest phase] still running:'))
+  const unfinished = lines.filter((line) => line.startsWith('[vitest phase] unfinished after 1200ms:'))
   expect(stillRunning).toHaveLength(sampleCount)
   expect(unfinished).toHaveLength(sampleCount)
   for (const line of stillRunning) {
     expect(line).toMatch(/still running: .* > teardown \(\d{4,}ms elapsed\)/)
+    const elapsedMs = Number(/\((\d+)ms elapsed\)/.exec(line)?.[1])
+    expect(elapsedMs).toBeGreaterThanOrEqual(1000)
   }
   for (const line of unfinished) {
+    expect(line).toMatch(/unfinished after 1200ms: .* > teardown \(\d{4,}ms elapsed\)/)
     const elapsedMs = Number(/\((\d+)ms elapsed\)/.exec(line)?.[1])
     expect(elapsedMs).toBeGreaterThanOrEqual(1200)
   }
