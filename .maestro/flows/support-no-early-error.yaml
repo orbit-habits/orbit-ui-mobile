@@ -1,0 +1,35 @@
+# A person opens Support and picks a subject: the message field has focus and shows no empty-field error before they type or leave it.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 300000
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${EMAIL}
+- openLink: orbit://support
+- extendedWaitUntil:
+    visible: "A bug|Um erro"
+    timeout: 60000
+- tapOn: "A bug|Um erro"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 30000
+# The field keeps focus after the step opens, and a still screen shows no error.
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 10000
+- assertNotVisible: "Write at least one sentence about what happened.|Escreva pelo menos uma frase sobre o que aconteceu."
+- takeScreenshot: support-message-step
