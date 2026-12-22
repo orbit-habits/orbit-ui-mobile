@@ -2,10 +2,9 @@
 import { execFileSync } from 'node:child_process'
 import { expect, it } from 'vitest'
 
-it('keeps the shared Today motion owners within their compressed script allocation', () => {
-  const compressedBytes = Number(execFileSync(process.execPath, ['--input-type=module', '-e', `
+it('keeps the shared Today motion owners within their minified script allocation', () => {
+  const minifiedBytes = Number(execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { build, stop } from 'esbuild';
-    import { gzipSync } from 'node:zlib';
     const bundle = await build({
       entryPoints: [
         'components/motion/list-motion.tsx',
@@ -22,10 +21,10 @@ it('keeps the shared Today motion owners within their compressed script allocati
       ],
       define: { 'process.env.NODE_ENV': '"production"' },
     });
-    process.stdout.write(String(bundle.outputFiles.reduce((sum, file) => sum + gzipSync(file.contents).length, 0)));
+    process.stdout.write(String(bundle.outputFiles.reduce((sum, file) => sum + file.contents.length, 0)));
     stop();
   `], { encoding: 'utf8' }))
 
-  expect(compressedBytes).toBeGreaterThan(0)
-  expect(compressedBytes).toBeLessThanOrEqual(72000)
+  expect(minifiedBytes).toBeGreaterThan(0)
+  expect(minifiedBytes).toBeLessThanOrEqual(210500)
 })

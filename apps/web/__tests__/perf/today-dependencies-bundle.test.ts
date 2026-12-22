@@ -132,12 +132,11 @@ it('loads the stream protocol after sending starts', () => {
 })
 
 it.each([
-  { owner: 'sheet and select', entryPoints: ['components/ui/sheet.tsx', 'components/ui/select.tsx'], allocation: 59000 },
-  { owner: 'monitoring', entryPoints: ['instrumentation-client.ts'], allocation: 54800 },
-])('keeps the Today $owner owners within their compressed script allocation', ({ entryPoints, allocation }) => {
-  const compressedBytes = Number(execFileSync(process.execPath, ['--input-type=module', '-e', `
+  { owner: 'sheet and select', entryPoints: ['components/ui/sheet.tsx', 'components/ui/select.tsx'], allocation: 168000 },
+  { owner: 'monitoring', entryPoints: ['instrumentation-client.ts'], allocation: 159600 },
+])('keeps the Today $owner owners within their minified script allocation', ({ entryPoints, allocation }) => {
+  const minifiedBytes = Number(execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { build, stop } from 'esbuild';
-    import { gzipSync } from 'node:zlib';
     const bundle = await build({
       entryPoints: JSON.parse(process.argv[1]),
       bundle: true, write: false, minify: true, splitting: true,
@@ -148,12 +147,12 @@ it.each([
       ],
       define: { 'process.env.NODE_ENV': '"production"' },
     });
-    process.stdout.write(String(bundle.outputFiles.reduce((sum, file) => sum + gzipSync(file.contents).length, 0)));
+    process.stdout.write(String(bundle.outputFiles.reduce((sum, file) => sum + file.contents.length, 0)));
     stop();
   `, JSON.stringify(entryPoints)], { encoding: 'utf8' }))
 
-  expect(compressedBytes).toBeGreaterThan(0)
-  expect(compressedBytes).toBeLessThanOrEqual(allocation)
+  expect(minifiedBytes).toBeGreaterThan(0)
+  expect(minifiedBytes).toBeLessThanOrEqual(allocation)
 })
 
 it.each(['web', 'mobile'])('loads only the plan announcement hook in the %s plan block dependency graph', (platform) => {
