@@ -132,6 +132,33 @@ describe('catch-all API proxy route', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 
+  it('sends the marketing email call with the session, and gives the refusal of the API to an account that is not an administrator', async () => {
+    vi.mocked(resolveServerSession).mockResolvedValue({ token: 'session-token', expiresAt: null, refreshed: false, refreshFailed: false })
+    mockFetch.mockResolvedValue(new Response(null, { status: 403 }))
+    const path = ['admin', 'marketing', 'broadcast']
+    const body = JSON.stringify({ subjectEn: 'Hello', testEmail: 'person@example.com' })
+    const request = new NextRequest(`http://localhost:3000/api/${path.join('/')}`, { method: 'POST', body })
+
+    const response = await POST(request, { params: Promise.resolve({ path }) })
+
+    expect(response.status).toBe(403)
+    expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/marketing/broadcast'), expect.objectContaining({
+      method: 'POST', body, headers: expect.objectContaining({ Authorization: 'Bearer session-token' }),
+    }))
+  })
+
+  it.each([
+    { path: ['admin'] },
+    { path: ['admin', 'marketing'] },
+    { path: ['admin', 'marketing', 'broadcast', 'other'] },
+    { path: ['admin', 'users'] },
+  ])('forwards no other admin path: $path', async ({ path }) => {
+    const response = await POST(new NextRequest(`http://localhost:3000/api/${path.join('/')}`, { method: 'POST' }), { params: Promise.resolve({ path }) })
+
+    expect(response.status).toBe(404)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
   it('rejects malformed paths before calling auth or backend', async () => {
     const request = createRequest('auth//session')
 
