@@ -205,5 +205,5 @@ export async function askOrbit(page: Page, message: string): Promise<Locator> {
 
 /** The button of a preview card that saves a change of one habit. A change list counts its habits in the name. */
 export function updateHabitButton(conversation: Locator): Locator {
-  return localizedRole(conversation, 'button', /^Update (1 )?habit$/, /^Atualizar (1 )?hábito$/)
+  return localizedRole(conversation, 'button', /^Update (1 )?habit$/, /^(Atualizar|Alterar 1) hábito$/)
 }
