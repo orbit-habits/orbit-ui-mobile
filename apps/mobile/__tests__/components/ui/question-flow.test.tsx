@@ -1,6 +1,7 @@
 import { AccessibilityInfo, Modal, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { motionDurations } from '@orbit/shared/theme'
-import { reanimatedTestState, type Keyframe } from '@/test-mocks/react-native-reanimated'
+import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
+import { entranceOf } from '@/__tests__/support/entrance'
 import { markGuidedFlowCompleted } from '@orbit/shared/utils'
 import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
@@ -26,8 +27,8 @@ function flow(overrides: Partial<Parameters<typeof QuestionFlow>[0]> = {}) {
 
 const textOf = (tree: ReturnType<typeof renderNavigation>) => tree.hosts().filter((node) => node.type === 'Text').map((node) => node.props.children)
 
-const entranceOf = (tree: ReturnType<typeof renderNavigation>, stepKey: string) =>
-  (tree.hosts().find((node) => node.props.testID === `question-flow-step-${stepKey}`)?.props as { entering?: Keyframe } | undefined)?.entering
+const stepEntrance = (tree: ReturnType<typeof renderNavigation>, stepKey: string) =>
+  entranceOf(tree.hosts().find((node) => node.props.testID === `question-flow-step-${stepKey}`))
 
 const posthog = vi.hoisted(() => ({ captureGuidedFlowEvent: vi.fn() }))
 vi.mock('@/lib/posthog', () => posthog)
@@ -63,7 +64,7 @@ describe('QuestionFlow on Android', () => {
     reanimatedTestState.reducedMotion = reduced
     const tree = renderNavigation(flow())
     tree.update(flow({ stepKey: 'time' }))
-    expect(entranceOf(tree, 'time')?.durationMs).toBe(reduced ? undefined : motionDurations.slow)
+    expect(stepEntrance(tree, 'time')?.duration).toBe(reduced ? undefined : motionDurations.slow)
     if (reduced) expect(tree.hosts().find((node) => node.props.testID === 'orbit-mascot')?.props['data-orbit-loop' as never]).toBe('still')
     motion.reduced = false
     reanimatedTestState.reducedMotion = false
@@ -75,18 +76,18 @@ describe('QuestionFlow on Android', () => {
     const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation((handle) => { if (__getEventHost(handle)?.props.accessibilityRole === 'header') headings.push(handle) })
     const tree = renderNavigation(flow({ stepKey: first }))
     expect(headings).toHaveLength(0)
-    expect(entranceOf(tree, first)).toBeUndefined()
+    expect(stepEntrance(tree, first)).toBeUndefined()
     tree.update(flow({ stepKey: second }))
     expect(headings).toHaveLength(0)
     await __nextTask()
     expect(headings).toHaveLength(1)
-    const forward = entranceOf(tree, second)
-    expect(forward?.durationMs).toBe(motionDurations.slow)
+    const forward = stepEntrance(tree, second)
+    expect(forward?.duration).toBe(motionDurations.slow)
     tree.update(flow({ stepKey: first, direction: -1 }))
     await __nextTask()
     expect(headings).toHaveLength(2)
-    const back = entranceOf(tree, first)
-    expect(back?.durationMs).toBe(motionDurations.slow)
+    const back = stepEntrance(tree, first)
+    expect(back?.duration).toBe(motionDurations.slow)
     expect(back).not.toBe(forward)
     tree.update(flow({ stepKey: first, direction: -1, position: 1 }))
     await __nextTask()

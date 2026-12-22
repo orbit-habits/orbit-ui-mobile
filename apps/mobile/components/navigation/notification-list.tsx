@@ -5,7 +5,8 @@ import { useContentFrameStyle } from '@/hooks/use-content-frame-style'
 import { SPACING } from '@orbit/shared/theme'
 import { useState } from 'react'
 import { View, Text, StyleSheet } from 'react-native'
-import Animated, { LayoutAnimationConfig } from 'react-native-reanimated'
+import { LayoutAnimationConfig } from 'react-native-reanimated'
+import { EntranceView } from '@/components/ui/entrance'
 import { useTranslation } from 'react-i18next'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { useListRowMotion } from '@/components/habits/flow-steps/list-row-motion'
@@ -58,9 +59,9 @@ function GuidedRows({ items, scope, onOpen, onDelete }: Readonly<Pick<Notificati
     <LayoutAnimationConfig key={generation} skipEntering skipExiting>
       <View testID="notification-rows" style={styles.rows}>
         {items.map((item) => (
-          <Animated.View key={item.id} testID="notification-row-motion" entering={quiet.has(item.id) ? undefined : motion.enteringFor(item.id)} exiting={motion.exiting} layout={motion.layout}>
+          <EntranceView key={item.id} testID="notification-row-motion" motion={quiet.has(item.id) ? undefined : motion.entranceFor(item.id)} exiting={motion.exiting} layout={motion.layout}>
             <NotificationRow item={item} onOpen={onOpen} onDelete={onDelete} />
-          </Animated.View>
+          </EntranceView>
         ))}
       </View>
     </LayoutAnimationConfig>

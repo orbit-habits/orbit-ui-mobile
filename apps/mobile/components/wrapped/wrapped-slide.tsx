@@ -1,12 +1,12 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
+import { EntranceText, EntranceView, type EntranceMotion } from '@/components/ui/entrance'
 import { PersonalText } from '@/components/ui/personal-text'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { useEffect, useState, type Ref } from 'react'
 import { Text, View, useWindowDimensions } from 'react-native'
 import Animated, {
   Easing,
-  Keyframe,
   useAnimatedProps,
   useReducedMotion,
   useSharedValue,
@@ -35,21 +35,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
 import { styles, type Tokens } from '@/app/wrapped-styles'
 
-const motionFinalStyle = { opacity: 1, transform: [{ translateY: 0 }] }
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
-function enter(step: number, reducedMotion: boolean) {
+function enter(step: number, reducedMotion: boolean): EntranceMotion | undefined {
   if (reducedMotion) return undefined
-  return new Keyframe({
-    0: { opacity: 1, transform: [{ translateY: 16 }] },
-    100: {
-      opacity: 1,
-      transform: [{ translateY: 0 }],
-      easing: Easing.bezier(...motionEasings.enter),
-    },
-  })
-    .duration(motionDurations.slow)
-    .delay(step * orbitalMotion.list.staggerMs)
+  return { shiftY: 16, duration: motionDurations.slow, easing: motionEasings.enter, delay: step * orbitalMotion.list.staggerMs }
 }
 
 interface WrappedSlideProps {
@@ -73,13 +63,13 @@ export function WrappedSlide({ slide, recap, period, tokens, shareRef, shareErro
     case 'intro':
       return (
         <View style={[styles.slide, styles.introSlide]} testID="wrapped-slide-intro">
-          <Animated.View nativeID="wrapped-motion-part-0" entering={enter(0, reducedMotion)} style={motionFinalStyle}><OrbitMascot size={48} /></Animated.View>
-          <Animated.Text testID="wrapped-figure" nativeID="wrapped-motion-part-1" entering={enter(1, reducedMotion)} accessibilityRole="header" style={[styles.introTitle, width >= 1024 && styles.introTitleWide, motionFinalStyle, { color: tokens.fg1 }]}>
+          <EntranceView nativeID="wrapped-motion-part-0" motion={enter(0, reducedMotion)}><OrbitMascot size={48} /></EntranceView>
+          <EntranceText testID="wrapped-figure" nativeID="wrapped-motion-part-1" motion={enter(1, reducedMotion)} accessibilityRole="header" style={[styles.introTitle, width >= 1024 && styles.introTitleWide, { color: tokens.fg1 }]}>
             {t(`wrapped.slides.intro.${period}`)}
-          </Animated.Text>
-          <Animated.Text nativeID="wrapped-motion-part-2" entering={enter(2, reducedMotion)} style={[styles.caption, motionFinalStyle, { color: tokens.fg3 }]}>
+          </EntranceText>
+          <EntranceText nativeID="wrapped-motion-part-2" motion={enter(2, reducedMotion)} style={[styles.caption, { color: tokens.fg3 }]}>
             {t('wrapped.slides.intro.caption')}
-          </Animated.Text>
+          </EntranceText>
         </View>
       )
     case 'completions':
@@ -112,9 +102,9 @@ export function WrappedSlide({ slide, recap, period, tokens, shareRef, shareErro
       )
       return (
         <View style={[styles.slide, styles.weekdaySlide]} testID="wrapped-slide-consistency">
-          <Animated.Text nativeID="wrapped-motion-part-0" entering={enter(0, reducedMotion)} accessibilityRole="header" style={[styles.title, motionFinalStyle, { color: tokens.fg1 }]}>
+          <EntranceText nativeID="wrapped-motion-part-0" motion={enter(0, reducedMotion)} accessibilityRole="header" style={[styles.title, { color: tokens.fg1 }]}>
             {t('wrapped.slides.consistency.title')}
-          </Animated.Text>
+          </EntranceText>
           {period === 'week' && !profile ? (
             <View testID="wrapped-figure" style={styles.figureWidth}>
               {isProfileError
@@ -143,42 +133,42 @@ export function WrappedSlide({ slide, recap, period, tokens, shareRef, shareErro
     case 'topHabit':
       return (
         <View style={[styles.slide, styles.topHabitSlide]} testID="wrapped-slide-topHabit">
-          <Animated.View testID="wrapped-figure" nativeID="wrapped-motion-part-0" entering={enter(0, reducedMotion)} style={[styles.habitWell, motionFinalStyle, { backgroundColor: tokens.bgWell }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Animated.Text style={[slide.habit.emoji ? styles.habitEmoji : styles.habitInitial, { color: tokens.fg3 }]}>{slide.habit.emoji || slide.habit.name.charAt(0).toLocaleUpperCase()}</Animated.Text>
-          </Animated.View>
-          <Animated.View nativeID="wrapped-motion-part-1" entering={enter(1, reducedMotion)} style={[{ width: '100%', minWidth: 0 }, motionFinalStyle]}>
+          <EntranceView testID="wrapped-figure" nativeID="wrapped-motion-part-0" motion={enter(0, reducedMotion)} style={[styles.habitWell, { backgroundColor: tokens.bgWell }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Text style={[slide.habit.emoji ? styles.habitEmoji : styles.habitInitial, { color: tokens.fg3 }]}>{slide.habit.emoji || slide.habit.name.charAt(0).toLocaleUpperCase()}</Text>
+          </EntranceView>
+          <EntranceView nativeID="wrapped-motion-part-1" motion={enter(1, reducedMotion)} style={[{ width: '100%', minWidth: 0 }]}>
             <InsetFocusPressable accessibilityRole="button" accessibilityLabel={slide.habit.name} accessibilityState={{ expanded: titleExpanded }} onPress={() => setTitleExpanded(!titleExpanded)} style={({ pressed }) => ({ minHeight: 48, minWidth: 0, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, borderRadius: 12, overflow: 'hidden', backgroundColor: pressed ? tokens.bgHover : 'transparent' })}><PersonalText expanded={titleExpanded} accessibilityRole="header" role="hero" size="2xl" weight={500} underline>{slide.habit.name}</PersonalText></InsetFocusPressable>
-          </Animated.View>
-          <Animated.Text nativeID="wrapped-motion-part-2" entering={enter(2, reducedMotion)} style={[styles.label, motionFinalStyle, { color: tokens.fg2 }]}>{t('wrapped.slides.topHabit.label')}</Animated.Text>
-          <Animated.Text nativeID="wrapped-motion-part-3" entering={enter(3, reducedMotion)} style={[styles.caption, motionFinalStyle, { color: tokens.fg3 }]}>
+          </EntranceView>
+          <EntranceText nativeID="wrapped-motion-part-2" motion={enter(2, reducedMotion)} style={[styles.label, { color: tokens.fg2 }]}>{t('wrapped.slides.topHabit.label')}</EntranceText>
+          <EntranceText nativeID="wrapped-motion-part-3" motion={enter(3, reducedMotion)} style={[styles.caption, { color: tokens.fg3 }]}>
             {t('wrapped.slides.topHabit.caption', {
               rate: formatCompletionRate(slide.habit.completionRate),
             })}
-          </Animated.Text>
+          </EntranceText>
         </View>
       )
     case 'goals':
       return (
         <View style={styles.slide} testID="wrapped-slide-goals">
-          <Animated.Text testID="wrapped-figure" nativeID="wrapped-motion-part-0" entering={enter(0, reducedMotion)} style={[styles.heroNumeral, motionFinalStyle, { color: tokens.fg1 }]}>
+          <EntranceText testID="wrapped-figure" nativeID="wrapped-motion-part-0" motion={enter(0, reducedMotion)} style={[styles.heroNumeral, { color: tokens.fg1 }]}>
             {slide.closedGoals}
-          </Animated.Text>
-          <Animated.Text
+          </EntranceText>
+          <EntranceText
             nativeID="wrapped-motion-part-1"
-            entering={enter(1, reducedMotion)}
-            style={[styles.label, motionFinalStyle, { color: tokens.fg2 }]}
+            motion={enter(1, reducedMotion)}
+            style={[styles.label, { color: tokens.fg2 }]}
           >
             {t('shareCard.stats.goalsClosed')}
-          </Animated.Text>
-          <Animated.Text
+          </EntranceText>
+          <EntranceText
             nativeID="wrapped-motion-part-2"
-            entering={enter(2, reducedMotion)}
-            style={[styles.caption, motionFinalStyle, { color: tokens.fg3 }]}
+            motion={enter(2, reducedMotion)}
+            style={[styles.caption, { color: tokens.fg3 }]}
           >
             {slide.closedGoals > 0
               ? t('wrapped.slides.goals.some', { count: slide.closedGoals })
               : t('wrapped.slides.goals.zero')}
-          </Animated.Text>
+          </EntranceText>
         </View>
       )
     case 'share':
@@ -214,15 +204,15 @@ interface HeroStatSlideProps {
 function HeroStatSlide({ tokens, testID, value, label, caption, reducedMotion }: Readonly<HeroStatSlideProps>) {
   return (
     <View style={styles.slide} testID={testID}>
-      <Animated.Text testID="wrapped-figure" nativeID="wrapped-motion-part-0" entering={enter(0, reducedMotion)} style={[styles.heroNumeral, motionFinalStyle, { color: tokens.fg1 }]}>
+      <EntranceText testID="wrapped-figure" nativeID="wrapped-motion-part-0" motion={enter(0, reducedMotion)} style={[styles.heroNumeral, { color: tokens.fg1 }]}>
         {value}
-      </Animated.Text>
-      <Animated.Text nativeID="wrapped-motion-part-1" entering={enter(1, reducedMotion)} style={[styles.label, motionFinalStyle, { color: tokens.fg2 }]}>
+      </EntranceText>
+      <EntranceText nativeID="wrapped-motion-part-1" motion={enter(1, reducedMotion)} style={[styles.label, { color: tokens.fg2 }]}>
         {label}
-      </Animated.Text>
-      <Animated.Text nativeID="wrapped-motion-part-2" entering={enter(2, reducedMotion)} style={[styles.caption, motionFinalStyle, { color: tokens.fg3 }]}>
+      </EntranceText>
+      <EntranceText nativeID="wrapped-motion-part-2" motion={enter(2, reducedMotion)} style={[styles.caption, { color: tokens.fg3 }]}>
         {caption}
-      </Animated.Text>
+      </EntranceText>
     </View>
   )
 }
@@ -230,7 +220,7 @@ function HeroStatSlide({ tokens, testID, value, label, caption, reducedMotion }:
 function WeekdayColumns({ values, reducedMotion }: Readonly<{ values: (number | null)[]; reducedMotion: boolean }>) {
   const { t } = useTranslation()
   return (
-    <Animated.View testID="wrapped-figure" nativeID="wrapped-motion-part-1" style={[styles.figureWidth, motionFinalStyle]} entering={enter(1, reducedMotion)}>
+    <EntranceView testID="wrapped-figure" nativeID="wrapped-motion-part-1" style={[styles.figureWidth]} motion={enter(1, reducedMotion)}>
       <Columns
         columns={values.slice(0, 7).map((value, index) => {
           const weekday = WRAPPED_WEEKDAY_KEYS[index]!
@@ -244,7 +234,7 @@ function WeekdayColumns({ values, reducedMotion }: Readonly<{ values: (number | 
         label={t('wrapped.slides.consistency.title')}
         emptyLabel={t('calendar.emptyStat')}
       />
-    </Animated.View>
+    </EntranceView>
   )
 }
 
@@ -259,55 +249,55 @@ function WeekdayInterpretation({
     case 'thin':
       return (
         <>
-          <Animated.Text nativeID="wrapped-motion-part-2" entering={enter(2, reducedMotion)}
-            style={[styles.weekdayReading, motionFinalStyle, { color: tokens.fg2 }]}>
+          <EntranceText nativeID="wrapped-motion-part-2" motion={enter(2, reducedMotion)}
+            style={[styles.weekdayReading, { color: tokens.fg2 }]}>
             {t('wrapped.slides.consistency.thin')}
-          </Animated.Text>
-          <Animated.Text nativeID="wrapped-motion-part-3" entering={enter(3, reducedMotion)}
-            style={[styles.weekdayNote, motionFinalStyle, { color: tokens.fg3 }]}>
+          </EntranceText>
+          <EntranceText nativeID="wrapped-motion-part-3" motion={enter(3, reducedMotion)}
+            style={[styles.weekdayNote, { color: tokens.fg3 }]}>
             {t('wrapped.slides.consistency.note')}
-          </Animated.Text>
+          </EntranceText>
         </>
       )
     case 'even':
       return (
         <>
-          <Animated.Text
+          <EntranceText
             nativeID="wrapped-motion-part-2"
-            entering={enter(2, reducedMotion)}
-            style={[styles.weekdayReading, motionFinalStyle, { color: tokens.fg2 }]}
+            motion={enter(2, reducedMotion)}
+            style={[styles.weekdayReading, { color: tokens.fg2 }]}
           >
             {t('wrapped.slides.consistency.even')}
-          </Animated.Text>
-          <Animated.Text
+          </EntranceText>
+          <EntranceText
             nativeID="wrapped-motion-part-3"
-            entering={enter(3, reducedMotion)}
-            style={[styles.weekdayNote, motionFinalStyle, { color: tokens.fg3 }]}
+            motion={enter(3, reducedMotion)}
+            style={[styles.weekdayNote, { color: tokens.fg3 }]}
           >
             {t('wrapped.slides.consistency.note')}
-          </Animated.Text>
+          </EntranceText>
         </>
       )
     case 'compared': {
       const strongestWeekday = WRAPPED_WEEKDAY_KEYS[reading.strongestIndex]!
       return (
         <>
-          <Animated.Text
+          <EntranceText
             nativeID="wrapped-motion-part-2"
-            entering={enter(2, reducedMotion)}
-            style={[styles.weekdayReading, motionFinalStyle, { color: tokens.fg2 }]}
+            motion={enter(2, reducedMotion)}
+            style={[styles.weekdayReading, { color: tokens.fg2 }]}
           >
             {t('wrapped.slides.consistency.summary', {
               strong: t(`dates.daysLong.${strongestWeekday}`),
             })}
-          </Animated.Text>
-          <Animated.Text
+          </EntranceText>
+          <EntranceText
             nativeID="wrapped-motion-part-3"
-            entering={enter(3, reducedMotion)}
-            style={[styles.weekdayNote, motionFinalStyle, { color: tokens.fg3 }]}
+            motion={enter(3, reducedMotion)}
+            style={[styles.weekdayNote, { color: tokens.fg3 }]}
           >
             {t('wrapped.slides.consistency.note')}
-          </Animated.Text>
+          </EntranceText>
         </>
       )
     }
@@ -319,9 +309,9 @@ function StreakSlide(props: Readonly<Omit<HeroStatSlideProps, 'testID'>>) {
     <View style={[styles.slide, styles.streakSlide]} testID="wrapped-slide-streak">
       <StreakRing tokens={props.tokens} reducedMotion={props.reducedMotion} />
       <View style={{ alignItems: 'flex-start', gap: 8 }}>
-        <Animated.Text testID="wrapped-figure" nativeID="wrapped-motion-part-1" entering={enter(1, props.reducedMotion)} style={[styles.streakNumeral, motionFinalStyle, { color: props.tokens.fg1 }]}>{props.value}</Animated.Text>
-        <Animated.Text nativeID="wrapped-motion-part-2" entering={enter(2, props.reducedMotion)} style={[styles.label, motionFinalStyle, { color: props.tokens.fg2 }]}>{props.label}</Animated.Text>
-        <Animated.Text nativeID="wrapped-motion-part-3" entering={enter(3, props.reducedMotion)} style={[styles.caption, motionFinalStyle, { color: props.tokens.fg3 }]}>{props.caption}</Animated.Text>
+        <EntranceText testID="wrapped-figure" nativeID="wrapped-motion-part-1" motion={enter(1, props.reducedMotion)} style={[styles.streakNumeral, { color: props.tokens.fg1 }]}>{props.value}</EntranceText>
+        <EntranceText nativeID="wrapped-motion-part-2" motion={enter(2, props.reducedMotion)} style={[styles.label, { color: props.tokens.fg2 }]}>{props.label}</EntranceText>
+        <EntranceText nativeID="wrapped-motion-part-3" motion={enter(3, props.reducedMotion)} style={[styles.caption, { color: props.tokens.fg3 }]}>{props.caption}</EntranceText>
       </View>
     </View>
   )
@@ -346,7 +336,7 @@ function StreakRing({ tokens, reducedMotion }: Readonly<{ tokens: Tokens; reduce
   }, [dashOffset, reducedMotion])
 
   return (
-    <Animated.View nativeID="wrapped-motion-part-0" entering={enter(0, reducedMotion)} style={motionFinalStyle}>
+    <EntranceView nativeID="wrapped-motion-part-0" motion={enter(0, reducedMotion)}>
       <Svg width={88} height={88} viewBox="0 0 34 34" accessible={false} accessibilityElementsHidden>
         <Circle cx={17} cy={17} r={radius} fill="none" stroke={tokens.statusEmpty} strokeWidth={1.5} />
         <AnimatedCircle
@@ -364,7 +354,7 @@ function StreakRing({ tokens, reducedMotion }: Readonly<{ tokens: Tokens; reduce
           animatedProps={animatedProps}
         />
       </Svg>
-    </Animated.View>
+    </EntranceView>
   )
 }
 
@@ -386,36 +376,36 @@ function WrappedShareSlide({ recap, tokens, shareRef, hasError, savedFileName, r
   return (
     <View style={styles.shareSlide} testID="wrapped-slide-share">
       {guided ? (
-        <Animated.View nativeID="wrapped-motion-part-0" entering={enter(0, reducedMotion)} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={motionFinalStyle}>
+        <EntranceView nativeID="wrapped-motion-part-0" motion={enter(0, reducedMotion)} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <OrbitMascot size={mascotSize} state="feliz" />
-        </Animated.View>
+        </EntranceView>
       ) : null}
-      <Animated.Text nativeID={`wrapped-motion-part-${firstStep}`} entering={enter(firstStep, reducedMotion)} accessibilityRole="header" style={[styles.title, motionFinalStyle, { color: tokens.fg1 }]}>{t('wrapped.slides.share.title')}</Animated.Text>
-      <Animated.View testID="wrapped-figure" nativeID={`wrapped-motion-part-${firstStep + 1}`} entering={enter(firstStep + 1, reducedMotion)} style={[styles.sharePreview, motionFinalStyle]}>
+      <EntranceText nativeID={`wrapped-motion-part-${firstStep}`} motion={enter(firstStep, reducedMotion)} accessibilityRole="header" style={[styles.title, { color: tokens.fg1 }]}>{t('wrapped.slides.share.title')}</EntranceText>
+      <EntranceView testID="wrapped-figure" nativeID={`wrapped-motion-part-${firstStep + 1}`} motion={enter(firstStep + 1, reducedMotion)} style={[styles.sharePreview]}>
         <View style={styles.sharePreviewCard}>
           <ShareCard ref={shareRef} recap={recap} />
         </View>
-      </Animated.View>
+      </EntranceView>
 
       {hasError ? (
-        <Animated.Text
+        <EntranceText
           nativeID={`wrapped-motion-part-${firstStep + 2}`}
-          entering={enter(firstStep + 2, reducedMotion)}
+          motion={enter(firstStep + 2, reducedMotion)}
           accessibilityRole="alert"
-          style={[styles.shareError, motionFinalStyle, { color: tokens.statusBadText }]}
+          style={[styles.shareError, { color: tokens.statusBadText }]}
         >
           {t('shareCard.shareError')}
-        </Animated.Text>
+        </EntranceText>
       ) : null}
 
-      <Animated.Text
+      <EntranceText
         nativeID={`wrapped-motion-part-${firstStep + 2}`}
-        entering={enter(firstStep + 2, reducedMotion)}
+        motion={enter(firstStep + 2, reducedMotion)}
         accessibilityLiveRegion="polite"
-        style={[styles.shareStatus, motionFinalStyle, { color: tokens.fg2 }]}
+        style={[styles.shareStatus, { color: tokens.fg2 }]}
       >
         {!hasError && savedFileName ? t('shareCard.saved', { file: savedFileName }) : ''}
-      </Animated.Text>
+      </EntranceText>
 
     </View>
   )

@@ -3,17 +3,13 @@ import { RefreshCw } from '@/components/ui/icons'
 import { ProBenefits } from './pro-benefits'
 import { useState, type ReactNode } from 'react'
 import { Platform, Text, View, useWindowDimensions } from 'react-native'
-import Animated, {
-  Easing,
-  FadeIn,
-  FadeOut,
-  ReduceMotion,
-} from 'react-native-reanimated'
+import { Easing, FadeOut, ReduceMotion } from 'react-native-reanimated'
 import { RESPONSIVE_TYPE_BREAKPOINT, SPACING, motionDurations, motionEasings } from '@orbit/shared/theme'
 import { applySubscriptionDiscount } from '@orbit/shared/utils'
 import { getUpgradeTierReservation } from '@orbit/shared/utils/upgrade'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
 import { Badge } from '@/components/ui/badge'
+import { EntranceView, type EntranceMotion } from '@/components/ui/entrance'
 import { ErrorState } from '@/components/ui/error-state'
 import { PillButton } from '@/components/ui/pill-button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -52,6 +48,8 @@ export interface Tier {
   couponLine?: string
 }
 
+const PLAN_ENTER: EntranceMotion = { duration: motionDurations.base, easing: motionEasings.enter }
+
 const motionPurpose = {
   load: 'preventing a jarring change',
 } as const
@@ -74,13 +72,9 @@ function PlanLoadMotion({
   }
 
   return (
-    <Animated.View
+    <EntranceView
       key={stateKey}
-      entering={transition.shouldEnter && !reduced
-        ? FadeIn.duration(motionDurations.base)
-            .easing(Easing.bezier(...motionEasings.enter))
-            .reduceMotion(ReduceMotion.System)
-        : undefined}
+      motion={transition.shouldEnter && !reduced ? PLAN_ENTER : undefined}
       exiting={!reduced
         ? FadeOut.duration(motionDurations.routeExit)
             .easing(Easing.bezier(...motionEasings.exit))
@@ -89,7 +83,7 @@ function PlanLoadMotion({
       testID={motionTestId(motionPurpose.load)}
     >
       {children}
-    </Animated.View>
+    </EntranceView>
   )
 }
 

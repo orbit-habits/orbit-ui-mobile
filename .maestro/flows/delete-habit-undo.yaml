@@ -1,0 +1,23 @@
+# A person deletes a habit on the phone and presses Undo in the message. The habit comes back.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 20000
+- tapOn: "More actions|Mais ações"
+- tapOn: "Delete|Apagar"
+- tapOn: "Delete habit|Apagar hábito"
+- extendedWaitUntil:
+    visible:
+      id: "toast-action"
+    timeout: 5000
+- tapOn:
+    id: "toast-action"
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 15000
