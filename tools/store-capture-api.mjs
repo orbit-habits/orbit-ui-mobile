@@ -60,7 +60,7 @@ export const dropSql = `DROP DATABASE IF EXISTS ${STORE_DB} WITH (FORCE); DROP R
 /** After the migrations: no minimum version, and the flags that the guided screens and the conversation need. */
 export const flagsSql = `
   UPDATE "AppConfigs" SET "Value" = '0.0.0' WHERE "Key" = 'MinSupportedVersion';
-  UPDATE "AppFeatureFlags" SET "Enabled" = true WHERE "Key" IN ('astra_conversation_recording', 'astra_block_first', 'orbit_guided_flows', 'gamification_free_tier');
+  UPDATE "AppFeatureFlags" SET "Enabled" = true WHERE "Key" IN ('ai_conversation_recording', 'astra_conversation_recording', 'ai_block_first', 'astra_block_first', 'orbit_guided_flows', 'gamification_free_tier');
 `
 
 /** The environment of the API: a Development host (only Development and Staging read TEST_ACCOUNTS), fake AWS and S3 values, a new key and password. */
