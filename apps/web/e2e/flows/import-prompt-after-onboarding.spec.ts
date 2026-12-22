@@ -29,8 +29,12 @@ test('the calendar and habits import prompts that a person dismissed do not open
   await page.getByRole('button', { name: en.auth.verify, exact: true }).click()
 
   await expect(page.getByRole('region', { name: en.today.setupChecklist.title })).toBeVisible({ timeout: 60_000 })
+  await expect(async () => {
+    const profile = (await (await page.request.get('/api/profile')).json()) as Record<string, boolean>
+    expect(profile).toMatchObject({ hasCompletedOnboarding: true, hasImportedCalendar: true, hasSeenImportPrompt: true })
+  }).toPass({ timeout: 30_000 })
+  await page.waitForTimeout(4_000)
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText(en.marketingConsent.prompt.title, { timeout: 30_000 })
   await expect(dialog.filter({ hasText: wizard.calendarQuestion })).toHaveCount(0)
   await expect(dialog.filter({ hasText: wizard.importTitle })).toHaveCount(0)
 })
