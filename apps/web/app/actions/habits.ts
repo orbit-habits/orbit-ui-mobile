@@ -253,11 +253,11 @@ export async function createSubHabit(
   parentId: string,
   data: CreateSubHabitRequest,
   intendedAccountId: string | null,
-): Promise<ServerActionResult<void>> {
+): Promise<ServerActionResult<CreateHabitResponse>> {
   return wrapServerAction(() => serverAuthMutate(API.habits.subHabits(parentId), {
     method: 'POST',
     body: JSON.stringify(data),
-  }, intendedAccountId))
+  }, intendedAccountId, createHabitResponseSchema))
 }
 
 export async function moveHabitParent(
