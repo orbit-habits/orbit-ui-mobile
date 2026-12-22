@@ -248,7 +248,8 @@ function SummaryRows({ flow, formHelpers, props }: Readonly<ViewInput & { props:
   const tokens = useTokens()
   const formStyles = useMemo(() => createFormStyles(tokens), [tokens])
   const { form } = formHelpers
-  const title = form.watch('title')
+  const typed = form.watch('title')
+  const title = flow.savedTitle(typed, formHelpers.isGeneral)
   const values = useSummaryValues(formHelpers)
   const item = { itemType: form.watch('itemType'), isGeneral: formHelpers.isGeneral }
   const chips: SummaryChipValue[] = [
@@ -260,7 +261,7 @@ function SummaryRows({ flow, formHelpers, props }: Readonly<ViewInput & { props:
   ]
   return <SummaryCard title={title} titleLabel={t('habits.flow.summary.title')} onTitlePress={() => flow.open('what')} chips={chips} proposedLabel={t('habits.detail.proposed')} lockedLabel={t('common.locked')}
     lead={<HabitEmojiSelector tokens={tokens} styles={formStyles} selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji}
-      onSuggest={() => void flow.suggestEmoji()} canSuggest={title.trim().length > 0 && !flow.offline} isSuggesting={flow.reading} />} />
+      onSuggest={() => void flow.suggestEmoji()} canSuggest={typed.trim().length > 0 && !flow.offline} isSuggesting={flow.reading} />} />
 }
 
 export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput & { props: GuidedHabitFlowProps }>): FlowStepView {
