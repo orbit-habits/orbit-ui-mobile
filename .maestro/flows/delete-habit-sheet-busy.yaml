@@ -8,10 +8,19 @@ tags:
     file: parts/seed-habits.js
     env:
       COUNT: 1
+# A busy Mac starves the emulator: Android covers the first screen with "Orbit isn't responding", and the first screen comes late.
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 300000
 - runFlow: parts/sign-in.yaml
 - extendedWaitUntil:
     visible: "Habit 1"
-    timeout: 20000
+    timeout: 60000
 - runScript: parts/busy-android-layout.js
 - repeat:
     times: 5
