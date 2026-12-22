@@ -50,6 +50,20 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node tools/test-tools.mjs
 
+  # The guard tests of tools/ start Vitest, ESLint and Chromium, so they run on their own machine. tools/test-tools.mjs skips them.
+  tools:
+    name: Guard tests of tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, package-manager-cache: false }
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci --prefer-offline --no-audit --fund=false
+      - uses: ./.github/actions/install-playwright-chromium
+      - run: node --test "tools/*.test.mjs"
+
   web:
     name: Web ${{ matrix.project }} ${{ matrix.shard }}
     runs-on: ubuntu-latest
