@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => {
   gamificationLoading: false,
   achievements: [] as unknown[],
   push: vi.fn(),
+  navigate: vi.fn(),
   captureEvent: vi.fn(),
   captureCompleted: vi.fn(),
   }
@@ -44,7 +45,7 @@ vi.mock('react-i18next', async (original) => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({ t: testI18n.t.bind(testI18n), i18n: testI18n }),
 }))
-vi.mock('expo-router', () => ({ usePathname: () => '/progress', useRouter: () => ({ push: mocks.push, dismissTo: vi.fn() }) }))
+vi.mock('expo-router', () => ({ usePathname: () => '/progress', useRouter: () => ({ push: mocks.push, navigate: mocks.navigate, dismissTo: vi.fn() }) }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
 vi.mock('@/lib/motion', async (original) => ({ ...await original<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => mocks.reducedMotion }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
@@ -139,7 +140,7 @@ beforeEach(() => {
   mocks.retrospective = readyWindow()
   mocks.repair = { isPending: false, isError: false, error: null }
   mocks.achievements = []
-  for (const mock of [mocks.repairMutate, mocks.captureCompleted, mocks.captureEvent, mocks.refetch, mocks.push]) mock.mockReset()
+  for (const mock of [mocks.repairMutate, mocks.captureCompleted, mocks.captureEvent, mocks.refetch, mocks.push, mocks.navigate]) mock.mockReset()
   setStreak('ordinary')
   useUIStore.setState({ progressFiguresSeen: null })
   useUIPreferencesReadiness.setState({ ready: true })
@@ -212,6 +213,17 @@ describe('Progresso root with orbit_guided_flows on (Android)', () => {
     await press(pressable(root, catalogs[locale].progressScreen.window.emptyAction))
     expect(mocks.push).toHaveBeenCalledWith('/')
     expect(mascots(root)).toHaveLength(1)
+  })
+
+  it.each(['en', 'pt-BR'] as const)('invites a person who already has habits with no log in the last 30 days to log one, in %s', async (locale) => {
+    const quiet = readyWindow([day('2026-09-10', 0)], 0)
+    mocks.retrospective = { ...quiet, data: { ...quiet.data, metrics: { ...quiet.data.metrics, completionRate: 0, totalCompletions: 0 } } }
+    const root = await renderIn(locale)
+    expect(lineOf(root)).toBe(catalogs[locale].progressScreen.orbit.quietWindow)
+    await press(pressable(root, catalogs[locale].progressScreen.window.quietAction))
+    expect(mocks.navigate).toHaveBeenCalledWith('/(tabs)')
+    expect(texts(root)).not.toContain(catalogs[locale].progressScreen.sections.windowQuestion)
+    expect(texts(root)).not.toContain('0%')
   })
 
   it('shows the lock card with its upgrade route, Orbit in Parado and no line', async () => {

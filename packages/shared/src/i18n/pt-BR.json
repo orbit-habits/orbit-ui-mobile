@@ -4223,6 +4223,8 @@
     "window": {
       "empty": "Nada para medir ainda",
       "emptyAction": "Começar um hábito",
+      "quiet": "Nenhum registro ainda",
+      "quietAction": "Registrar hábito",
       "chartLabel": "Últimos 30 dias",
       "completionRate": "Conclusão",
       "activeDays": "Dias ativos",

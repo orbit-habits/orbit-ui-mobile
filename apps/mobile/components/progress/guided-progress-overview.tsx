@@ -99,7 +99,7 @@ function GuidedWindowSection({ status, retrospective, tokens, onSelectPoint, onC
 }>) {
   const { t, i18n } = useTranslation()
   const title = t('progressScreen.sections.windowQuestion')
-  if (status === 'empty') return null
+  if (status === 'empty' || status === 'quiet') return null
   if (status === 'locked') return <WindowFrame title={title} tokens={tokens}><View style={progressStyles.windowLock}><LockedCard title={t('progressScreen.window.lockedTitle')} body={t('progressScreen.window.lockedBody')} action={t('progressScreen.window.lockedAction')} tokens={tokens} /></View></WindowFrame>
   if (status === 'loading') return <WindowFrame title={title} tokens={tokens} statusText={t('progressScreen.loading')}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
   if (status === 'error') return <WindowFrame title={title} tokens={tokens}><ErrorState message={t('progressScreen.error')} action={<IconButton label={t('progressScreen.retry')} onClick={() => void retrospective.refetch()}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>} /></WindowFrame>
@@ -156,16 +156,18 @@ export function GuidedProgressOverview() {
   const status = resolveProgressWindowStatus(retrospective)
   const selection = useBarSelection()
   const line = resolveProgressOrbitLine(status, retrospective.data?.metrics, selection.selectedDate, i18n.language)
-  const emptyAction = status === 'empty'
+  const orbitAction = status === 'empty'
     // eslint-disable-next-line local/max-button-words -- Canvas-owned control copy.
     ? <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.push('/')}>{t('progressScreen.window.emptyAction')}</PillButton>
-    : undefined
+    : status === 'quiet'
+      ? <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.navigate('/(tabs)')}>{t('progressScreen.window.quietAction')}</PillButton>
+      : undefined
   return (
     <ScrollView ref={scrollRef} testID="progress-overview" onTouchStart={selection.onRootTouch} style={[progressStyles.root, { backgroundColor: tokens.bg }]} contentContainerStyle={[progressStyles.content, { paddingBottom: clearance }]}>
       <RootNotificationHeader />
       <View testID="progress-sections" style={progressStyles.sections}>
         <Text accessibilityRole="header" style={progressStyles.screenReaderTitle}>{t('progressScreen.title')}</Text>
-        <ProgressOrbitGroup line={line ? t(line.key, line.values) : null} mascotRef={selection.mascotRef} lookAt={selection.lookAt} action={emptyAction} tokens={tokens} />
+        <ProgressOrbitGroup line={line ? t(line.key, line.values) : null} mascotRef={selection.mascotRef} lookAt={selection.lookAt} action={orbitAction} tokens={tokens} />
         <GuidedWindowSection status={status} retrospective={retrospective} tokens={tokens} onSelectPoint={selection.select} onChartTouch={selection.onChartTouch} />
         <AvoidSection tokens={tokens} />
         <View testID="progress-rows" style={progressStyles.windowSection}>

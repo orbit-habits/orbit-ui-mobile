@@ -1675,6 +1675,27 @@ describe('ProgressContent', () => {
     }
   })
 
+  it('invites a person who already has habits with no log in the period to log one', () => {
+    const retrospectiveData = mocks.retrospective.data
+    mocks.retrospective.data = {
+      ...retrospectiveData,
+      metrics: { ...retrospectiveData.metrics, completionRate: 0, totalCompletions: 0, activeDays: 0 },
+    }
+    mocks.retrospective.isError = false
+    mocks.retrospective.error = null
+
+    try {
+      render(<ProgressContent />)
+
+      expect(screen.getAllByText('progressScreen.window.quiet')).toHaveLength(2)
+      expect(screen.getByRole('link', { name: 'progressScreen.window.quietAction' })).toHaveAttribute('href', '/')
+      expect(screen.queryByText('progressScreen.window.emptyAction')).not.toBeInTheDocument()
+      expect(screen.queryByText('0%')).not.toBeInTheDocument()
+    } finally {
+      mocks.retrospective.data = retrospectiveData
+    }
+  })
+
   it.each([320, 360, 412, 1352].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))('keeps the streak bottom fixed for every freeze state at $width in $locale', async ({ width, locale }) => {
     vi.setSystemTime(new Date(progressStreakNow))
     mocks.usePortugueseCatalog = locale === 'pt-BR'

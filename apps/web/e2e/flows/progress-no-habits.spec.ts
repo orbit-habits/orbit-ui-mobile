@@ -34,3 +34,25 @@ test('a person with no habits never sees the placeholders again when the network
   expect(await page.evaluate(() => (window as unknown as { __seen: { placeholders: number } }).__seen.placeholders)).toBe(0)
   await expect(page.getByText('There is nothing to measure yet.').first()).toBeVisible()
 })
+
+test('a person who already has a habit with no log in the last 30 days is invited to log a habit, not to start one', async ({ page }) => {
+  expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+  const created = await page.request.post('/api/habits', {
+    data: { title: 'Read ten pages', frequencyUnit: 'Day', frequencyQuantity: 1 },
+  })
+  expect(created.ok()).toBe(true)
+
+  const requests: number[] = []
+  page.on('response', (response) => {
+    if (response.url().includes('/api/habits/retrospective')) requests.push(response.status())
+  })
+  await page.goto('/progress')
+
+  await expect(page.getByText('Nothing is logged in the last 30 days yet.')).toBeVisible({ timeout: 2500 })
+  await expect(page.getByText('There is nothing to measure yet.')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Start a habit' })).toHaveCount(0)
+  expect(requests).toEqual([200])
+
+  await page.getByRole('link', { name: 'Log habit', exact: true }).click()
+  await expect(page.getByText('Read ten pages').first()).toBeVisible()
+})
