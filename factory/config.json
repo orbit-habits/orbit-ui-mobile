@@ -1,5 +1,5 @@
 {
-  "slots": 6,
+  "slots": 2,
   "versionHours": 24,
   "accounts": [
     { "name": "agy-gemini", "engine": "agy", "agents": 2 },

@@ -10,7 +10,7 @@ import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, newestGreen, nextMobile, stagedApp } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -240,6 +240,15 @@ test("an agent gets no GitHub, cloud or payment login", () => {
   assert.deepEqual(Object.keys(env).filter((name) => ["GH_TOKEN", "AWS_PROFILE", "STRIPE_KEY", "CLAUDECODE"].includes(name)), [])
   assert.equal(env.CLAUDE_CONFIG_DIR, "/c")
   assert.equal(env.GH_CONFIG_DIR, "/var/empty")
+})
+
+test("a run keeps its place, and a smaller number of places moves it or makes it wait", () => {
+  assert.equal(placeFor({ slots: 6, used: [0, 1], old: 4 }), 4)
+  assert.equal(placeFor({ slots: 6, used: [0, 4], old: 4 }), 1)
+  assert.equal(placeFor({ slots: 2, used: [0], old: 5 }), 1)
+  assert.equal(placeFor({ slots: 2, used: [], old: undefined }), 0)
+  assert.equal(placeFor({ slots: 2, used: [0, 1], old: 5 }), undefined)
+  assert.equal(placeFor({ slots: 2, used: [4, 5], old: 0 }), undefined)
 })
 
 test("two slots share no port, database or device", () => {
