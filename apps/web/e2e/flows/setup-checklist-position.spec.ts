@@ -65,4 +65,19 @@ test('the Get started card does not move the habit row after Today shows it', as
     expect(text.length).toBeLessThanOrEqual(57)
     expect(await sentence.evaluate((element) => element.scrollHeight > element.clientHeight + 1), text).toBe(false)
   })
+
+  await test.step('the daily summary sentence on Hoje shows the habit name whole in Portuguese at 360 wide', async () => {
+    const { userId } = (await (await page.request.get('/api/auth/session')).json()) as { userId: string }
+    sql(`DELETE FROM "ProactiveItems" WHERE "UserId" = '${userId}'`)
+    sql(`DELETE FROM "Habits" WHERE "UserId" = '${userId}'`)
+    for (const title of ['Beber 2 litros de água', 'Ler 10 páginas']) {
+      expect((await page.request.post('/api/habits', { data: { title, frequencyUnit: 'Day', frequencyQuantity: 1 } })).ok()).toBe(true)
+    }
+
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.locator('[data-summary-skeleton]')).toHaveCount(0, { timeout: 60_000 })
+    const sentence = page.locator('.today-astra-sentence > span:not(.sr-only)').first()
+    await expect(sentence).toContainText('Beber 2 litros de água')
+    expect(await sentence.evaluate((element) => element.scrollHeight > element.clientHeight + 1)).toBe(false)
+  })
 })

@@ -10,6 +10,9 @@ describe('summary sentence', () => {
     ['  One line without punctuation  ', 'One line without punctuation'],
     ['A walk is done… Reading is next.', 'A walk is done…'],
     ['“Vamos retomar.” Depois, leia.', '“Vamos retomar.”'],
+    ['Quando estiver pronto, o próximo passo é Beber 2 litros de água.', 'Próximo passo: Beber 2 litros de água.'],
+    ['When you are ready, your next step is Drink 2 liters of water.', 'Next step: Drink 2 liters of water.'],
+    ['Quando estiver pronto, o próximo passo é Ler.', 'Quando estiver pronto, o próximo passo é Ler.'],
   ])('extracts the preview from %s', (summary, expected) => {
     expect(getSummaryFirstSentence(summary)).toBe(expected)
   })

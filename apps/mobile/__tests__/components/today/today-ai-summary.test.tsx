@@ -70,6 +70,17 @@ describe('daily summary on Hoje', () => {
     } finally { await TestRenderer.act(() => tree.unmount()) }
   })
 
+  it('opens the complete long summary through its shortened next-step preview when a long preamble would cut the habit name', async () => {
+    mocks.summary = 'Quando estiver pronto, o próximo passo é Beber 2 litros de água.'
+    const tree = await renderSummary()
+    try {
+      expect(hasText(tree, 'Próximo passo: Beber 2 litros de água.')).toBe(true)
+      await press(tree, 'Próximo passo: Beber 2 litros de água.')
+      expect(useUIStore.getState().astraConversationOpen).toBe(true)
+      expect(useChatStore.getState().messages[0]).toMatchObject({ role: 'ai', content: mocks.summary })
+    } finally { await TestRenderer.act(() => tree.unmount()) }
+  })
+
   it('opens the complete long summary through its first sentence without an expand control', async () => {
     mocks.summary = 'Your habits are ready for today. '.repeat(8)
     const tree = await renderSummary()
