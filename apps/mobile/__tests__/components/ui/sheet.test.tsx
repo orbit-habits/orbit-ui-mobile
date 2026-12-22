@@ -561,39 +561,31 @@ describe('Sheet (mobile)', () => {
     expect(present).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps a sheet with actions closed while a slow phone lays out its footer, and opens it once the footer and its space agree', async () => {
+  it('keeps waiting past 500 ms until the footer and its reserved space have laid out', async () => {
     vi.useFakeTimers()
-    let tree: any
     try {
-      await settle(() => { tree = TestRenderer.create(<Sheet open actions={<PillButton onClick={vi.fn()}>Import calendar</PillButton>}><Text>Body</Text></Sheet>) })
+      let tree: any
+      await settle(() => { tree = TestRenderer.create(<Sheet open actions={<PillButton onClick={vi.fn()}>Delete</PillButton>}><Text>Body</Text></Sheet>) })
       await reportMount(tree)
-      await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+      await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(10000) })
       expect(present).not.toHaveBeenCalled()
       await reportFooterHeight(tree, 76)
       await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1500) })
       expect(present).not.toHaveBeenCalled()
       await reportFooterSpaceHeight(tree, 76)
       expect(present).toHaveBeenCalledTimes(1)
-    } finally {
-      await TestRenderer.act(() => { tree.unmount() })
-      vi.useRealTimers()
-    }
+    } finally { vi.useRealTimers() }
   })
 
-  it('opens a sheet with actions whose footer never reports a layout', async () => {
+  it('opens a sheet whose footer never reports a layout after the 30 s stall limit', async () => {
     vi.useFakeTimers()
-    let tree: any
     try {
+      let tree: any
       await settle(() => { tree = TestRenderer.create(<Sheet open actions={<PillButton onClick={vi.fn()}>Delete</PillButton>}><Text>Body</Text></Sheet>) })
       await reportMount(tree)
-      await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(4000) })
-      expect(present).not.toHaveBeenCalled()
-      await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+      await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(30100) })
       expect(present).toHaveBeenCalledTimes(1)
-    } finally {
-      await TestRenderer.act(() => { tree.unmount() })
-      vi.useRealTimers()
-    }
+    } finally { vi.useRealTimers() }
   })
 
   it('closes a sheet with actions that has not opened yet, and never opens it', async () => {

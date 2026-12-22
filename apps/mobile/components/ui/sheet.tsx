@@ -61,9 +61,10 @@ export function useSheetHost() {
   return { sheetRef, closeSheet }
 }
 
-// WHY: A busy phone can take over 500 ms to lay out the footer. A sheet presented before sheet-footer-space matches the footer height is sized to the body alone, and its buttons sit below the screen edge. The wait only gives up for a footer that never reports a layout.
-const FOOTER_LAYOUT_STALL_MS = 5000
+// WHY: A busy device can take over 500 ms to lay out the footer and its reserved space. A sheet presented before sheet-footer-space matches the footer height has no room for the buttons, so they sit below the screen edge. The wait only gives up for a footer that never reports a layout, and a frozen app has waited far longer than a busy one.
+const FOOTER_LAYOUT_STALL_MS = 30000
 const PIXEL_ROUNDING_TOLERANCE = 1
+const FOOTER_RESYNC_PX = 1
 
 function canPresentSheet(hasActions: boolean, isMounted: boolean, footerHeight: number, footerSpaceHeight: number, footerLayoutStalled: boolean): boolean {
   if (!hasActions) return true
@@ -129,6 +130,7 @@ export function Sheet({
   const [footerSpaceHeight, setFooterSpaceHeight] = useState(0)
   const [isMounted, setIsMounted] = useState(false)
   const [footerLayoutStalled, setFooterLayoutStalled] = useState(false)
+  const [footerResync, setFooterResync] = useState(false)
   const { t } = useTranslation()
   const closePress = usePressValue()
   const overlayId = useId()
@@ -174,6 +176,10 @@ export function Sheet({
     const timer = setTimeout(() => { if (!presentationRequestedRef.current) setFooterLayoutStalled(true) }, FOOTER_LAYOUT_STALL_MS)
     return () => clearTimeout(timer)
   }, [isMounted])
+
+  useEffect(() => {
+    if (footerResync && footerSpaceHeight >= footerHeight + FOOTER_RESYNC_PX - PIXEL_ROUNDING_TOLERANCE / 2) setFooterResync(false)
+  }, [footerResync, footerHeight, footerSpaceHeight])
 
   useEffect(() => {
     if (!canPresent) return
@@ -244,7 +250,8 @@ export function Sheet({
   const footer = renderSheetFooter(actions, showSheetError, sheetId, styles, setFooterHeight, footerProbe)
   const handleFooterSpaceLayout = footerSpaceLayoutHandler(setFooterSpaceHeight, footerProbe)
   // WHY: Native padding owns the footer inset, so the measured child height needs no inset subtraction. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/common/cpp/react/renderer/components/TrueSheetSpec/TrueSheetFooterViewShadowNode.cpp#L36-L56
-  const reservedFooterHeight = footer ? footerHeight : 0
+  // WHY: Android drops a content size change that lands while present() runs (updateSheetIfNeeded returns until isPresented), so a busy phone can keep a sheet sized without its footer space. One pixel more space after the sheet presents makes the native sheet measure its content again, and the next layout takes the pixel back. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetView.kt#L589-L600
+  const reservedFooterHeight = footer ? footerHeight + (footerResync ? FOOTER_RESYNC_PX : 0) : 0
   const maxBodyHeight = Math.max(0, height * MAX_HEIGHT_RATIO - SCROLL_EDGE_PEEK - headerHeight - bottomInset)
   const maxScrollHeight = Math.max(0, maxBodyHeight - reservedFooterHeight)
   const contentBudget = Math.max(0, maxScrollHeight - PADDING.sheetTop - PADDING.sheetBottom)
@@ -308,6 +315,7 @@ export function Sheet({
       onPositionChange={recordPresentedTop}
       onDetentChange={recordPresentedTop}
       onDidPresent={(event) => {
+        if (actions) setFooterResync(true)
         recordPresentedTop(event)
         onDidPresent?.(event)
         const target = initialFocus?.current

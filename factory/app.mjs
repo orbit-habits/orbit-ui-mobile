@@ -586,6 +586,103 @@ async function withMinimumVersion(target, platform, runFlow) {
   }
 }
 
+const BUSY_ANDROID_FLAG = "/data/local/tmp/orbit-busy-flag"
+const BUSY_ANDROID_FILE = "/data/local/tmp/orbit-busy-layout.sh"
+const BUSY_ANDROID_SCRIPT = [
+  'pids=""',
+  'tids=""',
+  "unpin() {",
+  `  for pid in $(pidof ${PHONE_APP} 2>/dev/null); do`,
+  '    taskset -p f "$pid" >/dev/null 2>&1',
+  "    for c in /proc/$pid/task/*/comm; do",
+  '      case $(cat "$c" 2>/dev/null) in',
+  '        mqt_v_js*) t=${c%/comm}; taskset -p f "${t##*/}" >/dev/null 2>&1 ;;',
+  "      esac",
+  "    done",
+  "  done",
+  '  for t in $tids; do taskset -p f "$t" >/dev/null 2>&1; done',
+  "}",
+  "cleanup() {",
+  `  rm -f ${BUSY_ANDROID_FLAG}`,
+  '  for p in $pids; do kill -9 "$p" 2>/dev/null; done',
+  "  unpin",
+  "}",
+  "trap cleanup EXIT INT TERM",
+  `touch ${BUSY_ANDROID_FLAG}`,
+  "pin() {",
+  `  for pid in $(pidof ${PHONE_APP} 2>/dev/null); do`,
+  '    taskset -p 1 "$pid" >/dev/null 2>&1',
+  '    tids="$tids $pid"',
+  "    for c in /proc/$pid/task/*/comm; do",
+  '      case $(cat "$c" 2>/dev/null) in',
+  '        mqt_v_js*) t=${c%/comm}; t=${t##*/}; taskset -p 1 "$t" >/dev/null 2>&1; tids="$tids $t" ;;',
+  "      esac",
+  "    done",
+  "  done",
+  "}",
+  "pin",
+  "i=0",
+  "while [ $i -lt 4 ]; do",
+  `  taskset 1 nice -n -20 sh -c 'while [ -e ${BUSY_ANDROID_FLAG} ]; do j=0; while [ $j -lt 5000 ]; do j=$((j + 1)); done; done' &`,
+  '  pids="$pids $!"',
+  "  i=$((i + 1))",
+  "done",
+  "echo READY",
+  "step=0",
+  `while [ -e ${BUSY_ANDROID_FLAG} ] && [ $step -lt 90 ]; do`,
+  "  pin",
+  '  for p in $pids; do kill -CONT "$p" 2>/dev/null; done',
+  "  sleep 0.75",
+  '  for p in $pids; do kill -STOP "$p" 2>/dev/null; done',
+  "  sleep 0.02",
+  "  step=$((step + 1))",
+  "done",
+].join("\n") + "\n"
+
+// Maestro asks this loopback fixture to stall Android UI and JS layout bursts past 500 ms after sign-in.
+async function withBusyAndroid(target, platform, runFlow) {
+  if (platform !== "android") return await runFlow(["-e", "BUSY_ANDROID_FIXTURE="])
+  const serial = `emulator-${target.ports.emulatorPort}`
+  let load
+  const stopLoad = async () => {
+    run(ADB, ["-s", serial, "shell", `rm -f ${BUSY_ANDROID_FLAG} ${BUSY_ANDROID_FILE}`])
+    if (!load) return
+    const child = load
+    load = undefined
+    const closed = new Promise((done) => child.once("close", done))
+    await Promise.race([closed, sleep(3000)])
+    if (child.exitCode === null) child.kill("SIGKILL")
+  }
+  const server = createServer(async (request, response) => {
+    try {
+      if (request.method === "POST" && request.url === "/busy-layout" && !load) {
+        spawnSync(ADB, ["-s", serial, "shell", `cat > ${BUSY_ANDROID_FILE}`], { input: BUSY_ANDROID_SCRIPT })
+        const child = spawn(ADB, ["-s", serial, "shell", `su 0 taskset 4 sh ${BUSY_ANDROID_FILE}`], { stdio: ["ignore", "pipe", "ignore"] })
+        load = child
+        await new Promise((ready, reject) => {
+          child.once("error", reject)
+          child.stdout.once("data", ready)
+        })
+        response.writeHead(204).end()
+      } else if (request.method === "POST" && request.url === "/normal-layout") {
+        await stopLoad()
+        response.writeHead(204).end()
+      } else {
+        response.writeHead(404).end()
+      }
+    } catch (error) {
+      response.writeHead(500).end(String(error))
+    }
+  })
+  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
+  try {
+    return await runFlow(["-e", `BUSY_ANDROID_FIXTURE=http://127.0.0.1:${server.address().port}`])
+  } finally {
+    await new Promise((closed) => server.close(closed))
+    await stopLoad()
+  }
+}
+
 /** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
 async function phoneFlow(target, platform, files) {
   const { ports, state } = target
@@ -607,9 +704,12 @@ async function phoneFlow(target, platform, files) {
       child.once("error", reject)
       child.once("close", (status) => resolve({ status, stdout, stderr }))
     })
-    const result = phoneFlowTags(file).includes("minimum-version")
+    const tags = phoneFlowTags(file)
+    const result = tags.includes("minimum-version")
       ? await withMinimumVersion(target, platform, runFlow)
-      : await runFlow()
+      : tags.includes("busy-android")
+        ? await withBusyAndroid(target, platform, runFlow)
+        : await runFlow()
     const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
     if (result.status !== 0) failed += 1
     console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
