@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: App variant. production mirrors Android open and production. staging mirrors Android internal
+        description: App variant. production mirrors Android production. staging mirrors Android internal
         type: choice
         required: true
         default: production
@@ -96,6 +96,14 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - uses: ./.github/actions/restore-npm-cache
+      # A second version never goes to the App Store while one waits for review, so the build does not start.
+      - name: Refuse while a version waits for App Store review
+        if: ${{ inputs.variant == 'production' }}
+        env:
+          ORBIT_IOS_APP_STORE_ID: ${{ vars.ORBIT_IOS_APP_STORE_ID }}
+          APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+          APP_VERSION: ${{ inputs.app_version }}
+        run: node tools/app-store-review.mjs gate --app-id "$ORBIT_IOS_APP_STORE_ID" --version "$APP_VERSION"
       - name: Validate the release configuration
         env:
           APP_VERSION: ${{ inputs.app_version }}
@@ -290,3 +298,29 @@ jobs:
         run: |
           node tools/testflight-access.mjs --app-id "$ORBIT_IOS_APP_STORE_ID" \
             --version "$APP_VERSION" --build "$IOS_BUILD_NUMBER" --timeout-minutes 25
+
+  # The App Store version goes to review with automatic release, so it reaches people when Apple approves it.
+  submit-review:
+    name: Submit the production version to App Store review
+    needs: [release, testflight-access]
+    if: ${{ inputs.variant == 'production' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ios-${{ inputs.variant }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Submit for review with automatic release
+        env:
+          ORBIT_IOS_APP_STORE_ID: ${{ vars.ORBIT_IOS_APP_STORE_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+          APP_VERSION: ${{ inputs.app_version }}
+          IOS_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          node tools/app-store-review.mjs submit --app-id "$ORBIT_IOS_APP_STORE_ID" \
+            --version "$APP_VERSION" --build "$IOS_BUILD_NUMBER"

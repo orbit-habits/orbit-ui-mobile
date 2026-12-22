@@ -1,6 +1,7 @@
 {
   "slots": 3,
   "versionHours": 24,
+  "release": { "zone": "America/Sao_Paulo", "from": 22, "to": 6, "phonesWaitFor": 2220 },
   "accounts": [
     { "name": "agy-gemini", "engine": "agy", "agents": 2 },
     { "name": "agy-claude", "engine": "agy", "agents": 2 },
