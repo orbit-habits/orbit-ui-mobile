@@ -6,7 +6,6 @@ import ptBR from '../i18n/pt-BR.json'
 import { parseAPIDate } from '../utils/dates'
 import {
   canLogHabitOnDate,
-  canSkipHabitOnDate,
   computeHabitCardStatus,
   computeHabitFrequencyLabel,
   computeHabitRowNextDueHint,
@@ -17,6 +16,7 @@ import {
   getHabitRowTypeLabelKey,
   getHabitTypeLabelKey,
 } from '../utils/habit-card-helpers'
+import { canSkipHabitOnDate } from '../utils/habit-row-status'
 
 function createTranslator() {
   return (key: string, params?: Record<string, string | number | Date>) => {
