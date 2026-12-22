@@ -282,19 +282,22 @@ export function updateHabitListsForDate(
   }
 }
 
-function findTodayHabitList(queryClient: QueryClient, date: string, requireFresh: boolean): HabitScheduleItem[] | undefined {
+function isTodayHabitListKey(filters: HabitListFilters, date: string): boolean {
+  return filters.completeDay === true && filters.dateFrom === date && filters.dateTo === date && filters.includeOverdue === true &&
+    !filters.search && !filters.frequencyUnit && !filters.tagIds?.length &&
+    filters.page === undefined && filters.isCompleted === undefined && filters.isGeneral === undefined
+}
+
+function findTodayHabitList(queryClient: QueryClient, date: string, requireFresh: boolean, allowPartial = false): HabitScheduleItem[] | undefined {
   for (const [key, items] of queryClient.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })) {
     const filters = key[2] as HabitListFilters
-    if (filters.completeDay === true && filters.dateFrom === date && filters.dateTo === date && filters.includeOverdue === true &&
-      !filters.search && !filters.frequencyUnit && !filters.tagIds?.length &&
-      filters.page === undefined && filters.isCompleted === undefined &&
-      filters.isGeneral === undefined && items) {
-      if (requireFresh && queryClient.getQueryState(key)?.isInvalidated !== false) continue
-      const totalCount = queryClient.getQueryData<number>(listTotalCountKey(filters))
-      const scheduledCount = items.filter((item) => !item.isGeneral).length
-      if (totalCount === undefined ? scheduledCount < (filters.pageSize ?? 50) : totalCount === scheduledCount) {
-        return items
-      }
+    if (!items || !isTodayHabitListKey(filters, date)) continue
+    if (requireFresh && queryClient.getQueryState(key)?.isInvalidated !== false) continue
+    if (allowPartial) return items
+    const totalCount = queryClient.getQueryData<number>(listTotalCountKey(filters))
+    const scheduledCount = items.filter((item) => !item.isGeneral).length
+    if (totalCount === undefined ? scheduledCount < (filters.pageSize ?? 50) : totalCount === scheduledCount) {
+      return items
     }
   }
   return undefined
@@ -302,6 +305,11 @@ function findTodayHabitList(queryClient: QueryClient, date: string, requireFresh
 
 export function getTodayHabitList(queryClient: QueryClient, date: string): HabitScheduleItem[] | undefined {
   return findTodayHabitList(queryClient, date, false)
+}
+
+/** The cached list of the day even when a page of it is missing: a missing page can only hide a habit that is open, never make an open day look done. */
+export function getPartialTodayHabitList(queryClient: QueryClient, date: string): HabitScheduleItem[] | undefined {
+  return findTodayHabitList(queryClient, date, false, true)
 }
 
 export function getCachedCalendarDayMap(queryClient: QueryClient, from: string, to: string): Map<string, CalendarDayEntry[]> {

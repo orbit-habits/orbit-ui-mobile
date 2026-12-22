@@ -9,7 +9,7 @@ import {
 import * as SplashScreen from 'expo-splash-screen'
 import { reconcileSessionOnForeground } from './session-resume'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { profileKeys, QUERY_STALE_TIMES, resetAccountQueries } from '@orbit/shared/query'
+import { attachAllDoneReconciliation, profileKeys, QUERY_STALE_TIMES, resetAccountQueries } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { profileSchema } from '@orbit/shared/types/profile'
 import { useFonts } from 'expo-font'
@@ -29,6 +29,7 @@ import {
 import { queryClient, restoreQueryCache, persistQueryCache, clearPersistedQueryCache } from './query-client'
 import { syncWidgetData } from './orbit-widget'
 import { useAuthStore } from '@/stores/auth-store'
+import { useUIStore } from '@/stores/ui-store'
 import { AppState, type AppStateStatus, View } from 'react-native'
 import { createTokensV2, getRuntimeTheme } from './theme'
 import { ThemeProvider } from './theme-provider'
@@ -275,6 +276,8 @@ export function Providers({ children }: Readonly<ProvidersProps>) {
     () => resolveCapturePreferences(captureBuildEnabled, { captureLocale, captureTheme }),
     [captureLocale, captureTheme],
   )
+
+  useEffect(() => attachAllDoneReconciliation(queryClient, useUIStore.getState), [])
 
   const content = (
     <QueryClientProvider client={queryClient}>

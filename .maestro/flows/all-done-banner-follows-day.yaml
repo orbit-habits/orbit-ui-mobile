@@ -1,0 +1,39 @@
+# A person completes the only habit of today and the banner says the day is done. After the habit is marked not done, and again after it is deleted, the banner is gone.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- tapOn: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
+- extendedWaitUntil:
+    visible: "Your 1 habit for today is done.|Tudo feito: 1 hábito hoje."
+    timeout: 30000
+- tapOn: "All|Todos"
+- extendedWaitUntil:
+    visible: "(Done|Feito), (Mark incomplete|Marcar como não feito): Habit 1"
+    timeout: 30000
+- tapOn: "(Done|Feito), (Mark incomplete|Marcar como não feito): Habit 1"
+- extendedWaitUntil:
+    visible: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
+    timeout: 30000
+- assertNotVisible: "Your 1 habit for today is done.|Tudo feito: 1 hábito hoje."
+- tapOn: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
+- extendedWaitUntil:
+    visible: "Your 1 habit for today is done.|Tudo feito: 1 hábito hoje."
+    timeout: 30000
+- tapOn: "More actions|Mais ações"
+- tapOn: "Delete|Apagar"
+- tapOn: "Delete habit|Apagar hábito"
+- extendedWaitUntil:
+    notVisible: "Habit 1"
+    timeout: 20000
+- assertNotVisible: "Your 1 habit for today is done.|Tudo feito: 1 hábito hoje."
+- takeScreenshot: all-done-banner-follows-day
