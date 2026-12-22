@@ -108,7 +108,7 @@ export function WindowSection({ tokens }: Readonly<{ tokens: AppTokensV2 }>) {
   if (status === 'empty') {
     const emptyAction = (
       // eslint-disable-next-line local/max-button-words -- Canvas-owned control copy.
-      <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.push('/')}>{t('progressScreen.window.emptyAction')}</PillButton>
+      <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.navigate('/(tabs)')}>{t('progressScreen.window.emptyAction')}</PillButton>
     )
     return <WindowFrame title={t('progressScreen.sections.window')} tokens={tokens} statusText={t('progressScreen.window.empty')}><EmptyState title={t('progressScreen.window.empty')} action={emptyAction} /></WindowFrame>
   }

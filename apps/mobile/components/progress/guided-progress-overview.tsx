@@ -158,7 +158,7 @@ export function GuidedProgressOverview() {
   const line = resolveProgressOrbitLine(status, retrospective.data?.metrics, selection.selectedDate, i18n.language)
   const orbitAction = status === 'empty'
     // eslint-disable-next-line local/max-button-words -- Canvas-owned control copy.
-    ? <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.push('/')}>{t('progressScreen.window.emptyAction')}</PillButton>
+    ? <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.navigate('/(tabs)')}>{t('progressScreen.window.emptyAction')}</PillButton>
     : status === 'quiet'
       ? <PillButton variant={width >= 768 ? 'secondary' : 'primary'} size="sm" accessibilityRole="link" onClick={() => router.navigate('/(tabs)')}>{t('progressScreen.window.quietAction')}</PillButton>
       : undefined

@@ -1,0 +1,84 @@
+# A person with no habits taps Start a habit on Progress in English and Portuguese and lands on Today, and Achievements shows unearned tiles.
+appId: org.useorbit.app
+tags:
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      COUNT: "0"
+      LANGUAGE: en
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "No habits yet"
+    timeout: 30000
+- tapOn: "Progress"
+- extendedWaitUntil:
+    visible: "There is nothing to measure yet."
+    timeout: 20000
+- assertVisible: "Start a habit"
+- tapOn: "Start a habit"
+- extendedWaitUntil:
+    visible: "No habits yet"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Create manually"
+    centerElement: true
+- tapOn: "Progress"
+- scrollUntilVisible:
+    element: "Achievements"
+- tapOn: "Achievements"
+- extendedWaitUntil:
+    visible: "Level 1 · Starter"
+    timeout: 20000
+- assertVisible: "First Orbit"
+- assertNotVisible: "View habits"
+- tapOn: "Back to Progress"
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 15000
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Preferences"
+    timeout: 20000
+- tapOn: "Preferences"
+- extendedWaitUntil:
+    visible: ".*Language.*"
+    timeout: 20000
+- tapOn: ".*Language.*"
+- extendedWaitUntil:
+    visible: "Português"
+    timeout: 15000
+- tapOn: "Português"
+- extendedWaitUntil:
+    visible: "Voltar para Perfil|Voltar para o Perfil"
+    timeout: 15000
+- tapOn: "Voltar para Perfil|Voltar para o Perfil"
+- extendedWaitUntil:
+    visible: "Progresso"
+    timeout: 15000
+- tapOn: "Progresso"
+- extendedWaitUntil:
+    visible: "Ainda não tem nada para medir."
+    timeout: 20000
+- assertVisible: "Começar um hábito"
+- tapOn: "Começar um hábito"
+- extendedWaitUntil:
+    visible: "Nenhum hábito ainda"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Criar manualmente"
+    centerElement: true
+- tapOn: "Progresso"
+- scrollUntilVisible:
+    element: "Conquistas"
+- tapOn: "Conquistas"
+- extendedWaitUntil:
+    visible: "Nível 1 · Iniciante"
+    timeout: 20000
+- assertVisible: "Primeira órbita"
+- assertNotVisible: "Ver hábitos"
