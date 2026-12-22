@@ -5,6 +5,7 @@
  *   node factory/release.mjs staging [--dry-run]      the factory runs this by itself
  *   node factory/release.mjs production [--dry-run]   only with the owner present
  *
+ * Production takes only what staging has, because a person can test that and each release workflow refuses any other commit.
  * The order is API, web, landing, Android, iPhone. Each step starts its GitHub workflow, waits for the result and reads the
  * version that the service then serves. The first failure stops the rest. Android and iPhone carry one version and one commit.
  */
@@ -48,15 +49,15 @@ async function servedCommit(url) {
   throw new Error(`${url} does not say which commit it serves`)
 }
 
-/** The commits of `main` whose complete suites passed, newest first. `runs` lists the green commits of each suite. */
-export const greenOf = (commits, runs) => commits.filter((sha) => runs.every((green) => green.includes(sha)))
+/** The newest commit of `main` whose complete suites passed. `runs` lists the green commits of each suite. */
+export const newestGreen = (commits, runs) => commits.find((sha) => runs.every((green) => green.includes(sha))) ?? null
 
-function greenCommits({ repository, gates }) {
+function greenCommit({ repository, gates }) {
   const commits = api(`repos/${repository}/commits?sha=main&per_page=100`, "[.[].sha]")
   const runs = gates.map((gate) => api(`repos/${repository}/actions/workflows/${gate}/runs?branch=main&status=success&per_page=100`, "[.workflow_runs[].head_sha]"))
-  const greens = greenOf(commits, runs)
-  if (greens.length === 0) throw new Error(`${repository} has no commit on main with green ${gates.join(" and ")}`)
-  return greens
+  const sha = newestGreen(commits, runs)
+  if (sha === null) throw new Error(`${repository} has no commit on main with green ${gates.join(" and ")}`)
+  return sha
 }
 
 /** True when `to` is ahead of `from` with a file that matches, tests aside. GitHub lists at most 300 files, so a full list counts as a match. */
@@ -81,13 +82,10 @@ export function evaluated(target, passed, compare) {
 
 const compareOf = (repository) => (from, to) => api(`repos/${repository}/compare/${from}...${to}`, "{status: .status, files: [.files[]?.filename]}")
 
-/**
- * The newest green commit that production may take: it brings no new AI code, or its AI code passed the evaluation. A newer
- * commit waits for its own evaluation and does not stop the release. Null when only the live commit or an older one may go.
- */
-export function newestAllowed(greens, live, { bringsAi, passedEvaluation }) {
-  const newer = greens.includes(live) ? greens.slice(0, greens.indexOf(live)) : greens
-  return newer.find((sha) => !bringsAi(sha) || passedEvaluation(sha)) ?? null
+/** The commit of the app that staging has on Android and on the iPhone. Null when the two differ. */
+export function stagedApp(android, ios) {
+  const [play, apple] = [android, ios].map((entries) => entries.find((entry) => entry.environment === "staging")?.sha ?? null)
+  return play === apple ? play : null
 }
 
 /** The next shared version and the build counters, from the records of the past releases. */
@@ -125,22 +123,15 @@ export async function release(environment, { dryRun = false, say = console.log }
     done.push(line)
   }
   for (const service of SERVICES) {
-    const [live, greens] = [await servedCommit(service.origins[environment]), greenCommits(service)]
-    let target = greens[0]
+    const live = await servedCommit(service.origins[environment])
+    const target = environment === "production" ? await servedCommit(service.origins.staging) : greenCommit(service)
     if (!brings(service.repository, service.paths, live, target)) continue
     if (service.name === "api" && environment === "staging" && liveHold(stateDirectory(), Date.now())) {
       tell("api waits, because an evaluation of the AI runs on staging")
       continue
     }
-    if (service.name === "api" && environment === "production") {
-      const passes = passedCommits(stateDirectory())
-      const allowed = newestAllowed(greens, live, {
-        bringsAi: (sha) => brings(service.repository, AI, live, sha),
-        passedEvaluation: (sha) => evaluated(sha, passes, compareOf(service.repository)),
-      })
-      if (allowed === null) throw new Error(`the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run the ai-eval skill on staging first.`)
-      if (allowed !== target) tell(`api ${target.slice(0, 10)} waits for an evaluation of its AI, so production gets ${allowed.slice(0, 10)}`)
-      target = allowed
+    if (service.name === "api" && environment === "production" && brings(service.repository, AI, live, target) && !evaluated(target, passedCommits(stateDirectory()), compareOf(service.repository))) {
+      throw new Error(`the AI changed and ${target.slice(0, 10)} has no passing evaluation. Run the ai-eval skill on staging first.`)
     }
     if (!dryRun) {
       await passed(start(service.repository, "release.yml", { environment, branch: "main", sha: target }))
@@ -152,7 +143,8 @@ export async function release(environment, { dryRun = false, say = console.log }
 
   const records = (task) => api(`repos/${REPOSITORIES.ui}/deployments?task=${task}&per_page=100`, "[.[] | {sha, environment, payload}]")
   const [android, ios] = [records("android-release"), records("ios-release")]
-  const [target] = greenCommits(SERVICES[1])
+  const target = environment === "production" ? stagedApp(android, ios) : greenCommit(SERVICES[1])
+  if (!target) throw new Error("staging has two commits of the app, one on Android and one on the iPhone. Release staging first.")
   const live = android.find((entry) => entry.environment === environment)?.sha
   if (live && !brings(REPOSITORIES.ui, APP, live, target)) return done
   const { version, code, build } = nextMobile(android.map((entry) => entry.payload), ios.map((entry) => entry.payload))

@@ -9,7 +9,7 @@ import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, read
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
-import { evaluated, greenOf, newestAllowed, nextMobile } from "./release.mjs"
+import { evaluated, newestGreen, nextMobile, stagedApp } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
@@ -424,16 +424,16 @@ test("one report of dotnet test gives the result of each API test file", () => {
 })
 
 test("a release takes the newest commit that every suite passed", () => {
-  assert.deepEqual(greenOf(["c", "b", "a"], [["a", "b"], ["c", "b", "a"]]), ["b", "a"])
-  assert.deepEqual(greenOf(["c"], [["c"], []]), [])
-  assert.deepEqual(greenOf(["c", "b"], []), ["c", "b"])
+  assert.equal(newestGreen(["c", "b", "a"], [["a", "b"], ["c", "b"]]), "b")
+  assert.equal(newestGreen(["c"], [["c"], []]), null)
+  assert.equal(newestGreen(["c", "b"], []), "c")
 })
 
-test("production takes the newest API commit whose AI passed the evaluation, and never an AI that did not pass", () => {
-  const withAi = (...commits) => (sha) => commits.includes(sha)
-  assert.equal(newestAllowed(["d", "c", "b", "live"], "live", { bringsAi: withAi("d", "c", "b"), passedEvaluation: (sha) => sha === "b" }), "b")
-  assert.equal(newestAllowed(["d", "c", "live"], "live", { bringsAi: withAi("d"), passedEvaluation: () => false }), "c")
-  assert.equal(newestAllowed(["d", "c", "live", "a"], "live", { bringsAi: withAi("d", "c"), passedEvaluation: () => false }), null)
+test("production takes the app that staging has on both phones", () => {
+  const records = (...entries) => entries.map(([environment, sha]) => ({ environment, sha }))
+  assert.equal(stagedApp(records(["staging", "c"], ["staging", "b"]), records(["production", "a"], ["staging", "c"])), "c")
+  assert.equal(stagedApp(records(["staging", "c"]), records(["staging", "b"], ["staging", "c"])), null)
+  assert.equal(stagedApp(records(["production", "a"]), records(["production", "a"])), null)
 })
 
 test("Android and iPhone share the next version, and each store keeps its counter", () => {
