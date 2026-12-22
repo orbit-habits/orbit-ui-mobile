@@ -43,6 +43,13 @@ test("the wait for a program that dies at its start ends at once, and a newer pr
   rmSync(state, { recursive: true })
 })
 
+test("the wait checks once more when a blocked event loop held it past its end", async () => {
+  let checks = 0
+  setTimeout(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500), 200)
+  await until("The local Sentry", () => ++checks > 1, 1)
+  assert.equal(checks, 2)
+})
+
 test("each account of an evaluation can sign in again when a refresh fails", () => {
   const credentials = credentialsOf(Array.from({ length: 8 }, (_, index) => ({ refreshToken: `refresh-${index}` })))
   const emails = settings.TEST_ACCOUNTS.split(",").map((account) => account.split(":")[0])
