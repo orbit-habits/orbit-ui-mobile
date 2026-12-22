@@ -2,23 +2,22 @@
 # EMAIL and CODE come from `factory/app.mjs`. Each text selector holds the English and the Portuguese text.
 appId: org.useorbit.app
 ---
-- extendedWaitUntil:
-    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir|Could not connect to development server.|There was a problem loading the project."
-    timeout: 60000
-# When Metro builds the first bundle for both phones at once, the iPhone development build can stop waiting for it and show one of these errors. Reload asks for the bundle again.
-- repeat:
-    while:
-      visible: "Could not connect to development server.|There was a problem loading the project."
-    times: 5
+# A cold phone can load the app for longer than the development build waits, most often while Metro builds for both phones at once.
+# It then shows a load error or its own home screen, so the flow opens the link of this slot again, as `factory/app.mjs` does at the start.
+- runScript:
+    file: dev-client-link.js
+- retry:
+    maxRetries: 3
     commands:
-      - tapOn: "Reload[\\s\\S]*"
+      - runFlow:
+          when:
+            visible: "Could not connect to development server.|There was a problem loading the project.|Unable to load script.*|Searching for development servers.*|Development Build"
+          commands:
+            - stopApp
+            - openLink: ${output.link}
       - extendedWaitUntil:
           visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-          timeout: 30000
-          optional: true
-- extendedWaitUntil:
-    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-    timeout: 60000
+          timeout: 60000
 - runFlow:
     when:
       visible: "Don.t Allow|Não Permitir"
