@@ -49,5 +49,5 @@ Orbit is a personal habit tracker with an AI. This repository holds its apps: `a
 - Fix the cause, not the symptom. Put code that both apps need in `packages/shared`.
 - Continuous motion runs outside React: CSS on web, Reanimated on the phone. A press shows its feedback before any render.
 - Write no comment that repeats the code. A comment gives a reason and a link.
-- Branches start with `feature/`, `fix/` or `chore/`. A pull request body ends with `Tracks thomasluizon/orbit-tickets#<n>`.
+- Branches start with `feature/`, `fix/` or `chore/`. A pull request body ends with `Tracks orbit-habits/orbit-tickets#<n>`.
 - `factory/` delivers the tickets. `factory/README.md` explains it.

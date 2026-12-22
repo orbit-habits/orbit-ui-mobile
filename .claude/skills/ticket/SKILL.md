@@ -12,7 +12,7 @@ The factory gives one ticket to one agent. The agent reads only the ticket and t
 
 1. For a bug, make it happen in the local app: `node factory/app.mjs up web android ios`. Keep the steps. A bug that you cannot repeat gets the evidence that you have, such as the Sentry link.
 2. For a new behavior, find a real product that already does it, and read how. Write the link in the ticket.
-3. Search the board: `gh issue list -R thomasluizon/orbit-tickets --state all --search "<words>"`. Add to an open ticket that covers the same cause.
+3. Search the board: `gh issue list -R orbit-habits/orbit-tickets --state all --search "<words>"`. Add to an open ticket that covers the same cause.
 4. Ask the owner only about the product, the text, a price or the brand. Ask with a recommendation.
 
 ## Write the ticket
@@ -26,4 +26,4 @@ Labels: `Bug`, `Feature` or `Improvement`, and `repo:ui`, `repo:api` or `repo:la
 
 Show the split to the owner for a new feature. File a bug or a direct order at once:
 
-`gh issue create -R thomasluizon/orbit-tickets --title "<title>" --body-file <file> --label <label>`
+`gh issue create -R orbit-habits/orbit-tickets --title "<title>" --body-file <file> --label <label>`

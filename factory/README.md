@@ -1,6 +1,6 @@
 # Factory
 
-The factory delivers the open tickets of `thomasluizon/orbit-tickets`. One agent owns one ticket from start to end, on Claude or on Codex.
+The factory delivers the open tickets of `orbit-habits/orbit-tickets`. One agent owns one ticket from start to end, on Claude or on Codex.
 
 1. `run.mjs` takes the most urgent ticket and makes a clean copy of the three repositories.
 2. The agent gets its own app, API, database and phones (`app.mjs`). The local API has no AI key, so `fake-model.mjs` answers in its place and knows two chat requests, "Change <habit> to <weekdays> with the description <text>", or "Rename <habit> to <title>", which gives an update_habit preview; a message that holds "Plan my week" fails the turn as a provider that is down, and any other message gets a short text answer. With `ORBIT_AI_KEY` set, the API talks to the real provider, and the API of `evaluate.mjs` always does. `fake-sentry.mjs` takes the Sentry envelopes of the local web app and phones, so a flow can read what an app sends. The agent sees the problem in the app, writes a flow that fails, builds the change and makes the flow pass (`worker.md`).
