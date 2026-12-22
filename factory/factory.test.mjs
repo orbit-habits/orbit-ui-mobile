@@ -8,7 +8,7 @@ import { test } from "node:test"
 import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce, stop } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
-import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
+import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, stagedApp } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { config, sleep } from "./shared.mjs"
@@ -484,6 +484,16 @@ test("the proof finds the flows of each kind and leaves their shared parts out",
     phone: [".maestro/flows/create.yaml"],
     api: ["tests/Orbit.Domain.Tests/HabitTests.cs", "tests/Orbit.Application.Tests/Chat/AiApprovalPathTests.Suggestions.cs"],
   })
+})
+
+test("the old code does not run API test files when the change touches no API code", () => {
+  const flows = { web: ["apps/web/e2e/flows/a.spec.ts"], phone: [], api: ["tests/Orbit.Domain.Tests/HabitTests.cs"] }
+  const testsOnly = oldCodeOf({ ui: ["apps/web/e2e/flows/a.spec.ts"], api: ["tests/Orbit.Domain.Tests/HabitTests.cs"] }, flows)
+  assert.deepEqual(testsOnly.flows, { ...flows, api: [] })
+  assert.deepEqual(testsOnly.changed.api, [])
+  const withCode = { ui: [], api: ["src/Orbit.Domain/Habit.cs", "tests/Orbit.Domain.Tests/HabitTests.cs"] }
+  assert.equal(oldCodeOf(withCode, flows).flows, flows)
+  assert.equal(oldCodeOf(withCode, flows).changed, withCode)
 })
 
 test("the proof runs the classes of an API test file, not the name of the file", () => {

@@ -82,6 +82,15 @@ export const scriptTestsOf = (uiPaths = []) => uiPaths.filter((path) => /^(\.git
 /** A change to what a person uses needs a flow. A change to tools, text files or tests does not. */
 export const needsFlow = ({ ui: uiPaths = [], api: apiPaths = [] }) => uiPaths.some((path) => APP_CODE.ui.test(path)) || apiPaths.some((path) => APP_CODE.api.test(path))
 
+/**
+ * What the old-code run covers. API test files alone leave the code of the API as it is, so the old code runs the same tests and cannot fail them:
+ * a file with a fixture and an assertion would only get its fixed fixture back. Those tests pass on the new code, and the old-code run skips them.
+ */
+export function oldCodeOf(changed, flows) {
+  const testsOnly = (changed.api ?? []).length > 0 && changed.api.every((path) => /^tests\//.test(path))
+  return testsOnly ? { changed: { ...changed, api: [] }, flows: { ...flows, api: [] } } : { changed, flows }
+}
+
 const git = (cwd, ...args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" })
   if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`)
@@ -197,9 +206,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const broken = (await runFlows(flows)).filter(({ ok }) => !ok)
   for (const { file, output } of broken) console.log(`FAIL ${file} fails on the new code:\n${output}`)
   if (broken.length > 0) process.exit(1)
-  const old = await onOldCode(flows, changed, async () => {
-    await start(flows)
-    return await runFlows(flows)
+  const before = oldCodeOf(changed, flows)
+  const old = await onOldCode(before.flows, before.changed, async () => {
+    await start(before.flows)
+    return await runFlows(before.flows)
   })
   // An API test file can hold old tests too, and a build error on the old code also counts as a failure.
   const regressions = old.filter(({ ok, passesOnOldCode }) => !ok && passesOnOldCode)
