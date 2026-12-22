@@ -17,6 +17,7 @@ import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { agentLog, home, isLost, runAgent, stopAgents } from "./agent.mjs"
+import { dailyCases } from "./daily-cases.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
 import { inWindow, nightOf, release } from "./release.mjs"
 import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, online, readJson, say, sh, sleep } from "./shared.mjs"
@@ -767,6 +768,7 @@ async function main(only) {
   let codeRead = Date.now()
   let newerSince = null
   let producing = false
+  let collecting = false
   const runs = readdirSync(join(ROOT, "runs"))
   // A begun run of a ticket that closed on the way never goes on, so its checkouts go too.
   const closed = new Set((await Promise.all(runs.filter(isBegun).map(async (entry) =>
@@ -812,6 +814,11 @@ async function main(only) {
     if (only === null && !producing && !active.has("version") && productionDue({ now: Date.now(), staged: readJson(STAGED), production: readJson(PRODUCTION) })) {
       producing = true
       makeProduction().then((outcome) => say(outcome), (error) => say(`the production release failed: ${reasonOf(error)}`)).finally(() => (producing = false))
+    }
+    if (only === null && !collecting) {
+      // It runs beside the tickets and writes its own line, so a missing access or a down API stops nothing else.
+      collecting = true
+      dailyCases({ source: sourceOf("ui"), prepare: packages }).finally(() => (collecting = false))
     }
     for (const ticket of queue) {
       const slot = placeOf(ticket.number)
