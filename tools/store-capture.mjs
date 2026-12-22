@@ -10,15 +10,16 @@ import { androidDevice, iosDevice } from "./lib/store-capture-devices.mjs"
 import { addDays, getDemoAccounts, sqlLit } from "./lib/store-demo-accounts.mjs"
 import { dockerPsql, httpApi, parseArgs as parseSeedArgs, proactiveSql, seedAccount } from "./store-demo-seed.mjs"
 
-const USAGE = `usage: store-capture.mjs --raw <dir> [--apk <file>] [--app <dir>] [--api <url>] [--today <YYYY-MM-DD>] [--time-zone <zone>] [--locale <locale>]
+const USAGE = `usage: store-capture.mjs --raw <dir> [--apk <file>] [--app <dir>] [--device <iphone|ipad>] [--api <url>] [--today <YYYY-MM-DD>] [--time-zone <zone>] [--locale <locale>]
 
   Seeds the demo accounts (as store-demo-seed.mjs does), then captures the raw screens of each account to
-  <raw>/<android-phone|iphone|ipad>/<locale>/<slug>.png, the input of store-images.mjs. It needs --apk, --app or both.
+  <raw>/<android-phone|iphone|ipad>/<locale>/<slug>.png, the app screens inside the store images. It needs --apk, --app or both.
 
   --raw <dir>       output directory (required)
   --apk <file>      production APK: captures android-phone on the emulator Orbit_Store_API_35
   --app <dir>       production Orbit.app of the simulator: captures iphone (a Pro Max) and ipad (a 13 inch iPad Pro).
                     Needs Xcode and AXe. DEVELOPER_DIR selects Xcode. Each simulator shuts down after its capture.
+  --device <name>   with --app, captures only iphone or only ipad
   --help, -h        print this usage and exit 0
   The other options and STORE_SEED_ENCRYPTION_KEY are those of store-demo-seed.mjs.
 
@@ -29,13 +30,27 @@ exit codes: 0 captured, 1 the seed or a capture failed, 2 usage error`
 
 const CHALLENGE_RESET = `DELETE FROM "EmailChallenges"; DELETE FROM "DistributedRateLimitBuckets"; DELETE FROM "Notifications";`
 
-// [slug, link, milliseconds until the screen is still]
+// [slug, route of the marker that a capture build draws on each screen, link]
 const BEFORE_CHAT = [
-  ["02-today", () => "orbit:///", 3500],
-  ["04-calendar", ({ today }) => `orbit:///calendar?date=${addDays(today, -3)}`, 4000],
-  ["05-progress", () => "orbit:///progress", 4500],
-  ["03-create", ({ account }) => `orbit:///habits/new?title=${encodeURIComponent(account.createTitle)}`, 3500],
+  ["02-today", "tabs-index", () => "orbit:///"],
+  ["04-calendar", "calendar", ({ today }) => `orbit:///calendar?date=${addDays(today, -3)}`],
+  ["05-progress", "progress", () => "orbit:///progress"],
+  ["03-create", "habits-new", ({ account }) => `orbit:///habits/new?title=${encodeURIComponent(account.createTitle)}`],
 ]
+
+/** Tells why the screen of a route is not ready, or null: it must be open, loaded and equal in two reads. */
+const screenProblem = (route) => {
+  let previous
+  return ({ nodes }) => {
+    const marker = `capture-route-${route}`
+    if (!nodes.some((node) => node.id === marker || node.label === marker)) return `the screen ${route} is not open`
+    if (nodes.some((node) => /^(Loading|Carregando)/.test(node.label))) return `the screen ${route} is not loaded`
+    const now = JSON.stringify(nodes.filter((node) => node.label).map((node) => [node.label, node.top]))
+    const still = now === previous
+    previous = now
+    return still ? null : `the screen ${route} still changes`
+  }
+}
 
 /** Why the screen is not the conversation with the message of the person and its habit cards, or null. */
 const conversationProblem = ({ keyboard, nodes }, { chat, habits }) => {
@@ -64,22 +79,31 @@ export const captureAccount = async (device, account, userId, { psql, api, today
   // WHY: a busy Mac draws a screen after a fixed wait, so each checked state is waited for, as a UI test does.
   const waitFor = async (slug, problemOf, settle) => {
     for (let tries = 1; ; tries++) {
-      await settle?.()
-      const problem = problemOf(await device.read(), account)
+      // WHY: the reader of the screen can fail while a device still starts, so a failed read is one more wait.
+      const problem = await (async () => {
+        await settle?.()
+        return problemOf(await device.read(), account)
+      })().catch((error) => error.message)
       if (!problem) return
-      if (tries === 10) throw new Error(`${device.name} ${account.locale} ${slug}: ${problem}`)
+      if (tries === 12) throw new Error(`${device.name} ${account.locale} ${slug}: ${problem}`)
       await sleep(3000)
     }
   }
   await device.reset()
   psql(CHALLENGE_RESET)
   await api("POST", "/api/auth/send-code", null, { email: account.email, language: account.apiLang })
-  await device.open(`orbit:///login?email=${encodeURIComponent(account.email)}&code=${account.code}`)
-  await sleep(7500)
+  // WHY: an app that still starts drops the link, so the link opens again while Today is not there.
+  let reads = 0
+  await waitFor("sign-in", screenProblem("tabs-index"), async () => {
+    if (reads++ % 4) return
+    await device.open(`orbit:///login?email=${encodeURIComponent(account.email)}&code=${account.code}`)
+    await sleep(7500)
+  })
   psql(proactiveSql(userId, today, account.proactive))
-  for (const [slug, link, wait] of BEFORE_CHAT) {
+  for (const [slug, route, link] of BEFORE_CHAT) {
     await device.open(link({ account, today }))
-    await sleep(wait)
+    await sleep(3500)
+    await waitFor(slug, screenProblem(route))
     await shoot(slug)
   }
   // The banner of the day ends before the chat, so the conversation is the whole screen.
@@ -104,25 +128,26 @@ const openEmulator = ({ apk, apiPort, exec, sleep }) => {
 }
 
 /** One function for each device of the given builds. Each call opens its device. */
-const deviceOpeners = ({ apk, app, api, exec, sleep }) => [
+const deviceOpeners = ({ apk, app, device, api, exec, sleep }) => [
   ...(apk ? [() => openEmulator({ apk, apiPort: new URL(api).port || "80", exec, sleep })] : []),
-  ...(app ? ["iphone", "ipad"].map((name) => () => iosDevice({ name, app, exec, sleep })) : []),
+  ...(app ? ["iphone", "ipad"].filter((name) => !device || name === device).map((name) => () => iosDevice({ name, app, exec, sleep })) : []),
 ]
 
 export const parseArgs = (argv, env = {}) => {
-  const own = { "--raw": "raw", "--apk": "apk", "--app": "app" }
+  const own = { "--raw": "raw", "--apk": "apk", "--app": "app", "--device": "device" }
   const paths = {}
   const rest = []
   for (let i = 0; i < argv.length; i++) {
     const key = own[argv[i]]
     if (!key) rest.push(argv[i])
     else if (argv[i + 1] === undefined) return { error: `${argv[i]} needs a value` }
-    else paths[key] = resolve(argv[++i])
+    else paths[key] = key === "device" ? argv[++i] : resolve(argv[++i])
   }
   const seed = parseSeedArgs(rest, env)
   if (seed.error) return seed
   if (!paths.raw) return { error: "--raw is required" }
   if (!paths.apk && !paths.app) return { error: "--apk or --app is required" }
+  if (paths.device && !["iphone", "ipad"].includes(paths.device)) return { error: `--device must be iphone or ipad, got ${paths.device}` }
   if (paths.apk && !existsSync(paths.apk)) return { error: `no APK at ${paths.apk}` }
   if (paths.app && !existsSync(paths.app)) return { error: `no app at ${paths.app}` }
   return { options: { ...seed.options, ...paths }, key: seed.key }
