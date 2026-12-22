@@ -40,7 +40,7 @@ for (const [language, texts] of [['en', en], ['pt-BR', ptBR]] as const) {
       expect(gridBox.height).toBeGreaterThan(400)
       expect(gridBox.y + gridBox.height).toBeLessThanOrEqual(tabBox.y)
 
-      await scroller.evaluate((node) => { node.scrollTop = node.scrollHeight })
+      await scroller.evaluate((node) => { node.scrollTo(0, node.scrollHeight) })
       const headerBox = (await headers.first().boundingBox())!
       expect(Math.abs(headerBox.y - gridBox.y)).toBeLessThanOrEqual(2)
       await expect(headers.first()).toBeInViewport({ ratio: 1 })

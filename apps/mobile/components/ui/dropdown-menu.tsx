@@ -10,7 +10,8 @@ import { Icon } from '@/components/ui/icon'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { createTokensV2, shadowsV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
-import Reanimated, { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
+import { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
+import { EntranceView } from '@/components/ui/entrance'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressValue } from '@/components/motion/press-value'
 import { MotionPressable } from '@/components/ui/motion-pressable'
@@ -78,10 +79,7 @@ function AnchoredContent({ items, title, align, onSelect }: Readonly<{ items: re
   const { width, height } = useWindowDimensions()
   const screen = Dimensions.get('screen')
   const preset = useResolvedMotionPreset('menu')
-  const entering = useMemo(() => new Keyframe({
-    0: { opacity: 0, transform: [{ translateY: -preset.shift }, { scale: preset.scaleFrom }] },
-    100: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }], easing: Easing.bezier(...preset.enterEasing) },
-  }).duration(preset.enterDuration).reduceMotion(ReduceMotion.System), [preset])
+  const entrance = preset.reducedMotionEnabled ? undefined : { shiftY: -preset.shift, scaleFrom: preset.scaleFrom, duration: preset.enterDuration, easing: preset.enterEasing }
   const exiting = useMemo(() => new Keyframe({
     0: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
     100: { opacity: 0, transform: [{ translateY: -preset.shift }, { scale: preset.scaleFrom }], easing: Easing.bezier(...preset.exitEasing) },
@@ -93,11 +91,11 @@ function AnchoredContent({ items, title, align, onSelect }: Readonly<{ items: re
   return <Portal><View key={overlayId} collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal>
     <Primitive.Overlay accessibilityElementsHidden importantForAccessibility="no" style={[StyleSheet.absoluteFill, styles.catcher]} />
     <Primitive.Content accessibilityLabel={title} accessibilityRole="menu" align={align} sideOffset={8} insets={{ top: 8, bottom: Math.max(0, screen.height - height) + 8, left: 8, right: Math.max(0, screen.width - width) + 8 }} style={{ width: Math.min(PANEL_WIDTH, width - 16) }}>
-      <Reanimated.View entering={entering} exiting={exiting} style={[styles.panel, { backgroundColor: tokens.bgSheet }]}>
+      <EntranceView motion={entrance} exiting={exiting} style={[styles.panel, { backgroundColor: tokens.bgSheet }]}>
         <ScrollView style={{ maxHeight: Math.max(0, height - 32), flexGrow: 0 }} keyboardShouldPersistTaps="handled">
           <MenuItems items={items} sheetPresentation={false} onActivate={onSelect} />
         </ScrollView>
-      </Reanimated.View>
+      </EntranceView>
     </Primitive.Content>
   </View></Portal>
 }

@@ -1,3 +1,4 @@
+import { entranceOf } from '@/__tests__/support/entrance'
 import { PersonalText } from '@/components/ui/personal-text'
 import React from 'react'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
@@ -445,7 +446,7 @@ describe('mobile WrappedSlide', () => {
     expect(status[0]!.props.children).toBe('')
   })
 
-  it('starts every page part 16px low at full opacity on the shared timing scale', () => {
+  it('starts every page part 16px low on the shared timing scale, and each part can be read at once', () => {
     const intro = buildWrappedSlides(recap).find((slide) => slide.id === 'intro')!
     const tree = renderSlide(intro)
     const parts = tree.root.findAll((node) => (
@@ -454,14 +455,7 @@ describe('mobile WrappedSlide', () => {
 
     expect(parts).toHaveLength(3)
     for (const [index, part] of parts.entries()) {
-      expect(part.props.entering).toMatchObject({
-        definitions: {
-          0: { opacity: 1, transform: [{ translateY: 16 }] },
-          100: { opacity: 1, transform: [{ translateY: 0 }] },
-        },
-        durationMs: 280,
-        delayMs: index * 40,
-      })
+      expect(entranceOf(part)).toMatchObject({ shiftY: 16, duration: 280, delay: index * 40 })
     }
   })
 
@@ -470,14 +464,13 @@ describe('mobile WrappedSlide', () => {
     const firstArrival = renderSlide(streak)
 
     expect(firstArrival.root.findAll((node) => node.props.testID === 'wrapped-streak-ring')).toHaveLength(2)
-    expect(withTimingCalls).toHaveLength(1)
-    expect(withTimingCalls[0]).toMatchObject({ value: 0, config: { duration: 280 } })
-    expect(withDelayCalls).toEqual([{ delayMs: 40, value: 0 }])
+    const sweeps = () => withDelayCalls.filter((call) => call.value === 0)
+    expect(sweeps()).toEqual([{ delayMs: 40, value: 0 }])
+    expect(withTimingCalls.filter((call) => call.value === 0)).toMatchObject([{ config: { duration: 280 } }])
     firstArrival.update(<></>)
     const secondArrival = renderSlide(streak)
     expect(secondArrival.root.findAll((node) => node.props.testID === 'wrapped-streak-ring')).toHaveLength(2)
-    expect(withTimingCalls).toHaveLength(2)
-    expect(withDelayCalls).toEqual([
+    expect(sweeps()).toEqual([
       { delayMs: 40, value: 0 },
       { delayMs: 40, value: 0 },
     ])
@@ -492,11 +485,8 @@ describe('mobile WrappedSlide', () => {
     ))
     expect(parts.length).toBeGreaterThan(0)
     for (const part of parts) {
-      const entering = part.props.entering as { definitions: Record<number, Record<string, unknown>> }
-      expect(new Set(Object.keys(entering.definitions[0]!))).toEqual(new Set(['opacity', 'transform']))
-      expect(new Set(Object.keys(entering.definitions[100]!))).toEqual(
-        new Set(['easing', 'opacity', 'transform']),
-      )
+      const moved = (part.props.style as object[]).at(-1)!
+      expect(new Set(Object.keys(moved))).toEqual(new Set(['opacity', 'transform']))
     }
   })
 
@@ -510,11 +500,8 @@ describe('mobile WrappedSlide', () => {
 
     expect(parts.length).toBeGreaterThan(0)
     for (const part of parts) {
-      expect(part.props.entering).toBeUndefined()
-      const partStyles = Array.isArray(part.props.style) ? part.props.style : [part.props.style]
-      expect(partStyles).toEqual(expect.arrayContaining([
-        expect.objectContaining({ opacity: 1, transform: [{ translateY: 0 }] }),
-      ]))
+      expect(entranceOf(part)).toBeUndefined()
+      expect((part.props.style as object[]).at(-1)).toEqual({ opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] })
     }
     const ring = tree.root.findAll(
       (node) => typeof node.type === 'string' && node.props.testID === 'wrapped-streak-ring',

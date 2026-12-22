@@ -1,3 +1,4 @@
+import { entranceOf } from '@/__tests__/support/entrance'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { ReduceMotion } from 'react-native-reanimated'
@@ -56,7 +57,7 @@ interface DisclosureKeyframe {
 }
 
 function animatedLayers(tree: ReactTestRenderer) {
-  return tree.root.findAll((node) => node.props.entering !== undefined && node.props.exiting !== undefined)
+  return tree.root.findAll((node) => typeof node.type === 'string' && node.props.exiting !== undefined)
 }
 
 function DisclosureForm() {
@@ -73,10 +74,8 @@ describe('habit form details disclosure motion', () => {
     const moreDetails = tree.root.findAllByType(ListRow).find((node) => node.props.title === 'habits.form.moreDetails')!
     await act(() => (moreDetails.props.onClick as () => void)())
     const [disclosure] = animatedLayers(tree)
-    const entering = disclosure!.props.entering as DisclosureKeyframe
     const exiting = disclosure!.props.exiting as DisclosureKeyframe
-    expect(entering).toMatchObject({ durationMs: motionOverride.base, reduceMotionModes: [ReduceMotion.System] })
-    expect(entering.definitions[100]!.easing).toHaveProperty('curve', [...motionOverride.enter])
+    expect(entranceOf(disclosure)).toMatchObject({ duration: motionOverride.base, easing: motionOverride.enter })
     expect(exiting).toMatchObject({ durationMs: motionOverride.routeExit, reduceMotionModes: [ReduceMotion.System] })
     expect(exiting.definitions[100]!.easing).toHaveProperty('curve', [...motionOverride.exit])
     await act(() => tree.unmount())

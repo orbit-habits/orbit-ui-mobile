@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import Animated from 'react-native-reanimated'
+import { EntranceView } from '@/components/ui/entrance'
 import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import type { ChecklistTemplate } from '@orbit/shared/types/checklist-template'
@@ -75,9 +75,9 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
   if (isLoading) free = <Skeleton variant="settings" rows={2} label={t('common.loading')} />
   else if (isError) free = <><InlineLoadError message={t('habits.flow.templates.loadError')} onRetry={() => void refetch()} />{free}</>
   else if (!empty) free = <View style={staticStyles.rows}>
-    {templates.map((template) => <Animated.View key={template.id} entering={motion.enteringFor(template.id)} exiting={motion.exiting} layout={motion.layout}>
+    {templates.map((template) => <EntranceView key={template.id} motion={motion.entranceFor(template.id)} exiting={motion.exiting} layout={motion.layout}>
       <TemplateRow template={template} label={label(template)} loadable={templates.length > QUICK_TEMPLATES} tokens={tokens} onLoad={() => load(template)} onDelete={() => remove(template.id)} />
-    </Animated.View>)}
+    </EntranceView>)}
     {deleteError ? <Text accessibilityRole="alert" style={[staticStyles.error, { color: tokens.statusBadText }]}>{deleteError}</Text> : null}
   </View>
   return {

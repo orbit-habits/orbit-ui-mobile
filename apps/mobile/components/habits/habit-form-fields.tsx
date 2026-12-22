@@ -5,7 +5,9 @@ import { motionDurations, motionEasings, SPACING } from '@orbit/shared/theme'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import Animated, { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
+import { Easing, Keyframe, ReduceMotion } from 'react-native-reanimated'
+import { EntranceView, type EntranceMotion } from '@/components/ui/entrance'
+import { usePrefersReducedMotion } from '@/lib/motion'
 import { useController, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { HabitFormCommonProps } from '@orbit/shared/utils'
@@ -52,10 +54,7 @@ import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
 
-const DISCLOSURE_ENTER = new Keyframe({
-  0: { opacity: 0, transform: [{ scale: 0.95 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.bezier(...motionEasings.enter) },
-}).duration(motionDurations.base).reduceMotion(ReduceMotion.System)
+const DISCLOSURE_ENTER: EntranceMotion = { scaleFrom: 0.95, duration: motionDurations.base, easing: motionEasings.enter }
 
 const DISCLOSURE_EXIT = new Keyframe({
   0: { opacity: 1, transform: [{ scale: 1 }] },
@@ -172,6 +171,7 @@ export function HabitFormFields({
   const locale = resolveSupportedLocale(i18n.language)
   const translate = useCallback((key: string, values?: Record<string, unknown>) => t(key, values), [t])
   const { currentScheme, currentTheme } = useAppTheme()
+  const reducedMotion = usePrefersReducedMotion()
   const tokens = useMemo(() => createTokensV2(currentScheme, currentTheme), [currentScheme, currentTheme])
   const styles = useMemo(() => createStyles(tokens), [tokens])
   const { showError } = useAppToast()
@@ -373,7 +373,7 @@ export function HabitFormFields({
       <View style={styles.disclosure}>
         <ListRow disabled={disabled} icon={detailsOpen ? 'chevron-down' : 'chevron-right'} title={t(detailsOpen ? 'habits.form.fewerDetails' : 'habits.form.moreDetails')} expanded={detailsOpen} placement="column" chevron={false} onClick={() => setDetailsOpen((open) => !open)} />
         {detailsOpen ? (
-          <Animated.View entering={DISCLOSURE_ENTER} exiting={DISCLOSURE_EXIT} style={styles.details}>
+          <EntranceView motion={reducedMotion ? undefined : DISCLOSURE_ENTER} exiting={DISCLOSURE_EXIT} style={styles.details}>
             <View style={{ gap: 16 }}>
               <FormSectionLabel>{t('habits.form.steps')}</FormSectionLabel>
             <View style={{ gap: 8 }}>
@@ -393,7 +393,7 @@ export function HabitFormFields({
             <View><GoalLinkingField habitId={habitId} onGoalCreated={guard(onGoalCreated ?? onToggleGoal)} selectedGoalIds={selectedGoalIds} atGoalLimit={atGoalLimit} onToggleGoal={guard(onToggleGoal)} /></View>
             </View>
             <EndDateEditor visible={showEndDate} value={endDate} onChange={guard((value) => setValue('endDate', value, { shouldDirty: true }))} t={t} />
-          </Animated.View>
+          </EntranceView>
         ) : null}
       </View>
 

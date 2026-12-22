@@ -1,10 +1,15 @@
 import React from 'react'
+import { reportNativeSheetReady } from './native-sheet-ready'
 import type { TrueSheetProps, DidDismissEvent, DismissAttemptEvent } from '@lodev09/react-native-true-sheet'
 
 export const nativeSheetTestControls = { deferMount: false }
 
 export class TrueSheet extends React.Component<TrueSheetProps> {
   private pendingPresent: (() => void) | null = null
+
+  componentDidMount() {
+    reportNativeSheetReady(this.props)
+  }
 
   get isMountPending() { return this.pendingPresent !== null }
 

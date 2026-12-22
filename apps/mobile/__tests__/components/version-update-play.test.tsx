@@ -51,7 +51,9 @@ vi.mock('@lodev09/react-native-true-sheet', () => ({
     children?: React.ReactNode; header?: React.ReactNode; footer?: React.ReactNode
     onDidPresent?: (event: { nativeEvent: { index: number; position: number; detent: number } }) => void
     onDidDismiss?: () => void
+    onMount?: () => void
   }> {
+    componentDidMount() { this.props.onMount?.() }
     async present() {
       await mocks.present()
       this.props.onDidPresent?.({ nativeEvent: { index: 0, position: mocks.sheetPosition, detent: 1 } })
@@ -247,6 +249,7 @@ describe('Play update sheet footer report', () => {
   it('warns once after the bounded wait when the footer measures 0', async () => {
     await mount()
     await layOutFooter(0)
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
     expect(sheetShown).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(900) })
     expect(sheetShown).not.toHaveBeenCalled()
@@ -261,8 +264,11 @@ describe('Play update sheet footer report', () => {
     expect(sheetShown).toHaveBeenCalledOnce()
     expect(Sentry.captureMessage).toHaveBeenCalledOnce()
   })
-  it('records a footer that never lays out for PostHog and sends no Sentry warning', async () => {
+  it('opens a sheet whose footer never lays out, records it for PostHog and sends no Sentry warning', async () => {
     await mount()
+    expect(mocks.present).not.toHaveBeenCalled()
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    expect(mocks.present).toHaveBeenCalledOnce()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     const footer = { ...DRAWN_FOOTER, footer_height: null, footer_space_height: null }
     expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
@@ -324,6 +330,7 @@ describe('Play update sheet footer report', () => {
   })
   it('records the sheet when it closes before the footer report settles', async () => {
     await mount()
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
     await press('versionUpdate.laterCta')
     expect(sheetTitles()).toEqual([])
     expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -364,6 +371,7 @@ describe('Play update sheet selection', () => {
   it('does not record a sheet when native presentation rejects', async () => {
     mocks.present.mockRejectedValue(new Error('VIEW_NOT_FOUND'))
     await mount()
+    await TestRenderer.act(() => footerHost('sheet-footer')({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height: FOOTER_HEIGHT } } }))
     expect(mocks.present).toHaveBeenCalledOnce()
     expect(sheetShown).not.toHaveBeenCalled()
     expect(sheetTitles()).toEqual([])

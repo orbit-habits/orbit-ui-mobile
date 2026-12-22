@@ -1,3 +1,4 @@
+import { entranceOf } from '@/__tests__/support/entrance'
 import { controlStyle } from '@/__tests__/support/press-feedback'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { StyleSheet } from 'react-native'
@@ -230,11 +231,10 @@ describe('PlanSelection (mobile)', () => {
 
     tree.rerender({ plans, isLoading: false })
 
-    expect(motionMocks.fadeInDuration).toHaveBeenCalledWith(220)
     const motion = tree.root.findByProps({
       testID: 'upgrade-motion-preventing-a-jarring-change',
     })
-    expect(motion.props.entering).toBeDefined()
+    expect(entranceOf(motion)?.duration).toBe(220)
   })
 
   it.each([false, true])('exposes tier hooks only after loading, reduced motion: %s', (reduced) => {
@@ -262,14 +262,13 @@ describe('PlanSelection (mobile)', () => {
 
     tree.rerender({ plans, isLoading: false })
 
-    expect(motionMocks.fadeInDuration).not.toHaveBeenCalled()
     expect(motionMocks.fadeOutDuration).not.toHaveBeenCalled()
   })
 
   it('animates error-to-loaded with the shared entrance and exit curves', () => {
     const tree = renderSelection('yearly', { plans: null, isError: true })
     const failedMotion = tree.root.findByType('AnimatedView')
-    expect(failedMotion.props.entering).toBeUndefined()
+    expect(entranceOf(failedMotion)).toBeUndefined()
     const exiting = failedMotion.props.exiting
     expect(Easing.bezier).toHaveBeenLastCalledWith(...motionEasings.exit)
     expect(exiting).toEqual(expect.objectContaining({
@@ -283,14 +282,7 @@ describe('PlanSelection (mobile)', () => {
     const loadedMotion = tree.root.findByType('AnimatedView')
 
     expect(loadedMotion).not.toBe(failedMotion)
-    expect(Easing.bezier).toHaveBeenCalledWith(...motionEasings.enter)
-    const entranceCall = vi.mocked(Easing.bezier).mock.calls.findIndex((points) =>
-      points.every((point, index) => point === motionEasings.enter[index]))
-    expect(loadedMotion.props.entering).toEqual(expect.objectContaining({
-      durationV: motionDurations.base,
-      easingV: vi.mocked(Easing.bezier).mock.results[entranceCall]!.value,
-      reduceMotionV: ReduceMotion.System,
-    }))
+    expect(entranceOf(loadedMotion)).toEqual({ duration: motionDurations.base, easing: motionEasings.enter })
     expect(loadedMotion.props.exiting).toBeDefined()
     tree.rerender({ plans, isError: false, selectedInterval: 'monthly' })
     expect(tree.root.findByType('AnimatedView')).toBe(loadedMotion)
@@ -304,7 +296,7 @@ describe('PlanSelection (mobile)', () => {
     tree.rerender({ plans, isError: false })
 
     const motion = tree.root.findByType('AnimatedView')
-    expect(motion.props.entering).toBeUndefined()
+    expect(entranceOf(motion)).toBeUndefined()
     expect(motion.props.exiting).toBeUndefined()
     expect(Easing.bezier).not.toHaveBeenCalled()
   })

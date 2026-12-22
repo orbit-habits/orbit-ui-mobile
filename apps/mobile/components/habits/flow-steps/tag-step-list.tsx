@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import Animated from 'react-native-reanimated'
+import { EntranceView } from '@/components/ui/entrance'
 import { useTranslation } from 'react-i18next'
 import type { HabitTag } from '@orbit/shared/types/habit'
 import { TagEditorRow } from '@/components/habits/habit-form-fields/tag-editor-row'
@@ -37,7 +37,7 @@ function useAppliedQuery(query: string) {
 }
 
 function TagRowMotion({ tagId, motion, changing, children }: Readonly<{ tagId: string; motion: RowMotion; changing: boolean; children: ReactNode }>) {
-  return <Animated.View testID="tag-step-row" entering={motion.enteringFor(tagId)} exiting={changing ? undefined : motion.exiting}>{children}</Animated.View>
+  return <EntranceView testID="tag-step-row" motion={motion.entranceFor(tagId)} exiting={changing ? undefined : motion.exiting}>{children}</EntranceView>
 }
 
 /** The rows of the free path: the search results, and every tag with its own rename and delete controls. */
