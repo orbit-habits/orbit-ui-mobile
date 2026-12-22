@@ -1,11 +1,11 @@
 {
-  "slots": 2,
+  "slots": 3,
   "versionHours": 24,
   "accounts": [
     { "name": "agy-gemini", "engine": "agy", "agents": 2 },
     { "name": "agy-claude", "engine": "agy", "agents": 2 },
-    { "name": "claude-2", "engine": "claude", "home": "~/.claude-orbit-old", "agents": 6, "dayLine": true, "chat": "~/.claude-owner-dev/usage-snapshot.json" },
-    { "name": "claude-1", "engine": "claude", "home": "~/.claude-orbit-lr", "agents": 6 }
+    { "name": "claude-1", "engine": "claude", "home": "~/.claude-orbit-lr", "agents": 6 },
+    { "name": "claude-2", "engine": "claude", "home": "~/.claude-orbit-old", "agents": 6, "chat": "~/.claude-owner-dev/usage-snapshot.json" }
   ],
   "models": {
     "agy-gemini": [{ "model": "gemini-4-carbon-medium" }],
