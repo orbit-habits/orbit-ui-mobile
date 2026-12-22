@@ -109,8 +109,8 @@ export const credentialsOf = (sessions) =>
  */
 function prepareAccounts({ database }, ids, path) {
   psql(`DELETE FROM "DistributedRateLimitBuckets" WHERE "PolicyName" = 'chat-in-flight'`, database)
-  for (const flag of ["astra_eval_trace", "astra_eval_unmetered"]) {
-    psql(`INSERT INTO "AppFeatureFlagAccounts" ("FlagKey", "UserId", "CreatedAtUtc") SELECT '${flag}', unnest('{${ids.join(",")}}'::uuid[]), now() ON CONFLICT DO NOTHING`, database)
+  for (const flag of ["ai_eval_trace", "astra_eval_trace", "ai_eval_unmetered", "astra_eval_unmetered"]) {
+    psql(`INSERT INTO "AppFeatureFlagAccounts" ("FlagKey", "UserId", "CreatedAtUtc") SELECT "Key", unnest('{${ids.join(",")}}'::uuid[]), now() FROM "AppFeatureFlags" WHERE "Key" = '${flag}' ON CONFLICT DO NOTHING`, database)
   }
   setFlags({ database }, path === "change-plan" ? [] : ["ai_change_plan"])
 }

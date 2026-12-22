@@ -236,8 +236,11 @@ export async function upServices({ ports }) {
   if (psql(`SELECT 1 FROM pg_database WHERE datname = '${ports.database}'`) !== "1") psql(`CREATE DATABASE ${ports.database}`)
 }
 
-/** The flags that a new database has off and production has on for every person. */
-const LIVE_FLAGS = ["ai_change_plan", "astra_block_first", "astra_conversation_recording"]
+/**
+ * The flags that a new database has off and production has on for every person. A renamed flag lists its key and its previous
+ * key, so a database of the API before or after the rename gets it.
+ */
+const LIVE_FLAGS = ["ai_change_plan", "ai_block_first", "astra_block_first", "ai_conversation_recording", "astra_conversation_recording"]
 export const setFlags = ({ database }, off = []) =>
   psql(`UPDATE "AppFeatureFlags" SET "Enabled" = "Key" NOT IN ('${["", ...off].join("', '")}') WHERE "Key" IN ('${LIVE_FLAGS.join("', '")}')`, database)
 
