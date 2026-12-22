@@ -894,7 +894,7 @@ export {
   toggleHabitMonthDay,
 } from './month-days'
 
-export { resolveHabitAccessibleStatus, buildHabitRowDateModel } from './habit-row-status'
+export { resolveHabitAccessibleStatus, buildHabitRowDateModel, canSkipHabitOnDate } from './habit-row-status'
 export { getHabitCheckLabelKeys, getHabitRowCleanDays, getHabitsToAvoid, resolveDetailCleanDays } from './habit-clean-days'
 
 export { proactiveActionLabelKey, getProactiveActionReason, getTodayAstraLine, getTodayAstraSlot } from './proactive'

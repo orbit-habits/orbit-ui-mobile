@@ -1,0 +1,42 @@
+# A person logs a daily habit and opens the All tab: the habit is under Tomorrow and its menu has no Skip.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      COUNT: 1
+# A busy Mac starves the emulator: Android covers the first screen with "System UI isn't responding", and the first screen comes late.
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 300000
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- tapOn: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
+- extendedWaitUntil:
+    visible: "You did it|Você conseguiu.*"
+    timeout: 30000
+- tapOn: "All|Todos"
+- extendedWaitUntil:
+    visible: "Tomorrow|Amanhã"
+    timeout: 30000
+- tapOn: "(More actions|Mais ações)"
+- extendedWaitUntil:
+    visible: "Edit|Editar"
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible: "Skip|Pular"
+- takeScreenshot: skip-done-today

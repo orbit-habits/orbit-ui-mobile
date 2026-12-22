@@ -5,7 +5,7 @@ import { BulkMotionScope } from './habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
 import { Fragment,Suspense,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type Ref } from 'react'
 import dynamic from 'next/dynamic'
-import { buildHabitDateBuckets,formatHabitDateBucketLabel,buildHabitRowDateModel,computeHabitCardStatus,computeHabitRowNextDueHint,getAllDoneOnDate,isHabitDoneForRange,type HabitResolution } from '@orbit/shared/utils'
+import { buildHabitDateBuckets,formatHabitDateBucketLabel,buildHabitRowDateModel,canSkipHabitOnDate,computeHabitCardStatus,computeHabitRowNextDueHint,getAllDoneOnDate,isHabitDoneForRange,type HabitResolution } from '@orbit/shared/utils'
 import { HabitRow,type HabitRowActions,type HabitRowMetaToken } from './habit-row'
 import { TodayDaySlide } from '@/components/today/today-day-slide'
 import { HabitListEmptyState,HabitListFrequencyEmptyState,HabitListAllDone,HabitListNothingOpen,HabitListSkeleton } from './habit-list/empty-state'
@@ -280,7 +280,7 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
   const isDrillCard = Boolean(options?.isDrillCard)
   const drillsIn = isDrillCard || depth >= maxInlineDepth
   const canReorder = Boolean(options?.onReorder)
-  const canSkip = Boolean(!completionReadOnly && canLog && !habit.isGeneral)
+  const canSkip = Boolean(!completionReadOnly && canSkipHabitOnDate(habit, selectedDateStr, todayStr) && !habit.isGeneral)
   const canReschedule = !completionReadOnly && Boolean(habit.isOverdue)
   const actions = useMemo<HabitRowActions>(() => ({
     onReorder: canReorder ? (direction) => latest.current.onReorder?.(direction) : undefined,
