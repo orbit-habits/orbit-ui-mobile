@@ -73,7 +73,7 @@ type TestTree = {
 
 const mocks = vi.hoisted(() => ({
   create: { mutateAsync: vi.fn().mockResolvedValue({ id: 'goal-created' }), isPending: false },
-  router: { dismissTo: vi.fn(), push: vi.fn() },
+  router: { dismissTo: vi.fn(), navigate: vi.fn(), push: vi.fn() },
   retrospectiveHook: vi.fn(),
   gamificationEnabled: vi.fn(),
   useRealRepair: false,
@@ -1617,7 +1617,11 @@ describe('mobile ProgressContent', () => {
         'progressScreen.sections.goals',
       ]))
       expect(text).toContain('progressScreen.window.empty')
-      expect(findPill(tree.root, 'progressScreen.window.emptyAction').props.testID).toBe('button-primary-sm')
+      const emptyAction = findPill(tree.root, 'progressScreen.window.emptyAction')
+      expect(emptyAction.props.testID).toBe('button-primary-sm')
+      await TestRenderer.act(() => { (emptyAction.props.onPress as () => void)() })
+      expect(mocks.router.navigate).toHaveBeenCalledExactlyOnceWith('/(tabs)')
+      expect(mocks.router.push).not.toHaveBeenCalled()
       expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')).toHaveLength(0)
       expect(mocks.retrospectiveHook).toHaveBeenCalledTimes(1)
       const figures = tree.root.findAll((node) => node.type === 'StatTile').map((node) => node.props.value)
@@ -1625,6 +1629,15 @@ describe('mobile ProgressContent', () => {
     } finally {
       mocks.retrospective.data = retrospectiveData
     }
+  })
+
+  it('switches to the Today tab from the achievements empty state', async () => {
+    const tree = await renderProgress(undefined, 'achievements')
+    const emptyAction = findPill(tree.root, 'progressScreen.achievements.emptyAction')
+    expect(emptyAction.props.testID).toBe('button-primary-sm')
+    await TestRenderer.act(() => { (emptyAction.props.onPress as () => void)() })
+    expect(mocks.router.navigate).toHaveBeenCalledExactlyOnceWith('/(tabs)')
+    expect(mocks.router.push).not.toHaveBeenCalled()
   })
 
   it('invites a person who already has habits with no log in the period to log one', async () => {
@@ -1647,6 +1660,15 @@ describe('mobile ProgressContent', () => {
     } finally {
       mocks.retrospective.data = retrospectiveData
     }
+  })
+
+  it('switches to the Today tab from the achievements empty state', async () => {
+    const tree = await renderProgress(undefined, 'achievements')
+    const emptyAction = findPill(tree.root, 'progressScreen.achievements.emptyAction')
+    expect(emptyAction.props.testID).toBe('button-primary-sm')
+    await TestRenderer.act(() => { (emptyAction.props.onPress as () => void)() })
+    expect(mocks.router.navigate).toHaveBeenCalledExactlyOnceWith('/(tabs)')
+    expect(mocks.router.push).not.toHaveBeenCalled()
   })
 
   it('keeps the freeze legend inside one sheet', async () => {

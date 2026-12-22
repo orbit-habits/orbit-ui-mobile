@@ -211,7 +211,8 @@ describe('Progresso root with orbit_guided_flows on (Android)', () => {
     const root = await renderIn(locale)
     expect(lineOf(root)).toBe(catalogs[locale].progressScreen.orbit.empty)
     await press(pressable(root, catalogs[locale].progressScreen.window.emptyAction))
-    expect(mocks.push).toHaveBeenCalledWith('/')
+    expect(mocks.navigate).toHaveBeenCalledWith('/(tabs)')
+    expect(mocks.push).not.toHaveBeenCalled()
     expect(mascots(root)).toHaveLength(1)
   })
 
@@ -525,7 +526,8 @@ describe('Conquistas with orbit_guided_flows on (Android)', () => {
   it.each(['en', 'pt-BR'] as const)('keeps the empty state with its action and the lock card with no Feliz state, in %s', async (locale) => {
     const root = await renderIn(locale, 'achievements')
     await press(pressable(root, catalogs[locale].progressScreen.achievements.emptyAction))
-    expect(mocks.push).toHaveBeenCalledWith('/')
+    expect(mocks.navigate).toHaveBeenCalledWith('/(tabs)')
+    expect(mocks.push).not.toHaveBeenCalled()
     await renderer.act(() => { root.unmount() })
     tree = null
     mocks.canView = false
