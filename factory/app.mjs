@@ -148,7 +148,31 @@ export function context(slot = process.env.ORBIT_SLOT) {
   return { ports, ui, api, state }
 }
 
-export function background({ state }, name, command, args, options) {
+function listenersOf(port) {
+  if (!Number.isInteger(port)) return []
+  const listed = run("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"])
+  const pids = listed.error?.code === "ENOENT"
+    ? [...(run("ss", ["-Htlpn", `sport = :${port}`]).stdout ?? "").matchAll(/\bpid=(\d+)/g)].map(([, pid]) => Number(pid))
+    : (listed.stdout ?? "").split("\n").map(Number)
+  return [...new Set(pids.filter((pid) => pid > 1 && pid !== process.pid))]
+}
+
+function tracked(state, name) {
+  const file = join(state, `${name}.pid`)
+  if (!existsSync(file)) return false
+  const pid = Number(readFileSync(file, "utf8"))
+  if (!(pid > 1)) return false
+  try {
+    return process.kill(-pid, 0)
+  } catch {
+    // The recorded process group is no longer running.
+    return false
+  }
+}
+
+export function background(target, name, command, args, options) {
+  stop(target, name)
+  const { state } = target
   const log = join(state, `${name}.log`)
   const output = openSync(log, "w")
   const child = spawn(command, args, { ...options, detached: true, stdio: ["ignore", output, output] })
@@ -158,27 +182,42 @@ export function background({ state }, name, command, args, options) {
   return log
 }
 
-export function stop({ state }, name) {
+export function stop({ state, ports }, name) {
   const file = join(state, `${name}.pid`)
-  if (!existsSync(file)) return
-  const group = -Number(readFileSync(file, "utf8"))
-  const signal = (kind) => {
+  const recorded = existsSync(file) ? Number(readFileSync(file, "utf8")) : 0
+  const group = recorded > 1 ? -recorded : 0
+  const port = ports?.[name]
+  const signal = (id, kind) => {
     try {
-      return process.kill(group, kind)
+      return process.kill(id, kind)
     } catch (error) {
       // macOS answers EPERM, not ESRCH, for a group whose last process is dead and still waits for its parent.
       if (error.code !== "ESRCH" && error.code !== "EPERM") throw error
       return false
     }
   }
+  const sent = new Set()
+  const terminate = () => {
+    let active = group < -1 && signal(group, sent.has(group) ? 0 : (sent.add(group), "SIGTERM"))
+    for (const pid of listenersOf(port)) {
+      if (signal(pid, sent.has(pid) ? 0 : (sent.add(pid), "SIGTERM"))) active = true
+    }
+    return active
+  }
   // A Next server can ignore SIGTERM and keep its memory and its port, so one that is still there after five seconds is killed.
-  let on = signal("SIGTERM")
+  let on = terminate()
   for (let wait = 0; on && wait < 50; wait += 1) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
-    on = signal(0)
+    on = terminate()
   }
-  if (on) signal("SIGKILL")
-  rmSync(file)
+  if (on) {
+    if (group < -1) signal(group, "SIGKILL")
+    for (const pid of listenersOf(port)) signal(pid, "SIGKILL")
+    for (let wait = 0; wait < 20 && ((group < -1 && signal(group, 0)) || listenersOf(port).length > 0); wait += 1) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
+  }
+  rmSync(file, { force: true })
 }
 
 export const psql = (statement, database = "postgres") => must("docker", ["exec", "orbit-factory-postgres", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-tAc", statement])
@@ -200,10 +239,13 @@ const LIVE_FLAGS = ["ai_change_plan", "astra_block_first", "astra_conversation_r
 export const setFlags = ({ database }, off = []) =>
   psql(`UPDATE "AppFeatureFlags" SET "Enabled" = "Key" NOT IN ('${["", ...off].join("', '")}') WHERE "Key" IN ('${LIVE_FLAGS.join("', '")}')`, database)
 
+const hasSchema = ({ database }) =>
+  run("docker", ["exec", "orbit-factory-postgres", "psql", "-U", "postgres", "-d", database, "-tAc", `SELECT to_regclass('public."EmailChallenges"') IS NOT NULL`]).stdout?.trim() === "t"
+
 async function upApi(target) {
-  const { ports, api } = target
+  const { ports, api, state } = target
   const health = `http://localhost:${ports.api}/health`
-  if (await answers(health)) return
+  if (tracked(state, "api") && (await answers(health)) && hasSchema(ports)) return
   await upServices(target)
   must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
   await launchApi(target)
@@ -215,7 +257,6 @@ async function upApi(target) {
 async function launchApi(target) {
   const { ports, api } = target
   if (!process.env.ORBIT_AI_KEY) {
-    stop(target, "model")
     await until("The model", async () => (await fetch(`http://localhost:${ports.model}/`).catch(() => null)) !== null, 30,
       background(target, "model", process.execPath, [join(here, "fake-model.mjs"), String(ports.model)], {}))
   }
@@ -234,7 +275,7 @@ const sentryDsn = (ports) => `http://local@localhost:${ports.sentry}/1`
 
 async function upSentry(target) {
   const ready = () => answers(`http://localhost:${target.ports.sentry}/transactions`)
-  if (await ready()) return
+  if (tracked(target.state, "sentry") && (await ready())) return
   await until("The local Sentry", ready, 30, background(target, "sentry", process.execPath, [join(here, "fake-sentry.mjs"), String(target.ports.sentry)], {}))
 }
 
@@ -267,9 +308,9 @@ const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost
 const buildWeb = ({ ports, ui }) => must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env: webEnvironment(ports) })
 
 async function upWeb(target) {
-  const { ports, ui } = target
+  const { ports, ui, state } = target
   const url = `http://localhost:${ports.web}`
-  if (await answers(`${url}/login`)) return
+  if (tracked(state, "web") && (await answers(`${url}/login`))) return
   const next = join(ui, "node_modules", ".bin", "next")
   const log = background(target, "web", next, [process.env.ORBIT_WEB === "production" ? "start" : "dev", "--port", String(ports.web)], { cwd: join(ui, "apps", "web"), env: webEnvironment(ports) })
   await until("The web app", () => answers(`${url}/login`), 180, log)
@@ -366,7 +407,7 @@ async function startMetro(target) {
   const config = readFileSync(join(ui, "apps", "mobile", "metro.config.js"), "utf8")
   const stamp = join(target.state, "metro.config")
   if (await answers(status)) {
-    if (existsSync(stamp) && readFileSync(stamp, "utf8") === config) return
+    if (tracked(target.state, "metro") && existsSync(stamp) && readFileSync(stamp, "utf8") === config) return
     stop(target, "metro")
     await until("The old Metro stopping", async () => !(await answers(status)), 30)
   }
