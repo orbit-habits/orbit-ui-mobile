@@ -62,6 +62,13 @@ export function useSheetHost() {
 }
 
 const ACTIONS_WAIT_MS = 500
+const PIXEL_ROUNDING_TOLERANCE = 1
+
+function canPresentSheet(hasActions: boolean, isMounted: boolean, footerHeight: number, footerSpaceHeight: number, actionsWaitOver: boolean): boolean {
+  if (!hasActions) return true
+  if (!isMounted) return false
+  return actionsWaitOver || (footerHeight > 0 && Math.abs(footerHeight - footerSpaceHeight) < PIXEL_ROUNDING_TOLERANCE)
+}
 
 /** Reads the footer and its reserved space as they lay out, for the Android update sheet footer report (#2030). */
 export interface SheetFooterProbe {
@@ -118,6 +125,7 @@ export function Sheet({
   const { titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, bodyRef, handleBodyScroll, toggleTitle } = useSheetTitleDisclosure(title)
   const [headerHeight, setHeaderHeight] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
+  const [footerSpaceHeight, setFooterSpaceHeight] = useState(0)
   const [isMounted, setIsMounted] = useState(false)
   const [actionsWaitOver, setActionsWaitOver] = useState(false)
   const { t } = useTranslation()
@@ -128,8 +136,8 @@ export function Sheet({
   const unregisterOpenOverlay = useUIStore((state) => state.unregisterOpenOverlay)
   const topOverlayId = useUIStore((state) => state.openOverlayIds.at(-1))
   const modalError = useAppToastStore(getModalError)
-  // WHY: Android loses a content height that changes while the sheet starts to open, so a sheet with actions mounts first and opens when their height is known. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetView.kt#L586-L607
-  const canPresent = !actions || (isMounted && (footerHeight > 0 || actionsWaitOver))
+  // WHY: TrueSheetViewController.present runs setupSheetDetents before setting isPresented, so a sheet-footer-space resize that lands during present drops updateSheetIfNeeded while positionFooter translates the absolute footer below the shorter sheet. Wait until sheet-footer-space lays out at the measured footer height. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetViewController.kt#L914-L939
+  const canPresent = canPresentSheet(Boolean(actions), isMounted, footerHeight, footerSpaceHeight, actionsWaitOver)
   const sheetRef = useRef<TrueSheet>(null)
   const exitActionRef = useRef<(() => void) | null>(null)
   const onCloseRef = useRef(onClose)
@@ -233,7 +241,7 @@ export function Sheet({
 
   const showSheetError = topOverlayId === sheetId && modalError !== undefined
   const footer = renderSheetFooter(actions, showSheetError, sheetId, styles, setFooterHeight, footerProbe)
-  const handleFooterSpaceLayout = footerSpaceLayoutHandler(footerProbe)
+  const handleFooterSpaceLayout = footerSpaceLayoutHandler(setFooterSpaceHeight, footerProbe)
   // WHY: Native padding owns the footer inset, so the measured child height needs no inset subtraction. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/common/cpp/react/renderer/components/TrueSheetSpec/TrueSheetFooterViewShadowNode.cpp#L36-L56
   const reservedFooterHeight = footer ? footerHeight : 0
   const maxBodyHeight = Math.max(0, height * MAX_HEIGHT_RATIO - SCROLL_EDGE_PEEK - headerHeight - bottomInset)
@@ -394,9 +402,14 @@ function renderSheetFooter(
   )
 }
 
-function footerSpaceLayoutHandler(footerProbe: SheetFooterProbe | undefined) {
-  if (!footerProbe) return undefined
-  return (event: LayoutChangeEvent) => footerProbe.onFooterSpaceLayout(event.nativeEvent.layout.height)
+function footerSpaceLayoutHandler(
+  setFooterSpaceHeight: (height: number) => void,
+  footerProbe: SheetFooterProbe | undefined,
+) {
+  return (event: LayoutChangeEvent) => {
+    setFooterSpaceHeight(event.nativeEvent.layout.height)
+    footerProbe?.onFooterSpaceLayout(event.nativeEvent.layout.height)
+  }
 }
 
 function virtualizedBodyStyle(maxHeight: number, hasFooter: boolean) {

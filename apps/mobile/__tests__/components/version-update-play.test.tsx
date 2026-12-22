@@ -371,7 +371,7 @@ describe('Play update sheet selection', () => {
   it('does not record a sheet when native presentation rejects', async () => {
     mocks.present.mockRejectedValue(new Error('VIEW_NOT_FOUND'))
     await mount()
-    await TestRenderer.act(() => footerHost('sheet-footer')({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height: FOOTER_HEIGHT } } }))
+    await layOutFooter(FOOTER_HEIGHT)
     expect(mocks.present).toHaveBeenCalledOnce()
     expect(sheetShown).not.toHaveBeenCalled()
     expect(sheetTitles()).toEqual([])

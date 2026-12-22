@@ -1,0 +1,52 @@
+# A Pro account in Brazilian Portuguese with a habit due today opens the app on a 360 by 640 phone, sees the whole Talvez depois button in the calendar import prompt and dismisses it.
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      COUNT: 1
+      LANGUAGE: pt-BR
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - repeat:
+          times: 2
+          commands:
+            - pressKey: Home
+            - stopApp
+            - runScript:
+                file: parts/reset-calendar-prompt-pt.js
+                env:
+                  EMAIL: ${PRO_EMAIL}
+            - retry:
+                maxRetries: 2
+                commands:
+                  - openLink: ${output.link}
+                  - extendedWaitUntil:
+                      visible: "Importar agenda."
+                      timeout: 45000
+            - waitForAnimationToEnd
+            # At 480 dpi (3x), each small pill button is 44 dp (132 px) high and stays whole above the 640 dp screen edge.
+            - assertVisible:
+                id: "button-primary-sm"
+                height: 132
+                tolerance: 8
+            - assertVisible:
+                id: "button-ghost-sm"
+                height: 132
+                tolerance: 8
+            - assertVisible: "Talvez depois"
+            - tapOn: "Talvez depois"
+            - waitForAnimationToEnd
+- assertNotVisible: "Importar agenda."
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 30000
