@@ -28,7 +28,7 @@ if (isMainThread && !process.send && command && /vitest/.test(process.argv[1] ??
     )
     const { NODE_TEST_CONTEXT: _ignored, ...baseEnv } = process.env
     const nodeOptions = [baseEnv.NODE_OPTIONS, `--import=${pathToFileURL(preload).href}`].filter(Boolean).join(" ")
-    const result = spawnSync(process.execPath, ["--test", join(scripts, "web-stall-diagnostics-deadline.test.mjs")], {
+    const result = spawnSync(process.execPath, ["--test", "--test-reporter=tap", join(scripts, "web-stall-diagnostics-deadline.test.mjs")], {
       cwd: resolve(scripts, "../.."),
       encoding: "utf8",
       maxBuffer: 1 << 28,
@@ -36,8 +36,8 @@ if (isMainThread && !process.send && command && /vitest/.test(process.argv[1] ??
     })
     const output = `${result.stdout}\n${result.stderr}`
     assert.equal(result.status, 0, output)
-    assert.match(output, /ℹ pass 1\b/)
-    assert.match(output, /ℹ fail 0\b/)
+    assert.match(output, /^# pass 1$/m)
+    assert.match(output, /^# fail 0$/m)
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
