@@ -1,6 +1,6 @@
 import React from 'react'
-import type { LayoutChangeEvent, ViewProps } from 'react-native'
-import type { TrueSheetProps, DidDismissEvent, DismissAttemptEvent, MountEvent } from '@lodev09/react-native-true-sheet'
+import { reportNativeSheetReady } from './native-sheet-ready'
+import type { TrueSheetProps, DidDismissEvent, DismissAttemptEvent } from '@lodev09/react-native-true-sheet'
 
 export const nativeSheetTestControls = { deferMount: false }
 
@@ -8,9 +8,7 @@ export class TrueSheet extends React.Component<TrueSheetProps> {
   private pendingPresent: (() => void) | null = null
 
   componentDidMount() {
-    this.props.onMount?.({ nativeEvent: null } as MountEvent)
-    const footer = this.props.footer as React.ReactElement<ViewProps> | undefined
-    footer?.props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 76 } } } as LayoutChangeEvent)
+    reportNativeSheetReady(this.props)
   }
 
   get isMountPending() { return this.pendingPresent !== null }

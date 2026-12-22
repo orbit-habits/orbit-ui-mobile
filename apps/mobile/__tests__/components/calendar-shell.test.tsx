@@ -12,6 +12,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { createTokensV2 } from "@/lib/theme";
 import { expectOptionColumn, expectOptionTwoColumns } from '../support/option-grid';
 import { measureProfileRow } from '../support/profile-row-geometry';
+import { reportNativeSheetReady } from '../support/native-sheet-ready';
 import { TOUCH_TARGET_MIN } from "@orbit/shared/theme";
 import { useUIStore } from "@/stores/ui-store";
 import {
@@ -51,11 +52,16 @@ const nativeSheet = vi.hoisted(() => ({
 
 vi.mock("@lodev09/react-native-true-sheet", () => ({
   TrueSheet: class TrueSheet extends React.Component<{
-    header?: React.ReactNode;
+    header?: React.ReactElement;
+    footer?: React.ReactElement;
+    onMount?: () => void;
     children?: React.ReactNode;
   }> {
     present = nativeSheet.present;
     dismiss = nativeSheet.dismiss;
+    componentDidMount() {
+      reportNativeSheetReady(this.props);
+    }
     render() {
       return <>{this.props.header}{this.props.children}</>;
     }
