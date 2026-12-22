@@ -713,8 +713,13 @@ describe.each([
     const tree = renderNavigation(<Harness />)
     await type(tree, flowCopy().what.label, i18n.language === 'en' ? 'take my pills every day at 8' : 'tomar remédio todo dia às 8')
     const parts = i18n.language === 'en' ? 'every day at 08:00' : 'todo dia às 08:00'
+    const understood = (i18n.language === 'en' ? en : ptBR).habits.form.understood
+    const marksList = tree.hosts().find((node) => node.type === 'View' && node.props.accessibilityRole === 'list' && node.findAll((child) => child.type === 'Text' && child.props.accessibilityLabel === understood).length === 1)
+    expect((marksList?.props as { accessible?: boolean } | undefined)?.accessible).not.toBe(true)
+    expect(marksList?.findAll((child) => child.type === 'Text').map((child) => child.props.children)).toEqual(
+      i18n.language === 'en' ? [understood, 'every day', 'at 8'] : [understood, 'todo dia', 'às 8'],
+    )
     expect(tree.hosts().some((node) => node.props.children === flowCopy().what.lineUnderstood.replace('{parts}', parts))).toBe(true)
-    expect(tree.hosts().some((node) => node.props.accessibilityLabel === (i18n.language === 'en' ? en : ptBR).habits.form.understood)).toBe(true)
     expect((tree.hosts().find((node) => node.props.accessibilityLabel === flowCopy().what.label && 'maxLength' in node.props)?.props as { maxLength?: number } | undefined)?.maxLength).toBe(200)
     tree.unmount()
   })
