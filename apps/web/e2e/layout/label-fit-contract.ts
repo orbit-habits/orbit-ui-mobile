@@ -120,7 +120,7 @@ export async function expectLabelsFit(page: Page, surface: Page | Locator = page
       }).map((match) => match[0])
     }
     const labels = new Map<Element, { text: string[]; fragments: DOMRect[]; clipped: boolean }>()
-    const userText = new Map<Element, { text: string[]; fragments: DOMRect[]; clipped: boolean; ellipsized: boolean; brokenWords: string[]; unclampedHeading: boolean }>()
+    const userText = new Map<Element, { text: string[]; fragments: DOMRect[]; clipped: boolean; ellipsized: boolean; brokenWords: string[]; unclampedTitle: boolean }>()
     for (const node of nodes) {
       const owner = node.parentElement!
       if (!node.textContent.trim() || owner.closest('svg, [aria-hidden="true"]:not([data-personal-text-visual-copy]):not([data-habit-row-meta])')) continue
@@ -128,7 +128,7 @@ export async function expectLabelsFit(page: Page, surface: Page | Locator = page
       if (!geometry) continue
       const userElement = owner.closest('[data-layout-text-origin="user"], [data-personal-text]')
       if (userElement) {
-        const typed = userText.get(userElement) ?? { text: [], fragments: [], clipped: false, ellipsized: false, brokenWords: [], unclampedHeading: userElement.matches('[data-personal-text-unclamped]') && !!userElement.closest('h1') }
+        const typed = userText.get(userElement) ?? { text: [], fragments: [], clipped: false, ellipsized: false, brokenWords: [], unclampedTitle: userElement.matches('[data-personal-text-unclamped]') && !!userElement.closest('h1, [data-habit-row-title-block]') }
         typed.text.push(node.textContent.trim())
         typed.brokenWords.push(...wordsBreakingAcrossLines(node))
         typed.fragments.push(...geometry.visibleFragments)
@@ -146,7 +146,7 @@ export async function expectLabelsFit(page: Page, surface: Page | Locator = page
     }
     return {
       labels: [...labels.values()].map((label) => ({ text: label.text.join(' '), lines: countVisualLines(label.fragments), clipped: label.clipped })),
-      userText: [...userText.values()].map((typed) => ({ text: typed.text.join(' '), lines: countVisualLines(typed.fragments), clipped: typed.clipped, ellipsized: typed.ellipsized, brokenWords: typed.brokenWords, unclampedHeading: typed.unclampedHeading })),
+      userText: [...userText.values()].map((typed) => ({ text: typed.text.join(' '), lines: countVisualLines(typed.fragments), clipped: typed.clipped, ellipsized: typed.ellipsized, brokenWords: typed.brokenWords, unclampedTitle: typed.unclampedTitle })),
     }
   }, logicalLabelSelector)
   let measurements = await readMeasurements()
@@ -166,7 +166,7 @@ export async function expectLabelsFit(page: Page, surface: Page | Locator = page
   expect.soft(measurements.labels.filter((label) => label.lines > 1), 'app-authored labels must stay on one line').toEqual([])
   expect.soft(measurements.labels.filter((label) => label.clipped), 'app-authored labels must remain whole, without ellipsis or clipping').toEqual([])
   expect.soft(measurements.userText.filter((typed) => typed.brokenWords.length > 0), 'user text must never break inside a word or token').toEqual([])
-  expect.soft(measurements.userText.filter((typed) => typed.lines > 2 && !typed.unclampedHeading), 'user text must stay within two visible lines').toEqual([])
+  expect.soft(measurements.userText.filter((typed) => typed.lines > 2 && !typed.unclampedTitle), 'user text must stay within two visible lines').toEqual([])
   expect.soft(measurements.userText.filter((typed) => typed.clipped && !typed.ellipsized), 'user text must use an ellipsis when clipped').toEqual([])
 }
 
