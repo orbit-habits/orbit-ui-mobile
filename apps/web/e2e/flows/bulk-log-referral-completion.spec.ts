@@ -40,6 +40,13 @@ async function signInReferrer(request: APIRequestContext, email: string, languag
   return { referrerId: userId, code: dashboard.code }
 }
 
+type ReferredAccount = { createdAtUtc: string; trialEndsAt: string }
+
+function readReferredAccount(referredId: string): ReferredAccount {
+  const [createdAtUtc = '', trialEndsAt = ''] = psql(`SELECT "CreatedAtUtc", COALESCE("TrialEndsAt"::text, '') FROM "Users" WHERE "Id" = ${quote(referredId)};`).trim().split('|')
+  return { createdAtUtc, trialEndsAt }
+}
+
 function seedPendingReferral(referrerId: string, referredId: string) {
   psql(`
     DELETE FROM "Referrals" WHERE "ReferredUserId" = ${quote(referredId)} OR "ReferrerId" = ${quote(referrerId)};
@@ -54,13 +61,17 @@ function seedPendingReferral(referrerId: string, referredId: string) {
   `)
 }
 
-function clearReferralState(referrerId: string, referredId: string) {
+function clearReferralState(referrerId: string, referredId: string, account: ReferredAccount) {
   psql(`
     DELETE FROM "Referrals" WHERE "ReferredUserId" = ${quote(referredId)} OR "ReferrerId" = ${quote(referrerId)};
     UPDATE "Users"
       SET "ReferredByUserId" = NULL,
           "BonusProExpiresAtUtc" = NULL
       WHERE "Id" IN (${quote(referredId)}, ${quote(referrerId)});
+    UPDATE "Users"
+      SET "CreatedAtUtc" = ${quote(account.createdAtUtc)}::timestamptz,
+          "TrialEndsAt" = ${account.trialEndsAt ? `${quote(account.trialEndsAt)}::timestamptz` : 'NULL'}
+      WHERE "Id" = ${quote(referredId)};
   `)
 }
 
@@ -83,6 +94,7 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
         await guestContext.close()
       }
 
+      const account = readReferredAccount(referredId)
       try {
         seedPendingReferral(referrerId, referredId)
         expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
@@ -140,7 +152,7 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
         expect(afterThirdDay.stats.successfulReferrals).toBe(1)
         expect(afterThirdDay.stats.pendingReferrals).toBe(0)
       } finally {
-        clearReferralState(referrerId, referredId)
+        clearReferralState(referrerId, referredId, account)
         await referrerRequest.dispose()
       }
     })
