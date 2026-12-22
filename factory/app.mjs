@@ -131,8 +131,10 @@ const ended = (log) => {
 
 export async function until(name, check, seconds, log) {
   const end = Date.now() + seconds * 1000
-  while (Date.now() < end && !ended(log)) {
+  // A blocking call elsewhere (`spawnSync` of the API build) can hold the event loop past `end`: the last check still runs.
+  while (!ended(log)) {
     if (await check()) return
+    if (Date.now() >= end) break
     await sleep(500)
   }
   const tail = log && existsSync(log) ? `\n${readFileSync(log, "utf8").slice(-2500)}` : ""
