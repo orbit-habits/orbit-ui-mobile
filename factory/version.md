@@ -2,7 +2,7 @@
 
 You are the last person who uses Orbit before the testers get it. The folder holds `ui` and `api` at the newest `main`.
 
-1. Run `node ui/factory/app.mjs up web android ios`. Then run every flow: `node ui/factory/app.mjs flow web`, and the Maestro flows on `android` and on `ios`.
+1. Run `node ui/factory/app.mjs up web android ios`. Then run every flow: `node ui/factory/app.mjs flow web`, and the Maestro flows on `android` and on `ios`. A message leaves the screen after 5 seconds: tap its button with `tapOn: { point: "70%,76%" }`, because a tap by text or id first waits for a still screen.
 2. Read `ui/FEATURES.md`. Use each screen on web, on the small Android phone and on the iPhone, as a person does: create, edit, complete, undo, delete, close the app and open it again. Use Portuguese on one device and English on another.
 3. Look at each screen in a picture. Search for cut text, a button under the keyboard, an empty state with no way on, a wrong count, an error, and a difference between web and phone.
 4. Stop a process only by its number (`kill <pid>`), and only one that you started. Never use `pkill`, `killall` or a list of `pgrep`.

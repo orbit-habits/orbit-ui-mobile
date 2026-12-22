@@ -17,7 +17,7 @@ Your folder holds three checkouts on your own branch: `ui` (web, iPhone, Android
 5. Run the flow again: it must pass. Then look at the screen yourself at 360 by 640, in light and dark, and scroll to the end. Take a picture and look at it. Fix what looks wrong.
 6. Run the type check and the tests of each workspace that you changed. Commit in each checkout with one clear message. Then run `node ui/factory/proof.mjs` (your flows fail on the old code and pass on yours). It must pass on your last commit. The factory runs it again when a file changed after its pass. CI runs the complete suites on the pull request, and a red CI comes back to you.
 
-To drive the web app by hand, write a short Playwright script in your folder. To drive a phone by hand, use `maestro` with the device that `app.mjs` prints. After an API edit, run `node ui/factory/app.mjs stop api` and start it again.
+To drive the web app by hand, write a short Playwright script in your folder. To drive a phone by hand, use `maestro` with the device that `app.mjs` prints. After an API edit, run `node ui/factory/app.mjs stop api` and start it again. A message leaves the screen after 5 seconds: tap its button with `tapOn: { point: "70%,76%" }`, because a tap by text or id first waits for a still screen.
 
 ## Limits
 
