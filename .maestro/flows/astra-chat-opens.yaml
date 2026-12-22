@@ -20,8 +20,11 @@ tags:
 - tapOn: "What would you like to do.|O que você quer fazer."
 - inputText: Change Habit 1 to Tuesdays and Thursdays
 - tapOn: "Send|Enviar"
+# With the keyboard open, a small screen shows only the end of the card. Only the card of Astra has a Save, so the days are not only the ones of the sent message.
+- hideKeyboard
 - extendedWaitUntil:
-    visible: ".*(Tue|ter).*(Thu|qui).*"
+    visible: "Save|Salvar"
     timeout: 90000
+- assertVisible: ".*(Tue|ter).*(Thu|qui).*"
 - assertNotVisible: "Failed to send message.*|Falha ao enviar.*"
 - assertNotVisible: "An error occurred|Ocorreu um erro"

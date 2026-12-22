@@ -12,10 +12,11 @@ appId: org.useorbit.app
 - tapOn: "What would you like to do.|O que você quer fazer."
 - inputText: Ask me a choice
 - tapOn: "Send|Enviar"
+# With the keyboard open, a small screen shows only the end of the card.
+- hideKeyboard
 - extendedWaitUntil:
     visible: "What do you want to build.*"
     timeout: 120000
-- hideKeyboard
 # Dpad Up takes the focus off the composer, so the card's Send settles the card with no focus move.
 - runFlow:
     when:

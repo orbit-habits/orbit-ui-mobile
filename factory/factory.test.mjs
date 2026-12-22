@@ -9,7 +9,7 @@ import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, read
 import { apiEnvironment, slotOf, startOnce } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, scriptTestsOf, testFilter } from "./proof.mjs"
-import { evaluated, newestGreen, nextMobile } from "./release.mjs"
+import { evaluated, greenOf, newestAllowed, nextMobile } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, poolOf, loadedBy, queueOf, reasonOf, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { sleep } from "./shared.mjs"
 
@@ -127,6 +127,9 @@ test("agy reads its prompt as an event and gives its answer or its error", () =>
   assert.deepEqual(readEvents("agy", [start, end({ status: "SUCCESS", response: "ok" })]), { session: "s", text: "ok", failed: null, restUntil: null, week: null })
   assert.equal(readEvents("agy", [start, end({ status: "ERROR", error: "RESOURCE_EXHAUSTED (code 429)" })], 0).restUntil, 30 * 60 * 1000)
   assert.equal(isLost("MODEL_CAPACITY_EXHAUSTED"), true)
+  assert.equal(isLost("NOT_FOUND (code 404): Requested entity was not found."), true)
+  assert.equal(isLost("UNAVAILABLE (code 503): The service is currently unavailable."), true)
+  assert.equal(isLost("INVALID_ARGUMENT (code 400): The prompt is too long."), false)
 })
 
 test("both engines give the used share of the week", () => {
@@ -421,9 +424,16 @@ test("one report of dotnet test gives the result of each API test file", () => {
 })
 
 test("a release takes the newest commit that every suite passed", () => {
-  assert.equal(newestGreen(["c", "b", "a"], [["a", "b"], ["c", "b"]]), "b")
-  assert.equal(newestGreen(["c"], [["c"], []]), null)
-  assert.equal(newestGreen(["c", "b"], []), "c")
+  assert.deepEqual(greenOf(["c", "b", "a"], [["a", "b"], ["c", "b", "a"]]), ["b", "a"])
+  assert.deepEqual(greenOf(["c"], [["c"], []]), [])
+  assert.deepEqual(greenOf(["c", "b"], []), ["c", "b"])
+})
+
+test("production takes the newest API commit whose AI passed the evaluation, and never an AI that did not pass", () => {
+  const withAi = (...commits) => (sha) => commits.includes(sha)
+  assert.equal(newestAllowed(["d", "c", "b", "live"], "live", { bringsAi: withAi("d", "c", "b"), passedEvaluation: (sha) => sha === "b" }), "b")
+  assert.equal(newestAllowed(["d", "c", "live"], "live", { bringsAi: withAi("d"), passedEvaluation: () => false }), "c")
+  assert.equal(newestAllowed(["d", "c", "live", "a"], "live", { bringsAi: withAi("d", "c"), passedEvaluation: () => false }), null)
 })
 
 test("Android and iPhone share the next version, and each store keeps its counter", () => {
