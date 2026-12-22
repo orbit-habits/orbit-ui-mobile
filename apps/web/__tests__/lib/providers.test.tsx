@@ -7,9 +7,11 @@ vi.mock('@tanstack/react-query', () => ({
   ),
 }))
 
-vi.mock('@/lib/query-client', () => ({
-  getQueryClient: vi.fn().mockReturnValue({}),
-}))
+vi.mock('@/lib/query-client', async () => {
+  const { QueryClient } = await import('@tanstack/query-core')
+  const queryClient = new QueryClient()
+  return { getQueryClient: vi.fn().mockReturnValue(queryClient) }
+})
 
 vi.mock('@/components/service-worker-bridge', () => ({
   ServiceWorkerBridge: () => <div data-testid="service-worker-bridge" />,
