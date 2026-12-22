@@ -1,4 +1,4 @@
-# On a busy phone, the delete confirmation sheet shows both footer buttons whole above the bottom edge of the screen, each time it opens.
+# On a busy phone, the delete confirmation sheet shows both footer buttons whole above the bottom edge of the screen, each of five times it opens.
 appId: org.useorbit.app
 tags:
   - busy-android
@@ -14,7 +14,7 @@ tags:
     timeout: 20000
 - runScript: parts/busy-android-layout.js
 - repeat:
-    times: 3
+    times: 5
     commands:
       - tapOn:
           text: "More actions|Mais ações"
