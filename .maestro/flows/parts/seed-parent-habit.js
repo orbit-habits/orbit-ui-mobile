@@ -16,12 +16,25 @@ const send = (path, body, token) => {
   if (response.status >= 300) throw new Error(`Could not call ${path}: ${response.status} ${response.body}`)
   return response
 }
-send('auth/send-code', { email: EMAIL, language: 'pt-BR' })
-const { token } = json(send('auth/verify-code', { email: EMAIL, code: CODE, language: 'pt-BR' }).body)
+const language = typeof LANGUAGE === 'undefined' ? 'pt-BR' : LANGUAGE
+send('auth/send-code', { email: EMAIL, language })
+const { token } = json(send('auth/verify-code', { email: EMAIL, code: CODE, language }).body)
+if (typeof LANGUAGE !== 'undefined') {
+  const zone = http.put(`${API}/api/profile/timezone`, {
+    headers: { ...headers, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  })
+  if (zone.status >= 300) throw new Error(`Could not set the time zone: ${zone.status} ${zone.body}`)
+  const savedLanguage = http.put(`${API}/api/profile/language`, {
+    headers: { ...headers, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ language }),
+  })
+  if (savedLanguage.status >= 300) throw new Error(`Could not set the language: ${savedLanguage.status} ${savedLanguage.body}`)
+}
 // The account has no time zone before the app signs in, so the API takes UTC, which is already tomorrow on a late evening in Brazil.
 const now = new Date()
 const dueDate = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
 const daily = { frequencyUnit: 'Day', frequencyQuantity: 1, dueDate }
 const parent = json(send('habits', { title: PARENT, ...daily }, token).body)
 send(`habits/${parent.id}/sub-habits`, { title: CHILD, dueDate }, token)
-send('habits', { title: PLAIN, ...daily }, token)
+if (typeof PLAIN !== 'undefined') send('habits', { title: PLAIN, ...daily }, token)
