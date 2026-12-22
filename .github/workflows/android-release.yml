@@ -28,6 +28,14 @@ on:
           - internal
           - open
           - production
+      release_status:
+        description: completed sends the release to review. draft keeps it in Play Console, where the countries go in with it
+        required: false
+        type: choice
+        options:
+          - completed
+          - draft
+        default: completed
       clear_cache:
         description: Clear Gradle cache before building
         required: false
@@ -474,7 +482,7 @@ jobs:
           packageName: ${{ env.PLAY_PACKAGE_NAME }}
           releaseFiles: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
           tracks: ${{ env.PLAY_TRACK }}
-          status: completed
+          status: ${{ inputs.release_status || 'completed' }}
           mappingFile: apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
 
       - name: Record Android deployment
