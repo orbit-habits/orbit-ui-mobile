@@ -63,6 +63,7 @@ jobs:
         include:
           - { project: jsdom, shard: 1, total: 2 }
           - { project: jsdom, shard: 2, total: 2 }
+          - { project: cross-app, shard: 1, total: 1 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

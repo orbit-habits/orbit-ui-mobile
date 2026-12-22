@@ -333,6 +333,20 @@ test("the check runs only what the change reaches", () => {
   assert.deepEqual(commandsOf({ api: ["src/A.cs"] }, roots).map(({ name }) => name), ["api"])
 })
 
+test("the web tests of the check run the jsdom and the cross-app projects, also for a change of the phone app", () => {
+  const roots = { ui: "/ui", api: "/api", landing: "/landing" }
+  for (const path of ["apps/web/a.tsx", "apps/mobile/a.tsx", "apps/desktop/a.ts"]) {
+    const web = commandsOf({ ui: [path] }, roots).find(({ name }) => name === "tests apps/web")
+    assert.ok(web, path)
+    assert.ok(web.args.includes("--project=jsdom") && web.args.includes("--project=cross-app"), path)
+  }
+})
+
+test("the main suites run the cross-app project of apps/web", () => {
+  const main = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows", "test.yml"), "utf8")
+  assert.match(main, /project: cross-app,/)
+})
+
 test("a stop reaches each process under the agent, also a shell in its own process group", () => {
   const table = ["  1     0", "500     1", "510   500", "520   510", "521   510", "600     1", "610   600"].join("\n")
   assert.deepEqual(treeOf(table, [500]).sort(), [510, 520, 521])

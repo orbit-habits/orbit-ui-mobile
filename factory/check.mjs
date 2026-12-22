@@ -65,9 +65,11 @@ export function commandsOf({ ui: uiPaths = [], api: apiPaths = [], landing: land
     if (files.length > 0) commands.push({ name: `lint ${workspace}`, cwd: join(roots.ui, workspace), program: bin("eslint"), args: ["--", ...files] })
   }
   const shared = code.some((path) => path.startsWith("packages/shared/"))
+  // WHY: the cross-app project of apps/web reads files of apps/mobile and apps/desktop, so a change there reaches it. https://github.com/orbit-habits/orbit-tickets/issues/3054
+  const readsOtherApps = (workspace) => workspace === "apps/web" && code.some((path) => /^apps\/(?:mobile|desktop)\//.test(path))
   for (const workspace of ["apps/web", "apps/mobile", "packages/shared"]) {
-    if (!shared && !code.some((path) => path.startsWith(`${workspace}/`))) continue
-    const project = workspace === "apps/web" ? ["--project=jsdom"] : []
+    if (!shared && !readsOtherApps(workspace) && !code.some((path) => path.startsWith(`${workspace}/`))) continue
+    const project = workspace === "apps/web" ? ["--project=jsdom", "--project=cross-app"] : []
     commands.push({ name: `tests ${workspace}`, cwd: join(roots.ui, workspace), program: bin("vitest"), args: ["run", "--changed", "origin/main", "--passWithNoTests", ...project] })
   }
   if (browserTests.length > 0) commands.push({ name: "browser tests apps/web", cwd: join(roots.ui, "apps/web"), program: bin("vitest"), args: ["run", "--project=chromium", "--passWithNoTests", ...browserTests] })
