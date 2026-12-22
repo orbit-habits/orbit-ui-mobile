@@ -34,6 +34,7 @@ interface HabitRowContentProps {
   titleTone: 'fg1' | 'fg2' | 'fg3'
   tintTitle?: boolean
   expanded?: boolean
+  fullTitle?: boolean
   largeText?: boolean
   metaFeedback: HabitRowMetaFeedback
   visibleMetaParts: HabitRowMetaPart[]
@@ -49,6 +50,7 @@ export function HabitRowContent({
   titleTone,
   tintTitle = false,
   expanded = false,
+  fullTitle = false,
   largeText = false,
   metaFeedback,
   visibleMetaParts,
@@ -60,7 +62,7 @@ export function HabitRowContent({
   const description = stripInlineMarkdown(habit.description ?? '')
   return (
     <View testID="habit-row-title-block" onLayout={(event) => onContentWidth?.(event.nativeEvent.layout.width)} style={styles.titleBlock}>
-      <PersonalText expanded={expanded} size={titleSize} weight={500} leading="readable" tone={titleTone} pressTint={tintTitle ? metaFeedback.textStyle : undefined}>
+      <PersonalText expanded={expanded} unclamped={fullTitle} size={titleSize} weight={500} leading="readable" tone={titleTone} pressTint={tintTitle ? metaFeedback.textStyle : undefined}>
         {habit.title}
       </PersonalText>
 
