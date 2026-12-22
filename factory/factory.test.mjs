@@ -282,6 +282,40 @@ test("a stop ends a server that leaves at once, also before its parent reads its
   rmSync(state, { recursive: true })
 })
 
+test("a stop ends a server that listens on the slot port with no pid file or a dead pid file", async () => {
+  const state = mkdtempSync(join(tmpdir(), "stop-port-"))
+  const children = []
+  const listen = (ignoreTerm = false) =>
+    new Promise((ready) => {
+      const code = `${ignoreTerm ? "process.on('SIGTERM', () => {});" : ""} const s = require('node:http').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port))`
+      const child = spawn("node", ["-e", code], { detached: true, stdio: ["ignore", "pipe", "ignore"] })
+      children.push(child)
+      child.stdout.once("data", (chunk) => ready({ child, port: Number(String(chunk).trim()) }))
+    })
+  try {
+    const first = await listen(false)
+    const firstEnded = new Promise((done) => first.child.once("exit", (_, signal) => done(signal)))
+    stop({ state, ports: { api: first.port } }, "api")
+    assert.equal(await Promise.race([firstEnded, sleep(2000).then(() => "still-running")]), "SIGTERM")
+
+    const second = await listen(true)
+    const secondEnded = new Promise((done) => second.child.once("exit", (_, signal) => done(signal)))
+    writeFileSync(join(state, "api.pid"), "999999")
+    stop({ state, ports: { api: second.port } }, "api")
+    assert.equal(await Promise.race([secondEnded, sleep(5000).then(() => "still-running")]), "SIGKILL")
+    assert.equal(existsSync(join(state, "api.pid")), false)
+  } finally {
+    for (const child of children) {
+      try {
+        process.kill(child.pid, "SIGKILL")
+      } catch {
+        // The test server already exited.
+      }
+    }
+    rmSync(state, { recursive: true, force: true })
+  }
+})
+
 test("two phones that ask for Metro at once start one Metro", async () => {
   const started = new Map()
   let starts = 0

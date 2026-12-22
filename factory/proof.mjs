@@ -145,7 +145,7 @@ async function start({ web, phone }) {
 /** Puts the old code in the checkouts with the new flows on top, runs `work`, and puts the change back. */
 async function onOldCode(flows, changed, work) {
   const checkouts = [
-    { name: "ui", cwd: ui, keep: ["factory", "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro", ...(flows.scripts ?? [])] },
+    { name: "ui", cwd: ui, keep: [...(needsFlow(changed) ? ["factory"] : []), "apps/web/e2e", "apps/web/playwright.flows.config.ts", ".maestro", ...(flows.scripts ?? [])] },
     { name: "api", cwd: api, keep: flows.api },
   ].filter(({ name }) => changed[name]?.length > 0)
   const heads = checkouts.map(({ cwd }) => git(cwd, "symbolic-ref", "--short", "HEAD"))
