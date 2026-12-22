@@ -65,7 +65,7 @@ For each approved finding, follow the ticket rules of `/ticket`: the body sectio
 - **Labels:** one `repo:*` from the location, one type label and one parity label for a ui ticket. An api fix that a ui ticket needs blocks that ticket.
 - One fix and one pull request make one ticket. Fold findings that share a fix.
 
-Create each ticket with `gh issue create -R thomasluizon/orbit-tickets --title "<title>" --body-file <file> --label Bug`. Copy each number from the output.
+Create each ticket with the `gh issue create` command of `/ticket` and the label `Bug`. Copy each number from the output.
 
 With no verified finding, create nothing. Report that the audit is clean and that the gates own the mechanical layer.
 

@@ -35,7 +35,7 @@ The command starts the app with its own API and database. Add `android` and `ios
 
 ## Delivery
 
-`factory/README.md` explains how the factory delivers each ticket of `thomasluizon/orbit-tickets`.
+`factory/README.md` explains how the factory delivers each ticket of `orbit-habits/orbit-tickets`.
 
 ## Documents
 

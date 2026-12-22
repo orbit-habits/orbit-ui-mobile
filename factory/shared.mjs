@@ -7,7 +7,7 @@ import { promisify } from "node:util"
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const ROOT = process.env.ORBIT_FACTORY_ROOT ?? join(homedir(), "Developer", "orbit-factory")
-export const TICKETS = "thomasluizon/orbit-tickets"
+export const TICKETS = "orbit-habits/orbit-tickets"
 export const REPOSITORIES = {
   ui: "orbit-habits/orbit-ui-mobile",
   api: "orbit-habits/orbit-api",
