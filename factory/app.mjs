@@ -405,7 +405,8 @@ async function upAndroid(target) {
   const [file] = await Promise.all([app, upMetro(target)])
   const installed = adb("install", "-r", "-d", "-g", file)
   if (installed.status !== 0) throw new Error(`adb install: ${installed.stderr || installed.stdout}`)
-  for (const scale of ["window_animation_scale", "transition_animation_scale"]) adb("shell", "settings", "put", "global", scale, "0")
+  // The phone runs its animations as the phone of a person does: with them off, the app draws no motion and hides a defect of it.
+  for (const scale of ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]) adb("shell", "settings", "put", "global", scale, "1")
   openFresh.android(target)
   return { serial }
 }
