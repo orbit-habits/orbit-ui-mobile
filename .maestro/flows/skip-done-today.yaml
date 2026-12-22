@@ -9,6 +9,15 @@ tags:
     env:
       EMAIL: ${PRO_EMAIL}
       COUNT: 1
+# A busy Mac starves the emulator: Android covers the first screen with "System UI isn't responding", and the first screen comes late.
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 300000
 - runFlow:
     file: parts/sign-in.yaml
     env:
