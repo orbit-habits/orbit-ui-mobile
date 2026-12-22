@@ -178,3 +178,65 @@ for (const blockingHook of ['onTestModuleEnd', 'onTestRunEnd']) {
     expect(result.code).toBe(0)
   }, 15_000)
 }
+
+it('never reports a warning or failure before the full monotonic deadline across sub-millisecond phase boundaries', async () => {
+  const directory = await mkdtemp(path.join(webRoot, '.tmp-vitest-stall-'))
+  directories.push(directory)
+  await writeFile(path.join(directory, 'environment.mjs'), `export default {
+    name: 'stalled-environment', viteEnvironment: 'ssr',
+    setup() { return { teardown() { return new Promise(() => {}) } } }
+  }`)
+  const sampleCount = 20
+  for (let index = 0; index < sampleCount; index += 1) {
+    await writeFile(path.join(directory, `stalled-${String(index).padStart(2, '0')}.test.ts`), `import { it } from 'vitest'
+      it('passed before teardown', () => {})`)
+  }
+  await writeFile(path.join(directory, 'vitest.config.mts'), `
+    import { ChildProcess } from 'node:child_process'
+    import webConfig from ${JSON.stringify(path.join(webRoot, 'vitest.config.ts'))}
+    import { createStallDiagnostics } from ${JSON.stringify(path.join(webRoot, 'vitest/stall-diagnostics.ts'))}
+    setInterval(() => {}, 1).unref()
+    let finishedCount = 0
+    const originalEmit = ChildProcess.prototype.emit
+    ChildProcess.prototype.emit = function submillisecondAlignedEmit(event: string, message: unknown, ...rest: unknown[]) {
+      if (event === 'message' && typeof message === 'object' && message !== null && 'type' in message && message.type === 'testfileFinished') {
+        const fraction = ((finishedCount % ${sampleCount}) + 0.5) / ${sampleCount}
+        finishedCount += 1
+        let target = Math.floor(performance.now()) + fraction
+        if (target <= performance.now()) target += 1
+        while (performance.now() < target) {}
+      }
+      return originalEmit.call(this, event, message, ...rest)
+    }
+    const diagnostics = createStallDiagnostics(2000)
+    export default {
+      ...webConfig,
+      test: {
+        ...webConfig.test, root: ${JSON.stringify(directory)}, projects: undefined,
+        name: 'chromium', include: ['*.test.ts'], setupFiles: [], maxWorkers: 4,
+        environment: './environment.mjs', teardownTimeout: 1200,
+        testTimeout: 5000, hookTimeout: 5000, ...diagnostics,
+      }
+    }
+  `)
+  const failure = await execute(process.execPath, [
+    path.join(repositoryRoot, 'node_modules/vitest/vitest.mjs'),
+    'run', '--config', path.join(directory, 'vitest.config.mts'),
+  ], { cwd: directory, timeout: 25_000, maxBuffer: 1024 * 1024 }).then(
+    (result) => ({ code: 0 as number | string, output: result.stdout + result.stderr }),
+    (cause: Error & { code: number | string; stdout: string; stderr: string }) => ({ code: cause.code, output: cause.stdout + cause.stderr }),
+  )
+  expect(failure.code).toBe(1)
+  const lines = failure.output.split('\n')
+  const stillRunning = lines.filter((line) => line.includes('[vitest phase] still running:'))
+  const unfinished = lines.filter((line) => line.includes('[vitest phase] unfinished after 1200ms:'))
+  expect(stillRunning).toHaveLength(sampleCount)
+  expect(unfinished).toHaveLength(sampleCount)
+  for (const line of stillRunning) {
+    expect(line).toMatch(/still running: .* > teardown \(\d{4,}ms elapsed\)/)
+  }
+  for (const line of unfinished) {
+    const elapsedMs = Number(/\((\d+)ms elapsed\)/.exec(line)?.[1])
+    expect(elapsedMs).toBeGreaterThanOrEqual(1200)
+  }
+}, 30_000)
