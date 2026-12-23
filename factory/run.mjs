@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url"
 import { agentLog, home, isLate, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { dailyCases } from "./daily-cases.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
+import { DRAFT_LABEL, hourlyIntake, modelOf } from "./intake.mjs"
 import { inWindow, nightOf, release } from "./release.mjs"
 import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, online, readJson, say, sh, sleep } from "./shared.mjs"
 
@@ -70,7 +71,7 @@ export function queueOf(tickets, busy = new Set(), begun = () => false) {
   const rank = (ticket) => (urgent.has(ticket.number) ? 0 : labels(ticket).includes("Bug") ? 1 : 2)
   return tickets
     .filter((ticket) => !busy.has(ticket.number))
-    .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log"))
+    .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log" || name === DRAFT_LABEL))
     .filter((ticket) => begun(ticket.number) || !blockersOf(ticket).some((number) => open.has(number)))
     .sort((a, b) => begun(b.number) - begun(a.number) || rank(a) - rank(b) || a.number - b.number)
 }
@@ -273,6 +274,14 @@ let evaluationKey
 const evaluationKeyOf = () => {
   evaluationKey ??= spawnSync("aws", ["ssm", "get-parameter", "--with-decryption", "--name", EVALUATION_KEY, "--query", "Parameter.Value", "--output", "text"], { encoding: "utf8" }).stdout?.trim() || null
   return evaluationKey ? { ORBIT_EVAL_KEY: evaluationKey } : {}
+}
+
+/** The first Claude account answers for the intake: it reads text of strangers, and only Claude runs with no tools. */
+const intakeModel = () => async (prompt) => {
+  const current = config()
+  const account = current.accounts.find(({ engine }) => engine === "claude")
+  if (!account) throw new Error("the intake needs a Claude account in config.json")
+  return await modelOf({ account, ...modelsOf(current, account)[0] })(prompt)
 }
 
 /** The models of an account, one for each attempt. The second one also reviews. An account with one model takes only first attempts. */
@@ -786,6 +795,7 @@ async function main(only) {
   let newerSince = null
   let producing = false
   let collecting = false
+  let intaking = false
   const runs = readdirSync(join(ROOT, "runs"))
   // A begun run of a ticket that closed on the way never goes on, so its checkouts go too.
   const closed = new Set((await Promise.all(runs.filter(isBegun).map(async (entry) =>
@@ -836,6 +846,11 @@ async function main(only) {
       // It runs beside the tickets and writes its own line, so a missing access or a down API stops nothing else.
       collecting = true
       dailyCases({ source: sourceOf("ui"), prepare: packages }).finally(() => (collecting = false))
+    }
+    if (only === null && !intaking) {
+      // The mail and the store reviews. It runs beside the tickets, and a missing access writes one line an hour.
+      intaking = true
+      hourlyIntake({ ask: intakeModel() }).finally(() => (intaking = false))
     }
     for (const ticket of queue) {
       const slot = placeOf(ticket.number)
