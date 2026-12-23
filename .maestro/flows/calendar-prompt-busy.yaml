@@ -1,0 +1,31 @@
+# On a busy Android phone right after sign-in, the calendar import prompt opens with both of its buttons whole above the bottom edge of the screen.
+# The app keeps a dismissed prompt hidden for the last account until it restarts, so the sign-ins take turns between the two accounts.
+appId: org.useorbit.app
+tags:
+  - busy-android
+  - regression-android
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: parts/sign-in-again-calendar-prompt-busy.yaml
+          env:
+            EMAIL: ${PRO_EMAIL}
+      - runFlow:
+          file: parts/sign-in-again-calendar-prompt-busy.yaml
+          env:
+            EMAIL: ${EMAIL}
+      - runFlow:
+          file: parts/sign-in-again-calendar-prompt-busy.yaml
+          env:
+            EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Habit 1|Importar agenda.|Import calendar."
+    timeout: 60000

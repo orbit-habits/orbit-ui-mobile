@@ -56,7 +56,7 @@ tags:
       - extendedWaitUntil:
           visible: "Delete|Apagar"
           timeout: 180000
-      # The phone is loaded from the tap until the sheet is closed, so the sheet always opens on a busy phone, however slow the steps before it.
+      # The phone freezes the app from the tap until the sheet is open, so the sheet always opens on a busy phone, however slow the steps before it.
       - runScript:
           file: parts/busy-android-layout.js
           env:
@@ -65,6 +65,12 @@ tags:
       - extendedWaitUntil:
           visible: "Delete this habit.|Apagar este hábito."
           timeout: 180000
+      - waitForAnimationToEnd
+      # Maestro reads the screen of a stopped app slowly, so the load ends once the sheet is open, and the size that the sheet took while it opened stays.
+      - runScript:
+          file: parts/busy-android-layout.js
+          env:
+            MODE: "normal"
       - waitForAnimationToEnd
       - runFlow:
           when:
@@ -82,10 +88,6 @@ tags:
       - assertVisible: "Cancel|Cancelar"
       - assertVisible: "Delete habit|Apagar hábito"
       - tapOn: "Cancel|Cancelar"
-      - runScript:
-          file: parts/busy-android-layout.js
-          env:
-            MODE: "normal"
       - extendedWaitUntil:
           visible: "Habit 1"
           timeout: 180000
