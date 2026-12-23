@@ -65,7 +65,17 @@ appId: org.useorbit.app
 # The first sign-in on a cold phone leaves a blank screen for over 30 seconds while the screens load, so the wait above is long.
 # Maestro counts a timeout from the last input, so this one also covers the wait for Today. On a busy Mac the sheet can open more than a minute later.
 - extendedWaitUntil:
-    visible: "Maybe later|Talvez depois"
+    visible: "Maybe later|Talvez depois|A new version is in the store|Uma versão nova está na loja"
     timeout: 120000
+# On iPhone the App Store can list a newer version than this development build, and its update sheet opens before the calendar prompt.
+- runFlow:
+    when:
+      visible: "A new version is in the store|Uma versão nova está na loja"
+    commands:
+      - tapOn: "Later|Depois"
+      - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible: "Maybe later|Talvez depois"
+          timeout: 120000
 - tapOn: "Maybe later|Talvez depois"
 - waitForAnimationToEnd
