@@ -84,6 +84,9 @@ const LOST = new RegExp(`${OFFLINE.source}|API Error: (5\\d\\d|Connection)|overl
 /** A lost network or a busy model server ended the run. The session and the files are whole, so the agent can go on. */
 export const isLost = (failed) => failed !== null && LOST.test(failed)
 
+/** The time of the run ended it. The session and the files are whole, so the agent can go on. */
+export const isLate = (failed) => typeof failed === "string" && /^stopped after [\d.]+ minutes$/.test(failed)
+
 /** Reads the JSON lines of an engine into { session, text, failed, restUntil, week }. `week` is the used share of the weekly quota. */
 export function readEvents(engine, lines, now = Date.now()) {
   const result = { session: null, text: "", failed: null, restUntil: null, week: null }
