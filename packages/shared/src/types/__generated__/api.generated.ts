@@ -7781,7 +7781,8 @@ export const PostApiHabitsBulkSkipBody = zod.object({
   "items": zod.array(zod.object({
   "habitId": zod.uuid(),
   "date": zod.iso.date().nullish(),
-  "skipId": zod.uuid().nullish()
+  "skipId": zod.uuid().nullish(),
+  "toDate": zod.iso.date().nullish()
 }))
 })
 
@@ -8493,7 +8494,6 @@ export const getApiProfileResponseCurrentStreakRegExpTwo = new RegExp('^-?(?:0|[
 export const getApiProfileResponseLongestStreakRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiProfileResponseStreakFreezesAvailableRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiProfileResponseUses24HourClockDefault = true;
-export const getApiProfileResponseProactiveAstraEnabledDefault = false;
 export const getApiProfileResponseActiveApiKeyCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiProfileResponseMascotMotionEnabledDefault = true;
 
@@ -8508,7 +8508,7 @@ export const GetApiProfileResponse = zod.object({
   "hasCompletedTour": zod.boolean(),
   "hasCreatedFirstHabit": zod.boolean(),
   "hasLoggedFirstHabit": zod.boolean(),
-  "hasTriedAstra": zod.boolean(),
+  "hasTriedAi": zod.boolean(),
   "hasCompletedOnboardingChecklist": zod.boolean(),
   "language": zod.string().nullable(),
   "plan": zod.string(),
@@ -8540,6 +8540,9 @@ export const GetApiProfileResponse = zod.object({
   "canViewGamification": zod.boolean(),
   "handle": zod.string().nullable(),
   "socialOptIn": zod.boolean(),
+  "proactiveAiEnabled": zod.boolean(),
+  "hasTriedAstra": zod.boolean(),
+  "proactiveAstraEnabled": zod.boolean(),
   "uses24HourClock": zod.boolean().default(getApiProfileResponseUses24HourClockDefault),
   "publicProfile": zod.union([zod.null(),zod.object({
   "enabled": zod.boolean(),
@@ -8550,7 +8553,6 @@ export const GetApiProfileResponse = zod.object({
   "showAchievements": zod.boolean(),
   "showTopHabits": zod.boolean()
 })]).optional(),
-  "proactiveAstraEnabled": zod.boolean().default(getApiProfileResponseProactiveAstraEnabledDefault),
   "marketingEmailConsent": zod.boolean().nullish(),
   "lastCompletionDate": zod.iso.date().nullish(),
   "activeApiKeyCount": zod.union([zod.int(),zod.stringFormat('int32', getApiProfileResponseActiveApiKeyCountRegExpTwo)]).nullish(),
@@ -8594,6 +8596,20 @@ export const PutApiProfileAiSummaryBody = zod.object({
 export const PutApiProfileAiSummaryResponse = zod.void()
 
 
+export const PutApiProfileProactiveAiHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PutApiProfileProactiveAiBody = zod.object({
+  "enabled": zod.boolean()
+})
+
+export const PutApiProfileProactiveAiResponse = zod.void()
+
+
+/**
+ * @deprecated
+ */
 export const PutApiProfileProactiveAstraHeader = zod.object({
   "api-version": zod.string().optional()
 })
@@ -9470,18 +9486,3 @@ export const GetApiUploadsObjectUserIdFileNameHeader = zod.object({
 })
 
 export const GetApiUploadsObjectUserIdFileNameResponse = zod.void()
-
-
-export const PostApiWaitlistHeader = zod.object({
-  "api-version": zod.string().optional()
-})
-
-export const postApiWaitlistBodyLanguageDefault = `en`;
-
-export const PostApiWaitlistBody = zod.object({
-  "email": zod.string(),
-  "language": zod.string().default(postApiWaitlistBodyLanguageDefault),
-  "turnstileToken": zod.string().nullish()
-})
-
-export const PostApiWaitlistResponse = zod.unknown()
