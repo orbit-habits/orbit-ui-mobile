@@ -2,6 +2,7 @@ const { withEntitlementsPlist, withInfoPlist, withXcodeProject } = require('@exp
 const { copyFileSync, mkdirSync, writeFileSync } = require('node:fs')
 const path = require('node:path')
 const plist = require('@expo/plist')
+const { widgetApiBase } = require('./widget-api-base')
 
 const TARGET = 'OrbitWidgetExtension'
 const SOURCES = ['WidgetState.swift', 'WidgetStore.swift', 'WidgetTimeline.swift', 'WidgetColors.generated.swift', 'OrbitWidget.swift']
@@ -38,7 +39,7 @@ function writeWidgetFiles(config, directory) {
     UIAppFonts: FONTS,
     NSExtension: { NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' },
     OrbitWidgetAppGroup: identifiers.group, OrbitWidgetURL: `${config.scheme}:///`,
-    OrbitWidgetAPIBase: config.ios.bundleIdentifier.endsWith('.staging') ? 'https://api-staging.useorbit.org' : 'https://api.useorbit.org',
+    OrbitWidgetAPIBase: widgetApiBase(config.ios.bundleIdentifier),
     NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
   }))
 }
