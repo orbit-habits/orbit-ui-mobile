@@ -247,16 +247,26 @@ export const setFlags = ({ database }, off = []) =>
 const hasSchema = ({ database }) =>
   run("docker", ["exec", "orbit-factory-postgres", "psql", "-U", "postgres", "-d", database, "-tAc", `SELECT to_regclass('public."EmailChallenges"') IS NOT NULL`]).stdout?.trim() === "t"
 
+/** The development app carries the version of app.json, which the release build replaces, so the local API accepts every version. */
+const DEVELOPMENT_FLOOR = "0.0.0"
+const floorOf = ({ database }) => psql(`SELECT "Value" FROM "AppConfigs" WHERE "Key" = 'MinSupportedVersion'`, database)
+
 async function upApi(target) {
   const { ports, api, state } = target
   const health = `http://localhost:${ports.api}/health`
-  if (tracked(state, "api") && (await answers(health)) && hasSchema(ports)) return
-  await upServices(target)
-  must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
-  await launchApi(target)
-  // The development app carries the version of app.json, which the release build replaces.
-  psql(`UPDATE "AppConfigs" SET "Value" = '0.0.0' WHERE "Key" = 'MinSupportedVersion'`, ports.database)
+  const running = tracked(state, "api") && (await answers(health)) && hasSchema(ports)
+  if (!running) {
+    await upServices(target)
+    must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
+    await launchApi(target)
+  }
+  // An API that an earlier `up` started and then left at its time limit still has the floor and the flags of the migration (#3078).
   setFlags(ports)
+  // A database with no floor row gets the default floor of the API, which is the development floor.
+  if ([DEVELOPMENT_FLOOR, ""].includes(floorOf(ports))) return
+  psql(`UPDATE "AppConfigs" SET "Value" = '${DEVELOPMENT_FLOOR}' WHERE "Key" = 'MinSupportedVersion'`, ports.database)
+  // The API keeps the floor that it read for 30 minutes (AppConfigService), so a running API starts again to read the new one.
+  if (running) await launchApi(target)
 }
 
 async function launchApi(target) {
