@@ -33,9 +33,10 @@ tags:
             visible: "There was a problem loading the project."
           commands:
             - tapOn: "Reload"
+      # On a Mac at load 600 the app takes over four minutes from the link to its first screen, and opening the link again starts the load over, so each attempt waits seven minutes.
       - extendedWaitUntil:
           visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-          timeout: 150000
+          timeout: 420000
 - runFlow: parts/sign-in.yaml
 - extendedWaitUntil:
     visible: "Habit 1"
