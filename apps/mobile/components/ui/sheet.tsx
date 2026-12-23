@@ -61,7 +61,7 @@ export function useSheetHost() {
   return { sheetRef, closeSheet }
 }
 
-// WHY: A busy device can take over 500 ms to lay out the footer and its reserved space. A sheet presented before sheet-footer-space matches the footer height has no room for the buttons, so they sit below the screen edge. The wait only gives up for a footer that never reports a layout, and a frozen app has waited far longer than a busy one.
+// WHY: present() sizes the sheet from the content laid out at that moment, so a busy phone that lays out the footer after 500 ms got a sheet with its buttons below the screen edge. Only a footer that never lays out stops the wait. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetViewController.kt#L914-L939
 const FOOTER_LAYOUT_STALL_MS = 30000
 const PIXEL_ROUNDING_TOLERANCE = 1
 const FOOTER_RESYNC_PX = 1
@@ -130,7 +130,6 @@ export function Sheet({
   const [footerSpaceHeight, setFooterSpaceHeight] = useState(0)
   const [isMounted, setIsMounted] = useState(false)
   const [footerLayoutStalled, setFooterLayoutStalled] = useState(false)
-  const [footerResync, setFooterResync] = useState(false)
   const { t } = useTranslation()
   const closePress = usePressValue()
   const overlayId = useId()
@@ -176,10 +175,6 @@ export function Sheet({
     const timer = setTimeout(() => { if (!presentationRequestedRef.current) setFooterLayoutStalled(true) }, FOOTER_LAYOUT_STALL_MS)
     return () => clearTimeout(timer)
   }, [isMounted])
-
-  useEffect(() => {
-    if (footerResync && footerSpaceHeight >= footerHeight + FOOTER_RESYNC_PX - PIXEL_ROUNDING_TOLERANCE / 2) setFooterResync(false)
-  }, [footerResync, footerHeight, footerSpaceHeight])
 
   useEffect(() => {
     if (!canPresent) return
@@ -248,10 +243,10 @@ export function Sheet({
 
   const showSheetError = topOverlayId === sheetId && modalError !== undefined
   const footer = renderSheetFooter(actions, showSheetError, sheetId, styles, setFooterHeight, footerProbe)
-  const handleFooterSpaceLayout = footerSpaceLayoutHandler(setFooterSpaceHeight, footerProbe)
+  const { extraFooterSpace, startFooterResync, onFooterSpaceHeight } = useFooterResync(Boolean(actions), footerHeight, setFooterSpaceHeight)
+  const handleFooterSpaceLayout = footerSpaceLayoutHandler(onFooterSpaceHeight, footerProbe)
   // WHY: Native padding owns the footer inset, so the measured child height needs no inset subtraction. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/common/cpp/react/renderer/components/TrueSheetSpec/TrueSheetFooterViewShadowNode.cpp#L36-L56
-  // WHY: Android drops a content size change that lands while present() runs (updateSheetIfNeeded returns until isPresented), so a busy phone can keep a sheet sized without its footer space. One pixel more space after the sheet presents makes the native sheet measure its content again, and the next layout takes the pixel back. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetView.kt#L589-L600
-  const reservedFooterHeight = footer ? footerHeight + (footerResync ? FOOTER_RESYNC_PX : 0) : 0
+  const reservedFooterHeight = footer ? footerHeight + extraFooterSpace : 0
   const maxBodyHeight = Math.max(0, height * MAX_HEIGHT_RATIO - SCROLL_EDGE_PEEK - headerHeight - bottomInset)
   const maxScrollHeight = Math.max(0, maxBodyHeight - reservedFooterHeight)
   const contentBudget = Math.max(0, maxScrollHeight - PADDING.sheetTop - PADDING.sheetBottom)
@@ -315,7 +310,7 @@ export function Sheet({
       onPositionChange={recordPresentedTop}
       onDetentChange={recordPresentedTop}
       onDidPresent={(event) => {
-        if (actions) setFooterResync(true)
+        startFooterResync()
         recordPresentedTop(event)
         onDidPresent?.(event)
         const target = initialFocus?.current
@@ -330,6 +325,19 @@ export function Sheet({
     </TrueSheet>
     </OrbitOverlayLayer>
   )
+}
+
+// WHY: Android drops a content size change that lands while present() runs (updateSheetIfNeeded returns until isPresented), so a busy phone can keep a sheet sized without its footer space. One pixel more space after the sheet presents makes the native sheet measure its content again, and the layout of that pixel takes it back. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetView.kt#L589-L600
+function useFooterResync(hasActions: boolean, footerHeight: number, setFooterSpaceHeight: (height: number) => void) {
+  const [resyncing, setResyncing] = useState(false)
+  const startFooterResync = useCallback(() => {
+    if (hasActions) setResyncing(true)
+  }, [hasActions])
+  const onFooterSpaceHeight = useCallback((height: number) => {
+    setFooterSpaceHeight(height)
+    if (height >= footerHeight + FOOTER_RESYNC_PX - PIXEL_ROUNDING_TOLERANCE / 2) setResyncing(false)
+  }, [footerHeight, setFooterSpaceHeight])
+  return { extraFooterSpace: resyncing ? FOOTER_RESYNC_PX : 0, startFooterResync, onFooterSpaceHeight }
 }
 
 // WHY: TrueSheet puts only the container size into the Fabric state, so a measured sheet field is off by the sheet's top on Android. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetStateUpdater.kt#L23-L35
