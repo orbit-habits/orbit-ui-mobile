@@ -458,7 +458,8 @@ async function startMetro(target) {
       EXPO_PUBLIC_SENTRY_DSN: sentryDsn(ports),
     },
   })
-  await until("Metro", () => answers(status), 120, log)
+  // A Mac that runs the phones of several agents can take over two minutes to start Metro.
+  await until("Metro", () => answers(status), 300, log)
 }
 
 const openLink = (ports) => `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://localhost:${ports.metro}`)}&disableOnboarding=1`
@@ -485,8 +486,20 @@ async function upAndroid(target) {
     const log = background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics"], { env: { ...process.env, ...PHONE_ENV } })
     await until("The Android emulator", booted, 240, log)
   }
+  // A loaded Mac starves the phone, and Android kills its system server when a thread waits 60 s, so the phone restarts it in a loop.
+  // The watchdog and the not-responding timeouts scale with this property from the next system server start. It can be set once per boot.
+  adb("shell", "su", "0", "setprop", "ro.hw_timeout_multiplier", "10")
   const [file] = await Promise.all([app, upMetro(target)])
-  const installed = adb("install", "-r", "-d", "-g", file)
+  // A starved emulator restarts its system server, and its services and providers are gone for minutes although the phone reports a finished boot.
+  const services = () => /: found/.test(adb("shell", "service", "check", "package").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
+  let installed
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await until("The Android system services", services, 600)
+    // The running system server reads its watchdog timeout from this setting, which stays across restarts.
+    adb("shell", "settings", "put", "global", "system_server_watchdog_timeout_ms", "600000")
+    installed = adb("install", "-r", "-d", "-g", file)
+    if (installed.status === 0) break
+  }
   if (installed.status !== 0) throw new Error(`adb install: ${installed.stderr || installed.stdout}`)
   // The phone runs its animations as the phone of a person does: with them off, the app draws no motion and hides a defect of it.
   for (const scale of ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]) adb("shell", "settings", "put", "global", scale, "1")
@@ -611,6 +624,103 @@ async function withMinimumVersion(target, platform, runFlow) {
   }
 }
 
+const BUSY_ANDROID_FLAG = "/data/local/tmp/orbit-busy-flag"
+const BUSY_ANDROID_FILE = "/data/local/tmp/orbit-busy-layout.sh"
+const BUSY_ANDROID_SCRIPT = [
+  'pids=""',
+  'tids=""',
+  "unpin() {",
+  `  for pid in $(pidof ${PHONE_APP} 2>/dev/null); do`,
+  '    taskset -p f "$pid" >/dev/null 2>&1',
+  "    for c in /proc/$pid/task/*/comm; do",
+  '      case $(cat "$c" 2>/dev/null) in',
+  '        mqt_v_js*) t=${c%/comm}; taskset -p f "${t##*/}" >/dev/null 2>&1 ;;',
+  "      esac",
+  "    done",
+  "  done",
+  '  for t in $tids; do taskset -p f "$t" >/dev/null 2>&1; done',
+  "}",
+  "cleanup() {",
+  `  rm -f ${BUSY_ANDROID_FLAG}`,
+  '  for p in $pids; do kill -9 "$p" 2>/dev/null; done',
+  "  unpin",
+  "}",
+  "trap cleanup EXIT INT TERM",
+  `touch ${BUSY_ANDROID_FLAG}`,
+  "pin() {",
+  `  for pid in $(pidof ${PHONE_APP} 2>/dev/null); do`,
+  '    taskset -p 1 "$pid" >/dev/null 2>&1',
+  '    tids="$tids $pid"',
+  "    for c in /proc/$pid/task/*/comm; do",
+  '      case $(cat "$c" 2>/dev/null) in',
+  '        mqt_v_js*) t=${c%/comm}; t=${t##*/}; taskset -p 1 "$t" >/dev/null 2>&1; tids="$tids $t" ;;',
+  "      esac",
+  "    done",
+  "  done",
+  "}",
+  "pin",
+  "i=0",
+  "while [ $i -lt 4 ]; do",
+  `  taskset 1 nice -n -20 sh -c 'while [ -e ${BUSY_ANDROID_FLAG} ]; do j=0; while [ $j -lt 5000 ]; do j=$((j + 1)); done; done' &`,
+  '  pids="$pids $!"',
+  "  i=$((i + 1))",
+  "done",
+  "echo READY",
+  "step=0",
+  `while [ -e ${BUSY_ANDROID_FLAG} ] && [ $step -lt 240 ]; do`,
+  "  pin",
+  '  for p in $pids; do kill -CONT "$p" 2>/dev/null; done',
+  "  sleep 0.75",
+  '  for p in $pids; do kill -STOP "$p" 2>/dev/null; done',
+  "  sleep 0.02",
+  "  step=$((step + 1))",
+  "done",
+].join("\n") + "\n"
+
+// Maestro asks this loopback fixture to stall Android UI and JS layout bursts past 500 ms while a sheet opens, for at most about 3 minutes, the longest wait of a busy flow.
+async function withBusyAndroid(target, platform, runFlow) {
+  if (platform !== "android") return await runFlow(["-e", "BUSY_ANDROID_FIXTURE="])
+  const serial = `emulator-${target.ports.emulatorPort}`
+  let load
+  const stopLoad = async () => {
+    run(ADB, ["-s", serial, "shell", `rm -f ${BUSY_ANDROID_FLAG} ${BUSY_ANDROID_FILE}`])
+    if (!load) return
+    const child = load
+    load = undefined
+    const closed = new Promise((done) => child.once("close", done))
+    await Promise.race([closed, sleep(3000)])
+    if (child.exitCode === null) child.kill("SIGKILL")
+  }
+  const server = createServer(async (request, response) => {
+    try {
+      if (request.method === "POST" && request.url === "/busy-layout" && !load) {
+        spawnSync(ADB, ["-s", serial, "shell", `cat > ${BUSY_ANDROID_FILE}`], { input: BUSY_ANDROID_SCRIPT })
+        const child = spawn(ADB, ["-s", serial, "shell", `su 0 taskset 4 sh ${BUSY_ANDROID_FILE}`], { stdio: ["ignore", "pipe", "ignore"] })
+        load = child
+        await new Promise((ready, reject) => {
+          child.once("error", reject)
+          child.stdout.once("data", ready)
+        })
+        response.writeHead(204).end()
+      } else if (request.method === "POST" && request.url === "/normal-layout") {
+        await stopLoad()
+        response.writeHead(204).end()
+      } else {
+        response.writeHead(404).end()
+      }
+    } catch (error) {
+      response.writeHead(500).end(String(error))
+    }
+  })
+  await new Promise((ready, reject) => server.once("error", reject).listen(0, "127.0.0.1", ready))
+  try {
+    return await runFlow(["-e", `BUSY_ANDROID_FIXTURE=http://127.0.0.1:${server.address().port}`])
+  } finally {
+    await new Promise((closed) => server.close(closed))
+    await stopLoad()
+  }
+}
+
 /** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
 async function phoneFlow(target, platform, files) {
   const { ports, state } = target
@@ -632,9 +742,12 @@ async function phoneFlow(target, platform, files) {
       child.once("error", reject)
       child.once("close", (status) => resolve({ status, stdout, stderr }))
     })
-    const result = phoneFlowTags(file).includes("minimum-version")
+    const tags = phoneFlowTags(file)
+    const result = tags.includes("minimum-version")
       ? await withMinimumVersion(target, platform, runFlow)
-      : await runFlow()
+      : tags.includes("busy-android")
+        ? await withBusyAndroid(target, platform, runFlow)
+        : await runFlow()
     const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
     if (result.status !== 0) failed += 1
     console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)

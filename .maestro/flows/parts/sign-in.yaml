@@ -35,17 +35,32 @@ appId: org.useorbit.app
       - tapOn: "Skip intro|Pular introdução"
       - extendedWaitUntil:
           visible: "I already have an account|Já tenho uma conta"
-          timeout: 20000
+          timeout: 60000
       - swipe:
           start: 50%,35%
           end: 50%,10%
       - tapOn: "I already have an account|Já tenho uma conta"
+# On a loaded Mac the login screen can take over 20 seconds to open from the link.
 - extendedWaitUntil:
     visible: "What is your email.|Qual é o seu e-mail."
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: "input-control"
 - inputText: ${EMAIL}
+# A starved Android emulator can type a key twice ("aanndroid@orbit.test"), and the code then does not match, so the email is typed again until the field holds it exactly.
+- runFlow:
+    when:
+      platform: Android
+      notVisible: ${EMAIL}
+    commands:
+      - retry:
+          maxRetries: 3
+          commands:
+            - tapOn:
+                id: "input-control"
+            - eraseText: 40
+            - inputText: ${EMAIL}
+            - assertVisible: ${EMAIL}
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
@@ -54,7 +69,7 @@ appId: org.useorbit.app
 - inputText: ${CODE}
 - extendedWaitUntil:
     visible: "Today|Hoje|Maybe later|Talvez depois|Don.t Allow|Não Permitir"
-    timeout: 90000
+    timeout: 180000
 - runFlow:
     when:
       platform: iOS
@@ -63,9 +78,19 @@ appId: org.useorbit.app
           text: "Don.t Allow|Não Permitir"
           optional: true
 # The first sign-in on a cold phone leaves a blank screen for over 30 seconds while the screens load, so the wait above is long.
-# Maestro counts a timeout from the last input, so this one also covers the wait for Today. On a busy Mac the sheet can open more than a minute later.
+# Maestro counts a timeout from the last input, so this one also covers the wait for Today. On a Mac at load 300, Today took 96 seconds and the sheet opened two minutes after the code.
 - extendedWaitUntil:
-    visible: "Maybe later|Talvez depois"
-    timeout: 120000
+    visible: "Maybe later|Talvez depois|A new version is in the store|Uma versão nova está na loja"
+    timeout: 240000
+# On iPhone the App Store can list a newer version than this development build, and its update sheet opens before the calendar prompt.
+- runFlow:
+    when:
+      visible: "A new version is in the store|Uma versão nova está na loja"
+    commands:
+      - tapOn: "Later|Depois"
+      - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible: "Maybe later|Talvez depois"
+          timeout: 120000
 - tapOn: "Maybe later|Talvez depois"
 - waitForAnimationToEnd

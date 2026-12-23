@@ -249,11 +249,12 @@ describe('Play update sheet footer report', () => {
   it('warns once after the bounded wait when the footer measures 0', async () => {
     await mount()
     await layOutFooter(0)
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1500) })
     expect(sheetShown).not.toHaveBeenCalled()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(900) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(28_500) })
     expect(sheetShown).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     const footer = { ...DRAWN_FOOTER, footer_height: 0, footer_space_height: 0 }
     expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
     expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', {
@@ -267,7 +268,10 @@ describe('Play update sheet footer report', () => {
   it('opens a sheet whose footer never lays out, records it for PostHog and sends no Sentry warning', async () => {
     await mount()
     expect(mocks.present).not.toHaveBeenCalled()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(mocks.present).not.toHaveBeenCalled()
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(100) })
     expect(mocks.present).toHaveBeenCalledOnce()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     const footer = { ...DRAWN_FOOTER, footer_height: null, footer_space_height: null }
@@ -330,7 +334,8 @@ describe('Play update sheet footer report', () => {
   })
   it('records the sheet when it closes before the footer report settles', async () => {
     await mount()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(100) })
     await press('versionUpdate.laterCta')
     expect(sheetTitles()).toEqual([])
     expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
