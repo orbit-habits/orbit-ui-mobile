@@ -433,7 +433,8 @@ async function startMetro(target) {
       EXPO_PUBLIC_SENTRY_DSN: sentryDsn(ports),
     },
   })
-  await until("Metro", () => answers(status), 120, log)
+  // A Mac that runs the phones of several agents can take over two minutes to start Metro.
+  await until("Metro", () => answers(status), 300, log)
 }
 
 const openLink = (ports) => `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://localhost:${ports.metro}`)}&disableOnboarding=1`
@@ -461,7 +462,16 @@ async function upAndroid(target) {
     await until("The Android emulator", booted, 240, log)
   }
   const [file] = await Promise.all([app, upMetro(target)])
-  const installed = adb("install", "-r", "-d", "-g", file)
+  // A starved emulator restarts its system server, and its services and providers are gone for minutes although the phone reports a finished boot.
+  const services = () => /: found/.test(adb("shell", "service", "check", "package").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
+  let installed
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await until("The Android system services", services, 600)
+    // The system server kills itself when one of its threads waits 60 s, and a loaded Mac starves it that long, so the phone restarts it in a loop. The setting stays across restarts.
+    adb("shell", "settings", "put", "global", "system_server_watchdog_timeout_ms", "600000")
+    installed = adb("install", "-r", "-d", "-g", file)
+    if (installed.status === 0) break
+  }
   if (installed.status !== 0) throw new Error(`adb install: ${installed.stderr || installed.stdout}`)
   // The phone runs its animations as the phone of a person does: with them off, the app draws no motion and hides a defect of it.
   for (const scale of ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]) adb("shell", "settings", "put", "global", scale, "1")
