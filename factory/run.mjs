@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { agentLog, home, isLost, runAgent, stopAgents } from "./agent.mjs"
+import { agentLog, home, isLate, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { dailyCases } from "./daily-cases.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
 import { inWindow, nightOf, release } from "./release.mjs"
@@ -25,6 +25,11 @@ import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, f
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
 const WAITS = "needs:owner"
 const AGENT_MINUTES = 240
+/**
+ * The whole-app pass runs every flow on three devices and then uses each screen by hand, which takes longer than one agent run.
+ * A run that its time stops goes on in the same session, so the pass keeps what it saw, and an agent that never ends still frees its place the same day.
+ */
+const VERSION_ROUNDS = 3
 /** CI is the only check, so a red CI gets as many fixes as the local check had. */
 const CHECK_FIXES = 2
 const REBASES = 3
@@ -273,7 +278,7 @@ const evaluationKeyOf = () => {
 /** The models of an account, one for each attempt. The second one also reviews. An account with one model takes only first attempts. */
 export const modelsOf = ({ models }, account) => models[account.name] ?? models[account.engine]
 
-function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch = null, reason = "" }) {
+function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch = null, reason = "", minutes = AGENT_MINUTES }) {
   const env = { ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui"), ORBIT_API: join(folder, "api"), ...evaluationKeyOf() }
   const agent = {
     session,
@@ -282,8 +287,9 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
       agent.session = next
       if (branch) writeFileSync(join(folder, "work.json"), JSON.stringify({ branch, attempt, session: next, reason }))
     },
-    async work(step, prompt, { fresh = false, resumed = false } = {}) {
+    async work(step, prompt, { fresh = false, resumed = false, rounds = 1 } = {}) {
       let lost = 0
+      let late = 0
       for (let again = resumed; ; again = true) {
         const known = fresh ? null : agent.session
         const level = fresh ? 1 : attempt - 1
@@ -301,7 +307,7 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
           session: same ? known.id : null,
           env,
           log: agentLog(ROOT, ticket.number, step),
-          minutes: AGENT_MINUTES,
+          minutes,
           onSession: (id) => fresh || agent.remember({ id, account: account.name }),
           onWeek: (week) => pool.read(account, week),
         })
@@ -313,6 +319,9 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
           say(`#${ticket.number} lost the connection in ${step}: ${run.failed.slice(0, 120)}`)
           await sleep(30_000)
           await online()
+        } else if (isLate(run.failed) && late < rounds - 1) {
+          late += 1
+          say(`#${ticket.number} ${step} ${run.failed}, and it goes on in the same session`)
         } else return run
 
         function textOf() {
@@ -614,8 +623,8 @@ async function watchMain() {
  * Production gets that version in the night, in `makeProduction`.
  */
 async function makeVersion(slot, pool) {
-  const ticket = { number: "version", title: "Use the whole app", body: "", comments: [] }
-  const branch = "factory/version"
+  const ticket = VERSION_TICKET
+  const branch = VERSION_BRANCH
   const folder = folderOf(ticket)
   const begun = readJson(join(folder, "work.json"))
   try {
@@ -625,12 +634,7 @@ async function makeVersion(slot, pool) {
     }
     const open = await ghJson(["issue", "list", "-R", TICKETS, "--state", "open", "--limit", "1000", "--json", "number,title,body"])
     writeFileSync(join(folder, "open-tickets.json"), JSON.stringify(open.map(({ number, title, body }) => ({ number, title, body: body.slice(0, 600) })), null, 1))
-    // The second attempt has the strongest model, and this pass needs it from the start.
-    const agent = agentOf({ ticket, slot, folder, attempt: 2, pool, branch, session: begun?.session })
-    const run = readResult(folder) === null ? await agent.work("build", readFileSync(join(HERE, "version.md"), "utf8"), { resumed: begun !== null }) : { failed: null }
-    const result = readResult(folder)
-    if (result?.status !== "done") throw new Error(`Nobody used the whole app: ${run.failed ?? result?.summary ?? "the agent wrote no result"}`)
-    const { found = [] } = result
+    const { found = [] } = await useWholeApp({ folder, slot, pool, begun })
     const fresh = found.filter(({ ticket: known }) => !open.some(({ number }) => number === known))
     for (const problem of fresh) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, findLabels(problem))}`)
     const blocking = found.filter((problem) => problem.blocks).length
@@ -646,6 +650,19 @@ async function makeVersion(slot, pool) {
   } finally {
     await discard(ticket, slot)
   }
+}
+
+const VERSION_TICKET = { number: "version", title: "Use the whole app", body: "", comments: [] }
+const VERSION_BRANCH = "factory/version"
+
+/** The agent of the whole-app pass and its result. It throws when the pass did not go to its end. */
+export async function useWholeApp({ folder, slot, pool, begun, minutes = AGENT_MINUTES }) {
+  // The second attempt has the strongest model, and this pass needs it from the start.
+  const agent = agentOf({ ticket: VERSION_TICKET, slot, folder, attempt: 2, pool, branch: VERSION_BRANCH, session: begun?.session, minutes })
+  const run = readResult(folder) === null ? await agent.work("build", readFileSync(join(HERE, "version.md"), "utf8"), { resumed: begun !== null, rounds: VERSION_ROUNDS }) : { failed: null }
+  const result = readResult(folder)
+  if (result?.status !== "done") throw new Error(`Nobody used the whole app: ${run.failed ?? result?.summary ?? "the agent wrote no result"}`)
+  return result
 }
 
 const WAITS_LINE = /^(api waits|the phones wait)/

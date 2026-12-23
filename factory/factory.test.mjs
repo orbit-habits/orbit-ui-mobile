@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
-import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
+import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLost, readEvents, runAgent, treeOf } from "./agent.mjs"
 import { apiEnvironment, slotOf, startOnce, stop } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
@@ -195,6 +195,13 @@ test("a lost network or a busy model server does not end the work", () => {
   assert.equal(isLost("API Error: 400 the prompt is too long"), false)
   assert.equal(isLost("stopped after 240 minutes"), false)
   assert.equal(isLost(null), false)
+})
+
+test("only the time of a run is a late stop", () => {
+  assert.equal(isLate("stopped after 240 minutes"), true)
+  assert.equal(isLate("stopped after 0.03 minutes"), true)
+  assert.equal(isLate("API Error: 529 overloaded_error"), false)
+  assert.equal(isLate(null), false)
 })
 
 test("an agy agent that answers and never closes ends, and one with a silent command goes on", async () => {
