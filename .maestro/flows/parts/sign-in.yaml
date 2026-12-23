@@ -46,6 +46,20 @@ appId: org.useorbit.app
 - tapOn:
     id: "input-control"
 - inputText: ${EMAIL}
+# A starved Android emulator can type a key twice ("aanndroid@orbit.test"), and the code then does not match, so the email is typed again until the field holds it exactly.
+- runFlow:
+    when:
+      platform: Android
+      notVisible: ${EMAIL}
+    commands:
+      - retry:
+          maxRetries: 3
+          commands:
+            - tapOn:
+                id: "input-control"
+            - eraseText: 40
+            - inputText: ${EMAIL}
+            - assertVisible: ${EMAIL}
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
