@@ -113,6 +113,20 @@ export function must(command, args, options) {
   throw new Error(`${command} ${args.join(" ")}: ${reason.trim().slice(-1500)}`)
 }
 
+/** `must` that leaves the event loop free, so the waits that run beside a long build keep their own clock (#3079). */
+function mustLong(command, args, options) {
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] })
+    let output = ""
+    const keep = (chunk) => { output = (output + chunk).slice(-20_000) }
+    child.stdout.setEncoding("utf8").on("data", keep)
+    child.stderr.setEncoding("utf8").on("data", keep)
+    child.once("error", fail)
+    child.once("close", (status) =>
+      status === 0 ? done(output.trim()) : fail(new Error(`${command} ${args.join(" ")}: ${output.trim().slice(-1500)}`)))
+  })
+}
+
 async function answers(url) {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: "manual" })
@@ -257,7 +271,7 @@ async function upApi(target) {
   const running = tracked(state, "api") && (await answers(health)) && hasSchema(ports)
   if (!running) {
     await upServices(target)
-    must("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
+    await mustLong("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
     await launchApi(target)
   }
   // An API that an earlier `up` started and then left at its time limit still has the floor and the flags of the migration (#3078).
@@ -291,7 +305,8 @@ const sentryDsn = (ports) => `http://local@localhost:${ports.sentry}/1`
 async function upSentry(target) {
   const ready = () => answers(`http://localhost:${target.ports.sentry}/transactions`)
   if (tracked(target.state, "sentry") && (await ready())) return
-  await until("The local Sentry", ready, 30, background(target, "sentry", process.execPath, [join(here, "fake-sentry.mjs"), String(target.ports.sentry)], {}))
+  // A loaded machine (load average 630) can need more than 30 s to start a node program (#3079).
+  await until("The local Sentry", ready, 120, background(target, "sentry", process.execPath, [join(here, "fake-sentry.mjs"), String(target.ports.sentry)], {}))
 }
 
 /** Puts both test accounts of a platform back to a person who finished the first steps and has no data. */
@@ -646,7 +661,9 @@ async function main([command, ...parts]) {
   const target = context()
   if (command === "up") {
     const started = Date.now()
-    await Promise.all([upApi(target), upSentry(target)])
+    // A part that fails first still lets the other part finish, so no `up` leaves the API half built (#3079).
+    const failed = (await Promise.allSettled([upApi(target), upSentry(target)])).find(({ status }) => status === "rejected")
+    if (failed) throw failed.reason
     const [, android, ios] = await Promise.all([
       parts.length === 0 || parts.includes("web") ? upWeb(target) : null,
       parts.includes("android") ? upAndroid(target) : null,
