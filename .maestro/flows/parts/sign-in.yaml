@@ -35,14 +35,15 @@ appId: org.useorbit.app
       - tapOn: "Skip intro|Pular introdução"
       - extendedWaitUntil:
           visible: "I already have an account|Já tenho uma conta"
-          timeout: 20000
+          timeout: 60000
       - swipe:
           start: 50%,35%
           end: 50%,10%
       - tapOn: "I already have an account|Já tenho uma conta"
+# On a loaded Mac the login screen can take over 20 seconds to open from the link.
 - extendedWaitUntil:
     visible: "What is your email.|Qual é o seu e-mail."
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: "input-control"
 - inputText: ${EMAIL}
