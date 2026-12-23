@@ -40,27 +40,31 @@ tags:
 - runFlow: parts/sign-in.yaml
 - extendedWaitUntil:
     visible: "Habit 1"
-    timeout: 60000
-- runScript: parts/busy-android-layout.js
+    timeout: 180000
 - repeat:
     times: 5
     commands:
-      # The loaded app answers Maestro slowly, so each step waits longer than on an idle phone.
+      # The loaded app answers Maestro slowly: on a Mac at load 300 the actions menu opened more than a minute after its tap, so each step waits up to 3 minutes.
       - extendedWaitUntil:
           visible:
             text: "More actions|Mais ações"
             rightOf: "Habit 1"
-          timeout: 60000
+          timeout: 180000
       - tapOn:
           text: "More actions|Mais ações"
           rightOf: "Habit 1"
       - extendedWaitUntil:
           visible: "Delete|Apagar"
-          timeout: 60000
+          timeout: 180000
+      # The phone is loaded from the tap until the sheet is closed, so the sheet always opens on a busy phone, however slow the steps before it.
+      - runScript:
+          file: parts/busy-android-layout.js
+          env:
+            MODE: "busy"
       - tapOn: "Delete|Apagar"
       - extendedWaitUntil:
           visible: "Delete this habit.|Apagar este hábito."
-          timeout: 60000
+          timeout: 180000
       - waitForAnimationToEnd
       - runFlow:
           when:
@@ -78,10 +82,10 @@ tags:
       - assertVisible: "Cancel|Cancelar"
       - assertVisible: "Delete habit|Apagar hábito"
       - tapOn: "Cancel|Cancelar"
+      - runScript:
+          file: parts/busy-android-layout.js
+          env:
+            MODE: "normal"
       - extendedWaitUntil:
           visible: "Habit 1"
-          timeout: 60000
-- runScript:
-    file: parts/busy-android-layout.js
-    env:
-      STOP: "1"
+          timeout: 180000

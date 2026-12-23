@@ -642,7 +642,7 @@ const BUSY_ANDROID_SCRIPT = [
   "done",
   "echo READY",
   "step=0",
-  `while [ -e ${BUSY_ANDROID_FLAG} ] && [ $step -lt 90 ]; do`,
+  `while [ -e ${BUSY_ANDROID_FLAG} ] && [ $step -lt 240 ]; do`,
   "  pin",
   '  for p in $pids; do kill -CONT "$p" 2>/dev/null; done',
   "  sleep 0.75",
@@ -652,7 +652,7 @@ const BUSY_ANDROID_SCRIPT = [
   "done",
 ].join("\n") + "\n"
 
-// Maestro asks this loopback fixture to stall Android UI and JS layout bursts past 500 ms after sign-in.
+// Maestro asks this loopback fixture to stall Android UI and JS layout bursts past 500 ms while a sheet opens, for at most about 3 minutes, the longest wait of a busy flow.
 async function withBusyAndroid(target, platform, runFlow) {
   if (platform !== "android") return await runFlow(["-e", "BUSY_ANDROID_FIXTURE="])
   const serial = `emulator-${target.ports.emulatorPort}`
