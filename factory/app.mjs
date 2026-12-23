@@ -461,13 +461,16 @@ async function upAndroid(target) {
     const log = background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics"], { env: { ...process.env, ...PHONE_ENV } })
     await until("The Android emulator", booted, 240, log)
   }
+  // A loaded Mac starves the phone, and Android kills its system server when a thread waits 60 s, so the phone restarts it in a loop.
+  // The watchdog and the not-responding timeouts scale with this property from the next system server start. It can be set once per boot.
+  adb("shell", "su", "0", "setprop", "ro.hw_timeout_multiplier", "10")
   const [file] = await Promise.all([app, upMetro(target)])
   // A starved emulator restarts its system server, and its services and providers are gone for minutes although the phone reports a finished boot.
   const services = () => /: found/.test(adb("shell", "service", "check", "package").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
   let installed
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await until("The Android system services", services, 600)
-    // The system server kills itself when one of its threads waits 60 s, and a loaded Mac starves it that long, so the phone restarts it in a loop. The setting stays across restarts.
+    // The running system server reads its watchdog timeout from this setting, which stays across restarts.
     adb("shell", "settings", "put", "global", "system_server_watchdog_timeout_ms", "600000")
     installed = adb("install", "-r", "-d", "-g", file)
     if (installed.status === 0) break
