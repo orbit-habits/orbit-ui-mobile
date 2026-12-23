@@ -3,6 +3,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -244,7 +245,8 @@ class OrbitWidgetFactory(
     private var colorModes: WidgetColorModes = defaultColorModes()
 
     companion object {
-        private const val API_BASE = "https://api.useorbit.org"
+        /** The host comes from the build: `plugins/widget-api-base.js` writes it to the app manifest, as it writes `OrbitWidgetAPIBase` for iOS (#2714). */
+        private const val API_BASE_KEY = "org.useorbit.app.widget.API_BASE"
         private const val TAG = "OrbitWidget"
         private const val FRESH_WINDOW_MS = 15_000L
 
@@ -605,9 +607,18 @@ class OrbitWidgetFactory(
         }
     }
 
+    private fun apiBase(): String? = runCatching {
+        val info = context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+        info.metaData?.getString(API_BASE_KEY)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
     private fun fetchWidget(token: String): String? {
+        val base = apiBase() ?: run {
+            Log.w(TAG, "widget fetch skipped: the app manifest has no $API_BASE_KEY")
+            return null
+        }
         return try {
-            val url = URL("$API_BASE/api/habits/widget")
+            val url = URL("$base/api/habits/widget")
             val conn = url.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.setRequestProperty("Authorization", "Bearer $token")

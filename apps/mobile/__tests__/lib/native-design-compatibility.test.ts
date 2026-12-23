@@ -167,6 +167,7 @@ describe('native union accepts both widget callers', () => {
       ...unionPlugins.slice(0, -2),
       'expo-font', 'expo-secure-store', 'expo-splash-screen', 'expo-status-bar', 'expo-web-browser',
       ...unionPlugins.slice(-2),
+      './plugins/with-android-widget',
     ])
   })
   for (const [design, path] of callers) {

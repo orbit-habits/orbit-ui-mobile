@@ -17,7 +17,7 @@ describe('Android app variant', () => {
       ios: { ...appJson.expo.ios, entitlements: { "com.apple.developer.devicecheck.appattest-environment": "production" } },
       updates: { ...appJson.expo.updates, enabled: false },
       android: { ...appJson.expo.android, allowBackup: false },
-      plugins: [...appJson.expo.plugins, './plugins/with-android-release-build-fixes', './plugins/with-react-native-imperative-focus', './plugins/with-ios-widget'],
+      plugins: [...appJson.expo.plugins, './plugins/with-android-release-build-fixes', './plugins/with-react-native-imperative-focus', './plugins/with-ios-widget', './plugins/with-android-widget'],
     }
     expect(JSON.stringify(createConfig())).toBe(JSON.stringify(expected))
   })
