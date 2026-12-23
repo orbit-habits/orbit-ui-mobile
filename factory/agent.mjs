@@ -13,8 +13,12 @@ export const home = (path) => path.replace(/^~/, homedir())
 /** The programs that an agent never starts. On macOS `pkill -f <pattern> -n` reads `-n` as a second pattern and stops each program with that text in its command line. */
 const BLOCKED = ["pkill", "killall"]
 
-/** The program, the arguments and the account folder of one run. The prompt goes to stdin for each engine. */
-export function commandOf({ engine, home: folder, model, effort, cwd, session }) {
+/**
+ * The program, the arguments and the account folder of one run. The prompt goes to stdin for each engine.
+ * `tools: false` runs a model that only reads and answers, for a prompt that holds text of strangers: only Claude has that switch.
+ */
+export function commandOf({ engine, home: folder, model, effort, cwd, session, tools = true }) {
+  if (!tools && engine !== "claude") throw new Error(`a run with no tools needs the claude engine, not ${engine}`)
   if (engine === "claude") {
     return {
       program: "claude",
@@ -23,7 +27,7 @@ export function commandOf({ engine, home: folder, model, effort, cwd, session })
         ...["--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions"],
         // The personal hooks and MCP servers of the owner stay out: only the repository configures an agent.
         ...["--setting-sources", "project", "--strict-mcp-config"],
-        ...["--disallowedTools", ...BLOCKED.map((name) => `Bash(${name}:*)`)],
+        ...(tools ? ["--disallowedTools", ...BLOCKED.map((name) => `Bash(${name}:*)`)] : ["--tools", ""]),
         ...["--model", model, "--effort", effort],
         ...(session ? ["--resume", session] : []),
       ],
@@ -203,8 +207,8 @@ export function stopAgents() {
 }
 
 /** Runs one agent to its end and writes its full event log to `log`. A silence of `silentMinutes` after an answer is also the end. */
-export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes, silentMinutes = SILENT_MINUTES, onSession = () => {}, onWeek = () => {} }) {
-  const command = commandOf({ ...account, model, effort, cwd, session })
+export function runAgent({ account, model, effort, cwd, prompt, session = null, env = {}, log, minutes, silentMinutes = SILENT_MINUTES, tools = true, onSession = () => {}, onWeek = () => {} }) {
+  const command = commandOf({ ...account, model, effort, cwd, session, tools })
   mkdirSync(dirname(log), { recursive: true })
   return new Promise((done) => {
     const lines = []

@@ -1,0 +1,102 @@
+name: Orbit review intake
+run-name: Orbit review intake ${{ inputs.cycle }}
+
+# The hourly intake of the factory (factory/intake.mjs) starts this workflow, reads its artifacts and deletes nothing.
+# The store keys stay here. The jobs read reviews with GET only: no step answers a review.
+
+on:
+  workflow_dispatch:
+    inputs:
+      cycle:
+        description: The intake cycle that the factory waits for
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+
+concurrency:
+  group: orbit-review-intake
+  cancel-in-progress: false
+
+jobs:
+  play:
+    if: github.ref == 'refs/heads/main'
+    # The publishing service account lives in production, as for store-listing.yml. deployment: false records no deployment.
+    environment:
+      name: production
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The intake tools import only Node built-ins and tools, and no step installs packages.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Read Google Play reviews
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          REVIEW_OUTPUT: ${{ runner.temp }}/orbit-play-reviews.json
+        run: node tools/orbit-play-reviews.mjs --collect --output "$REVIEW_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: orbit-play-reviews
+          path: ${{ runner.temp }}/orbit-play-reviews.json
+          if-no-files-found: error
+          retention-days: 1
+  app-store:
+    if: github.ref == 'refs/heads/main'
+    # A job-level if sees only repository variables, and the App Store app id lives in ios-production.
+    environment:
+      name: ios-production
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the App Store app id
+        id: app-store
+        env:
+          ORBIT_IOS_APP_STORE_ID: ${{ vars.ORBIT_IOS_APP_STORE_ID }}
+        run: |
+          if [ -n "$ORBIT_IOS_APP_STORE_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ORBIT_IOS_APP_STORE_ID is empty in ios-production; App Store reviews are not read."
+          fi
+      - uses: actions/checkout@v7
+        if: steps.app-store.outputs.configured == 'true'
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/setup-node@v7
+        if: steps.app-store.outputs.configured == 'true'
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Read App Store customer reviews
+        id: app-store-read
+        if: steps.app-store.outputs.configured == 'true'
+        env:
+          ORBIT_IOS_APP_STORE_ID: ${{ vars.ORBIT_IOS_APP_STORE_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+          REVIEW_OUTPUT: ${{ runner.temp }}/orbit-app-store-reviews.json
+        run: node tools/orbit-app-store-reviews.mjs --collect --output "$REVIEW_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.app-store-read.outcome == 'success'
+        with:
+          name: orbit-app-store-reviews
+          path: ${{ runner.temp }}/orbit-app-store-reviews.json
+          if-no-files-found: error
+          retention-days: 1
