@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl'
 import type { PageSkeletonProps, SceneSpec } from '@orbit/shared/contracts/kit'
 import { dialPlaces, dialRingPath } from '@orbit/shared/utils'
 import { useOneBeat } from '@/components/ui/use-one-beat'
-import { useIsWideDesktop } from '@/hooks/use-is-desktop'
+import { useDialSize } from '@/hooks/use-dial-size'
 import { SceneSlot } from './scene-slot'
 import { TopBar } from './top-bar'
 
@@ -125,15 +125,15 @@ export function markBooted() {
 
 const WAITING_DAY = [null, null, null, null, null]
 
-function waitingScene(shape: PageSkeletonProps['shape'], wide: boolean, scene: SceneSpec | null | undefined): SceneSpec | undefined {
+function waitingScene(shape: PageSkeletonProps['shape'], size: ReturnType<typeof useDialSize>, scene: SceneSpec | null | undefined): SceneSpec | undefined {
   if (scene !== undefined) return scene ?? undefined
-  return shape === 'day' ? { act: 'dial', options: wide ? { size: 2.7, thing: 1.7 } : undefined, front: 2, objects: WAITING_DAY } : undefined
+  return shape === 'day' ? { act: 'dial', options: size, front: 2, objects: WAITING_DAY } : undefined
 }
 
 /** The top line and the bar are real at once. Only the content waits, as one shape that beats as one. */
 export function PageSkeleton({ name, shape, label, rows, top, weekdays, scene }: Readonly<PageSkeletonProps>) {
   useOneBeat()
-  const spec = waitingScene(shape, useIsWideDesktop(), scene)
+  const spec = waitingScene(shape, useDialSize(), scene)
   useEffect(() => () => { requestAnimationFrame(markBooted) }, [])
   if (shape === 'flow') return <div data-screen="loading" data-page-skeleton="flow" aria-busy="true" aria-label={label} className="k-screen"><Top shape={shape} top={top} /><FlowShape /></div>
   return (

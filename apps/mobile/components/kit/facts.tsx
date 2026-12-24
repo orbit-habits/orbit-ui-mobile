@@ -36,7 +36,7 @@ export function Fact({ value, label, from }: Readonly<FactProps>) {
   )
 }
 
-const LARGE_TEXT = 1.3
+const LARGE_TEXT = 1.15
 
 /** Two or three numbers with their names, in one line. A person who enlarged the text sees them wrap to more lines. */
 export function Facts({ children }: Readonly<{ children: ReactNode }>) {

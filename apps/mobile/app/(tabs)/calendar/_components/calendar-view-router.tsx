@@ -73,7 +73,7 @@ function MonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
       <View style={styles.empty} testID="calendar-month-empty">
         <Sky />
         <Lead>{t(monthDisplayState === 'future' ? 'calendar.futureMonth' : 'calendar.emptyMonth')}</Lead>
-        {monthDisplayState === 'empty' ? <PillButton variant="ghost" onClick={() => create(selectedDay)}>{t('habits.createHabit')}</PillButton> : null}
+        {monthDisplayState === 'empty' ? <PillButton onClick={() => create(selectedDay)}>{t('habits.createHabit')}</PillButton> : null}
         {monthDisplayState === 'empty' && refused ? <Lead>{t('offline.create.reason')}</Lead> : null}
       </View>
     )

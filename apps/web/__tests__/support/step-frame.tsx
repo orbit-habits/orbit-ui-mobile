@@ -14,7 +14,6 @@ export function StepFrame({ view, onBack }: Readonly<{ view: FlowStepView; onBac
       {view.free}
       {view.primary ? <PillButton loading={view.primary.loading} disabled={view.primary.disabled} hint={view.primary.hint} onClick={view.primary.onPress}>{view.primary.label}</PillButton> : null}
       {view.secondary ? <PillButton variant="ghost" onClick={view.secondary.onPress}>{view.secondary.label}</PillButton> : null}
-      {view.footer}
     </section>
   )
 }

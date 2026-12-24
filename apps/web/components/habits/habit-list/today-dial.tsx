@@ -9,7 +9,7 @@ import { dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, keepDialF
 import { DayDial } from '@/components/kit/day-dial'
 import { cheerOrbit } from '@/components/scene'
 import * as Menu from '@/components/ui/dropdown-menu'
-import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { useDialSize } from '@/hooks/use-dial-size'
 import { useSetupSteps } from '@/components/today/use-setup-steps'
 import { useUIStore } from '@/stores/ui-store'
 import type { HabitRowActions } from '../habit-row'
@@ -53,7 +53,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf
   const t = useTranslations()
   const setup = useSetupSteps(stepsEnabled)
   const stepIds = new Set((setup?.items ?? []).map((item) => `step:${item.key}`))
-  const wide = useViewportMatch('(min-width: 1024px)')
+  const size = useDialSize()
   const [skipping, setSkipping] = useState<ReadonlySet<string>>(new Set())
   const rows = useMemo(
     () => flattenDialRows(roots, getVisibleChildren, open).filter(({ habit }) => !skipping.has(habit.id)).map((row) => rowOf(row.habit, row.depth, row.hasChildren)),
@@ -71,10 +71,10 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, rowOf
   const objects = rows.map((row) => sceneObjectOf(row.habit.emoji ?? '') ?? null)
   const objectsKey = objects.join(',')
   useEffect(() => {
-    onScene({ act: 'dial', options: wide ? { size: 2.7, thing: 1.7 } : undefined, front: index, objects })
+    onScene({ act: 'dial', options: size, front: index, objects })
     // WHY: the scene spec follows the place and the objects, not the identity of the list. https://react.dev/learn/removing-effect-dependencies
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the spec follows the place and the objects, not the identity of the list
-  }, [index, objectsKey, wide, onScene])
+  }, [index, objectsKey, size, onScene])
   useEffect(() => () => onScene(null), [onScene])
 
   const stepLabel = (id: string) => setup?.items.find((item) => `step:${item.key}` === id)?.done ? t('habits.statusDot.done') : `${t('habits.logHabit')}: ${t(`today.setupChecklist.items.${id.slice(5)}`)}`

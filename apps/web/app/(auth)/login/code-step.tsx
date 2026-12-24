@@ -21,10 +21,16 @@ export function LoginCodeField({ label, value, error, hint, disabled, expired, f
   )
 }
 
-/** The resend control: a countdown while the window is closed, then one quiet action. */
-export function LoginResend({ ready, countdown, disabled, loading, onResend, t }: Readonly<{
-  ready: boolean; countdown: number; disabled: boolean; loading: boolean; onResend: () => void; t: ReturnType<typeof useTranslations>
+/** After a wrong code the error replaces the hint, so the wait for another code stays visible under it. */
+export function LoginWrongCodeCountdown({ error, canResend, countdown, t }: Readonly<{ error: string | undefined; canResend: boolean; countdown: number; t: ReturnType<typeof useTranslations> }>) {
+  if (!error || canResend) return null
+  return <p className="k-cap tabular-nums">{t('auth.resendIn', { time: formatLoginCountdown(countdown) })}</p>
+}
+
+/** The resend control: one quiet action once the window is open. While it is closed, the countdown sits in the hint of the field. */
+export function LoginResend({ ready, disabled, loading, onResend, t }: Readonly<{
+  ready: boolean; disabled: boolean; loading: boolean; onResend: () => void; t: ReturnType<typeof useTranslations>
 }>) {
-  if (!ready) return <p className="k-cap tabular-nums">{t('auth.resendIn', { time: formatLoginCountdown(countdown) })}</p>
+  if (!ready) return null
   return <PillButton variant="ghost" size="sm" onClick={onResend} disabled={disabled} loading={loading}>{t('auth.resendCode')}</PillButton>
 }

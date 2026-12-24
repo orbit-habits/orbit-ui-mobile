@@ -231,6 +231,13 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     expect(button(t('auth.changeEmail'))).toBeDefined()
   })
 
+  it('keeps the countdown for another code under the error of a wrong code', () => {
+    const t = show('code wrong', locale)
+    expect(allText()).toContain(t('auth.errors.invalidCode'))
+    expect(allText()).toContain(t('auth.resendIn', { time: '0:42' }))
+    expect(allText()).not.toContain(t('auth.codeHint'))
+  })
+
   it('shows the resend countdown, then the resend action', () => {
     const t = show('code', locale)
     expect(allText()).toContain(t('auth.resendIn', { time: '0:42' }))

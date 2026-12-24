@@ -132,7 +132,7 @@ const DialMoon = memo(function DialMoon({ habit, index, front, center, place, st
       style={[styles.moon, { width: Math.max(0, room - SIZES.dial.right - left), zIndex: front ? 1 : 0 }, placed]}>
       <View style={styles.line}>
         <Press pressScale={0.98} testID={`dial-habit-${habit.id}`} accessibilityRole="button" accessibilityState={habit.expanded === undefined ? { selected: front } : { selected: front, expanded: habit.expanded }}
-          onPress={() => onPress(habit.id)} style={[styles.open, { columnGap: front ? SIZES.dial.gapFront : SIZES.dial.gap }]}>
+          onPress={() => onPress(habit.id)} style={[styles.open, { columnGap: front ? SIZES.dial.gapFront : SIZES.dial.gap, paddingEnd: front ? 12 : 0 }]}>
           <Seat habit={habit} front={front} tokens={tokens} index={index} />
           <MoonWords habit={habit} front={front} tokens={tokens} />
         </Press>

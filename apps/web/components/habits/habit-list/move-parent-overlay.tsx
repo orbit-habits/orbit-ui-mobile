@@ -26,13 +26,14 @@ interface MoveParentOverlayProps extends MoveParentPickerProps {
 function MoveTargetRow({ option, selected, isCurrentParent, currentLabel, onSelect }: Readonly<MoveParentRowProps>) {
   const availability = getMoveParentRowAvailability(option, currentLabel)
   const blocked = availability.disabled
-  const on = !blocked && selected
+  const isCurrentRow = blocked && availability.reason === currentLabel
+  const on = isCurrentRow || (!blocked && selected)
   const count = option.childCount > 0 ? String(option.childCount) : null
   const tag = isCurrentParent ? currentLabel : null
   const reason = blocked && availability.reason !== tag ? availability.reason : null
   const notes = [count, tag, reason].filter((note): note is string => note !== null)
   const name = [option.label, ...notes].join(', ')
-  const dim = blocked ? { opacity: 0.5 } : undefined
+  const dim = blocked && !isCurrentRow ? { opacity: 0.5 } : undefined
   const content = <>
     {option.id === null ? null : <span aria-hidden="true" className="k-ic" style={{ fontSize: 20, lineHeight: 1, ...dim }}>{option.emoji ?? '·'}</span>}
     <span className="k-txt">
@@ -42,7 +43,7 @@ function MoveTargetRow({ option, selected, isCurrentParent, currentLabel, onSele
     <span className={`k-dot ml-auto${on ? ' k-on' : ''}`} aria-hidden="true"><Check size={16} strokeWidth={3.2} /></span>
   </>
   const style = { paddingInlineStart: option.depth * 20 }
-  if (blocked) return <div role="radio" aria-checked="false" aria-disabled="true" aria-label={name} className="k-cell text-left" style={style}>{content}</div>
+  if (blocked) return <div role="radio" aria-checked={on} aria-disabled="true" aria-label={name} className="k-cell text-left" style={style}>{content}</div>
   return (
     <RadioItem selected={on} onSelect={() => onSelect(option.id)}>
       <button type="button" role="radio" aria-checked={on} aria-label={name} className="k-cell text-left" style={style}>{content}</button>

@@ -196,7 +196,7 @@ function HabitRing({ kids, days, cleanDays, emoji, hasObject, wide, onOpen }: Re
   const centre = cleanDays === null
     ? (emoji && !hasObject ? <span data-habit-detail-emoji="" aria-hidden="true" className="absolute inset-0 grid place-items-center text-[length:var(--size-object)]">{emoji}</span> : null)
     : <strong className="k-huge absolute inset-0 grid place-items-center">{cleanDays}</strong>
-  return <button type="button" aria-label={t('history')} onClick={onOpen} className={`mx-auto block rounded-full ${wide ? '' : RING_FIT}`}><DayCircle days={days} size={wide ? 440 : 225} label={t('lastThirtyDays')}>{centre}</DayCircle></button>
+  return <button type="button" aria-label={t('history')} onClick={onOpen} className={`mx-auto block rounded-full ${wide ? 'w-full max-w-[440px]' : RING_FIT}`}><DayCircle days={days} size={wide ? 440 : 225} label={t('lastThirtyDays')}>{centre}</DayCircle></button>
 }
 
 function HabitLine({ line, big }: Readonly<{ line: string; big: boolean }>) {

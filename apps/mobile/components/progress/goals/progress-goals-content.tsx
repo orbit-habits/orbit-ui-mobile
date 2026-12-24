@@ -76,7 +76,7 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   )
   return (
     <>
-      <PageScreen top={top} talk fill scene={{ act: 'perch', options: { target: 'lane', x: Math.max(0.06, Math.min(1, (all[0]?.progressPercentage ?? 0) / 100)), size: 0.46, looks: [['lane', 0.5, 0.5, 0], ['goal', 0.4, 0.5, 1], ['goal', 0.4, 0.5, 2]] } }}>
+      <PageScreen name={t('progressScreen.sections.goals')} top={top} talk fill scene={{ act: 'perch', options: { target: 'lane', x: Math.max(0.06, Math.min(1, (all[0]?.progressPercentage ?? 0) / 100)), size: 0.46, looks: [['lane', 0.5, 0.5, 0], ['goal', 0.4, 0.5, 1], ['goal', 0.4, 0.5, 2]] } }}>
         <GoalsSection goals={all} filter={filter} setFilter={setFilter} onOpenGoal={openGoal} onRegisterGoal={focus.registerGoal} sweepFrom={seen.sweepFrom} onSwept={seen.markSwept} />
       </PageScreen>
       {create}
