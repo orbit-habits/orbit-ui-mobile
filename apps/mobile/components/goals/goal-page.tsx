@@ -134,7 +134,7 @@ function GoalLoadError({ top, error, onBack, onRetry }: Readonly<{ top: ReactNod
   const { t } = useTranslation()
   useDeclarePageComposerSlot('none')
   if (isMissingResourceError(error)) return <MomentScreen top={top} scene={{ act: 'search', options: { target: 'sky', size: 1.4 } }} title={t('progressScreen.goalGoneTitle')} line={t('progressScreen.goalGoneLine')} ways={<PillButton onPress={onBack}>{t('progressScreen.goalGoneAction')}</PillButton>} />
-  return <MomentScreen top={top} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={onRetry} />} />
+  return <MomentScreen top={top} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalErrorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={onRetry} />} />
 }
 
 /** One goal as a page: its steps, its figures, its linked habits and the actions of its menu. */
@@ -185,7 +185,7 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
       {goal.status === 'Active' && !goal.isProgressDerived ? <View style={styles.start}><PillButton onPress={() => setMode('add')}>{t('goals.updateProgress')}</PillButton></View> : null}
       {goal.isProgressDerived ? <Caption>{t(goal.type === 'Streak' ? 'goals.detail.derivedStreak' : 'goals.detail.derivedHabits', { count: goal.linkedHabits.length })}</Caption> : null}
       <View style={styles.gap28} />
-      <Facts><Fact value={`${Math.round(goal.progressPercentage)}%`} label={t(goalPaceKey(metrics))} /><Fact value={speed} label={t('goals.metrics.velocity')} /></Facts>
+      <Facts><Fact value={`${Math.round(goal.progressPercentage)}%`} label={t(goalPaceKey(metrics))} />{speed === null ? null : <Fact value={speed} label={t('goals.metrics.velocity')} />}</Facts>
       <View style={styles.gap28} />
       <Rows goal={goal} metrics={metrics} onEdit={() => setMode('edit')} />
       {detail.data ? <History goal={detail.data.goal} /> : null}

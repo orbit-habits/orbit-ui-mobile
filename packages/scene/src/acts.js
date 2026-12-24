@@ -496,8 +496,10 @@ const stairs = (query, { now = 0, size = 0.5, high = 0.62 } = {}) => (s) => {
     const top = s.at(query, 0.5, 0, s.many(query) - 1);
     const m = loopOf(t, 7);
     s.put(g, { at: top, scale: high * spring(t - 0.5, { hertz: 1.7, damping: 0.42 }), yaw: 0.1, pitch: 0 }); g.wave(t);
-    const from = s.at(query, 0.5, 0, Math.max(0, now - 1));
-    const place = s.at(query, 0.5, 0, now);
+    const least = s.at(query, 0, 0, 0)[0] + size * 0.85;
+    const on = (step) => { const at = s.at(query, 0.5, 0, step); return [Math.max(at[0], least), at[1], at[2]]; };
+    const from = on(Math.max(0, now - 1));
+    const place = on(now);
     const p = tour(m, [{ t: 0, at: from }, { t: 0.9, at: place, high: 0.6 }, { t: 6.4, at: place }, { t: 7, at: from, high: 0.5 }]);
     s.act(o, { at: p.at, size, seat: true, squash: p.squash * breathe(t), tilt: p.tilt, glance: m < 4.6 ? toward(add(place, 0, size), add(top, 0.3, 1.1)) : [-0.4, -0.3], happy: ease.inOut(span(m, 1.5, 1.7)) * (1 - ease.inOut(span(m, 2.6, 2.8))), blink: idle(t, 3.5) });
   };

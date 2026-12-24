@@ -22,11 +22,11 @@ export function goalDeadlineWords(metrics: Pick<GoalMetrics, 'daysToDeadline'> |
   return days === 0 ? t('progressScreen.goals.dueToday') : t('progressScreen.goals.daysOverdue', { count: -days })
 }
 
-/** The line under the title of a goal page and the speed of its figures. */
-export function goalFigures(goal: Goal, metrics: GoalMetrics | undefined, t: Translate, locale: string): { lead: string; speed: string } {
+/** The line under the title of a goal page and the speed of its figures. No speed before the numbers arrive. */
+export function goalFigures(goal: Goal, metrics: GoalMetrics | undefined, t: Translate, locale: string): { lead: string; speed: string | null } {
   const status = getProgressGoalLabelKey(goal)
   const parts = [status && goal.status !== 'Active' ? t(status) : null, goalDeadlineWords(metrics, t)]
-  return { lead: parts.filter(Boolean).join('. '), speed: metrics && metrics.velocityPerDay > 0 ? formatGoalHistoryNumber(metrics.velocityPerDay, locale) : '-' }
+  return { lead: parts.filter(Boolean).join('. '), speed: metrics ? formatGoalHistoryNumber(Math.max(0, metrics.velocityPerDay), locale) : null }
 }
 
 /** The name of the percent of a goal: on pace, at risk or behind, and only "Progress" when the goal has no deadline to measure against. */

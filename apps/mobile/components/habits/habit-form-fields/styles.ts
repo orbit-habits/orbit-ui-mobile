@@ -123,14 +123,15 @@ export function createSectionStyles(tokens: AppTokens) {
       paddingVertical: SPACING.s8,
     },
     customInput: {
-      width: 72,
+      width: 80,
+      minHeight: TOUCH_TARGET_MIN,
       backgroundColor: tokens.bgField,
       color: tokens.fg1,
       borderRadius: 12,
       paddingVertical: SPACING.s8,
       paddingHorizontal: SPACING.s12,
       fontFamily: "Geist_400Regular",
-      fontSize: 14,
+      fontSize: 16,
     },
     customAddButton: {
       width: TOUCH_TARGET_MIN,

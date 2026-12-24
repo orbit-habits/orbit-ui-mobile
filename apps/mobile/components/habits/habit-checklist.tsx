@@ -549,8 +549,9 @@ function createStyles(tokens: AppTokens) {
   },
   itemTextInput: {
     flex: 1,
+    minHeight: TOUCH_TARGET_MIN,
     fontFamily: 'Geist_400Regular',
-    fontSize: 14,
+    fontSize: 16,
     color: tokens.fg1,
     paddingVertical: SPACING.s4,
     paddingHorizontal: SPACING.s8,

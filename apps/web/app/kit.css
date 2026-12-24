@@ -535,6 +535,7 @@ button.k-views { min-height: 44px; align-items: center; gap: 6px; color: var(--f
 .k-ways-row[data-layout="scroll"] { flex-wrap: nowrap; }
 .k-note { display: flex; align-items: center; gap: 0 14px; width: fit-content; max-width: 100%; min-height: 46px; padding: 0 6px 0 20px; border-radius: 23px; }
 :is(p.k-note, .k-note > span:has(> [data-toast-message])) { padding-block: 12px; }
+@media (max-width: 359px) { .k-note { flex-wrap: wrap; } }
 .k-state { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding-block: 24px; }
 .k-state > .k-ask { width: 100%; }
 .k-state:not(:has(> .k-state-orbit)) > :is(.k-ask, .k-foot) { padding-inline: 0; }
