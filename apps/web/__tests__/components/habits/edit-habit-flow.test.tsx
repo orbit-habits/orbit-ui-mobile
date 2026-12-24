@@ -24,7 +24,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 const requests: { method: string; path: string; body?: unknown }[] = []
-const behaviour = { saveStatus: 200, detail: 'ok' as 'ok' | 'pending' | 'fail', detailOverrides: {} as Record<string, unknown>, savedOverrides: {} as Record<string, unknown> }
+const behaviour = { saveStatus: 200, detail: 'ok' as 'ok' | 'pending' | 'fail', read: Promise.resolve(), detailOverrides: {} as Record<string, unknown>, savedOverrides: {} as Record<string, unknown> }
 const STORED = createMockHabit({ id: 'habit-1', title: 'Run', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13', dueTime: '07:00', scheduledDates: ['2026-11-13'] })
 const onOpenChange = vi.fn()
 const onSaved = vi.fn()
@@ -42,6 +42,7 @@ beforeEach(() => {
   requests.length = 0
   behaviour.saveStatus = 200
   behaviour.detail = 'ok'
+  behaviour.read = Promise.resolve()
   behaviour.detailOverrides = {}
   behaviour.savedOverrides = {}
   Object.values(router).forEach((spy) => spy.mockReset())
@@ -56,7 +57,7 @@ beforeEach(() => {
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     requests.push({ method, path, body })
     if (method === 'PUT' && path === API.habits.update(STORED.id)) return behaviour.saveStatus === 200 ? Response.json({ id: STORED.id }) : Response.json({ error: 'The server is not available.' }, { status: behaviour.saveStatus })
-    if (method === 'GET' && path === API.habits.get(STORED.id)) return detailResponse()
+    if (method === 'GET' && path === API.habits.get(STORED.id)) { await behaviour.read; return detailResponse() }
     if (path === API.habits.detail(STORED.id)) return Response.json({ ...makeHabitDetail(), id: STORED.id, title: STORED.title })
     const page = { items: [], totalCount: 0, totalPages: 1, page: 1, pageSize: 200 }
     if (path === API.habits.list || path === API.goals.list) return Response.json(page)
@@ -158,8 +159,12 @@ describe('the edit flow as the full screen editor', () => {
     await primary()
     expect(saves()).toHaveLength(0)
     expect(onSaved).not.toHaveBeenCalled()
+    expect(await screen.findByText(en.offline.edit.title)).toBeInTheDocument()
+    expect(screen.getByText(en.offline.edit.reason)).toBeInTheDocument()
+    expect(screen.queryByText(en.offline.create.title)).not.toBeInTheDocument()
     expect(word('20:00')).toBeDefined()
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    act(() => { window.dispatchEvent(new Event('online')) })
   })
 })
 
@@ -328,6 +333,20 @@ describe('the dismissal of the edit flow', () => {
   it('guards a checklist item that was typed and not added', async () => {
     await open()
     await draft('Shoes', false)
+    await escape()
+    expect(await asked()).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps a tag name that is typed before the stored details arrive', async () => {
+    let arrive = () => {}
+    behaviour.read = new Promise<void>((resolve) => { arrive = resolve })
+    await open({ startStep: 'optional:tags' })
+    const field = screen.getByRole('textbox', { name: en.habits.form.newTag })
+    await act(async () => { fireEvent.change(field, { target: { value: 'Health' } }) })
+    arrive()
+    await settle()
+    expect(field).toHaveValue('Health')
     await escape()
     expect(await asked()).toBeInTheDocument()
     expect(onOpenChange).not.toHaveBeenCalled()

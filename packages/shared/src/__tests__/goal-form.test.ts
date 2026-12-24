@@ -22,6 +22,7 @@ describe('goal form utils', () => {
   it('parses goal target values', () => {
     expect(parseGoalTargetValue('')).toBeNull()
     expect(parseGoalTargetValue(' 12.5 ')).toBe(12.5)
+    expect(parseGoalTargetValue('12,5')).toBe(12.5)
     expect(parseGoalTargetValue('abc')).toBeNull()
   })
 

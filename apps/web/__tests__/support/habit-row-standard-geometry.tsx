@@ -43,7 +43,7 @@ export async function assertHabitRowPreviewGeometry(browser: Browser, stylesheet
   vi.stubGlobal('innerWidth', width)
   document.documentElement.style.fontSize = `${16 * scale}px`
   const description = 'Read two pages before breakfast. '.repeat(12)
-  const mounted = render(<div className="habit-panel">
+  const mounted = render(<div>
     {[0, 1, 2].flatMap((depth) => [false, true].flatMap((parent) => [false, true].flatMap((described) => [undefined, false, true].map((selected) =>
       <HabitRow key={`${depth}-${parent}-${described}-${selected}`} depth={depth}
         selectMode={selected !== undefined} selected={selected}
@@ -129,19 +129,11 @@ export async function assertHydratedMetadataRow(row: Locator, { width, scale, lo
   expect(await row.locator('[data-habit-row-control="selection"]').count()).toBe(selecting ? 1 : 0)
 }
 
-export async function rowPaint(row: Locator) {
-  return row.evaluate((element) => ({ fill: getComputedStyle(element).backgroundColor, outline: getComputedStyle(element).boxShadow.match(/rgba?\([^)]+\) [^,]*inset/u)?.[0] ?? 'none' }))
-}
-
-export async function sampleRowPaint(row: Locator) {
-  return row.evaluate(async (element) => {
-    const samples: { fill: string; outline: string }[] = []
-    const start = performance.now()
-    do {
-      samples.push({ fill: getComputedStyle(element).backgroundColor, outline: getComputedStyle(element).boxShadow.match(/rgba?\([^)]+\) [^,]*inset/u)?.[0] ?? 'none' })
-      await new Promise(requestAnimationFrame)
-    } while (performance.now() - start < 550)
-    return samples
+/** The light that the body of a row draws behind the whole row. */
+export async function rowLight(row: Locator) {
+  return row.locator('[data-habit-row-body]').evaluate((element) => {
+    const light = getComputedStyle(element, '::before')
+    return { fill: light.backgroundColor, opacity: light.opacity, width: Number.parseFloat(light.width) }
   })
 }
 
@@ -194,7 +186,7 @@ async function measurePreviewRow(row: Locator) {
 }
 
 function assertContentStack(measured: Awaited<ReturnType<typeof measurePreviewRow>>, scale: number, described: boolean) {
-  const stack = [measured.title, ...(measured.preview ? [measured.preview] : []), ...(!measured.supporting ? [measured.meta] : [])]
+  const stack = [measured.title, ...(!measured.supporting ? [measured.meta] : [])]
   for (const [index, node] of stack.entries()) {
     expect(node.left - measured.title.left).toBeCloseTo(0, 1)
     if (index) expect(node.top - stack[index - 1]!.bottom).toBeCloseTo(4, 1)
@@ -226,17 +218,16 @@ async function assertPreviewRow(row: Locator, page: Page, scale: number, describ
   expect(measured.title.width).toBeGreaterThanOrEqual(Number.parseFloat(measured.titleSize))
   expect(measured.preview !== null).toBe(described)
   if (measured.preview) {
-    expect(measured.preview.size).toBe(`${14 * scale}px`)
+    expect(measured.preview.size).toBe(`${13 * scale}px`)
     expect(measured.preview.weight).toBe('400')
     expect(measured.preview.family).toContain('Geist')
-    expect(Number.parseFloat(measured.preview.lineHeight)).toBeCloseTo(21.7 * scale, 1)
+    expect(Number.parseFloat(measured.preview.lineHeight)).toBeCloseTo(18.2 * scale, 1)
     expect(measured.row.bottom - measured.meta.bottom).toBeGreaterThanOrEqual(4)
-    expect(measured.preview.top - measured.title.bottom).toBeCloseTo(4, 1)
-    expect(measured.meta.top).toBeGreaterThanOrEqual(measured.preview.bottom + 3.9)
-    expect(measured.preview.right).toBeLessThanOrEqual(measured.row.right - 4)
-    expect(measured.preview.height).toBeCloseTo(21.7 * scale * (scale > 1.3 ? 2 : 1), 0)
-    if (scale === 2) { expect(measured.preview.clamp).toBe('2'); expect(measured.preview.height).toBeGreaterThan(21.7 * scale + 1) }
-    else expect(measured.preview).toMatchObject({ ellipsis: 'ellipsis', whiteSpace: 'nowrap' })
+    expect(measured.preview.top, 'the description stands in the line of facts').toBeGreaterThanOrEqual(measured.meta.top - 0.5)
+    expect(measured.preview.bottom).toBeLessThanOrEqual(measured.meta.bottom + 0.5)
+    expect(measured.preview.right).toBeLessThanOrEqual(measured.meta.right + 0.5)
+    expect(measured.preview.height, 'the description is one line at each text size').toBeCloseTo(18.2 * scale, 0)
+    expect(measured.preview).toMatchObject({ ellipsis: 'ellipsis', whiteSpace: 'nowrap' })
   }
   assertControlGeometry()
   function assertControlGeometry() {
@@ -278,22 +269,22 @@ async function assertPreviewRow(row: Locator, page: Page, scale: number, describ
   await page.mouse.move(0, 0)
   const resting = await measurePreviewRow(row)
   if (described) expect(resting.descriptionColour).toBe(resting.descriptionRest)
-  await assertPrimaryFocus(row, scale)
+  await assertPrimaryFocus(row)
 }
 
-async function assertPrimaryFocus(row: Locator, scale: number) {
+async function assertPrimaryFocus(row: Locator) {
   const body = row.locator('[data-habit-row-body]')
   await row.page().keyboard.press('Tab')
   await body.focus()
   const focus = await body.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { active: element === document.activeElement, visible: element.matches(':focus-visible'), outline: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset, radius: style.borderRadius, overflow: style.overflow }
+    const ring = getComputedStyle(element, '::before')
+    return { active: element === document.activeElement, visible: element.matches(':focus-visible'), own: getComputedStyle(element).outlineStyle,
+      outline: ring.outlineStyle, width: ring.outlineWidth, offset: ring.outlineOffset, radius: ring.borderRadius, ringWidth: Number.parseFloat(ring.width) }
   })
-  expect(focus.active).toBe(true)
-  expect(focus.visible).toBe(true)
-  expect(focus).toMatchObject({ outline: 'solid', width: '2px', offset: '-4px', radius: '20px', overflow: 'hidden' })
+  expect(focus).toMatchObject({ active: true, visible: true, own: 'none', outline: 'solid', width: '2px', offset: '-2px', radius: '20px' })
   const measured = await measurePreviewRow(row)
-  if (measured.supporting) expect(measured.body).toEqual(measured.row)
+  if (measured.check) expect(focus.ringWidth, 'the ring goes around the whole row').toBeCloseTo(measured.row.width, 0)
+  else expect(focus.ringWidth, 'the ring of a selecting row goes around its text').toBeCloseTo(measured.body.width, 0)
   await body.evaluate((element) => (element as HTMLElement).blur())
 }
 
@@ -366,9 +357,10 @@ async function hoverStaticTarget(target: Locator, offset?: { x: number; y: numbe
     const bounds = element.getBoundingClientRect()
     const x = bounds.left + (offset.x ?? bounds.width / 2)
     const y = bounds.top + (offset.y ?? bounds.height / 2)
-    return { x, y, hitsTarget: element.contains(document.elementFromPoint(x, y)) }
+    const hit = document.elementFromPoint(x, y)
+    return { x, y, cover: element.contains(hit) ? null : hit?.outerHTML.slice(0, 200) ?? 'no element' }
   }, offset ?? { x: null, y: null })
-  expect(point.hitsTarget).toBe(true)
+  expect(point.cover, 'the element that covers the target').toBeNull()
   await target.page().mouse.move(point.x, point.y)
   expect(await target.evaluate(element => element.matches(':hover'))).toBe(true)
 }

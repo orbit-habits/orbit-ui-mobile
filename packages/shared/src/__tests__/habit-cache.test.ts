@@ -26,6 +26,7 @@ import {
   updateHabitListsForDate,
 } from '../query/habit-cache'
 import { buildOptimisticSkipPatch, optimisticPatchHabit, optimisticRemoveHabits, optimisticSetDatedCompletion, optimisticSkipMarker } from '../utils/habit-optimistic'
+import { writeOptimisticHabitLog } from '../hooks/habit-logging-core'
 import type { HabitDetail, HabitScheduleItem } from '../types/habit'
 import { makeEnrichedHabitDetail } from '../test-support/habit-detail-fixtures'
 
@@ -353,6 +354,31 @@ describe('dated completion rollback', () => {
       isLoggedInRange: true,
       instances: [habit.instances[0], { date: otherDate, status: 'Completed', logId: 'other-log' }],
     })
+    client.clear()
+  })
+
+  const pastDay = { date: '2026-10-16', status: 'Completed' as const, logId: 'log-of-the-day-before' }
+  const todayList = habitKeys.list({ dateFrom: '2026-10-17', dateTo: '2026-10-17', includeOverdue: true })
+
+  it('shows the habit as open after an undo, when a day before the range of the list is done', () => {
+    const client = new QueryClient()
+    const date = '2026-10-17'
+    const habit = createMockHabitScheduleItem({ isCompleted: true, isLoggedInRange: true, instances: [pastDay, { date, status: 'Completed', logId: 'log-of-today' }] })
+    client.setQueryData(todayList, [habit])
+    writeOptimisticHabitLog(client, { habitId: habit.id, date, intent: 'unlog' })
+    expect(client.getQueryData<HabitScheduleItem[]>(todayList)?.[0]).toMatchObject({ isCompleted: false, isLoggedInRange: false })
+    client.clear()
+  })
+
+  it('shows the habit as open after a failed log, when a day before the range of the list is done', () => {
+    const client = new QueryClient()
+    const date = '2026-10-17'
+    const habit = createMockHabitScheduleItem({ isCompleted: false, isLoggedInRange: false, instances: [pastDay, { date, status: 'Pending', logId: null }] })
+    client.setQueryData(todayList, [habit])
+    const written = writeOptimisticHabitLog(client, { habitId: habit.id, date, intent: 'log' })
+    expect(client.getQueryData<HabitScheduleItem[]>(todayList)?.[0]).toMatchObject({ isCompleted: true, isLoggedInRange: true })
+    rollbackDatedHabitLists(client, written, { habitId: habit.id, date, intent: 'log' })
+    expect(client.getQueryData<HabitScheduleItem[]>(todayList)?.[0]).toMatchObject({ isCompleted: false, isLoggedInRange: false })
     client.clear()
   })
 

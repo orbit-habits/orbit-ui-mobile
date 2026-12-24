@@ -22,7 +22,7 @@ describe('the rows of a selection in Chromium', () => {
 
   it.for(Object.keys(rows) as (keyof typeof rows)[])('puts the title of %s and its round check on one middle', async (name, { expect }) => {
     const { habit, meta, depth } = rows[name]
-    const mounted = render(<div className="habit-panel">
+    const mounted = render(<div>
       <HabitRow habit={habit} meta={[...meta]} depth={depth} child={depth > 0} structuralColumn selectMode
         actions={{ onEdit: vi.fn(), onLog: vi.fn(), onToggleSelection: vi.fn(), onEnterSelectMode: vi.fn() }} />
     </div>)

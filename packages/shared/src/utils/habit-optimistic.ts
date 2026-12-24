@@ -1,4 +1,4 @@
-import type { HabitScheduleChild, HabitScheduleItem } from '../types/habit'
+import type { HabitScheduleChild, HabitScheduleItem, HabitsFilter } from '../types/habit'
 import { formatAPIDate, parseAPIDate } from './dates'
 
 type ChildContainer = {
@@ -164,12 +164,21 @@ export function optimisticPatchHabit(
   })
 }
 
+/** The days that a habit list asks for. */
+export type HabitListRange = Pick<HabitsFilter, 'dateFrom' | 'dateTo'>
+
+/** True when a day of the range of the list holds a completion. The Today list also carries the days before, for the overdue rule, and those days do not count. */
+export function isCompletedInRange(instances: HabitTreeNode['instances'], { dateFrom, dateTo }: HabitListRange): boolean {
+  return instances.some(({ date, status }) => status === 'Completed' && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo))
+}
+
 export function optimisticSetDatedCompletion(
   items: HabitScheduleItem[],
   habitId: string,
   date: string,
   completed: boolean,
   logId: string,
+  range: HabitListRange = {},
 ): HabitScheduleItem[] {
   const habit = findHabitInList(items, habitId)
   if (!habit) return items
@@ -177,7 +186,7 @@ export function optimisticSetDatedCompletion(
   return optimisticPatchHabit(
     items,
     habitId,
-    buildDatedCompletionPatch(habit, date, completed, logId),
+    buildDatedCompletionPatch(habit, date, completed, logId, range),
   )
 }
 
@@ -186,6 +195,7 @@ function buildDatedCompletionPatch(
   date: string,
   completed: boolean,
   logId: string,
+  range: HabitListRange,
 ): Partial<HabitScheduleItem> {
   const occurrence = {
     date,
@@ -201,7 +211,7 @@ function buildDatedCompletionPatch(
 
   return {
     isCompleted: completed,
-    isLoggedInRange: instances.some((instance) => instance.status === 'Completed'),
+    isLoggedInRange: isCompletedInRange(instances, range),
     instances,
   }
 }

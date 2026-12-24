@@ -25,7 +25,8 @@ import { useUIStore } from '@/stores/ui-store'
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
-vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById: new Map() }, isLoading: false, isError: false, refetch: vi.fn() }) }))
+const habitsById = vi.hoisted(() => new Map<string, unknown>())
+vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: { habitsById }, isLoading: false, isError: false, refetch: vi.fn() }) }))
 
 const TestRenderer = require('react-test-renderer')
 const theme = vi.hoisted((): { mode: 'dark' | 'light' } => ({ mode: 'dark' }))
@@ -182,7 +183,7 @@ vi.mock('react-i18next', async () => {
     }),
   }
 })
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 
 vi.mock('expo-router', () => ({
   usePathname: () => '/progress', useRouter: () => mocks.router, useFocusEffect: (effect: () => void) => { accessibilityMocks.focusEffects.push(effect) }, useIsFocused: () => true }))
@@ -679,6 +680,23 @@ describe('mobile ProgressContent', () => {
     }
   })
 
+  it('holds the habits to avoid of any account in a list inside the list of the page, and opens each one', async () => {
+    for (let index = 0; index < 60; index += 1) habitsById.set(`avoid-${index}`, { id: `avoid-${index}`, title: `Avoid ${index}`, isBadHabit: true, cleanDays: index })
+    try {
+      const tree = await renderProgress()
+      const rows = tree.root.findAll((node) => node.type === 'FlatList' && node.props.testID === 'progress-avoid-rows')
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.props.data).toHaveLength(60)
+      const page = tree.root.findAll((node) => node.type === 'FlatList' && node.props.scrollEnabled !== false)
+      expect(page).toHaveLength(1)
+      expect(page[0]!.findAll((node) => node === rows[0])).toHaveLength(1)
+      await TestRenderer.act(() => { (pressableByLabel(tree, 'Avoid 7,')!.props.onPress as () => void)() })
+      expect(mocks.router.push).toHaveBeenLastCalledWith('/habits/avoid-7')
+    } finally {
+      habitsById.clear()
+    }
+  })
+
   it('keeps the Pro window locked with its upgrade action when the window answers PAY_GATE', async () => {
     mocks.account.profile.hasProAccess = false
     mocks.retrospective.isError = true
@@ -928,6 +946,17 @@ describe('mobile ProgressContent', () => {
     const tree = await renderProgress(undefined, 'streak')
     expect(textsOf(tree)).toEqual(expect.arrayContaining(['progressScreen.streak.frozenToday', 'progressScreen.streak.covered:{"date":"Tuesday, Sep 15","count":2}']))
     expect(textsOf(tree).some((text) => text.startsWith('progressScreen.streak.freezeSummary'))).toBe(true)
+  })
+
+  it('names the streak tier, and opens the repair again after "Not now"', async () => {
+    Object.assign(mocks.freeze.streakInfo, { isRepairAvailable: true, repairDate: '2026-09-09', repairableGapDates: ['2026-09-09'], freezesAvailableToUse: 1 })
+    mocks.freeze.freezesAvailable = 1
+    const tree = await renderProgress(undefined, 'streak', false)
+    const press = (label: string) => TestRenderer.act(() => { (findPill(tree.root, label).props.onPress as () => void)() })
+    await press('progressScreen.streak.repairFlow.notNow')
+    expect(textsOf(tree)).toContain('progressScreen.streak.tier')
+    await press('progressScreen.streak.repairFlow.repair')
+    expect(textsOf(tree).some((text) => text.startsWith('progressScreen.streak.repairFlow.question'))).toBe(true)
   })
 
   it('opens the repair question with Orbit thawing, and says that it is back after the repair', async () => {

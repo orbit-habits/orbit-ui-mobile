@@ -8,7 +8,7 @@ import { formatClosedWrappedMonth, type ClosedRecapMonth, type RecapSharePeriod 
 import { useWrappedStory, type WrappedSlide as WrappedSlideModel } from '@/hooks/use-wrapped'
 import { useShareCard } from '@/hooks/use-share-card'
 import { useReferralInvitation } from '@/hooks/use-referral-invitation'
-import { X } from '@/components/ui/icons'
+import { ArrowLeft, X } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
 import { IconButton } from '@/components/ui/icon-button'
 import { usePaperTokens } from '@/components/kit/paper'
@@ -54,6 +54,7 @@ export function WrappedPlayer({ slides, recap, period, closedMonth, onClose }: R
       <View accessibilityRole="progressbar" accessibilityLabel={t('wrapped.progressLabel', { current: index + 1, total: slides.length })} accessibilityValue={{ min: 1, max: slides.length, now: index + 1 }} style={styles.steps}>
         {slides.map((item, at) => <View key={item.id} style={[styles.step, { backgroundColor: tokens.fg1, opacity: at <= index ? 1 : 0.4 }]} />)}
       </View>
+      {isLast && !isFirst ? <IconButton label={t('wrapped.previous')} onClick={() => page('back')}><ArrowLeft size={20} color={tokens.fg1} strokeWidth={2} accessible={false} /></IconButton> : null}
       <IconButton label={t('wrapped.close')} onClick={onClose}><X size={20} color={tokens.fg1} strokeWidth={2} accessible={false} /></IconButton>
     </View>
   )
@@ -69,10 +70,10 @@ export function WrappedPlayer({ slides, recap, period, closedMonth, onClose }: R
       <View style={styles.player}>
         <WrappedSlide key={current.id} slide={current} index={index} recap={recap} period={period} shareRef={shareRef} shareError={hasError} savedFileName={savedFileName} top={header} ways={closing} windowLabel={windowLabel} />
         {!isLast ? <TapZones isFirst={isFirst} onPage={page} /> : null}
-        <View style={styles.reader} pointerEvents="box-none">
+        {isLast ? null : <View style={styles.reader} pointerEvents="box-none">
           <Pressable accessibilityRole="button" accessibilityLabel={t('wrapped.previous')} accessibilityState={{ disabled: isFirst }} disabled={isFirst} onPress={() => page('back')} style={styles.readerButton} />
-          {isLast ? null : <Pressable accessibilityRole="button" accessibilityLabel={t('wrapped.next')} onPress={() => page('forward')} style={styles.readerButton} />}
-        </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('wrapped.next')} onPress={() => page('forward')} style={styles.readerButton} />
+        </View>}
       </View>
     </GestureDetector>
   )

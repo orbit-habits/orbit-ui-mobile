@@ -4,7 +4,7 @@ import { StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { PageSkeletonProps, PageSkeletonShape, SceneSpec } from '@orbit/shared/contracts/kit'
-import { dialLift, dialPlaces } from '@orbit/shared/utils'
+import { dialLift, dialPlaces, dialSpan } from '@orbit/shared/utils'
 import { Bone } from '@/components/ui/bone'
 import { kitType } from '@/lib/theme'
 import { PaperScope, usePaperTokens } from './paper'
@@ -36,7 +36,7 @@ function Top({ shape, top }: Readonly<{ shape: PageSkeletonShape; top: ReactNode
 export function Day() {
   const { small, height } = useScreen()
   const layout = small ? 'small' : 'phone'
-  const places = dialPlaces(DAY, DAY_FRONT, layout)
+  const places = dialPlaces(() => false, DAY_FRONT, layout, dialSpan(DAY.length, DAY_FRONT))
   const center = height * 0.34 - dialLift(places, layout)
   return (
     <View style={styles.page}>
@@ -156,6 +156,53 @@ function Plans() {
   </>
 }
 
+function Ends({ line }: Readonly<{ line: number }>) {
+  return <View style={styles.ends}><Shape line={line} width={64} height={12} /><Shape line={line} width={72} height={12} /></View>
+}
+
+function Goals() {
+  return <>
+    <View style={styles.pills}>{[78, 76, 114].map((width, index) => <Shape key={width} line={1 + index} width={width} height={44} round />)}</View>
+    {(['48%', '36%', '56%'] as const).map((width, index) => <View key={width} style={styles.lane}><Shape line={3 + index} width={width} height={20} /><Shape line={3 + index} width="100%" height={4} /><Ends line={4 + index} /></View>)}
+  </>
+}
+
+function Medals() {
+  return <>
+    <Lines from={1} widths={['44%', '58%']} />
+    <View style={styles.lane}><Shape line={3} width="100%" height={4} /><Ends line={4} /></View>
+    <View style={styles.medals}>{Array.from({ length: 4 }, (_, index) => <View key={index} style={styles.medal}><Shape line={5 + index} width={52} height={52} round /><Shape line={5 + index} width={84} height={12} /></View>)}</View>
+  </>
+}
+
+function Streak() {
+  return <>
+    <Shape line={1} width={72} height={84} />
+    <Lines from={2} widths={['44%']} height={24} />
+    <View style={[styles.ends, styles.lane]}>{Array.from({ length: 14 }, (_, index) => <Shape key={index} line={3 + Math.floor(index / 4)} width={14} height={14} round />)}</View>
+    <Facts line={7} />
+    <Rows from={9} rows={2} icon={false} end={52} />
+  </>
+}
+
+function SentenceLines() {
+  return <View style={styles.sentence}><Lines from={1} widths={['92%', '84%', '96%', '78%', '48%']} height={20} /></View>
+}
+
+function Hours() {
+  return <><Shape line={1} width={150} height={26} />{Array.from({ length: 7 }, (_, index) => <View key={index} style={styles.hour}><Shape line={2 + index} width={44} height={12} /><Shape line={2 + index} width={`${58 - (index % 3) * 12}%`} height={14} /></View>)}</>
+}
+
+function Week() {
+  return <><Shape line={1} width={150} height={26} />{Array.from({ length: 7 }, (_, index) => <View key={index} style={styles.string}><Shape line={2 + index} width={34} height={28} /><Shape line={2 + index} width="82%" height={2} /></View>)}</>
+}
+
+function Range() {
+  const { width, left, right } = useScreen()
+  const cell = (width - left - right) / 7
+  return <><Shape line={1} width={150} height={26} /><View style={styles.snake}>{Array.from({ length: 14 }, (_, index) => <View key={index} style={[styles.snakeDay, { width: cell }]}><Shape line={2 + index} width={24} height={24} round /></View>)}</View></>
+}
+
 function pageOf(shape: PageSkeletonShape, rows: number | undefined, weekdays: readonly string[] | undefined): ReactNode {
   switch (shape) {
     case 'list': return <Rows from={1} rows={rows ?? 7} />
@@ -167,6 +214,13 @@ function pageOf(shape: PageSkeletonShape, rows: number | undefined, weekdays: re
     case 'words': return <Words />
     case 'flow': return <Flow />
     case 'plans': return <Plans />
+    case 'sentence': return <SentenceLines />
+    case 'goals': return <Goals />
+    case 'medals': return <Medals />
+    case 'streak': return <Streak />
+    case 'hours': return <Hours />
+    case 'week': return <Week />
+    case 'range': return <Range />
     default: return null
   }
 }
@@ -209,6 +263,16 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', marginBottom: 24 },
   talk: { gap: 24 },
   air: { flex: 1 },
+  ends: { flexDirection: 'row', justifyContent: 'space-between' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  lane: { gap: 12, paddingVertical: 24 },
+  medals: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 24 },
+  medal: { width: '50%', alignItems: 'center', gap: 12, paddingBottom: 32 },
+  sentence: { flex: 1, justifyContent: 'flex-end', paddingBottom: 96 },
+  hour: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 48 },
+  string: { height: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  snake: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 48, rowGap: 64 },
+  snakeDay: { alignItems: 'center' },
   fieldRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 24 },
   orbit: { justifyContent: 'center', alignItems: 'center' },
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 24 },

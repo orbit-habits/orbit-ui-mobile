@@ -1,6 +1,7 @@
 import type { GoalType } from '../types/goal'
 import { formatLocaleDate } from './locale-format'
 import type { GoalFlowStep } from './goal-flow'
+import { goalAmountText, readTypedNumber } from './goal-amount'
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
 
@@ -57,7 +58,7 @@ export function buildGoalSentence(input: GoalSentenceInput): GoalSentencePiece[]
   const streak = goalType === 'Streak'
   const word: WordMaker = (id, text, disabled = false) => ({ kind: 'word', id, text, end: '.', disabled })
   const text = (value: string): GoalSentencePiece => ({ kind: 'text', text: value })
-  const amount = streak ? t('goalSentence.streakTarget', { count: Number(input.targetValue) || 0 }) : `${input.targetValue.trim() || '0'} ${input.unit}`.trim()
+  const amount = streak ? t('goalSentence.streakTarget', { count: readTypedNumber(input.targetValue) ?? 0 }) : `${goalAmountText(input.targetValue.trim() || '0', input.locale)} ${input.unit}`.trim()
   const names = input.habitNames?.length ? input.habitNames.join(', ') : t('goalSentence.noHabits')
   const question = step === 'summary' ? undefined : QUESTIONS[step]
   return [

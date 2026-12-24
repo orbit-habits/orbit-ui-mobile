@@ -39,7 +39,7 @@ export function WrappedCover({ top, closedMonthLabel, period, onSelectPeriod, st
     )
   }
   if (state === 'failed') {
-    return <MomentScreen top={top} title={t('wrapped.failTitle')} line={t('wrapped.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('wrapped.retry')} onRetry={onRetry} />} />
+    return <MomentScreen announce="alert" top={top} title={t('wrapped.failTitle')} line={t('wrapped.error')} scene={{ act: 'tumble', options: { target: 'sky' } }} ways={<RetryWay label={t('wrapped.retry')} onRetry={onRetry} />} />
   }
   if (state === 'empty') {
     return <MomentScreen top={top} title={t('pro.wrapped.none')} line={t('wrapped.empty')} scene={{ act: 'search', options: { target: 'sky' } }}><Views period={period} onSelectPeriod={onSelectPeriod} />{closedMonthLabel ? <Caption>{closedMonthLabel}</Caption> : null}</MomentScreen>

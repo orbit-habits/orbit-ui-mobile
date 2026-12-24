@@ -36,7 +36,7 @@ return { useBulkSkipHabits: () => ({ mutateAsync: mutations.skip }) }
 })
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: null }) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showToast: vi.fn(), showQueued: vi.fn() }) }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/' }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string) => {

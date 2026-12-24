@@ -79,6 +79,121 @@ describe('the seat of perch', () => {
   })
 })
 
+it('does not fly to the bar while its sheet has no place yet', async () => {
+  const adapter = { size: () => ({ width: 390, height: 780 }), measure: (name: string) => (name === 'bar' || name === 'plus' ? { left: 175, top: 720, width: 44, height: 44 } : null) }
+  const stage = new Stage({ adapter, act: acts.perch('sheet'), still: 0 })
+  const events: boolean[] = []
+  stage.listen('home', (on: boolean) => events.push(on))
+  await stage.build(null, read)
+  stage.frame(0)
+  expect(events).toEqual([false])
+})
+
+describe('the seat of center', () => {
+  const stand = async (high: number) => {
+    const adapter = {
+      size: () => ({ width: 390, height: 780 }),
+      measure: (name: string) => (name === 'hub' ? { left: 195, top: high, width: 1, height: 1 } : name === 'bar' || name === 'plus' ? { left: 175, top: 720, width: 44, height: 44 } : null),
+    }
+    const stage = new Stage({ adapter, act: acts.center({ size: 1.05 }), still: 0 })
+    const events: boolean[] = []
+    stage.listen('home', (on: boolean) => events.push(on))
+    await stage.build(null, read)
+    stage.frame(0)
+    return { events, rect: stage.where!.rect }
+  }
+  it('stays in the middle of its ring', async () => {
+    const { events, rect } = await stand(250)
+    expect(events).toEqual([false])
+    expect(rect.top + rect.height / 2).toBeCloseTo(250, -1)
+  })
+  it('goes to the bar when a scroll takes the ring under the top line', async () => {
+    const { events, rect } = await stand(90)
+    expect(events).toEqual([true])
+    expect(rect.top).toBeGreaterThan(700)
+  })
+})
+
+describe('the ring of Orbit on the day', () => {
+  const FULL = Math.PI * 2
+  /** The slow sway of the ring moves it less than this in one picture. */
+  const SWAY = 0.002
+  const day = async () => {
+    const stage = new Stage({ adapter: phone(), act: acts.dial() })
+    await stage.build(null, read)
+    stage.frame(0, { exact: true })
+    const { ring } = stage.star as unknown as { ring: { rotation: { angles: [number, number, number] } } }
+    const rest = ring.rotation.angles[2]
+    return { stage, turned: () => ring.rotation.angles[2] - rest }
+  }
+  /** Plays the steps, `gap` seconds apart, and gives the angle of the ring in each picture. */
+  const scroll = async (steps: number[], { gap = 0.05, rate = 60, after = 1.5 } = {}) => {
+    const { stage, turned } = await day()
+    const angles = [0]
+    let front = 0
+    let sent = 0
+    for (let n = 1; n / rate <= steps.length * gap + after; n += 1) {
+      while (sent < steps.length && (sent + 1) * gap <= n / rate + 1e-9) {
+        front += steps[sent]!
+        sent += 1
+        stage.setFront(front)
+      }
+      stage.frame(n / rate)
+      angles.push(turned())
+    }
+    const moves = angles.slice(1).map((angle, n) => angle - angles[n]!)
+    return { angles, moves, last: Math.round(steps.length * gap * rate) }
+  }
+  const down = Array.from({ length: 20 }, () => 1)
+  const wholeTurns = (angle: number) => Math.abs(angle / FULL - Math.round(angle / FULL)) * FULL
+
+  it.each([60, 120])('is one motion in a scroll through twenty habits, at %s pictures a second', async (rate) => {
+    const { angles, moves, last } = await scroll(down, { rate })
+    expect(Math.min(...moves)).toBeGreaterThan(-SWAY)
+    expect(Math.max(...moves) * rate).toBeLessThan(4 * FULL)
+    const steady = moves.slice(Math.round(0.4 * rate), last)
+    expect(Math.max(...steady) - Math.min(...steady)).toBeLessThan(0.1 * Math.max(...steady))
+    const rest = angles.slice(last + rate)
+    expect(Math.max(...rest) - Math.min(...rest)).toBeLessThan(0.12)
+    expect(wholeTurns(rest.at(-1)!)).toBeLessThan(0.12)
+  })
+
+  it('turns the other way when the scroll goes the other way', async () => {
+    const { angles, moves } = await scroll(down.map(() => -1))
+    expect(Math.max(...moves)).toBeLessThan(SWAY)
+    expect(angles.at(-1)!).toBeLessThan(-FULL * 0.9)
+  })
+
+  it('makes one turn for one step', async () => {
+    const { angles, moves } = await scroll([1])
+    expect(Math.min(...moves)).toBeGreaterThan(-SWAY)
+    expect(Math.abs(angles.at(-1)! - FULL)).toBeLessThan(0.12)
+  })
+
+  it('keeps its speed when a busy phone tells four steps at once', async () => {
+    const { moves, last } = await scroll([4, 4, 4, 4, 4], { gap: 0.2 })
+    expect(Math.min(...moves)).toBeGreaterThan(-SWAY)
+    const steady = moves.slice(24, last)
+    expect(Math.min(...steady)).toBeGreaterThan(0.9 * Math.max(...steady))
+  })
+
+  it('goes back with no jump when the scroll turns round', async () => {
+    const { moves } = await scroll([...down.slice(0, 10), ...down.slice(0, 10).map(() => -1)])
+    expect(Math.max(...moves.map(Math.abs)) * 60).toBeLessThan(4 * FULL)
+    const changes = moves.slice(1).map((move, n) => Math.abs(move - moves[n]!))
+    expect(Math.max(...changes)).toBeLessThan(0.25)
+  })
+
+  it('stands in a still picture', async () => {
+    const { stage, turned } = await day()
+    for (let front = 1; front <= 20; front += 1) {
+      stage.setFront(front)
+      stage.frame(2.4, { exact: true })
+      expect(wholeTurns(turned())).toBeLessThan(0.06)
+    }
+  })
+})
+
 describe('the drawings of the habits', () => {
   it('decode to triangles with finite points and normals', async () => {
     await loadHabits(HABIT_FILES, read)

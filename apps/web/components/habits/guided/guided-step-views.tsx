@@ -137,7 +137,8 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const repeatWords = whenPreviewWords(preview, locale)
   const summary = useSummaryValues(formHelpers)
   const proposed = flow.proposals.schedule
-  const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
+  const answered = flow.answers.when || proposed || flow.mode === 'edit'
+  const guess = answered ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
   const { keeping, shownText } = whenDraft({ proposed, text, guess, proposedWords: summary.when })
   const dayUnknown = flow.today === null
   const wordsWait = dayUnknown && !keeping && shownText.trim() !== ''
@@ -155,7 +156,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const dropWords = () => { setText(null); setIssue(undefined); setPreview(null) }
   const proposedLabel = t('habits.detail.proposed')
   const day = (offset: number) => (flow.today === null ? undefined : String(Number(shiftCalendarDate(flow.today, offset).slice(8, 10))))
-  const chosenWhen = flow.answers.when || proposed ? guess ?? scheduleChoice(form.watch()) : null
+  const chosenWhen = answered ? guess ?? scheduleChoice(form.watch()) : null
   const choose = (value: string) => {
     dropWords()
     if (value === 'fixed') flow.open('repeat')

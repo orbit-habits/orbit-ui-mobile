@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   removeItem: vi.fn(),
   isOnline: true,
   profile: null as ReturnType<typeof createMockProfile> | null,
+  profileFailed: false,
   goBack: vi.fn(),
   routerPush: vi.fn(),
   focusInput: vi.fn(),
@@ -91,7 +92,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.isOnline }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
-vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.profile }) }))
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.profile, isError: mocks.profileFailed }) }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => mocks.goBack }))
 vi.mock('expo-router', () => ({
   useRootNavigationState: () => undefined,
@@ -450,10 +451,19 @@ describe('SupportScreen', () => {
     expect(mocks.setItem.mock.calls.filter(([key]) => key !== 'orbit-ui-store')).toEqual([])
   })
 
+  it('leaves the reply line out when the profile did not load', async () => {
+    mocks.profile = null
+    mocks.profileFailed = true
+    const tree = await renderScreen()
+    mocks.profileFailed = false
+    expect(findReplyEmail(tree.root)).toBeUndefined()
+  })
+
   it('keeps the reply field locked while the profile loads', async () => {
     mocks.profile = null
     const tree = await renderScreen()
     expect(findReplyEmail(tree.root)!.props.disabled).toBe(true)
+    expect(findReplyEmail(tree.root)!.findAll((node) => node.props.testID === 'skeleton-unit-fill').length).toBeGreaterThan(0)
     expect(findReplyEmail(tree.root)!.props.accessibilityHint)
       .toBe('profile.support.emailLockedReason')
     expect(findSendButton(tree.root)!.props.disabled).toBe(false)

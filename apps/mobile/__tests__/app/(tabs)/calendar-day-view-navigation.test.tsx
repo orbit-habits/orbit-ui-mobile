@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native'
 import { buildCalendarMonthModel } from '@orbit/shared/utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CalendarScreen from '@/app/(tabs)/calendar'
+import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { sheetTestControls } from '@/__tests__/support/sheet-double'
 import type { CalendarAutoSyncState, CalendarDayEntry } from '@orbit/shared/types/calendar'
 
@@ -28,34 +29,6 @@ let calendarDayMap = new Map<string, CalendarDayEntry[]>()
 const mockLogHabit = vi.fn(async () => {})
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
-vi.mock('react-native', async () => {
-  const ReactLib = require('react')
-  const reactNative = await import('../../../test-mocks/react-native')
-
-  function FlatListWithVirtualParts({
-    ListHeaderComponent,
-    ListFooterComponent,
-    ...props
-  }: Readonly<{
-    ListHeaderComponent?: React.ReactNode
-    ListFooterComponent?: React.ReactNode
-    [key: string]: unknown
-  }>) {
-    return ReactLib.createElement(
-      'FlatList',
-      props,
-      ReactLib.isValidElement(ListHeaderComponent) ? ListHeaderComponent : null,
-      ReactLib.isValidElement(ListFooterComponent) ? ListFooterComponent : null,
-    )
-  }
-
-  return {
-    ...reactNative,
-    FlatList: FlatListWithVirtualParts,
-    default: { ...reactNative.default, FlatList: FlatListWithVirtualParts },
-  }
-})
-
 vi.mock('expo-router', () => ({
   useIsFocused: () => true,
   useRouter: () => ({ push: mockPush, replace: vi.fn(), back: vi.fn() }),
@@ -264,6 +237,19 @@ describe('CalendarScreen day-detail navigation (mobile)', () => {
     expect(mockPush).toHaveBeenCalledWith('/?date=2026-08-01')
   })
 
+  it('returns from the page of a day to the month with the system back', () => {
+    let tree!: TestTree
+    TestRenderer.act(() => { tree = TestRenderer.create(<CalendarScreen />) })
+    const grids = () => tree.root.findAll((node) => node.props.testID === 'calendar-grid')
+    TestRenderer.act(() => { (findGridDayCell(tree.root, '2026-08-01').props.onPress as () => void)() })
+    expect(grids()).toHaveLength(0)
+    let handled = false
+    TestRenderer.act(() => { handled = dismissTopOverlay('system-back') })
+    expect(handled).toBe(true)
+    expect(grids().length).toBeGreaterThan(0)
+    expect(dismissTopOverlay('system-back')).toBe(false)
+  })
+
   it('logs a selected writable day with its selected date', () => {
     calendarDayMap = new Map([
       ['2026-08-15', [{
@@ -298,7 +284,7 @@ describe('CalendarScreen day-detail navigation (mobile)', () => {
     })
   })
 
-  it('keeps range days read only and does not open day detail', () => {
+  it('chooses a day of the range in its place, with no sheet and no new page', () => {
     let tree!: TestTree
     TestRenderer.act(() => {
       tree = TestRenderer.create(<CalendarScreen />)
@@ -319,8 +305,18 @@ describe('CalendarScreen day-detail navigation (mobile)', () => {
     expect(rangeDays().find((day) => isSelected(day))!.props.accessibilityLabel).toBe(target.props.accessibilityLabel)
     expect(tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'checkbox')).toHaveLength(0)
     expect(tree.root.findAll((node) => node.type === 'Sheet')).toHaveLength(0)
-    expect(tree.root.findAll((node) => node.props.testID === 'calendar-day-detail')).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'calendar-day-detail')).toHaveLength(1)
     expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it.each([['week', 'page-skeleton-lines'], ['agenda', 'page-skeleton-lines'], ['range', 'page-skeleton-month']] as const)('waits for the %s in its own shape, with no letters of a month', (view, testID) => {
+    calendarIsLoading = true
+    let tree!: TestTree
+    TestRenderer.act(() => { tree = TestRenderer.create(<CalendarScreen />) })
+    TestRenderer.act(() => { pressButton(tree.root, `calendar.view.${view}`) })
+    const region = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'progressbar')
+    expect(region.map((node) => node.props.testID)).toEqual([testID])
+    expect(region[0]!.findAll((node) => node.type === 'Text' && node.props.accessible === false)).toHaveLength(0)
   })
 
   it('keeps one named loading region with the weekday letters and no day to press', () => {

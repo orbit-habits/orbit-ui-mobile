@@ -52,7 +52,6 @@ beforeEach(() => {
   mocks.profile = createMockProfile({ hasProAccess: false, isTrialActive: false, isLifetimePro: false, plan: 'free', trialEndsAt: null })
   mocks.refetch.mockResolvedValue({ data: mocks.profile, isError: false })
   mocks.online = true; mocks.locale = 'en'; mocks.plansState = 'loaded'; mocks.checkoutLoading = null
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
 
 async function mount(profile = mocks.profile) {

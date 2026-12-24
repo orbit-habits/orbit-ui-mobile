@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { useNotificationInbox } from '@/hooks/use-notification-inbox'
@@ -32,9 +32,11 @@ export function NotificationInbox() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
-  function requestDeleteNotification(item: NotificationItem) {
-    queuePendingNotificationDelete(item.id, () => deleteNotification.mutateAsync(item.id))
-  }
+  const deleteMutate = deleteNotification.mutateAsync
+  const requestDeleteNotification = useCallback((item: NotificationItem) => {
+    queuePendingNotificationDelete(item.id, () => deleteMutate(item.id))
+  }, [deleteMutate])
+  const openNotification = useCallback((item: NotificationItem) => { setSelected(item); setDetailOpen(true) }, [])
 
   const back = <TopBar onBack={() => goBack('/')} backLabel={t('common.back')} />
   // WHY: A read that fails and starts again sets the query back to pending, so the skeleton would return in a loop and the error would never stay. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
@@ -42,7 +44,7 @@ export function NotificationInbox() {
   if (inbox.isLoading && !failedBefore) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
   if (inbox.visibleNotifications.length === 0) {
     const failed = inbox.isError || failedBefore
-    return <MomentScreen top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
+    return <MomentScreen announce={failed ? 'alert' : undefined} top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
       title={t(failed ? 'notifications.loadError' : 'notifications.empty')}
       ways={failed ? <RetryWay label={t('common.retry')} onRetry={() => void inbox.refetch()} /> : undefined} />
   }
@@ -56,8 +58,8 @@ export function NotificationInbox() {
 
   return (
     <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
-      <PageScreen title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={t('common.back')} tools={menu} />}>
-        <NotificationList items={inbox.visibleNotifications} onDelete={requestDeleteNotification} onOpen={(item) => { setSelected(item); setDetailOpen(true) }} />
+      <PageScreen long title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={t('common.back')} tools={menu} />}>
+        <NotificationList items={inbox.visibleNotifications} hasMore={inbox.hasMore} isLoadingMore={inbox.isLoadingMore} loadMoreFailed={inbox.loadMoreFailed} onLoadMore={inbox.loadMore} onDelete={requestDeleteNotification} onOpen={openNotification} />
       </PageScreen>
       <Menu.Content title={t('notifications.title')} shortTitle={t('notifications.title')}
         items={[
@@ -73,7 +75,7 @@ export function NotificationInbox() {
         onMarkAsRead={(id) => markAsRead.mutate(id)}
         onDelete={() => requestDeleteNotification(selected)} /> : null}
       <ConfirmSheet open={confirmOpen} title={t('notifications.deleteAllAction')}
-        message={t('notifications.deleteAllConfirmDescription', { count: inbox.visibleNotifications.length })}
+        message={t('notifications.deleteAllConfirmDescription', { count: Math.max(inbox.visibleNotifications.length, (inbox.data?.totalCount ?? 0) - inbox.pendingDeleteIds.length) })}
         confirmLabel={t('notifications.deleteAllAction')} minimumActionHeight={48} destructive inlineActions
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {

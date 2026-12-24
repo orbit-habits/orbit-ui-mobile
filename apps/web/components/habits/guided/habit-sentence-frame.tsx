@@ -86,8 +86,10 @@ function frameScene(step: HabitFlowStepKey, object: unknown, daysChosen: boolean
 
 function SummaryTail({ view, ways }: Readonly<{ view: FlowStepView; ways: ReactNode }>) {
   return <>
-    {view.line ? <Caption>{view.line}</Caption> : null}
-    {view.free}
+    <div className="k-tail">
+      {view.line ? <Caption>{view.line}</Caption> : null}
+      {view.free}
+    </div>
     {ways ? <Ways>{ways}</Ways> : null}
   </>
 }

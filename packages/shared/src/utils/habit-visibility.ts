@@ -39,6 +39,26 @@ export interface HabitVisibilityHelpers {
   getVisibleChildren: (parentId: string, view: HabitVisibilityView) => NormalizedHabit[]
 }
 
+/** A selection on Today lists only the habits that are still open on that day: a habit that is logged or skipped has no log and no skip left. All and General keep every habit, for a move or a delete. */
+export function showsCompletedHabits(view: HabitVisibilityView, showCompleted: boolean, isSelectMode: boolean): boolean {
+  return showCompleted && !(isSelectMode && view === 'today')
+}
+
+/** After an action on the selection: true when a listed habit is not part of it, so the selection stays open for the next action. */
+export function selectionHasMore(listedIds: Iterable<string>, selectedIds: ReadonlySet<string>): boolean {
+  for (const id of listedIds) if (!selectedIds.has(id)) return true
+  return false
+}
+
+/** True when the day has a habit that a selection on Today can list. */
+export function hasOpenHabitOnDate(habitsById: Map<string, NormalizedHabit>, childrenByParent: Map<string, string[]>, selectedDate: string): boolean {
+  const visibility = createHabitVisibilityHelpers({ habitsById, childrenByParent, selectedDate, searchQuery: '', showCompleted: false, recentlyCompletedIds: NO_RECENT_IDS })
+  for (const habit of habitsById.values()) if (!habit.parentId && visibility.hasVisibleContent(habit)) return true
+  return false
+}
+
+const NO_RECENT_IDS: Set<string> = new Set()
+
 export function filterHabitViewRoots(
   habits: NormalizedHabit[],
   view: HabitVisibilityView,

@@ -14,7 +14,7 @@ const labels = { previousLabel: 'Previous day', goToTodayLabel: 'Go to today', n
 function renderRow(overrides: Partial<Parameters<typeof TodayDayRow>[0]['date']> = {}) {
   const calls = { previous: vi.fn(), today: vi.fn(), next: vi.fn() }
   const tree = renderNavigation(<TodayDayRow
-    date={{ dayName: 'Wednesday', shortDayName: 'Wed', numericDate: '8 April', isTodaySelected: false, nextDisabled: false, ...labels, onGoToPreviousDay: calls.previous, onGoToToday: calls.today, onGoToNextDay: calls.next, ...overrides }}
+    date={{ dayName: 'Wednesday', numericDate: '8 April', rowDate: { weekday: '', date: '8 April' }, isTodaySelected: false, nextDisabled: false, ...labels, onGoToPreviousDay: calls.previous, onGoToToday: calls.today, onGoToNextDay: calls.next, ...overrides }}
     progressLabel="1 of 3" menu={null} />)
   const byLabel = (text: string) => tree.hosts().find((node) => String(node.props.accessibilityLabel ?? '').includes(text))
   return { calls, byLabel }

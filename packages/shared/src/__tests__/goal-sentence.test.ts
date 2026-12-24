@@ -49,6 +49,7 @@ describe('the amount of a goal', () => {
   it('steps without floating point noise', () => {
     expect(goalAmountFromStepper(0.1 + 1)).toBe('1.1')
     expect(goalAmountFromStepper(-1)).toBe('0')
+    expect(goalAmountFromStepper(43.5, 'pt-BR')).toBe('43,5')
   })
 })
 

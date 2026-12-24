@@ -149,7 +149,7 @@ vi.mock('next-intl', async (importOriginal) => ({
       values ? `${key}:${JSON.stringify(values)}` : key,
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => mocks.router, usePathname: () => '/progress' }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: ({ goalId, inline, onOpenChange }: { goalId: string; inline?: boolean; onOpenChange: (open: boolean) => void }) => <div role={inline ? 'region' : 'dialog'} aria-label="goal-detail">{goalId}<button onClick={() => onOpenChange(false)}>Back to goals</button></div> }))
 vi.mock('@/components/ui/pro-badge', () => ({ ProBadge: () => <span>PRO</span> }))
@@ -573,6 +573,22 @@ describe('ProgressContent', () => {
     expect(screen.getByText('progressScreen.streak.gapBody:{"count":1}')).toBeInTheDocument()
     expect(screen.getByText('progressScreen.streak.repairEmpty')).toBeInTheDocument()
     expect(screen.queryByText('progressScreen.streak.repairFlow.repair')).not.toBeInTheDocument()
+  })
+
+  it('names the streak tier, and opens the repair again after "Not now"', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-10T15:00:00Z'))
+    Object.assign(mocks.freeze.streakInfo, { currentStreak: 0, isRepairAvailable: true, repairDate: '2026-09-09', repairableGapDates: ['2026-09-09'], freezesAvailableToUse: 1, streakFreezesAccumulated: 1 })
+    mocks.freeze.freezesAvailable = 1
+    mocks.freeze.streakFreezesAccumulated = 1
+
+    render(<StreakPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'progressScreen.streak.repairFlow.notNow' }))
+    expect(screen.getByText('progressScreen.streak.tier')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'progressScreen.streak.repairFlow.repair' }))
+    expect(screen.getByRole('button', { name: 'progressScreen.streak.repairFlow.notNow' })).toBeInTheDocument()
+    expect(mocks.repair.mutate).not.toHaveBeenCalled()
   })
 
   it('shows a partly funded gap without offering an unaffordable repair', () => {

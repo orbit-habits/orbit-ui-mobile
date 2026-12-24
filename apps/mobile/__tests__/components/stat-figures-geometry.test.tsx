@@ -7,6 +7,8 @@ import { afterEach, expect, it } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { CalendarStats } from '@/app/(tabs)/calendar/_components/calendar-stats'
+import { SCREEN_MARGIN } from '@orbit/shared/theme'
+import { Fact, Facts } from '@/components/kit/facts'
 import { kitType } from '@/lib/theme'
 import { FreezeBank } from '@/components/ui/freeze-bank'
 import { StatTile } from '@/components/ui/stat-tile'
@@ -230,4 +232,18 @@ it('lays the three facts out in one row when the group narrows and when it grows
       } finally { layout.freeRecursive() }
     }
   } finally { await TestRenderer.act(() => tree.unmount()) }
+})
+
+it.each([en, ptBR])('keeps each name of the three habit figures on one line on the smallest phone', async (catalog) => {
+  __setWindowDimensions({ width: 360, height: 640, scale: 1, fontScale: 1 })
+  const names = [catalog.habits.detail.currentStreak, catalog.habits.detail.longestStreak, catalog.habits.detail.monthlyRate]
+  let tree!: ReturnType<typeof TestRenderer.create> & { toJSON: () => Host; unmount: () => void }
+  await TestRenderer.act(() => { tree = TestRenderer.create(<Facts>{names.map((name) => <Fact key={name} value="100%" label={name} />)}</Facts>) })
+  const labels: { node: YogaNode; intrinsic: number; host: Host }[] = []
+  const layout = buildLayout(tree.toJSON(), 1, labels, [], true)
+  try {
+    layout.calculateLayout(360 - 2 * SCREEN_MARGIN.small, undefined, Yoga.DIRECTION_LTR)
+    expect(labels).toHaveLength(6)
+    for (const { node, intrinsic } of labels) expect(node.getComputedWidth()).toBeGreaterThanOrEqual(Math.floor(intrinsic))
+  } finally { layout.freeRecursive(); await TestRenderer.act(() => tree.unmount()) }
 })

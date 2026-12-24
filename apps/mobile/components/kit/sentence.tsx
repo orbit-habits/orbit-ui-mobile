@@ -1,4 +1,4 @@
-import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useEffectEvent, useRef, type ReactElement, type ReactNode } from 'react'
+import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useEffectEvent, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { StyleSheet, Text, View, type TextStyle } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import type { SentenceProps, SentenceQuestionProps, SentenceWordProps } from '@orbit/shared/contracts/kit'
@@ -104,27 +104,43 @@ function WordInChange({ children, label, end, disabled = false, onPress }: Reado
   )
 }
 
+function useLineEnds(count: number) {
+  const tops = useRef<number[]>([])
+  const [ends, setEnds] = useState('')
+  const place = (index: number, top: number) => {
+    tops.current[index] = top
+    setEnds(tops.current.slice(0, count - 1).flatMap((own, at) => (own === tops.current[at + 1] ? [] : [at])).join(' '))
+  }
+  const endsLine = (index: number) => index === count - 1 || ends.split(' ').includes(String(index))
+  return { place, endsLine }
+}
+
+function underlineOf(tokens: ReturnType<typeof usePaperTokens>, offer: boolean) {
+  const moment = tokens.title !== tokens.fg1
+  if (offer) return { backgroundColor: tokens.hairlineStrong, opacity: 1 }
+  return moment ? { backgroundColor: tokens.title, opacity: 1 } : { backgroundColor: tokens.primarySoft, opacity: 0.38 }
+}
+
 function QuietWord({ children, label, offer = false, end, disabled = false, onPress }: Readonly<SentenceWordProps>) {
   const tokens = usePaperTokens()
   const type = useContext(SentenceType)
   const press = usePressValue()
   const held = useAnimatedStyle(() => ({ opacity: press.pressed.value ? 0.5 : 1 }))
   const words = wordsOf(children)
+  const { place, endsLine } = useLineEnds(words.length)
   const space = type.fontSize * SPACE
   const tall = Math.max(0, (SIZES.answer.height - type.lineHeight) / 2)
-  const moment = tokens.title !== tokens.fg1
-  const line = offer ? tokens.hairlineStrong : moment ? tokens.title : tokens.primarySoft
   return <>
     {words.map((word, index) => {
       const last = index === words.length - 1
       return (
-        <View key={index} style={[styles.tied, { marginRight: space }]}>
+        <View key={index} testID="sentence-word" onLayout={words.length > 1 ? (event) => place(index, event.nativeEvent.layout.y) : undefined} style={[styles.tied, { marginRight: space }]}>
           <InsetFocusPressable accessible={index === 0} accessibilityElementsHidden={index > 0} importantForAccessibility={index === 0 ? 'yes' : 'no'} focusable={index === 0 && !disabled}
             accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: false, disabled }} disabled={disabled}
             hitSlop={{ top: tall, bottom: tall, left: index === 0 ? SIZES.sentence.reach : 0, right: last ? SIZES.sentence.reach : space }} onPressIn={press.onPressIn} onPressOut={press.onPressOut} onPress={onPress}>
             <Animated.View style={held}>
               <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[type, { color: disabled ? tokens.fg1 : offer ? tokens.fg3 : tokens.primarySoft }]}>{word}</Text>
-              {disabled ? null : <View style={[styles.line, { top: `${UNDERLINE * 100}%`, right: last ? 0 : -space, backgroundColor: line, opacity: offer || moment ? 1 : 0.38 }]} />}
+              {disabled ? null : <View style={[styles.line, { top: `${UNDERLINE * 100}%`, right: endsLine(index) ? 0 : -space }, underlineOf(tokens, offer)]} />}
             </Animated.View>
           </InsetFocusPressable>
           {last && end ? <Text maxFontSizeMultiplier={KIT_FONT_SCALE} accessible={false} importantForAccessibility="no" style={[type, { color: tokens.fg1 }]}>{end}</Text> : null}

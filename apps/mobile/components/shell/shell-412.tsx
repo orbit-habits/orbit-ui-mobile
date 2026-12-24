@@ -12,6 +12,7 @@ import { Paper, PaperScope, usePaperTokens } from '@/components/kit/paper'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { ShellComposerSlotProvider, useShellComposerHost } from './shell-composer-slot'
 import { KeyboardAwareSheetScrollView, KeyboardAwareView } from '@/components/ui/keyboard-aware-scroll-view'
+import { useSceneAnchor } from '@/components/kit/scene-slot'
 import { TopInset } from '@/components/kit/top-inset'
 import { ShellScrollToTopSlotProvider, useShellScrollToTopHost } from './shell-scroll-to-top-slot'
 import { ShellFocusTargetContext, ShellListFocusContext } from './shell-focus-target'
@@ -63,6 +64,7 @@ function ShellBottomChrome({
   const { bg: backgroundColor } = usePaperTokens()
   const noticeStyle = useShellContentStyle(useScreen().margin)
   const [noticeFilled, setNoticeFilled] = useState(false)
+  const bar = useSceneAnchor('bar')
   if (!visible) return null
   const actionMinimum = !navigationEnabled && pinnedSlot !== undefined ? BUTTON_SIZES.md.height : 0
 
@@ -88,7 +90,7 @@ function ShellBottomChrome({
             ) : null}
         </ShellBottomViewport>
       </View>
-      {navigationEnabled && !typing ? <View testID="shell-tab-bar">{tabBar}</View> : null}
+      {navigationEnabled && !typing ? <View ref={bar} collapsable={false} testID="shell-tab-bar">{tabBar}</View> : null}
       {desk ? <Paper tone="flip" testID="shell-desk-floor" style={[styles.deskFloor, { height: safeAreaBottom }]}>{null}</Paper> : null}
     </View>
   )

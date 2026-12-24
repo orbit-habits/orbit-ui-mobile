@@ -55,7 +55,7 @@ export const sheetTestControls = {
 
 
 
-export function Sheet({ title, accessibleTitle, actions, onClose, children, ref }: Readonly<SheetDoubleProps>) {
+export function Sheet({ title, accessibleTitle, actions, onClose, children, scene, ref }: Readonly<SheetDoubleProps>) {
   const [presented, setPresented] = useState(true)
   const dismissal = useMemo(() => ({ finished: false }), [])
   const requestClose = useCallback(
@@ -86,7 +86,7 @@ export function Sheet({ title, accessibleTitle, actions, onClose, children, ref 
 
   return createElement(
     'Sheet',
-    { title, accessibleTitle, open: presented },
+    { title, accessibleTitle, scene, open: presented },
     title ? createElement('Text', null, title) : null,
     createElement('Pressable', {
       accessibilityLabel: 'attempt-dismiss',
