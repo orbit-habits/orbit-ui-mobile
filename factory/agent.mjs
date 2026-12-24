@@ -14,6 +14,13 @@ export const home = (path) => path.replace(/^~/, homedir())
 const BLOCKED = ["pkill", "killall"]
 
 /**
+ * The longest shell command that an agent on Claude waits for. At the default of 10 minutes a proof goes to the background, and the
+ * agent then sleeps in fixed steps until it ends. The value stays under the hour that the prompt cache lives.
+ * https://code.claude.com/docs/en/env-vars
+ */
+const COMMAND_MINUTES = 45
+
+/**
  * The program, the arguments and the account folder of one run. The prompt goes to stdin for each engine.
  * `tools: false` runs a model that only reads and answers, for a prompt that holds text of strangers: only Claude has that switch.
  */
@@ -31,7 +38,7 @@ export function commandOf({ engine, home: folder, model, effort, cwd, session, t
         ...["--model", model, "--effort", effort],
         ...(session ? ["--resume", session] : []),
       ],
-      env: { CLAUDE_CONFIG_DIR: home(folder), CLAUDE_CODE_PROMPT_CACHE_TTL: "1h" },
+      env: { CLAUDE_CONFIG_DIR: home(folder), CLAUDE_CODE_PROMPT_CACHE_TTL: "1h", BASH_MAX_TIMEOUT_MS: String(COMMAND_MINUTES * 60_000) },
     }
   }
   if (engine === "codex") {
