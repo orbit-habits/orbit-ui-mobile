@@ -7,8 +7,7 @@
   <dimen name="widget_row_inset_block">0dp</dimen>
   <dimen name="widget_child_inset">32dp</dimen>
   <dimen name="widget_touch_target">48dp</dimen>
-  <dimen name="widget_row_height">48dp</dimen>
-  <dimen name="widget_remainder_height">24dp</dimen>
+  <dimen name="widget_row_height">50dp</dimen>
   <dimen name="widget_status_size">20dp</dimen>
   <dimen name="widget_inline_gap">10dp</dimen>
   <dimen name="widget_unit_gap">4dp</dimen>
@@ -21,6 +20,13 @@
   <dimen name="widget_skeleton_width_3">102dp</dimen>
   <dimen name="widget_skeleton_width_4">78dp</dimen>
   <dimen name="widget_skeleton_width_5">54dp</dimen>
+  <dimen name="widget_front_height">72dp</dimen>
+  <dimen name="widget_front_height_stacked">144dp</dimen>
+  <dimen name="widget_orbit_width">62dp</dimen>
+  <dimen name="widget_orbit_height">35dp</dimen>
+  <dimen name="widget_front_gap">16dp</dimen>
+  <dimen name="widget_front_check_size">44dp</dimen>
+  <dimen name="widget_front_text_size">17sp</dimen>
   <dimen name="widget_title_text_size">15sp</dimen>
   <dimen name="widget_day_text_size">13sp</dimen>
   <dimen name="widget_label_text_size">12sp</dimen>

@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Home } from '@/components/ui/icons'
 import { ListRow } from '@/components/ui/list-row'
-import { ProfileNavIcon } from '@/components/profile/profile-nav-icon'
 
 describe('SettingsRow', () => {
   it('renders metadata in the shared value slot', () => {
@@ -19,7 +18,8 @@ describe('SettingsRow', () => {
     expect(icon).toHaveAttribute('width', '24')
     expect(icon).toHaveAttribute('height', '24')
     expect(icon).toHaveAttribute('stroke-width', '1.5')
-    expect(icon?.parentElement).toHaveStyle({ width: '28px' })
+    expect(icon?.parentElement).toHaveAttribute('data-slot', 'list-row-icon')
+    expect(icon?.parentElement).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('renders an actionable row as one button that runs its action', () => {
@@ -30,8 +30,5 @@ describe('SettingsRow', () => {
     expect(openAccount).toHaveBeenCalledOnce()
   })
 
-  it('lets a ProfileNavIcon inherit its row color', () => {
-    const { container } = render(<span style={{ color: 'var(--fg-1)' }}><ProfileNavIcon iconKey="wrapped" /></span>)
-    expect(container.querySelector('svg')).toHaveAttribute('stroke', 'currentColor')
-  })
+
 })

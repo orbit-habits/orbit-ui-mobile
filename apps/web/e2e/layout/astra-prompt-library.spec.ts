@@ -15,9 +15,11 @@ for (const width of [320, 412, 1352]) {
         const conversation = page.locator('[data-shell-conversation="overlay"]')
         const input = conversation.locator('[data-composer-input]')
         await input.fill('Meu rascunho')
-        await conversation.getByRole('button', { name: words.chat.templates.browse, exact: true }).first().click()
+        const options = conversation.getByRole('button', { name: words.common.options, exact: true })
+        await options.click()
+        await page.getByRole('menuitem', { name: words.chat.templates.browse, exact: true }).click()
         const library = conversation.locator('[data-prompt-library]')
-        await expect(library.getByRole('heading', { name: words.chat.templates.title, exact: true })).toBeFocused()
+        await expect(library).toBeVisible()
         for (const category of PROMPT_CATEGORIES) {
           await library.getByRole('button', { name: words.chat.templates.categories[category], exact: true }).click()
           const titles = library.locator('[data-slot="prompt-idea-title"]')
@@ -30,7 +32,7 @@ for (const width of [320, 412, 1352]) {
         }
         await library.getByRole('button', { name: words.chat.templates.back, exact: true }).click()
         await expect(input).toHaveValue('Meu rascunho')
-        await expect(conversation.getByRole('button', { name: words.chat.templates.browse, exact: true }).first()).toBeFocused()
+        await expect(options).toBeFocused()
       })
     })
   }

@@ -46,7 +46,7 @@ for (const width of [412, 1280]) {
         await page.getByRole('radio', { name: ptBR.calendar.view.agenda, exact: true }).click()
         const agenda = page.getByTestId('calendar-agenda-view')
         const row = agenda.getByRole('button', { name: /^Caminhar, 08:00, / })
-        const time = row.locator('[data-slot="list-row-value"]')
+        const time = row.locator('time')
         await expect(time).toHaveText('08:00')
         await expect(time).toBeVisible()
         await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${mode}\\b`))

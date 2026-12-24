@@ -13,7 +13,7 @@ import { useBreakdownSuggestionState } from '@/hooks/use-breakdown-suggestion-st
 import type { ConflictWarning, SuggestedSubHabit } from '@orbit/shared/types/chat'
 import { MAX_BULK_OPERATION_SIZE } from '@orbit/shared/api'
 import { getBreakdownCadenceKey } from '@orbit/shared/utils'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { Checkbox } from '@/components/ui/checkbox'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'

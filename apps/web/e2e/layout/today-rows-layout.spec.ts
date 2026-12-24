@@ -1,4 +1,5 @@
 import { openTodayListOptions } from './hydration-guard'
+import { openTodayView } from './today-views'
 import { setHabitTextScale, settleHabitRows } from './subhabit-indent-geometry'
 import { writeFile } from 'node:fs/promises'
 import { expect, type Page, type Locator } from '@playwright/test'
@@ -41,6 +42,7 @@ for (const mode of ['dark', 'light'] as const) {
       await setLayoutFixtureSession(context, [{ path: API.habits.list, body: { ...emptyHabitsPageFixture, items, totalCount: items.length } }])
       await context.route(`${LAYOUT_ORIGIN}${API.habits.count}`, (route) => route.fulfill({ json: { count: 5 } }))
       await page.goto('/')
+      await openTodayView(page, ptBr, 'all')
       const parent = page.locator('[data-testid="habit-row"][data-habit-title="Parent"]')
       const disclosure = parent.locator('[data-habit-row-control="disclosure"]')
       await expect(disclosure).toBeVisible()
@@ -121,7 +123,7 @@ async function assertTodayTextEdges(page: Page, sentenceVisible: boolean, width:
     const rows = Array.from(document.querySelectorAll('[data-testid="habit-row"]'))
     const dates = Array.from(document.querySelectorAll('[data-today-date-row] [data-today-date] p'))
     const dateRow = document.querySelector('[data-today-date-row]')!.getBoundingClientRect()
-    const sentence = document.querySelector('.today-astra-sentence')
+    const sentence = document.querySelector('.today-quiet-sentence')
     const titles = rows.map((row) => ({ element: (row.querySelector('[data-habit-row-heading] > div') ?? row.querySelector('[data-habit-row-body] > div') ?? row.querySelector('[data-personal-text-content] > div'))!, depth: Number(row.getAttribute('data-depth')) }))
     return {
       dateCenters: dates.map((element) => {
@@ -186,14 +188,15 @@ for (const width of [320, 600]) {
         const proactive = createMockProactiveItem({ text: 'Sua rotina mudou. Vamos conversar?', localDate: selectedDate })
         await setLayoutFixtureSession(context, [{ path: API.proactive.current, body: proactive }])
         await page.goto('/')
+        await openTodayView(page, ptBr, 'all')
         const disclosure = page.locator('[data-habit-row-control="disclosure"]')
         await expect(disclosure).toBeVisible()
         if (await disclosure.getAttribute('aria-expanded') !== 'true') await disclosure.click()
         await expect(page.getByTestId('habit-row')).toHaveCount(3)
-        await expect(page.locator('.today-astra-sentence')).toHaveText(proactive.text)
+        await expect(page.locator('.today-quiet-sentence')).toHaveText(proactive.text)
         await setHabitTextScale(page, textScale, [habits[0]!.title])
         await page.evaluate(async (scale) => {
-          for (const label of document.querySelectorAll<HTMLElement>('.today-astra-sentence')) {
+          for (const label of document.querySelectorAll<HTMLElement>('.today-quiet-sentence')) {
             label.style.fontSize = `${Number.parseFloat(getComputedStyle(label).fontSize) * scale}px`
           }
           await document.fonts.ready
@@ -203,7 +206,7 @@ for (const width of [320, 600]) {
             await openTodayListOptions(page, ptBr.habits.listOptions)
             await page.getByRole('menuitem', { name: ptBr.common.select, exact: true }).click()
             await expect(page.locator('[data-habit-row-control="selection"]')).toHaveCount(3)
-            await expect(page.locator('.today-astra-sentence')).toHaveCount(0)
+            await expect(page.locator('.today-quiet-sentence')).toHaveCount(0)
           }
           await assertTodayTextEdges(page, !selecting, width)
           for (const body of await page.locator('[data-habit-row-body]').all()) {
@@ -256,6 +259,7 @@ for (const language of ['en', 'pt-BR'] as const) for (const mode of ['dark', 'li
         { path: API.habits.list, body: { ...emptyHabitsPageFixture, items: describedItems, totalCount: describedItems.length } },
       ])
       await page.goto('/')
+      await openTodayView(page, ptBr, 'all')
       await page.evaluate(() => document.fonts.ready)
       const parent = page.locator('[data-testid="habit-row"][data-habit-title="Parent"]')
       const disclosure = parent.locator('[data-habit-row-control="disclosure"]')
@@ -490,6 +494,7 @@ for (const width of [412, 1352]) for (const reducedMotion of ['no-preference', '
     await page.emulateMedia({ reducedMotion })
     await setLayoutFixtureSession(context, [{ path: API.habits.list, body: { ...emptyHabitsPageFixture, items, totalCount: items.length } }])
     await page.goto('/')
+    await openTodayView(page, ptBr, 'all')
     const row = page.locator('[data-testid="habit-row"][data-habit-title="Timed"]')
     const body = row.locator('[data-habit-row-body]')
     await expect(row).toBeVisible()

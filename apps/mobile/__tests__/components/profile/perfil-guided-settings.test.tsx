@@ -7,7 +7,7 @@ import { testI18n } from '@/__tests__/support/i18n'
 import { createTokensV2 } from '@/lib/theme'
 import { MarketingConsentSection } from '@/components/marketing-consent/marketing-consent-section'
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
-import { EditNameSheet } from '@/app/(tabs)/profile/_components/edit-name-sheet'
+import { EditNameScreen } from '@/app/(tabs)/profile/_components/edit-name-screen'
 
 const mocks = vi.hoisted(() => ({ language: 'en', consent: null as boolean | null, mutate: vi.fn(), patchProfile: vi.fn() }))
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -42,25 +42,36 @@ beforeEach(() => {
 })
 afterEach(() => { mocks.language = 'en' })
 
-describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: ptBR }] as const)('Android Perfil settings with orbit_guided_flows in $language', ({ language, messages }) => {
-  it('answers the product email question with two quick options', async () => {
+describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: ptBR }] as const)('Android Perfil settings in $language', ({ language, messages }) => {
+  const buttonNamed = (tree: TestTree, label: string) => hosts(tree).find((node) => node.props.accessibilityRole === 'button' && textOf(node) === label)!
+
+  it.each([
+    ['accept', true],
+    ['decline', false],
+  ] as const)('answers the product email question with its %s way', async (way, enabled) => {
     mocks.language = language
-    const tree = await render(<MarketingConsentSection showSectionLabel={false} contained guided />)
+    const tree = await render(<MarketingConsentSection />)
     expect(texts(tree)).toContain(messages.profile.marketingEmails.question)
-    const group = hosts(tree).find((node) => node.props.accessibilityRole === 'radiogroup')!
-    expect(group.props.accessibilityLabel).toBe(messages.profile.marketingEmails.question)
-    const accept = group.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && textOf(node) === messages.profile.marketingEmails.accept)[0]!
-    await TestRenderer.act(async () => { (accept.props.onPress as () => void)(); await Promise.resolve(); await Promise.resolve() })
-    expect(mocks.patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
-    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ type: 'setMarketingConsent', payload: { enabled: true } }))
+    await TestRenderer.act(async () => { (buttonNamed(tree, messages.profile.marketingEmails[way]).props.onPress as () => void)(); await Promise.resolve(); await Promise.resolve() })
+    expect(mocks.patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: enabled })
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ type: 'setMarketingConsent', payload: { enabled } }))
   })
 
-  it('titles the name sheet with its question and drops the repeated visible label', async () => {
+  it('shows the product email choice as one switch once it is answered', async () => {
     mocks.language = language
-    const tree = await render(<EditNameSheet open guided onClose={vi.fn()} />)
-    expect(texts(tree).filter((text) => text === messages.profile.editName.label)).toHaveLength(1)
-    expect(texts(tree)).not.toContain(messages.profile.editName.title)
+    mocks.consent = true
+    const tree = await render(<MarketingConsentSection />)
+    expect(texts(tree)).toContain(messages.profile.marketingEmails.title)
+    expect(texts(tree)).not.toContain(messages.profile.marketingEmails.question)
+    expect(hosts(tree).some((node) => node.props.accessibilityRole === 'button' && textOf(node) === messages.profile.marketingEmails.accept)).toBe(false)
+  })
+
+  it('asks the name as one sentence and labels the field once, for a screen reader', async () => {
+    mocks.language = language
+    const tree = await render(<EditNameScreen open onClose={vi.fn()} />)
     expect(hosts(tree).find((node) => node.type === 'TextInput')?.props.accessibilityLabel).toBe(messages.profile.editName.label)
+    expect(texts(tree).filter((text) => text === messages.profile.editName.label)).toHaveLength(1)
+    expect(texts(tree)).toContain('Ada')
   })
 
   it('draws a skeleton and no spinner while the push devices load', async () => {
@@ -70,10 +81,4 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     expect(hosts(tree).some((node) => node.type === 'ActivityIndicator')).toBe(false)
     expect(texts(tree)).not.toContain(messages.profile.loading)
   })
-})
-
-it('keeps the current answers and name sheet title on Android with the flag off', async () => {
-  const tree = await render(<><MarketingConsentSection showSectionLabel={false} contained /><EditNameSheet open onClose={vi.fn()} /></>)
-  expect(hosts(tree).some((node) => node.props.accessibilityRole === 'radiogroup')).toBe(false)
-  expect(texts(tree)).toContain(en.profile.editName.title)
 })

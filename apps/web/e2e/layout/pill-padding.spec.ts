@@ -1,4 +1,4 @@
-import { openTodayListOptions } from './hydration-guard'
+import { openRowMenu, showTodayRows } from './today-rows'
 import { expect } from '@playwright/test'
 import { test } from './layout-test'
 import { API } from '@orbit/shared/api'
@@ -30,12 +30,11 @@ test('keeps both client-rendered delete actions padded on both sides', async ({ 
   await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habitsPage }])
 
   await page.goto('/')
-  await openTodayListOptions(page, ptBr.habits.listOptions)
-  await page.getByRole('menuitem', { name: ptBr.habits.refresh }).click()
+  await showTodayRows(page)
 
   const row = page.getByTestId('habit-row').filter({ has: page.getByText(habit.title, { exact: true }) })
   await expect(row).toBeVisible()
-  await row.getByRole('button', { name: ptBr.habits.actions.more }).click()
+  await openRowMenu(row)
   await page.getByRole('menuitem', { name: ptBr.habits.actions.delete }).click()
 
   const dialog = page.getByRole('dialog', { name: ptBr.habits.deleteConfirmTitle })

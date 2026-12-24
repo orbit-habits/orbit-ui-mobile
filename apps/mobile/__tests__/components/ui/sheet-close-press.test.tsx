@@ -3,7 +3,6 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
-import { createTokensV2 } from '@/lib/theme'
 import { Sheet } from '@/components/ui/sheet'
 import { controlStyle } from '@/__tests__/support/press-feedback'
 
@@ -49,7 +48,7 @@ function glyphLayer(control: ReactTestInstance) {
 describe('sheet close press scale', () => {
   afterEach(() => { motion.reducedMotion = false })
 
-  it('scales the close glyph on press and never the close control that owns its fill and its 48dp target', async () => {
+  it('scales the close glyph on press and never the close control that owns its fill and its 44dp target', async () => {
     const { sheet, header } = await renderSheetHeader()
     try {
       expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }] })
@@ -57,9 +56,8 @@ describe('sheet close press scale', () => {
       expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 0.96 }] })
       const pressed = controlStyle(closeControl(header))
       expect(pressed.transform).toEqual([{ scale: 1 }])
-      expect(pressed).toMatchObject({ backgroundColor: createTokensV2().bgHover, borderRadius: 999, overflow: 'hidden' })
-      expect(Number(pressed.width)).toBeGreaterThanOrEqual(48)
-      expect(Number(pressed.minHeight)).toBeGreaterThanOrEqual(48)
+      expect(Number(pressed.width)).toBeGreaterThanOrEqual(44)
+      expect(Number(pressed.minHeight ?? pressed.height)).toBeGreaterThanOrEqual(44)
       await act(() => (closeControl(header).props.onPressOut as () => void)())
       expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => { header.unmount(); sheet.unmount() }) }

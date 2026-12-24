@@ -32,9 +32,8 @@ appId: org.useorbit.app
       - tapOn:
           id: "input-control"
       - assertVisible:
+          text: "What is your email.|Qual é o seu e-mail."
           focused: true
-          childOf:
-            id: "input-control"
       - eraseText
       - inputText: ${EMAIL}
       - assertVisible: ${EMAIL}

@@ -6,7 +6,10 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import type { BillingDetails } from '@orbit/shared/types/subscription'
 import { formatPurchaseResult, resolvePurchaseResult, type PurchaseResult as PurchaseResultSentence } from '@orbit/shared/utils'
-import { ResultDialog } from '@/components/ui/result-dialog'
+import { MomentScreen } from '@/components/kit/screens'
+import { PillButton } from '@/components/ui/pill-button'
+import { IconButton } from '@/components/ui/icon-button'
+import { X } from '@/components/ui/icons'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { getHeldAccountId } from '@/stores/auth-store'
 
@@ -26,13 +29,13 @@ function readPurchaseFrom(accountId: string | null): string | null {
 
 const subscribeToNothing = () => () => {}
 
-/** What the checkout runs before it leaves for Stripe: it remembers the `from` of this visit. With the guided flows off, nothing runs. */
-export function usePurchaseOrigin(guided: boolean, from: string | null): (() => Promise<void>) | undefined {
+/** What the checkout runs before it leaves for Stripe: it remembers the `from` of this visit. */
+export function usePurchaseOrigin(from: string | null): () => Promise<void> {
   const remember = useCallback(() => {
     rememberPurchaseFrom(getHeldAccountId(), from)
     return Promise.resolve()
   }, [from])
-  return guided ? remember : undefined
+  return remember
 }
 
 interface PurchaseResultProps {
@@ -68,16 +71,23 @@ function PurchaseResultDialog({ result, accountId, from, timeZone, knownOrigin, 
   const locale = useLocale()
   const storedFrom = useSyncExternalStore(subscribeToNothing, () => readPurchaseFrom(accountId), () => null)
   const origin = knownOrigin(storedFrom ?? from)
+  const dismiss = () => {
+    rememberPurchaseFrom(null, null)
+    onOpen(origin ?? '/')
+  }
   return (
-    <ResultDialog
-      title={t('result.title')}
-      sentence={formatPurchaseResult(result, locale, timeZone, t)}
-      primaryLabel={t(origin ? 'common.back' : 'result.account.openToday')}
-      onPrimary={() => {
-        rememberPurchaseFrom(null, null)
-        onOpen(origin ?? '/')
-      }}
-      onClose={onClose}
-    />
+    <div role="dialog" aria-modal="true" aria-label={t('pro.on.title').replace('|', ' ')} className="fixed inset-0 z-modal flex flex-col" data-purchase-result="">
+      <MomentScreen
+        paper="moment"
+        title={t('pro.on.title')}
+        max={44}
+        line={formatPurchaseResult(result, locale, timeZone, t)}
+        scene={{ act: 'present', options: { target: 'sky' } }}
+        ways={<>
+          <PillButton onClick={dismiss}>{t(origin ? 'common.back' : 'result.account.openToday')}</PillButton>
+          <IconButton label={t('common.close')} onClick={onClose}><X size={20} strokeWidth={2} aria-hidden="true" /></IconButton>
+        </>}
+      />
+    </div>
   )
 }

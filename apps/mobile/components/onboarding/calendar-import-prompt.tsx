@@ -6,7 +6,7 @@ import { hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
 import { useProfile } from '@/hooks/use-profile'
 import { useFlag } from '@/hooks/use-flag'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useSheetPresence } from '@/components/ui/sheet-presence'
 import { useUIStore } from '@/stores/ui-store'
 import { useAccountId } from '@/lib/account-scope'
@@ -81,7 +81,8 @@ export function CalendarImportPrompt({ suppressed }: Readonly<{ suppressed: bool
     })
 
   return (
-    <PromptSheet
+    <PromptMoment
+      scene={{ act: 'chain', options: { target: 'sky', state: 'join', size: 0.85 } }}
       key={sheetKey}
       ref={sheetRef}
       onClose={() => {

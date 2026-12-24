@@ -14,24 +14,42 @@ for (const width of [320, 360, 384, 412]) {
       test.use({ viewport: { width, height: 915 }, appLocale: locale })
 
       for (const consent of [null, true, false]) {
-        test(`keeps labels whole and groups 24px apart with email consent ${consent}`, async ({ page, context }) => {
+        test(`keeps labels whole and the two switch rows apart with email consent ${consent}`, async ({ page, context }) => {
           const profile = profileSchema.parse({ ...profileFixture, language: locale, marketingEmailConsent: consent })
           await setLayoutProfileSession(context, profile)
           await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
+          await page.addInitScript(() => {
+            Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' })
+          })
           await page.goto('/profile/notifications')
           const words = locale === 'en' ? en : ptBR
-          const group = page.getByTestId('profile-settings-group-notifications')
+          await page.getByRole('button', { name: words.profile.notify.blockedDone, exact: true }).click()
+          const group = page.locator('[data-screen="sentence"] .k-group')
           const device = group.getByRole('switch', { name: words.profile.settingsRows.alertsOnThisDevice, exact: true })
           await expect(device).toBeVisible()
-          const titles = group.locator('[data-slot="list-row-title"]')
-          await markRequiredLabels(titles)
-          await expectLabelsFit(page, group)
-          const bounds = await group.locator(':scope > div').evaluate((content) => {
-            const email = content.children[0]!.getBoundingClientRect()
-            const device = content.children[1]!.getBoundingClientRect()
-            return { gap: device.top - email.bottom }
+          await markRequiredLabels(group.locator('[data-slot="list-row-title"]'))
+          await group.locator('[data-slot="list-row-description"]').evaluateAll((elements) => {
+            for (const element of elements) element.setAttribute('data-layout-wraps', '')
           })
-          expect(bounds.gap).toBe(24)
+          if (consent === null) {
+            await expect(group.getByRole('switch', { name: words.profile.marketingEmails.title, exact: true })).toHaveCount(0)
+            for (const answer of [words.profile.marketingEmails.decline, words.profile.marketingEmails.accept]) {
+              await markRequiredLabels(group.getByRole('button', { name: answer, exact: true }))
+            }
+            const question = group.getByText(words.profile.marketingEmails.question, { exact: true })
+            await question.evaluate((element) => element.setAttribute('data-layout-wraps', ''))
+            await markRequiredLabels(question)
+          } else {
+            const email = group.getByRole('switch', { name: words.profile.marketingEmails.title, exact: true })
+            await expect(email).toBeVisible()
+            await expect(email).toHaveAttribute('aria-checked', String(consent))
+            const bounds = await Promise.all([device, email].map((control) => control.evaluate((button) => {
+              const row = button.closest('[data-slot="list-row"]')!.getBoundingClientRect()
+              return { top: row.top, bottom: row.bottom }
+            })))
+            expect(bounds[0]!.bottom).toBeLessThanOrEqual(bounds[1]!.top)
+          }
+          await expectLabelsFit(page, group)
         })
       }
     })

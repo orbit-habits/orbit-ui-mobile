@@ -1,5 +1,6 @@
 'use no memo' // WHY: React Compiler would cache form reads on the stable form object, so the fields would keep old values. https://react.dev/reference/eslint-plugin-react-hooks/lints/incompatible-library
 
+import { useSheetTokens } from '@/components/kit/paper'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useWatch } from 'react-hook-form'
@@ -95,6 +96,7 @@ function HabitReminderEditors({ formHelpers, controller, reminderTimes, onRemind
 }
 
 export function HabitTimingField({ formHelpers, controller, reminderTimes, onReminderTimesChange, showError, tokens }: Readonly<HabitTimingFieldProps>) {
+  const sheetTokens = useSheetTokens()
   const { t } = useTranslation()
   const { disabled } = useHabitFormInteraction()
   const { displayTime } = useTimeFormat()
@@ -112,7 +114,7 @@ export function HabitTimingField({ formHelpers, controller, reminderTimes, onRem
     {open ? <Sheet ref={sheetRef} open title={t('habits.form.timingAndReminder')} onClose={() => setOpen(false)} actions={<PillButton size="sm" onClick={() => closeSheet()}>{t('common.done')}</PillButton>}>
       <View testID="timing-levels" style={{ gap: 24, paddingBottom: 8 }}>
         {!isGeneral ? <HabitTimeQuestions formHelpers={formHelpers} controller={controller} showReminderQuestion={showReminderQuestion} onTimeAnswered={() => setTimeAnswered(true)} /> : null}
-        {showReminderQuestion ? <HabitReminderEditors formHelpers={formHelpers} controller={controller} reminderTimes={reminderTimes} onReminderTimesChange={onReminderTimesChange} showError={showError} tokens={tokens} /> : null}
+        {showReminderQuestion ? <HabitReminderEditors formHelpers={formHelpers} controller={controller} reminderTimes={reminderTimes} onReminderTimesChange={onReminderTimesChange} showError={showError} tokens={sheetTokens} /> : null}
       </View>
     </Sheet> : null}
   </>

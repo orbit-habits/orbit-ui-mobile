@@ -30,7 +30,7 @@ test('a person sends a typed answer on a multiple choice card without checking a
   storeAskedMultipleChoiceCard(userId, blockId)
 
   await page.goto('/?astra=open')
-  const card = page.locator('section[data-conversation-block]')
+  const card = page.getByRole('dialog', { name: 'Orbit', exact: true })
   const send = card.getByRole('button', { name: en.chat.choice.submit, exact: true })
   await expect(send).toBeVisible()
   await expect(send).toBeDisabled()
@@ -43,7 +43,7 @@ test('a person sends a typed answer on a multiple choice card without checking a
   const response = await answered
   expect(response.request().postData()).toContain('After lunch, around two')
   expect(response.status()).toBe(200)
-  const conversation = page.locator('[data-shell-conversation="overlay"]')
+  const conversation = card
   await expect(conversation.getByText('After lunch, around two', { exact: true })).toBeVisible()
   await expect(conversation.getByText(en.chat.choice.error, { exact: true })).toHaveCount(0)
 

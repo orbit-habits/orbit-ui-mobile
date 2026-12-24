@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { readFileSync } from 'node:fs'
@@ -45,7 +46,7 @@ describe('in-place Astra block geometry', () => {
   registerChromeLaunchHook(beforeAll, async launch => { browserLaunch = launch; browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+    stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
@@ -74,10 +75,10 @@ describe('in-place Astra block geometry', () => {
           const check = row.querySelector('[data-habit-check]')!.getBoundingClientRect()
           return { titleCenter: title.top + title.height / 2, checkCenter: check.top + check.height / 2 }
         })
-        return { habitRows, scroll: main.scrollWidth, width: main.clientWidth, buttons, event: event.getBoundingClientRect().width, title: title.getBoundingClientRect().width }
+        return { wide: [...main.querySelectorAll<HTMLElement>('*')].filter(element => element.getBoundingClientRect().right > main.getBoundingClientRect().right + 0.5).map(element => `${element.tagName}.${element.className}|${element.textContent.slice(0, 20)}|${Math.round(element.getBoundingClientRect().right - main.getBoundingClientRect().right)}`).slice(0, 5).join(' ; '), habitRows, scroll: main.scrollWidth, width: main.clientWidth, buttons, event: event.getBoundingClientRect().width, title: title.getBoundingClientRect().width }
       })
       expect(geometry.buttons.length).toBeGreaterThan(40)
-      expect(geometry.scroll).toBeLessThanOrEqual(geometry.width + 1)
+      expect(geometry.scroll, geometry.wide).toBeLessThanOrEqual(geometry.width + 1)
       for (const target of geometry.buttons) {
         expect(target.width, target.label).toBeGreaterThanOrEqual(48)
         expect(target.height, target.label).toBeGreaterThanOrEqual(48)

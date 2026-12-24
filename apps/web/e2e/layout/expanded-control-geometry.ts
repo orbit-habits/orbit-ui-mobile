@@ -10,12 +10,13 @@ export function readExpandedControlGeometry(element: Element) {
     top = Math.min(top, bounds.top + Number.parseFloat(reach.top))
     bottom = Math.max(bottom, bounds.bottom - Number.parseFloat(reach.bottom))
   }
+  const inside = (value: number, limit: number) => Math.min(Math.max(value, 1), limit - 1)
   const points = [
     [left + 1, (top + bottom) / 2],
     [right - 1, (top + bottom) / 2],
     [(left + right) / 2, top + 1],
     [(left + right) / 2, bottom - 1],
-  ]
+  ].map(([x, y]) => [inside(x!, innerWidth), inside(y!, innerHeight)])
   return {
     left, right, top, bottom, width: right - left, height: bottom - top,
     edgeHits: points.map(([x, y]) => element.isSameNode(document.elementFromPoint(x!, y!)?.closest('button') ?? null)),

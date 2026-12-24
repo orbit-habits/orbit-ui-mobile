@@ -4,26 +4,31 @@ import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressValue } from '@/components/motion/press-value'
 import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
-import type { SheetProps } from '@orbit/shared/contracts/overlay'
-import { PADDING, SPACING, SHEET_BODY_INSETS, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
+import type { Rect } from '@orbit/scene'
+import { SHEET_SCENE, type SheetProps } from '@orbit/shared/contracts/overlay'
+import { DESK_RADIUS, PADDING, SPACING, SHEET_BODY_INSETS, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { getPrefersReducedMotion, usePrefersReducedMotion } from '@/lib/motion'
 import { TrueSheet, type DidPresentEvent } from '@lodev09/react-native-true-sheet'
-import { AccessibilityInfo, Platform, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
+import { AccessibilityInfo, Platform, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
 import { useOverlayFocus } from './focus-provenance-view'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { X } from '@/components/ui/icons'
 import { KeyboardAwareScreenShiftProvider, KeyboardAwareSheetScrollView } from '@/components/ui/keyboard-aware-scroll-view'
-import { createTokensV2 } from '@/lib/theme'
+import { PaperScope } from '@/components/kit/paper'
+import { SceneLayerContext } from '@/components/scene'
+import { SceneSlot, SceneStage, useSceneAnchor, useSceneMoved, type SheetEdge } from '@/components/kit/scene-slot'
+import { SIZES } from '@/components/kit/sizes'
+import { useScreen } from '@/components/kit/use-screen'
+import { createTokensV2, kitType } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { useUIStore } from '@/stores/ui-store'
 import { getModalError } from '@orbit/shared/stores'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { AppToast } from '@/components/ui/app-toast'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
-import { SheetContentBudgetContext } from '@/components/ui/sheet-content-budget'
 
-const MAX_HEIGHT_RATIO = 0.85
+const MAX_HEIGHT_RATIO = 0.88
 const SCROLL_EDGE_PEEK = 24
 // WHY: A dimmed backdrop captures outside taps instead of passing them to the underlying form. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/core/TrueSheetDimView.kt#L24-L27
 const TRUE_SHEET_DIMMED = true
@@ -64,6 +69,7 @@ export function useSheetHost() {
 // WHY: present() sizes the sheet from the content laid out at that moment, so a busy phone that lays out the footer after 500 ms got a sheet with its buttons below the screen edge. Only a footer that never lays out stops the wait. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetViewController.kt#L914-L939
 const FOOTER_LAYOUT_STALL_MS = 30000
 const PIXEL_ROUNDING_TOLERANCE = 1
+const SHEET_ROOM = 150
 const FOOTER_RESYNC_PX = 1
 
 function canPresentSheet(hasActions: boolean, isMounted: boolean, footerHeight: number, footerSpaceHeight: number, footerLayoutStalled: boolean): boolean {
@@ -89,7 +95,20 @@ interface MobileSheetProps extends SheetProps {
 }
 
 /** The native overlay surface. Callers mount it only while it is open, and keep it mounted until its native dismissal finishes (`useSheetPresence`). */
-export function Sheet({
+export function Sheet(props: Readonly<MobileSheetProps>) {
+  const edge = useRef<Rect | null>(null)
+  return <PaperScope tone="flip"><SceneStage edge={edge}><SheetSurface {...props} edge={edge} /></SceneStage></PaperScope>
+}
+
+function SheetRoom({ scene }: Readonly<Pick<SheetProps, 'scene'>>) {
+  return scene?.options?.target === 'room' ? <RoomAnchor /> : null
+}
+
+function RoomAnchor() {
+  return <View ref={useSceneAnchor('room')} collapsable={false} style={{ height: SHEET_ROOM }} />
+}
+
+function SheetSurface({
   title,
   titleMode = 'label',
   accessibleTitle,
@@ -105,8 +124,11 @@ export function Sheet({
   onDidPresent,
   footerProbe,
   children,
+  scene = SHEET_SCENE,
+  closable = true,
+  edge,
   ref,
-}: Readonly<MobileSheetProps>) {
+}: Readonly<MobileSheetProps & { edge: SheetEdge }>) {
   const reducedMotion = usePrefersReducedMotion()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = useMemo(
@@ -115,10 +137,10 @@ export function Sheet({
   )
   useOverlayFocus(true)
   const insets = useSafeAreaInsets()
-  const styles = useMemo(() => createStyles(tokens, insets.left, insets.right), [tokens, insets.left, insets.right])
-  const { height, width } = useWindowDimensions()
+  const { height, width, margin } = useScreen()
+  const styles = useMemo(() => createStyles(tokens, margin + insets.left, margin + insets.right), [tokens, margin, insets.left, insets.right])
   const bodyPaddingHorizontal = minimumBodyWidth == null
-    ? PADDING.sheetInline
+    ? margin
     : SHEET_BODY_INSETS.reduce<number>((inset, step) => (
       minimumBodyWidth + step * 2 <= Math.min(width, SHELL_CONTENT_MAX_WIDTH) - insets.left - insets.right ? step : inset
     ), SHEET_BODY_INSETS[0])
@@ -220,7 +242,8 @@ export function Sheet({
     else onAttemptDismiss?.()
   }, [onAttemptDismiss, onBackPress])
 
-  const closeButton = onClose || onAttemptDismiss ? (
+  const head = useSceneAnchor('sheet')
+  const closeButton = closable && (onClose || onAttemptDismiss) ? (
     <Pressable
       static
       onPressIn={closePress.onPressIn}
@@ -231,13 +254,13 @@ export function Sheet({
         if (onClose) requestClose()
         else onAttemptDismiss?.()
       }}
-      style={({ pressed }) => [styles.close, pressed ? styles.pressed : null]}
+      style={styles.close}
     >
-      <PressScale pressed={closePress.pressed} disabled={false}><X color={tokens.fg2} size={24} strokeWidth={2} /></PressScale>
+      <PressScale pressed={closePress.pressed} disabled={false}><X color={tokens.fg3} size={24} strokeWidth={2} /></PressScale>
     </Pressable>
   ) : null
   const header = renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory, onClose, onAttemptDismiss,
-    styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle: toggleTitle,
+    styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle: toggleTitle, head,
     onLayout: (event) => setHeaderHeight(event.nativeEvent.layout.height) })
   const expandedTitle = title && titleExpanded && titleMode === 'typed' ? <View style={styles.fullTitle}><PersonalText expanded selectable role="body" size="md">{title}</PersonalText></View> : null
 
@@ -249,11 +272,20 @@ export function Sheet({
   const reservedFooterHeight = footer ? footerHeight + extraFooterSpace : 0
   const maxBodyHeight = Math.max(0, height * MAX_HEIGHT_RATIO - SCROLL_EDGE_PEEK - headerHeight - bottomInset)
   const maxScrollHeight = Math.max(0, maxBodyHeight - reservedFooterHeight)
-  const contentBudget = Math.max(0, maxScrollHeight - PADDING.sheetTop - PADDING.sheetBottom)
   const { recordPresentedTop, screenShift, virtualizedBodyRef } = useSheetScreenShift(bodyRef, headerHeight)
+  const sceneMoved = useSceneMoved()
+  const followSheet = (event: { nativeEvent: { position: number } }) => {
+    recordPresentedTop(event)
+    const sheetWidth = Math.min(width, SHELL_CONTENT_MAX_WIDTH)
+    const top = event.nativeEvent.position
+    edge.current = { left: (width - sheetWidth) / 2, top, width: sheetWidth, height: Math.max(0, height - top) }
+    sceneMoved?.()
+  }
+  const room = <SheetRoom scene={scene} />
   const body = virtualizedBody ? (
     <View ref={virtualizedBodyRef} testID="sheet-virtualized-body" style={[bodyStyle, virtualizedBodyStyle(maxBodyHeight, Boolean(footer))]}>
       {expandedTitle}
+      {room}
       {children}
       <View testID="sheet-footer-space" onLayout={handleFooterSpaceLayout} style={{ height: reservedFooterHeight }} />
     </View>
@@ -271,6 +303,7 @@ export function Sheet({
         showsVerticalScrollIndicator={false}
       >
         {expandedTitle}
+        {room}
         {children}
       </KeyboardAwareSheetScrollView>
       <View testID="sheet-footer-space" onLayout={handleFooterSpaceLayout} style={{ height: reservedFooterHeight }} />
@@ -279,12 +312,13 @@ export function Sheet({
 
   return (
     <OrbitOverlayLayer>
+    <SceneLayerContext.Provider value="over"><SceneSlot scene={scene ?? undefined} /></SceneLayerContext.Provider>
     <TrueSheet
       ref={sheetRef}
       lazy={!actions}
       onMount={actions ? () => setIsMounted(true) : undefined}
-      backgroundStyle={{ backgroundColor: tokens.bgSheet }}
-      cornerRadius={28}
+      backgroundStyle={{ backgroundColor: tokens.bg }}
+      cornerRadius={DESK_RADIUS}
       // WHY: The last detent sets the expanded height, so a second stop would let short content expand into blank space. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetViewController.kt#L1095-L1114
       detents={['auto']}
       dimmed={TRUE_SHEET_DIMMED}
@@ -292,14 +326,7 @@ export function Sheet({
       footer={footer}
       footerOptions={{ position: 'absolute' }}
       footerStyle={styles.footer}
-      grabber
-      grabberOptions={{
-        adaptive: false,
-        color: tokens.hairlineStrong,
-        height: 4,
-        topMargin: 12,
-        width: 48,
-      }}
+      grabber={false}
       header={header}
       maxContentHeight={height * MAX_HEIGHT_RATIO - SCROLL_EDGE_PEEK}
       maxContentWidth={SHELL_CONTENT_MAX_WIDTH}
@@ -307,11 +334,11 @@ export function Sheet({
       insetAdjustment="automatic"
       onDismissAttempt={handleDismissAttempt}
       onDidDismiss={handleDidDismiss}
-      onPositionChange={recordPresentedTop}
-      onDetentChange={recordPresentedTop}
+      onPositionChange={followSheet}
+      onDetentChange={followSheet}
       onDidPresent={(event) => {
         startFooterResync()
-        recordPresentedTop(event)
+        followSheet(event)
         onDidPresent?.(event)
         const target = initialFocus?.current
         if (!target) return
@@ -319,9 +346,7 @@ export function Sheet({
         AccessibilityInfo.sendAccessibilityEvent(target, 'focus')
       }}
     >
-      <SheetContentBudgetContext value={contentBudget}>
-        {Platform.OS === 'android' ? <KeyboardAwareScreenShiftProvider value={screenShift}>{body}</KeyboardAwareScreenShiftProvider> : body}
-      </SheetContentBudgetContext>
+      {Platform.OS === 'android' ? <KeyboardAwareScreenShiftProvider value={screenShift}>{body}</KeyboardAwareScreenShiftProvider> : body}
     </TrueSheet>
     </OrbitOverlayLayer>
   )
@@ -359,8 +384,12 @@ function useSheetScreenShift(scrollBodyRef: RefObject<ScrollView | null>, header
 
 type Tokens = ReturnType<typeof createTokensV2>
 
+function headerStyle(styles: ReturnType<typeof createStyles>, closeButton: ReactNode) {
+  return closeButton ? [styles.header, styles.headerWithClose] : styles.header
+}
+
 function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory, onClose, onAttemptDismiss,
-  styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle, onLayout,
+  styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle, onLayout, head,
 }: Pick<SheetProps, 'title' | 'titleMode' | 'accessibleTitle' | 'headerAccessory' | 'onClose' | 'onAttemptDismiss'> & {
   styles: ReturnType<typeof createStyles>
   titleExpanded: boolean
@@ -371,12 +400,13 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
   t: ReturnType<typeof useTranslation>['t']
   closeButton: ReactNode
   onToggleTitle: () => void
+  head: (node: View | null) => void
   onLayout: NonNullable<import('react-native').ViewProps['onLayout']>
 }) {
   // WHY: TrueSheet gives the header the container height, and the default Yoga errata lets a flexGrow child (the MotionPressable face) fill it. Strict layout sizes the header by content. https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/ReactCommon/yoga/yoga/algorithm/CalculateLayout.cpp#L2031-L2046
   return title || accessibleTitle || headerAccessory || onClose || onAttemptDismiss ? (
     <LayoutConformance mode="strict">
-    <View style={styles.header} accessibilityLabel={accessibleTitle} onLayout={onLayout}>
+    <View ref={head} collapsable={false} style={headerStyle(styles, closeButton)} accessibilityLabel={accessibleTitle} onLayout={onLayout}>
       {title ? titleMode === 'typed' ? (
         <View style={styles.titleSlot}>{titleClamped ? <Pressable focusInset accessibilityLabel={title} accessibilityRole="button"
           accessibilityHint={t(titleExpanded ? 'common.collapse' : 'common.expand')}
@@ -433,90 +463,22 @@ function virtualizedBodyStyle(maxHeight: number, hasFooter: boolean) {
   return [{ maxHeight }, hasFooter ? { paddingBottom: SPACING.s0 } : null]
 }
 
-function createStyles(tokens: Tokens, leftInset: number, rightInset: number) {
+function createStyles(tokens: Tokens, left: number, right: number) {
   return StyleSheet.create({
-    header: {
-      alignItems: 'flex-start',
-      flexDirection: 'row',
-      gap: 16,
-      minHeight: 56,
-      paddingHorizontal: PADDING.sheetInline,
-      paddingLeft: PADDING.sheetInline + leftInset,
-      paddingRight: PADDING.sheetInline + rightInset,
-      paddingTop: PADDING.sheetHeaderTop,
-      paddingBottom: PADDING.sheetHeaderBottom,
-    },
-    title: {
-      color: tokens.fg1,
-      flex: 1,
-      minHeight: 48,
-      textAlignVertical: 'center',
-      fontFamily: 'Geist_500Medium',
-      fontSize: 22,
-    },
-    titleSlot: {
-      flex: 1,
-      minWidth: 0,
-      minHeight: 48,
-      justifyContent: 'center',
-      alignItems: 'flex-start',
-    },
-    titleText: {
-      maxWidth: '100%',
-      paddingHorizontal: SPACING.s8,
-      paddingVertical: SPACING.s8,
-    },
-    titleButton: {
-      maxWidth: '100%',
-      minWidth: 0,
-      minHeight: 48,
-      justifyContent: 'center',
-      paddingHorizontal: SPACING.s8,
-      paddingVertical: SPACING.s8,
-      borderRadius: 12,
-      overflow: 'hidden',
-    },
-    titlePressed: {
-      backgroundColor: tokens.bgHover,
-      borderRadius: 12,
-      overflow: 'hidden',
-    },
-    fullTitle: {
-      paddingBottom: SPACING.s16,
-    },
-    titleSpacer: {
-      flex: 1,
-    },
-    close: {
-      alignItems: 'center',
-      borderRadius: 999,
-      overflow: 'hidden',
-      minHeight: 48,
-      justifyContent: 'center',
-      width: 48,
-    },
-    pressed: {
-      backgroundColor: tokens.bgHover,
-    },
-    body: {
-      paddingHorizontal: PADDING.sheetInline,
-      paddingTop: PADDING.sheetTop,
-      paddingBottom: PADDING.sheetBottom,
-    },
-    actions: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-      justifyContent: 'flex-end',
-      paddingHorizontal: PADDING.sheetInline,
-      paddingLeft: PADDING.sheetInline + leftInset,
-      paddingRight: PADDING.sheetInline + rightInset,
-      paddingTop: PADDING.sheetFooterTop,
-      paddingBottom: PADDING.sheetBottom,
-    },
-    footer: { backgroundColor: tokens.bgSheet },
-    notice: { paddingHorizontal: PADDING.sheetInline, paddingLeft: PADDING.sheetInline + leftInset, paddingRight: PADDING.sheetInline + rightInset, paddingVertical: SPACING.s16 },
+    header: { alignItems: 'flex-start', flexDirection: 'row', gap: 8, paddingLeft: left, paddingRight: right, paddingTop: SIZES.sheet.top, paddingBottom: SPACING.s8 },
+    headerWithClose: { minHeight: 56 },
+    title: { ...kitType.sheetTitle, color: tokens.title, flex: 1, paddingVertical: SPACING.s8 },
+    titleSlot: { flex: 1, minWidth: 0, minHeight: 48, marginLeft: -SPACING.s8, justifyContent: 'center', alignItems: 'flex-start' },
+    titleText: { maxWidth: '100%', paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s8 },
+    titleButton: { maxWidth: '100%', minWidth: 0, minHeight: 48, justifyContent: 'center', paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s8, borderRadius: 12, overflow: 'hidden' },
+    titlePressed: { backgroundColor: tokens.bgHover, borderRadius: 12, overflow: 'hidden' },
+    fullTitle: { paddingBottom: SPACING.s16 },
+    titleSpacer: { flex: 1 },
+    close: { alignItems: 'center', justifyContent: 'center', width: 44, height: 44, marginRight: SIZES.sheet.close },
+    body: { paddingTop: PADDING.sheetTop, paddingBottom: PADDING.sheetBottom },
+    actions: { flexDirection: 'row', paddingLeft: left, paddingRight: right, paddingTop: PADDING.sheetFooterTop, paddingBottom: PADDING.sheetBottom },
+    footer: { backgroundColor: tokens.bg },
+    notice: { paddingLeft: left, paddingRight: right, paddingVertical: SPACING.s16 },
   })
 }
 

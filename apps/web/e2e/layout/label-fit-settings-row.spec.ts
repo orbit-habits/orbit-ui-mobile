@@ -6,7 +6,7 @@ import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { expectLabelsFit, markRequiredLabels, markUserText } from './label-fit-contract'
-import { expectInteractionFill } from './label-interaction-fill'
+import { expectPressDim } from './press-dim'
 import { test } from './upgrade-fixtures'
 import { renderCheckRowMarkup, renderListRowMarkup, renderSettingsRowMarkup } from './settings-row-markup'
 import { loadAppFonts } from '../../__tests__/support/app-fonts'
@@ -25,9 +25,12 @@ function messageAt(words: object, key: string): string {
   return value
 }
 
-async function measureFitLabels(page: Page) {
+const CHECK_ROW_LABELS = '[data-fit="label"]'
+const LIST_ROW_LABELS = '[data-slot="list-row-title"], [data-slot="list-row-value"]'
+
+async function measureFitLabels(page: Page, selector = CHECK_ROW_LABELS) {
   await page.evaluate(() => document.fonts.ready)
-  return page.locator('[data-fit="label"]').evaluateAll((elements) => elements.map((element) => {
+  return page.locator(selector).evaluateAll((elements) => elements.map((element) => {
     const range = document.createRange()
     range.selectNodeContents(element)
     const tops = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)))
@@ -59,9 +62,10 @@ for (const width of [320, 360, 384, 412]) {
         await page.setContent(settingsPage(markup))
         await loadAppFonts(page)
         for (const body of await page.locator('[data-slot="list-row-body"]').all()) {
-          await expect(body).toHaveCSS('padding-inline-start', '16px')
-          await expect(body).toHaveCSS('padding-block-start', '12px')
+          await expect(body).toHaveCSS('padding-inline-start', '0px')
+          await expect(body).toHaveCSS('padding-block-start', '5px')
           await expect(body).toHaveCSS('border-bottom-width', '0px')
+          expect((await body.boundingBox())!.height).toBeGreaterThanOrEqual(50)
         }
         for (const label of [...labels, words.trial.expired.proactiveAstra]) {
           await markRequiredLabels(page.getByText(label, { exact: true }))
@@ -69,7 +73,7 @@ for (const width of [320, 360, 384, 412]) {
         await markUserText(page, [habitName])
         await expectLabelsFit(page, page.locator('main'), [habitName])
         const typedRow = page.locator('[data-personal-text-action]').filter({ has: page.getByRole('button', { name: habitName, exact: true }) })
-        await expectInteractionFill(page.getByRole('button', { name: labels[2], exact: true }))
+        await expectPressDim(page.getByRole('button', { name: labels[2], exact: true }))
         const geometry = await typedRow.getByText(habitName, { exact: true }).evaluate((label) => {
           const row = label.closest('[data-personal-text-content]')!
           const style = getComputedStyle(row)
@@ -79,9 +83,9 @@ for (const width of [320, 360, 384, 412]) {
         expect(geometry.clamp).toBe('2')
         await doubleTextSize(page)
         const marketingLabel = page.getByText(labels[1], { exact: true })
-        await expect(marketingLabel).toHaveCSS('font-size', '34px')
+        await expect(marketingLabel).toHaveCSS('font-size', '32px')
         const enlargedMarketing = await marketingLabel.evaluate((label) => ({ fontSize: parseFloat(getComputedStyle(label).fontSize), clamp: getComputedStyle(label).webkitLineClamp, height: label.clientHeight, scrollHeight: label.scrollHeight }))
-        expect(enlargedMarketing.fontSize).toBe(34)
+        expect(enlargedMarketing.fontSize).toBe(32)
         expect(enlargedMarketing.clamp).toBe('none')
         expect(enlargedMarketing.scrollHeight).toBeLessThanOrEqual(enlargedMarketing.height)
         await expect(page.getByRole('switch', { name: labels[1], exact: true })).toBeVisible()
@@ -91,7 +95,7 @@ for (const width of [320, 360, 384, 412]) {
           const labelStyle = getComputedStyle(label)
           return { fontSize: parseFloat(labelStyle.fontSize), width: label.getBoundingClientRect().width, available: row.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd), clamp: labelStyle.webkitLineClamp, height: label.clientHeight, scrollHeight: label.scrollHeight, lineHeight: parseFloat(labelStyle.lineHeight) }
         })
-        expect(enlargedTyped.fontSize).toBe(34)
+        expect(enlargedTyped.fontSize).toBe(32)
         expect(enlargedTyped.width).toBeCloseTo(enlargedTyped.available, 0)
         expect(enlargedTyped.clamp).toBe('2')
         expect(enlargedTyped.height).toBeLessThanOrEqual(2 * enlargedTyped.lineHeight + 1)
@@ -115,7 +119,7 @@ for (const width of [320, 360, 384, 412]) {
         for (const placement of ['inset', 'column'] as const) {
           await page.setContent(settingsPage(renderListRowMarkup(labels, { description: 'Daily', value: '12', placement }), 'main{padding-inline:16px}'))
           await loadAppFonts(page)
-          const measured = await measureFitLabels(page)
+          const measured = await measureFitLabels(page, LIST_ROW_LABELS)
           expect(measured.map((item) => item.label), `${locale} ${placement} fit labels`).toEqual(expect.arrayContaining([...labels, '12']))
           expect(measured.length).toBe(labels.length * 2)
           expect(measured.filter((item) => item.overflows || item.lines !== 1), `${locale} ${placement} ListRow labels whole on one line`).toEqual([])
@@ -126,7 +130,7 @@ for (const width of [320, 360, 384, 412]) {
         const title = `${words.trial.expired.calendarSync} ${words.trial.expired.proactiveAstra} ${words.trial.expired.calendarSync}`
         await page.setContent(settingsPage(`<div style="width:140px">${renderListRowMarkup([title], { description: 'Daily', value: '12', placement: 'inset' })}</div>`))
         await loadAppFonts(page)
-        const measured = await measureFitLabels(page)
+        const measured = await measureFitLabels(page, LIST_ROW_LABELS)
         expect(measured.find((item) => item.label === title)!.lines).toBeGreaterThan(1)
       })
 
@@ -144,9 +148,9 @@ for (const width of [320, 360, 384, 412]) {
         await markRequiredLabels(label)
         await expectLabelsFit(page, label.locator('..'))
         await doubleTextSize(page)
-        await expect(label).toHaveCSS('font-size', '34px')
+        await expect(label).toHaveCSS('font-size', '32px')
         const geometry = await label.evaluate((element) => ({ clamp: getComputedStyle(element).webkitLineClamp, height: element.clientHeight, scrollHeight: element.scrollHeight, fontSize: parseFloat(getComputedStyle(element).fontSize) }))
-        expect(geometry.fontSize).toBe(34)
+        expect(geometry.fontSize).toBe(32)
         expect(geometry.clamp).toBe('none')
         expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.height)
         await expect(page.getByRole('switch', { name: words.profile.analytics.title })).toBeVisible()
@@ -156,17 +160,17 @@ for (const width of [320, 360, 384, 412]) {
         test.use({ storageState: { cookies: [], origins: [] }, layoutProfile: { marketingEmailConsent: true, plan: 'free', isTrialActive: false, trialEndsAt: '2026-09-01T12:00:00Z' } })
         test('keeps paused feature labels whole at both text sizes', async ({ page }) => {
           await page.goto('/profile')
-          const dialog = page.getByRole('dialog', { name: words.trial.expired.heading })
+          const dialog = page.getByRole('dialog', { name: words.pro.trial.title.replace('|', ' '), exact: true })
           await expect(dialog).toBeVisible()
-          const labels = [words.trial.expired.astraCeiling, words.trial.expired.calendarSync, words.trial.expired.retrospective, words.trial.expired.proactiveAstra]
+          const labels = [words.trial.expired.astraCeiling, words.trial.expired.calendarSync, words.trial.expired.retrospective, words.trial.expired.proactiveAstra].map((feature) => `${feature} · ${words.trial.expired.paused}`)
           for (const label of labels) await markRequiredLabels(dialog.getByText(label, { exact: true }))
           await expectLabelsFit(page, dialog)
           await doubleTextSize(page)
           for (const text of labels) {
             const label = dialog.getByText(text, { exact: true })
-            await expect(label).toHaveCSS('font-size', '34px')
+            await expect(label).toHaveCSS('font-size', '32px')
             const geometry = await label.evaluate((element) => ({ clamp: getComputedStyle(element).webkitLineClamp, height: element.clientHeight, scrollHeight: element.scrollHeight, fontSize: parseFloat(getComputedStyle(element).fontSize) }))
-            expect(geometry.fontSize).toBe(34)
+            expect(geometry.fontSize).toBe(32)
             expect(geometry.clamp).toBe('none')
             expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.height)
           }
@@ -183,7 +187,7 @@ for (const width of [320, 360, 384, 412]) {
             const style = getComputedStyle(element)
             return { fontSize: parseFloat(style.fontSize), clamp: style.webkitLineClamp, height: element.clientHeight, scrollHeight: element.scrollHeight, lineHeight: parseFloat(style.lineHeight) }
           })
-          expect(geometry.fontSize).toBe(34)
+          expect(geometry.fontSize).toBe(32)
           expect(geometry.clamp).toBe('none')
           expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.height)
           if (width === 320) expect(geometry.height).toBeGreaterThan(2 * geometry.lineHeight)

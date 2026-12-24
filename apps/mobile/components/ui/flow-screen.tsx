@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Keyboard, Modal, Platform, StyleSheet, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { Keyboard, Modal, StyleSheet, View } from 'react-native'
+import { SceneHost } from '@/components/scene'
 import { FlowWindowProvider, type FlowWindowResultClose } from '@/components/ui/flow-window'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
 import { KeyboardAwareView } from '@/components/ui/keyboard-aware-scroll-view'
 import { createTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { useUIStore } from '@/stores/ui-store'
+import { TopInset } from '@/components/kit/top-inset'
 
 interface FlowScreenProps {
   label: string
@@ -18,23 +20,23 @@ interface FlowScreenProps {
   children: ReactNode
 }
 
-function useKeyboardOpen() {
-  const [open, setOpen] = useState(() => Keyboard.metrics() !== undefined)
+function useOpenOverlay(open: boolean) {
+  const overlayId = `flow-screen:${useId()}`
+  const register = useUIStore((state) => state.registerOpenOverlay)
+  const unregister = useUIStore((state) => state.unregisterOpenOverlay)
   useEffect(() => {
-    const shown = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true))
-    const hidden = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false))
-    return () => { shown.remove(); hidden.remove() }
-  }, [])
-  return open
+    if (!open) return
+    register(overlayId)
+    return () => unregister(overlayId)
+  }, [open, overlayId, register, unregister])
 }
 
-/** The one host of a one-question flow on Android and iOS. Every flow mounts inside it, and so does its result dialog. */
+/** The one host of a one-question flow on Android and iOS. Every flow mounts inside it, and so does its result dialog. The page inside reaches the edge of the window and keeps its own words above the system bar, so its paper has no strip of another color below it. */
 export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = true, onDismissed, result, children }: Readonly<FlowScreenProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const reducedMotion = usePrefersReducedMotion()
-  const insets = useSafeAreaInsets()
-  const keyboardOpen = useKeyboardOpen()
+  useOpenOverlay(presentation === 'overlay' && open)
   const showsResult = Boolean(result)
   const resultClose: FlowWindowResultClose = useRef(null)
   useEffect(() => {
@@ -47,21 +49,23 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
       accessibilityElementsHidden={showsResult}
       importantForAccessibility={showsResult ? 'no-hide-descendants' : 'auto'}
       accessibilityLabel={label}
-      style={[styles.root, { backgroundColor: tokens.bg, paddingTop: insets.top, paddingBottom: keyboardOpen ? 0 : insets.bottom }]}
+      style={[styles.root, { backgroundColor: tokens.bg }]}
     >
-      {children}
+      <TopInset taken={false}>{children}</TopInset>
     </View>
   )
   // WHY: the app shell already keeps a route above the keyboard, and no parent of a Modal does. https://reactnative.dev/docs/modal
   if (presentation === 'route') return <>{screen}{result}</>
   return (
     <Modal visible={open} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => (resultClose.current ?? onDismiss)()}>
-      <OrbitOverlayLayer>
-        <FlowWindowProvider value={resultClose}>
-          <KeyboardAwareView style={styles.root} behavior="padding">{screen}</KeyboardAwareView>
-          {result}
-        </FlowWindowProvider>
-      </OrbitOverlayLayer>
+      <SceneHost playing={open}>
+        <OrbitOverlayLayer>
+          <FlowWindowProvider value={resultClose}>
+            <KeyboardAwareView style={styles.root} behavior="padding">{screen}</KeyboardAwareView>
+            {result}
+          </FlowWindowProvider>
+        </OrbitOverlayLayer>
+      </SceneHost>
     </Modal>
   )
 }

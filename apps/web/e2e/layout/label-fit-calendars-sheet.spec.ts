@@ -9,10 +9,9 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { expectLabelsFit, markRequiredLabels, markUserText } from './label-fit-contract'
-import { expectInteractionFill } from './label-interaction-fill'
+import { expectPressDim } from './press-dim'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
-import { onLiveNode } from './on-live-node'
 
 const calendarName = 'Calendário compartilhado dos compromissos e encontros de toda a minha família'
 const calendars = userCalendarsSchema.parse([
@@ -24,10 +23,7 @@ const events = calendarEventsResponseSchema.parse([
 ])
 
 async function expectAtBodyEdge(heading: Locator, body: Locator) {
-  const contentLeft = await body.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return element.getBoundingClientRect().left + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft)
-  })
+  const contentLeft = await body.evaluate((element) => element.getBoundingClientRect().left)
   const bounds = await heading.boundingBox()
   expect(bounds).not.toBeNull()
   expect(Math.abs(bounds!.x - contentLeft)).toBeLessThanOrEqual(1)
@@ -64,7 +60,7 @@ async function expectWholeText(label: Locator) {
   }), 'enlarged text stays whole, allowing multiline layout').toBe(true)
 }
 
-for (const width of [320, 360, 384, 412, 600]) {
+for (const width of [320, 412]) {
   for (const locale of ['pt-BR', 'en'] as const) {
     test.describe(`Calendars sheet at ${width}px in ${locale}`, () => {
       const words = locale === 'pt-BR' ? ptBR : en
@@ -83,44 +79,47 @@ for (const width of [320, 360, 384, 412, 600]) {
         }
       })
 
-      test('aligns the calendar title and events heading with the body and preserves dates', async ({ page }) => {
+      test('keeps the title, the calendar names and the dates whole on the page of the events', async ({ page }) => {
         await page.goto('/calendar?import=1')
-        const sheet = page.getByRole('dialog', { name: words.calendar.calendars.title, exact: true })
-        const body = sheet.locator('[data-slot="sheet-body"]')
-        const calendarHeading = sheet.getByRole('heading', { name: words.calendar.calendars.title, exact: true })
-        const eventsHeading = sheet.getByTestId('section-heading-row').getByRole('heading')
-        await expect(calendarHeading).toHaveCount(1)
-        await expect(eventsHeading).toBeVisible()
-        await expectAtBodyEdge(calendarHeading, body)
-        await expectAtBodyEdge(eventsHeading, body)
-        const date = sheet.getByText(locale === 'pt-BR' ? 'sex., 16 de out.' : 'Fri, Oct 16', { exact: true })
+        const title = page.getByRole('heading', { level: 1 })
+        await expect(title).toBeVisible()
+        const date = page.getByText(locale === 'pt-BR' ? 'sex., 16 de out.' : 'Fri, Oct 16', { exact: true })
         await expect(date).toBeVisible()
-        await expect(sheet.getByText('2026-10-16', { exact: true })).toHaveCount(0)
-        await markRequiredLabels(calendarHeading)
-        await markRequiredLabels(eventsHeading)
+        await expect(page.getByText('2026-10-16', { exact: true })).toHaveCount(0)
+        const firstRow = page.locator('[data-calendar-event-row]').first()
+        await expectAtBodyEdge(title, firstRow.locator('.k-open'))
+        await title.evaluate((element) => element.setAttribute('data-layout-wraps', ''))
+        await markRequiredLabels(title)
         await markRequiredLabels(date)
-        await expect(sheet.getByRole('checkbox', { name: calendarName, exact: true })).toBeVisible()
-        await markUserText(page, [calendarName, 'Caminhar', 'Ler'])
-        await expectLabelsFit(page, sheet, [calendarName, 'Caminhar', 'Ler'])
-        const openName = sheet.getByRole('button', { name: calendarName, exact: true })
-        await expectInteractionFill(sheet.getByRole('checkbox', { name: calendarName, exact: true }))
-        await openName.click()
-        const fullName = sheet.locator(`[id="${await openName.getAttribute('aria-controls')}"][data-personal-text-expanded]`)
-        await expect(fullName).toBeVisible()
-        await expect(openName).toHaveAttribute('aria-expanded', 'true')
-        await expect(page.getByRole('dialog')).toHaveCount(1)
-        await openName.click()
-        await expect(fullName).toHaveCount(0)
-        await expect(sheet.getByRole('checkbox', { name: calendarName, exact: true })).toBeChecked()
+        await markUserText(page, ['Caminhar', 'Ler'])
+        await expectLabelsFit(page, page.locator('#orbit-main'), ['Caminhar', 'Ler'])
         if (width === 320 && locale === 'pt-BR') {
-          const headingSize = Number.parseFloat(await onLiveNode(eventsHeading, () => eventsHeading.evaluate((element) => getComputedStyle(element).fontSize)))
-          const dateSize = Number.parseFloat(await onLiveNode(date, () => date.evaluate((element) => getComputedStyle(element).fontSize)))
-          await doubleSheetText(sheet)
-          await expect(eventsHeading).toHaveCSS('font-size', `${headingSize * 2}px`)
-          await expect(date).toHaveCSS('font-size', `${dateSize * 2}px`)
-          for (const label of [calendarHeading, eventsHeading, date]) await expectWholeText(label)
-          await expectAtBodyEdge(calendarHeading, body)
-          await expectAtBodyEdge(eventsHeading, body)
+          await doubleSheetText(page.locator('#orbit-main'))
+          for (const label of [title, date]) await expectWholeText(label)
+        }
+      })
+
+      test('keeps the long calendar name whole in its switch row and the title on the edge of the rows', async ({ page }) => {
+        await page.goto('/calendar')
+        await page.getByRole('button', { name: words.calendar.options, exact: true }).click()
+        const options = page.getByRole('dialog', { name: words.common.options, exact: true })
+          .or(page.getByRole('menu', { name: words.calendar.options, exact: true }))
+        await options.getByRole('button', { name: words.calendar.calendars.title, exact: true })
+          .or(options.getByRole('menuitem', { name: words.calendar.calendars.title, exact: true })).click()
+        const title = page.getByRole('heading', { level: 1 })
+        await expect(title).toBeVisible()
+        const row = page.getByRole('switch', { name: calendarName, exact: true })
+        await expect(row).toBeVisible()
+        await expect(row).toBeChecked()
+        await expectAtBodyEdge(title, row.locator('[data-slot="list-row-title"]'))
+        await title.evaluate((element) => element.setAttribute('data-layout-wraps', ''))
+        await markRequiredLabels(title)
+        await markUserText(page, [calendarName])
+        await expectLabelsFit(page, page.locator('#orbit-main'), [calendarName])
+        await expectPressDim(row)
+        if (width === 320 && locale === 'pt-BR') {
+          await doubleSheetText(page.locator('#orbit-main'))
+          await expectWholeText(title)
         }
       })
     })

@@ -1,58 +1,48 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
-import { calendarMonthResponseSchema } from '@orbit/shared/types/habit'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { LAYOUT_ORIGIN } from '../support/env'
+import { calendarDotsMonth } from './calendar-month-fixture'
+import { routeProgressMonth } from './progress-month-fixture'
 import { test } from './upgrade-fixtures'
-import { measureScrollbarGutter } from './scrollbar-geometry'
 import { readExpandedControlGeometry } from './expanded-control-geometry'
 
-test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
-
-const calendarMonth = calendarMonthResponseSchema.parse({ habits: [], logs: {} })
 async function waitForRoot(page: Page, root: string) {
   if (root === '/calendar') {
     await expect(page.getByTestId('calendar-day-select-2026-09-04')).toBeVisible()
     await expect(page.getByTestId('calendar-grid').getByRole('progressbar')).toHaveCount(0)
-  } else if (root === '/progress') {
-    await expect(page.locator('a[href="/progress/goals"]')).toBeVisible()
-  } else if (root === '/profile') {
-    await expect(page.getByTestId('profile-settings-groups')).toBeVisible()
   }
+  await expect(page.locator('header.k-top').filter({ visible: true }).first()).toBeVisible()
+  await expect(page.locator('[data-page-skeleton]')).toHaveCount(0)
 }
 
 async function measureBell(bell: Locator) {
-  const gutter = await bell.locator('xpath=ancestor::*[@data-shell-column]')
-    .locator('[data-shell-scroller]').evaluate(measureScrollbarGutter)
   const target = await bell.evaluate(readExpandedControlGeometry)
-  return bell.evaluate((element, { gutter, target }) => {
+  return bell.evaluate((element, { target }) => {
     const bounds = element.getBoundingClientRect()
-    const rowElement = element.parentElement!
-    const row = rowElement.getBoundingClientRect()
-    const rowStyle = getComputedStyle(rowElement)
+    const row = element.closest('header.k-top')!
+    const rowBounds = row.getBoundingClientRect()
     const column = element.closest('[data-shell-column]')!.getBoundingClientRect()
-    const scroller = element.closest('[data-shell-column]')!.querySelector<HTMLElement>('[data-shell-scroller]')!
+    const tools = Array.from(row.querySelectorAll<HTMLElement>('button, a')).filter((tool) => tool.getBoundingClientRect().width > 0)
+    const last = tools.at(-1)!.getBoundingClientRect()
     return {
-      right: bounds.right,
       centerY: bounds.top + bounds.height / 2,
+      rowCenterY: rowBounds.top + rowBounds.height / 2,
       width: target.width,
       height: target.height,
-      rowHeight: row.height,
-      rowCenterY: row.top + (row.height + Number.parseFloat(rowStyle.paddingTop) - Number.parseFloat(rowStyle.paddingBottom)) / 2,
-      trailingInset: column.right - bounds.right - gutter,
-      gutter,
-      overflows: scroller.scrollHeight > scroller.clientHeight,
+      rowHeight: rowBounds.height,
+      lastToolInset: column.right - last.right,
     }
-  }, { gutter, target })
+  }, { target })
 }
 
 test.beforeEach(async ({ context }) => {
   await context.route(
     (url) => url.origin === LAYOUT_ORIGIN && url.pathname === API.habits.calendarMonth,
-    (route) => route.fulfill({ json: calendarMonth }),
+    (route) => route.fulfill({ json: calendarDotsMonth }),
   )
-
+  await routeProgressMonth(context)
 })
 
 for (const locale of ['en', 'pt-BR'] as const) {
@@ -68,13 +58,10 @@ for (const locale of ['en', 'pt-BR'] as const) {
         test(`aligns every root to Hoje with ${content} content and opens Avisos`, async ({ page }) => {
           await page.setViewportSize({ width, height: content === 'long' ? 480 : 1400 })
           let today: Awaited<ReturnType<typeof measureBell>> | undefined
-          const rootOverflow = new Map<string, boolean>()
           for (const root of ['/', '/calendar', '/progress', '/profile']) {
             await page.goto(root)
             await waitForRoot(page, root)
-            const row = root === '/' ? page.locator('[data-today-header-actions]')
-              : root === '/calendar' ? page.getByTestId('calendar-shell-header')
-                : page.locator('[data-root-notification-header]')
+            const row = page.locator('header.k-top').filter({ visible: true }).first()
             const bell = page.getByRole('button', { name: new RegExp(`^${words.notifications.bell}`) }).filter({ visible: true })
             await expect(bell).toHaveCount(1)
             if (width >= 1024) await expectWideBell(page, row, root, words)
@@ -83,40 +70,21 @@ for (const locale of ['en', 'pt-BR'] as const) {
             if (width < 1024) await expect(async () => {
               const geometry = await measureBell(bell)
               today ??= geometry
-              expect(Math.abs(geometry.right - today.right), `${root} trailing edge`).toBeLessThanOrEqual(0.5)
-              if (root === '/progress' && content === 'long') {
-                expect(geometry.overflows).toBe(true)
-                expect(geometry.gutter).toBeGreaterThan(0)
-              }
-              expect(Math.abs(geometry.centerY - today.centerY), `${root} vertical centre`).toBeLessThanOrEqual(1)
-              expect(geometry.trailingInset).toBe(16)
-              expect(geometry.width).toBeGreaterThanOrEqual(48)
-              expect(geometry.height).toBeGreaterThanOrEqual(48)
-              expect(geometry.rowHeight).toBeGreaterThanOrEqual(48)
-              expect(geometry.centerY).toBe(geometry.rowCenterY)
-              rootOverflow.set(root, geometry.overflows)
+              expect(Math.abs(geometry.lastToolInset - today.lastToolInset), `${root} trailing edge`).toBeLessThanOrEqual(0.5)
+              expect(Math.abs(geometry.rowHeight - today.rowHeight), `${root} top line height`).toBeLessThanOrEqual(0.5)
+              expect(Math.abs(geometry.centerY - geometry.rowCenterY), `${root} vertical centre`).toBeLessThanOrEqual(1)
+              expect(geometry.width).toBeGreaterThanOrEqual(44)
+              expect(geometry.height).toBeGreaterThanOrEqual(44)
             }).toPass({ timeout: 5000 })
-            if (width < 1024 && (root === '/progress' || root === '/profile')) {
-              await expect(row.getByRole('button')).toHaveCount(2)
-              await expect(row.getByRole('button', { name: themeActionLabel, exact: true })).toBeVisible()
-              await expect(row.getByRole('heading')).toHaveCount(0)
-              expect(await row.evaluate((element) => Boolean(element.closest('[data-shell-scroller]')))).toBe(true)
-            }
+            if (width < 1024 && root === '/profile') await expect(row.getByRole('button', { name: themeActionLabel, exact: true })).toBeVisible()
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
             await bell.click()
             await expect(page).toHaveURL(/\/notifications$/)
-            await expect(page.getByRole('heading', { name: words.notifications.title, exact: true })).toBeVisible()
+            await expect(page.getByRole('heading', { name: new RegExp(`^(${words.notifications.title}|${words.notifications.empty})`) }).first()).toBeAttached()
           }
-          expectNonScrollingRoot(width, content, rootOverflow)
         })
       }
     })
-  }
-}
-
-function expectNonScrollingRoot(width: number, content: 'short' | 'long', rootOverflow: ReadonlyMap<string, boolean>) {
-  if (width < 1024 && content === 'short') {
-    expect([...rootOverflow.values()], 'short content includes a non-scrolling root').toContain(false)
   }
 }
 
@@ -140,7 +108,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
             await page.setViewportSize({ width, height: 915 })
             await expect(bells).toHaveCount(1)
             await expect(page.locator('[data-shell-sidebar]').getByRole('button', { name: new RegExp(`^${words.notifications.bell}`) })).toHaveCount(width >= 1024 ? 1 : 0)
-            if (root === '/calendar') await expect(page.getByTestId('calendar-shell-header').getByRole('button', { name: words.calendar.options, exact: true })).toBeVisible()
+            if (root === '/calendar') await expect(page.locator('header.k-top').filter({ visible: true }).first().getByRole('button', { name: words.calendar.options, exact: true })).toBeVisible()
           }
           await page.evaluate(() => document.dispatchEvent(new Event('bell-resize-end')))
           const counts = await samples

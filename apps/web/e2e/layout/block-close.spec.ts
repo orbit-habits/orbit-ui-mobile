@@ -35,10 +35,10 @@ for (const width of [320, 412]) {
   for (const locale of ['en', 'pt-BR'] as const) {
     const messages = locale === 'en' ? en : pt
     for (const { kind, blockId, open, closed } of blocksFor(locale)) {
-      test.describe(`Close X of the ${kind} card at ${width} in ${locale}`, () => {
+      test.describe(`Skip of the ${kind} question at ${width} in ${locale}`, () => {
         test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: { aiMessagesUsed: 0 } })
 
-        test('shows a 48 px close target, closes the card and keeps it closed after a reload', async ({ page, context }) => {
+        test('shows a 44 point skip word, closes the question and keeps it closed after a reload', async ({ page, context }) => {
           await setLayoutFixtureSession(context, [{
             path: API.chat.latestConversation,
             body: historyWith(kind, open),
@@ -46,19 +46,19 @@ for (const width of [320, 412]) {
           }])
           await page.goto('/?astra=open')
           const conversation = page.locator('[data-shell-conversation="overlay"]')
-          const card = conversation.locator('section[data-conversation-block]')
-          const close = card.getByRole('button', { name: messages.chat.question.close, exact: true })
+          const card = conversation.locator('[data-ask-stage] .cv-ways')
+          const close = card.getByRole('button', { name: messages.chat.question.skip, exact: true })
           await expect(close).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
 
           const geometry = await onLiveNode(close, () => readTargetGeometry(close))
-          expect(geometry.hit.width).toBeGreaterThanOrEqual(48)
-          expect(geometry.hit.height).toBeGreaterThanOrEqual(48)
+          expect(geometry.hit.width).toBeGreaterThanOrEqual(44)
+          expect(geometry.hit.height).toBeGreaterThanOrEqual(44)
           test.info().annotations.push({ type: 'measured', description: `${geometry.hit.width} x ${geometry.hit.height} px` })
-          const [frame, target] = [(await card.boundingBox())!, (await close.boundingBox())!]
+          const [frame, target] = [(await conversation.boundingBox())!, (await close.boundingBox())!]
           expect(target.x).toBeGreaterThanOrEqual(frame.x)
           expect(target.x + target.width).toBeLessThanOrEqual(frame.x + frame.width)
-          expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+          expect(await conversation.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
 
           const [closeResponse] = await Promise.all([
             page.waitForResponse(response => response.request().method() === 'POST' && response.request().headers()['next-action'] !== undefined && Boolean(response.request().postData()?.includes(blockId))),
@@ -66,13 +66,13 @@ for (const width of [320, 412]) {
           ])
           expect(closeResponse.ok()).toBe(true)
           await expect(conversation.getByText(messages.chat.choice.closed, { exact: true })).toBeVisible()
-          await expect(conversation.getByRole('button', { name: messages.chat.question.close, exact: true })).toHaveCount(0)
+          await expect(conversation.getByRole('button', { name: messages.chat.question.skip, exact: true })).toHaveCount(0)
           await expect(conversation.locator('[data-composer-input]')).toBeFocused()
 
           await page.goto('/?astra=open')
           await expect(conversation.getByText(messages.chat.choice.closed, { exact: true })).toBeVisible()
-          await expect(conversation.getByRole('button', { name: messages.chat.question.close, exact: true })).toHaveCount(0)
-          await expect(conversation.locator('section[data-conversation-block]')).toHaveCount(0)
+          await expect(conversation.getByRole('button', { name: messages.chat.question.skip, exact: true })).toHaveCount(0)
+          await expect(conversation.locator('[data-ask-stage]')).toHaveCount(0)
         })
       })
     }

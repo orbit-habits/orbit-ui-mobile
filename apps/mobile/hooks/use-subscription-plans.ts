@@ -14,7 +14,6 @@ import { useAccountId } from '@/lib/account-scope'
 
 interface SubscriptionPlansQueryOptions {
   enabled?: boolean
-  handlesError?: boolean
 }
 
 export function useSubscriptionPlans(options: SubscriptionPlansQueryOptions = {}) {

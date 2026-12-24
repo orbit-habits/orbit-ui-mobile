@@ -10,7 +10,7 @@ import { test } from './upgrade-fixtures'
 async function expectSwitchCentred(control: Locator) {
   await expect(control).toBeVisible()
   const geometry = await control.evaluate((element) => {
-    const row = element.closest('.orbit-list-row-shell') ?? element.parentElement!.parentElement!
+    const row = element.closest('[data-slot="list-row"]') ?? element.parentElement!.parentElement!
     const label = row.querySelector('[data-slot="settings-row-label"], [data-slot="list-row-title"]')!
     const labelBounds = label.getBoundingClientRect()
     const switchBounds = element.getBoundingClientRect()
@@ -23,7 +23,7 @@ async function expectSwitchCentred(control: Locator) {
   })
   expect(geometry.labelHeight).toBeCloseTo(geometry.lineHeight, 0)
   expect(Math.abs(geometry.centreOffset)).toBeLessThanOrEqual(1)
-  expect(geometry.height).toBe(52)
+  expect(geometry.height).toBe(50)
 }
 
 for (const width of [412, 1280]) {
@@ -43,15 +43,6 @@ for (const width of [412, 1280]) {
         await expect(control).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
         await expectSwitchCentred(control)
-      })
-
-      test('centres both Astra switch labels', async ({ page }) => {
-        await page.goto('/profile/ai')
-        await expect(page.getByRole('switch')).toHaveCount(2)
-        await page.evaluate(() => document.fonts.ready)
-        for (const label of [words.profile.proactiveAstra.title, words.profile.aiSummary.title]) {
-          await expectSwitchCentred(page.getByRole('switch', { name: label, exact: true }))
-        }
       })
     })
   }

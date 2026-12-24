@@ -4,7 +4,7 @@ import en from '@orbit/shared/i18n/en.json'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { createPaginatedSchema, habitScheduleItemSchema } from '@orbit/shared/types/habit'
 import { profileSchema } from '@orbit/shared/types/profile'
-import { ASTRA_BUTTON_GAP, getAccountDay } from '@orbit/shared/utils'
+import { getAccountDay } from '@orbit/shared/utils'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { LAYOUT_FIXED_TIME } from './clock.mjs'
@@ -15,7 +15,7 @@ const conversation = '[data-shell-conversation="overlay"]'
 
 async function openHoje(page: Page) {
   await page.goto('/')
-  await expect(page.locator('[data-today-header-actions]')).toBeVisible()
+  await expect(page.locator('header.k-top')).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
 }
 
@@ -35,61 +35,53 @@ async function seedOneHabit(context: BrowserContext) {
     { path: API.habits.count, body: { count: 1 } }, { path: API.habits.list, body: habits }])
 }
 
-function measureStack() {
-  const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null
-  const button = rect('[data-astra-button]')!
-  const create = rect('[data-shell-fab] button')
-  const columnElement = document.querySelector('[data-shell-fab-content]')!
-  const column = columnElement.getBoundingClientRect()
-  const columnInset = Number.parseFloat(getComputedStyle(columnElement).paddingRight)
-  return { top: button.top, bottom: button.bottom, left: button.left, right: button.right, width: button.width,
-    createTop: create?.top ?? null, createBottom: create?.bottom ?? null, createLeft: create?.left ?? null, createRight: create?.right ?? null,
-    createWidth: create?.width ?? null, columnBottom: column.bottom, columnRight: column.right - columnInset, tabsTop: rect('[data-shell-tab-bar]')!.top }
-}
-
 for (const width of [1280, 1352]) {
   test.describe(`wide Hoje Astra entry at ${width}px`, () => {
     test.use({ viewport: { width, height: 915 } })
 
-    test('renders no Astra button and opens Astra from the sidebar row', async ({ page }) => {
+    test('renders no Orbit touch target and opens the conversation from the sidebar row', async ({ page }) => {
       await openHoje(page)
-      await expect(page.locator('[data-astra-button]')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: en.shell.astraButton.open, exact: true })).toHaveCount(1)
       await page.locator('[data-shell-sidebar]').getByRole('button', { name: en.shell.astraButton.open, exact: true }).click()
       await expect(page.locator(conversation)).toBeVisible()
     })
   })
 }
 
+const TALK = { name: en.shell.astraButton.open, exact: true } as const
+
 for (const width of [412, 840]) {
-  test.describe(`compact Hoje Astra button at ${width}px`, () => {
+  test.describe(`compact Hoje Orbit entry at ${width}px`, () => {
     test.use({ viewport: { width, height: 915 } })
 
-    test('sits directly above the create button, stays put through a drag and opens on a tap', async ({ page, context }) => {
+    test('is Orbit itself, a 44 point target clear of the bar, stays put through a drag and opens on a tap', async ({ page, context }) => {
       await seedOneHabit(context)
       await openHoje(page)
-      await expect(page.locator('[data-shell-scroller] [data-testid="habit-row"]')).toHaveCount(1)
-      const button = page.getByRole('button', { name: en.shell.astraButton.open, exact: true })
+      const button = page.getByRole('button', TALK)
       await expect(button).toBeVisible()
-      await expect(page.locator('[data-shell-fab] button')).toBeVisible()
-      await expect.poll(async () => { const next = await page.evaluate(measureStack); return next.createTop! - next.bottom }).toBeCloseTo(ASTRA_BUTTON_GAP, 0)
-      const stack = await page.evaluate(measureStack)
-      expect(stack.left + stack.width / 2).toBeCloseTo(stack.createLeft! + stack.createWidth! / 2, 0)
-      expect(stack.createBottom!).toBeCloseTo(stack.columnBottom, 0)
-      expect(stack.createRight!).toBeCloseTo(stack.columnRight, 0)
-      expect(stack.columnBottom).toBeLessThanOrEqual(stack.tabsTop)
+      const measure = async () => {
+        const [touch, plus, bar] = await Promise.all([button.boundingBox(), page.locator('.k-plus').boundingBox(), page.locator('[data-shell-tab-bar]').boundingBox()])
+        return { touch: touch!, plus: plus!, bar: bar! }
+      }
+      const stack = await measure()
+      expect(stack.touch.width).toBeGreaterThanOrEqual(44)
+      expect(stack.touch.height).toBeGreaterThanOrEqual(44)
+      expect(stack.touch.y + stack.touch.height).toBeLessThanOrEqual(stack.bar.y)
+      expect(stack.touch.x).toBeGreaterThanOrEqual(0)
+      expect(stack.touch.x + stack.touch.width).toBeLessThanOrEqual(width)
 
-      await page.mouse.move(stack.left + 30, stack.top + 30)
+      await page.mouse.move(stack.touch.x + 20, stack.touch.y + 20)
       await page.mouse.down()
       await page.mouse.move(0, 0, { steps: 10 })
       await page.mouse.up()
-      await expect.poll(() => page.evaluate(measureStack)).toEqual(stack)
       await expect(page.locator(conversation)).toHaveCount(0)
+      await expect.poll(measure).toEqual(stack)
 
       await button.click()
       await expect(page.locator(conversation)).toBeVisible()
     })
 
-    test('stacks above the create button while the habits load, then takes its slot once Hoje settles with no create button', async ({ page, context }) => {
+    test('is reachable once the habits load', async ({ page, context }) => {
       let releaseHabits!: () => void
       const habitsHeld = new Promise<void>(resolve => { releaseHabits = resolve })
       await context.route(url => url.origin === LAYOUT_ORIGIN && url.pathname === API.habits.list, async route => {
@@ -97,33 +89,9 @@ for (const width of [412, 840]) {
         await route.continue()
       })
       await openClientFetchedHojeView(page)
-      await expect(page.getByRole('button', { name: en.shell.astraButton.open, exact: true })).toBeVisible()
-      await expect(page.locator('[data-shell-fab] button')).toBeVisible()
-      const pending = await page.evaluate(measureStack)
-      expect(pending.createTop! - pending.bottom).toBeCloseTo(ASTRA_BUTTON_GAP, 0)
-
       releaseHabits()
-      await expect(page.locator('[data-shell-fab]')).toHaveCount(0)
-      const stack = await page.evaluate(measureStack)
-      expect(stack.bottom).toBeCloseTo(stack.columnBottom, 0)
-      expect(stack.right).toBeCloseTo(stack.columnRight, 0)
-      expect(stack.columnBottom).toBeLessThanOrEqual(stack.tabsTop)
-    })
-
-    test('draws no canvas occlusion ring', async ({ page }) => {
-      await openHoje(page)
-      const button = page.locator('[data-astra-button]')
-      await expect(button).toBeVisible()
-      const paint = await button.evaluate(element => {
-        const probe = document.createElement('i')
-        probe.style.color = 'var(--bg)'
-        document.body.append(probe)
-        const canvas = getComputedStyle(probe).color
-        probe.remove()
-        return { shadow: getComputedStyle(element).boxShadow, canvas }
-      })
-      expect(paint.shadow).not.toMatch(/0px 0px 0px 6px/)
-      expect(paint.shadow).not.toContain(paint.canvas)
+      await expect(page.locator('[data-page-skeleton]')).toHaveCount(0)
+      await expect(page.getByRole('button', TALK)).toBeVisible()
     })
   })
 }

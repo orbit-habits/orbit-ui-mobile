@@ -69,8 +69,8 @@ describe('press state of the UI primitives', () => {
 
   it('SelectionTray scales an action on press in and shows none for a disabled action', async () => {
     const noop = vi.fn()
-    const { tree } = await mount(<SelectionTray count={2} allSelected={false} onSelectAll={noop} onDeselectAll={noop} onLog={noop} onSkip={noop} onMove={noop} onDelete={noop} onClose={noop}
-      countSuffixLabel="selected" selectAllLabel="All" deselectAllLabel="None" logLabel="Log" skipLabel="Skip" moveLabel="Move" deleteLabel="Delete" closeLabel="Close" completionReadOnly completionReason="Read only" />)
+    const { tree } = await mount(<SelectionTray count={2} onLog={noop} onSkip={noop} onMove={noop} onDelete={noop}
+      logLabel="Log" skipLabel="Skip" moveLabel="Move" deleteLabel="Delete" completionReadOnly completionReason="Read only" />)
     const log = tree.root.findAll((node) => node.props.accessibilityLabel === 'Log' && typeof node.props.onPressIn === 'function')[0]!
     await act(() => { (log.props.onPressIn as () => void)() })
     expect(faces(tree.root).map(scaleOf).every((scale) => scale === 1), 'a read-only log action is disabled').toBe(true)

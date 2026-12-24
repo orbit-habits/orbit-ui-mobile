@@ -20,7 +20,7 @@ vi.mock('@/hooks/use-habit-logging', () => ({}))
 vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn() }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/components/shell/composer', () => ({ Composer: (props: typeof composer.props) => { composer.props = props; return null } }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 vi.mock('@/components/message-bubble', async () => {
   const { Input } = await import('@/components/ui/input')
   return { MessageBubble: () => <Input label="Quer responder com suas palavras?" value="" onChange={() => {}} maxLength={500} /> }

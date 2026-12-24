@@ -4,31 +4,21 @@ tags:
   - regression-android
   - regression-ios
 ---
+- runScript: parts/next-weekday.js
 - runFlow: parts/sign-in.yaml
-- scrollUntilVisible:
-    element: "Create habit|Criar hábito|Create manually|Criar manualmente"
-    centerElement: true
-- tapOn: "Create habit|Criar hábito|Create manually|Criar manualmente"
+- runFlow: parts/open-create.yaml
 - tapOn:
     id: "input-control"
 - inputText: Yoga every Tuesday and Thursday
 - waitForAnimationToEnd
 - tapOn: "Continue|Continuar"
-- extendedWaitUntil:
-    visible: "No set time|Sem hora"
-    timeout: 45000
-- tapOn: "No set time|Sem hora"
-- extendedWaitUntil:
-    visible: "Is this right.|É isso."
-    timeout: 45000
-- scrollUntilVisible:
-    element: "Create habit|Criar hábito"
+- runFlow: parts/finish-create.yaml
 - tapOn: "Create habit|Criar hábito"
-# The button names Today when the habit starts today and Calendar when it starts later.
+# The button names Today when the habit starts today and the calendar when it starts later.
 - extendedWaitUntil:
-    visible: "View today.s habits|Ver hábitos de hoje|View in Calendar|Ver no Calendário"
+    visible: "View today's habits|Ver hábitos de hoje|View in the calendar|Ver no calendário"
     timeout: 20000
-- tapOn: "View today.s habits|Ver hábitos de hoje|View in Calendar|Ver no Calendário"
+- tapOn: "View today's habits|Ver hábitos de hoje|View in the calendar|Ver no calendário"
 - extendedWaitUntil:
     visible: "Calendar|Calendário"
     timeout: 20000
@@ -38,9 +28,9 @@ tags:
     timeout: 20000
 - tapOn: "Month|Mês"
 - waitForAnimationToEnd
-- tapOn: "22"
+- tapOn: ${output.day}
 - extendedWaitUntil:
-    visible: "Tuesday has 1 thing planned.|Terça-feira tem 1 coisa marcada."
+    visible: "${output.weekday} has 1 thing planned.*"
     timeout: 20000
 - assertNotVisible: "Nothing planned in.*|Nada marcado em.*"
 - takeScreenshot: month-weekday-habit

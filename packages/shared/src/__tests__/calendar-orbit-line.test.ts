@@ -3,7 +3,6 @@ import { IntlMessageFormat } from 'intl-messageformat'
 import {
   buildCalendarOrbitRequest,
   formatCalendarOrbitLine,
-  nextCalendarPageTurn,
   resolveCalendarJumpPhrase,
   resolveCalendarOrbitLine,
   type CalendarOrbitLineInput,
@@ -92,18 +91,6 @@ for (const [locale, messages] of [['en', en], ['pt-BR', pt]] as const) {
     })
   })
 }
-
-describe('nextCalendarPageTurn', () => {
-  it('counts a page change and keeps the count through a view switch', () => {
-    const start = { view: 'month' as const, page: '2026-11', turns: 0 }
-    expect(nextCalendarPageTurn(start, 'month', '2026-11')).toBe(start)
-    const turned = nextCalendarPageTurn(start, 'month', '2026-12')
-    expect(turned.turns).toBe(1)
-    const switched = nextCalendarPageTurn(turned, 'week', '2026-12-07')
-    expect(switched.turns).toBe(1)
-    expect(nextCalendarPageTurn(switched, 'week', '2026-12-14').turns).toBe(2)
-  })
-})
 
 describe('resolveCalendarJumpPhrase', () => {
   const context = { monthStart: '2026-12-01', todayKey: TODAY, locale: 'pt-BR', timeZone: 'America/Sao_Paulo' }

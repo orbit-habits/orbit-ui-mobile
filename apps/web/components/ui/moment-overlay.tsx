@@ -1,0 +1,50 @@
+'use client'
+
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import type { PaperTone } from '@orbit/shared/theme'
+import { Paper } from '@/components/kit/paper'
+
+interface MomentOverlayProps {
+  label: string
+  description?: string
+  paper?: PaperTone
+  initialFocus?: RefObject<HTMLElement | null>
+  onClose: () => void
+  children: ReactNode
+  dataAttributes?: Readonly<Record<string, string>>
+}
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/**
+ * A moment or a question that covers the whole window: one `MomentScreen` with its own scene, in place of a dialog.
+ * It holds the focus until it closes, and Escape closes it.
+ */
+export function MomentOverlay({ label, description, paper = 'page', initialFocus, onClose, children, dataAttributes }: Readonly<MomentOverlayProps>) {
+  const root = useRef<HTMLDivElement>(null)
+  const descriptionId = useId()
+  useEffect(() => {
+    const origin = document.activeElement as HTMLElement | null
+    ;(initialFocus?.current ?? root.current?.querySelector<HTMLElement>(FOCUSABLE))?.focus()
+    return () => origin?.focus()
+  }, [initialFocus])
+  if (typeof document === 'undefined') return null
+  const hold = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') { event.stopPropagation(); onClose(); return }
+    if (event.key !== 'Tab' || !root.current) return
+    const items = [...root.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
+    const first = items[0]
+    const last = items.at(-1)
+    if (!first || !last) return
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+  }
+  return createPortal(
+    <Paper ref={root} tone={paper} role="dialog" aria-modal="true" aria-label={label} aria-describedby={description ? descriptionId : undefined} {...dataAttributes} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]" onKeyDown={hold}>
+      {description ? <span id={descriptionId} className="sr-only">{description}</span> : null}
+      {children}
+    </Paper>,
+    document.body,
+  )
+}

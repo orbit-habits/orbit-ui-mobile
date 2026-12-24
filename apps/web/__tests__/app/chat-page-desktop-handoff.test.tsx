@@ -73,11 +73,7 @@ vi.mock('next-intl', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('@/stores/ui-store', () => ({
   useUIStore: Object.assign((selector: (state: { setAstraConversationOpen: typeof mocks.setOpen }) => unknown) =>
-    selector({ setAstraConversationOpen: mocks.setOpen }), { getState: () => ({ setAstraConversationOpen: mocks.setOpen }) }),
-}))
-vi.mock('@/components/ui/app-bar', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/ui/app-bar')>()),
-  AppBar: ({ action }: { action?: ReactNode }) => <div data-testid="app-bar">{action}</div>,
+    selector({ setAstraConversationOpen: mocks.setOpen }), { getState: () => ({ setAstraConversationOpen: mocks.setOpen, registerOpenOverlay: () => () => {}, unregisterOpenOverlay: () => {} }) }),
 }))
 vi.mock('@/components/chat/message-bubble', () => ({
   MessageBubble: ({ onActionChipClick }: { onActionChipClick: ActionChipHandler }) => {
@@ -87,6 +83,7 @@ vi.mock('@/components/chat/message-bubble', () => ({
 }))
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 vi.mock('@/hooks/use-goals', () => ({
+  useUpdateGoalStatus: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useGoals: () => ({ data: { goalsById: new Map([[mocks.goal.id, mocks.goal]]) } }),
   useGoalDetail: (goalId: string | null) => ({
     data: goalId ? {
@@ -160,10 +157,8 @@ describe('ChatPage', () => {
     mocks.composer.showSuggestions = true
     render(<ChatPage />)
 
-    expect(screen.getByText('chat.empty.title')).toBeInTheDocument()
-    expect(within(screen.getByRole('feed')).getAllByRole('button')).toEqual([
-      within(screen.getByRole('feed')).getByRole('button', { name: 'chat.templates.browse' }),
-    ])
+    expect(screen.getByRole('feed')).toBeInTheDocument()
+    expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
   })
 
   it('sends the selected live suggestion', () => {
@@ -176,9 +171,7 @@ describe('ChatPage', () => {
     })))]
     render(<ChatPage />)
 
-    expect(within(screen.getByRole('feed')).getAllByRole('button')).toEqual([
-      within(screen.getByRole('feed')).getByRole('button', { name: 'chat.templates.browse' }),
-    ])
+    expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
     fireEvent.click(within(screen.getByRole('group', { name: 'live suggestions' })).getAllByRole('button')[0]!)
 
     expect(mocks.composer.sendMessage).toHaveBeenCalledWith(chips[0]!.prompt ?? chips[0]!.promptKey ?? chips[0]!.key)
@@ -263,7 +256,7 @@ describe('ChatPage', () => {
     act(() => mocks.onActionChipClick?.('goal-1', goalActionType))
 
     expect(mocks.push).not.toHaveBeenCalledWith('/upgrade')
-    expect(screen.getByRole('dialog', { name: 'progressScreen.sections.goals' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'nav.progress' })).toBeInTheDocument()
   })
 
   it('opens the goal drawer for a goal action chip when pro', () => {
@@ -273,32 +266,9 @@ describe('ChatPage', () => {
 
     act(() => mocks.onActionChipClick?.('goal-9', goalActionType))
 
-    expect(screen.getByRole('dialog', { name: 'progressScreen.sections.goals' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'close-overlay' }))
-    expect(screen.queryByRole('dialog', { name: 'progressScreen.sections.goals' })).not.toBeInTheDocument()
-  })
-
-  it('waits for the goal sheet dismissal before closing owners and navigating', () => {
-    mocks.composer.messages = [{ id: 'm1' }]
-    sheetTestControls.defer(true)
-    render(<ChatPage />)
-
-    act(() => mocks.onActionChipClick?.('goal-9', goalActionType))
-    const browserHandlesNavigation = fireEvent.click(screen.getByRole('link', { name: /linked habit sentinel/ }))
-
-    expect(browserHandlesNavigation).toBe(false)
-    expect(sheetTestControls.isDismissPending).toBe(true)
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
-    expect(mocks.setOpen).not.toHaveBeenCalled()
-    expect(mocks.push).not.toHaveBeenCalled()
-
-    act(() => sheetTestControls.completeDismissal())
-
-    expect(screen.queryByTestId('sheet')).not.toBeInTheDocument()
-    expect(mocks.setOpen).toHaveBeenCalledWith(false)
-    expect(mocks.push).toHaveBeenCalledOnce()
-    expect(mocks.push).toHaveBeenCalledWith('/habits/linked-habit')
-    expect(mocks.setOpen.mock.invocationCallOrder[0]!).toBeLessThan(mocks.push.mock.invocationCallOrder[0]!)
+    expect(screen.getByRole('dialog', { name: 'nav.progress' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'progressScreen.back' }))
+    expect(screen.queryByRole('dialog', { name: 'nav.progress' })).not.toBeInTheDocument()
   })
 
   it('leaves modified linked habit clicks to the browser', () => {
@@ -312,7 +282,7 @@ describe('ChatPage', () => {
     )
 
     expect(browserHandlesNavigation).toBe(true)
-    expect(screen.getByRole('dialog', { name: 'progressScreen.sections.goals' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'nav.progress' })).toBeInTheDocument()
     expect(sheetTestControls.isDismissPending).toBe(false)
     expect(mocks.setOpen).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()

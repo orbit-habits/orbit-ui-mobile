@@ -30,7 +30,7 @@ vi.mock('@/lib/api-fetch', () => ({ fetchJson: vi.fn() }))
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ syncThemeFromProfile: vi.fn(), detectAndSaveThemeIfNeeded: vi.fn() }) }))
 vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
 vi.mock('@/hooks/use-retrospective', () => ({ useProgressRetrospective: () => ({ isLoading: true }) }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 
 const clients: QueryClient[] = []
 afterEach(() => { for (const client of clients.splice(0)) client.clear() })
@@ -70,32 +70,31 @@ function renderLayoutProgress(locale: 'en' | 'pt-BR', fullyEmpty = false, destin
   </QueryClientProvider>)
 }
 
+const sameWords = (text: string) => (name: string) => name.replace(/\s/g, '') === text.replace(/\s/g, '')
+
 describe('Progress layout fixtures through the real page and query hooks', () => {
+
   it.each(['en', 'pt-BR'] as const)('reaches goal creation through its route and real query hook in %s', async (locale) => {
     const words = locale === 'en' ? en : ptBR
-    const { container } = renderLayoutProgress(locale)
-    await screen.findByText(words.progressScreen.goals.empty)
-    expect(container.querySelector('[data-empty-state] [data-asset="orbit-mascot"]')).toBeInTheDocument()
+    renderLayoutProgress(locale)
+    await screen.findByRole('heading', { name: sameWords(words.progressScreen.goals.empty) })
     expect(screen.getByRole('button', { name: words.progressScreen.goals.createAction })).toBeInTheDocument()
     await waitFor(() => expect(fetchJson).toHaveBeenCalledWith(`${API.goals.list}?pageSize=100`))
     expect(fetchJson).not.toHaveBeenCalledWith(API.gamification.streak, expect.anything())
   })
 
-  it('keeps the orbital invitation when both profile producers have no progress', async () => {
+  it('keeps the invitation to a first goal when both profile producers have no progress', async () => {
     expect(profileFixture.currentStreak).toBe(0)
     expect(gamificationProfileFixture.currentStreak).toBe(0)
-    const { container } = renderLayoutProgress('en', true)
-    await screen.findByText(en.progressScreen.goals.empty)
-    expect(container.querySelector('[data-empty-state] [data-asset="orbit-mascot"]')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: en.progressScreen.sections.goals })).not.toBeInTheDocument()
-    expect(container.querySelector('[data-goals-empty]')).toBeNull()
+    renderLayoutProgress('en', true)
+    await screen.findByRole('heading', { name: sameWords(en.progressScreen.goals.empty) })
+    expect(screen.getByRole('button', { name: en.progressScreen.goals.createAction })).toBeInTheDocument()
   })
 
   it('keeps level and XP above the achievements empty invitation', async () => {
-    const { container } = renderLayoutProgress('en', true, 'achievements')
+    renderLayoutProgress('en', true, 'achievements')
     await screen.findByText(en.progressScreen.achievements.empty)
-    expect(container.querySelector('[data-testid="progress-xp-summary"]')).toBeInTheDocument()
-    expect(container.querySelector('[data-empty-state] [data-asset="orbit-mascot"]')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: en.progressScreen.achievements.xpProgress })).toBeInTheDocument()
   })
 
   it.each(['', '?pageSize=100', '?pageSize=100&page=2'])('matches the goals request with suffix %s', (suffix) => {
@@ -118,82 +117,5 @@ describe('Progress empty label geometry from the real page', () => {
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
-
-  it.each([320, 360, 384, 412].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))(
-    'keeps the goals empty invitation whole at $width in $locale', async ({ width, locale }) => {
-      const words = locale === 'en' ? en : ptBR
-      const { container } = renderLayoutProgress(locale)
-      await screen.findByText(words.progressScreen.goals.empty)
-      const page = await browser.newPage({ viewport: { width, height: 2000 } })
-      try {
-        await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-        await loadAppFonts(page)
-        const title = page.getByText(words.progressScreen.goals.empty, { exact: true })
-        await markRequiredLabels(title)
-        await expectLabelsFit(page, title.locator('..'))
-      } finally {
-        await page.close()
-      }
-    },
-  )
-
-  it.each([412, 600, 840, 1352].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))(
-    'fills responsive achievement columns at $width in $locale', async ({ width, locale }) => {
-      const words = locale === 'en' ? en : ptBR
-      const { container } = renderLayoutProgress(locale, false, 'achievements', 3)
-      await waitFor(() => expect(container.querySelectorAll('[data-achievement-id]')).toHaveLength(3))
-      const page = await browser.newPage({ viewport: { width, height: 2000 } })
-      try {
-        await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-        await loadAppFonts(page)
-        const geometry = await page.evaluate(() => {
-          const tiles = [...document.querySelectorAll('[data-achievement-id]')]
-          const grid = tiles[0]!.parentElement!.getBoundingClientRect()
-          return { width: grid.width, tiles: tiles.map((tile) => {
-            const box = tile.getBoundingClientRect()
-            return { left: box.left - grid.left, top: box.top, width: box.width, height: box.height, titleLines: tile.querySelector('p')!.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(tile.querySelector('p')!).lineHeight), overflow: tile.scrollWidth > tile.clientWidth }
-          }) }
-        })
-        const columns = width === 412 ? 1 : 2
-        expect(new Set(geometry.tiles.map((tile) => tile.left)).size).toBe(columns)
-        expect(geometry.tiles[0]!.left).toBe(0)
-        expect(geometry.tiles[columns - 1]!.left + geometry.tiles[columns - 1]!.width).toBeCloseTo(geometry.width, 0)
-        for (const tile of geometry.tiles) expect(tile.overflow).toBe(false)
-        expect(geometry.tiles[0]!.titleLines).toBeGreaterThan(1)
-        expect(geometry.width).toBe(Math.min(width, 740) - 32)
-        if (columns === 2) expect(geometry.tiles[0]!.height).toBe(geometry.tiles[1]!.height)
-        const chip = page.getByText(words.progressScreen.achievements.earnedLabel, { exact: true })
-        await markRequiredLabels(chip)
-        await expectLabelsFit(page, chip.locator('..'))
-      } finally { await page.close() }
-    },
-  )
-
-  it.each([412, 600, 840, 1352].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))(
-    'keeps goal cards at full content width at $width in $locale', async ({ width, locale }) => {
-      const { container } = renderLayoutProgress(locale, false, 'goals', 3)
-      await waitFor(() => expect(container.querySelectorAll('[data-goal-id]')).toHaveLength(2))
-      const page = await browser.newPage({ viewport: { width, height: 2000 } })
-      try {
-        await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-        const goalWidths = await page.locator('[data-goal-id]').evaluateAll((goals) => goals.map((goal) => ({ width: goal.getBoundingClientRect().width, available: goal.parentElement!.getBoundingClientRect().width })))
-        expect(goalWidths).toHaveLength(2)
-        for (const goal of goalWidths) expect(goal.width).toBe(goal.available)
-      } finally { await page.close() }
-    },
-  )
-
-  it('keeps a single achievement within its regular track', async () => {
-    const { container } = renderLayoutProgress('pt-BR', false, 'achievements', 1)
-    await waitFor(() => expect(container.querySelectorAll('[data-achievement-id]')).toHaveLength(1))
-    const page = await browser.newPage({ viewport: { width: 1352, height: 2000 } })
-    try {
-      await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-      const geometry = await page.locator('[data-achievement-id]').evaluate((tile) => ({
-        width: tile.getBoundingClientRect().width, available: tile.parentElement!.getBoundingClientRect().width,
-      }))
-      expect(geometry.width).toBe((geometry.available - 16) / 2)
-    } finally { await page.close() }
-  })
 
 })

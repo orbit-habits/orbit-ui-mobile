@@ -102,11 +102,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   yearText: {
-    fontFamily: 'GeistMono_500Medium',
+    fontFamily: 'Geist_500Medium',
     fontSize: 14,
     fontVariant: ['tabular-nums'],
   },
   yearTextSelected: {
-    fontFamily: 'GeistMono_500Medium',
+    fontFamily: 'Geist_500Medium',
   },
 })

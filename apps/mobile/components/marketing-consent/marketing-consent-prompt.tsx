@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
 import { MARKETING_CONSENT_MILESTONE_KEY, hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
 import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
@@ -104,7 +104,8 @@ export function MarketingConsentPrompt({ suppressed }: Readonly<{ suppressed: bo
   }
 
   return (
-    visible ? (<PromptSheet
+    visible ? (<PromptMoment
+      scene={{ act: 'mail', options: { target: 'sky', way: 'in', size: 1 } }}
       ref={sheetRef}
       onClose={() => setVisible(false)}
       title={t('marketingConsent.prompt.title')}

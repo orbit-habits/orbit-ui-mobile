@@ -45,13 +45,13 @@ it.each(cases)('keeps habit content clear at $width by $height', async ({ width,
   const { container } = render(<NextIntlClientProvider locale={locale} messages={messages}>
     <ShellWide items={[]} activeId="hoje" navLabel={messages.nav.mainNavigation}
       astraRow={{ label: messages.shell.astraButton.open, onOpen: vi.fn() }}
-      header={<h1>Habit</h1>}
       composer={<Composer state="idle" value="Draft" onChangeValue={vi.fn()} onSend={vi.fn()}
-        words={messages.shell.composer} onOpenConversation={vi.fn()} conversationLabel={messages.todayAstra.openConversation}
+        words={messages.shell.composer} onOpenConversation={vi.fn()}
         onRetry={vi.fn()} suggestions={[
           { id: 'pause', label: messages.shell.composer.chips.habitDetail.pauseThisWeek, onSelect },
           { id: 'rename', label: messages.shell.composer.chips.habitDetail.rename, onSelect },
         ]} />}>
+      <h1>Habit</h1>
       <div style={{ height: 900 }} />
       <PromptIdea disabled={false} label={messages.habits.detail.askAstra} onSelect={onSelect} />
       <FollowUpChips followUps={[messages.habits.actions.rescheduleAstra, messages.habits.detail.askAstra]} onSelect={onSelect} />
@@ -68,7 +68,7 @@ it.each(cases)('keeps habit content clear at $width by $height', async ({ width,
       const scroller = document.querySelector<HTMLElement>('[data-shell-scroller]')!
       scroller.scrollTop = scroller.scrollHeight
       const last = document.querySelector('[data-last-habit-row]')!.getBoundingClientRect()
-      const controls = [...document.querySelectorAll('button')].filter(button => !button.hasAttribute('data-shell-astra-row') && button.querySelector('[data-asset="orbit-mascot"]') && button.getBoundingClientRect().height > 0)
+      const controls = [...composer.querySelectorAll('button')].filter(button => button.getBoundingClientRect().height > 0)
       return {
         composerTop: composer.getBoundingClientRect().top,
         composerHeight: composer.getBoundingClientRect().height,
@@ -104,7 +104,7 @@ it.each([320, 480, 800].flatMap(width => [en, ptBR].flatMap(messages =>
       marks: button.querySelectorAll('[data-asset="orbit-mascot"]').length,
       name: button.getAttribute('aria-label'), icons: button.querySelectorAll('svg').length,
     })))
-    expect(targets).toHaveLength(state === 'sending' ? 2 : 3)
+    expect(targets).toHaveLength(2)
     for (const [index, target] of targets.entries()) {
       expect(target.width).toBe(48)
       expect(target.height).toBe(48)
@@ -131,7 +131,12 @@ it.each([en, ptBR].flatMap(messages => [false, true].map(pending => ({ messages,
     const page = await browser.newPage({ viewport: { width: 480, height: 640 } })
     try {
       await page.setContent(`<html class="dark" style="${themeVariables}"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
-      for (const name of [messages.habits.form.suggestEmoji, messages.habits.form.suggestTags]) {
+      const tags = page.getByRole('button', { name: pending ? messages.habits.form.suggestingTags : messages.habits.form.suggestTags, exact: true })
+      expect(await tags.count()).toBe(1)
+      expect(await tags.locator('svg').count()).toBe(1)
+      expect(await tags.isDisabled()).toBe(pending)
+      expect((await tags.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      for (const name of [messages.habits.form.suggestEmoji]) {
         const action = page.getByRole('button', { name, exact: true })
         expect(await action.innerText()).toBe('')
         expect(await action.locator('[data-asset="orbit-mascot"]').count()).toBe(1)

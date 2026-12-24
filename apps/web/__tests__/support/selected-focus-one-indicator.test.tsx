@@ -7,9 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { Chip } from '@/components/ui/chip'
 import { CheckRow } from '@/components/ui/check-row'
-import { GoalTypeSelector } from '@/components/habits/create-goal-from-habit/goal-type-selector'
 import { makeHabitDetailScopedChild } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { RadioRow } from '@/components/ui/select-check'
 import { RadioGroup } from '@/components/ui/radio-group'
@@ -81,7 +79,6 @@ const selectionGroups: SelectionGroup[] = [
   { name: 'segment', markup: () => render(<SegmentedControl label="View" options={options} value="Mês" onChange={() => {}} fullWidth />).container.innerHTML, unselected: 'button[role="radio"]:not([data-selected])', selected: 'button[role="radio"][data-selected]' },
   { name: 'radio row', markup: () => render(<RadioGroup aria-label="Choice"><RadioRow label="Off" selected={false} onSelect={() => {}} /><RadioRow label="On" selected onSelect={() => {}} /></RadioGroup>).container.innerHTML, unselected: 'button[aria-checked="false"]', selected: 'button[aria-checked="true"]' },
   { name: 'scale option', markup: () => render(<QuestionControls question={scaleQuestion} answer={{ questionId: 'energy', number: 3 }} disabled={false} controller={new QuestionBlockController()} words={questionWords} />).container.innerHTML, unselected: 'button[aria-checked="false"]', selected: 'button[aria-checked="true"]', selectionRingOwner: '[data-slot="question-scale-fill"][data-selected]' },
-  { name: 'period chip', markup: () => render(<><Chip variant="period" onClick={() => {}}>Week</Chip><Chip variant="period" active onClick={() => {}}>Month</Chip></>).container.innerHTML, unselected: 'button[aria-pressed="false"]', selected: 'button[aria-pressed="true"]' },
   { name: 'weekday picker', markup: () => render(<WeekdayPicker label="Days" days={['tue']} dayOptions={weekdayOptions} onToggleDay={() => {}} />).container.innerHTML, unselected: 'button[aria-pressed="false"]', selected: 'button[aria-pressed="true"]' },
   { name: 'month days field', markup: () => render(<HabitMonthDaysField visible monthDays={[15]} anchorDay={15} quantity={1} onToggle={() => {}} />).container.innerHTML, unselected: 'button[aria-pressed="false"]', selected: 'button[aria-pressed="true"]' },
   { name: 'emoji grid', markup: emojiGridMarkup, unselected: 'button[aria-selected="false"]', selected: 'button[aria-selected="true"]' },
@@ -113,7 +110,7 @@ describe('a selected control keeps its selection ring under keyboard focus', () 
             await page.mouse.up(); await page.mouse.move(200, 200); await page.keyboard.press('Tab'); await button.focus()
             expect(await button.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
           }
-          const clipped = await page.locator('[data-notification-count]').evaluate((badge) => {
+          const clipped = await page.locator('[data-notification-dot]').evaluate((badge) => {
             const bounds = badge.getBoundingClientRect()
             const inset = Math.min(Number.parseFloat(getComputedStyle(badge).borderRadius), bounds.width / 2, bounds.height / 2) * (1 - Math.SQRT1_2)
             const corners = [bounds.left + inset, bounds.right - inset].flatMap((x) =>
@@ -264,9 +261,6 @@ describe('a selected control keeps its selection ring under keyboard focus', () 
         }
       } finally { cleanup(); await page.close() }
     })
-    it.each(['Standard', 'Streak'] as const)(`goal type switch keeps one indicator, ${theme}, selected %s`, async (goalType) => {
-      await verifyRenderedChoices(<GoalTypeSelector goalType={goalType} onTypeChange={vi.fn()} />, '[role="radio"]', theme)
-    })
     it(`the DateField today circle yields to its focused button, ${theme}`, async () => {
       const { container } = render(<button type="button" className="group"><span className="[box-shadow:inset_0_0_0_1px_var(--primary)] group-focus-visible:[box-shadow:none]">Today</span></button>)
       const page = await browser.newPage()
@@ -283,13 +277,11 @@ describe('a selected control keeps its selection ring under keyboard focus', () 
       } finally { cleanup(); await page.close() }
     })
     for (const selected of [false, true]) {
-      for (const surface of ['segment', 'chip', 'period', 'radio'] as const) {
+      for (const surface of ['segment', 'radio'] as const) {
         it(`${surface}, selected ${selected}, ${theme}`, async () => {
           const element = surface === 'segment'
             ? <SegmentedControl label="View" options={options} value={selected ? 'Mês' : 'Semana'} onChange={() => {}} fullWidth />
-            : surface === 'radio'
-              ? <RadioRow label="Radio" selected={selected} onSelect={() => {}} />
-              : <Chip active={selected} variant={surface === 'period' ? 'period' : 'default'} onClick={() => {}}>Chip</Chip>
+            : <RadioRow label="Radio" selected={selected} onSelect={() => {}} />
           const page = await browser.newPage()
           try {
             await page.setContent(`<style>${stylesheet}:root { ${Object.entries(resolveWebThemeVariables('orange', theme)).map(([key, value]) => `${key}:${value};`).join('')} }</style>${render(element).container.innerHTML}`)
@@ -375,16 +367,16 @@ describe('a selected control keeps its selection ring under keyboard focus', () 
 
   it.each([false, true])('contains large schedule labels without clipping, fullWidth %s', async (fullWidth) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 706 } })
-    const words = ptBR.onboarding.flow.when
-    const choices = [{ value: 'fixed', label: words.fixedMode }, { value: 'flexible', label: words.flexibleMode }, { value: 'interval', label: words.intervalMode }, { value: 'oneTime', label: words.oneTimeMode }] as const
+    const words = ptBR.onboarding.flow.guided.mode
+    const choices = [{ value: 'fixed', label: words.fixed }, { value: 'flexible', label: words.flexible }, { value: 'interval', label: words.interval }, { value: 'oneTime', label: words.oneTime }] as const
     try {
       await page.setContent(`<style>${stylesheet} html { font-size:32px; } body { margin:0; padding:16px; }</style>${render(<SegmentedControl label="Schedule" options={choices} value="fixed" onChange={() => {}} fullWidth={fullWidth} />).container.innerHTML}`)
       await loadAppFonts(page)
       await mountMeasuredSegmentedControls(page)
       // WHY: DESIGN.md "Bans" requires a Menu when whole words do not fit. https://github.com/thomasluizon/orbit-tickets/issues/1792
       expect(await page.getByRole('radiogroup').count()).toBe(0)
-      const trigger = page.getByRole('button', { name: `Schedule: ${words.fixedMode}` })
-      expect(await trigger.textContent()).toBe(words.fixedMode)
+      const trigger = page.getByRole('button', { name: `Schedule: ${words.fixed}` })
+      expect(await trigger.textContent()).toBe(words.fixed)
       const geometry = await trigger.evaluate((button) => {
         const label = button.querySelector('span')!
         const range = document.createRange(); range.selectNodeContents(label)

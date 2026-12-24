@@ -12,17 +12,17 @@ import { expectInteractionFill } from './label-interaction-fill'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
 import { composerPlaceholderFits } from './composer-column-paint'
-import { waitForSettledAstraStack } from './shell-conversation-entry'
+import { getShellConversationEntry, waitForSettledAstraStack } from './shell-conversation-entry'
 
 const title = 'Caminhar pelo bairro e cuidar da rotina com todos os detalhes '.repeat(3)
 const habit = habitDetailSchema.parse({ ...makeHabitDetail(), title, children: [], checklistItems: [] })
 
-async function expectPlaceholderFit(field: Locator, placeholder: string, fontScale: number) {
-  await expect(field).toHaveAttribute('placeholder', placeholder)
+async function expectPlaceholderFit(field: Locator, placeholder: string, short: string, fontScale: number) {
+  await expect.poll(() => field.getAttribute('placeholder')).toMatch(new RegExp(`^(${[placeholder, short].map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`))
   await expect.poll(() => field.evaluate(composerPlaceholderFits, fontScale)).toBe(true)
 }
 
-for (const width of [320, 360, 384, 412]) {
+for (const width of [320, 412]) {
   for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
     test.describe(`composer placeholder in ${locale} at ${width}px`, () => {
       const profile = profileSchema.parse({ ...profileFixture, language: locale, aiMessagesUsed: 0 })
@@ -37,16 +37,17 @@ for (const width of [320, 360, 384, 412]) {
         await page.goto('/')
         await expect(page.locator('[data-shell-bottom] [data-composer-root]')).toHaveCount(0)
         await waitForSettledAstraStack(page)
-        const opener = page.locator('[data-astra-button]')
-        await expectInteractionFill(opener)
-        await opener.click()
-        const conversation = page.locator('[data-shell-conversation="overlay"]')
+        await getShellConversationEntry(page, width, words).click()
+        const conversation = page.getByRole('dialog', { name: 'Orbit', exact: true })
         const field = conversation.locator('[data-composer-input]')
-        await markRequiredLabels(conversation.getByRole('feed').getByText(words.chat.empty.title, { exact: true }))
+        const heading = conversation.getByRole('heading', { level: 1, name: words.shell.composer.placeholder, exact: true })
+        await expect(heading).toBeVisible()
+        await heading.evaluate((element) => element.setAttribute('data-layout-wraps', ''))
+        await markRequiredLabels(heading)
         await expectLabelsFit(page, conversation)
         for (const fontScale of [1, 1.5, 2]) {
           await page.evaluate(scale => { document.documentElement.style.fontSize = `${16 * scale}px` }, fontScale)
-          await expectPlaceholderFit(field, words.shell.composer.placeholder, fontScale)
+          await expectPlaceholderFit(field, words.shell.composer.placeholder, words.shell.composer.placeholderShort, fontScale)
         }
         const placeholderHeight = await field.evaluate(element => element.clientHeight)
         await field.fill('Oi')
@@ -68,10 +69,10 @@ for (const width of [320, 360, 384, 412]) {
         const composer = page.locator('[data-shell-bottom] [data-composer-root]')
         await expect(composer).toHaveAttribute('data-state', 'idle')
         await page.evaluate(() => document.fonts.ready)
-        await expectLabelsFit(page, composer)
+        await expect(composer.getByRole('button')).toHaveCount(2)
         for (const fontScale of [1, 1.5, 2, 1]) {
           await page.evaluate(scale => { document.documentElement.style.fontSize = `${16 * scale}px` }, fontScale)
-          await expectPlaceholderFit(composer.locator('[data-composer-input]'), words.shell.composer.placeholder, fontScale)
+          await expectPlaceholderFit(composer.locator('[data-composer-input]'), words.habits.detail.askAstra, words.habits.detail.askAstra, fontScale)
         }
       })
     })

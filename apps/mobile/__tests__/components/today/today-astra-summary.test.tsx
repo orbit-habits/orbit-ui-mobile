@@ -94,7 +94,7 @@ describe('Hoje single summary slot', () => {
     useChatStore.getState().addMessage({ id: 'earlier', role: 'user', content: 'Earlier conversation', timestamp: new Date() })
     const tree = await mount()
     expect(slot(tree)[0]!.props.accessibilityLabel).toBe('Seu dia começou com uma caminhada.')
-    expect(StyleSheet.flatten(slot(tree)[0]!.props.style)).toMatchObject({ minHeight: 48 })
+    expect(StyleSheet.flatten(slot(tree)[0]!.props.style)).toMatchObject({ minHeight: 44 })
     await press(tree)
     await press(tree)
     expect(useUIStore.getState().astraConversationOpen).toBe(true)

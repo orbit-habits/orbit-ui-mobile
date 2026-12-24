@@ -47,8 +47,7 @@ it.each([false, true])('keeps toggle selection and honors reduced motion=%s', as
     expect(control.props.accessibilityState).toMatchObject({ selected: true })
     await renderer.act(() => (control.props.onPressIn as () => void)())
     const fills = tree.root.findAll((node: TestNode) => node.type === 'View' && StyleSheet.flatten((node.props.style as ViewStyle | undefined) ?? {}).backgroundColor === createTokensV2('orange', 'dark').bgHover)
-    expect(fills).toHaveLength(1)
-    expect(StyleSheet.flatten(fills[0]!.props.style)).toMatchObject({ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 12 })
+    expect(fills, 'a press is a scale, with no fill').toHaveLength(0)
     expect(StyleSheet.flatten(control.props.style as ViewStyle[]).transform).toBeUndefined()
     const scaleLayer = tree.root.findAll((node: TestNode) => node.props['data-slot'] === 'press-scale')[0]!
     expect(StyleSheet.flatten(scaleLayer.props.style as ViewStyle).transform).toEqual([{ scale: reduced ? 1 : 0.96 }])

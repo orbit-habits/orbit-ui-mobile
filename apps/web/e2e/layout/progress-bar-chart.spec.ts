@@ -16,7 +16,7 @@ for (const width of [320, 412, 1352]) {
   for (const locale of ['en', 'pt-BR'] as const) {
     test.describe(`Progress chart in ${locale} at ${width}`, () => {
       test.use({ viewport: { width, height: 900 } })
-      test('selects full columns without scrolling and keeps edge readouts inside the chart', async ({ page, context }) => {
+      test('keeps the sun inside the screen and the readouts of the first and last day inside it', async ({ page, context }) => {
         const words = locale === 'en' ? en : ptBR
         const profile = profileSchema.parse({ ...profileFixture, language: locale, hasProAccess: true, canViewGamification: true })
         await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }])
@@ -29,43 +29,33 @@ for (const width of [320, 412, 1352]) {
         })
         await context.route(`${LAYOUT_ORIGIN}${buildRetrospectiveRequestUrl('month', locale)}`, (route) => route.fulfill({ json: retrospective }))
         await page.goto('/progress')
-        const chart = page.getByTestId('bar-chart')
-        const group = chart.getByRole('radiogroup', { name: words.progressScreen.window.chartLabel })
-        const radios = group.getByRole('radio')
-        await expect(radios).toHaveCount(30)
-        await expect(chart.getByRole('slider')).toHaveCount(0)
+        const group = page.getByRole('group', { name: words.progressScreen.window.chartLabel })
+        const rays = group.getByRole('button')
+        const readout = page.locator('[data-reading]')
+        await expect(rays).toHaveCount(30)
         await page.evaluate(() => document.fonts.ready)
-        const columns = await radios.evaluateAll((targets) => targets.map((target) => {
-          const box = target.getBoundingClientRect()
-          const plot = target.parentElement!.getBoundingClientRect()
-          return { left: box.left - plot.left, right: box.right - plot.left, height: box.height, width: plot.width }
-        }))
-        expect(columns[0]!.left).toBe(0)
-        for (const [index, column] of columns.entries()) {
-          expect(column.height).toBeGreaterThanOrEqual(48)
-          if (index > 0) expect(column.left).toBeCloseTo(columns[index - 1]!.right, 1)
-          expect(column.right).toBeLessThanOrEqual(column.width + 0.1)
-        }
-        expect(columns.at(-1)!.right).toBeCloseTo(columns[0]!.width, 1)
-        const readout = chart.locator('[data-slot="bar-chart-readout"]')
+        const sun = await group.locator('.k-sun').evaluate((element) => {
+          const box = element.getBoundingClientRect()
+          return { left: box.left, right: box.right, width: box.width, height: box.height }
+        })
+        expect(sun.left).toBeGreaterThanOrEqual(0)
+        expect(sun.right).toBeLessThanOrEqual(width + 0.1)
+        expect(Math.abs(sun.width - sun.height)).toBeLessThanOrEqual(0.5)
         for (const index of [0, 29]) {
-          await radios.nth(index).click()
-          await expect(radios.nth(index)).toHaveAttribute('aria-checked', 'true')
-          await expect(readout).toHaveText(await radios.nth(index).getAttribute('aria-label') as string)
+          await rays.nth(index).click()
+          await expect(rays.nth(index)).toHaveAttribute('aria-pressed', 'true')
+          await expect(readout).toHaveText(await rays.nth(index).getAttribute('aria-label') as string)
           await expect(async () => {
-            const bounds = await chart.boundingBox()
             const text = await readout.boundingBox()
-            expect(text!.x).toBeGreaterThanOrEqual(bounds!.x)
-            expect(text!.x + text!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width + 0.1)
+            expect(text!.x).toBeGreaterThanOrEqual(0)
+            expect(text!.x + text!.width).toBeLessThanOrEqual(width + 0.1)
           }).toPass()
         }
-        await radios.nth(29).focus()
-        await page.keyboard.press('Home')
-        await expect(radios.first()).toBeFocused()
-        await page.keyboard.press('ArrowRight')
-        await expect(radios.nth(1)).toHaveAttribute('aria-checked', 'true')
+        await rays.nth(1).focus()
+        await page.keyboard.press('Enter')
+        await expect(rays.nth(1)).toHaveAttribute('aria-pressed', 'true')
+        await expect(rays.nth(29)).toHaveAttribute('aria-pressed', 'false')
         await expect(readout).toContainText(progressChartZeroDayReadout[locale])
-        expect(await chart.locator('path[data-empty]').evaluateAll((paths) => paths.map((path) => (path as SVGGraphicsElement).getBBox().height))).toEqual([4, 4])
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       })
     })

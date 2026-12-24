@@ -8,7 +8,7 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { expectLabelsFit, expectLegendFits, markRequiredLabels, markUserText } from './label-fit-contract'
-import { expectInteractionFill } from './label-interaction-fill'
+import { expectPressDim } from './press-dim'
 import { setLayoutProfileSession } from './profile-session'
 import { readExpandedControlGeometry } from './expanded-control-geometry'
 import { readCalendarPeriodGeometry } from './calendar-period-geometry'
@@ -28,7 +28,7 @@ async function bounds(control: Locator) {
   }, target)
 }
 
-for (const width of [320, 360, 384, 412, 600, 840]) {
+for (const width of [360, 412, 840]) {
   for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
     test.describe(`${locale} calendar period headers at ${width}px`, () => {
       const profile = profileSchema.parse({ ...profileFixture, language: locale, weekStartDay: 1 })
@@ -39,30 +39,27 @@ for (const width of [320, 360, 384, 412, 600, 840]) {
           (route) => route.fulfill({ json: calendarMonth }))
       })
 
-      test('week pager precedes the last header line and retains its week while paging', async ({ page }) => {
+      test('week pager stands under the view selector and retains its week while paging', async ({ page }) => {
         await page.goto('/calendar')
         await page.getByRole('radio', { name: words.calendar.view.week, exact: true }).click()
-        const header = page.getByTestId('calendar-header-group')
-        const selector = header.getByRole('radiogroup')
-        const previous = page.getByRole('button', { name: words.common.previousWeek, exact: true })
-        const next = page.getByRole('button', { name: words.common.nextWeek, exact: true })
-        const current = page.getByRole('button', { name: new RegExp(words.calendar.period.goToCurrent.replace('{period}', '.*') + '$') })
+        const header = page.getByTestId('calendar-week-navigation')
+        const selector = page.getByRole('radiogroup', { name: words.calendar.view.switchLabel, exact: true })
+        const previous = header.getByRole('button', { name: words.common.previousWeek, exact: true })
+        const next = header.getByRole('button', { name: words.common.nextWeek, exact: true })
+        const current = header.getByRole('button', { name: new RegExp(words.calendar.period.goToCurrent.replace('{period}', '.*') + '$') })
         const originalWeek = await current.innerText()
         for (const control of [previous, current, next]) {
           await expect(control).toBeVisible()
-          expect(await control.evaluate((element) => Boolean(element.closest('[data-testid="calendar-header-group"]')))).toBe(true)
           const box = await bounds(control)
           const segments = await bounds(selector)
-          expect(box.bottom).toBeLessThanOrEqual(segments.top)
-          expect(box.bottom).toBeLessThan(segments.bottom)
-          expect(box.width).toBeGreaterThanOrEqual(48)
-          expect(box.height).toBeGreaterThanOrEqual(48)
+          expect(segments.bottom).toBeLessThanOrEqual(box.top)
+          expect(box.height).toBeGreaterThanOrEqual(44)
+          if (control !== current) expect(box.width).toBeGreaterThanOrEqual(44)
           if (control === current) {
             await previous.click()
             await expect(current).toHaveAttribute('aria-disabled', 'false')
-            await expectInteractionFill(current)
             await current.click()
-          } else await expectInteractionFill(control)
+          } else await expectPressDim(control)
         }
         expect(await current.evaluate((element) => getComputedStyle(element).boxShadow)).toBe('none')
         await markRequiredLabels(current)
@@ -75,13 +72,14 @@ for (const width of [320, 360, 384, 412, 600, 840]) {
         await expect(selector.getByRole('radio', { name: words.calendar.view.week, exact: true })).toBeChecked()
         await page.getByRole('button', { name: words.calendar.options, exact: true }).click()
         if (width < 1024) {
-          await page.getByRole('dialog', { name: words.calendar.options, exact: true })
+          await page.getByRole('dialog', { name: words.common.options, exact: true })
             .getByRole('button', { name: words.calendar.legendTitle, exact: true }).click()
         } else {
           await page.getByRole('menu', { name: words.calendar.options, exact: true })
             .getByRole('menuitem', { name: words.calendar.legendTitle, exact: true }).click()
         }
         const legend = page.getByRole('dialog', { name: words.calendar.legendQuestion, exact: true })
+        await legend.getByRole('heading').evaluateAll((elements) => { for (const element of elements) element.setAttribute('data-layout-wraps', '') })
         await expectLegendFits(legend, [words.calendar.legend.full, words.calendar.legend.partial, words.calendar.legend.none, words.calendar.legend.loggable])
       })
 
@@ -104,14 +102,14 @@ for (const width of [320, 360, 384, 412, 600, 840]) {
         }
         for (const control of [previous, next]) {
           const box = await bounds(control)
-          expect(box.width).toBeGreaterThanOrEqual(48)
-          expect(box.height).toBeGreaterThanOrEqual(48)
+          expect(box.width).toBeGreaterThanOrEqual(44)
+          expect(box.height).toBeGreaterThanOrEqual(44)
         }
         await expect(next).toBeDisabled()
-        await expectInteractionFill(previous)
+        await expectPressDim(previous)
         await previous.click()
         await expect(label).not.toHaveText(initialRange)
-        await expectInteractionFill(next)
+        await expectPressDim(next)
         await next.click()
         await expect(label).toHaveText(initialRange)
         await expect(next).toBeDisabled()

@@ -246,37 +246,6 @@ export async function refreshSessionTokens(
   return result
 }
 
-/**
- * Attempts to refresh the session using the refresh_token cookie.
- * On success, updates both cookies and returns the new access token.
- * On failure, optionally clears both cookies and returns null.
- */
-export async function tryRefreshSession(options?: {
-  clearOnFailure?: boolean
-  cookieTarget?: CookieValueWriter
-}): Promise<string | null> {
-  const clearOnFailure = options?.clearOnFailure ?? true
-  const refreshToken = await getRefreshToken()
-  if (!refreshToken) {
-    if (clearOnFailure) {
-      await clearSessionCookies(options?.cookieTarget)
-    }
-    return null
-  }
-
-  const refreshResult = await refreshSessionTokens(refreshToken)
-  if (refreshResult.outcome !== 'refreshed') {
-    if (clearOnFailure && refreshResult.outcome === 'rejected') {
-      await clearSessionCookies(options?.cookieTarget)
-    }
-    return null
-  }
-
-  const { tokens } = refreshResult
-  await setSessionCookies(tokens.token, tokens.refreshToken, options?.cookieTarget)
-  return tokens.token
-}
-
 export async function resolveServerSession(options?: {
   forceRefresh?: boolean
   refreshThresholdMs?: number

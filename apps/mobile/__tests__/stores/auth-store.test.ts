@@ -1,6 +1,5 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
-import * as SecureStore from 'expo-secure-store'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { API } from '@orbit/shared/api'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -29,7 +28,6 @@ import {
   refreshSession,
   refreshSessionToken,
   useAuthStore,
-  whenProfileHydrated,
 } from '@/stores/auth-store'
 import { beginStepUpChallenge, clearStepUpState, isStepUpVerified, markStepUpVerified } from '@/lib/step-up-storage'
 import { shouldExposeOnboardingRoute } from '@/lib/capture-mode'
@@ -52,6 +50,7 @@ const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 const posthogMocks = vi.hoisted(() => ({
   identifyPostHogUser: vi.fn(),
   resetPostHogUser: vi.fn(),
+  captureGuidedFlowEvent: vi.fn(),
 }))
 
 vi.mock('@/lib/posthog', () => posthogMocks)
@@ -526,7 +525,7 @@ describe('mobile auth store security paths', () => {
       node.props.accessibilityLabel === 'stepUp.codeLabel' && typeof node.props.onChangeText === 'function',
     )[0]
     const confirmButton = () => tree.root.findAll((node: { props: Record<string, unknown> }) =>
-      node.props.testID === 'button-primary-sm',
+      /^button-(primary|destructive)-sm$/.test(String(node.props.testID)),
     )[0]
     expect(codeInput()).toBeDefined()
     TestRenderer.act(() => {
@@ -566,7 +565,11 @@ describe('mobile auth store security paths', () => {
       await replacementLogin
     })
     expect(codeInput().props.value).toBe('')
-    expect(confirmButton().props.disabled).toBe(true)
+    expect(confirmButton().props.disabled).toBe(false)
+    const sent = fetchMock.mock.calls.length
+    TestRenderer.act(() => { (confirmButton().props.onPress as () => void)() })
+    expect(tree.root.findAll((node: { children: unknown[] }) => node.children.includes('auth.errors.codeFormat')).length).toBeGreaterThan(0)
+    expect(fetchMock.mock.calls.length).toBe(sent)
     TestRenderer.act(() => tree.unmount())
   })
 
@@ -1205,14 +1208,14 @@ describe('mobile auth store security paths', () => {
     apiClientMock.mockRejectedValue(new Error('Unauthorized'))
 
     await useAuthStore.getState().initialize()
-    await whenProfileHydrated()
-
-    expect(clearAllTokensMock).toHaveBeenCalledTimes(1)
-    expect(clearWidgetTokenMock).toHaveBeenCalledTimes(1)
-    expect(clearPersistedQueryCacheMock).toHaveBeenCalledTimes(1)
-    expect(resetAccountQueriesMock).toHaveBeenCalledTimes(1)
-    expect(resetAccountScopedChatMock).toHaveBeenCalledTimes(1)
-    expect(forgetStoredSupportDraftMock).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => {
+      expect(clearAllTokensMock).toHaveBeenCalledTimes(1)
+      expect(clearWidgetTokenMock).toHaveBeenCalledTimes(1)
+      expect(clearPersistedQueryCacheMock).toHaveBeenCalledTimes(1)
+      expect(resetAccountQueriesMock).toHaveBeenCalledTimes(1)
+      expect(resetAccountScopedChatMock).toHaveBeenCalledTimes(1)
+      expect(forgetStoredSupportDraftMock).toHaveBeenCalledTimes(1)
+    })
     expect(useAuthStore.getState()).toMatchObject({
       isAuthenticated: false,
       user: null,
@@ -2607,7 +2610,7 @@ describe('mobile auth store security paths', () => {
     } finally {
       finishWidget()
       await initialization
-      await whenProfileHydrated()
+      await vi.waitFor(() => expect(useAuthStore.getState().user).toMatchObject({ name: 'User' }))
     }
   })
 
@@ -2623,7 +2626,7 @@ describe('mobile auth store security paths', () => {
     })
 
     await useAuthStore.getState().initialize()
-    await whenProfileHydrated()
+    await vi.waitFor(() => expect(useAuthStore.getState().user).toMatchObject({ name: 'Fresh Name' }))
 
     expect(posthogMocks.identifyPostHogUser).toHaveBeenCalledWith('user-1')
 

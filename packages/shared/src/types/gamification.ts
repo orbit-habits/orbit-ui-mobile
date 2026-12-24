@@ -58,8 +58,6 @@ export const nextRewardCarrotSchema = z.object({
     .nullable(),
 })
 
-export type NextRewardCarrot = z.infer<typeof nextRewardCarrotSchema>
-
 export const gamificationProfileSchema = z.object({
   totalXp: z.number(),
   level: z.number(),

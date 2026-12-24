@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
-import { createTranslator } from 'next-intl'
+import { createTranslator, NextIntlClientProvider } from 'next-intl'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { CheckRow } from '@/components/ui/check-row'
@@ -15,6 +15,11 @@ import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { inspectInteractionFill } from '@/e2e/layout/interaction-fill-geometry'
 import { readControlPaint } from '@/e2e/layout/control-paint'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...await importOriginal<object>(),
+  useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+}))
 
 const loginFlow = vi.hoisted(() => ({ current: {} as Record<string, unknown> }))
 vi.mock('@/app/(auth)/login/use-login-flow', () => ({ useLoginFlow: () => loginFlow.current }))
@@ -36,7 +41,7 @@ describe('visible neighbouring text in the interaction clearance inspector', () 
     const fixture = createLoginScreenFixture('email', locale)
     const t = createTranslator({ locale, messages: locale === 'en' ? en : ptBR })
     loginFlow.current = { ...fixture, t, emailFocusRequest: 0 }
-    const markup = renderToStaticMarkup(<main className="flex w-full flex-col items-center"><LoginContent /></main>)
+    const markup = renderToStaticMarkup(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR}><main className="flex w-full flex-col items-center"><LoginContent /></main></NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')

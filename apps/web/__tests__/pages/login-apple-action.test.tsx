@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { NextIntlClientProvider, createTranslator } from 'next-intl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
-import { SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
+import { SIGN_IN_TITLE_SIZE, SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
 import { LoginProviderActions } from '@/app/(auth)/login/email-step'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 
@@ -26,13 +26,11 @@ function renderProviderActions(isAppleLoading: boolean) {
 }
 
 describe('web Apple sign-in action', () => {
-  it('draws Apple\'s custom button rules at the Google pill height and shape', () => {
+  it('draws Apple\'s custom button rules at the pill height and shape, with the one title size of both sign in buttons', () => {
     const { apple, google } = renderProviderActions(false)
-    for (const action of [apple, google]) {
-      expect(action.style).toMatchObject({ height: '', minHeight: `${SMALL_PILL_VISIBLE_MIN}px`, borderRadius: `${SMALL_PILL_VISIBLE_MIN / 2}px`, whiteSpace: 'normal' })
-    }
-    expect(apple.style.fontSize).toBe(`${Math.round(SMALL_PILL_VISIBLE_MIN * 0.43) / 16}rem`)
-    expect(google.style.fontSize, 'the Google title matches the Apple title').toBe(apple.style.fontSize)
+    expect(apple.style).toMatchObject({ height: '', minHeight: `${SMALL_PILL_VISIBLE_MIN}px`, borderRadius: `${SMALL_PILL_VISIBLE_MIN / 2}px`, whiteSpace: 'normal' })
+    expect(apple.style.fontSize, 'both sign in buttons have one title size').toBe(`${SIGN_IN_TITLE_SIZE / 16}rem`)
+    expect(google.style.fontSize).toBe(apple.style.fontSize)
     expect(apple.style.paddingBlock).toBe('0px')
     expect(apple.style.backgroundColor).toBe('var(--apple-sign-in-fill)')
     expect(apple.style.color).toBe('var(--apple-sign-in-ink)')

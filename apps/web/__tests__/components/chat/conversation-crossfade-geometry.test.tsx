@@ -1,4 +1,5 @@
 import { act, cleanup, render } from '@testing-library/react'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -18,7 +19,7 @@ describe('conversation refresh geometry during the outgoing fade', () => {
   registerChromeLaunchHook(beforeAll, async launch => { browserLaunch = launch; browser = await launch })
   beforeAll(async () => {
     const source = resolve(process.cwd(), 'app/globals.css')
-    stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
+    stylesheet = (await postcss([tailwind()]).process(appStyleSource(source), { from: source })).css
   })
   afterEach(() => { cleanup(); vi.useRealTimers() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)

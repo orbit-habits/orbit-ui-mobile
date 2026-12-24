@@ -174,7 +174,7 @@ export function createComposerFailureHandlers<Attempt extends ComposerAttempt<un
     setLastFailedSend(null)
     const limitReason = allowanceText('chat.limitReachedError')
     if (draftMessageId) {
-      updateMessage(draftMessageId, { content: limitReason })
+      updateMessage(draftMessageId, { content: limitReason, parts: undefined })
     } else {
       addMessage({
         id: createMessageId(),
@@ -207,7 +207,7 @@ export function createComposerFailureHandlers<Attempt extends ComposerAttempt<un
       const message = t('errors.api.accountChanged')
       setSendError(message)
       setLastFailedSend(null)
-      if (draftMessageId) updateMessage(draftMessageId, { content: message })
+      if (draftMessageId) updateMessage(draftMessageId, { content: message, parts: undefined })
       else addMessage({ id: createMessageId(), role: 'ai', content: message, timestamp: new Date() })
       scrollToBottom()
       return
@@ -233,7 +233,7 @@ export function createComposerFailureHandlers<Attempt extends ComposerAttempt<un
     setLastFailedSend(failedAttempt)
     if (draftMessageId) setChat(state => ({ messages: state.messages.flatMap(message => {
       if (message.id !== draftMessageId) return [message]
-      return message.plan ? [{ ...message, content: '' }] : []
+      return message.plan ? [{ ...message, content: '', parts: undefined }] : []
     }) }))
   }
   return { handleFailedSend, handleAllowanceExceeded, handleDailyBudgetExceeded }

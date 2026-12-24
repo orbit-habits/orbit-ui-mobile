@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl'
 import { useMotionValueEvent, useScroll } from 'motion/react'
 import { updateScrollToTopState } from '@orbit/shared/utils'
 import { useShellScroller } from '@/components/shell/shell-scroller-context'
-import { getShellHeading } from '@/components/shell/shell-header'
+import { getShellHeading } from '@/components/shell/shell-heading'
 import { ArrowUp } from '@/components/ui/icons'
 
 function ScrollerButton({ scroller }: Readonly<{ scroller: HTMLElement }>) {

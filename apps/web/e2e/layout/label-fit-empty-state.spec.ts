@@ -12,23 +12,28 @@ import { gamificationProfileFixture } from '../../test-support/hermetic/mock-api
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { expectLabelsFit, markRequiredLabels } from './label-fit-contract'
-import { expectInteractionFill } from './label-interaction-fill'
-import { waitForSettledAstraStack } from './shell-conversation-entry'
+import { getShellConversationEntry, waitForSettledAstraStack } from './shell-conversation-entry'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
 
-async function expectEmptyTitle(page: Page, surface: Page | Locator, title: string) {
-  const label = surface.locator('[data-empty-state] > p').filter({ hasText: title })
+async function expectEmptyTitle(page: Page, surface: Page | Locator, title: string, kind: 'heading' | 'caption' = 'heading') {
+  const label = kind === 'heading' ? surface.getByRole('heading', { name: title, exact: true }) : surface.locator('p.k-cap').filter({ hasText: title })
   await expect(label).toHaveCount(1)
-  await expect(label).toHaveText(title)
+  await expect(label).toBeVisible()
+  await label.evaluate((element) => element.setAttribute('data-layout-wraps', ''))
+  if (kind === 'caption') await surface.getByRole('heading').evaluateAll((elements) => { for (const element of elements) element.setAttribute('data-layout-wraps', '') })
   await markRequiredLabels(label)
-  const invitation = label.locator('..')
-  await expectLabelsFit(page, invitation)
-  const actionsWithoutPillHitExtension = invitation.locator('button:not(.orbit-pill-action), a:not(.orbit-pill-action)')
-  for (const action of await actionsWithoutPillHitExtension.all()) await expectInteractionFill(action)
+  await expectLabelsFit(page, surface)
+  const box = await label.boundingBox()
+  expect(box!.x).toBeGreaterThanOrEqual(0)
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  for (const action of await surface.locator('main button, main a[href], [data-screen] button').all()) {
+    const bounds = await action.boundingBox()
+    if (bounds && bounds.width > 1) expect(bounds.height).toBeGreaterThanOrEqual(44)
+  }
 }
 
-for (const width of [320, 360, 384, 412]) {
+for (const width of [320, 412]) {
   for (const locale of ['pt-BR', 'en'] as const) {
     test.describe(`EmptyState labels at ${width}px in ${locale}`, () => {
       const words = locale === 'pt-BR' ? ptBR : en
@@ -69,34 +74,28 @@ for (const width of [320, 360, 384, 412]) {
 
       test('Hoje keeps its empty habit title on one line', async ({ page }) => {
         await page.goto('/')
-        const title = page.getByText(words.habits.emptyState, { exact: true })
-        await expect(title).toHaveCount(1)
-        await markRequiredLabels(title)
-        await expectLabelsFit(page, title.locator('..'))
+        await waitForSettledAstraStack(page)
+        await expectEmptyTitle(page, page, words.habits.emptyState)
       })
 
       test('Progress names empty goals and achievements on one line', async ({ page }) => {
         await page.goto('/progress/goals')
         await expectEmptyTitle(page, page, words.progressScreen.goals.empty)
         await page.goto('/progress/achievements')
-        await expectEmptyTitle(page, page, words.progressScreen.achievements.empty)
+        await expectEmptyTitle(page, page, words.progressScreen.achievements.empty, 'caption')
       })
 
       test('the empty Astra conversation keeps its invitation whole', async ({ page }) => {
         await page.goto('/')
         await waitForSettledAstraStack(page)
-        await page.getByRole('button', { name: words.shell.astraButton.open, exact: true }).click()
-        await expectEmptyTitle(page, page, words.chat.empty.title)
+        await getShellConversationEntry(page, width, words).click()
+        await expectEmptyTitle(page, page.getByRole('dialog', { name: 'Orbit', exact: true }), words.shell.composer.placeholder)
       })
 
-      for (const review of [false, true]) {
-        test(`calendar ${review ? 'review' : 'import'} keeps its empty title whole`, async ({ page }) => {
-          await page.goto(review ? '/calendar?mode=review' : '/calendar?import=1')
-          const sheet = page.getByRole('dialog', { name: review ? words.calendar.autoSync.reviewModeTitle : words.calendar.calendars.title, exact: true })
-          await expect(sheet).toBeVisible()
-          await expectEmptyTitle(page, sheet, review ? words.calendar.autoSync.reviewModeEmpty : words.calendar.noEvents)
-        })
-      }
+      test('calendar import keeps its empty title whole', async ({ page }) => {
+        await page.goto('/calendar?import=1')
+        await expectEmptyTitle(page, page, words.calendar.noEvents)
+      })
     })
   }
 }

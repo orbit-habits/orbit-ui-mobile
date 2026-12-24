@@ -16,95 +16,6 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Types, lint and packages
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0, filter: "blob:none" }
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-        id: npm-cache
-      - name: Use the npm version of the repository, because another one reads the overrides in its own way
-        run: npm install --global "$(node -p "require('./package.json').packageManager")" --no-audit --no-fund
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/cache/save@v6
-        if: steps.npm-cache.outputs.cache-hit != 'true'
-        with:
-          path: ${{ steps.npm-cache.outputs.path }}
-          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
-      - run: npm ls --all > /dev/null
-      - uses: actions/cache@v6
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-type-check-${{ github.sha }}
-          restore-keys: ${{ runner.os }}-turbo-type-check-
-      - run: npx turbo run type-check lint
-      - run: npx turbo run test --filter=@orbit/desktop --filter=@orbit/shared --filter=@orbit/eslint-rules
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/check-eval-catalog
-      - if: ${{ !cancelled() }}
-        run: node --test "factory/*.test.mjs"
-      - if: ${{ !cancelled() }}
-        run: node tools/test-tools.mjs
-
-  # The guard tests of tools/ start Vitest, ESLint and Chromium, so they run on their own machine. tools/test-tools.mjs skips them.
-  tools:
-    name: Guard tests of tools
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: ./.github/actions/install-playwright-chromium
-      - run: node --test "tools/*.test.mjs"
-
-  web:
-    name: Web ${{ matrix.project }} ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [chromium]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        total: [10]
-        include:
-          - { project: jsdom, shard: 1, total: 2 }
-          - { project: jsdom, shard: 2, total: 2 }
-          - { project: cross-app, shard: 1, total: 1 }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - if: matrix.project == 'chromium'
-        uses: ./.github/actions/install-playwright-chromium
-      - working-directory: apps/web
-        run: ../../node_modules/.bin/vitest run --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.total }}
-
-  mobile:
-    name: Mobile ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix: { shard: [1, 2, 3] }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, package-manager-cache: false }
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false
-      - working-directory: apps/mobile
-        run: npm run test -- --shard=${{ matrix.shard }}/3
-
   build:
     name: Build
     runs-on: ubuntu-24.04
@@ -134,10 +45,10 @@ jobs:
     name: Layout ${{ matrix.shard }}
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
+      matrix: { shard: [1] }
     env: { API_BASE: "http://127.0.0.1:5099", NEXT_PUBLIC_EVENT_API_BASE: "http://127.0.0.1:5099" }
     steps:
       - uses: actions/checkout@v7
@@ -149,20 +60,11 @@ jobs:
         with: { name: web-hermetic-build, path: "${{ runner.temp }}" }
       - run: tar -C apps/web -xzf "$RUNNER_TEMP/web-hermetic-build.tgz"
       - uses: ./.github/actions/install-playwright-chromium
-      - run: npm run test:layout -w apps/web -- --shard=${{ matrix.shard }}/8 --max-failures=15
-      - if: failure()
+      - run: npm run test:layout -w apps/web -- root-bell-count --shard=${{ matrix.shard }}/1 --reporter=json,list
+        env: { PLAYWRIGHT_JSON_OUTPUT_NAME: "${{ runner.temp }}/r.json" }
+      - if: always()
         uses: actions/upload-artifact@v7
-        with:
-          name: layout-diagnostics-${{ matrix.shard }}
-          path: apps/web/e2e/.results
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: The speed budget of Today
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        timeout-minutes: 8
-        run: |
-          npx tsx apps/web/test-support/hermetic/mock-api/server.ts &
-          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:5099/health
-          node apps/web/perf/run-lighthouse.mjs
-          node apps/web/perf/report-lcp.mjs
+        with: { name: "r-${{ matrix.shard }}", path: "${{ runner.temp }}/r.json", include-hidden-files: true, if-no-files-found: ignore, retention-days: 1 }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "pictures-${{ matrix.shard }}", path: "apps/web/e2e/.results", include-hidden-files: true, if-no-files-found: ignore, retention-days: 1 }

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "../../../packages/shared/src/theme/spacing.css";
+@import "./kit.css";
 
 /* WHY: Tailwind's own hover variant gates on (hover: hover) alone, and DESIGN.md requires
    (pointer: fine) too, so a touch tap cannot latch a hover state. */
@@ -11,16 +12,6 @@
 input[aria-hidden="true"],
 select[aria-hidden="true"] {
   display: none;
-}
-
-.habit-detail-strip [data-scope='habit'] {
-  --habit-strip-cell-size: 8px;
-}
-
-@container (min-width: 480px) {
-  .habit-detail-strip [data-scope='habit'] {
-    --habit-strip-cell-size: 16px;
-  }
 }
 
 .orbit-sheet-portal {
@@ -60,16 +51,23 @@ select[aria-hidden="true"] {
   padding-block-start: max(var(--space-6), var(--safe-top));
 }
 
+.orbit-sheet-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .orbit-sheet-panel {
+  position: relative;
   display: flex;
   width: 100%;
-  max-height: 85dvh;
+  max-height: 88dvh;
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
   padding-bottom: var(--safe-bottom);
-  border-radius: 28px 28px 0 0;
-  background: var(--bg-sheet);
+  border-radius: 30px 30px 0 0;
+  background: var(--bg);
   color: var(--fg-1);
   opacity: 1;
   transform: translateY(0);
@@ -124,144 +122,9 @@ select[aria-hidden="true"] {
   }
 }
 
-.orbit-list-row {
-  box-shadow: inset 0 0 0 1px transparent;
-  transition: background-color var(--dur-hover) var(--ease-standard), box-shadow var(--dur-hover) var(--ease-standard), transform var(--dur-press) var(--ease-out);
-}
-
-.orbit-list-row-shell[data-text-mode="label"]:has([data-slot="list-row-title"][data-row-multiline]) :is([data-slot="list-row-content"], .orbit-list-row-label-content) {
-  align-items: flex-start;
-}
-
-.orbit-list-row-shell[data-text-mode="label"]:has([data-slot="list-row-title"][data-row-multiline]) .orbit-list-row-label-content:has([data-slot="list-row-trailing"]):not(:has([data-slot="list-row-value"])) {
-  flex-wrap: nowrap;
-  --orbit-list-row-text-basis: 0px;
-  --orbit-list-row-text-shrink: 1;
-}
-
-.orbit-list-row-shell[data-text-mode="label"] .orbit-list-row-value-line {
-  display: flex;
-  align-items: center;
-  min-height: 1.4875rem;
-}
-
-@layer components {
-  .orbit-list-row-body {
-    position: relative;
-  }
-}
-
-.orbit-list-row-body {
-  transition: background-color var(--dur-hover) var(--ease-standard), scale var(--dur-press) var(--ease-out);
-}
-
-.orbit-list-row-shell .orbit-list-row-body::before {
-  content: '';
-  position: absolute;
-  inset: 8px;
-  border-radius: inherit;
-  pointer-events: none;
-  transition: background-color var(--dur-hover) var(--ease-standard);
-}
-
-.orbit-calendar-day-disclosure::before {
-  content: '';
-  position: absolute;
-  inset: 8px;
-  border-radius: inherit;
-  pointer-events: none;
-  transition: background-color var(--dur-hover) var(--ease-standard);
-}
-
-.orbit-calendar-day-disclosure:is(:active, :focus-visible)::before {
-  background-color: var(--bg-hover);
-}
-
-.orbit-calendar-day-disclosure:focus-visible {
-  outline: none;
-}
-
-.orbit-calendar-day-disclosure:focus-visible::before {
-  outline: 2px solid var(--fg-1);
-  outline-offset: -2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .orbit-calendar-day-disclosure:hover::before {
-    background-color: var(--bg-hover);
-  }
-}
-
-.orbit-calendar-picker-control::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  transition: background-color var(--dur-hover-control) var(--ease-standard);
-}
-
-.orbit-calendar-picker-control::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline: -8px;
-}
-
-.orbit-calendar-picker-control:is(:active, :focus-visible) {
-  background-color: transparent;
-}
-
-.orbit-calendar-picker-control:is(:active, :focus-visible)::before {
-  background-color: var(--bg-hover);
-}
-
-.orbit-calendar-picker-control:focus-visible {
-  outline: none;
-}
-
-.orbit-calendar-picker-control:focus-visible::before {
-  outline: 2px solid var(--fg-1);
-  outline-offset: -2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .orbit-calendar-picker-control:hover {
-    background-color: transparent;
-  }
-
-  .orbit-calendar-picker-control:hover:not(:disabled)::before {
-    background-color: var(--bg-hover);
-  }
-}
-
 .orbit-personal-text-details:focus-visible {
   background-color: var(--bg-hover);
   --fg-3: var(--fg-2);
-}
-
-.orbit-list-row-body:not(:where(.orbit-list-action-surface *)):is(:active, :focus-visible):not(:disabled) {
-  --orbit-list-row-secondary: var(--fg-2);
-}
-
-.orbit-list-row-body:not(:where(.orbit-list-action-surface *)):not(.orbit-list-row-shell *, .orbit-list-row-column *):is(:active, :focus-visible):not(:disabled) {
-  background-color: var(--bg-hover);
-}
-
-.orbit-list-row-body:not(:where(.orbit-list-action-surface *)):is(:active, :focus-visible):not(:disabled):not(:has(> .orbit-list-row-outset))::before {
-  background-color: var(--bg-hover);
-}
-
-.orbit-list-row-action {
-  transition: background-color var(--dur-hover-control) var(--ease-standard), scale var(--dur-press) var(--ease-out);
-}
-
-.orbit-list-row-body:not(:where(.orbit-list-action-surface *)):active:not(:disabled):not(:has(:is(button, a, [role="button"]):active)) {
-  --orbit-list-row-secondary: var(--fg-2);
-}
-
-.orbit-list-row-action:active:not(:disabled) {
-  background: var(--bg-hover);
 }
 
 @layer components {
@@ -271,13 +134,6 @@ select[aria-hidden="true"] {
 }
 
 /* Press feedback paints fill, row hairline and text colour on the first frame while keeping the press scale and selection-ring settle transitions. */
-:is(
-  .orbit-list-row,
-  .orbit-list-row-body,
-  .orbit-list-row-action,
-  .habit-control-motion:not(.orbit-selection-ring),
-  [data-habit-row-control]:not([data-habit-row-control="check"])
-):active,
 .habit-control-motion:active > .habit-control-motion:not(.orbit-selection-ring) {
   transition: scale var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out);
 }
@@ -293,287 +149,14 @@ select[aria-hidden="true"] {
   transition-timing-function: var(--motion-ease-standard), var(--ease-out);
 }
 
-.orbit-list-row-shell .orbit-list-row-body:active::before,
-.orbit-list-row-column .orbit-list-row-body:active::before,
-.orbit-list-row-body:active > .orbit-list-row-outset,
-.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))::before {
-  transition: none;
-}
-
-.orbit-list-row-action:focus-visible,
-.orbit-list-row-body:not(:where(.orbit-list-action-surface *)):not(.orbit-list-row-shell *, .orbit-list-row-column *):focus-visible {
-  outline: 2px solid var(--fg-1);
-  outline-offset: -2px;
-}
-
-.orbit-list-row-shell .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):focus-visible {
-  outline: none;
-}
-
-.orbit-list-row-body:not(:where(.orbit-list-action-surface *)):focus-visible:not(:has(> .orbit-list-row-outset))::before {
-  outline: 2px solid var(--fg-1);
-  outline-offset: -2px;
-}
-
-.orbit-list-row-column .orbit-list-row-body::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline: -8px;
-  border-radius: 12px;
-  transition: background-color var(--dur-hover) var(--ease-standard);
-}
-
-.orbit-list-row-column .orbit-list-row-body::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline: -16px;
-}
-
-.orbit-list-row-shell:has(> .orbit-list-row-action) {
-  gap: 8px;
-}
-
-.orbit-list-row-column:has(> .orbit-list-row-action) .orbit-list-row-body::after,
-.orbit-list-row-column:has(> .orbit-list-row-action) .orbit-list-row-outset,
-.orbit-list-row-column:has(> .orbit-list-row-action) .orbit-list-row-body::before {
-  inset-inline-end: 0;
-}
-
-.orbit-list-row-shell [data-slot="list-row-content"] {
-  position: relative;
-  z-index: 1;
-  transition: scale var(--dur-press) var(--ease-out);
-}
-
-/* WHY: a list row presses its content and never its fill, so the fill keeps its clearance from the content, as the mobile row does (thomasluizon/orbit-tickets#2096).
-   The press content layers below scale a row whose content sits inside its body; this rule scales a personal row whose content sits beside it. */
-@media (prefers-reduced-motion: no-preference) {
-  .orbit-list-row-shell > [data-personal-text-action] > .orbit-list-row-body:active:not(:disabled, [aria-disabled="true"]) + [data-personal-text-content] > [data-slot="list-row-content"] {
-    scale: 0.96;
-  }
-}
-
-.orbit-list-row-outset {
-  z-index: 0;
-  position: absolute;
-  inset-block: 0;
-  inset-inline: -8px;
-  border-radius: 12px;
-  pointer-events: none;
-  transition: background-color var(--dur-hover) var(--ease-standard);
-}
-
-.orbit-list-row-field .orbit-list-row-body::before,
-.orbit-list-row-field .orbit-list-row-body::after,
-.orbit-list-row-field .orbit-list-row-outset {
-  inset-inline: 0;
-}
-
-.orbit-list-row-column .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):is(:active, :focus-visible):not(:disabled):not(:has(:is(button, a, [role="button"]):active)) {
-  background: transparent;
-  outline: none;
-}
-
-.orbit-list-row-column .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):is(:active, :focus-visible):not(:disabled):not(:has(> .orbit-list-row-outset))::before,
-.orbit-list-row-column .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):is(:active, :focus-visible):not(:disabled) > .orbit-list-row-outset {
-  background: var(--bg-hover);
-}
-
-.orbit-list-row-column .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):focus-visible:not(:has(> .orbit-list-row-outset))::before,
-.orbit-list-row-column .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):focus-visible > .orbit-list-row-outset {
-  outline: 2px solid var(--fg-1);
-  outline-offset: -2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .orbit-list-row-column .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):hover:not(:disabled):not(:has(:is(button, a, [role="button"]):hover)) {
-    background: transparent;
-  }
-  .orbit-list-row-column .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):hover:not(:disabled):not(:has(> .orbit-list-row-outset))::before,
-  .orbit-list-row-column .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):hover:not(:disabled) > .orbit-list-row-outset {
-    background: var(--bg-hover);
-  }
-}
-
-.orbit-list-action-surface {
-  position: relative;
-  border-radius: 12px;
-}
-
-[data-habit-block-row].orbit-list-action-surface {
-  border-radius: 20px;
-}
-
-.orbit-list-action-surface.orbit-list-row-column {
-  margin-inline: -8px;
-  padding-inline: 8px;
-}
-
-.orbit-list-action-surface::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  transition: background-color var(--dur-hover) var(--ease-standard);
-}
-
-.orbit-list-action-surface > * {
-  position: relative;
-}
-
 /* WHY: only the innermost control under the pointer or finger paints a fill, so a surface lights from its body and never from any nested control (#2057). */
-@media (hover: none), (pointer: coarse), (pointer: none) {
-  .orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled), :is(.orbit-list-row-body, .orbit-list-row-action, .icon-btn):focus-visible:not(:disabled)):not(:has(:is(button, a[href], [role="button"]):not(.orbit-list-row-body, :disabled):active)) {
-    --orbit-list-row-secondary: var(--fg-2);
-  }
-
-  .orbit-list-action-surface:not([data-habit-block-row]):has(.orbit-list-row-body:active:not(:disabled), :is(.orbit-list-row-body, .orbit-list-row-action, .icon-btn):focus-visible:not(:disabled)):not(:has(:is(button, a[href], [role="button"]):not(.orbit-list-row-body, :disabled):active)) {
-    --fg-3: var(--fg-2);
-  }
-
-  .orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled), :is(.orbit-list-row-body, .orbit-list-row-action, .icon-btn):focus-visible:not(:disabled)):not(:has(:is(button, a[href], [role="button"]):not(.orbit-list-row-body, :disabled):active))::before {
-    background: var(--bg-hover);
-  }
-}
-
-.orbit-list-action-surface .orbit-list-row-body:is(:active, :focus-visible) {
-  background: transparent;
-  outline: none;
-}
-
-.orbit-list-action-surface:has(.orbit-list-row-body:focus-visible)::before {
-  outline: 2px solid var(--fg-1);
-  outline-offset: -2px;
-}
-
-.orbit-list-action-surface > .icon-btn:focus-visible:not(:active),
-.orbit-list-action-surface .orbit-list-row-action:focus-visible:not(:active) {
-  background: var(--bg-row-action);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .orbit-list-action-surface .orbit-list-row-body:hover {
-    background: transparent;
-    outline: none;
-  }
-
-  .orbit-list-action-surface:has(.orbit-list-row-body:hover:not(:disabled)) {
-    --orbit-list-row-secondary: var(--fg-2);
-  }
-
-  .orbit-list-action-surface:not([data-habit-block-row]):has(.orbit-list-row-body:hover:not(:disabled)) {
-    --fg-3: var(--fg-2);
-  }
-
-  .orbit-list-action-surface:has(.orbit-list-row-body:hover:not(:disabled))::before {
-    background: var(--bg-hover);
-  }
-
-  .orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled), :is(.orbit-list-row-body, .orbit-list-row-action, .icon-btn):focus-visible:not(:disabled)):not(:has(:is(button, a[href], [role="button"]):not(.orbit-list-row-body, :disabled):is(:active, :hover))) {
-    --orbit-list-row-secondary: var(--fg-2);
-  }
-
-  .orbit-list-action-surface:not([data-habit-block-row]):has(.orbit-list-row-body:active:not(:disabled), :is(.orbit-list-row-body, .orbit-list-row-action, .icon-btn):focus-visible:not(:disabled)):not(:has(:is(button, a[href], [role="button"]):not(.orbit-list-row-body, :disabled):is(:active, :hover))) {
-    --fg-3: var(--fg-2);
-  }
-
-  .orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled), :is(.orbit-list-row-body, .orbit-list-row-action, .icon-btn):focus-visible:not(:disabled)):not(:has(:is(button, a[href], [role="button"]):not(.orbit-list-row-body, :disabled):is(:active, :hover)))::before {
-    background: var(--bg-hover);
-  }
-
-  .orbit-list-action-surface > .icon-btn:focus-visible:hover,
-  .orbit-list-action-surface .orbit-list-row-action:focus-visible:hover {
-    background: var(--bg-hover);
-  }
-}
-
-.habit-form-disclosure {
-  transform-origin: center top;
-  opacity: 1;
-  transform: scale(1);
-  transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out);
-}
-
-@starting-style {
-  .habit-form-disclosure {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-}
-
-.habit-form-disclosure[data-open='false'] {
-  pointer-events: none;
-  opacity: 0;
-  transform: scale(0.95);
-  transition-duration: 165ms;
-  transition-timing-function: var(--ease-in);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .orbit-list-row:hover:not(:disabled) {
-    background: var(--bg-hover);
-    box-shadow: inset 0 0 0 1px var(--hairline-strong);
-  }
-
-  .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):hover:not(:disabled):not(:has(:is(button, a, [role="button"]):hover)) {
-    --orbit-list-row-secondary: var(--fg-2);
-  }
-
-  .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):not(.orbit-list-row-shell *, .orbit-list-row-column *):hover:not(:disabled):not(:has(:is(button, a, [role="button"]):hover)) {
-    background-color: var(--bg-hover);
-  }
-
-  .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):hover:not(:disabled):not(:has(> .orbit-list-row-outset, :is(button, a, [role="button"]):hover))::before {
-    background: var(--bg-hover);
-  }
-
-  .orbit-list-row-action:hover:not(:disabled) {
-    background: var(--bg-hover);
-  }
-
-}
-
-.orbit-list-row:active:not(:disabled) {
-  background: var(--bg-hover);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
-}
-
-.orbit-tab::after {
-  content: '';
-  position: absolute;
-  inset: 8px;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.orbit-tab:focus-visible {
-  outline: none;
-}
-
-.orbit-tab:focus-visible::after {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
-}
-
-.orbit-sheet-grabber {
-  align-self: center;
-  width: 48px;
-  height: 4px;
-  margin-top: var(--orbit-space-12);
-  border-radius: 999px;
-  background: var(--hairline-strong);
-}
 
 .orbit-sheet-header {
   display: flex;
   min-width: 0;
   flex-shrink: 0;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
-  padding: var(--padding-sheet-header-top) var(--padding-sheet-inline) var(--padding-sheet-header-bottom);
 }
 
 .orbit-sheet-title {
@@ -584,11 +167,16 @@ select[aria-hidden="true"] {
   flex: 1;
   font-family: var(--font-display);
   font-size: 1.375rem;
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
   overflow-wrap: anywhere;
   white-space: normal;
+  text-wrap: balance;
+}
+
+.orbit-sheet-header:not(:has(.orbit-sheet-close)) .orbit-sheet-title:not(:has(button)) {
+  min-height: 0;
 }
 
 .orbit-sheet-title[data-title-mode="typed"] {
@@ -641,7 +229,6 @@ select[aria-hidden="true"] {
 
 .orbit-sheet-close {
   display: inline-flex;
-  margin-inline-start: auto;
   width: 48px;
   min-height: 48px;
   flex: 0 0 auto;
@@ -669,6 +256,12 @@ select[aria-hidden="true"] {
   outline-offset: -2px;
 }
 
+/* A pointer opened the menu or the flow page: the first control holds focus with no ring, until a key moves it. */
+html[data-input="pointer"] .orbit-menu-item:focus-visible,
+html[data-input="pointer"] [data-flow-screen] :focus-visible {
+  outline: none;
+}
+
 .orbit-sheet-close:active { background: var(--bg-hover); }
 /* WHY: the close presses its glyph and never the control, so its fill and its 48px target stay whole while pressed (thomasluizon/orbit-tickets#2096). */
 @media (prefers-reduced-motion: no-preference) {
@@ -678,23 +271,15 @@ select[aria-hidden="true"] {
 /* Press feedback that keeps the press target: a row, an item or a small control scales its content
    (never its hit box or its press fill), so a press near the edge stays on the control. */
 @layer components {
-  .orbit-list-row-body > [data-slot="list-row-content"],
   .orbit-menu-content,
   .orbit-press-content > :not([data-press-fill]),
-  .orbit-press-content > [data-press-fill] > *,
-  .orbit-tab > [data-tab-indicator] > :not([data-selection-motion]),
-  .orbit-tab > :not([data-tab-indicator]) {
+  .orbit-press-content > [data-press-fill] > * {
     transition: scale var(--dur-press) var(--ease-out);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .orbit-list-row-body:active:not(:disabled, [aria-disabled="true"]):not(:has(:is(button, a, [role="button"]):active)) > [data-slot="list-row-content"],
-  .orbit-menu-item:active:not(:disabled) > .orbit-menu-content,
-  .orbit-press-content:active:not(:disabled, [data-disabled], [aria-disabled="true"]) > :not([data-press-fill]),
-  .orbit-press-content:active:not(:disabled, [data-disabled], [aria-disabled="true"]) > [data-press-fill] > *,
-  .orbit-tab:active > [data-tab-indicator] > :not([data-selection-motion]),
-  .orbit-tab:active > :not([data-tab-indicator]) {
+  .orbit-menu-item:active:not(:disabled) > .orbit-menu-content, .orbit-press-content:active:not(:disabled, [data-disabled], [aria-disabled="true"]) > :not([data-press-fill]), .orbit-press-content:active:not(:disabled, [data-disabled], [aria-disabled="true"]) > [data-press-fill] > * {
     scale: 0.96;
   }
 }
@@ -737,7 +322,7 @@ select[aria-hidden="true"] {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 12px;
   padding: var(--padding-sheet-footer-top) var(--padding-sheet-inline) var(--padding-sheet-bottom);
 }
@@ -773,11 +358,11 @@ select[aria-hidden="true"] {
   max-height: round(down, var(--radix-dropdown-menu-content-available-height), 1px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--orbit-space-8);
+  padding: 12px 8px;
   scroll-padding-block: var(--orbit-space-8);
-  border-radius: 20px;
-  background: var(--bg-sheet);
-  box-shadow: var(--shadow-2), inset 0 0 0 1px var(--hairline);
+  border-radius: 22px;
+  background: var(--bg);
+  box-shadow: none;
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
   animation: orbit-menu-enter var(--motion-menu-enter) var(--motion-ease-enter);
 }
@@ -805,7 +390,7 @@ select[aria-hidden="true"] {
 
 .orbit-menu-item {
   display: flex;
-  min-height: var(--touch-min);
+  min-height: 46px;
   width: 100%;
   cursor: pointer;
   align-items: center;
@@ -815,17 +400,67 @@ select[aria-hidden="true"] {
   background: transparent;
   padding: var(--orbit-space-8) var(--orbit-space-12);
   color: var(--fg-1);
-  font: 500 0.875rem/1.4 var(--font-sans);
+  font: 500 1rem/1.28 var(--font-sans);
   text-align: start;
   transition: background-color var(--dur-hover) var(--ease-standard), color var(--dur-hover) var(--ease-standard), transform var(--dur-1) var(--ease-standard);
 }
 
 .orbit-sheet-panel .orbit-menu-item {
-  min-height: 56px;
+  min-height: 50px;
+  padding-inline: 0;
+}
+
+.orbit-menu-items[data-layout="grid"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+}
+
+.orbit-menu-items[data-layout="grid"] .orbit-menu-item {
+  min-height: 52px;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+
+.orbit-menu-items[data-layout="grid"] .orbit-menu-content {
+  align-items: center;
+  gap: 10px;
+}
+
+.orbit-menu-item:not([data-destructive]) .orbit-menu-content > svg:first-child {
+  color: var(--fg-2);
+}
+
+.orbit-menu-items[data-layout="words"] {
+  flex-flow: row wrap;
+  gap: 8px;
+}
+
+.orbit-menu-items[data-layout="words"] .orbit-menu-item {
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  padding: 4px 16px;
+  border-radius: 24px;
+  background: var(--bg-elev-2);
+}
+
+.orbit-menu-items[data-layout="words"] .orbit-menu-item[aria-checked="true"] {
+  background: var(--fg-1);
+  color: var(--bg);
+}
+
+.orbit-menu-items[data-layout="words"] .orbit-menu-content {
+  align-items: center;
+  gap: 8px;
+}
+
+.orbit-menu-items[data-layout="words"] .orbit-menu-check {
+  display: none;
 }
 
 .orbit-menu-item[data-destructive] {
-  border-top: 1px solid var(--hairline);
   --icon-color: var(--status-bad);
   color: var(--icon-color);
 }
@@ -859,6 +494,12 @@ select[aria-hidden="true"] {
 .orbit-menu-item[role="menuitemcheckbox"] {
   align-items: flex-start;
   padding-block: var(--orbit-space-16);
+}
+
+.orbit-menu-value {
+  flex: none;
+  color: var(--fg-3);
+  font: 400 0.9375rem/1.3 var(--font-sans);
 }
 
 .orbit-menu-check {
@@ -908,10 +549,6 @@ select[aria-hidden="true"] {
     border-radius: 20px;
     box-shadow: var(--shadow-3);
   }
-
-  .orbit-sheet-grabber {
-    display: none;
-  }
 }
 
 .orbit-sheet-viewport[data-centred="true"] {
@@ -928,96 +565,6 @@ select[aria-hidden="true"] {
 
 .orbit-sheet-panel[data-centred="true"] .orbit-sheet-grabber-target {
   display: none;
-}
-
-.orbit-flow-question:focus {
-  outline: none;
-}
-
-.orbit-option-card {
-  display: flex;
-  width: 100%;
-  min-height: 56px;
-  align-items: center;
-  justify-content: center;
-  padding: var(--orbit-space-12) var(--orbit-space-16);
-  border-radius: 20px;
-  background: var(--bg-card);
-  color: var(--fg-1);
-  font-size: 17px;
-  line-height: 24px;
-  text-align: center;
-  outline: none;
-  /* The press hit layer draws the focus ring while a key holds the card, on the line of the inset focus ring. */
-  outline-offset: -2px;
-  transition: background-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard), transform var(--dur-press) var(--ease-out);
-}
-
-/* At 1024 and above the one-question flow draws its option cards at the compact control height. */
-@media (min-width: 1024px) {
-  [data-question-flow] .orbit-option-card {
-    min-height: var(--pill-visible-min);
-    padding-block: var(--orbit-space-8);
-  }
-}
-
-/* On a phone as short as an iPhone SE the one-question flow draws its option cards at the 48 touch target, so a question with four options and the empty-submit hint still fits with no scroll. */
-@media (max-height: 700px) and (max-width: 1023px) {
-  [data-question-flow] .orbit-option-card {
-    min-height: 48px;
-  }
-}
-
-.orbit-option-card[data-selected] {
-  box-shadow: inset 0 0 0 2px var(--primary);
-}
-
-.orbit-option-card:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--fg-1);
-}
-
-/* A proposed card is Orbit's guess: the dashed outline sits inside its own edge, over the selection ring, and the label takes --fg-3. */
-.orbit-option-card[data-proposed] {
-  color: var(--fg-3);
-  outline: 1px dashed var(--hairline-strong);
-  outline-offset: -1px;
-}
-
-/* A selected card keeps its ring under focus, directly inside the focus ring, as every selection control does. */
-.orbit-option-card[data-selected]:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--fg-1), inset 0 0 0 4px var(--primary);
-}
-
-.orbit-option-card:active {
-  background: var(--bg-hover);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .orbit-option-card.press-hit-layer:active {
-    transform: scale(0.96);
-  }
-
-  /* The unscaled hit layer draws the focus ring of a pressed card, so the scaled card draws none. */
-  .orbit-option-card.press-hit-layer:focus-visible:active {
-    box-shadow: none;
-  }
-}
-
-/* A card that waits for its own request keeps its full face under the skeleton, as every waiting control does. */
-.orbit-option-card:disabled:not([aria-busy='true']) {
-  opacity: 0.5;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .orbit-option-card:not(:disabled):hover {
-    background: var(--bg-hover);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .orbit-option-card {
-    transition: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1072,15 +619,13 @@ select[aria-hidden="true"] {
   --shadow-2: var(--sh-2);
   --shadow-3: var(--sh-3);
 
-  /* Animations. */
-  --animate-scale-in: scale-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
-
   /* Stacking (DESIGN.md): the semantic z-index scale, mirrored from
      @orbit/shared/theme zLayers. Overlays stack on a named tier via the
      z-<tier> utilities below; a raw literal >= 10 is a lint error
      (local/no-arbitrary-zindex). Celebration deliberately sits below toast. */
-  --z-index-dropdown: 1000;
   --z-index-sticky: 1100;
+  --z-index-scene: 1150;
+  --z-index-dropdown: 1160;
   --z-index-modal-backdrop: 1200;
   --z-index-modal: 1300;
   --z-index-celebration: 1500;
@@ -1137,6 +682,9 @@ select[aria-hidden="true"] {
     .icon-btn:active::before {
       scale: calc(1 / 0.96);
     }
+    /* A primary pill presses to 0.95 and a plain-word pill only dims, so the hit layer undoes exactly the scale of its own face. */
+    .orbit-pill-action.k-primary:active::before { scale: calc(1 / 0.95); }
+    .orbit-pill-action.k-press:not(.k-primary):active::before { scale: 1; }
   }
 }
 
@@ -1153,21 +701,11 @@ select[aria-hidden="true"] {
     outline-offset: inherit;
   }
 
-  /* An action surface draws the focus ring of its row body, so that body's hit layer draws no second ring. */
-  .orbit-list-action-surface .orbit-list-row-body.press-hit-layer:focus-visible:active::before {
-    outline: none;
-  }
-
   /* A habit check draws its focus ring on the inner check, so its hit layer draws no second ring. */
   [data-habit-row-control="check"].press-hit-layer:focus-visible:active::before {
     outline: none;
   }
 
-  /* A proposed card's own outline is the dashed guess, so its hit layer takes the --fg-1 focus ring at -2px. */
-  .orbit-option-card[data-proposed].press-hit-layer:focus-visible:active::before {
-    outline-color: var(--fg-1);
-    outline-offset: -2px;
-  }
 }
 
 :root {
@@ -1307,117 +845,40 @@ select[aria-hidden="true"] {
    ═══════════════════════════════════════════════════════ */
 
 @layer components {
-.t-eyebrow {
-  font-family: var(--font-sans);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--fg-3);
-}
-.t-display {
-  font-family: var(--font-sans);
-  font-size: var(--fs-4xl);
-  font-weight: 500;
-  letter-spacing: var(--tracking-tight);
-  line-height: var(--lh-tight);
-  color: var(--fg-1);
-}
-.t-display-heading {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.18;
-  color: var(--fg-1);
-}
 .t-allowance {
   font-family: var(--font-display);
   font-size: 34px;
   font-weight: 600;
-  letter-spacing: -0.02em;
   line-height: 1.05;
+  letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
   color: var(--fg-1);
 }
 @media (min-width: 40rem) {
-  .t-display-heading {
-    font-size: 34px;
-    line-height: 1.15;
-  }
-  .t-allowance {
-    font-size: 44px;
-    line-height: 1.02;
-  }
-}
-.t-hero {
-  font-family: var(--font-display);
-  font-size: var(--fs-5xl);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: var(--lh-tight);
-  color: var(--fg-1);
-}
-.t-h1 {
-  font-family: var(--font-sans);
-  font-size: var(--fs-2xl);
-  font-weight: 500;
-  letter-spacing: var(--tracking-tight);
-  line-height: var(--lh-snug);
-  color: var(--fg-1);
+  .t-allowance { font-size: 44px; line-height: 1.02; }
 }
 .t-h2 {
-  font-family: var(--font-sans);
-  font-size: var(--fs-xl);
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: var(--lh-snug);
-  color: var(--fg-1);
-}
-.t-row {
-  font-family: var(--font-sans);
-  font-size: var(--fs-md);
-  font-weight: 400;
-  line-height: var(--lh-snug);
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
   color: var(--fg-1);
 }
 .t-body {
   font-family: var(--font-sans);
-  font-size: var(--fs-base);
+  font-size: 1rem;
   font-weight: 400;
-  line-height: var(--lh-body);
+  line-height: 1.45;
   color: var(--fg-1);
-}
-.t-secondary {
-  font-family: var(--font-sans);
-  font-size: var(--fs-sm);
-  font-weight: 400;
-  line-height: var(--lh-body);
-  color: var(--fg-2);
 }
 .t-meta {
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
   font-weight: 400;
-  letter-spacing: 0.02em;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
   color: var(--fg-3);
-  font-variant-numeric: tabular-nums;
-}
-.t-num {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-  color: var(--fg-1);
-}
-.t-num-xl {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-4xl);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  color: var(--fg-1);
 }
 }
 
@@ -1439,8 +900,6 @@ select[aria-hidden="true"] {
     /* Desktop shell — full-bleed track; sidebar+content >=768 (md), +right rail >=1280 (xl) */
     --content-max-w: 60rem;
     --sidebar-w: 248px;
-    --sidebar-w-collapsed: 76px;
-    --rail-w: 344px;
 
     /* Safe areas for notch / dynamic island / status bar */
     --safe-top: env(safe-area-inset-top, 0px);
@@ -1502,27 +961,6 @@ button {
    All use transform/opacity only for GPU compositing
    ═══════════════════════════════════════════════════════ */
 
-@keyframes habit-month-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes habit-detail-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes skeleton-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
-}
-
-/* Modal/card entrance */
-@keyframes scale-in {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
-}
-
 /* ═══════════════════════════════════════════════════════
    PRIMARY TAB SWITCH
    Every view transition in the app starts from the orbit-tab-page
@@ -1553,10 +991,6 @@ button {
   opacity: 0;
 }
 
-:root:active-view-transition [data-shell-fab-clip] {
-  view-transition-name: orbit-shell-fab;
-}
-
 :root:active-view-transition [data-shell-scroll-to-top] {
   view-transition-name: orbit-shell-scroll-to-top;
 }
@@ -1567,9 +1001,6 @@ button {
 
 :root:active-view-transition::view-transition-old(root),
 :root:active-view-transition::view-transition-new(root),
-:root:active-view-transition::view-transition-group(orbit-shell-fab),
-:root:active-view-transition::view-transition-old(orbit-shell-fab),
-:root:active-view-transition::view-transition-new(orbit-shell-fab),
 :root:active-view-transition::view-transition-group(orbit-shell-scroll-to-top),
 :root:active-view-transition::view-transition-old(orbit-shell-scroll-to-top),
 :root:active-view-transition::view-transition-new(orbit-shell-scroll-to-top) {
@@ -1587,10 +1018,6 @@ button {
 /* ═══════════════════════════════════════════════════════
    SKELETON & LOADING
    ═══════════════════════════════════════════════════════ */
-
-.skeleton-pulse {
-  animation: skeleton-pulse calc(var(--dur-slow) * 4) ease-in-out var(--skeleton-pulse-iterations);
-}
 
 /* ═══════════════════════════════════════════════════════
    FORM ELEMENTS
@@ -1624,10 +1051,10 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   [data-input-root] :is(input, textarea):autofill {
     box-shadow: inset 0 0 0 100vmax var(--bg-field), inset 0 0 0 100vmax var(--bg);
     -webkit-text-fill-color: var(--fg-1);
-    caret-color: var(--fg-1);
+    caret-color: var(--primary-soft);
   }
 
-  @scope (.orbit-row-list, [data-field-surface="card"]) {
+  @scope ([data-field-surface="card"]) {
     [data-input-root] :is(input, textarea):autofill {
       box-shadow: inset 0 0 0 100vmax var(--bg-field), inset 0 0 0 100vmax var(--bg-card), inset 0 0 0 100vmax var(--bg);
     }
@@ -1640,36 +1067,18 @@ input[type="date"]::-webkit-calendar-picker-indicator {
       }
     }
   }
-
-  @scope (.orbit-sheet-panel) {
-    [data-input-root] :is(input, textarea):autofill {
-      box-shadow: inset 0 0 0 100vmax var(--bg-field), inset 0 0 0 100vmax var(--bg-sheet);
-    }
-
-    @scope (.orbit-row-list, [data-field-surface="card"]) {
-      [data-input-root] :is(input, textarea):autofill {
-        box-shadow: inset 0 0 0 100vmax var(--bg-field), inset 0 0 0 100vmax var(--bg-card), inset 0 0 0 100vmax var(--bg-sheet);
-      }
-    }
-  }
 }
 
 @layer utilities {
-  .orbit-field-hover:where(:not([aria-invalid="true"], [data-proposed] *)),
-  .orbit-field-hover-overlay:where(:not(:has([aria-invalid="true"]), [data-proposed] *))::after,
-  .orbit-otp-hover [data-otp-cell]:where(:not([data-error], [data-active])) {
+  .orbit-field-hover:where(:not([aria-invalid="true"], [data-proposed] *)) {
     box-shadow: inset 0 0 0 1px var(--border-control);
   }
 
-  .orbit-field-hover,
-  .orbit-field-hover-overlay::after,
-  .orbit-otp-hover [data-otp-cell] {
+  .orbit-field-hover {
     transition: box-shadow var(--dur-hover-control) var(--ease-standard);
   }
 
-  .orbit-field-hover:is(:focus-within, :disabled, :has(:disabled), :where([data-proposed] *)),
-  .orbit-field-hover-overlay:is(:focus-within, :has(:disabled, :autofill), :where([data-proposed] *))::after,
-  .orbit-otp-hover:is(:focus-within, :has(:disabled)) [data-otp-cell] {
+  .orbit-field-hover:is(:focus-within, :disabled, :has(:disabled), :where([data-proposed] *)) {
     transition: none;
   }
 
@@ -1679,9 +1088,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
   @media (hover: hover) and (pointer: fine) {
     .orbit-field-hover[data-composer-input-row]:has(textarea:enabled:hover):not(:focus-within),
-    .orbit-field-hover:hover:is(:enabled, :has(:is(input, textarea):enabled)):not(:focus-within):not(:disabled):not([aria-invalid="true"], [data-proposed] *):not(:has(:disabled, [aria-invalid="true"], button:hover, a:hover, [role="button"]:hover)),
-    .orbit-field-hover-overlay:hover:not(:focus-within):not([data-proposed] *):not(:has(:disabled, [aria-invalid="true"], :autofill, button:hover, a:hover, [role="button"]:hover))::after,
-    .orbit-otp-hover:hover:not(:focus-within):not(:has(:disabled, [aria-invalid="true"])) [data-otp-cell] {
+    .orbit-field-hover:hover:is(:enabled, :has(:is(input, textarea):enabled)):not(:focus-within):not(:disabled):not([aria-invalid="true"], [data-proposed] *):not(:has(:disabled, [aria-invalid="true"], button:hover, a:hover, [role="button"]:hover)) {
       box-shadow: inset 0 0 0 1px var(--border-control);
     }
   }
@@ -1701,27 +1108,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 /* ═══════════════════════════════════════════════════════
    DRAG & DROP
    ═══════════════════════════════════════════════════════ */
-
-.drag-chosen {
-  transform: scale(1.02);
-  box-shadow: var(--shadow-md);
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-  z-index: 50;
-  transition: transform var(--dur-fast) ease-out, box-shadow var(--dur-fast) ease-out;
-}
-
-.drag-active {
-  opacity: 0.95;
-  transform: scale(1.03);
-  box-shadow: var(--shadow-lg);
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-}
-
-.drag-ghost {
-  opacity: 0.3;
-}
 
 .is-dragging * {
   user-select: none;
@@ -1759,7 +1145,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 @media (prefers-reduced-motion: no-preference) {
   .icon-btn:active { transform: scale(0.96); }
 }
-.icon-btn-ring { box-shadow: inset 0 0 0 1.5px var(--hairline-strong); }
 .icon-btn-well { background: var(--bg-elev); }
 }
 
@@ -1785,20 +1170,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 [data-focus-inset='panel']:focus-visible,
 [data-focus-inset='panel'] :focus-visible {
   outline-offset: -6px;
-}
-
-.orbit-calendar-week-header:focus-visible {
-  outline: none;
-}
-
-.orbit-calendar-week-header:focus-visible > .orbit-calendar-week-header-fill {
-  background-color: var(--bg-hover);
-  outline: 2px solid var(--fg-1);
-  outline-offset: -2px;
-}
-
-[data-focus-inset] [role='switch']:not(.orbit-list-row-body):focus-visible {
-  outline-offset: -2px;
 }
 
 [data-focus-inset] [data-focus-on-primary]:focus-visible {
@@ -1835,98 +1206,27 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 }
 
-/* WHY: The proactive line's section clearance follows text zoom, while its gutter stays fixed. https://github.com/thomasluizon/orbit-tickets/issues/1409 */
-.today-proactive-date-group {
-  gap: var(--padding-section-gap);
+.today-quiet-sentence[data-sentence-change] {
+  animation: today-orbit-sentence-in var(--dur-press) var(--ease-standard) both;
 }
 
-.today-proactive-date-group:has(.today-astra-line) {
-  gap: calc(var(--padding-section-gap) * (1rem / 16px));
+@media (prefers-reduced-motion: reduce) {
+  .today-quiet-sentence[data-sentence-change] {
+    animation: none;
+  }
 }
 
-.today-astra-line {
-  --today-astra-room: calc(2 * 16px * 1.4);
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
-  min-height: 48px;
-  padding: var(--orbit-space-8) var(--orbit-space-16);
-  padding-inline-start: var(--orbit-space-8);
-  border: 0;
-  border-radius: 12px;
-  background: var(--bg-well);
-  color: var(--fg-2);
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 1.55;
-  text-align: start;
-  text-decoration: none;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.today-astra-line[data-orbit-line] {
-  font-size: 16px;
-  line-height: 1.4;
-}
-
-.today-astra-line:disabled {
-  cursor: default;
-}
-
-.today-astra-line::before {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--bg-hover-opaque);
-  content: '';
-  opacity: 0;
-  pointer-events: none;
-}
-
-.today-astra-line > svg {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.today-astra-sentence {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  max-width: 65ch;
-  text-wrap: pretty;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  /* The room of two lines at the guided size, in each state: the guided flag can resolve after the first frame, and 2lh would then follow the 14 px type and move the habit row below by 2 px. */
-  min-height: var(--today-astra-room);
-}
-
-.today-astra-sentence > span:not([data-summary-skeleton], .sr-only) {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.today-astra-line:focus-visible {
+.today-quiet-line:focus-visible {
   outline: 2px solid var(--fg-1);
   outline-offset: -4px;
 }
 
-@keyframes today-orbit-sentence-in {
-  from { opacity: 0; }
+.today-quiet-line:disabled {
+  cursor: default;
 }
 
-.today-astra-line:not(:disabled):active::before {
-  opacity: 1;
-  transition-duration: 0s;
+@keyframes today-orbit-sentence-in {
+  from { opacity: 0; }
 }
 
 [data-habit-row-control="check"] [data-habit-check] {
@@ -1940,12 +1240,23 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 [data-habit-row-control="check"]:focus-visible {
-  outline: none;
-}
-
-[data-habit-row-control="check"]:focus-visible [data-habit-check] {
   outline: 2px solid var(--fg-1);
   outline-offset: 2px;
+}
+
+button[data-habit-row-control="check"]:focus-visible {
+  border-radius: 20px;
+}
+
+/* An open circle shows the hover and press feedback as a soft fill; a done circle keeps its fill and only shrinks on press. */
+[data-habit-row-control="check"]:not(.k-on) i[data-habit-check] {
+  background: var(--habit-check-feedback, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button[data-habit-row-control="check"]:active i[data-habit-check] {
+    transform: none;
+  }
 }
 
 [data-habit-row-control="check"]:not(:disabled):not([aria-disabled="true"]):active {
@@ -1995,22 +1306,13 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
 [data-habit-row-control]:not([data-habit-row-control="check"]):not(:disabled):not([aria-disabled="true"]):active {
   background: var(--bg-hover);
+  transition-duration: 0s, var(--dur-press);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .habit-row:has([data-habit-row-control]:hover),
   .habit-row:has([data-habit-row-body]:active) {
     transition: none;
-  }
-
-  .today-astra-line:not(:disabled):hover::before {
-    opacity: 1;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .today-astra-line::before {
-      transition: opacity var(--dur-hover) var(--ease-standard);
-    }
   }
 
   @layer components {
@@ -2067,13 +1369,13 @@ button[data-variant="primary"]:enabled:not([data-loading]):active,
   white-space: nowrap;
   flex-shrink: 0;
   position: relative;
-  background: var(--bg-elev);
-  color: var(--fg-2);
+  background: none;
+  color: var(--fg-3);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 1rem;
   font-weight: 500;
   min-height: var(--touch-min);
-  padding: var(--orbit-space-8) var(--orbit-space-16);
+  padding: var(--orbit-space-8) 0;
   border-radius: var(--radius-full);
   box-shadow: inset 0 0 0 1px var(--hairline);
   display: inline-flex;
@@ -2089,47 +1391,21 @@ button[data-variant="primary"]:enabled:not([data-loading]):active,
   .chip:not(:disabled):active { scale: 0.96; }
 }
 .chip:focus-visible { outline-offset: -2px; }
-.chip-period:focus-visible { outline-color: var(--fg-1); }
 .chip:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 .chip-active {
-  background: var(--selection-bg);
+  background: none;
   color: var(--fg-1);
   --selection-ring-width: 1px;
   --selection-ring-color: rgba(var(--primary-rgb), 0.45);
 }
-.chip-period {
-  background: var(--bg-well);
-  font-size: var(--fs-sm);
-}
-.chip-period.chip-active {
-  background: var(--primary-dim);
-  --selection-ring-width: 1.5px;
-}
-.chip-filled {
-  background: var(--primary);
-  color: var(--fg-on-primary);
-  box-shadow: none;
-}
-.chip-ai {
-  background: rgba(var(--primary-rgb), 0.1);
-  color: var(--fg-1);
-  box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), 0.28);
-}
-.chip-ai:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 
 @media (hover: hover) and (pointer: fine) {
-  button.chip:not(:disabled):not(.chip-filled):hover { background: var(--bg-hover); }
-  button.chip:not(:disabled).chip-filled:hover { background: var(--primary-hover); }
-  button.chip:not(:disabled).chip-ai:hover { background: rgba(var(--primary-rgb), 0.16); }
+  button.chip:not(:disabled):hover { background: var(--bg-hover); }
 }
-button.chip:not(:disabled):not(.chip-filled):active { background: var(--bg-hover); }
-button.chip:not(:disabled).chip-filled:active { background: var(--primary-pressed); }
+button.chip:not(:disabled):active { background: var(--bg-hover); }
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -2147,9 +1423,6 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
 
 /* Reduced motion: every animation and transition settles at once; a skeleton holds its still tone. */
 @media (prefers-reduced-motion: reduce) {
-  .habit-form-disclosure[data-open] {
-    transform: none;
-  }
 
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -2168,20 +1441,6 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   [data-fit], [data-fit] * {
     transition-duration: 0s !important;
   }
-
-  /* A pressed row recolours its text on the frame its fill paints. */
-  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *,
-  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *::before,
-  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *::after,
-  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *,
-  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *::before,
-  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *::after {
-    transition-duration: 0s !important;
-  }
-
-  .collapsible {
-    transition: none !important;
-  }
 }
 
 .orbit-bar-chart-column:focus-visible {
@@ -2195,28 +1454,12 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
     outline: 2px solid CanvasText !important;
   }
 
-  [data-habit-row-control="check"]:focus-visible,
-  .orbit-tab:focus-visible,
-  .orbit-calendar-nav-control:focus-visible,
-  .orbit-calendar-picker-control:focus-visible,
-  .orbit-calendar-day-disclosure:focus-visible,
-  .orbit-calendar-week-header:focus-visible,
-  .orbit-list-action-surface .orbit-list-row-body:focus-visible,
-  .orbit-list-row-column .orbit-list-row-body:focus-visible,
-  .orbit-list-row-shell .orbit-list-row-body:focus-visible {
+  [data-habit-row-control="check"]:focus-visible {
     outline: none !important;
   }
 
   .orbit-bar-chart-column:focus-visible,
-  [data-habit-row-control="check"]:focus-visible [data-habit-check],
-  .orbit-tab:focus-visible::after,
-  .orbit-calendar-nav-control:focus-visible::before,
-  .orbit-calendar-picker-control:focus-visible::before,
-  .orbit-calendar-day-disclosure:focus-visible::before,
-  .orbit-calendar-week-header:focus-visible > .orbit-calendar-week-header-fill,
-  .orbit-list-action-surface:has(.orbit-list-row-body:focus-visible)::before,
-  .orbit-list-row-body:focus-visible::before,
-  .orbit-list-row-body:focus-visible > .orbit-list-row-outset {
+  [data-habit-row-control="check"]:focus-visible [data-habit-check] {
     outline-color: Highlight;
   }
 }
@@ -2244,80 +1487,6 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   }
 }
 
-.orbit-notification-surface {
-  position: relative;
-}
-
-.orbit-notification-surface::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  transition: background-color var(--dur-hover) var(--ease-standard);
-}
-
-.orbit-notification-surface > button {
-  position: relative;
-}
-
-.orbit-notification-surface:has(> .orbit-notification-row:not(.orbit-notification-delete):active, > button:focus-visible):not(:has(> .orbit-notification-delete:active))::before {
-  background: var(--bg-hover);
-}
-
-.orbit-notification-delete::before {
-  content: '';
-  position: absolute;
-  inset: 2px;
-  border-radius: inherit;
-  pointer-events: none;
-  transition: background-color var(--dur-hover-control) var(--ease-standard);
-}
-
-.orbit-notification-delete > svg {
-  position: relative;
-}
-
-.orbit-notification-delete:focus-visible:not(:active)::before {
-  background: var(--bg-row-action);
-}
-
-.orbit-notification-delete:active::before {
-  background: var(--bg-hover);
-}
-
-.orbit-notification-surface:has(> .orbit-notification-row:not(.orbit-notification-delete):focus-visible)::before {
-  outline: 2px solid var(--primary);
-  outline-offset: -3px;
-  box-shadow: inset 0 0 0 4px var(--fg-1);
-}
-
-.orbit-notification-surface > .orbit-notification-row:not(.orbit-notification-delete):focus-visible {
-  outline: none;
-  box-shadow: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .orbit-notification-surface:has(> .orbit-notification-row:not(.orbit-notification-delete):hover)::before {
-    background: var(--bg-hover);
-  }
-
-  .orbit-notification-surface:has(> .orbit-notification-row:not(.orbit-notification-delete):active, > button:focus-visible):has(> .orbit-notification-delete:hover)::before {
-    background: transparent;
-  }
-
-  .orbit-notification-delete:hover::before,
-  .orbit-notification-delete:focus-visible:hover::before {
-    background: var(--bg-hover);
-  }
-}
-
-.orbit-notification-row:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -3px;
-  box-shadow: inset 0 0 0 4px var(--fg-1);
-}
-
 /* Small pills expand their hit area without changing their visible geometry. */
 @layer components {
 .touch-target {
@@ -2337,6 +1506,11 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   content: "";
   position: absolute;
   inset: calc(-1 * var(--pill-hit-padding));
+}
+
+/* WHY: the rail footer buttons touch each other, so an extended hit area would take the press of the next button. */
+.k-rail footer .orbit-pill-action.touch-target::after {
+  inset: 0;
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -2370,7 +1544,7 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
     --scrollbar-hover-repaint: ;
   }
   *:hover::-webkit-scrollbar-thumb {
-    background: var(--hairline);
+    background: var(--hairline-strong);
   }
 }
 
@@ -2381,51 +1555,8 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
 }
 
 /* ═══════════════════════════════════════════════════════
-   CHECKLIST DRAG & DROP
-   ═══════════════════════════════════════════════════════ */
-
-.checklist-drag-ghost {
-  opacity: 0.3;
-}
-
-.checklist-drag-chosen {
-  background-color: var(--bg-elev);
-  border-radius: var(--radius-sm);
-}
-
-/* ═══════════════════════════════════════════════════════
    UTILITY CLASSES
    ═══════════════════════════════════════════════════════ */
-
-/* Collapsible section animation */
-.collapsible {
-  display: grid;
-  grid-template-rows: 0fr;
-}
-.collapsible.is-open {
-  grid-template-rows: 1fr;
-}
-.collapsible > * {
-  overflow: hidden;
-}
-.collapsible.is-open > * {
-  animation: collapsible-content-in var(--dur-base) var(--ease-out) both;
-}
-@keyframes collapsible-content-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .collapsible.is-open > * {
-    animation: none;
-  }
-}
 
 /* ═══════════════════════════════════════════════════════
    PROSE / MARKDOWN (DescriptionViewer)
@@ -2468,6 +1599,15 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   color: var(--fg-1);
   margin-top: var(--orbit-space-16);
   margin-bottom: var(--orbit-space-8);
+}
+
+.prose-orbit :is(h4, h5, h6) {
+  font-size: inherit;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--fg-1);
+  margin-top: var(--orbit-space-16);
+  margin-bottom: var(--orbit-space-4);
 }
 
 .prose-orbit p {
@@ -2634,117 +1774,12 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   color: var(--fg-1);
   overflow-wrap: normal;
 }
-.error-surface--in-shell {
-  flex: initial;
-  max-width: none;
-  min-height: auto;
-  justify-content: flex-start;
-  padding: var(--orbit-space-64) var(--orbit-space-16) var(--orbit-space-0);
-}
-.error-surface--in-shell .error-surface-title {
-  align-self: stretch;
-}
-.error-surface--in-shell .error-surface-body {
-  max-width: 65ch;
-}
-.error-surface-title {
-  font-family: var(--font-display);
-  font-size: 22px;
-  line-height: 1.2;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  text-wrap: pretty;
-}
-.error-surface-body {
-  font-size: 16px;
-  line-height: 1.55;
-  max-width: 65ch;
-  color: var(--fg-2);
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
 @media (min-width: 64rem) {
   .error-surface { padding: var(--orbit-space-32); }
-  .error-surface--in-shell { padding: var(--orbit-space-0) var(--orbit-space-16); }
-  .error-surface-title { font-size: 28px; line-height: 1.15; }
-  .error-surface-action [data-variant="primary"] {
-    background: var(--fg-1);
-    color: var(--bg);
-  }
-}
-
-@media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
-  .error-surface-action :is(button:enabled, a)[data-variant="primary"]:hover {
-    background: color-mix(in srgb, var(--fg-1) 90%, var(--bg));
-  }
-}
-@media (min-width: 64rem) {
-  .error-surface-action :is(button:enabled, a)[data-variant="primary"]:active {
-    background: color-mix(in srgb, var(--fg-1) 90%, var(--bg));
-  }
-}
-.orbit-calendar-grid-frame {
-  container-name: calendar-grid;
-  container-type: inline-size;
-}
-
-@media (width < 364px) {
-  [data-shell-page-content] [data-calendar-page] .orbit-calendar-grid-frame {
-    --calendar-grid-end-inset: var(--orbit-space-12);
-  }
 }
 
 .orbit-bar-chart [data-slot="bar-chart-readout"] {
   border: 2px solid transparent;
-}
-
-.orbit-calendar-grid-card {
-  --calendar-grid-gap: 4px;
-  width: 100%;
-}
-
-@container calendar-grid (width < 332px) {
-  .orbit-calendar-grid-card {
-    --calendar-grid-gap: 0px;
-  }
-}
-
-.orbit-today-date-return:active:not([aria-disabled="true"]) {
-  --fg-3: var(--fg-2);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .orbit-today-date-return:hover:not([aria-disabled="true"]) {
-    --fg-3: var(--fg-2);
-  }
-}
-
-.light :is(.orbit-hover-text, .orbit-menu-item, .orbit-list-row-body, [data-habit-row-body]):active:not(:disabled) {
-  --fg-3: var(--fg-2);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .light :is(.orbit-hover-text, .orbit-menu-item, .orbit-list-row-body, [data-habit-row-body]):hover:not(:disabled) {
-    --fg-3: var(--fg-2);
-  }
-}
-
-.orbit-calendar-figures {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.orbit-calendar-figure-caption {
-  white-space: nowrap;
-}
-
-@container calendar-figures (width < 20em) {
-  .orbit-calendar-figures {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .orbit-calendar-figure-caption {
-    white-space: normal;
-  }
 }
 
 /* Selection settle: the ring and the fill of a selected option, day, segment or chip ease in on the
@@ -2782,7 +1817,6 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
 :is(.orbit-selection-ring[data-selected], .orbit-selection-ring[aria-checked="true"], .orbit-selection-ring[aria-pressed="true"], .orbit-selection-ring[aria-selected="true"], .chip-active):is(:focus-visible, :has(:focus-visible), :focus-visible *) {
   box-shadow: inset 0 0 0 calc(2px + var(--selection-ring-width, 2px)) var(--selection-ring-color, var(--primary));
 }
-.chip-period.chip-active { --selection-ring-color: var(--primary); }
 .orbit-check-row-label::before,
 .orbit-check-row-label > .orbit-check-row-fill {
   content: '';
@@ -2879,31 +1913,6 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   }
 }
 
-.orbit-centred-column {
-  margin-inline: auto;
-}
-
-.orbit-content-frame {
-  width: 100%;
-  min-width: 0;
-  margin-inline: auto;
-  padding-inline: var(--padding-screen-gutter);
-}
-
-@media (min-width: 1024px) {
-  .orbit-content-frame {
-    max-width: calc(var(--orbit-content-cap, 560px) + 32px);
-  }
-
-  .orbit-content-frame[data-content-cap="about"] {
-    --orbit-content-cap: 620px;
-  }
-
-  .orbit-content-frame[data-content-cap="pitch"] {
-    --orbit-content-cap: 620px;
-  }
-}
-
 .orbit-day-target {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -2977,32 +1986,6 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   outline-offset: 2px;
 }
 
-.celebration-copy { min-width: min(100%, 7em); }
-.daily-streak-clip > span { grid-area: 1 / 1; }
-.daily-streak-previous { opacity: 0; }
-@keyframes daily-streak-previous {
-  from { transform: translateY(0); opacity: 1; }
-  to { transform: translateY(-12px); opacity: 0; }
-}
-@keyframes daily-streak-number {
-  from { transform: translateY(12px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-entering] .daily-streak-previous { animation: daily-streak-previous var(--dur-3) var(--ease-out); }
-  [data-entering] .daily-streak-number { animation: daily-streak-number var(--dur-3) var(--ease-out); }
-}
-
-@keyframes astra-pending-pulse {
-  50% { opacity: 0.6; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .astra-pending-pulse {
-    animation: astra-pending-pulse calc(var(--dur-slow) * 4) var(--ease-standard) var(--skeleton-pulse-iterations);
-  }
-}
-
 [data-prompt-idea] {
   display: flex;
   flex-direction: column;
@@ -3053,7 +2036,6 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
 }
 
 [data-shell-bottom-viewport] {
-  --shell-bottom-content-height: var(--orbit-space-0);
 }
 
 [data-shell-page-content] {
@@ -3066,9 +2048,11 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   flex-direction: column;
 }
 
-[data-shell-column],
-[data-shell-page] {
-  max-width: calc(740px + var(--shell-safe-left, 0px) + var(--shell-safe-right, 0px));
+@media (max-width: 1023px) {
+  [data-shell-column],
+  [data-shell-page] {
+    max-width: calc(740px + var(--shell-safe-left, 0px) + var(--shell-safe-right, 0px));
+  }
 }
 
 [data-tab-bar-surface]::after {
@@ -3100,7 +2084,6 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   padding-right: var(--shell-safe-right, 0px);
 }
 
-[data-shell-header-surface],
 [data-conversation-header] {
   padding-left: var(--shell-safe-left, 0px);
   padding-right: var(--shell-safe-right, 0px);
@@ -3123,23 +2106,12 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
     --shell-safe-left: 0px;
     --shell-safe-right: 0px;
   }
-  [data-shell-sidebar] {
-    padding-left: var(--safe-left);
-  }
 }
 
 [data-shell-pinned-content]:not(:has([data-composer-root])),
 [data-shell-tab-content]:not(:has([data-tab-items])) {
   padding-left: var(--shell-safe-left, 0px);
   padding-right: var(--shell-safe-right, 0px);
-}
-
-[data-shell-header-surface]:has([data-page-header]) {
-  box-shadow: inset 0 -1px 0 var(--hairline);
-}
-
-[data-shell-header] [data-page-header] {
-  box-shadow: none;
 }
 
 [data-shell-pinned-content]:not(:has([data-composer-root])) {
@@ -3154,6 +2126,11 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   padding-right: 0;
 }
 
+[data-shell-notice-content] {
+  padding-left: calc(var(--screen-margin) + var(--shell-safe-left, 0px));
+  padding-right: calc(var(--screen-margin) + var(--shell-safe-right, 0px));
+}
+
 [data-composer-content],
 [data-pending-prompt],
 [data-tab-items],
@@ -3163,24 +2140,10 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
   max-width: calc(740px + var(--shell-safe-left, 0px) + var(--shell-safe-right, 0px));
 }
 
-[data-shell-header-viewport],
 [data-shell-conversation] header {
   width: 100%;
   max-width: 740px;
   margin-inline: auto;
-}
-
-[data-prompt-library] > div:where(:not([data-conversation-header])) {
-  width: 100%;
-  max-width: calc(740px + var(--shell-safe-left, 0px) + var(--shell-safe-right, 0px));
-  margin-inline: auto;
-  padding-left: calc(var(--orbit-space-16) + var(--shell-safe-left, 0px));
-  padding-right: calc(var(--orbit-space-16) + var(--shell-safe-right, 0px));
-}
-
-[data-prompt-library] > [data-prompt-results] {
-  padding-left: var(--shell-safe-left, 0px);
-  padding-right: var(--shell-safe-right, 0px);
 }
 
 @media (max-width: 1023px) {
@@ -3214,9 +2177,8 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
 }
 
 .orbit-sheet-grabber-target {
-  display: flex;
-  justify-content: center;
-  flex-shrink: 0;
+  position: absolute;
+  inset: 0 0 auto;
   height: 16px;
   touch-action: none;
 }

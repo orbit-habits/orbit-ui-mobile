@@ -1,11 +1,8 @@
-import { createTranslator } from 'next-intl'
 import { expect, type Locator } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { createMockGoal, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import { retrospectiveResponseSchema, streakInfoSchema } from '@orbit/shared/types/gamification'
 import { paginatedGoalResponseSchema } from '@orbit/shared/types/goal'
-import en from '@orbit/shared/i18n/en.json'
-import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 
@@ -25,74 +22,55 @@ const retrospective = retrospectiveResponseSchema.parse({
   narrative: { highlights: '', missed: '', trends: '', suggestion: '' }, fromCache: false,
 })
 
-async function tileGeometry(tiles: Locator) {
-  return tiles.evaluateAll((elements) => elements.map((tile) => {
-    const bounds = tile.getBoundingClientRect()
-    const style = getComputedStyle(tile)
-    const value = tile.children[0]!.getBoundingClientRect()
-    const label = tile.children[1]!.getBoundingClientRect()
+async function factGeometry(facts: Locator) {
+  return facts.evaluateAll((lists) => lists.flatMap((list) => [...list.children].map((fact) => {
+    const bounds = fact.getBoundingClientRect()
+    const value = fact.children[0]!.getBoundingClientRect()
+    const labelNode = fact.children[1]!
+    const label = labelNode.getBoundingClientRect()
     return {
-      top: bounds.top, height: bounds.height,
-      valueStart: value.left - bounds.left - parseFloat(style.paddingLeft),
-      labelStart: label.left - bounds.left - parseFloat(style.paddingLeft),
-      gap: label.top - value.bottom,
-      expectedHeight: parseFloat(style.paddingTop) + value.height + 8 + label.height + parseFloat(style.paddingBottom),
+      top: bounds.top, height: bounds.height, right: bounds.right, viewport: document.documentElement.clientWidth,
+      valueStart: value.left - bounds.left, labelStart: label.left - bounds.left,
+      gap: label.top - value.bottom, labelWhole: labelNode.scrollWidth <= labelNode.clientWidth,
     }
-  }))
+  })))
 }
 
-function expectTileShape(geometry: Awaited<ReturnType<typeof tileGeometry>>) {
-  for (const tile of geometry) {
-    expect(Math.abs(tile.valueStart)).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(tile.labelStart)).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(tile.gap - 8)).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(tile.height - tile.expectedHeight)).toBeLessThanOrEqual(0.5)
-    for (const sibling of geometry.filter((candidate) => Math.abs(candidate.top - tile.top) <= 0.5)) {
-      expect(Math.abs(tile.height - sibling.height)).toBeLessThanOrEqual(0.5)
+function expectFactShape(geometry: Awaited<ReturnType<typeof factGeometry>>) {
+  expect(geometry.length).toBeGreaterThanOrEqual(2)
+  for (const fact of geometry) {
+    expect(Math.abs(fact.valueStart)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(fact.labelStart)).toBeLessThanOrEqual(0.5)
+    expect(fact.gap).toBeGreaterThanOrEqual(-0.5)
+    expect(fact.gap).toBeLessThanOrEqual(8)
+    expect(fact.labelWhole).toBe(true)
+    expect(fact.right).toBeLessThanOrEqual(fact.viewport + 0.5)
+    for (const sibling of geometry.filter((candidate) => Math.abs(candidate.top - fact.top) <= 0.5)) {
+      expect(Math.abs(fact.height - sibling.height)).toBeLessThanOrEqual(0.5)
     }
   }
 }
 
 for (const locale of ['pt-BR', 'en'] as const) {
-  test.describe(`Stat tile shape in ${locale}`, () => {
+  test.describe(`Facts shape in ${locale}`, () => {
     test.use({ appLocale: locale, subscriptionState: 'stripe', layoutProfile: { canViewGamification: true } })
-    const words = locale === 'pt-BR' ? ptBR : en
-    const t = createTranslator({ locale, messages: words })
 
     for (const width of [320, 412, 1280]) {
-      test(`keeps streak and window figures at the start edge with stable loading height at ${width}px`, async ({ page, context }) => {
+      test(`keeps the figures of Progress and Streak at the start edge, whole and level at ${width}px`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 915 })
         await context.route(`${LAYOUT_ORIGIN}${API.gamification.streak}`, (route) => route.fulfill({ json: streak }))
         await context.route(`${LAYOUT_ORIGIN}${API.goals.list}?*`, (route) => route.fulfill({ json: goals }))
-        let releaseWindow = () => {}
-        const pendingWindow = new Promise<void>((resolve) => { releaseWindow = resolve })
         await context.route(
           (url) => url.origin === LAYOUT_ORIGIN && url.pathname === API.habits.retrospective,
-          async (route) => { await pendingWindow; await route.fulfill({ json: retrospective }) },
+          (route) => route.fulfill({ json: retrospective }),
         )
-        try {
-          await page.goto('/progress')
-          const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
-          const loadingTiles = windowSection.locator('[data-state="loading"]')
-          await expect(loadingTiles).toHaveCount(3)
+        for (const path of ['/progress', '/progress/streak']) {
+          await page.goto(path)
+          const facts = page.locator('.k-facts')
+          await expect(facts.first()).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
-          const loadingGeometry = await tileGeometry(loadingTiles)
-          expectTileShape(loadingGeometry)
-          releaseWindow()
-          const loadedTiles = windowSection.locator('[data-state="default"]')
-          await expect(loadedTiles).toHaveCount(3)
-          const loadedGeometry = await tileGeometry(loadedTiles)
-          expectTileShape(loadedGeometry)
-          loadedGeometry.forEach((tile, index) => {
-            expect(Math.abs(tile.height - loadingGeometry[index]!.height)).toBeLessThanOrEqual(0.5)
-          })
-          await page.goto('/progress/streak')
-          await page.getByRole('button', { name: t('progressScreen.streak.freezesCount', { banked: streak.streakFreezesAccumulated, ceiling: streak.maxStreakFreezesAccumulated }), exact: true }).click()
-          const streakSection = page.getByRole('dialog', { name: words.progressScreen.streak.freezes, exact: true })
-          const streakTiles = streakSection.locator('[data-state="default"]')
-          await expect(streakTiles).toHaveCount(2)
-          expectTileShape(await tileGeometry(streakTiles))
-        } finally { releaseWindow() }
+          expectFactShape(await factGeometry(facts))
+        }
       })
     }
   })

@@ -14,10 +14,9 @@ import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { CalendarHeader } from '@/app/(app)/calendar/_components/calendar-shell'
-import { TodayDateControl } from '@/app/(app)/today-shell'
+import { CalendarTurn } from '@/app/(app)/calendar/_components/calendar-shell'
+import { TodayHeader } from '@/__tests__/support/today-day-row'
 import { HabitDrill } from '@/components/habits/habit-list/habit-drill'
-import { Chip } from '@/components/ui/chip'
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
@@ -146,7 +145,8 @@ describe('interaction fill parity in Chromium', () => {
           .map(([x, y]) => element.contains(document.elementFromPoint(x!, y!)))
       })).toEqual([true, true, true, true])
       await page.mouse.down()
-      expect(await button.evaluate(readControlPaint)).toEqual(hovered)
+      const pressed = await button.evaluate(readControlPaint)
+      expect({ target: pressed.target, radii: pressed.radii }, 'a press keeps the hit area and the shape whole').toEqual({ target: hovered.target, radii: hovered.radii })
       await page.mouse.up()
     } finally { await page.close() }
   })
@@ -154,7 +154,7 @@ describe('interaction fill parity in Chromium', () => {
   it.each([
     { locale: 'en', cancel: 'Cancel', confirm: 'Delete habit' },
     { locale: 'pt-BR', cancel: 'Cancelar', confirm: 'Apagar hábito' },
-  ])('keeps confirmation footer pills equally tall and padded in $locale', async ({ cancel, confirm }) => {
+  ])('keeps the confirmation footer pill and plain destructive word equally tall in $locale', async ({ cancel, confirm }) => {
     const controls = render(<NextIntlClientProvider locale="pt-BR" messages={ptBr}>
       <ConfirmSheet open destructive title={confirm} message={confirm} cancelLabel={cancel} confirmLabel={confirm} onCancel={vi.fn()} onConfirm={vi.fn()} />
     </NextIntlClientProvider>)
@@ -168,9 +168,9 @@ describe('interaction fill parity in Chromium', () => {
         const style = getComputedStyle(button)
         return { text: button.textContent, height: button.getBoundingClientRect().height, padding: [style.paddingInlineStart, style.paddingInlineEnd] }
       }))
-      expect(actions).toEqual([
-        { text: cancel, height: 44, padding: ['18px', '18px'] },
-        { text: confirm, height: 44, padding: ['18px', '18px'] },
+      expect(actions, JSON.stringify(actions)).toEqual([
+        { text: cancel, height: 44, padding: ['20px', '20px'] },
+        { text: confirm, height: 44, padding: ['0px', '0px'] },
       ])
     } finally { await page.close() }
   })
@@ -221,17 +221,12 @@ describe('interaction fill parity in Chromium', () => {
       const geometry = await button.evaluate((element) => {
         const bounds = element.getBoundingClientRect()
         const style = getComputedStyle(element)
-        const probe = document.createElement('span')
-        probe.style.backgroundColor = 'var(--bg-hover)'
-        document.body.append(probe)
-        const expectedBackground = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        return { width: bounds.width, height: bounds.height, radius: style.borderTopLeftRadius, background: style.backgroundColor, expectedBackground }
+        return { width: bounds.width, height: bounds.height, radius: style.borderTopLeftRadius, background: style.backgroundColor }
       })
       expect(geometry.width).toBe(44)
       expect(geometry.height).toBe(44)
       expect(Math.min(Number.parseFloat(geometry.radius), geometry.width / 2, geometry.height / 2), geometry.radius).toBe(22)
-      expect(geometry.background).toBe(geometry.expectedBackground)
+      expect(geometry.background, 'an icon action has no hover plate').toBe('rgba(0, 0, 0, 0)')
       const target = await button.evaluate(readExpandedControlGeometry)
       expect(target.width).toBeGreaterThanOrEqual(48)
       expect(target.height).toBeGreaterThanOrEqual(48)
@@ -248,16 +243,15 @@ describe('interaction fill parity in Chromium', () => {
       drillReset: noop, refreshCurrent: async () => {}, getDrillChildren: () => [],
     }
     const controls = render(<NextIntlClientProvider locale="pt-BR" messages={ptBr} timeZone="UTC">
-      <CalendarHeader currentMonth={new Date(2026, 3, 1)} todayKey="2026-04-08" previousMonthLabel="Previous month" nextMonthLabel="Next month" onPreviousMonth={noop} onNextMonth={noop} onCurrentMonth={noop} onSelectMonth={noop} />
-      <CalendarHeader currentMonth={new Date(2026, 9, 1)} todayKey="2026-10-05" previousMonthLabel="Previous month" nextMonthLabel="Next month" onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} period={{ view: 'week', label: "Week", previousLabel: "Previous week", nextLabel: "Next week", onPrevious: noop, onNext: noop, onCurrent: noop }} />
-      <TodayDateControl dayName="Wednesday" numericDate="08/04/2026" isTodaySelected={false} nextDisabled={false}
+      <CalendarTurn currentMonth={new Date(2026, 3, 1)} todayKey="2026-04-08" previousMonthLabel="Previous month" nextMonthLabel="Next month" onPreviousMonth={noop} onNextMonth={noop} onCurrentMonth={noop} onSelectMonth={noop} />
+      <CalendarTurn currentMonth={new Date(2026, 9, 1)} todayKey="2026-10-05" previousMonthLabel="Previous month" nextMonthLabel="Next month" onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} period={{ view: 'week', label: "Week", previousLabel: "Previous week", nextLabel: "Next week", onPrevious: noop, onNext: noop, onCurrent: noop }} />
+      <TodayHeader dayName="Wednesday" numericDate="08/04/2026" isTodaySelected={false} nextDisabled={false}
         previousLabel="Previous day" goToTodayLabel="Go to Today" nextLabel="Next day"
         moreLabel="List options" selectLabel="Select" collapseLabel="Collapse" allCollapsed={false}
         refreshLabel="Refresh" completedLabel="Completed" showCompleted={false} isFetching={false}
         onToggleSelect={noop} onToggleCollapse={noop} onRefresh={noop} onToggleCompleted={noop}
         onGoToPreviousDay={noop} onGoToToday={noop} onGoToNextDay={noop} searchLabel="Search" onSearch={noop} />
       <HabitDrill drill={drill} t={(key) => key} renderHabitCard={() => null} onAddSubHabit={noop} />
-      <Chip onClick={noop} ariaLabel="Idle chip">Idle</Chip><Chip active onClick={noop} ariaLabel="Selected chip">Selected</Chip>
       <SegmentedControl label="Views" options={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }]} value="all" onChange={noop} />
       <Select value="before" options={[{ value: 'before', label: 'Before' }, { value: 'after', label: 'After' }]} label="Direction" onChange={noop} />
       <TagEditorRow value="Health" inputAriaLabel="Tag" actionLabel="Save" cancelAriaLabel="Cancel" onChange={noop} onCommit={noop} onCancel={noop} />
@@ -273,43 +267,43 @@ describe('interaction fill parity in Chromium', () => {
       const declarations = Object.entries(variables).map(([key, value]) => `${key}:${value};`).join('')
       await page.setContent(`<style>${stylesheet}:root {${declarations}} body {padding:48px} :is(button, select, [data-press-fill]) {transition:none !important}</style>${markup}${close}`)
       await loadAppFonts(page)
-      const expectedFill = await page.evaluate((fill) => { const probe = document.createElement('span'); probe.style.backgroundColor = fill; document.body.append(probe); const color = getComputedStyle(probe).backgroundColor; probe.remove(); return color }, variables['--bg-hover']!)
+      const feedback = (element: Element) => {
+        const scale = (node: Element) => { const matrix = getComputedStyle(node).transform; return matrix === 'none' ? 1 : Number.parseFloat(matrix.slice(7)) }
+        return Math.min(...[element, ...element.querySelectorAll('i, svg, [data-press-fill]')].map((node) => Math.min(Number.parseFloat(getComputedStyle(node).opacity), scale(node))))
+      }
       for (const label of ['Previous day', 'Next day', 'List options', 'Search', 'Previous month', 'Next month', `Abril, ${ptBr.calendar.monthPicker}`, 'Previous week', 'Next week', 'Week, voltar para hoje', ptBr.notifications.bell, 'common.back', 'Idle chip', 'Selected chip', ptBr.common.close, 'Cancel']) {
         const control = page.getByRole('button', { name: label, exact: true })
         const bounds = await control.evaluate(readExpandedControlGeometry)
-        expect(bounds!.width, `${label} target width`).toBeGreaterThanOrEqual(48)
-        expect(bounds!.height, `${label} target height`).toBeGreaterThanOrEqual(48)
+        expect(bounds!.width, `${label} target width`).toBeGreaterThanOrEqual(44)
+        expect(bounds!.height, `${label} target height`).toBeGreaterThanOrEqual(44)
         await control.hover()
-        if (!hasTouch) expect((await control.evaluate(readControlPaint)).background, label).toBe(expectedFill)
+        if (!hasTouch) expect((await control.evaluate(readControlPaint)).background, `${label} hover paints no plate`).toBe('rgba(0, 0, 0, 0)')
         await page.mouse.down()
-        expect((await control.evaluate(readControlPaint)).background, `${label} press`).toBe(expectedFill)
+        expect(await control.evaluate(feedback), `${label} press feedback`).toBeLessThan(1)
         await page.mouse.up()
       }
-      const opaqueFill = await page.evaluate((fill) => { const probe = document.createElement('span'); probe.style.backgroundColor = fill; document.body.append(probe); const color = getComputedStyle(probe).backgroundColor; probe.remove(); return color }, variables['--bg-hover-opaque']!)
       const direction = page.getByRole('combobox', { name: 'Direction' })
-      const directionPaint = () => direction.evaluate((element) => ({ field: getComputedStyle(element).backgroundColor, fill: getComputedStyle(element.querySelector('[data-press-fill]')!).backgroundColor }))
-      const restingField = (await directionPaint()).field
+      const restingField = await direction.evaluate((element) => getComputedStyle(element).backgroundColor)
       await direction.hover()
-      if (!hasTouch) expect(await directionPaint()).toEqual({ field: restingField, fill: opaqueFill })
+      expect(await direction.evaluate((element) => getComputedStyle(element).backgroundColor), 'a field hover keeps the field fill').toBe(restingField)
       await page.mouse.down()
-      expect(await directionPaint()).toEqual({ field: restingField, fill: opaqueFill })
+      expect(await direction.evaluate(feedback), 'a press dims the field').toBeLessThan(1)
       await page.mouse.up()
       const segment = page.getByRole('radio', { name: 'Active', exact: true })
       await segment.hover()
       await page.mouse.down()
-      expect(await segment.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(expectedFill)
+      expect(await segment.evaluate(feedback), 'a press dims the view word').toBeLessThan(1)
       await page.mouse.up()
       const save = page.getByRole('button', { name: 'Save', exact: true })
       const saveBounds = await save.boundingBox()
-      expect(saveBounds!.width).toBeGreaterThanOrEqual(48)
-      expect(saveBounds!.height).toBeGreaterThanOrEqual(48)
+      expect(saveBounds!.width).toBeGreaterThanOrEqual(44)
+      expect(saveBounds!.height).toBeGreaterThanOrEqual(44)
       await save.hover()
-      if (!hasTouch) expect(await save.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(183, 78, 18)')
       await page.mouse.down()
-      expect(await save.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(162, 71, 22)')
+      expect(await save.evaluate(feedback), 'a press scales or dims the pill face').toBeLessThan(1)
       await page.mouse.up()
     } finally { await page.close() }
-  })
+  }, 120_000)
 })
 
 function dimmingClasses(contents: string): string[] {

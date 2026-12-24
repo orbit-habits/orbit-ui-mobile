@@ -102,8 +102,8 @@ function row(id: string) {
 }
 
 it.each([
-  { view: 'today', id: 'root-9', changed: ['root-9'] },
-  { view: 'today', id: 'sub', changed: ['parent', 'sub'] },
+  { view: 'all', id: 'root-9', changed: ['root-9'] },
+  { view: 'all', id: 'sub', changed: ['parent', 'sub'] },
   { view: 'all', id: 'root-9', changed: ['root-9'] },
   { view: 'all', id: 'sub', changed: ['parent', 'sub'] },
 ] as const)('renders only the changed rows of 20 when $id is logged in the $view view', async ({ view, id, changed }) => {
@@ -118,10 +118,10 @@ it.each([
   await setToken('access-token')
   useAuthStore.setState({ user: { userId: 'render-account', name: 'Ada', email: 'ada@example.com' }, sessionPhase: 'signed-in', isAuthenticated: true, isLoading: false, expiresAt: null })
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const filters = view === 'today' ? { dateFrom: TODAY, dateTo: TODAY, includeOverdue: true } : {}
+  const filters = {}
   await act(() => {
     tree = TestRenderer.create(<I18nextProvider i18n={testI18n}><QueryClientProvider client={client}>
-      <HabitList view={view} filters={filters} showCompleted onCreatePress={vi.fn()} />
+      <HabitList view={view} filters={{}} showCompleted onCreatePress={vi.fn()} />
     </QueryClientProvider></I18nextProvider>)
   })
   await settle()

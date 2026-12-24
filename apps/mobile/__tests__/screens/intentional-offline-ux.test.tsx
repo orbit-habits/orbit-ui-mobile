@@ -176,14 +176,6 @@ vi.mock('@/components/ui/theme-toggle', () => ({
   ThemeToggle: () => null,
 }))
 
-vi.mock('@/components/ui/app-bar', () => ({
-  AppBar: ({ trailing }: { trailing?: React.ReactNode }) => React.createElement(React.Fragment, null, trailing),
-}))
-
-vi.mock('@/components/ui/section-label', () => ({
-  SectionLabel: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
-}))
-
 vi.mock('@/components/ui/list-row', () => ({
   SettingsRow: () => null,
 }))
@@ -192,9 +184,6 @@ vi.mock('@/app/(tabs)/profile/_components/profile-nav-card', () => ({
   ProfileNavCard: () => null,
 }))
 
-vi.mock('@/components/profile/profile-nav-icon', () => ({
-  ProfileNavIcon: () => null,
-}))
 
 
 
@@ -257,11 +246,9 @@ vi.mock('@/lib/offline-mutations', () => ({
 vi.mock('@/lib/offline-queue', () => ({
   clear: vi.fn(),
   count: vi.fn(() => 0),
-  dequeue: vi.fn(() => null),
   enqueue: vi.fn(),
   getAll: vi.fn(() => []),
   getById: vi.fn(() => null),
-  incrementRetries: vi.fn(),
   remove: vi.fn(),
   replaceEntityReferences: vi.fn(),
   subscribeQueueCount: vi.fn(() => () => {}),
@@ -353,12 +340,17 @@ describe('intentional offline UX screens', () => {
   })
 
   it('suppresses live-only billing and plan error cards while offline', async () => {
-    const tree = await renderScreen(<StoreBillingProvider><UpgradeScreen /></StoreBillingProvider>)
-
-    const texts = tree.root.findAllByType('Text').map((node: any) => flattenText(node.props.children))
-    expect(texts).toContain('upgrade.billing.offline')
-    expect(texts).not.toContain('upgrade.plans.error')
-    expect(texts).not.toContain('upgrade.billing.error')
+    vi.useFakeTimers()
+    try {
+      const tree = await renderScreen(<StoreBillingProvider><UpgradeScreen /></StoreBillingProvider>)
+      const waiting = tree.root.findAllByType('Text').map((node: any) => flattenText(node.props.children))
+      expect(waiting, 'the store products still load: the screen says so, not an error').toContain('upgrade.plans.loading')
+      await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(10_001) })
+      const texts = tree.root.findAllByType('Text').map((node: any) => flattenText(node.props.children))
+      expect(texts).toContain('upgrade.billing.offline')
+      expect(texts).not.toContain('upgrade.plans.error')
+      expect(texts).not.toContain('upgrade.billing.error')
+    } finally { vi.useRealTimers() }
   })
 
   it('renders an explicit offline state for support instead of sending live requests', async () => {

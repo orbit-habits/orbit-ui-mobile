@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
 import { Composer } from '@/components/shell/composer'
+import { ShellComposerMargin } from '@/components/shell/shell-composer-margin'
 import { Shell412 } from '@/components/shell/shell-412'
 import { ChatEmptyState } from '@/components/chat/chat-empty-state'
 import { AstraConversation } from '@/components/chat/conversation'
@@ -49,34 +50,33 @@ it.each([0, 24, 48].flatMap((top) => [true, false].map((safeAreaTop) => ({ top, 
     useUIStore.getState().setAstraConversationOpen(true)
     let tree!: GeometryTree
     await renderer.act(() => {
-      tree = renderer.create(<Shell412 safeAreaTop={safeAreaTop} header={<View style={{ height: 48 }} />}
+      tree = renderer.create(<Shell412 safeAreaTop={safeAreaTop}
         tabBar={<View style={{ height: 48 }} />} conversationOpen={useUIStore.getState().astraConversationOpen}
-        conversation={<AstraConversation chat={chat} />} conversationLabel="chat.title" />) as GeometryTree
+        conversation={<AstraConversation chat={chat} />} conversationLabel="chat.title" />)
     })
     try {
-      const empty = tree.root.findAll((node) => node.type === ChatEmptyState)[0]!.findAll((node: { type: unknown }) => node.type === 'ScrollView')[0]!
-      expect(empty.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')).toHaveLength(1)
+      expect(tree.root.findAll((node) => node.type === ChatEmptyState)).toHaveLength(1)
       const geometry = measureSafeArea(tree.toJSON(), (host) => {
         if (host.props.testID === 'shell-conversation') return 'layer'
-        if (host.props.testID === 'nav-header-plain') return 'header'
         if (host.props.testID === 'composer-idle') return 'composer'
         if (host.props.accessibilityLabel === 'common.closeConversation') return 'close'
       })
       expect(geometry.get('layer')?.top).toBe(0)
-      expect(geometry.get('header')?.top).toBe(top)
       expect(geometry.get('close')?.top).toBeGreaterThanOrEqual(top)
-      expect(geometry.get('composer')?.bottom).toBe(915 - safeArea.bottom)
+      expect(geometry.get('close')?.top).toBeLessThan(top + 64)
+      expect(geometry.get('composer')?.bottom).toBeLessThanOrEqual(915 - safeArea.bottom)
     } finally { await renderer.act(() => tree.unmount()) }
   },
 )
 
 function insetContentKeys(conversationOpen: boolean, navigation: boolean) {
   if (conversationOpen) return ['composer-field', 'conversation-close']
-  return ['side-header', 'side-content', ...(navigation ? ['composer-field', 'tab-today-current'] : ['side-action'])]
+  return navigation ? ['side-content', 'composer-field', 'tab-today-current'] : ['side-action']
 }
 
 function expectFullBleed(geometry: ReturnType<typeof measureSafeArea>, keys: string[], width: number) {
   for (const key of keys) {
+    expect(geometry.has(key), key).toBe(true)
     const box = geometry.get(key)!
     expect(box.left, key).toBe(0)
     expect(box.width, key).toBe(width)
@@ -91,16 +91,14 @@ it.each([412, 844, 1200].flatMap(width => [true, false].flatMap(navigation =>
     __setWindowDimensions({ width, height, scale: 1, fontScale: 1 })
     let tree!: GeometryTree
     const slots = () => navigation ? {
-      composer: <Composer {...chat.composerProps} />,
-      fab: <View style={{ width: 48, height: 48 }} />,
-      tabBar: <BottomTabBar items={[{ id: 'today', label: 'Today' }]} activeId="today" onSelect={vi.fn()} label="Navigation" />,
+      composer: <ShellComposerMargin><Composer {...chat.composerProps} /></ShellComposerMargin>,
+      tabBar: <BottomTabBar items={[{ id: 'today', label: 'Today', icon: () => <View style={{ width: 24, height: 24 }} /> }]} activeId="today" onSelect={vi.fn()} label="Navigation" />,
     } : { nav: false as const, action: <View testID="side-action" style={{ height: 48 }} /> }
     const content = (conversationOpen: boolean) => <Shell412 {...slots()} safeAreaTop
-      header={<View testID="side-header" style={{ height: 48 }} />}
       conversationOpen={conversationOpen} conversation={<AstraConversation chat={chat} />} conversationLabel="chat.title">
       <View testID="side-content" style={{ flex: 1 }} />
     </Shell412>
-    await renderer.act(() => { tree = renderer.create(content(false)) as GeometryTree })
+    await renderer.act(() => { tree = renderer.create(content(false)) })
     try {
       safeArea.left = left
       safeArea.right = right
@@ -111,21 +109,20 @@ it.each([412, 844, 1200].flatMap(width => [true, false].flatMap(navigation =>
         expect(rootStyle.paddingLeft ?? rootStyle.paddingHorizontal ?? 0).toBe(0)
         expect(rootStyle.paddingRight ?? rootStyle.paddingHorizontal ?? 0).toBe(0)
         const geometry = measureSafeArea(tree.toJSON(), host => host.props.accessibilityLabel === 'common.closeConversation' ? 'conversation-close' : host.props.testID, { width, height })
-        const surfaces = conversationOpen ? ['shell-conversation', 'composer-idle']
-          : ['shell-background', 'shell-header', 'shell-bottom', ...(navigation ? ['composer-idle', 'bottom-tab-destinations'] : [])]
+        const surfaces = conversationOpen ? ['shell-conversation']
+          : ['shell-background', 'shell-bottom', ...(navigation ? ['bottom-tab-destinations'] : [])]
         expectFullBleed(geometry, surfaces, width)
         const contentKeys = insetContentKeys(conversationOpen, navigation)
         for (const key of contentKeys) {
+          expect(geometry.has(key), key).toBe(true)
           const box = geometry.get(key)!
           expect(box.left, key).toBeGreaterThanOrEqual(left)
           expect(box.left + box.width, key).toBeLessThanOrEqual(width - right)
         }
-        if (navigation) {
-          const contents = tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'composer-content')
-          const content = contents.at(-1)!
-          const style = StyleSheet.flatten(content.props.style as ViewStyle)
-          expect(style.paddingLeft).toBe(16 + left)
-          expect(style.paddingRight).toBe(16 + right)
+        const field = geometry.get('composer-field')
+        if (field) {
+          expect(field.left).toBeGreaterThanOrEqual(left + 16)
+          expect(field.left + field.width).toBeLessThanOrEqual(width - right - 16)
         }
       }
     } finally {

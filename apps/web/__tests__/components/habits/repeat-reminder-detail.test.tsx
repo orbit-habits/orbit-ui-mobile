@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { RepeatReminderDetail } from '@/components/habits/repeat-reminder-detail'
@@ -48,15 +48,14 @@ it('uses a visible small ghost Cancel before Save', () => {
   expect(cancel).toHaveAttribute('data-variant', 'ghost')
   expect(cancel).toHaveAttribute('data-size', 'sm')
   const actions = screen.getByRole('button', { name: en.common.save }).parentElement!
-  expect(Array.from(actions.querySelectorAll('button')).map((button) => button.textContent)).toEqual([en.common.cancel, en.common.save])
+  expect(Array.from(actions.querySelectorAll('button')).map((button) => button.textContent)).toEqual([en.common.save, en.common.cancel])
 })
 
-it('offers the reminder time as a named clock icon action', () => {
+it('offers the reminder time as a named action', () => {
   render(<RepeatReminderDetail habit={habit} logs={[log]} />)
   fireEvent.click(screen.getByRole('button', { name: en.habits.changeTakenAt }))
   const useReminderTime = screen.getByRole('button', { name: en.habits.useReminderTime })
-  expect(useReminderTime).toHaveTextContent('')
-  expect(useReminderTime.querySelector('svg')).not.toBeNull()
+  expect(useReminderTime).toHaveTextContent(en.habits.useReminderTime)
 })
 
 it('asks when the dose was done as one question, and the quick option saves the reminder time in one press', async () => {
@@ -64,23 +63,21 @@ it('asks when the dose was done as one question, and the quick option saves the 
   render(<RepeatReminderDetail habit={habit} logs={[log]} />)
   fireEvent.click(screen.getByRole('button', { name: 'Change time' }))
   const group = screen.getByRole('group', { name: en.habits.takenAtQuestion })
-  const option = group.querySelector<HTMLButtonElement>('[data-option-card]')!
+  const option = within(group).getByRole('button')
   expect(option).toHaveTextContent(en.habits.useReminderTime)
   expect(screen.getAllByRole('button', { name: en.habits.useReminderTime })).toHaveLength(1)
   fireEvent.click(option)
   await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledExactlyOnceWith({ logId: log.id, takenAtUtc: '2026-10-29T02:00:30.125Z' }))
 })
 
-it('shows the wait on the quick option that the person pressed, and not on Save', () => {
+it('closes the quick option and Save while the reminder time saves, with no wait on Save', () => {
   enableTestFlags('orbit_guided_flows')
   mutation.mutateAsync.mockImplementation(() => { mutation.isPending = true; return new Promise(() => {}) })
   render(<RepeatReminderDetail habit={habit} logs={[log]} />)
   fireEvent.click(screen.getByRole('button', { name: 'Change time' }))
-  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-option-card]')!)
-  const option = document.querySelector<HTMLButtonElement>('[data-option-card]')!
-  expect(option).toHaveAttribute('aria-busy', 'true')
-  expect(option).toHaveTextContent(en.habits.useReminderTime)
-  expect(option.querySelector('[data-slot="skeleton-face"]')).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.habits.useReminderTime }))
+  const option = screen.getByRole('button', { name: en.habits.useReminderTime })
+  expect(option).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-busy')
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
 })
@@ -93,16 +90,15 @@ it('shows the wait on Save, and not on the quick option, when the person saves t
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   view.rerender(<RepeatReminderDetail habit={habit} logs={[log]} />)
   expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-busy', 'true')
-  const option = document.querySelector<HTMLButtonElement>('[data-option-card]')!
+  const option = screen.getByRole('button', { name: en.habits.useReminderTime })
   expect(option).toBeDisabled()
-  expect(option).not.toHaveAttribute('aria-busy')
 })
 
 it('keeps Save for the date and the time fields, and shows no quick option without a reminder time', async () => {
   enableTestFlags('orbit_guided_flows')
   render(<RepeatReminderDetail habit={habit} logs={[{ ...log, reminderAtUtc: null }]} />)
   fireEvent.click(screen.getByRole('button', { name: 'Change time' }))
-  expect(document.querySelector('[data-option-card]')).toBeNull()
+  expect(screen.queryByRole('button', { name: en.habits.useReminderTime })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledExactlyOnceWith({ logId: log.id, takenAtUtc: '2026-10-29T02:30:00.000Z' }))
 })

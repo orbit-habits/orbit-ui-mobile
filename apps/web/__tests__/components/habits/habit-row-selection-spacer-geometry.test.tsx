@@ -16,8 +16,8 @@ describe('habit row selection spacer in Chromium', () => {
   })
   afterAll(async () => { vi.unstubAllGlobals(); await closeChrome(browserLaunch) }, 30_000)
 
-  it.for([false, true])('never catches a tap on the spacer, supporting layout=%s', async (supporting, { expect }) => {
-    const rootFontSize = supporting ? 32 : 16
+  it.for([false, true])('lets the body of a selecting row take a tap at its right end, large text=%s', async (largeText, { expect }) => {
+    const rootFontSize = largeText ? 32 : 16
     document.documentElement.style.fontSize = `${rootFontSize}px`
     const mounted = render(<div className="habit-panel">
       <HabitRow habit={createMockHabit({ title: 'Read' })} structuralColumn selectMode
@@ -30,19 +30,16 @@ describe('habit row selection spacer in Chromium', () => {
     try {
       const tokens = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
       await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens};font-size:${rootFontSize}px}body{margin:0;padding:16px}</style>${markup}`)
-      const spacer = await page.evaluate(() => {
-        const slot = document.querySelector<HTMLElement>('[data-habit-row-trailing-slot]')!
-        const controls = slot.closest<HTMLElement>('[data-habit-row-controls]')!
-        const box = slot.getBoundingClientRect()
-        const target = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      const tap = await page.evaluate(() => {
+        const row = document.querySelector<HTMLElement>('[data-testid="habit-row"]')!.getBoundingClientRect()
+        const target = document.elementFromPoint(row.right - 8, row.top + row.height / 2)
         return {
-          supportingLayout: controls.classList.contains('*:pointer-events-auto'),
-          width: box.width,
-          pointerEvents: getComputedStyle(slot).pointerEvents,
-          tapTarget: target?.closest('[data-habit-row-trailing-slot]') ? 'spacer' : target?.closest('[data-habit-row-body]') ? 'body' : target?.closest('[data-habit-row-controls]') ? 'controls' : target?.tagName,
+          slots: document.querySelectorAll('[data-habit-row-trailing-slot]').length,
+          menus: document.querySelectorAll('[data-habit-row-control="menu"]').length,
+          tapTarget: target?.closest('[data-habit-row-body]') ? 'body' : target?.tagName,
         }
       })
-      expect(spacer).toEqual({ supportingLayout: supporting, width: 52, pointerEvents: 'none', tapTarget: supporting ? 'body' : 'controls' })
+      expect(tap).toEqual({ slots: 0, menus: 0, tapTarget: 'body' })
     } finally {
       await page.close()
     }

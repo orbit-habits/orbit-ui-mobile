@@ -54,7 +54,7 @@ it('retains the editor and error after a refused correction', async () => {
   TestRenderer.act(() => tree.update(<></>))
 })
 
-it('uses a visible small ghost Cancel before Save', () => {
+it('puts Save first and a visible small ghost Cancel after it', () => {
   let tree!: import('react-test-renderer').ReactTestRenderer
   TestRenderer.act(() => { tree = TestRenderer.create(<RepeatReminderDetail habit={habit} logs={[log]} />) })
   TestRenderer.act(() => press(tree.root, en.habits.changeTakenAt))
@@ -62,19 +62,21 @@ it('uses a visible small ghost Cancel before Save', () => {
   expect(renderedText(cancel)).toBe(en.common.cancel)
   expect(cancel.props.testID).toBe('button-ghost-sm')
   const actions = tree.root.findAll((node) => node.type === ActionRow)[0]!
-  expect(actions.findAll((node) => String(node.type) === 'Pressable').map(renderedText)).toEqual([en.common.cancel, en.common.save])
+  expect(actions.findAll((node) => String(node.type) === 'Pressable').map(renderedText)).toEqual([en.common.save, en.common.cancel])
   TestRenderer.act(() => tree.update(<></>))
 })
 
-it('offers the reminder time as a named clock icon action', () => {
+it('offers the reminder time as a named quick option with its own words', () => {
   let tree!: import('react-test-renderer').ReactTestRenderer
   TestRenderer.act(() => { tree = TestRenderer.create(<RepeatReminderDetail habit={habit} logs={[log]} />) })
   TestRenderer.act(() => press(tree.root, en.habits.changeTakenAt))
   const button = tree.root.findAll((node) => String(node.type) === 'Pressable').find((node) => node.props.accessibilityLabel === en.habits.useReminderTime)!
   expect(button).toBeDefined()
-  expect(renderedText(button)).toBe('')
+  expect(renderedText(button)).toBe(en.habits.useReminderTime)
   TestRenderer.act(() => tree.update(<></>))
 })
+
+const quickOptions = (tree: import('react-test-renderer').ReactTestRenderer) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === en.habits.useReminderTime && typeof node.props.onPress === 'function')
 
 it('asks when the dose was done as one question, and the quick option saves the reminder time in one press', async () => {
   enableTestFlags('orbit_guided_flows')
@@ -83,23 +85,22 @@ it('asks when the dose was done as one question, and the quick option saves the 
   TestRenderer.act(() => press(tree.root, en.habits.changeTakenAt))
   const group = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'dose-quick-options')[0]!
   expect(group.props.accessibilityLabel).toBe(en.habits.takenAtQuestion)
-  const options = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'option-card')
+  const options = quickOptions(tree)
   expect(options.map((node) => node.props.accessibilityLabel)).toEqual([en.habits.useReminderTime])
   await TestRenderer.act(async () => { (options[0]!.props.onPress as () => void)(); await Promise.resolve() })
   expect(mutation.mutateAsync).toHaveBeenCalledExactlyOnceWith({ logId: log.id, takenAtUtc: '2026-10-29T02:00:30.125Z' })
   TestRenderer.act(() => tree.update(<></>))
 })
 
-it('shows the wait on the quick option that the person pressed, and not on Save', async () => {
+it('closes the quick option and Save while the reminder time saves, with no wait on Save', async () => {
   enableTestFlags('orbit_guided_flows')
   mutation.mutateAsync.mockImplementation(() => { mutation.isPending = true; return new Promise(() => {}) })
   let tree!: import('react-test-renderer').ReactTestRenderer
   TestRenderer.act(() => { tree = TestRenderer.create(<RepeatReminderDetail habit={habit} logs={[log]} />) })
   TestRenderer.act(() => press(tree.root, en.habits.changeTakenAt))
-  const option = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'option-card')[0]!
+  const option = () => quickOptions(tree)[0]!
   await TestRenderer.act(async () => { (option().props.onPress as () => void)(); await Promise.resolve() })
-  expect(option().props.accessibilityState).toMatchObject({ busy: true })
-  expect(option().findAll((node) => typeof node.type === 'string' && node.props.testID === 'skeleton-face')).toHaveLength(1)
+  expect(option().props.accessibilityState).toMatchObject({ disabled: true })
   const save = tree.root.findAll((node) => String(node.type) === 'Pressable').find((node) => renderedText(node) === en.common.save)!
   expect(save.props.accessibilityState).toMatchObject({ busy: false, disabled: true })
   TestRenderer.act(() => tree.update(<></>))
@@ -113,8 +114,8 @@ it('shows the wait on Save, and not on the quick option, when the person saves t
   TestRenderer.act(() => press(tree.root, en.habits.changeTakenAt))
   await TestRenderer.act(async () => { press(tree.root, 'Save'); await Promise.resolve() })
   TestRenderer.act(() => tree.update(<RepeatReminderDetail habit={habit} logs={[log]} />))
-  const option = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'option-card')[0]!
-  expect(option.props.accessibilityState).toMatchObject({ busy: false, disabled: true })
+  const option = quickOptions(tree)[0]!
+  expect(option.props.accessibilityState).toMatchObject({ disabled: true })
   const save = tree.root.findAll((node) => String(node.type) === 'Pressable').find((node) => renderedText(node) === en.common.save)!
   expect(save.props.accessibilityState).toMatchObject({ busy: true })
   TestRenderer.act(() => tree.update(<></>))
@@ -125,7 +126,7 @@ it('keeps Save for the date and the time fields, and shows no quick option witho
   let tree!: import('react-test-renderer').ReactTestRenderer
   TestRenderer.act(() => { tree = TestRenderer.create(<RepeatReminderDetail habit={habit} logs={[{ ...log, reminderAtUtc: null }]} />) })
   TestRenderer.act(() => press(tree.root, en.habits.changeTakenAt))
-  expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'option-card')).toHaveLength(0)
+  expect(quickOptions(tree)).toHaveLength(0)
   await TestRenderer.act(async () => { press(tree.root, 'Save'); await Promise.resolve() })
   expect(mutation.mutateAsync).toHaveBeenCalledExactlyOnceWith({ logId: log.id, takenAtUtc: '2026-10-29T02:30:00.000Z' })
   TestRenderer.act(() => tree.update(<></>))

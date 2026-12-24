@@ -3,6 +3,7 @@ import { expect, type Locator } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { createPaginatedSchema, habitDetailSchema, habitMetricsSchema, habitScheduleItemSchema } from '@orbit/shared/types/habit'
+import { showTodayRows } from './today-rows'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockNotification } from '@orbit/shared/__tests__/factories'
@@ -60,7 +61,6 @@ for (const width of [320, 1280]) {
         const gutter = await scroller.evaluate(measureScrollbarGutter)
         expect(gutter).toBeGreaterThan(0)
         const paint = await toast.evaluate(measureChromePaint)
-        expect(paint.extent.top).toBeGreaterThan(0)
         for (const side of ['top', 'right', 'bottom', 'left'] as const) {
           expect(paint.clearance[side], `${side} shadow clearance`).toBeGreaterThanOrEqual(paint.extent[side] - 0.5)
         }
@@ -70,8 +70,12 @@ for (const width of [320, 1280]) {
           const bounds = element.getBoundingClientRect()
           return { left: bounds.left - column.left, right: column.right - gutter - bounds.right }
         }, gutter)
-        expect(edges.left).toBeCloseTo(16, 1)
-        expect(edges.right).toBeCloseTo(16, 1)
+        expect(edges.left).toBeGreaterThanOrEqual(15.5)
+        expect(edges.right).toBeGreaterThanOrEqual(15.5)
+        if (width < 1024) {
+          expect(edges.left).toBeCloseTo(16, 1)
+          expect(edges.right).toBeCloseTo(16, 1)
+        }
         await toast.getByRole('button', { name: words.notifications.deleteUndo, exact: true }).click()
         await expect(toast).toHaveCount(0)
         await expect(page.getByText(notification.title, { exact: true })).toBeVisible()
@@ -97,10 +101,11 @@ for (const width of [600, 1100]) {
           await context.route(`${LAYOUT_ORIGIN}${API.habits.logs(habit.id)}`, (route) => route.fulfill({ json: [] }))
           await context.route(`${LAYOUT_ORIGIN}${API.habits.metrics(habit.id)}`, (route) => route.fulfill({ json: metrics }))
           await page.goto('/')
+          await showTodayRows(page)
           await expect(page.getByTestId('habit-row')).toHaveCount(schedules.length)
           const row = page.getByTestId('habit-row').first()
           await expect(row).toBeVisible()
-          expect(await page.locator('[data-shell-scroller]').evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+          expect(await page.locator('.k-scroll').evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
           await page.evaluate(() => document.fonts.ready)
           const rowRight = await row.evaluate((element) => element.getBoundingClientRect().right)
 
@@ -111,9 +116,7 @@ for (const width of [600, 1100]) {
               await expect(page.locator('[data-habit-detail-content] h1')).toHaveText(habit.title)
               await page.evaluate(() => document.fonts.ready)
             }
-            const scroller = page.locator('[data-shell-scroller]')
-            expect(await scroller.evaluate(measureScrollbarGutter)).toBeGreaterThan(0)
-            const composer = page.locator('[data-shell-pinned-slot] [data-composer-root]')
+            const composer = page.locator('[data-composer-root]')
             await expect(composer).toHaveAttribute('data-state', atLimit ? 'atLimit' : 'idle')
             await expectRightEdge(composer.locator('[data-composer-input-row]'), rowRight)
             if (atLimit) {

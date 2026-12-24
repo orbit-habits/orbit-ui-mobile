@@ -9,6 +9,7 @@ import { useThrottleStore } from '@/stores/throttle-store'
 import {
   buildClientTimeZoneHeaders,
   extractBackendError,
+  isMissingResourceError,
   isPayGateError,
   validateApiResponse,
 } from '@orbit/shared/utils'
@@ -201,7 +202,7 @@ export async function apiFetch<T>(
     if (status === 429 && ['GET', 'HEAD'].includes((options?.method ?? 'GET').toUpperCase())) throw error
 
     const throttled = useThrottleStore.getState().show(status, body)
-    if (!throttled && !behavior?.handlesError && !(behavior?.handlesMissing && status === 404)) reportApiError(error)
+    if (!throttled && !behavior?.handlesError && !(behavior?.handlesMissing && isMissingResourceError(error))) reportApiError(error)
 
     throw error
   }

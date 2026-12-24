@@ -2,16 +2,18 @@
 
 import { Suspense, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { useLocale } from 'next-intl'
 import {
+  formatClosedWrappedMonth,
   parseWrappedRouteSelection,
   type RecapSharePeriod,
   type WrappedRouteSelection,
 } from '@orbit/shared/utils'
-import { AppBar } from '@/components/ui/app-bar'
+import { TopBar } from '@/components/kit/top-bar'
 import { useBackLabel } from '@/hooks/use-back-label'
-import { useFlag } from '@/hooks/use-flag'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useWrapped } from '@/hooks/use-wrapped'
+import { useIsWideDesktop } from '@/hooks/use-is-desktop'
 import { WrappedCover } from './_components/wrapped-cover'
 import { WrappedPlayer } from './_components/wrapped-player'
 import { AppToastHost } from '@/components/ui/app-toast-host'
@@ -51,9 +53,10 @@ function WrappedPageContent({ initialSelection }: Readonly<{
 }>) {
   const goBackOrFallback = useGoBackOrFallback()
   const backLabel = useBackLabel('/profile')
-  const guided = useFlag('orbit_guided_flows')
+  const locale = useLocale()
   const [selection, setSelection] = useState(initialSelection)
   const { period, closedMonth } = selection
+  const closedMonthLabel = closedMonth && period === 'month' ? formatClosedWrappedMonth(closedMonth, locale) : undefined
   const [isPlaying, setIsPlaying] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
   const { recap, slides, isEmpty, isLoading, isError, refetch } = useWrapped(period, {
@@ -82,30 +85,14 @@ function WrappedPageContent({ initialSelection }: Readonly<{
 
   const coverState = resolveCoverState({ isLoading: isLoading || isRetrying, isError, isEmpty, hasRecap: Boolean(recap) })
   const playerOpen = isPlaying && recap && !isEmpty
-
+  const wide = useIsWideDesktop()
+  const top = <TopBar onBack={() => goBackOrFallback('/profile')} backLabel={backLabel} />
   return (
-    <main className={`mx-auto flex w-full max-w-[900px] flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)] ${guided ? 'h-dvh' : 'min-h-dvh'}`}>
-      {!playerOpen ? <UpdateAvailableBanner /> : null}
-      <div className={guided ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-1 flex-col'}>
-        {!playerOpen ? (
-          <AppBar
-            title=""
-            titleIsHeading={false}
-            backLabel={backLabel}
-            onBack={() => goBackOrFallback('/profile')}
-          />
-        ) : null}
-        {guided && playerOpen ? null : (
-          <WrappedCover
-            period={period}
-            onSelectPeriod={selectPeriod}
-            state={coverState}
-            onStart={startPlayer}
-            onRetry={() => void retryCover()}
-          />
-        )}
+    <main data-paper={playerOpen ? undefined : coverState === 'ready' ? 'moment' : 'page'} className={`flex ${playerOpen || !wide ? 'h-dvh' : 'h-full'} w-full flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]`}>
+      {playerOpen ? null : <UpdateAvailableBanner />}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {playerOpen ? null : <WrappedCover top={top} closedMonthLabel={closedMonthLabel} period={period} onSelectPeriod={selectPeriod} state={coverState} onStart={startPlayer} onRetry={() => void retryCover()} />}
       </div>
-
       {playerOpen && (
         <WrappedPlayer
           slides={slides}
@@ -121,7 +108,6 @@ function WrappedPageContent({ initialSelection }: Readonly<{
           )}
         />
       )}
-      {!playerOpen && !guided ? <AppToastHost placement="page" /> : null}
     </main>
   )
 }

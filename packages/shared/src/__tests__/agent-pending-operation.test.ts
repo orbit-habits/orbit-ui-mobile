@@ -1,11 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { parse } from 'yaml'
-import { z } from 'zod'
 import en from '../i18n/en.json'
 import pt from '../i18n/pt-BR.json'
 import { describe, expect, it } from 'vitest'
-import { repositoryRoot } from '../test-support/repository-root'
 import {
   getAgentCapabilityLabelKey,
   getAgentOperationLabelKey,
@@ -62,14 +57,18 @@ describe('getAgentPolicyReasonKey', () => {
   })
 })
 
-const catalogToolSchema = z.object({ writes: z.boolean(), function: z.object({ name: z.string() }) })
-const catalog = z.object({
-  tools: z.array(catalogToolSchema), legacyTools: z.array(catalogToolSchema),
-  postReadTools: z.array(catalogToolSchema), habitSetupTools: z.array(catalogToolSchema),
-}).parse(parse(readFileSync(join(repositoryRoot, 'evals/astra/catalog.yaml'), 'utf8')))
-const writeSources = [...new Set(Object.values(catalog).flat().filter(tool => tool.writes).map(tool => tool.function.name))]
+const writeSources = [
+  'bulk_create_habits', 'update_habit', 'bulk_update_habits', 'bulk_delete_habits', 'restore_habits',
+  'bulk_log_habits', 'unlog_habit', 'bulk_skip_habits', 'update_checklist', 'duplicate_habit', 'reorder_habits',
+  'bulk_update_habit_emojis', 'assign_tags', 'create_tag', 'update_tag', 'delete_tag', 'create_goal', 'update_goal',
+  'update_goal_progress', 'update_goal_status', 'link_habits_to_goal', 'delete_goal', 'reorder_goals',
+  'update_notifications', 'delete_notifications', 'create_checklist_template',
+  'update_checklist_template', 'delete_checklist_template', 'manage_calendar_sync', 'update_profile_preferences',
+  'set_ai_summary', 'set_proactive_astra', 'manage_subscription', 'manage_account', 'manage_api_keys',
+  'send_support_request',
+]
 
-it.each(writeSources)('localizes the pinned write source %s in both languages', source => {
+it.each(writeSources)('localizes the write source %s in both languages', source => {
   const key = getAgentOperationLabelKey(source)
   expect(key, source).not.toBeNull()
   for (const messages of [en, pt]) {

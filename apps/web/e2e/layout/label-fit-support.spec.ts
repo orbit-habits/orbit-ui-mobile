@@ -16,17 +16,15 @@ for (const width of [320, 360, 384, 412]) {
       test('keeps subjects whole and discloses the full reply email', async ({ page }) => {
         const words = (locale === 'pt-BR' ? ptBR : en).profile.support
         await page.goto(`${LAYOUT_ORIGIN}/support`)
-        const flow = page.locator('[data-question-flow]')
-        const subjects = flow.getByRole('group', { name: words.subject, exact: true })
-        await expect(subjects.getByRole('button')).toHaveCount(4)
+        const flow = page.getByRole('dialog', { name: words.title, exact: true })
+        const subjects = flow.getByRole('radiogroup', { name: words.subject, exact: true })
+        await expect(subjects.getByRole('radio')).toHaveCount(4)
         for (const subject of Object.values(words.subjects)) {
-          await markRequiredLabels(subjects.getByRole('button', { name: subject.option, exact: true }))
+          await markRequiredLabels(subjects.getByRole('radio', { name: subject.option, exact: true }))
         }
-        await markRequiredLabels(flow.getByRole('heading', { name: words.subject, exact: true }))
-        await expectLabelsFit(page, flow)
+                await expectLabelsFit(page, flow)
 
-        await subjects.getByRole('button').first().click()
-        await expect(flow).toHaveAttribute('data-step', 'message')
+        await subjects.getByRole('radio').first().click()
         const message = flow.getByRole('textbox', { name: words.message })
         await message.fill('Saved support message')
         const replyName = { name: `${words.email} ${replyEmail}`, exact: true }
@@ -35,7 +33,6 @@ for (const width of [320, 360, 384, 412]) {
         const emailText = replyRow.getByText(replyEmail, { exact: true })
         await expect(emailText).toBeVisible()
         await expect(reply).toHaveAttribute('aria-expanded', 'false')
-        await markRequiredLabels(flow.getByRole('heading', { name: words.message, exact: true }))
         await markUserText(page, [replyEmail])
         await expectLabelsFit(page, flow, [replyEmail])
         const geometry = await emailText.evaluate((element) => {
@@ -62,9 +59,9 @@ for (const width of [320, 360, 384, 412]) {
         await markUserText(page, [replyEmail])
         await expectLabelsFit(page, flow, [replyEmail])
 
+        await expect(subjects.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true')
         await flow.getByRole('button', { name: (locale === 'pt-BR' ? ptBR : en).common.back, exact: true }).click()
-        await expect(flow).toHaveAttribute('data-step', 'subject')
-        await expect(subjects.getByRole('button').first()).toHaveAttribute('aria-pressed', 'true')
+        await expect(flow).toHaveCount(0)
       })
     })
   }

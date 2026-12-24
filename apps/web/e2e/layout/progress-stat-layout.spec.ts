@@ -23,7 +23,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
     const t = createTranslator({ locale, messages: words })
 
     for (const width of [412, 500, 1352, 1440]) {
-      test(`spaces streak groups and figure tiles by 16px at ${width}px`, async ({ page, context }) => {
+      test(`keeps the repair question, its two answers and the figures on screen at ${width}px`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 915 })
         const streak = streakInfoSchema.parse({
           currentStreak: 0, longestStreak: 21, lastActiveDate: '2026-09-01',
@@ -44,39 +44,35 @@ for (const locale of ['en', 'pt-BR'] as const) {
           (route) => route.fulfill({ json: retrospective }),
         )
         await page.goto('/progress/streak')
-        const repairCard = page.locator('[data-streak-repair]')
-        await expect(repairCard.getByRole('button', { name: new RegExp(words.progressScreen.streak.repairAction.split('{')[0]!) })).toBeVisible()
-        expect(await repairCard.evaluate((element) => ({
-          followsSummary: element.previousElementSibling!.hasAttribute('data-progress-streak-summary'),
-          gap: element.getBoundingClientRect().top - element.previousElementSibling!.getBoundingClientRect().bottom,
-        }))).toEqual({ followsSummary: true, gap: 32 })
+        const question = page.getByRole('heading', { level: 1 })
+        await expect(question).toBeVisible()
+        const repair = page.getByRole('button', { name: words.progressScreen.streak.repairFlow.repair })
+        const later = page.getByRole('button', { name: words.progressScreen.streak.repairFlow.notNow })
+        await page.evaluate(() => document.fonts.ready)
+        const boxes = await Promise.all([question, repair, later].map(async (target) => (await target.boundingBox())!))
+        for (const box of boxes) {
+          expect(box.x).toBeGreaterThanOrEqual(0)
+          expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5)
+        }
+        expect(boxes[1]!.height).toBeGreaterThanOrEqual(44)
+        expect(boxes[2]!.height).toBeGreaterThanOrEqual(44)
+        expect(boxes[2]!.y).toBeGreaterThanOrEqual(boxes[1]!.y + boxes[1]!.height)
+        await later.click()
+        const figures = page.locator('.k-facts dd')
+        await expect(figures).toHaveCount(3)
+        await page.evaluate(() => document.fonts.ready)
+        expect(await figures.evaluateAll((elements) => elements.map((value) => {
+          const box = value.parentElement!.getBoundingClientRect()
+          const text = value.getBoundingClientRect()
+          return { fontSize: getComputedStyle(value).fontSize, inside: text.left >= box.left && text.right <= box.right, right: box.right }
+        }))).toEqual(expect.arrayContaining([expect.objectContaining({ fontSize: '24px', inside: true })]))
         await page.getByRole('button', { name: t('progressScreen.streak.freezesCount', { banked: streak.streakFreezesAccumulated, ceiling: streak.maxStreakFreezesAccumulated }), exact: true }).click()
         const details = page.getByRole('dialog', { name: words.progressScreen.streak.freezes, exact: true })
-        const bank = details.locator('[data-component="freeze-bank"]')
-        await expect(bank).toHaveAttribute('data-protected-state', 'protected')
-        await page.evaluate(() => document.fonts.ready)
-        expect(await bank.evaluate((element) => {
-          const groups = Array.from(element.children)
-          const bounds = groups.map((group) => group.getBoundingClientRect())
-          const tiles = Array.from(groups[1]!.children).map((tile) => tile.getBoundingClientRect())
-          return {
-            groupGaps: bounds.slice(1).map((current, index) => current.top - bounds[index]!.bottom),
-            tileGap: tiles[1]!.top >= tiles[0]!.bottom
-              ? tiles[1]!.top - tiles[0]!.bottom : tiles[1]!.left - tiles[0]!.right,
-            summaryGap: bounds[0]!.top - element.parentElement!.querySelector('[data-freeze-summary]')!.getBoundingClientRect().bottom,
-          }
-        })).toEqual({ groupGaps: [16, 16, 16], tileGap: 16, summaryGap: 16 })
-        await page.goto('/progress')
-        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
-        const tiles = windowSection.locator('[data-state="default"]')
-        await expect(tiles).toHaveCount(3)
-        expect(await tiles.evaluateAll((elements) => {
-          const parent = elements[0]!.parentElement!
-          return { row: getComputedStyle(parent).rowGap, column: getComputedStyle(parent).columnGap }
-        })).toEqual({ row: '16px', column: '16px' })
+        await expect(details.getByRole('group', { name: words.progressScreen.streak.legend, exact: true })).toBeVisible()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       })
 
-      test(`keeps three figure values at the same size and the top habit in a row at ${width}px`, async ({ page, context }) => {
+      test(`keeps the figure values at the same size and the top habit in a row at ${width}px`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 915 })
         const profile = profileSchema.parse({
           ...profileFixture, language: locale, plan: 'pro', hasProAccess: true,
@@ -102,21 +98,14 @@ for (const locale of ['en', 'pt-BR'] as const) {
           (route) => route.fulfill({ json: response }),
         )
         await page.goto('/progress')
-        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
-        const values = windowSection.locator('[data-state="default"] > span[title]')
-        await expect(values).toHaveText(['38%', '2', words.dates.daysAbbreviated.monday])
-        const habitRow = windowSection.locator('[data-personal-text-action]').filter({ has: page.getByTestId('progress-top-habit') })
-        const habitTitle = habitRow.locator('span[title]')
-        await expect(habitRow).toBeVisible()
-        await expect(habitRow).toContainText(words.progressScreen.window.topHabit)
-        await expect(habitTitle).toHaveAttribute('title', 'Caminhar')
-        await expect(habitTitle).toContainText('Caminhar')
-        await expect(habitRow.locator('a, button, [role="button"], [data-state]')).toHaveCount(1)
-        expect(await habitTitle.evaluate((element) => ({
-          fontSize: getComputedStyle(element).fontSize,
-          tabular: getComputedStyle(element).fontVariantNumeric.includes('tabular-nums'),
-          precedingFigures: element.closest('[data-personal-text-action]')?.previousElementSibling?.querySelectorAll('[data-state="default"]').length,
-        }))).toEqual({ fontSize: '17px', tabular: false, precedingFigures: 3 })
+        const values = page.locator('[data-shell-page-content] .k-facts dd')
+        await expect(values).toHaveText(['38%', words.dates.daysAbbreviated.monday])
+        const habitTitle = page.getByText('Caminhar', { exact: true })
+        await expect(habitTitle).toBeVisible()
+        await expect(page.getByText(words.progressScreen.window.topHabit, { exact: true })).toBeVisible()
+        const titleBox = (await habitTitle.boundingBox())!
+        expect(titleBox.x).toBeGreaterThanOrEqual(0)
+        expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(width + 0.5)
         await page.evaluate(() => document.fonts.ready)
         const geometry = await values.evaluateAll((elements) => elements.map((value) => {
           const tile = value.parentElement!
@@ -130,7 +119,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
               && valueBounds.top >= tileBounds.top && valueBounds.bottom <= tileBounds.bottom,
           }
         }))
-        expect(geometry.map((value) => value.fontSize)).toEqual(['22px', '22px', '22px'])
+        expect(geometry.map((value) => value.fontSize)).toEqual(['24px', '24px'])
         for (const value of geometry) {
           expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth)
           expect(value.inside).toBe(true)

@@ -1,59 +1,41 @@
 import { expect } from '@playwright/test'
-import { test } from './layout-test'
-import messages from '@orbit/shared/i18n/en.json'
-import { readControlPaint } from './control-paint'
+import { test } from './upgrade-fixtures'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { createUntilSentence, openMoreTile, tileName } from './create-flow'
 
-for (const width of [412, 1280] as const) {
-  test.describe(`checklist templates row at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 }, guidedFlows: false })
+for (const width of [320, 412, 1280] as const) {
+  for (const locale of ['en', 'pt-BR'] as const) {
+    test.describe(`checklist template answer at ${width}px in ${locale}`, () => {
+      test.use({ viewport: { width, height: 915 }, appLocale: locale })
+      const words = locale === 'en' ? en : ptBR
 
-    test('keeps its hover fill rounded, on the field column edge, and below the checklist input', async ({ page }) => {
-      await page.goto('/habits/new')
-      const screen = page.locator('[data-habit-create-screen]')
-      await expect(screen).toBeVisible()
-      await screen.getByRole('button', { name: messages.habits.form.moreDetails }).click()
-
-      const disclosure = screen.locator('.habit-form-disclosure[data-open="true"]')
-      const input = disclosure.getByPlaceholder(messages.habits.form.checklistPlaceholder)
-      const inputBlock = disclosure.getByRole('button', { name: messages.common.add, exact: true }).locator('xpath=..')
-      const button = disclosure.getByRole('button', { name: messages.habits.form.useTemplate })
-      const row = button.locator('xpath=..')
-      const fill = row.locator('[data-slot="list-row-body"]')
-      const first = row.locator('[data-slot="list-row-icon"]')
-      await expect(input).toBeVisible()
-      await expect(button).not.toContainText(/\d/)
-      await button.hover()
-
-      const inputBox = await input.boundingBox()
-      const inputBlockBox = await inputBlock.boundingBox()
-      const rowBox = await row.boundingBox()
-      expect(inputBox).not.toBeNull()
-      expect(inputBlockBox).not.toBeNull()
-      expect(rowBox).not.toBeNull()
-      if (!inputBox || !inputBlockBox || !rowBox) return
-      expect(rowBox.x).toBeCloseTo(inputBlockBox.x, 1)
-      expect(rowBox.x + rowBox.width).toBeCloseTo(inputBlockBox.x + inputBlockBox.width, 1)
-      expect(rowBox.y - (inputBox.y + inputBox.height)).toBeGreaterThanOrEqual(8)
-      expect(rowBox.height).toBe(52)
-      await expect(button).toHaveCSS('border-radius', '12px')
-      const buttonBox = await button.boundingBox()
-      expect(buttonBox).toEqual(rowBox)
-      const paint = await button.evaluate(readControlPaint)
-      const fillBox = { x: paint.target.left, width: paint.target.right - paint.target.left }
-      const contentBox = (await first.boundingBox())!
-      await expect(row).toHaveClass(/orbit-list-row-field/)
-      expect(contentBox.x).toBeCloseTo(inputBlockBox.x + 8, 1)
-      expect(fillBox.x).toBeCloseTo(inputBlockBox.x, 1)
-      expect(fillBox.x + fillBox.width).toBeCloseTo(inputBlockBox.x + inputBlockBox.width, 1)
-      await expect(fill).toHaveCSS('padding-block', '12px')
-      await expect.poll(() => fill.evaluate((element) => getComputedStyle(element).backgroundColor))
-        .not.toBe('rgba(0, 0, 0, 0)')
-
-      const glyph = row.locator('[data-icon="template"] svg')
-      await expect(glyph).toBeVisible()
-      const glyphBox = await glyph.boundingBox()
-      expect(glyphBox?.width).toBeGreaterThan(0)
-      expect(glyphBox?.height).toBeGreaterThan(0)
+      test('keeps the template pill whole, 44 high, rounded, below the checklist field and on its column', async ({ page }) => {
+        const screen = await createUntilSentence(page, words)
+        await openMoreTile(screen, words, tileName(words.habits.form.checklist))
+        const input = screen.getByPlaceholder(words.habits.form.checklistPlaceholder)
+        await expect(input).toBeVisible()
+        const group = screen.getByRole('radiogroup', { name: words.habits.flow.optional.checklist, exact: true })
+        const pill = group.getByRole('radio', { name: words.habits.flow.checklist.useTemplate, exact: true })
+        await expect(pill).toBeVisible()
+        await expect(pill).not.toContainText(/\d/)
+        await pill.hover()
+        const inputBox = (await input.boundingBox())!
+        const groupBox = (await group.boundingBox())!
+        const pillBox = (await pill.boundingBox())!
+        const column = (await input.evaluate((element) => element.closest('[data-input-root]')!.getBoundingClientRect().toJSON())) as { left: number; right: number }
+        expect(pillBox.height).toBe(44)
+        expect(pillBox.x).toBeGreaterThanOrEqual(column.left - 0.5)
+        expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(column.right + 0.5)
+        expect(groupBox.x).toBeCloseTo(column.left, 0)
+        const above = groupBox.y >= inputBox.y + inputBox.height
+        const below = groupBox.y + groupBox.height <= inputBox.y
+        expect(above || below, 'the pill stands clear of the checklist field').toBe(true)
+        expect(await pill.evaluate((element) => getComputedStyle(element).borderRadius)).toBe('24px')
+        await expect.poll(() => pill.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+        const fits = await pill.evaluate((element) => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().height <= 44)
+        expect(fits).toBe(true)
+      })
     })
-  })
+  }
 }

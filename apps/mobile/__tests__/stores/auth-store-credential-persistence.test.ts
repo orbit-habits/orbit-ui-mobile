@@ -9,7 +9,7 @@ import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
 import { queryClient, setQueryCacheScope } from '@/lib/query-client'
 import { getToken } from '@/lib/secure-store'
 import { SUPPORT_DRAFT_STORAGE_KEY } from '@/lib/support-draft-storage'
-import { clearSessionAndResetAuth, getSessionGeneration, isAuthTransitionInFlight, refreshSession, refreshSessionToken, useAuthStore, whenProfileHydrated } from '@/stores/auth-store'
+import { clearSessionAndResetAuth, getSessionGeneration, isAuthTransitionInFlight, refreshSession, refreshSessionToken, useAuthStore } from '@/stores/auth-store'
 import { useThrottleStore } from '@/stores/throttle-store'
 
 installAuthSessionHarness()
@@ -342,7 +342,7 @@ describe('mobile auth store credential persistence and refresh responses', () =>
       seedAccountContent()
       expectSessionKeptUntilProfileAnswers()
     } finally { profileResponse.release() }
-    await whenProfileHydrated()
+    await vi.waitFor(() => expectSessionCleared())
 
     expectSessionCleared()
     expect(useAuthStore.getState().isLoading).toBe(false)

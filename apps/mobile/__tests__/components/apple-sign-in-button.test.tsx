@@ -4,7 +4,7 @@ import { Platform, StyleSheet, View } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { APPLE_SIGN_IN_BUTTON, GOOGLE_SIGN_IN_BUTTON, SIGN_IN_BUTTON_HEIGHT, SIGN_IN_TITLE_SIZE, SMALL_PILL_VISIBLE_MIN, SPACING } from '@orbit/shared/theme'
+import { GOOGLE_SIGN_IN_BUTTON, SIGN_IN_BUTTON_HEIGHT, SIGN_IN_TITLE_SIZE, SMALL_PILL_VISIBLE_MIN, SPACING } from '@orbit/shared/theme'
 import { AppleSignInButton } from '@/components/auth/apple-sign-in-button'
 import { AppleSignInLogo } from '@/components/auth/apple-sign-in-logo'
 import { PillButton } from '@/components/ui/pill-button'
@@ -55,8 +55,7 @@ describe('Apple sign-in controls', () => {
     const apple = titleStyle(tree, 'auth.signInWithApple')
     const google = titleStyle(tree, 'auth.signInWithGoogle')
     expect(apple.fontSize, 'Apple and Google titles share one size').toBe(google.fontSize)
-    expect(apple.fontSize, 'Apple fixes the title at 43% of the button height').toBe(SIGN_IN_TITLE_SIZE)
-    expect(SIGN_IN_TITLE_SIZE).toBe(Math.round(SIGN_IN_BUTTON_HEIGHT * APPLE_SIGN_IN_BUTTON.titleToHeight))
+    expect(apple.fontSize, 'both titles hold the size of the sign in names').toBe(SIGN_IN_TITLE_SIZE)
     expect({ fontFamily: apple.fontFamily, lineHeight: apple.lineHeight }).toEqual({ fontFamily: google.fontFamily, lineHeight: google.lineHeight })
     TestRenderer.act(() => tree.unmount())
   })
@@ -130,7 +129,7 @@ describe('Apple sign-in controls', () => {
     expect(applePill!.width, 'both actions resolve to one outer width').toBe(googlePill!.width)
     const title = StyleSheet.flatten(tree.root.find((node: { type: unknown; props: { children: unknown } }) =>
       node.type === 'Text' && node.props.children === 'auth.signInWithApple').props.style)
-    expect(title).toMatchObject({ color: ink, fontSize: Math.round(SMALL_PILL_VISIBLE_MIN * 0.43) })
+    expect(title).toMatchObject({ color: ink, fontSize: SIGN_IN_TITLE_SIZE })
     expect(StyleSheet.flatten(tree.root.findByProps({ testID: 'apple-sign-in-logo' }).props.style)).toMatchObject({ height: SMALL_PILL_VISIBLE_MIN })
     TestRenderer.act(() => apple!.props.onPress())
     expect(onPress).toHaveBeenCalledOnce()
@@ -170,8 +169,8 @@ describe('Apple sign-in controls', () => {
       const pill = measured.controls.find((control) => control.labels.includes(label))!
       const title = measured.texts.find((text) => text.label === label)!
       const mark = measured.boxes.find((box) => box.testID === markID)!
-      expect((mark.top + mark.bottom) / 2 - pill.top, `${label} mark stays on the first line`).toBeCloseTo(SMALL_PILL_VISIBLE_MIN / 2, 4)
-      if (fontScale === 2) expect(pill.height, `${label} pill grows around its large title`).toBeGreaterThan(SMALL_PILL_VISIBLE_MIN)
+      expect((mark.top + mark.bottom) / 2 - pill.top, `${label} mark stands in the middle of the pill height`).toBeCloseTo(pill.height / 2, 1)
+      expect(title.lines, `${label} is whole in one or two lines, three on the narrowest screen at double text`).toBeLessThanOrEqual(fontScale === 2 && width < 336 ? 3 : 2)
       expect(title.clipped, `${label} is not truncated`).toBe(false)
       expect(pill.inlineClearance, `${label} keeps its inline padding`).toBeGreaterThanOrEqual(GOOGLE_SIGN_IN_BUTTON.paddingX)
       expect(title.left).toBeGreaterThanOrEqual(pill.left)

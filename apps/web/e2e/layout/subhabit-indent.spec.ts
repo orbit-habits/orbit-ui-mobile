@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { test } from './layout-test'
 import { setLayoutFixtureSession } from './profile-session'
 import { openTodayListOptions } from './hydration-guard'
+import { showTodayRows } from './today-rows'
 import { assertHabitRows, setHabitTextScale } from './subhabit-indent-geometry'
 import { measureTitleWords } from './title-word-geometry'
 import { API } from '@orbit/shared/api'
@@ -42,6 +43,7 @@ function habitRow(page: Page, title: string) {
 
 async function openFamily(page: Page) {
   await page.goto(`/?date=${date}`)
+  await showTodayRows(page)
   const parent = page.locator('[data-habit-title="Parent"]')
   await expect(parent).toBeVisible()
   const leaf = habitRow(page, child.title)

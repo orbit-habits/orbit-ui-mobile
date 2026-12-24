@@ -27,5 +27,3 @@ export const apiErrorSchema = z.object({
   errors: validationErrorsSchema.optional(),
   errorDetails: validationErrorDetailsSchema.optional(),
 })
-
-export type APIError = z.infer<typeof apiErrorSchema>

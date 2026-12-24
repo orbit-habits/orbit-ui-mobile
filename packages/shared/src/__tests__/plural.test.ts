@@ -22,16 +22,16 @@ describe('plural', () => {
 
   it('selects the singular and plural day celebration copy in both locales', () => {
     expect(new IntlMessageFormat(en.celebration.day.line, 'en').format({ count: 1 })).toBe(
-      'Your 1 habit for today is done.',
+      'You did the habit for today.',
     )
     expect(new IntlMessageFormat(en.celebration.day.line, 'en').format({ count: 2 })).toBe(
-      'All 2 habits for today are done.',
+      'You did all 2 habits for today.',
     )
     expect(new IntlMessageFormat(ptBR.celebration.day.line, 'pt-BR').format({ count: 1 })).toBe(
-      'Tudo feito: 1 hábito hoje.',
+      'Você fez o hábito de hoje.',
     )
     expect(new IntlMessageFormat(ptBR.celebration.day.line, 'pt-BR').format({ count: 2 })).toBe(
-      'Tudo feito: 2 hábitos hoje.',
+      'Você fez os 2 hábitos de hoje.',
     )
   })
 })

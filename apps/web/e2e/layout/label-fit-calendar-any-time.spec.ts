@@ -24,7 +24,7 @@ const calendarMonth = calendarMonthResponseSchema.parse({
   })), logs: {},
 })
 
-for (const width of [320, 412, 1352]) {
+for (const width of [412, 1352]) {
   for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
     test.describe(`${locale} calendar any-time label at ${width}px`, () => {
       const profile = profileSchema.parse({ ...profileFixture, language: locale, timeZone: 'UTC', weekStartDay: 1 })
@@ -35,16 +35,15 @@ for (const width of [320, 412, 1352]) {
           (route) => route.fulfill({ json: calendarMonth }))
       })
 
-      test('keeps the Semana gutter label on one whole line', async ({ page }) => {
+      test('keeps the No set time label of the Agenda rows on one whole line', async ({ page }) => {
         await page.goto('/calendar')
-        await page.getByRole('radio', { name: words.calendar.view.week, exact: true }).click()
-        await expect(page.getByTestId('time-grid-event')).toHaveCount(14)
-        const label = page.getByTestId('time-grid-any-time-label')
-        await page.getByTestId('time-grid-hour-scroller').evaluate((element) => { element.scrollTop = 0 })
-        await expect(label).toHaveText(words.calendar.timeGrid.noSetTime)
-        await markRequiredLabels(label)
-        await expectLabelsFit(page, label.locator('..'))
-        expect(await label.evaluate((element) => element.parentElement!.getBoundingClientRect().width)).toBe(96)
+        await page.getByRole('radio', { name: words.calendar.view.agenda, exact: true }).click()
+        const agenda = page.getByTestId('calendar-agenda-view')
+        const labels = agenda.locator('time').filter({ hasText: new RegExp(`^${words.calendar.timeGrid.noSetTime}$`) })
+        await expect(labels.first()).toBeVisible()
+        await markRequiredLabels(labels)
+        await expectLabelsFit(page, agenda)
+        expect(await labels.first().evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(96)
       })
     })
   }

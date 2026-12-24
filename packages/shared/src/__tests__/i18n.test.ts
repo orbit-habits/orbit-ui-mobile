@@ -74,7 +74,15 @@ describe('Portuguese ICU zero plurals', () => {
     ['habits.breakdown.createCount', 'nenhum hábito'],
     ['habits.breakdown.createdSuccess', 'nenhum hábito criado'],
     ['goals.detail.derivedStreak', 'O progresso da sequência é calculado automaticamente, então não pode ser editado aqui.'],
-    ['goals.detail.line.daysLeft', 'Pelas minhas contas, o prazo é hoje.'],
+    ['goals.detail.line.daysLeft', 'O prazo é hoje.'],
+    ['notifications.newCount', 'nenhum novo'],
+    ['calendar.pickTitle', 'Achei|nenhum evento'],
+    ['profile.orbit.keys', 'nenhuma chave de API'],
+    ['profile.keys.title', 'Nenhuma chave|ativa'],
+    ['profile.allowance.left', 'nenhuma livre'],
+    ['wrapped.slides.goals.some', 'Você não concluiu metas neste período.'],
+    ['celebration.day.line', 'O dia ficou completo.'],
+    ['pro.wrapped.goals', 'nenhuma meta|concluída'],
     ['wrapped.slides.streak.caption', 'Seu próximo registro começa uma nova sequência.'],
     ['progressScreen.streak.covered', 'Um congelamento cobriu date. Não resta nenhum.'],
     ['progressScreen.streak.automaticCovered', 'O Orbit cobriu date automaticamente com um congelamento. Não resta nenhum.'],
@@ -104,6 +112,7 @@ describe('Portuguese ICU zero plurals', () => {
     ['chat.toolResult.linkedGoalsPartial', 'Vinculei metas a 0 de 0 hábitos. Nenhum ficou de fora.'],
     ['chat.toolResult.restoredHabits', 'Restaurei 0 de 0 hábitos. Nenhum ficou de fora.'],
     ['chat.toolResult.restoredHabitsPartial', 'Restaurei 0 de 0 hábitos. Nenhum ficou de fora.'],
+    ['profile.orbit.keysWord', 'nenhuma chave de API'],
   ])
 
   it('requires an explicit zero arm in every Portuguese plural, including nested arguments', () => {
@@ -183,19 +192,19 @@ function isInstructionOrFormatExample(value: string): boolean {
 
 describe('bad-habit logging instructions', () => {
   it.each([
-    { locale: 'en', messages: en, hint: 'A habit you want to avoid. Log each slip.' },
-    { locale: 'pt-BR', messages: ptBR, hint: 'Um hábito que você quer evitar. Registre cada deslize.' },
-  ])('says a bad habit is logged when it happens in $locale', ({ messages, hint }) => {
-    expect(messages.habits.form.habitTypeAvoidHint).toBe(hint)
+    { locale: 'en', messages: en, action: 'Log slip' },
+    { locale: 'pt-BR', messages: ptBR, action: 'Registrar deslize' },
+  ])('says a bad habit is logged when it happens in $locale', ({ messages, action }) => {
+    expect(messages.habits.actions.logSlip).toBe(action)
   })
 
   it.each([
-    { locale: 'en', messages: en, instruction: 'Log each slip', cleanDays: 'each day without slips', occurrence: 'Log a slip' },
-    { locale: 'pt-BR', messages: ptBR, instruction: 'Registre cada deslize', cleanDays: 'cada dia sem deslizes', occurrence: 'Se registrar um deslize' },
+    { locale: 'en', messages: en, instruction: 'Log each slip', cleanDays: 'days without a slip', occurrence: 'logged slips' },
+    { locale: 'pt-BR', messages: ptBR, instruction: 'Registre cada deslize', cleanDays: 'dias sem deslize', occurrence: 'deslize registrado' },
   ])('uses the same slip vocabulary in help and streak goals in $locale', ({ messages, instruction, cleanDays, occurrence }) => {
     expect(messages.onboarding.featureGuide.habitsSection.badHabitsDesc).toContain(instruction)
-    expect(messages.goals.form.typeStreakHintBad).toContain(cleanDays)
-    expect(messages.goals.form.typeStreakHintBad).toContain(occurrence)
+    expect(messages.habits.cleanDays).toContain(cleanDays)
+    expect(messages.goals.form.loggedSlips).toContain(occurrence)
   })
 })
 
@@ -213,9 +222,7 @@ describe('i18n locale parity', () => {
     expect(catalog.chat.preview.summary.anytime).toBe(noDate)
     expect(catalog.chat.operation.field.is_general).toBe(noDate)
     expect(catalog.onboarding.flow.done.generalPending).toBe(task)
-    for (const message of [catalog.settings.homeScreen.showGeneral, catalog.settings.homeScreen.showGeneralDesc]) {
-      expect(message.toLowerCase()).toContain(tasks.toLowerCase())
-    }
+    expect(catalog.settings.homeScreen.showGeneral.toLowerCase()).toContain(tasks.toLowerCase())
     expect(catalog.habits.emptyGeneral.toLowerCase()).toContain(task.toLowerCase())
     for (const [key, value] of flatten(catalog)) {
       expect(value, key).not.toMatch(/sem dia fixo|sem dia certo|general habits?|hábitos? gera(?:l|is)/i)
@@ -257,6 +264,7 @@ describe('i18n locale parity', () => {
   it('keeps internal habit type names out of copy while retaining named General surfaces', () => {
     const otherMeanings = new Set([
       'preferences.general',
+      'profile.sentence.text',
       'chat.insight.overview',
       'privacy.intro.body',
       'onboarding.featureGuide.astraSection.cannotDoDesc',
@@ -533,15 +541,10 @@ describe('i18n locale parity', () => {
 })
 
 
-describe('Calendar any-time overflow names', () => {
-  it.each([{ locale: 'en', messages: en, singular: 'habit', plural: 'habits' }, { locale: 'pt-BR', messages: ptBR, singular: 'hábito', plural: 'hábitos' }])('names the hidden habits and includes the visible count in $locale', ({ locale, messages, singular, plural }) => {
-    const label = new IntlMessageFormat(messages.calendar.timeGrid.moreCountLabel, locale)
-    const visible = new IntlMessageFormat(messages.calendar.timeGrid.moreCount, locale)
-    for (const count of [0, 1, 2, 7]) {
-      const accessibleName = String(label.format({ count }))
-      expect(accessibleName.startsWith(String(visible.format({ count })))).toBe(true)
-      expect(accessibleName).toContain(count === 1 ? singular : plural)
-    }
+describe('Calendar any-time overflow label', () => {
+  it.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }])('shows the hidden count in the overflow label in $locale', ({ locale, messages }) => {
+    const label = new IntlMessageFormat(messages.calendar.timeGrid.moreLabel, locale)
+    for (const count of [0, 1, 2, 7]) expect(String(label.format({ count }))).toContain(String(count))
   })
 })
 
@@ -577,7 +580,7 @@ describe('counted message grammar', () => {
       'progressScreen.goals.position', 'progressScreen.goals.reorderMoved',
       'progressScreen.goals.reorderBoundary', 'progressScreen.achievements.xp',
       'progressScreen.achievements.progress', 'progressScreen.achievements.progressLabel',
-      'progressScreen.orbit.day',
+      'progressScreen.orbit.day', 'progressScreen.streak.nextOf', 'progressSun.title',
     ],
     formattedWeekdayNames: [
       'habits.form.understoodDay', 'habits.form.understoodDayAt',
@@ -587,14 +590,12 @@ describe('counted message grammar', () => {
     ],
     formattedMonthDays: ['habits.frequency.onMonthDays'],
     suppliedUnitOrUnitlessQuantity: [
-      'chat.goalList.progress', 'goals.progressOf', 'goals.detail.progressUpdated',
-      'goals.detail.historyProgress', 'progressScreen.goals.progress',
-      'celebration.goal.line', 'celebration.goal.lineWithoutUnit',
+      'chat.goalList.progress', 'goals.progressOf', 'progressScreen.goals.progress',
     ],
     invariantQuantifiers: [
       'notifications.bellWithCount', 'shell.composer.usage', 'shell.composer.usageWeekly',
       'habits.form.moreSelected', 'calendar.timeGrid.moreLabel',
-      'chat.preview.more', 'goals.detail.showAllHistory',
+      'chat.preview.more', 'chat.daySummary.wheelOf',
     ],
   }
 

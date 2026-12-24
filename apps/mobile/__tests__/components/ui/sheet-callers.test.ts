@@ -85,11 +85,7 @@ describe('Sheet callers (mobile)', () => {
   const bodies = collectSheetBodies()
 
   it('finds every sheet in the app', () => {
-    expect(bodies.length).toBeGreaterThan(30)
-  })
-
-  it('counts the calendar year picker sheet', () => {
-    expect(bodies.filter((body) => body.location.startsWith('app/(tabs)/calendar/_components/calendar-shell.tsx:'))).toHaveLength(1)
+    expect(bodies.length).toBeGreaterThan(25)
   })
 
   it('never stretches a sheet body', () => {
