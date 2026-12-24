@@ -537,17 +537,20 @@ describe('getTodayHabitList', () => {
     expect(queryClient.getQueryData(countKey)).toBe(2)
   })
 
-  it('checks the complete Today list at once and defers otherwise', async () => {
+  it('checks the complete Today list at once, defers a partial one, and leaves a day that no screen loaded', async () => {
     const check = vi.fn()
     const queryClient = new QueryClient()
     const items = [{ ...scheduled('a'), isCompleted: true }]
 
     expect(checkTodayAllDoneOrDefer(queryClient, today, '2025-01-01', false, check)).toBe(false)
     expect(checkTodayAllDoneOrDefer(queryClient, today, undefined, true, check)).toBe(true)
-    expect(checkTodayAllDoneOrDefer(queryClient, today, today, false, check)).toBe(true)
+    expect(checkTodayAllDoneOrDefer(queryClient, today, today, false, check)).toBe(false)
     expect(check).not.toHaveBeenCalled()
 
     queryClient.setQueryData(habitKeys.list(completeFilters), items)
+    queryClient.setQueryData(habitKeys.listTotalCount(todayFilters), 2)
+    expect(checkTodayAllDoneOrDefer(queryClient, today, today, false, check)).toBe(true)
+    expect(check).not.toHaveBeenCalled()
     queryClient.setQueryData(habitKeys.listTotalCount(todayFilters), 1)
     let finishFetch: ((value: HabitScheduleItem[]) => void) | undefined
     const inFlight = queryClient.fetchQuery({

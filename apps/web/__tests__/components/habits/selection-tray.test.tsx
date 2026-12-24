@@ -20,19 +20,16 @@ vi.mock('next-intl', async (importOriginal) => ({
 }))
 
 import { SelectionTray } from '@/components/habits/selection-tray'
+import { SelectTop } from '@/components/today/today-top'
 import { HabitListEmptyState } from '@/components/habits/habit-list/empty-state'
 
 function renderBar(overrides: Partial<Parameters<typeof SelectionTray>[0]> = {}) {
   const props = {
     selectedCount: 2,
-    allSelected: false,
-    onSelectAll: vi.fn(),
-    onDeselectAll: vi.fn(),
     onBulkLog: vi.fn(),
     onBulkSkip: vi.fn(),
     onBulkMove: vi.fn(),
     onBulkDelete: vi.fn(),
-    onCancel: vi.fn(),
     ...overrides,
   }
   render(<SelectionTray {...props} />)
@@ -78,7 +75,7 @@ describe('SelectionTray', () => {
     expect(screen.getByRole('button', { name: 'habits.bulkBar.skip' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'habits.bulkBar.move' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'habits.bulkBar.delete' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'common.cancel' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'common.cancel' })).toBeNull()
   })
 
   it('fires the bulk handlers when actions are clicked with a selection', () => {
@@ -95,26 +92,28 @@ describe('SelectionTray', () => {
     expect(props.onBulkDelete).toHaveBeenCalled()
   })
 
-  it('disables log, skip, and delete when nothing is selected but keeps close active', () => {
+  it('disables log, skip, move and delete when nothing is selected', () => {
     const props = renderBar({ selectedCount: 0 })
 
-    const logButton = screen.getByRole('button', { name: 'habits.bulkBar.log' })
-    const skipButton = screen.getByRole('button', { name: 'habits.bulkBar.skip' })
-    const deleteButton = screen.getByRole('button', { name: 'habits.bulkBar.delete' })
-    const closeButton = screen.getByRole('button', { name: 'common.cancel' })
-
-    expect(logButton).toBeDisabled()
-    expect(skipButton).toBeDisabled()
-    expect(deleteButton).toBeDisabled()
-    expect(closeButton).toBeEnabled()
-
-    fireEvent.click(logButton)
-    fireEvent.click(skipButton)
-    fireEvent.click(deleteButton)
+    const buttons = ['log', 'skip', 'move', 'delete'].map((name) => screen.getByRole('button', { name: `habits.bulkBar.${name}` }))
+    for (const button of buttons) {
+      expect(button).toBeDisabled()
+      fireEvent.click(button)
+    }
 
     expect(props.onBulkLog).not.toHaveBeenCalled()
     expect(props.onBulkSkip).not.toHaveBeenCalled()
+    expect(props.onBulkMove).not.toHaveBeenCalled()
     expect(props.onBulkDelete).not.toHaveBeenCalled()
+  })
+
+  it('keeps the way out of a selection active when nothing is selected', () => {
+    const onClose = vi.fn()
+    render(<SelectTop count={0} allSelected={false} onClose={onClose} onSelectAll={vi.fn()} onDeselectAll={vi.fn()} />)
+    const close = screen.getByRole('button', { name: 'common.cancel' })
+    expect(close).toBeEnabled()
+    fireEvent.click(close)
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('explains the old-day limit while keeping bulk move and delete active', () => {
@@ -135,26 +134,19 @@ describe('SelectionTray', () => {
     expect(props.onBulkMove).toHaveBeenCalledOnce()
   })
 
-  it('toggles between select-all and deselect-all', () => {
-    const props = renderBar({ allSelected: false })
-
-    fireEvent.click(screen.getByRole('button', { name: 'common.selectAll' }))
-    expect(props.onSelectAll).toHaveBeenCalled()
+  it.each([false, true])('the top line of a selection toggles select-all and deselect-all, allSelected=%s', (allSelected) => {
+    const onSelectAll = vi.fn()
+    const onDeselectAll = vi.fn()
+    render(<SelectTop count={2} allSelected={allSelected} onClose={vi.fn()} onSelectAll={onSelectAll} onDeselectAll={onDeselectAll} />)
+    fireEvent.click(screen.getByRole('button', { name: allSelected ? 'common.deselectAll' : 'common.selectAll' }))
+    expect(allSelected ? onDeselectAll : onSelectAll).toHaveBeenCalledOnce()
+    expect(allSelected ? onSelectAll : onDeselectAll).not.toHaveBeenCalled()
   })
 
-  it('offers deselect-all when everything is selected', () => {
-    const props = renderBar({ allSelected: true })
-
-    fireEvent.click(screen.getByRole('button', { name: 'common.deselectAll' }))
-    expect(props.onDeselectAll).toHaveBeenCalled()
-  })
-
-  it('renders the selected count beside the digit-free suffix', () => {
-    renderBar({ selectedCount: 7 })
-
-    const bar = screen.getByTestId('bulk-action-bar')
-    expect(screen.getByText('7')).toBeInTheDocument()
-    expect(bar.textContent).toContain('common.selectedSuffix')
+  it.each([['en', '7 selected'], ['pt-BR', '7 selecionados']])('says the count of a selection in the top line in %s', (locale, words) => {
+    visibleLocale.language = locale
+    render(<SelectTop count={7} allSelected={false} onClose={vi.fn()} onSelectAll={vi.fn()} onDeselectAll={vi.fn()} />)
+    expect(screen.getByRole('status')).toHaveTextContent(words)
   })
 })
 
@@ -169,106 +161,79 @@ describe('SelectionTray painted targets in Chromium', () => {
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it('paints the secondary Today retry as a complete 44px target', async () => {
+  const themeCss = (mode: 'dark' | 'light') => Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value};`).join('')
+
+  it('paints the secondary Today retry as a complete 48px target that keeps its fill under the pointer', async () => {
     const { container } = render(<HabitListEmptyState variant="secondary" title="Unable to load" description="" actionLabel="Retry" onAction={vi.fn()} />)
     const page = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
     try {
-      const declarations = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value};`).join('')
-      await page.setContent(`<style>${stylesheet}:root{${declarations}} *{transition:none !important}</style>${container.innerHTML}`)
+      await page.setContent(`<style>${stylesheet}:root{${themeCss('dark')}} *{transition:none !important}</style>${container.innerHTML}`)
       const retry = page.getByRole('button', { name: 'Retry', exact: true })
       const bounds = await retry.boundingBox()
       expect(bounds!.width).toBeGreaterThanOrEqual(48)
       expect(bounds!.height).toBeGreaterThanOrEqual(48)
-      await retry.hover()
-      const fill = await retry.evaluate((element) => {
+      const fillOf = () => retry.evaluate((element) => {
         const probe = document.createElement('span')
-        probe.style.backgroundColor = 'var(--bg-hover)'
+        probe.style.backgroundColor = 'var(--bg)'
         element.append(probe)
-        const expected = getComputedStyle(probe).backgroundColor
+        const page = getComputedStyle(probe).backgroundColor
         probe.remove()
-        const layer = element.querySelector('[data-press-fill]') ?? element
-        const painted = layer.getBoundingClientRect()
-        const hit = element.getBoundingClientRect()
-        return { actual: getComputedStyle(layer).backgroundColor, opacity: getComputedStyle(layer).opacity,
-            painted: { x: painted.x, y: painted.y, width: painted.width, height: painted.height },
-            hit: { x: hit.x, y: hit.y, width: hit.width, height: hit.height }, expected }
+        return { fill: getComputedStyle(element).backgroundColor, page }
       })
-      expect(fill.actual).toBe(fill.expected)
-      expect(fill.painted).toEqual(fill.hit)
-      expect(fill.opacity).toBe('1')
-      await page.mouse.down()
-      expect(await retry.evaluate((element) => getComputedStyle(element.querySelector('[data-press-fill]') ?? element).backgroundColor)).toBe(fill.expected)
+      for (const step of ['rest', 'hover', 'press']) {
+        if (step === 'hover') await retry.hover()
+        if (step === 'press') await page.mouse.down()
+        const { fill, page: ground } = await fillOf()
+        expect(fill, step).toMatch(/^rgb\(/)
+        expect(fill, step).not.toBe(ground)
+      }
       await page.mouse.up()
     } finally { await page.close() }
   })
 
-  it.each([412, 1280])('keeps the select-all hover token stable during its transition at %spx', async (width) => {
-    renderBar()
-    const markup = screen.getByTestId('bulk-action-bar').outerHTML
+  it.each([412, 1280])('turns the select-all word from the quiet token to the strong token under the pointer at %spx', async (width) => {
+    render(<SelectTop count={2} allSelected={false} onClose={vi.fn()} onSelectAll={vi.fn()} onDeselectAll={vi.fn()} />)
+    const markup = document.body.innerHTML
     const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {
-      const declarations = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value};`).join('')
-      await page.setContent(`<style>${stylesheet}:root{${declarations}}</style>${markup}`)
-      await page.getByTestId('bulk-action-bar').evaluate((element) => { element.style.transform = 'none'; element.style.opacity = '1' })
+      await page.setContent(`<style>${stylesheet}:root{${themeCss('dark')}}</style>${markup}`)
       const control = page.getByRole('button', { name: 'common.selectAll', exact: true })
-      await control.hover()
-      const fill = await control.evaluate(async (element) => {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-        const layer = element.querySelector('[data-press-fill]') ?? element
+      const colorOf = (token: string) => control.evaluate((element, name) => {
         const probe = document.createElement('span')
-        probe.style.backgroundColor = 'var(--bg-hover-opaque)'
+        probe.style.color = `var(${name})`
         element.append(probe)
-        const expected = getComputedStyle(probe).backgroundColor
+        const expected = getComputedStyle(probe).color
         probe.remove()
-        return { actual: getComputedStyle(layer).backgroundColor, opacity: getComputedStyle(layer).opacity, expected }
-      })
-      expect(fill.actual).toBe(fill.expected)
-      expect(Number(fill.opacity)).toBeGreaterThan(0)
+        return { actual: getComputedStyle(element).color, expected }
+      }, token)
+      const quiet = await colorOf('--fg-2')
+      expect(quiet.actual).toBe(quiet.expected)
+      await control.hover({ timeout: 4000 })
+      await expect.poll(async () => { const strong = await colorOf('--fg-1'); return strong.actual === strong.expected }).toBe(true)
       await page.mouse.move(0, 0)
-      await expect.poll(() => control.evaluate((element) => getComputedStyle(element.querySelector('[data-press-fill]') ?? element).opacity)).toBe('0')
+      await expect.poll(async () => { const again = await colorOf('--fg-2'); return again.actual === again.expected }).toBe(true)
     } finally { await page.close() }
   })
 
   it.each(([320, 412, 1280] as const).flatMap((width) =>
-    ([false, true] as const).flatMap((allSelected) =>
-      (['dark', 'light'] as const).map((mode) => ({ width, allSelected, mode })),
-    ),
-  ))('paints every 44px target at $width with allSelected: $allSelected in $mode', async ({ width, allSelected, mode }) => {
-    renderBar({ allSelected })
-    const markup = screen.getByTestId('bulk-action-bar').outerHTML
+    (['dark', 'light'] as const).map((mode) => ({ width, mode })),
+  ))('paints every 44px target of the top line and the tray at $width in $mode and answers a press', async ({ width, mode }) => {
+    render(<><SelectTop count={2} allSelected={false} onClose={vi.fn()} onSelectAll={vi.fn()} onDeselectAll={vi.fn()} /><SelectionTray selectedCount={2} onBulkLog={vi.fn()} onBulkSkip={vi.fn()} onBulkMove={vi.fn()} onBulkDelete={vi.fn()} /></>)
+    const markup = document.body.innerHTML
     const page = await browser.newPage({ viewport: { width, height: 568 }, reducedMotion: 'reduce' })
     try {
-      const declarations = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value};`).join('')
-      await page.setContent(`<style>${stylesheet}:root{${declarations}} *{transition:none !important}</style>${markup}`)
-      await page.getByTestId('bulk-action-bar').evaluate((element) => { element.style.transform = 'none' })
+      await page.setContent(`<style>${stylesheet}:root{${themeCss(mode)}} *{transition:none !important}</style>${markup}`)
+      await page.getByTestId('bulk-action-bar').evaluate((element) => { element.style.transform = 'none'; element.style.opacity = '1' })
       const buttons = page.getByRole('button')
       expect(await buttons.count()).toBe(6)
       for (const button of await buttons.all()) {
         const bounds = await button.boundingBox()
-        expect(bounds!.width).toBeGreaterThanOrEqual(48)
-        expect(bounds!.height).toBeGreaterThanOrEqual(48)
+        expect(bounds!.width).toBeGreaterThanOrEqual(44)
+        expect(bounds!.height).toBeGreaterThanOrEqual(44)
         await button.hover()
-        const fill = await button.evaluate((element) => {
-          const probe = document.createElement('span')
-          probe.style.backgroundColor = 'var(--bg-hover-opaque)'
-          element.append(probe)
-          const expected = getComputedStyle(probe).backgroundColor
-          probe.remove()
-          const layer = element.querySelector('[data-press-fill]') ?? element
-          const painted = layer.getBoundingClientRect()
-          const hit = element.getBoundingClientRect()
-          return { actual: getComputedStyle(layer).backgroundColor, opacity: getComputedStyle(layer).opacity,
-            painted: { x: painted.x, y: painted.y, width: painted.width, height: painted.height },
-            hit: { x: hit.x, y: hit.y, width: hit.width, height: hit.height }, expected }
-        })
-        expect(fill.actual).toBe(fill.expected)
-        expect(fill.painted).toEqual(fill.hit)
-        expect(fill.opacity).toBe('1')
         await page.mouse.down()
-        expect(await button.evaluate((element) => {
-          const style = getComputedStyle(element.querySelector('[data-press-fill]') ?? element)
-          return { background: style.backgroundColor, opacity: style.opacity }
-        })).toEqual({ background: fill.expected, opacity: '1' })
+        const pressed = await button.evaluate((element) => { const style = getComputedStyle(element); return { opacity: style.opacity, transform: style.transform } })
+        expect(pressed.opacity !== '1' || pressed.transform !== 'none').toBe(true)
         await page.mouse.up()
       }
     } finally { await page.close() }

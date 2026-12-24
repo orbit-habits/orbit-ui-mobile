@@ -7,11 +7,10 @@ import type { NavigationProp, ParamListBase } from 'expo-router/react-navigation
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
 import { ApiClientError, extractAuthBackendMessage, getAuthCallbackErrorKey, isValidEmail, resolveAuthLoginErrorKey,
-  deriveLoginEmailSubmission, recordLoginFailure, type LoginAttempts, type LoginCodeFailure } from '@orbit/shared/utils'
+  deriveLoginEmailSubmission, recordLoginFailure, type LoginAttempts, type LoginCodeFailure, type PreAccountSignInMethod } from '@orbit/shared/utils'
 import { LoginAttemptScope, readLoginEmailLink, type LoginAttempt, type LoginEmailLink } from '@orbit/shared/utils/login-attempt'
 import { useAuthStore, getSessionGeneration } from '@/stores/auth-store'
 import { capturePreAccountFinished } from '@/lib/posthog'
-import type { PreAccountSignInMethod } from '@orbit/shared/utils'
 import { apiClient } from '@/lib/api-client'
 import { useLoginCodeEntry } from '@/hooks/use-login-code-entry'
 import type { BackendLoginResponse } from '@orbit/shared/types/auth'

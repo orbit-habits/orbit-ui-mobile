@@ -4,10 +4,9 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import type { SegmentedControlProps } from '@orbit/shared/contracts/navigation'
-import { NextIntlClientProvider } from 'next-intl'
+import { NextIntlClientProvider, useTranslations } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { HabitViewSwitch } from '@/components/today/habit-view-switch'
 import { useUIStore } from '@/stores/ui-store'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 
@@ -278,13 +277,15 @@ describe('synchronous keyboard navigation', () => {
 function StoredView() {
   const value = useUIStore((state) => state.activeView)
   const onChange = useUIStore((state) => state.setActiveView)
-  return <HabitViewSwitch value={value} onChange={onChange} />
+  const t = useTranslations('habits')
+  return <SegmentedControl label={t('viewsLabel')} options={[{ value: 'today', label: t('viewToday') }, { value: 'all', label: t('viewAll') }, { value: 'general', label: t('viewGeneral') }]} value={value} onChange={onChange} />
 }
 
 it('keeps activeView when selecting in a folded menu and changing locale back to segments', async () => {
   let width = 100
   const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return new DOMRect(0, 0, this.hasAttribute('data-segmented-control') ? width : 0, 20)
+    if (this.hasAttribute('data-segmented-control')) return new DOMRect(0, 0, width, 20)
+    return this.parentElement?.hasAttribute('data-view-measure') ? new DOMRect([...this.parentElement.children].indexOf(this) * 60, 0, 50, 20) : new DOMRect(0, 0, 0, 20)
   })
   useUIStore.setState({ activeView: 'today' })
   const user = userEvent.setup()

@@ -1,0 +1,58 @@
+'use client'
+
+import { useState } from 'react'
+import { useTranslations } from 'next-intl'
+import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
+import { WidgetInfoOverlay } from '@/components/advanced/advanced-sections'
+import { ReferralDrawer } from '@/components/referral/referral-drawer'
+import { LeadRow } from '@/components/progress/lead-row'
+import { ListRow } from '@/components/ui/list-row'
+import { ProBadge } from '@/components/ui/pro-badge'
+import { useProfile } from '@/hooks/use-profile'
+import { useAuthStore } from '@/stores/auth-store'
+import {
+  PROFILE_NAV_ITEMS,
+  PROFILE_SUBMENUS,
+  getProfileNavItemTitleKey,
+  shouldRedirectProfileNavItem,
+} from '@orbit/shared/utils/profile-navigation'
+
+/** The four places that change Orbit as large words, and every other way out of the profile as small words in two columns. */
+export function ProfileRows() {
+  const t = useTranslations()
+  const { profile, isLoading } = useProfile()
+  const logout = useAuthStore((state) => state.logout)
+  const [showWidgetInfo, setShowWidgetInfo] = useState(false)
+  const [showInvite, setShowInvite] = useState(false)
+  if (isLoading) return null
+  const more = PROFILE_NAV_ITEMS.flatMap((item) => {
+    const redirectsToUpgrade = shouldRedirectProfileNavItem(item, profile)
+    const row = (
+      <ListRow
+        key={item.id}
+        textMode="label"
+        compact
+        chevron={false}
+        title={t(getProfileNavItemTitleKey(item, 'web'))}
+        trailing={item.proBadge && redirectsToUpgrade ? <ProBadge alwaysVisible /> : undefined}
+        href={redirectsToUpgrade ? '/upgrade?from=%2Fprofile' : item.route ?? undefined}
+        onClick={item.action === 'openWidget' ? () => setShowWidgetInfo(true) : undefined}
+      />
+    )
+    return item.id === 'wrapped' ? [row, <ShareCardEntryButton key="share-progress" />, <ListRow key="invite" textMode="label" compact chevron={false} title={t('referral.drawer.title')} onClick={() => setShowInvite(true)} />] : [row]
+  })
+  return (
+    <nav aria-label={t('nav.profile')} data-testid="profile-settings-groups" className="flex min-w-0 flex-col" style={{ gap: 24 }}>
+      <div data-testid="profile-settings-group-you" className="k-group">
+        {PROFILE_SUBMENUS.map((submenu) => <LeadRow key={submenu.id} href={submenu.route} title={t(submenu.labelKey)} />)}
+      </div>
+      <div data-testid="profile-settings-group-more" className="k-duo">
+        {more}
+        {/* eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil signOut controls this label under D42. */}
+        <ListRow textMode="label" compact chevron={false} title={t('profile.settingsRows.signOut')} onClick={() => void logout()} />
+      </div>
+      <ReferralDrawer open={showInvite} onOpenChange={setShowInvite} />
+      <WidgetInfoOverlay open={showWidgetInfo} onOpenChange={setShowWidgetInfo} t={t} />
+    </nav>
+  )
+}

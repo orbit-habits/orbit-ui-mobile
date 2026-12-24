@@ -39,7 +39,7 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
-vi.mock('@/components/ui/block-frame', () => ({
+vi.mock('@/components/chat/block-frame', () => ({
   BlockFrame: (props: Record<string, any>) => React.createElement(
     'BlockFrame',
     props,
@@ -65,6 +65,8 @@ function renderActions(actions: ActionResult[], onChipClick?: (id: string, type:
   return tree
 }
 
+function doneRows(tree: any) { return tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'operation-outcome-done') }
+
 describe('ActionChips (mobile)', () => {
   it.each([
     { type: 'UpdateChecklist', label: 'Checklist atualizado: Leitura' },
@@ -75,18 +77,15 @@ describe('ActionChips (mobile)', () => {
     { type: 'link_goals_to_habit', label: 'Metas vinculadas a Leitura' },
   ])('localizes $type with the real habit name', ({ type, label }) => {
     const tree = renderActions([makeActionResult({ type, entityName: 'Leitura' })])
-    const frame = tree.root.findByType('BlockFrame')
-    expect(renderedText(frame.props.items[0].label)).toBe(label)
+    expect(doneRows(tree)).toHaveLength(1)
+    expect(renderedText(doneRows(tree)[0].props.children)).toContain(label)
     expect(renderedText(tree.toJSON())).not.toContain(type)
   })
 
-  it('renders legacy results as one block and omits suggestions', () => {
+  it('renders legacy results as one done line and omits suggestions', () => {
     const tree = renderActions([makeActionResult(), makeActionResult({ status: 'Suggestion' })])
-    const frame = tree.root.findByType('BlockFrame')
-
-    expect(frame.props.title).toBe('chat.action.changes')
-    expect(frame.props.items).toHaveLength(1)
-    expect(frame.props.items[0].status).toBe('done')
+    expect(doneRows(tree)).toHaveLength(1)
+    expect(tree.root.findAllByType('BlockFrame')).toHaveLength(0)
   })
 
   it('uses the frame failed state without exposing a server error', () => {
@@ -142,9 +141,7 @@ describe('ActionChips (mobile)', () => {
 
   it('keeps the successful create label unchanged', () => {
     const tree = renderActions([makeActionResult({ type: 'create_habit' })])
-    const frame = tree.root.findByType('BlockFrame')
-
-    expect(renderedText(frame.props.items[0].label)).toBe('Criou Meditate')
+    expect(renderedText(doneRows(tree)[0].props.children)).toContain('Criou Meditate')
   })
 
   it('opens a successful navigable result', () => {
@@ -163,9 +160,7 @@ describe('ActionChips (mobile)', () => {
 
   it('keeps legacy content without rendering unknown operation symbols', () => {
     const tree = renderActions([makeActionResult({ type: 'UnexpectedServerSymbol' })])
-    const frame = tree.root.findByType('BlockFrame')
-
-    expect(renderedText(frame.props.items[0].label)).toBe('Meditate')
+    expect(renderedText(doneRows(tree)[0].props.children)).toContain('Meditate')
     expect(renderedText(tree.toJSON())).not.toContain('UnexpectedServerSymbol')
   })
   it.each(['UnbrokenToken'.repeat(24), 'Read extraordinarilyLongWord daily before breakfast with the people in my neighborhood'])('discloses the full attempted entity %s', async (name) => {

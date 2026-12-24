@@ -91,9 +91,3 @@ export const userCalendarSchema = z.object({
 export type UserCalendar = z.infer<typeof userCalendarSchema>
 
 export const userCalendarsSchema = z.array(userCalendarSchema)
-
-export const selectedCalendarsRequestSchema = z.object({
-  calendarIds: z.array(z.string()),
-})
-
-export type SelectedCalendarsRequest = z.infer<typeof selectedCalendarsRequestSchema>

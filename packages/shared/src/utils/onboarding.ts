@@ -32,10 +32,6 @@ export function getOnboardingDisplayTotal(): number {
   return ONBOARDING_TOTAL_STEPS
 }
 
-export function getOnboardingDisplayStep(currentStep: number): number {
-  return Math.min(Math.max(currentStep + 1, 1), ONBOARDING_TOTAL_STEPS)
-}
-
 export interface OnboardingSchedule {
   frequencyUnit: FrequencyUnit | null
   frequencyQuantity: number | null
@@ -315,7 +311,7 @@ export interface OnboardingCompleteCopy {
 
 function getOnboardingCompleteBodyKey(state: OnboardingCompleteState): string {
   if (state.skipped) return state.signedOut ? 'skippedSignedOutBody' : 'skippedBody'
-  if (state.signedOut) return 'signedOutBody'
+  if (state.signedOut && !(state.dueToday && !state.general)) return 'signedOutBody'
   if (state.general) return 'generalBody'
   if (!state.dueToday) return state.remindersOff ? 'notTodayRemindersOffBody' : 'notTodayBody'
   return state.remindersOff ? 'remindersOffBody' : 'body'
@@ -323,7 +319,7 @@ function getOnboardingCompleteBodyKey(state: OnboardingCompleteState): string {
 
 function getOnboardingCompleteTitleKey(state: OnboardingCompleteState): string {
   if (state.skipped) return state.signedOut ? 'skippedSignedOutTitle' : 'skippedTitle'
-  if (state.signedOut) return 'signedOutTitle'
+  if (state.signedOut && !(state.dueToday && !state.general)) return 'signedOutTitle'
   if (state.general) return 'generalTitle'
   return state.dueToday ? 'title' : 'notTodayTitle'
 }

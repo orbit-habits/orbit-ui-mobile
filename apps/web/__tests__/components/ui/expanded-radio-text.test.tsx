@@ -41,7 +41,6 @@ describe('expanded RadioRow personal text in Chromium', () => {
           import { useTranslations } from 'next-intl';
           import { PersonalTextDetails } from './components/ui/personal-text-details';
           import { PickerRow } from './components/ui/picker-row';
-          import { GoalLinkingField } from './components/habits/goal-linking-field';
           import { HabitDrill } from './components/habits/habit-list/habit-drill';
           import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
           import { goalKeys } from '@orbit/shared/query';
@@ -103,11 +102,6 @@ describe('expanded RadioRow personal text in Chromium', () => {
             if (composition === 'list') return <ListRow title={label} textMode="personal" />;
             if (composition === 'settings') return <ListRow title={label} textMode="personal" />;
             if (composition === 'settingsGroup') return <ListRow title={label} textMode="personal" />;
-            if (composition === 'goalPicker') {
-              const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-              client.setQueryData(goalKeys.lists(), [createMockGoal({ title: label })]);
-              return <NextIntlClientProvider locale={language} messages={copy} timeZone="UTC"><QueryClientProvider client={client}><GoalLinkingField selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={() => document.getElementById('commits').textContent += 'toggle'} /></QueryClientProvider></NextIntlClientProvider>;
-            }
             if (composition === 'drill') {
               const drill = { drillStack: ['parent'], currentParentId: 'parent', currentParent: createMockHabit({ title: label }), drillChildren: [], hasUnfilteredChildren: false, canRevealCompletedChildren: false, completedCount: 0, drillLoading: false, drillError: '', drillBack: () => document.getElementById('commits').textContent += 'back', getDrillChildren: () => [] };
               return <NextIntlClientProvider locale={language} messages={copy} timeZone="UTC"><div className="relative mx-auto w-full max-w-[740px]"><HabitDrill drill={drill} t={(key) => copy.common[key.split('.').pop()] || key} renderHabitCard={() => null} onAddSubHabit={() => {}} /></div></NextIntlClientProvider>;
@@ -149,15 +143,14 @@ describe('expanded RadioRow personal text in Chromium', () => {
     await page.locator('#root').evaluate((root, kind) => { (root as HTMLElement).dataset.composition = kind }, composition)
     await page.locator('#root').evaluate((root, language) => { (root as HTMLElement).dataset.locale = language }, locale)
     await page.addScriptTag({ content: componentScript })
-    if (composition === 'goalPicker') await page.getByRole('button').click()
-    if (['details', 'pickerDetails', 'goalPicker', 'drill'].includes(composition)) await page.locator('[data-personal-text]').first().waitFor({ timeout: 2_000 })
+    if (['details', 'pickerDetails', 'drill'].includes(composition)) await page.locator('[data-personal-text]').first().waitFor({ timeout: 2_000 })
     else if (composition === 'editorParentOwner') await page.locator('form fieldset').first().waitFor({ timeout: 2_000 })
     else await page.getByRole(composition === 'radio' ? 'radio' : 'button', { name: label, exact: !['support', 'habit', 'calendarEvent'].includes(composition) && !composition.startsWith('editorParent') }).waitFor({ timeout: 2_000 })
     await page.evaluate(() => new Promise<void>((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
     return page
   }
 
-  const wideCases = ['goalPicker', 'drill'].flatMap((composition) => (['en', 'pt-BR'] as const).flatMap((locale) =>
+  const wideCases = ['drill'].flatMap((composition) => (['en', 'pt-BR'] as const).flatMap((locale) =>
     ['sentence', 'token'].map((kind) => ({ composition, locale, kind }))))
   it.each(wideCases)('discloses only clipped $kind text in $composition after reflow in $locale', async ({ composition, locale, kind }) => {
     const label = kind === 'token' ? token : 'Read the books I chose to learn about all the places and people around the world before breakfast every morning'

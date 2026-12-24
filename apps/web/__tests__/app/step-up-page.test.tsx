@@ -37,7 +37,6 @@ const mocks = vi.hoisted(() => ({
   router: { replace: vi.fn() },
   serverAuthMutate: vi.fn(),
   heldAccountId: 'account-a',
-  guided: false,
   flowCompleted: vi.fn(),
 }))
 
@@ -53,7 +52,6 @@ vi.mock('next-intl', () => ({
 }))
 
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.profile }) }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.guided }))
 vi.mock('@/lib/posthog', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/posthog')>(), captureGuidedFlowEvent: vi.fn(), captureGuidedFlowCompleted: mocks.flowCompleted }))
 vi.mock('@/hooks/use-date-format', () => ({
   useDateFormat: () => ({ displayDate: (value: string) => `local:${value}`, displayDateNumeric: (value: string) => `numeric:${value}` }),
@@ -118,16 +116,18 @@ function enterCode(code = '123456') {
   fireEvent.change(screen.getByLabelText('codeLabel'), { target: { value: code } })
 }
 
-function shellAction() {
-  return document.querySelector<HTMLElement>('[data-flow-action]')!
-}
-
 function filledAction() {
-  return document.querySelector<HTMLButtonElement>('[data-flow-primary] button') ?? within(shellAction()).getByRole('button')
+  return screen.getByRole('button', { name: /^(confirm|resend)$/ })
 }
 
 function clickConfirm() {
   fireEvent.click(filledAction())
+}
+
+function expectOrbitOnlyInScene() {
+  const orbits = [...document.querySelectorAll('[data-orbit-state]')]
+  for (const orbit of orbits) expect(orbit.closest('[data-scene-layer]')).not.toBeNull()
+  expect(document.querySelector('[data-guided-step-up] [data-orbit-state]')).toBeNull()
 }
 
 describe('web step up screen', () => {
@@ -137,7 +137,6 @@ describe('web step up screen', () => {
     useVersionGateStore.setState(useVersionGateStore.getInitialState())
     setApiFetchTranslate((key) => key)
     mocks.operation = 'delete'
-    mocks.guided = false
     mocks.heldAccountId = 'account-a'
     mocks.router.replace = mocks.replace
     mocks.profile.email = 'person@example.com'
@@ -189,19 +188,7 @@ describe('web step up screen', () => {
     expect(screen.getByLabelText('codeLabel')).toBeDisabled()
   })
 
-  it('enables confirm only when all six digits are present', async () => {
-    const input = await renderLiveScreen()
-    const confirm = within(shellAction()).getByText('confirm').closest('button')
-
-    expect(confirm).toBeDisabled()
-    fireEvent.change(input, { target: { value: '12345' } })
-    expect(confirm).toBeDisabled()
-    fireEvent.change(input, { target: { value: '123456' } })
-    expect(confirm).toBeEnabled()
-  })
-
-  it('keeps confirm enabled with the flag on, and answers a short code with the hint beside the field and focus on the field', async () => {
-    mocks.guided = true
+  it('keeps confirm enabled, and answers a short code with the hint beside the field and focus on the field', async () => {
     const input = await renderLiveScreen()
     const confirm = filledAction()
     expect(confirm).toHaveTextContent('confirm')
@@ -224,10 +211,9 @@ describe('web step up screen', () => {
     expect(confirmRequests()).toEqual([[API.auth.confirmDeletion, { method: 'POST', body: JSON.stringify({ code: '123456' }) }, 'account-a']])
   })
 
-  it.each([false, true])('holds one filled action on the code step, and the resend stays quiet (flag %s)', async (guided) => {
-    mocks.guided = guided
+  it('holds one filled action on the code step, and the resend stays quiet', async () => {
     await renderLiveScreen(liveRecord(60_000))
-    const filled = [...document.querySelectorAll('button[data-variant="primary"]')].map((button) => button.textContent)
+    const filled = [...document.querySelectorAll('button[data-variant="primary"], button[data-variant="destructive"]')].map((button) => button.textContent)
     expect(filled).toHaveLength(1)
     for (const button of screen.getAllByText('resend').map((label) => label.closest('button'))) expect(button).toHaveAttribute('data-variant', 'ghost')
   })
@@ -255,7 +241,7 @@ describe('web step up screen', () => {
       'account-a',
     ))
     await waitFor(() => expect(input).toBeDisabled())
-    expect(shellAction().querySelector('button')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('button', { name: 'confirm' })).toHaveAttribute('aria-busy', 'true')
 
     resolveConfirmation?.({
       message: 'Account deactivated',
@@ -383,7 +369,7 @@ describe('web step up screen', () => {
     expect(mocks.router.replace).toHaveBeenCalledWith('/profile/account')
     expect(screen.queryByText('confirm')).not.toBeInTheDocument()
     expect(screen.queryByText('resend')).not.toBeInTheDocument()
-    expect(screen.queryByText('cancel')).not.toBeInTheDocument()
+    expect(screen.queryByText('stepUp.cancel')).not.toBeInTheDocument()
   })
 
   it.each(['delete', 'keys'] as const)('mounts an active %s lock without offering a new challenge', async (operation) => {
@@ -399,7 +385,7 @@ describe('web step up screen', () => {
     expect(await screen.findByText('exhaustedNotice')).toBeInTheDocument()
     expect(screen.queryByText('resend')).not.toBeInTheDocument()
     expect(mocks.serverAuthMutate).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByText(operation === 'keys' ? 'common.backToOrbit' : 'common.backToDestination:{"destination":"profile.submenus.account"}'))
+    fireEvent.click(screen.getByRole('button', { name: operation === 'keys' ? 'common.backToOrbit' : 'common.backToDestination:{"destination":"profile.submenus.account"}' }))
     expect(mocks.router.replace).toHaveBeenCalledWith(operation === 'keys' ? '/profile/ai' : '/profile/account')
   })
 
@@ -430,49 +416,41 @@ describe('web step up screen', () => {
   it('disables an expired code and uses the sole filled action for a new code', async () => {
     const input = await renderLiveScreen(liveRecord(STEP_UP_CHALLENGE_DURATION_MS))
     expect(input).toBeDisabled()
-    const action = shellAction()
-    expect(within(action).getByText('resend').closest('button')).toHaveAttribute('data-variant', 'primary')
+    expect(screen.getByRole('button', { name: 'resend' })).toHaveAttribute('data-variant', 'primary')
     expect(screen.queryByText('confirm')).not.toBeInTheDocument()
   })
 
-  it('asks the code question as the title with the flag on, and keeps the current title with the flag off', async () => {
-    mocks.guided = true
+  it('asks the code question as the title with a back arrow, and Orbit only in the scene', async () => {
     await renderLiveScreen()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('codeLabel')
     expect(screen.getByLabelText('codeLabel')).toHaveAttribute('name', 'verificationCode')
     expect(screen.getByRole('button', { name: 'common.back' })).toBeInTheDocument()
-    expect(document.querySelector('[data-orbit-state]')).toBeNull()
-    cleanup()
-    mocks.guided = false
-    await renderLiveScreen()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('title')
+    expectOrbitOnlyInScene()
   })
 
-  const progressName = () => screen.getByRole('list', { name: /^habits\.flow\.progress/ }).getAttribute('aria-label')
-
-  it('asks the code in the guided centred question layout with the flag on: the back arrow, the progress of the delete flow, one question and no eyebrow', async () => {
-    mocks.guided = true
+  it('asks the code on the moment page: the back arrow, the Confirm and Cancel words, one question and no eyebrow, and reports the step of the delete flow', async () => {
     await renderLiveScreen()
-    const flow = document.querySelector('[data-guided-step-up] [data-question-flow]')
-    expect(flow).not.toBeNull()
-    expect(flow).toHaveAttribute('data-step', 'code')
+    expect(document.querySelector('[data-guided-step-up] [data-screen="moment"]')).not.toBeNull()
+    expect(document.querySelector('[data-guided-step-up]')).toHaveAttribute('data-step', '3')
     expect(screen.getAllByRole('heading')).toHaveLength(1)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription('body:{"email":"person@example.com"}')
+    expect(screen.getByText('body:{"email":"person@example.com"}')).toBeInTheDocument()
     expect(screen.queryByText(/^eyebrow/)).not.toBeInTheDocument()
-    expect(progressName()).toBe('habits.flow.progress:{"position":3,"total":3}')
-    expect(document.querySelector('[data-flow-primary] button')).toHaveTextContent('confirm')
+    expect(screen.getByRole('button', { name: 'confirm' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'stepUp.cancel' })).toBeInTheDocument()
     expect(screen.getByText('neverShare')).toBeInTheDocument()
+    const events = vi.mocked(captureGuidedFlowEvent).mock.calls.map(([event]) => event)
+    expect(events).toContainEqual({ name: 'guided_flow_step_viewed', properties: { flow: 'delete_account', step: 'code', step_count: 3 } })
     fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
     expect(mocks.router.replace).toHaveBeenCalledWith('/profile/account')
   })
 
-  it.each([[true, '[data-guided-step-up] [data-question-flow]'], [false, '[data-shell="flow"]']] as const)('holds exactly one main landmark around the surface in every state of the real shell (flag %s)', async (guided, surface) => {
+  it('holds exactly one main landmark around the surface in every state of the real shell', async () => {
+    const surface = '[data-guided-step-up] [data-screen="moment"]'
     const expectOneMain = () => {
       const landmarks = document.querySelectorAll('main')
       expect(landmarks).toHaveLength(1)
       expect(landmarks[0]).toContainElement(document.querySelector<HTMLElement>(surface))
     }
-    mocks.guided = guided
     await renderLiveScreen()
     expectOneMain()
     enterCode()
@@ -489,47 +467,33 @@ describe('web step up screen', () => {
     expectOneMain()
   })
 
-  it('keeps the current layout with the flag off: the eyebrow, the title and the cancel link, with no flow frame', async () => {
-    await renderLiveScreen()
-    expect(document.querySelector('[data-question-flow]')).toBeNull()
-    expect(screen.getByText(/^eyebrow/)).toBeInTheDocument()
-    expect(screen.getByText('cancel')).toBeInTheDocument()
-  })
-
-  it('counts the code of an API key as its own one-step progress with the flag on', async () => {
-    mocks.guided = true
+  it('counts the code of an API key as its own one-step flow, and shows the expired and exhausted states on the same moment page', async () => {
     mocks.operation = 'keys'
     await renderLiveScreen({ operation: 'keys', sentAt: Date.now() })
-    expect(progressName()).toBe('habits.flow.progress:{"position":1,"total":1}')
-    expect(document.querySelector('[data-question-flow]')).toHaveAttribute('data-step', 'code')
-  })
-
-  it('shows the expired, exhausted and closed states in the same guided frame with the flag on', async () => {
-    mocks.guided = true
+    expect(document.querySelector('[data-guided-step-up]')).toHaveAttribute('data-step', '1')
+    expect(vi.mocked(captureGuidedFlowEvent).mock.calls.map(([event]) => event)).toContainEqual({ name: 'guided_flow_step_viewed', properties: { flow: 'api_key_create', step: 'code', step_count: 1 } })
+    cleanup()
+    mocks.operation = 'delete'
     await renderLiveScreen(liveRecord(STEP_UP_CHALLENGE_DURATION_MS + 1000))
-    expect(document.querySelector('[data-question-flow]')).toHaveAttribute('data-step', 'expired')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('expiredTitle')
-    expect(document.querySelector('[data-flow-primary] button')).toHaveTextContent('resend')
+    expect(screen.getByRole('button', { name: 'resend' })).toBeInTheDocument()
     cleanup()
     mocks.readTiming.mockReturnValue({ ...liveRecord(), exhaustedAt: Date.now() })
     render(<StepUpScreen serverAccountId={null} />)
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('exhaustedTitle')
-    expect(document.querySelector('[data-question-flow]')).toHaveAttribute('data-step', 'exhausted')
-    expect(document.querySelector('[data-flow-primary]')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^(confirm|resend)$/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /back/i }))
     expect(mocks.router.replace).toHaveBeenCalledWith('/profile/account')
   })
 
-  it('holds no mascot on the exhausted step with the flag on', async () => {
-    mocks.guided = true
+  it('draws Orbit in the scene of the exhausted step and in no other place', async () => {
     mocks.readTiming.mockReturnValue({ ...liveRecord(), exhaustedAt: Date.now() })
     render(<StepUpScreen serverAccountId={null} />)
     expect(await screen.findByText('exhaustedTitle')).toBeInTheDocument()
-    expect(document.querySelector('[data-orbit-state]')).toBeNull()
+    expectOrbitOnlyInScene()
   })
 
   it.each([false, true])('closes the delete flow with the result dialog: Orbit in Parado, the date the server set, and sign out (Pro %s)', async (pro) => {
-    mocks.guided = true
     mocks.profile.hasProAccess = pro
     await renderLiveScreen()
     enterCode()
@@ -539,38 +503,19 @@ describe('web step up screen', () => {
     expect(mocks.flowCompleted).toHaveBeenCalledExactlyOnceWith('delete_account', 3, false)
     const sentence = `result.account.${pro ? 'deletionScheduledPro' : 'deletionScheduled'}:{"date":"local:2026-09-04T03:00:00Z"}`
     expect(dialog).toHaveAccessibleDescription(sentence)
-    expect(dialog.querySelector('[data-result-dialog]')).toHaveAttribute('data-orbit-state', 'parado')
+    expect(dialog).toHaveAttribute('data-orbit-state', 'parado')
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'stepUp.signOut' })).toHaveFocus())
     fireEvent.click(within(dialog).getByRole('button', { name: 'stepUp.signOut' }))
     expect(mocks.logout).toHaveBeenCalledOnce()
 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(document.querySelector('[data-question-flow]')).toHaveAttribute('data-step', 'done')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('successTitle:{"date":"numeric:2026-09-04T03:00:00Z"}')
+    expect(document.querySelector('[data-guided-step-up]')).not.toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('profile.bye.doneTitle')
+    expect(screen.getByText(/successTitle/)).toHaveTextContent('successTitle:{"date":"numeric:2026-09-04T03:00:00Z"}')
     if (pro) expect(screen.getByText(/successPro/)).toHaveTextContent('local:2026-09-04T03:00:00Z')
     fireEvent.click(screen.getByText('signOut'))
     expect(mocks.logout).toHaveBeenCalledTimes(2)
-  })
-
-  it('opens no result dialog with the flag off', async () => {
-    await renderLiveScreen()
-    enterCode()
-    clickConfirm()
-    expect(await screen.findByText(/successTitle/)).toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-
-  it('renders the endpoint date in the device format and signs out', async () => {
-    await renderLiveScreen()
-    enterCode()
-    clickConfirm()
-
-    expect(await screen.findByText(/successTitle/)).toHaveTextContent(
-      'local:2026-09-04T03:00:00Z',
-    )
-    fireEvent.click(screen.getByText('signOut'))
-    expect(mocks.logout).toHaveBeenCalledOnce()
   })
 
   it('renders the API scheduled deletion date in the Pro success line', async () => {
@@ -585,25 +530,25 @@ describe('web step up screen', () => {
     )
   })
 
-  it('shows a pending update in its notice with no Orbit, because Orbit never sits inside a step-up', async () => {
+  it('shows a pending update in its notice with no Orbit, because Orbit stays in the scene of the page', async () => {
     useVersionGateStore.getState().markUpgradeRequired('1.5.0')
     await renderLiveScreen()
     expect(screen.getByRole('status')).toHaveTextContent('forceUpdate.banner')
-    expect(document.querySelector('[data-asset="orbit-mascot"]')).toBeNull()
+    expect(screen.getByRole('status').querySelector('[data-asset="orbit-mascot"]')).toBeNull()
+    expectOrbitOnlyInScene()
   })
 
   it('routes cancel to Profile', async () => {
     await renderLiveScreen()
-    fireEvent.click(screen.getByText('cancel'))
+    fireEvent.click(screen.getByRole('button', { name: 'stepUp.cancel' }))
     expect(mocks.replace).toHaveBeenCalledWith('/profile/account')
   })
 
-  it('confirms API key creation in the guided frame and returns to the creation handoff, and never reports the verified code as a left flow', async () => {
-    mocks.guided = true
+  it('confirms API key creation on the moment page and returns to the creation handoff, and never reports the verified code as a left flow', async () => {
     mocks.operation = 'keys'
     mocks.readTiming.mockReturnValue({ operation: 'keys', sentAt: Date.now() })
     const { unmount } = render(<StepUpScreen serverAccountId={null} />)
-    expect(document.querySelector('[data-guided-step-up] [data-question-flow]')).toHaveAttribute('data-step', 'code')
+    expect(document.querySelector('[data-guided-step-up]')).toHaveAttribute('data-step', '1')
     await screen.findByLabelText('codeLabel')
     enterCode()
     clickConfirm()

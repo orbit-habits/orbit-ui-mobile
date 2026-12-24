@@ -8,6 +8,7 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../.
 const SOURCE_ROOTS = ['apps/web/app', 'apps/web/components', 'apps/web/lib', 'apps/mobile/app', 'apps/mobile/components']
 const PILL_EXPORTS = new Set(['Button', 'PillButton', 'ThemedButton', 'PillLink'])
 const MASCOT_EXPORTS = new Set(['OrbitMascot', 'OrbitMascotIcon', 'OrbitMascotDrawing'])
+const ORANGE_PAPER = 'apps/web/components/share/share-card.tsx:'
 const PRIMARY_FILL = /bg-\[var\(--primary\)\]|(?:^|\s)bg-primary(?:\s|$)/
 const PRIMARY_STYLE_VALUE = /var\(--primary\)|\b(?:tokens|colors)\.primary\b/
 
@@ -123,10 +124,12 @@ describe('Orbit on a filled surface', () => {
     expect(findMascotOnFill('fixture.tsx', fixture)).toEqual(['fixture.tsx:2'])
   })
 
-  it('keeps every mascot in both apps off a filled pill and off a primary fill, so the moon never meets its own colour', () => {
+  it('keeps every mascot in both apps off a filled pill and off a primary fill, except the orange paper of the Wrapped share image, which the drawing "share" makes with Orbit on it', () => {
     const files = SOURCE_ROOTS.flatMap((root) => sourceFiles(resolve(repositoryRoot, root)))
     expect(files.length).toBeGreaterThan(400)
     const findings = files.flatMap((file) => findMascotOnFill(relative(repositoryRoot, file).replaceAll('\\', '/'), readFileSync(file, 'utf8')))
-    expect(findings).toEqual([])
+    const onOrangePaper = findings.filter((finding) => finding.startsWith(ORANGE_PAPER))
+    expect(onOrangePaper).toHaveLength(1)
+    expect(findings.filter((finding) => !finding.startsWith(ORANGE_PAPER))).toEqual([])
   })
 })

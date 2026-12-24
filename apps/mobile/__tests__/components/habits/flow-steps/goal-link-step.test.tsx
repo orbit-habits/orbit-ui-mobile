@@ -19,7 +19,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => i18n.t(key, params), i18n: { language: i18n.language } }),
 }))
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn() }))
-vi.mock('@/components/habits/goal-linking-field', () => ({ useLinkableGoals: () => ({ data: state.goalsQuery === 'ready' ? state.goals : undefined, isSuccess: state.goalsQuery === 'ready', isLoading: state.goalsQuery === 'loading', isError: state.goalsQuery === 'error', refetch: state.refetch }) }))
+vi.mock('@/components/habits/use-linkable-goals', () => ({ useLinkableGoals: () => ({ data: state.goalsQuery === 'ready' ? state.goals : undefined, isSuccess: state.goalsQuery === 'ready', isLoading: state.goalsQuery === 'loading', isError: state.goalsQuery === 'error', refetch: state.refetch }) }))
 vi.mock('@/components/goals/create-goal-sheet', () => ({
   CreateGoalSheet: ({ initialHabitIds = [], fromHabit, onCreated, onClose }: { initialHabitIds?: string[]; fromHabit?: { title: string }; onCreated?: (id: string, habitIds: string[]) => void; onClose: () => void }) =>
     <View testID="goal-create-flow">
@@ -33,7 +33,7 @@ const noop = () => {}
 
 function StepFlow({ view }: Readonly<{ view: FlowStepView }>) {
   return <QuestionFlow flow="habit_create" stepKey={view.stepKey ?? 'optional:goals'} question={view.question} line={view.line}
-    options={view.options} primary={view.primary} position={5} total={5} progressLabel="Passo 5 de 5" backLabel="Voltar" closeLabel="Fechar"
+    options={view.options} primary={view.primary} secondary={view.secondary} position={5} total={5} progressLabel="Passo 5 de 5" backLabel="Voltar" closeLabel="Fechar"
     direction={1} onBack={view.onBack ?? noop} onClose={noop}>{view.free}</QuestionFlow>
 }
 
@@ -51,7 +51,7 @@ type Tree = ReturnType<typeof renderNavigation>
 const plainText = (value: unknown) => (typeof value === 'string' ? value : '')
 type Host = ReturnType<Tree['hosts']>[number]
 const header = (tree: Tree) => tree.hosts().find((node) => node.props.accessibilityRole === 'header')!
-const options = (tree: Tree) => tree.hosts().filter((node) => node.props.testID === 'option-card')
+const options = (tree: Tree) => tree.hosts().filter((node) => node.props.accessibilityRole === 'checkbox' && typeof node.props.accessibilityLabel === 'string')
 const optionLabels = (tree: Tree) => options(tree).map((node) => node.props.accessibilityLabel)
 const option = (tree: Tree, label: string) => options(tree).find((node) => node.props.accessibilityLabel === label)!
 const isDisabled = (node: Host) => node.props.disabled === true || node.props.accessibilityState?.disabled === true
@@ -66,6 +66,7 @@ async function search(tree: Tree, value: string) {
   await act(async () => { input.props.onChangeText(value); await Promise.resolve() })
 }
 const row = (tree: Tree, label: string) => tree.hosts().find((node) => node.props.accessibilityLabel === label && node.props.testID !== 'option-card' && node.props.accessibilityRole === 'button' && (node.props.onPress || (node.props as { onPressedChange?: unknown }).onPressedChange))
+const createGoal = (tree: Tree) => tree.hosts().find((node) => typeof node.props.onPress === 'function' && node.props.testID?.startsWith('button-') && (node as unknown as { findAll: (test: (child: Host) => boolean) => Host[] }).findAll((child) => child.props.children === i18n.t('habits.form.createGoal')).length > 0)
 const goals = (count: number) => Array.from({ length: count }, (_, index) => createMockGoal({ id: `goal-${index + 1}`, title: `Meta ${index + 1}`, progressPercentage: index * 10 }))
 
 beforeEach(async () => {
@@ -82,7 +83,8 @@ describe('the goal step on Android', () => {
     const tree = renderNavigation(<Harness />)
     expect(header(tree).props.children).toBe(i18n.t('habits.flow.optional.goals'))
     expect(header(tree).props).toMatchObject({ accessibilityHint: i18n.t('habits.flow.goals.lineEmpty') })
-    expect(optionLabels(tree)).toEqual([i18n.t('habits.form.createGoal')])
+    expect(optionLabels(tree)).toEqual([])
+    expect(createGoal(tree)).toBeDefined()
     tree.unmount()
   })
 
@@ -104,11 +106,11 @@ describe('the goal step on Android', () => {
     state.goals = [...goals(3), createMockGoal({ id: 'done', title: 'Meta concluída', status: 'Completed' })]
     const onContinue = vi.fn()
     const tree = renderNavigation(<Harness onContinue={onContinue} />)
-    expect(header(tree).props).toMatchObject({ accessibilityHint: 'Somo o progresso dos hábitos ligados.' })
-    expect(optionLabels(tree), 'each quick goal shows its progress').toEqual(['Meta 1, 0%', 'Meta 2, 10%', 'Meta 3, 20%', 'Criar meta'])
+    expect(header(tree).props).toMatchObject({ accessibilityHint: i18n.t('habits.flow.goals.line') })
+    expect(optionLabels(tree), 'each quick goal shows its progress').toEqual(['Meta 1, 0%', 'Meta 2, 10%', 'Meta 3, 20%'])
     await tap(option(tree, 'Meta 2, 10%'))
-    expect(option(tree, 'Meta 2, 10%').props.accessibilityState).toMatchObject({ selected: true })
-    expect(optionLabels(tree), 'a press never moves the other options').toEqual(['Meta 1, 0%', 'Meta 2, 10%', 'Meta 3, 20%', 'Criar meta'])
+    expect(option(tree, 'Meta 2, 10%').props.accessibilityState).toMatchObject({ checked: true })
+    expect(optionLabels(tree), 'a press never moves the other options').toEqual(['Meta 1, 0%', 'Meta 2, 10%', 'Meta 3, 20%'])
     expect(state.selected).toEqual(['goal-2'])
     expect(onContinue).not.toHaveBeenCalled()
     await tap(byTestId(tree, 'button-primary-sm') ?? tree.hosts().find((node) => node.props.testID?.startsWith('button-primary')))
@@ -116,12 +118,13 @@ describe('the goal step on Android', () => {
     tree.unmount()
   })
 
-  it('puts the selected goals first and every goal behind the search when there are more than three', async () => {
+  it('lists every goal in order and a search when there are more than four', async () => {
     state.goals = goals(6)
     const tree = renderNavigation(<Harness initial={['goal-6']} />)
-    expect(optionLabels(tree)).toEqual(['Meta 6, 50%', 'Meta 1, 0%', 'Meta 2, 10%', 'Criar meta'])
+    expect(optionLabels(tree)).toEqual(['Meta 1, 0%', 'Meta 2, 10%', 'Meta 3, 20%', 'Meta 4, 30%', 'Meta 5, 40%', 'Meta 6, 50%'])
     await search(tree, 'meta 5')
-    await tap(row(tree, 'Meta 5'))
+    expect(optionLabels(tree)).toEqual(['Meta 5, 40%'])
+    await tap(option(tree, 'Meta 5, 40%'))
     expect(state.selected).toEqual(['goal-6', 'goal-5'])
     await search(tree, 'correr')
     expect(tree.hosts().some((node) => node.props.children === 'Nenhuma meta com esse nome.')).toBe(true)
@@ -138,17 +141,17 @@ describe('the goal step on Android', () => {
   it('dims the other goals at ten with the reason in text', async () => {
     state.goals = goals(12)
     const tree = renderNavigation(<Harness initial={goals(10).map((goal) => goal.id)} />)
-    expect(isDisabled(option(tree, 'Criar meta'))).toBe(true)
+    expect(createGoal(tree), 'no new goal past the limit').toBeUndefined()
     expect(tree.hosts().some((node) => node.props.children === 'Escolha até 10 metas')).toBe(true)
     await search(tree, 'Meta 11')
-    expect(isDisabled(row(tree, 'Meta 11')!)).toBe(true)
+    expect(isDisabled(option(tree, 'Meta 11, 100%'))).toBe(true)
     tree.unmount()
   })
 
   it('opens the goal create flow with the habit linked and returns the new goal selected', async () => {
     state.goals = goals(1)
     const tree = renderNavigation(<Harness habitId="habit-1" />)
-    await tap(option(tree, 'Criar meta'))
+    await tap(createGoal(tree))
     expect(byTestId(tree, 'goal-create-habit')?.props.children).toBe('Ler 20 páginas')
     expect(byTestId(tree, 'goal-create-linked')?.props.children).toBe('habit-1')
     await tap(tree.hosts().find((node) => node.props.accessibilityLabel === 'finish'))
@@ -159,7 +162,7 @@ describe('the goal step on Android', () => {
 
   it('selects a goal created for a habit that is not saved yet', async () => {
     const tree = renderNavigation(<Harness />)
-    await tap(option(tree, 'Criar meta'))
+    await tap(createGoal(tree))
     expect(byTestId(tree, 'goal-create-linked')?.props.children).toBe('')
     await tap(tree.hosts().find((node) => node.props.accessibilityLabel === 'finish'))
     expect(state.selected).toEqual(['new-goal'])

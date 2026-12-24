@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildAgentScopeOptions,
-  buildMcpConfigJson,
-  getMcpEndpointUrl,
-  MCP_CONFIG_TABS,
-  WIDGET_FEATURES,
-  getWidgetCopy,
+  buildAgentScopeOptions, buildMcpConfigJson, getMcpEndpointUrl, WIDGET_FEATURES, getWidgetCopy,
 } from '../utils/advanced-settings'
 
 describe('advanced settings utils', () => {
@@ -36,10 +31,6 @@ describe('advanced settings utils', () => {
     const slashes = '/'.repeat(100_000)
     expect(getMcpEndpointUrl(`https://api.useorbit.org${slashes}`)).toBe('https://api.useorbit.org/mcp')
     expect(getMcpEndpointUrl(`${slashes}x${slashes}`)).toBe(`${slashes}x/mcp`)
-  })
-
-  it('defines the supported config tabs', () => {
-    expect(MCP_CONFIG_TABS).toEqual(['web', 'code'])
   })
 
   it('groups capabilities into sorted scope options', () => {

@@ -1,6 +1,8 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { useHabitFormInteraction } from './habit-form-interaction'
 import { PillButton } from '@/components/ui/pill-button'
+import { ToolPill } from '@/components/kit/tool-pill'
 import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
 import { PressTonedView } from '@/components/motion/press-toned'
@@ -29,6 +31,7 @@ interface HabitEmojiSelectorProps {
   onSelect: (emoji: string) => void;
   isDisabled?: boolean;
   wellSize?: number;
+  quiet?: boolean;
 }
 
 function EmojiSuggestionButton({ onSuggest, canSuggest, isSuggesting, isDisabled, suggestionHint, suggestionError }: Readonly<Pick<HabitEmojiSelectorProps, 'onSuggest' | 'canSuggest' | 'isSuggesting' | 'isDisabled' | 'suggestionHint' | 'suggestionError'>>) {
@@ -65,7 +68,9 @@ export function HabitEmojiSelector({
   onSelect,
   isDisabled = false,
   wellSize = TOUCH_TARGET_MIN,
+  quiet = false,
 }: Readonly<HabitEmojiSelectorProps>) {
+  const sheetTokens = useSheetTokens()
   const { disabled, guard, isDisabled: isFormDisabled } = useHabitFormInteraction()
   isDisabled = isDisabled || disabled
   const { t } = useTranslation();
@@ -103,6 +108,9 @@ export function HabitEmojiSelector({
     <>
       <View style={{ gap: 8, maxWidth: '100%', flexShrink: 0, width: Math.max(wellSize, TOUCH_TARGET_MIN) + (onSuggest ? TOUCH_TARGET_MIN + 12 : 0) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          {quiet ? (
+            <ToolPill icon={selectedEmoji ? undefined : Smile} proposed={proposed} hint={proposed ? t('habits.form.proposedByAstra') : undefined} disabled={isDisabled} name={t('habits.form.emojiOpenPicker')} onPress={() => setPickerOpen(true)}>{selectedEmoji || t('habits.form.emoji')}</ToolPill>
+          ) : (
           <Pressable focusInset
             style={[
               styles.emojiWell,
@@ -126,6 +134,7 @@ export function HabitEmojiSelector({
               </PressTonedView>
             )}
           </Pressable>
+          )}
           <EmojiSuggestionButton onSuggest={onSuggest} canSuggest={canSuggest} isSuggesting={isSuggesting} isDisabled={isDisabled} suggestionHint={suggestionHint} suggestionError={suggestionError} />
         </View>
       </View>
@@ -137,9 +146,9 @@ export function HabitEmojiSelector({
         title={t("habits.form.emojiPickerTitle")}
         headerAccessory={selectedEmoji ? (
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-            <View style={{ alignItems: 'center', backgroundColor: tokens.bgWell, borderRadius: 999, height: 44, justifyContent: 'center', width: 44 }}><Text style={{ fontSize: 20 }}>{selectedEmoji}</Text></View>
-            <Pressable focusInset accessibilityRole="button" accessibilityLabel={t("habits.form.emojiRemove")} accessibilityState={{ disabled: isDisabled }} disabled={isDisabled} style={({ pressed }) => [{ alignItems: 'center', borderRadius: 999, overflow: 'hidden', height: TOUCH_TARGET_MIN, justifyContent: 'center', width: TOUCH_TARGET_MIN }, pressed ? { backgroundColor: tokens.bgHover } : null, isDisabled ? { opacity: 0.45 } : null]} onPress={() => onSelect("")}>
-              <Trash2 size={20} color={tokens.fg2} strokeWidth={2} />
+            <View style={{ alignItems: 'center', backgroundColor: sheetTokens.bgWell, borderRadius: 999, height: 44, justifyContent: 'center', width: 44 }}><Text style={{ fontSize: 20 }}>{selectedEmoji}</Text></View>
+            <Pressable focusInset accessibilityRole="button" accessibilityLabel={t("habits.form.emojiRemove")} accessibilityState={{ disabled: isDisabled }} disabled={isDisabled} style={({ pressed }) => [{ alignItems: 'center', borderRadius: 999, overflow: 'hidden', height: TOUCH_TARGET_MIN, justifyContent: 'center', width: TOUCH_TARGET_MIN }, pressed ? { backgroundColor: sheetTokens.bgHover } : null, isDisabled ? { opacity: 0.45 } : null]} onPress={() => onSelect("")}>
+              <Trash2 size={20} color={sheetTokens.fg2} strokeWidth={2} />
             </Pressable>
           </View>
         ) : undefined}
@@ -161,10 +170,10 @@ export function HabitEmojiSelector({
                 <Pressable focusInset
                   accessibilityRole="button"
                   accessibilityLabel={t("habits.form.emojiClearSearch")}
-                  style={({ pressed }) => [{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, borderRadius: 999, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, pressed && { backgroundColor: tokens.bgHover }]}
+                  style={({ pressed }) => [{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, borderRadius: 999, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, pressed && { backgroundColor: sheetTokens.bgHover }]}
                   onPress={() => setQuery('')}
                 >
-                  <X size={20} color={tokens.fg2} strokeWidth={2} />
+                  <X size={20} color={sheetTokens.fg2} strokeWidth={2} />
                 </Pressable>
               ) : null}
             </View>
@@ -181,7 +190,7 @@ export function HabitEmojiSelector({
                     style={({ pressed }) => [
                       styles.emojiCategoryTab,
                       selected ? styles.emojiCategoryTabActive : null,
-                      pressed ? { backgroundColor: tokens.bgHover } : null,
+                      pressed ? { backgroundColor: sheetTokens.bgHover } : null,
                     ]}
 
                     onPress={() => handleSelectCategory(category.id)}
@@ -212,7 +221,7 @@ export function HabitEmojiSelector({
                           style={({ pressed }) => [
                             styles.emojiOption,
                             selected ? styles.emojiOptionSelected : null,
-                            pressed ? { backgroundColor: tokens.bgHover } : null,
+                            pressed ? { backgroundColor: sheetTokens.bgHover } : null,
                           ]}
                           disabled={isDisabled}
                           onPress={() => handleSelectEmoji(emoji)}
@@ -223,7 +232,7 @@ export function HabitEmojiSelector({
                           }}
                           accessibilityLabel={`${t("habits.form.emoji")}: ${emoji}`}
                         >
-                          <Text style={[styles.emojiOptionText, { color: tokens.fg1 }]}>{emoji}</Text>
+                          <Text style={[styles.emojiOptionText, { color: sheetTokens.fg1 }]}>{emoji}</Text>
                         </Pressable>
                       );
                     })}

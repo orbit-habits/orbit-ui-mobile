@@ -14,7 +14,7 @@ import tailwind from '@tailwindcss/postcss'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Profile } from '@orbit/shared/types/profile'
 import type { HabitSetupSuggestion } from '@orbit/shared/types/habit'
 import { OnboardingActionsProvider, type OnboardingActions } from '@/components/onboarding/onboarding-actions-context'
@@ -39,7 +39,6 @@ const mocks = vi.hoisted(() => {
     finalFinish: undefined as (() => Promise<void>) | undefined,
     useRealPush: false,
     isOnline: true,
-    useRealShell: false,
     wide: false,
     dialogOpenChanges: vi.fn(),
     createHabit: vi.fn(),
@@ -84,7 +83,7 @@ vi.mock('@base-ui/react/dialog', async (importOriginal) => {
 
 vi.mock('next-intl', () => ({
   useLocale: () => mocks.locale,
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string, values?: Record<string, unknown>) => key === 'habits.flow.progress' ? `${key} ${String(values?.position)}/${String(values?.total)}` : key,
 }))
 vi.mock('next/navigation', async (importOriginal) => ({ ...(await importOriginal<typeof import('next/navigation')>()), useRouter: () => { const { navigate } = React.useContext(NavigationContext); return { push: navigate, replace: navigate } }, usePathname: () => new URL(React.useContext(NavigationContext).url, 'https://orbit.test').pathname, useSearchParams: () => new URL(React.useContext(NavigationContext).url, 'https://orbit.test').searchParams }))
 vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
@@ -105,44 +104,21 @@ vi.mock('@/hooks/use-push-notification-preferences', async (importOriginal) => {
     requestWebPushPermission: mocks.requestPermissionOnly,
   }
 })
-vi.mock('@/components/shell/flow-shell', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/components/shell/flow-shell')>()
-  return {
-  FlowShell: ({ header, action, notice, children }: { header: React.ReactNode; action: React.ReactNode; notice?: React.ReactNode; children: React.ReactNode }) => mocks.useRealShell ? <original.FlowShell header={header} action={action} notice={notice} mode="onboarding">{children}</original.FlowShell> : <div>{header}{notice}{children}{action}</div>,
-  }
-})
-vi.mock('@/components/shell/shell-wide', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/components/shell/shell-wide')>()
-  return { ShellWide: (props: React.ComponentProps<typeof original.ShellWide> & { tabBar?: React.ReactNode }) => mocks.useRealShell ? <original.ShellWide {...props} /> : <div>{props.children}<div data-shell-notice="">{props.notice}</div>{props.tabBar}</div> }
-})
-vi.mock('@/components/navigation/bottom-tab-bar', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/components/navigation/bottom-tab-bar')>()
-  return { BottomTabBar: (props: React.ComponentProps<typeof original.BottomTabBar>) => mocks.useRealShell ? <original.BottomTabBar {...props} /> : <nav>{props.items.map((item) => <button key={item.id} type="button" onClick={() => props.onSelect(item.id)}>{item.label}</button>)}</nav> }
-})
 vi.mock('@/components/ui/pill-button', () => ({
-  PillButton: ({ children, label, onClick, disabled, loading, variant = 'primary', size = 'md', descriptionId }: { children: React.ReactNode; label?: string; onClick: () => void; disabled?: boolean; loading?: boolean; variant?: string; size?: string; descriptionId?: string }) => <button type="button" aria-label={label} disabled={disabled || loading} onClick={onClick} data-variant={variant} data-size={size} aria-describedby={descriptionId}>{children}</button>,
+  PillButton: ({ children, label, accessibleName, 'data-proposed': dataProposed, onClick, disabled, loading, variant = 'primary', size = 'md', descriptionId }: { children: React.ReactNode; label?: string; accessibleName?: string; 'data-proposed'?: string; onClick: () => void; disabled?: boolean; loading?: boolean; variant?: string; size?: string; descriptionId?: string }) => <button type="button" aria-label={accessibleName ?? label} disabled={disabled || loading} onClick={onClick} data-variant={variant} data-size={size} data-proposed={dataProposed} aria-describedby={descriptionId}>{children}</button>,
 }))
-vi.mock('@/components/ui/quiet-link', () => ({ QuietLink: ({ children, onClick, disabled }: { children: React.ReactNode; label?: string; onClick: () => void; disabled?: boolean }) => <button type="button" disabled={disabled} onClick={onClick}>{children}</button> }))
 vi.mock('@/components/ui/toast', () => ({ Toast: ({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) => <div role="status">{message}{actionLabel ? <button type="button" onClick={onAction}>{actionLabel}</button> : null}</div> }))
-vi.mock('@/components/onboarding/onboarding-welcome', () => ({
-  OnboardingWelcome: ({ sentence, onChange }: { sentence: string; onChange: (value: string) => void }) => <input aria-label="sentence" value={sentence} onChange={(event) => onChange(event.target.value)} />,
-}))
-vi.mock('@/components/onboarding/onboarding-create-habit', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/components/onboarding/onboarding-create-habit')>()
-  return {
-  OnboardingCreateHabit: (props: React.ComponentProps<typeof original.OnboardingCreateHabit>) => {
-    if (mocks.realProposal) return <original.OnboardingCreateHabit {...props} />
-    const { emoji, proposed, schedule, canSaveRepeatWeeks, onToggleDay, onTimeChange, onIntervalWeeksChange } = props
-    return <div data-testid="schedule" data-emoji={emoji} data-proposed={proposed} data-can-save-repeat-weeks={String(canSaveRepeatWeeks)} data-interval-weeks={String(schedule.intervalWeeks)}><button type="button" onClick={() => onToggleDay('Monday')}>Monday</button><button type="button" onClick={() => onIntervalWeeksChange(2)}>Every 2 weeks</button><input aria-label="time" onChange={(event) => onTimeChange(event.target.value)} /></div>
-  }
-} })
-vi.mock('@/components/onboarding/onboarding-remind', () => ({ OnboardingRemind: ({ state }: { state: string }) => <div data-testid="reminder-state">{state}</div> }))
 vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: ({ onFinish, ref }: { onFinish: (destination?: string) => Promise<void>; ref?: React.Ref<{ exit: (destination?: string) => void }> }) => {
   mocks.finalFinish = onFinish
   React.useImperativeHandle(ref, () => ({ exit: (destination?: string) => { void onFinish(destination) } }))
   return <div data-testid="pro-step"><button type="button" onClick={() => void onFinish()}>enter-day</button></div>
 } }))
 vi.mock('@/components/onboarding/onboarding-complete', () => ({ OnboardingComplete: ({ dueToday, general, onFinish }: { dueToday: boolean; general: boolean; onFinish: () => void }) => <div data-testid="done" data-due-today={String(dueToday)} data-general={String(general)}><button type="button" onClick={onFinish}>finish</button></div> }))
+
+async function reminderScreen() {
+  await waitFor(() => expect(document.querySelector('[data-onboarding-flow]')).toHaveAttribute('data-view', 'remind'))
+  return screen.getByRole('heading', { level: 1 })
+}
 
 function actions(): OnboardingActions {
   return {
@@ -177,26 +153,41 @@ function mount(isLive: boolean) {
 async function reachReminder(isLive: boolean) {
   if (isLive) mocks.profile.aiMessagesUsed = mocks.profile.aiMessagesLimit
   mount(isLive)
-  fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-  fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'create' }))
-  await screen.findByTestId('reminder-state')
+  typePhrase('Walk every Monday at 18:00')
+  fireEvent.click(await answerOpenStepsUntilCreate())
+  await reminderScreen()
 }
 
-const COUNTER_PATTERN = /^Orbit · \d{2} \/ \d{2}$/
 const originalTimeZone = process.env.TZ
 
-function isCounter(element: Element | null): boolean {
-  return element?.tagName === 'SPAN' && COUNTER_PATTERN.test(String(element.textContent))
+const flowView = () => document.querySelector('[data-onboarding-flow]')!.getAttribute('data-view')
+function progress() {
+  const [, position, total] = /(\d+)\/(\d+)$/.exec(screen.getByRole('progressbar').getAttribute('aria-label')!)!
+  return { position: Number(position), total: Number(total) }
+}
+const pick = (name: string) => fireEvent.click(screen.queryByRole('button', { name }) ?? screen.getByRole('radio', { name }))
+const dayButton = (day: string) => screen.getByRole('button', { name: `onboarding.flow.when.daysLong.${day}` })
+const sentenceWords = () => within(screen.getByRole('heading', { level: 1 })).getAllByRole('button')
+const emojiWell = () => screen.getByRole('button', { name: 'habits.form.emojiOpenPicker' })
+const typePhrase = (value: string) => {
+  fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value } })
+  fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
 }
 
-function headerCounter(): string {
-  return String(screen.getByText((_, element) => isCounter(element)).textContent)
+async function answerOpenStepsUntilCreate(mode = 'fixed') {
+  for (let guard = 0; guard < 6; guard += 1) {
+    await act(async () => {})
+    const create = screen.queryByRole('button', { name: 'onboarding.flow.create' })
+    if (create) return create
+    if (flowView() === 'mode') pick(`onboarding.flow.guided.mode.${mode}`)
+    else pick('onboarding.flow.continue')
+  }
+  return screen.getByRole('button', { name: 'onboarding.flow.create' })
 }
 
 async function reachDone(isLive: boolean) {
   await reachReminder(isLive)
-  fireEvent.click(screen.getByRole('button', { name: 'remind.deny' }))
+  fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.remind.deny' }))
   await screen.findByTestId('done')
 }
 
@@ -212,7 +203,6 @@ describe('OnboardingFlow state model', () => {
   beforeEach(() => {
     mocks.useRealPush = false
     mocks.isOnline = true
-    mocks.useRealShell = false
     mocks.wide = false
     vi.clearAllMocks()
     useVersionGateStore.setState(useVersionGateStore.getInitialState())
@@ -238,106 +228,10 @@ describe('OnboardingFlow state model', () => {
     mocks.subscribe.mockResolvedValue({ supported: true, subscribed: true, permission: 'granted', status: 'registered' })
     mocks.requestPermissionOnly.mockResolvedValue('granted')
     useOnboardingDraftStore.getState().reset()
+    useOnboardingDraftStore.setState({ introSeen: true })
     useAppToastStore.setState({ currentToast: null, queue: [] })
     useUIStore.setState({ openOverlayIds: [] })
     mocks.liveActions.mockReturnValue(actions())
-  })
-
-  describe('onboarding popup safe-area geometry', () => {
-    let browserLaunch: BrowserLaunch | undefined
-    let browser: Browser
-    let stylesheet: string
-    registerChromeLaunchHook(beforeAll, async (launch) => { browserLaunch = launch; browser = await launch })
-    beforeAll(async () => {
-      const source = resolve(process.cwd(), 'app/globals.css')
-      stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-    })
-    afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
-
-    it.each([320, 412, 1440].flatMap((width) => ['ltr', 'rtl'].flatMap((direction) =>
-      [1, 2, 3].map((step) => ({ width, direction, step, arrowTranslation: direction === 'rtl' ? '-1px' : '1px' })))))(
-      'keeps the header ordered at $width on step $step in $direction', async ({ width, direction, step, arrowTranslation }) => {
-        mocks.useRealShell = true
-        await act(async () => { mount(false) })
-        if (step > 1) {
-          fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-          fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-        }
-        if (step === 3) {
-          fireEvent.click(screen.getByRole('button', { name: 'create' }))
-          await screen.findByTestId('reminder-state')
-        }
-        const page = await browser.newPage({ viewport: { width, height: 915 } })
-        try {
-          await page.setContent(`<html dir="${direction}"><style>${stylesheet}</style>${screen.getByRole('dialog').outerHTML}</html>`)
-          const geometry = await page.evaluate(() => {
-            const header = document.querySelector('[data-shell-header]')!
-            const counter = [...header.querySelectorAll('span')].find((node) => /^Orbit · \d{2} \/ \d{2}$/.test(node.textContent))!
-            const back = header.querySelector('button[aria-label="back"]')
-            const bounds = (element: Element) => {
-              const rect = element.getBoundingClientRect()
-              return { left: rect.left, right: rect.right, width: rect.width, height: rect.height }
-            }
-            const buttons = [...header.querySelectorAll('button')]
-            return { header: bounds(header), counter: bounds(counter), back: back ? bounds(back) : null,
-              arrowScale: back ? getComputedStyle(back.querySelector('svg')!).scale : null,
-              arrowTranslate: back ? getComputedStyle(back.querySelector('svg')!).translate : null,
-              skip: buttons.find((button) => button.textContent === 'skip') ? bounds(buttons.at(-1)!) : null,
-              lastLabel: buttons.at(-1)?.textContent }
-          })
-          expect(geometry.counter.left).toBeGreaterThanOrEqual(geometry.header.left)
-          expect(geometry.counter.right).toBeLessThanOrEqual(geometry.header.right)
-          if (step === 1) expect(geometry.back).toBeNull()
-          else {
-            expect(geometry.back!.width).toBe(48)
-            expect(geometry.back!.height).toBeGreaterThanOrEqual(48)
-            if (direction === 'ltr') expect(geometry.back!.right).toBeLessThanOrEqual(geometry.counter.left)
-            else expect(geometry.back!.left).toBeGreaterThanOrEqual(geometry.counter.right)
-            expect(geometry.arrowScale).toBe(direction === 'rtl' ? '-1 1' : 'none')
-            expect(geometry.arrowTranslate).toBe(arrowTranslation)
-          }
-          if (step < 3) {
-            expect(geometry.lastLabel).toBe('skip')
-            if (direction === 'ltr') expect(geometry.skip!.left).toBeGreaterThan(geometry.counter.right)
-            else expect(geometry.skip!.right).toBeLessThan(geometry.counter.left)
-            expect(geometry.skip!.left).toBeGreaterThanOrEqual(geometry.header.left)
-            expect(geometry.skip!.right).toBeLessThanOrEqual(geometry.header.right)
-          } else expect(geometry.skip).toBeNull()
-        } finally { await page.close() }
-      },
-    )
-
-    it.each([320, 412, 600].flatMap((width) => [24, 48].flatMap((top) =>
-      ['decision', 'done'].map((step) => ({ width, top, step })))))(
-      'applies one top inset in the real $step shell at $width with top $top', async ({ width, top, step }) => {
-        mocks.useRealShell = true
-        if (step === 'done') await reachDone(false)
-        else await act(async () => { mount(false) })
-        const popup = screen.getByRole('dialog')
-        const page = await browser.newPage({ viewport: { width, height: 915 } })
-        try {
-          const session = await page.context().newCDPSession(page)
-          await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom: 34, left: 0, right: 0 } })
-          await page.setContent(`<style>${stylesheet}</style>${popup.outerHTML}`)
-          const geometry = await page.evaluate(() => {
-            const shell = document.querySelector('[data-shell="wide"]')!.getBoundingClientRect()
-            const header = document.querySelector('[data-shell-header]')?.getBoundingClientRect()
-            const scroller = document.querySelector('[data-shell-scroller]')!.getBoundingClientRect()
-            const bottom = document.querySelector('[data-shell-bottom]')!.getBoundingClientRect()
-            return { shellTop: shell.top, shellBottom: shell.bottom, contentTop: header?.top ?? scroller.top,
-              bottom: bottom.bottom, controls: [...document.querySelectorAll('[data-shell-bottom] :is(a[href], button)')]
-                .map((control) => control.getBoundingClientRect().bottom) }
-          })
-          expect(geometry.contentTop).toBe(top)
-          expect(geometry.shellTop).toBe(0)
-          expect(geometry.shellBottom).toBe(915)
-          expect(geometry.bottom).toBe(915)
-          expect(geometry.controls.length).toBeGreaterThan(0)
-          if (step === 'done') expect(geometry.controls).toHaveLength(4)
-          for (const bottom of geometry.controls) expect(bottom).toBeLessThanOrEqual(915 - 34)
-        } finally { await page.close() }
-      },
-    )
   })
 
   it.each(['suggestion', 'creation'])('announces a stale %s once before onboarding completes', async (operation) => {
@@ -351,10 +245,10 @@ describe('OnboardingFlow state model', () => {
     const dialog = await screen.findByRole('dialog')
     const region = dialog.querySelector('[data-update-live-region]')
     expect(region).toBeEmptyDOMElement()
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'continue' })) })
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Walk every Monday at 18:00' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' })) })
     if (operation === 'creation') {
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'create' })) })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.create' })) })
     }
     expect(region).toHaveTextContent('errors.api.appUpdated')
     expect(screen.getAllByText('errors.api.appUpdated')).toHaveLength(1)
@@ -378,11 +272,13 @@ describe('OnboardingFlow state model', () => {
     mocks.anonymousAvailable = reason !== 'offline'
     mocks.anonymous.mockRejectedValue(new Error(reason))
     mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    expect(await screen.findByTestId('schedule')).toHaveAttribute('data-proposed', 'false')
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Walk every Monday at 18:00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+    await waitFor(() => expect(flowView()).toBe('summary'))
+    expect(emojiWell()).not.toHaveAttribute('data-proposed')
+    expect(document.querySelector('.k-say .k-add')).toBeNull()
     expect(mocks.suggest).not.toHaveBeenCalled()
-    expect(headerCounter()).toBe('Orbit · 02 / 03')
+    expect(progress()).toEqual({ position: 2, total: 3 })
   })
 
   it.each([
@@ -397,16 +293,16 @@ describe('OnboardingFlow state model', () => {
     mocks.locale = locale
     mocks.realProposal = true
     mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: sentence } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    const sunday = await screen.findByRole('button', { name: 'when.daysLong.sunday' })
-    expect(sunday).toHaveAttribute('aria-pressed', 'false')
-    for (const day of ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']) {
-      expect(screen.getByRole('button', { name: `when.daysLong.${day}` })).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: sentence } })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+    await waitFor(() => expect(flowView()).toBe('mode'))
+    pick('onboarding.flow.guided.mode.fixed')
+    for (const day of ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']) {
+      expect(dayButton(day)).toHaveAttribute('aria-pressed', 'false')
     }
-    fireEvent.click(screen.getByRole('button', { name: 'when.daysLong.monday' }))
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
-    await screen.findByTestId('reminder-state')
+    fireEvent.click(dayButton('monday'))
+    fireEvent.click(await answerOpenStepsUntilCreate())
+    await reminderScreen()
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'] }))
   })
 
@@ -419,17 +315,14 @@ describe('OnboardingFlow state model', () => {
     mocks.anonymousAvailable = true
     mocks.anonymous.mockResolvedValue({ emoji: '📖', frequencyUnit: 'Day', frequencyQuantity: 1, days: ['Monday'], isFlexible: false, flexibleTarget: null, dueTime: '18:00', subHabits: [], checklistItems: [] })
     mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: sentence } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    const speaker = (await screen.findByText('when.astraRead')).parentElement!.querySelector('[data-asset="orbit-mascot"]')
-    expect(speaker).toBeVisible()
-    expect(speaker!.closest('[aria-hidden="true"]')).not.toBeNull()
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: sentence } })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+    await waitFor(() => expect(flowView()).toBe('summary'))
     expect(screen.queryByRole('img', { name: /^(Astra|Orbit)$/ })).toBeNull()
-    expect(screen.getByText(title)).toBeVisible()
-    expect(screen.getByText('when.astraRead')).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(new RegExp(title, 'i'))
     expect(mocks.anonymous).toHaveBeenCalledWith({ title: sentence, language: locale })
     expect(mocks.suggest).not.toHaveBeenCalled()
-    expect(headerCounter()).toBe('Orbit · 02 / 03')
+    expect(progress()).toEqual({ position: 2, total: 3 })
     expect(screen.queryByText(/meetAstra/)).toBeNull()
   })
 
@@ -466,12 +359,12 @@ describe('OnboardingFlow state model', () => {
     vi.stubGlobal('fetch', vi.fn())
     holdAccount('user-1')
     render(<RetainedOnboardingOverlay />)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-    expect(screen.getByLabelText('sentence')).toHaveValue('Walk every Monday at 18:00')
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Walk every Monday at 18:00' } })
+    expect(screen.getByLabelText('onboarding.flow.guided.what.question')).toHaveValue('Walk every Monday at 18:00')
 
     await replaceAccountWith('user-2')
 
-    expect(screen.getByLabelText('sentence')).toHaveValue('')
+    expect(screen.getByLabelText('onboarding.flow.guided.what.question')).toHaveValue('')
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -481,11 +374,11 @@ describe('OnboardingFlow state model', () => {
     mocks.suggest.mockResolvedValue({ emoji: path === 'suggested' ? '🌱' : null, frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] })
     if (path === 'failed') mocks.suggest.mockRejectedValue(new Error('Unavailable'))
     mount(path !== 'signed-out')
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Get ready for the run' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    const create = await screen.findByRole('button', { name: 'create' })
-    expect(screen.getByTestId('schedule')).toHaveAttribute('data-emoji', path === 'suggested' ? '🌱' : '◎')
-    expect(screen.getByTestId('schedule')).toHaveAttribute('data-proposed', String(path === 'empty' || path === 'suggested'))
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Get ready for the run' } })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+    const create = await answerOpenStepsUntilCreate()
+    expect(emojiWell().textContent).toBe(path === 'suggested' ? '🌱' : 'habits.form.emoji')
+    expect(emojiWell().hasAttribute('data-proposed')).toBe(path === 'suggested')
     expect(mocks.createHabit).not.toHaveBeenCalled()
     fireEvent.click(create)
     await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ emoji: path === 'suggested' ? '🌱' : null })))
@@ -493,44 +386,45 @@ describe('OnboardingFlow state model', () => {
 
   it('never shows or saves a repeat interval a signed-out draft cannot carry', async () => {
     mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Clean every 3 weeks on Monday' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    const screenProps = screen.getByTestId('schedule')
-    expect(screenProps).toHaveAttribute('data-can-save-repeat-weeks', 'false')
-    expect(screenProps).toHaveAttribute('data-interval-weeks', '1')
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
+    typePhrase('Clean every 3 weeks on Monday')
+    await answerOpenStepsUntilCreate()
+    fireEvent.click(sentenceWords()[1]!)
+    pick('onboarding.flow.guided.mode.fixed')
+    expect(dayButton('monday')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: 'onboarding.flow.when.intervalMore' })).toBeNull()
+    fireEvent.click(await answerOpenStepsUntilCreate())
     await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ intervalWeeks: 1, days: ['Monday'] })))
   })
 
   it('keeps the repeat interval for a signed-in run, which saves it', async () => {
     mocks.profile.aiMessagesUsed = mocks.profile.aiMessagesLimit
     mount(true)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Clean every 3 weeks on Monday' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    expect(screen.getByTestId('schedule')).toHaveAttribute('data-can-save-repeat-weeks', 'true')
-    expect(screen.getByTestId('schedule')).toHaveAttribute('data-interval-weeks', '3')
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
+    typePhrase('Clean every 3 weeks on Monday')
+    await answerOpenStepsUntilCreate()
+    fireEvent.click(sentenceWords()[1]!)
+    pick('onboarding.flow.guided.mode.fixed')
+    expect(screen.getByRole('button', { name: 'onboarding.flow.when.intervalMore' })).toBeInTheDocument()
+    fireEvent.click(await answerOpenStepsUntilCreate())
     await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ intervalWeeks: 3 })))
   })
 
   it('never offers a reminder to a habit with no day of its own', async () => {
     mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Meditate at 07:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
-    expect(await screen.findByTestId('reminder-state')).toHaveTextContent('no-day')
-    expect(screen.queryByRole('button', { name: 'remind.allow' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'remind.setDays' })).toBeInTheDocument()
+    typePhrase('Meditate at 07:00')
+    fireEvent.click(await answerOpenStepsUntilCreate())
+    expect(await reminderScreen()).toHaveTextContent('onboarding.flow.remind.noDayTitle')
+    expect(screen.queryByRole('button', { name: 'onboarding.flow.guided.remind.allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'onboarding.flow.remind.setDays' })).toBeInTheDocument()
   })
 
   it('tells the done screen a weekday habit that skips today is not in the day', async () => {
     vi.setSystemTime(new Date(2026, 8, 16))
     mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday and Thursday at 18:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
-    await screen.findByTestId('reminder-state')
-    fireEvent.click(screen.getByRole('button', { name: 'remind.deny' }))
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Walk every Monday and Thursday at 18:00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.create' }))
+    await reminderScreen()
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.remind.deny' }))
     await waitFor(() => expect(screen.getByTestId('done')).toHaveAttribute('data-due-today', 'false'))
     expect(screen.getByTestId('done')).toHaveAttribute('data-general', 'false')
   })
@@ -569,11 +463,10 @@ describe('OnboardingFlow state model', () => {
 
   it('never tells the done screen a habit with no day is in the day', async () => {
     mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Meditate at 07:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
-    expect(await screen.findByTestId('reminder-state')).toHaveTextContent('no-day')
-    fireEvent.click(screen.getByRole('button', { name: 'remind.continue' }))
+    typePhrase('Meditate at 07:00')
+    fireEvent.click(await answerOpenStepsUntilCreate())
+    expect(await reminderScreen()).toHaveTextContent('onboarding.flow.remind.noDayTitle')
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.remind.continue' }))
     await waitFor(() => expect(screen.getByTestId('done')).toBeInTheDocument())
     expect(screen.getByTestId('done')).toHaveAttribute('data-due-today', 'false')
     expect(screen.getByTestId('done')).toHaveAttribute('data-general', 'true')
@@ -584,7 +477,7 @@ describe('OnboardingFlow state model', () => {
     const dialog = screen.getByRole('dialog')
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() => {
-      expect(screen.queryByLabelText('sentence')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('onboarding.flow.guided.what.question')).not.toBeInTheDocument()
       expect(dialog).not.toBeInTheDocument()
     })
     expect(mocks.finishOnboarding).toHaveBeenCalledOnce()
@@ -597,11 +490,11 @@ describe('OnboardingFlow state model', () => {
     const dialog = screen.getByRole('dialog')
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() => expect(mocks.finishOnboarding).toHaveBeenCalledOnce())
-    expect(screen.getByLabelText('sentence')).toBeInTheDocument()
+    expect(screen.getByLabelText('onboarding.flow.guided.what.question')).toBeInTheDocument()
     expect(dialog).toBeInTheDocument()
     await act(async () => { finish() })
     await waitFor(() => {
-      expect(screen.queryByLabelText('sentence')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('onboarding.flow.guided.what.question')).not.toBeInTheDocument()
       expect(dialog).not.toBeInTheDocument()
     })
     expect(mocks.finishOnboarding).toHaveBeenCalledOnce()
@@ -628,7 +521,7 @@ describe('OnboardingFlow state model', () => {
     mocks.profile.hasProAccess = false
     mocks.finishOnboarding.mockRejectedValueOnce(Object.assign(new Error('Account changed'), { code: 'ACCOUNT_CHANGED', status: 409 }))
     mount(true)
-    fireEvent.click(screen.getByRole('button', { name: 'skip' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
     await screen.findByTestId('done')
     fireEvent.click(screen.getByRole('button', { name: 'finish' }))
     await screen.findByTestId('pro-step')
@@ -651,7 +544,7 @@ describe('OnboardingFlow state model', () => {
   it.each(['trial', 'free'])('Skip reaches Done then the final %s step before completion', async (plan) => {
     Object.assign(mocks.profile, createMockProfile({ hasProAccess: plan === 'trial', isTrialActive: plan === 'trial', isLifetimePro: false }))
     mount(true)
-    fireEvent.click(screen.getByRole('button', { name: 'skip' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
     await screen.findByTestId('done')
     expect(mocks.finishOnboarding).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'finish' }))
@@ -661,151 +554,104 @@ describe('OnboardingFlow state model', () => {
     await waitFor(() => expect(mocks.finishOnboarding).toHaveBeenCalledOnce())
   })
 
-  it('names the wide Done sidebar conversation row like the compact entry and opens the conversation after the final step', async () => {
-    mocks.useRealShell = true
-    mocks.wide = true
+  it('keeps the Done screen until the final step finishes', async () => {
     mocks.profile.hasProAccess = false
     await reachDone(true)
-    const row = screen.getByRole('button', { name: 'shell.astraButton.open' })
-    expect(row).toHaveAttribute('data-shell-astra-row')
-    fireEvent.click(row)
+    fireEvent.click(screen.getByRole('button', { name: 'finish' }))
     await screen.findByTestId('pro-step')
     expect(mocks.navigate).not.toHaveBeenCalled()
+    expect(mocks.finishOnboarding).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'enter-day' }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/?orbit=open'))
+    await waitFor(() => expect(mocks.finishOnboarding).toHaveBeenCalledOnce())
+    await waitFor(() => expect(screen.queryByTestId('pro-step')).toBeNull())
   })
 
-  it('keeps the selected Done tab until the final step finishes', async () => {
-    mocks.profile.hasProAccess = false
-    await reachDone(true)
-    fireEvent.click(screen.getByRole('button', { name: 'nav.calendar' }))
-    await screen.findByTestId('pro-step')
-    expect(mocks.navigate).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'enter-day' }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/calendar'))
-  })
-
-  it('counts each rendered decision once and drops the counter on the done screen', async () => {
+  it('counts each rendered decision once and drops the progress bar on the done screen', async () => {
     mount(false)
-    expect(headerCounter()).toBe('Orbit · 01 / 03')
-    expect(screen.getByText('Orbit')).toHaveAttribute('translate', 'no')
-    expect(screen.getByLabelText('sentence')).toBeInTheDocument()
+    expect(progress()).toEqual({ position: 1, total: 3 })
+    expect(screen.getByLabelText('onboarding.flow.guided.what.question')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Meditate at 07:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    expect(headerCounter()).toBe('Orbit · 02 / 03')
-    expect(screen.getByTestId('schedule')).toBeInTheDocument()
+    typePhrase('Meditate at 07:00')
+    expect(flowView()).toBe('mode')
+    expect(progress()).toEqual({ position: 2, total: 4 })
 
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
-    await screen.findByTestId('reminder-state')
-    expect(headerCounter()).toBe('Orbit · 03 / 03')
+    fireEvent.click(await answerOpenStepsUntilCreate())
+    await reminderScreen()
+    expect(progress().position).toBe(progress().total)
 
-    fireEvent.click(screen.getByRole('button', { name: 'remind.continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.remind.continue' }))
     await screen.findByTestId('done')
-    expect(screen.queryByText((_, element) => isCounter(element))).toBeNull()
+    expect(screen.queryByRole('progressbar')).toBeNull()
   })
 
-  it('explains the empty continue action and moves the account action into the signed-out stack', () => {
+  it('explains the empty continue action and keeps the account action in the signed-out stack', () => {
     mount(false)
-    const continueButton = screen.getByRole('button', { name: 'continue' })
-    const reason = screen.getByText('what.continueReason')
-    const accountButton = screen.getByRole('button', { name: 'what.haveAccount' })
-    expect(continueButton).toBeDisabled()
-    expect(continueButton).toHaveAttribute('aria-describedby', reason.id)
-    expect(reason).toHaveClass('text-sm', 'text-[var(--fg-3)]', 'text-center')
-    expect(continueButton.parentElement).toContainElement(accountButton)
+    const continueButton = screen.getByRole('button', { name: 'onboarding.flow.continue' })
+    const accountButton = screen.getByRole('button', { name: 'onboarding.flow.what.haveAccount' })
     expect(accountButton).toHaveAttribute('data-variant', 'ghost')
-    expect(reason.previousElementSibling).toContainElement(accountButton)
-    expect(accountButton.nextElementSibling).toBe(continueButton)
+    expect(continueButton.parentElement).toContainElement(accountButton)
+    fireEvent.click(continueButton)
+    expect(screen.getByText('onboarding.flow.what.continueReason')).toBeInTheDocument()
+    expect(flowView()).toBe('what')
 
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk' } })
-    expect(screen.queryByText('what.continueReason')).not.toBeInTheDocument()
-    expect(continueButton).not.toHaveAttribute('aria-describedby')
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Walk' } })
+    expect(screen.queryByText('onboarding.flow.what.continueReason')).not.toBeInTheDocument()
   })
 
   it('ends device onboarding when choosing sign-in', () => {
     useOnboardingDraftStore.setState({ onboardingLocallyDone: false })
     mount(false)
-    fireEvent.click(screen.getByRole('button', { name: 'what.haveAccount' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.what.haveAccount' }))
     expect(useOnboardingDraftStore.getState().onboardingLocallyDone).toBe(true)
   })
 
   it('hides the account action for a signed-in account', () => {
     mount(true)
-    expect(screen.queryByRole('button', { name: 'what.haveAccount' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'onboarding.flow.what.haveAccount' })).not.toBeInTheDocument()
   })
 
-  it('puts icon-only Back before the counter and keeps Skip last', async () => {
+  it('puts icon-only Back before the progress bar and keeps Skip last', async () => {
     mount(false)
-    expect(screen.queryByRole('button', { name: 'back' })).toBeNull()
-    const counter = screen.getByText((_, element) => isCounter(element))
-    const header = counter.parentElement!.parentElement!
-    expect(header.querySelectorAll('button')).toHaveLength(1)
-    expect(header.querySelector('button')).toBe(screen.getByRole('button', { name: 'skip' }))
+    expect(screen.queryByRole('button', { name: 'onboarding.flow.back' })).toBeNull()
+    const header = () => screen.getByRole('progressbar').parentElement!
+    expect(header().querySelectorAll('button')).toHaveLength(1)
+    expect(header().querySelector('button')).toBe(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
 
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    const back = screen.getByRole('button', { name: 'back' })
+    typePhrase('Walk every Monday at 18:00')
+    const back = screen.getByRole('button', { name: 'onboarding.flow.back' })
     expect(back.textContent).toBe('')
     expect(back.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-    expect(header.querySelectorAll('button')).toEqual(expect.objectContaining({ 0: back, 1: screen.getByRole('button', { name: 'skip' }) }))
-    expect(back.compareDocumentPosition(counter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'skip' })).toHaveAttribute('data-variant', 'ghost')
-    expect(screen.getByRole('button', { name: 'skip' })).toHaveAttribute('data-size', 'sm')
+    expect([...header().querySelectorAll('button')]).toEqual([back, screen.getByRole('button', { name: 'onboarding.flow.skip' })])
+    expect(back.compareDocumentPosition(screen.getByRole('progressbar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
-    await screen.findByTestId('reminder-state')
-    expect(screen.getByRole('button', { name: 'back' }).textContent).toBe('')
-    expect(header.querySelectorAll('button')).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'back' }))
-    expect(screen.getByTestId('schedule')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'back' }))
-    expect(screen.queryByRole('button', { name: 'back' })).toBeNull()
-    expect(screen.getByLabelText('sentence')).toHaveValue('Walk every Monday at 18:00')
-  })
-
-  it('fills the Back control on the shared control hover timing instead of snapping', () => {
-    mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    const back = screen.getByRole('button', { name: 'back' })
-    expect(back.className).not.toContain('transition-none')
-    expect(back.className).toContain('transition-[background-color]')
-    expect(back.className).toContain('duration-[var(--dur-hover-control)]')
-    expect(back.className).toContain('ease-[var(--ease-standard)]')
-  })
-
-  it('wraps each step body in the onboarding step stage', () => {
-    mount(false)
-    expect(screen.getByLabelText('sentence').closest('[data-onboarding-step]')).toHaveAttribute('data-onboarding-step', '0')
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    const stage = screen.getByTestId('schedule').closest('[data-onboarding-step]')!
-    expect(stage).toHaveAttribute('data-onboarding-step', '1')
+    fireEvent.click(await answerOpenStepsUntilCreate())
+    await reminderScreen()
+    expect(screen.getByRole('button', { name: 'onboarding.flow.back' }).textContent).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.back' }))
+    expect(flowView()).toBe('summary')
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.back' }))
+    expect(flowView()).toBe('what')
+    expect(screen.queryByRole('button', { name: 'onboarding.flow.back' })).toBeNull()
+    expect(screen.getByLabelText('onboarding.flow.guided.what.question')).toHaveValue('Walk every Monday at 18:00')
   })
 
   it('uses a ghost button for the reminder deny action', async () => {
     await reachReminder(false)
-    expect(screen.getByTestId('reminder-state')).toHaveTextContent('ask')
-    expect(screen.getByRole('button', { name: 'remind.deny' })).toHaveAttribute('data-variant', 'ghost')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('onboarding.flow.guided.remind.question')
+    expect(screen.getByRole('button', { name: 'onboarding.flow.remind.deny' })).toHaveAttribute('data-variant', 'ghost')
   })
 
   it('records a Pro account completion before Done without a router callback', async () => {
-    mocks.useRealShell = true
     holdAccount('native-link-pro-account')
     Object.assign(mocks.profile, createMockProfile({ hasCompletedOnboarding: false, hasProAccess: true, plan: 'pro' }))
     let completeAccount!: () => void
     mocks.recordCompletion.mockImplementationOnce(() => new Promise<void>((resolve) => { completeAccount = resolve }))
     await reachReminder(true)
-    fireEvent.click(screen.getByRole('button', { name: 'remind.deny' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.remind.deny' }))
     await waitFor(() => expect(mocks.recordCompletion).toHaveBeenCalledOnce())
     expect(screen.queryByTestId('done')).not.toBeInTheDocument()
     await act(async () => { completeAccount() })
     await screen.findByTestId('done')
-    for (const link of screen.getAllByRole('link', { name: 'nav.calendar' })) {
-      expect(link).toHaveAttribute('href', '/calendar')
-      expect(fireEvent.click(link, { metaKey: true })).toBe(true)
-    }
     expect(mocks.navigate).not.toHaveBeenCalled()
     expect(mocks.finishOnboarding).not.toHaveBeenCalled()
     expect(screen.getByTestId('done')).toBeInTheDocument()
@@ -815,11 +661,11 @@ describe('OnboardingFlow state model', () => {
     let completeAccount!: () => void
     mocks.recordCompletion.mockImplementationOnce(() => new Promise<void>((resolve) => { completeAccount = resolve }))
     mount(true)
-    fireEvent.click(screen.getByRole('button', { name: 'skip' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
     await waitFor(() => expect(mocks.recordCompletion).toHaveBeenCalledOnce())
-    expect(screen.getByRole('button', { name: 'skip' })).toBeDisabled()
-    expect(screen.getByLabelText('sentence').closest('[inert]')).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'skip' }))
+    expect(screen.getByRole('button', { name: 'onboarding.flow.skip' }).closest('[inert]')).not.toBeNull()
+    expect(screen.getByLabelText('onboarding.flow.guided.what.question').closest('[inert]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(mocks.recordCompletion).toHaveBeenCalledOnce()
     expect(mocks.finishOnboarding).not.toHaveBeenCalled()
@@ -828,7 +674,6 @@ describe('OnboardingFlow state model', () => {
   })
 
   it.each(['offline queue', 'profile refresh'] as const)('retains the paid Pro source through %s until a plain exit', async (completion) => {
-    mocks.useRealShell = true
     holdAccount('paid-pro-source')
     const profile = createMockProfile({ hasCompletedOnboarding: false, hasProAccess: true, plan: 'pro' })
     Object.assign(mocks.profile, profile)
@@ -843,11 +688,10 @@ describe('OnboardingFlow state model', () => {
     }
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const source = render(<QueryClientProvider client={queryClient}><OwningComposition /></QueryClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: 'skip' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
     await screen.findByTestId('done')
     source.rerender(<QueryClientProvider client={queryClient}><OwningComposition completed /></QueryClientProvider>)
     expect(screen.getByTestId('done')).toBeInTheDocument()
-    for (const link of screen.getAllByRole('link', { name: 'nav.calendar' })) expect(fireEvent.click(link, { metaKey: true })).toBe(true)
     expect(mocks.finishOnboarding).not.toHaveBeenCalled()
     expect(mocks.navigate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'finish' }))
@@ -861,17 +705,16 @@ describe('OnboardingFlow state model', () => {
   it('keeps the current step and offers recovery when recording completion fails', async () => {
     mocks.recordCompletion.mockRejectedValueOnce(new Error('unavailable'))
     mount(true)
-    fireEvent.click(screen.getByRole('button', { name: 'skip' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
     await screen.findByText('completionFailed')
     expect(screen.queryByTestId('done')).not.toBeInTheDocument()
     expect(mocks.navigate).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'errorScreen.reload' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'skip' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
     await screen.findByTestId('done')
   })
 
-  it.each(['signed-out Done', 'signed-in unfinished Done', 'signed-in Pro pending'] as const)('preserves native destination activation from %s in both shells', async (mode) => {
-    mocks.useRealShell = true
+  it.each(['signed-out Done', 'signed-in unfinished Done', 'signed-in Pro pending'] as const)('keeps the finish of %s across a new context', async (mode) => {
     const isLive = mode !== 'signed-out Done'
     if (isLive) {
       holdAccount('native-link-account')
@@ -882,19 +725,9 @@ describe('OnboardingFlow state model', () => {
       fireEvent.click(screen.getByRole('button', { name: 'finish' }))
       await screen.findByTestId('pro-step')
     }
-    const expectedStep = mode === 'signed-in Pro pending' ? 'pro-step' : 'done'
-    const links = screen.getAllByRole('link', { name: /^nav\.(calendar|today|progress|profile)$/ })
-    expect(links).toHaveLength(8)
-    for (const link of links) {
-      for (const activation of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }]) {
-        expect(activation.button === 1 ? fireEvent(link, new MouseEvent('auxclick', { bubbles: true, cancelable: true, ...activation })) : fireEvent.click(link, activation)).toBe(true)
-        expect(screen.getByTestId(expectedStep)).toBeInTheDocument()
-      }
-    }
     expect(mocks.navigate).not.toHaveBeenCalled()
     expect(mocks.finishOnboarding).not.toHaveBeenCalled()
     if (isLive) {
-      expect(screen.getAllByRole('link', { name: 'nav.calendar' })[0]).toHaveAttribute('href', '/calendar')
       function PendingInNewContext() { return useOnboardingProPending() ? <RetainedOnboardingOverlay finalStepOnly /> : <span>first step would be owed</span> }
       expect(mocks.profile).toHaveProperty('hasCompletedOnboarding', false)
       cleanup()
@@ -902,7 +735,6 @@ describe('OnboardingFlow state model', () => {
       expect(screen.queryByText('first step would be owed')).not.toBeInTheDocument()
       expect(screen.getAllByTestId('pro-step')).toHaveLength(1)
     } else {
-      expect(links[0]).toHaveAttribute('href', '/login?from=onboarding')
       const persistedDraft = localStorage.getItem('orbit-onboarding-draft')!
       const persisted = JSON.parse(persistedDraft)
       expect(persisted.state.onboardingLocallyDone).toBe(true)
@@ -913,27 +745,6 @@ describe('OnboardingFlow state model', () => {
       await screen.findByText('new context sign-in')
       expect(mocks.navigate).not.toHaveBeenCalled()
     }
-  })
-
-  it.each([
-    ['calendario', 'nav.calendar', '/calendar'],
-    ['hoje', 'nav.today', '/'],
-  ])('finishes onboarding and closes the overlay before the %s tab navigates', async (_id, label, route) => {
-    await reachDone(true)
-    fireEvent.click(screen.getByRole('button', { name: label }))
-
-    await waitFor(() => expect(mocks.finishOnboarding).toHaveBeenCalledOnce())
-    expect(mocks.navigate).toHaveBeenCalledWith(route)
-    await waitFor(() => expect(screen.queryByTestId('done')).toBeNull())
-  })
-
-  it('sends a signed-out tab through the sign-in handoff rather than a protected route', async () => {
-    await reachDone(false)
-    fireEvent.click(screen.getByRole('button', { name: 'nav.calendar' }))
-
-    await waitFor(() => expect(mocks.finishOnboarding).toHaveBeenCalledOnce())
-    expect(mocks.navigate).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.queryByTestId('done')).toBeNull())
   })
 
   it('finishes onboarding and closes the overlay from the done button', async () => {
@@ -948,11 +759,11 @@ describe('OnboardingFlow state model', () => {
     let resolveSuggestion!: (value: HabitSetupSuggestion) => void
     mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
     mount(true)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk 3 times a week' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    expect(screen.getByRole('button', { name: 'create' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Walk 3 times a week' } })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+    expect(screen.getByRole('button', { name: 'onboarding.flow.create' })).toBeTruthy()
     await act(async () => { resolveSuggestion({ emoji: '🚶', frequencyUnit: 'Week', frequencyQuantity: 1, days: [], isFlexible: true, flexibleTarget: 3, dueTime: null, subHabits: [], checklistItems: [] }) })
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.create' }))
     await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({
       frequencyUnit: 'Week', frequencyQuantity: 3, intervalWeeks: 1, isFlexible: true,
     })))
@@ -970,44 +781,49 @@ describe('OnboardingFlow state model', () => {
     it('keeps the day the person picked and does not mark the schedule as proposed', async () => {
       const release = holdAnswer()
       mount(true)
-      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
-      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
+      typePhrase('Read')
+      pick('onboarding.flow.guided.mode.fixed')
+      fireEvent.click(dayButton('monday'))
       await release()
-      expect(screen.getByTestId('schedule')).toHaveAttribute('data-proposed', 'false')
-      fireEvent.click(screen.getByRole('button', { name: 'create' }))
+      expect(document.querySelector('fieldset.k-week')).not.toHaveAttribute('data-proposed')
+      fireEvent.click(await answerOpenStepsUntilCreate())
       await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ days: ['Monday'] })))
     })
 
     it.each([
-      { path: 'Back', steps: ['back', 'continue'] },
-      { path: 'Create', steps: ['create', 'back', 'back', 'continue'] },
-      { path: 'an edit that is typed back', steps: ['back', 'Reads', 'Read', 'continue'] },
+      { path: 'Back', steps: ['phrase', 'continue'] },
+      { path: 'Create', steps: ['create', 'phrase', 'continue'] },
+      { path: 'an edit that is typed back', steps: ['phrase', 'Reads', 'Read', 'continue'] },
     ])('keeps the day on Continue with the phrase of a settled read after $path', async ({ steps }) => {
       mocks.realProposal = true
       const release = holdAnswer()
       mount(true)
-      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
-      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-      fireEvent.click(screen.getByRole('button', { name: 'when.daysLong.monday' }))
+      typePhrase('Read')
+      pick('onboarding.flow.guided.mode.fixed')
+      fireEvent.click(dayButton('monday'))
       await release()
       for (const step of steps) {
-        if (step.startsWith('Read')) fireEvent.change(screen.getByLabelText('sentence'), { target: { value: step } })
-        else fireEvent.click(screen.getByRole('button', { name: step }))
-        if (step === 'create') await screen.findByTestId('reminder-state')
+        if (step === 'create') { fireEvent.click(await answerOpenStepsUntilCreate()); await reminderScreen() }
+        else if (step === 'phrase') { while (flowView() !== 'what') fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.back' })) }
+        else if (step.startsWith('Read')) fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: step } })
+        else fireEvent.click(screen.getByRole('button', { name: `onboarding.flow.${step}` }))
       }
-      expect(screen.getByRole('button', { name: 'when.daysLong.monday' })).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.click(await answerOpenStepsUntilCreate())
+      await waitFor(() => expect(mocks.createHabit.mock.calls.length + mocks.updateHabit.mock.calls.length).toBeGreaterThan(0))
+      const saved = mocks.updateHabit.mock.calls.at(-1)?.[1] ?? mocks.createHabit.mock.calls.at(-1)?.[0]
+      expect(saved).toEqual(expect.objectContaining({ days: ['Monday'] }))
     })
 
     it('keeps the interval the person set', async () => {
       const release = holdAnswer()
       mount(true)
-      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read every Monday' } })
-      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Every 2 weeks' }))
+      typePhrase('Read every Monday')
+      await answerOpenStepsUntilCreate()
+      fireEvent.click(sentenceWords()[1]!)
+      pick('onboarding.flow.guided.mode.fixed')
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.when.intervalMore' }))
       await release()
-      expect(screen.getByTestId('schedule')).toHaveAttribute('data-interval-weeks', '2')
-      fireEvent.click(screen.getByRole('button', { name: 'create' }))
+      fireEvent.click(await answerOpenStepsUntilCreate())
       await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ intervalWeeks: 2 })))
     })
 
@@ -1015,27 +831,28 @@ describe('OnboardingFlow state model', () => {
       const release = holdAnswer()
       mocks.suggest.mockReturnValueOnce(new Promise<HabitSetupSuggestion>(() => {}))
       mount(true)
-      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
-      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-      fireEvent.click(screen.getByRole('button', { name: 'back' }))
-      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk' } })
-      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
+      fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Read' } })
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.back' }))
+      fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Walk' } })
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
       await release()
-      expect(screen.getByTestId('schedule')).toHaveAttribute('data-emoji', '◎')
-      expect(screen.getByTestId('schedule')).toHaveAttribute('data-proposed', 'false')
+      await answerOpenStepsUntilCreate()
+      expect(emojiWell().textContent).toBe('habits.form.emoji')
+      expect(emojiWell()).not.toHaveAttribute('data-proposed')
     })
 
     it('takes nothing from an answer that arrives after the habit is saved', async () => {
       const release = holdAnswer()
       mount(true)
-      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Read' } })
-      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-      fireEvent.click(screen.getByRole('button', { name: 'create' }))
-      await screen.findByTestId('reminder-state')
+      fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Read' } })
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+      fireEvent.click(await answerOpenStepsUntilCreate())
+      await reminderScreen()
       await release()
-      fireEvent.click(screen.getByRole('button', { name: 'back' }))
-      expect(screen.getByTestId('schedule')).toHaveAttribute('data-emoji', '◎')
-      expect(screen.getByTestId('schedule')).toHaveAttribute('data-proposed', 'false')
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.back' }))
+      expect(emojiWell().textContent).toBe('habits.form.emoji')
+      expect(emojiWell()).not.toHaveAttribute('data-proposed')
     })
   })
 
@@ -1045,9 +862,9 @@ describe('OnboardingFlow state model', () => {
   ])('persists the exact Astra cadence', async (suggestion, expected) => {
     mocks.suggest.mockResolvedValue(suggestion)
     mount(true)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Astra cadence' } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'create' }))
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Astra cadence' } })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'onboarding.flow.create' }))
     await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining(expected)))
     const request = mocks.createHabit.mock.calls[0]?.[0]
     expect(request).not.toHaveProperty('isGeneral')
@@ -1064,9 +881,9 @@ describe('OnboardingFlow state model', () => {
   ] as const)('keeps %s the person typed in the sentence when the Orbit suggestion proposes another value', async (_field, sentence, expected) => {
     mocks.suggest.mockResolvedValue({ emoji: '🌿', frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] })
     mount(true)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: sentence } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'create' }))
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: sentence } })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'onboarding.flow.create' }))
     await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining(expected)))
   })
 
@@ -1075,14 +892,15 @@ describe('OnboardingFlow state model', () => {
     ['flexible', 'Walk 3 times a week at 18:00'],
   ])('sends explicit fixed mode when correcting a %s habit after Back', async (_mode, sentence) => {
     mount(false)
-    fireEvent.change(screen.getByLabelText('sentence'), { target: { value: sentence } })
-    fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
-    await screen.findByTestId('reminder-state')
+    typePhrase(sentence)
+    fireEvent.click(await answerOpenStepsUntilCreate())
+    await reminderScreen()
 
-    fireEvent.click(screen.getByRole('button', { name: 'back' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Monday' }))
-    fireEvent.click(screen.getByRole('button', { name: 'create' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.back' }))
+    fireEvent.click(sentenceWords()[1]!)
+    pick('onboarding.flow.guided.mode.fixed')
+    fireEvent.click(dayButton('monday'))
+    fireEvent.click(await answerOpenStepsUntilCreate())
 
     await waitFor(() => expect(mocks.updateHabit).toHaveBeenCalledWith(
       'habit-1',
@@ -1090,12 +908,12 @@ describe('OnboardingFlow state model', () => {
     ))
   })
 
-  it.each([true, false])('removes Skip after a habit exists when isLive=%s', async (isLive) => {
+  it.each([true, false])('closes with the saved habit, not as a skip, after a habit exists when isLive=%s', async (isLive) => {
     await reachReminder(isLive)
-    expect(screen.queryByRole('button', { name: 'skip' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'back' }))
-    expect(screen.getByTestId('schedule')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'skip' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.skip' }))
+    await screen.findByTestId('done')
+    expect(mocks.createHabit).toHaveBeenCalledOnce()
+    expect(mocks.updateHabit).toHaveBeenCalledWith('habit-1', expect.objectContaining({ reminderEnabled: false }))
   })
 
   it('offers reminder permission in anonymous onboarding through the real push state hook', async () => {
@@ -1108,7 +926,7 @@ describe('OnboardingFlow state model', () => {
       register: vi.fn(async () => registration), ready: Promise.resolve(registration),
     } })
     await reachReminder(false)
-    const allow = await screen.findByRole('button', { name: 'remind.allow' })
+    const allow = await screen.findByRole('button', { name: 'onboarding.flow.guided.remind.allow' })
     fireEvent.click(allow)
     await waitFor(() => expect(mocks.requestPermissionOnly).toHaveBeenCalledOnce())
     expect(mocks.subscribe).not.toHaveBeenCalled()
@@ -1116,7 +934,7 @@ describe('OnboardingFlow state model', () => {
 
   it('asks for browser permission on the signed-out path', async () => {
     await reachReminder(false)
-    fireEvent.click(screen.getByRole('button', { name: 'remind.allow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.guided.remind.allow' }))
     await waitFor(() => expect(mocks.requestPermissionOnly).toHaveBeenCalledOnce())
     expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining({ reminderEnabled: false }))
     expect(mocks.updateHabit).toHaveBeenCalledWith('habit-1', expect.objectContaining({ reminderEnabled: true }))
@@ -1125,8 +943,8 @@ describe('OnboardingFlow state model', () => {
   it('shows a denied permission outcome instead of reporting success', async () => {
     mocks.subscribe.mockResolvedValue({ supported: true, subscribed: false, permission: 'denied', status: 'denied' })
     await reachReminder(true)
-    fireEvent.click(screen.getByRole('button', { name: 'remind.allow' }))
-    expect(await screen.findByTestId('reminder-state')).toHaveTextContent('denied')
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.guided.remind.allow' }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('onboarding.flow.remind.deniedTitle'))
     expect(mocks.updateHabit).toHaveBeenCalledWith('habit-1', expect.objectContaining({ reminderEnabled: false }))
     expect(screen.queryByTestId('done')).toBeNull()
   })
@@ -1134,28 +952,28 @@ describe('OnboardingFlow state model', () => {
   it('does not offer Allow when permission was already refused', async () => {
     mocks.push.permission = 'denied'
     await reachReminder(true)
-    expect(screen.getByTestId('reminder-state')).toHaveTextContent('refused')
-    expect(screen.queryByRole('button', { name: 'remind.allow' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('refused')
+    expect(screen.queryByRole('button', { name: 'onboarding.flow.guided.remind.allow' })).toBeNull()
   })
 
   it('does not offer Allow on an unsupported device', async () => {
     mocks.push.supported = false
     await reachReminder(true)
-    expect(screen.getByTestId('reminder-state')).toHaveTextContent('unsupported')
-    expect(screen.queryByRole('button', { name: 'remind.allow' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('unsupported')
+    expect(screen.queryByRole('button', { name: 'onboarding.flow.guided.remind.allow' })).toBeNull()
   })
 
   it('keeps registration failure separate from denial', async () => {
     mocks.subscribe.mockRejectedValue(new Error('registration failed'))
     await reachReminder(true)
-    fireEvent.click(screen.getByRole('button', { name: 'remind.allow' }))
-    expect(await screen.findByTestId('reminder-state')).toHaveTextContent('failed')
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.guided.remind.allow' }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('onboarding.flow.remind.failedTitle'))
     expect(mocks.updateHabit).toHaveBeenCalledWith('habit-1', expect.objectContaining({ reminderEnabled: false }))
   })
 
   it.each([true, false])('persists Not now as reminders off when isLive=%s', async (isLive) => {
     await reachReminder(isLive)
-    fireEvent.click(screen.getByRole('button', { name: 'remind.deny' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.remind.deny' }))
     await waitFor(() => expect(mocks.updateHabit).toHaveBeenCalledWith('habit-1', expect.objectContaining({ reminderEnabled: false })))
   })
 
@@ -1167,18 +985,17 @@ describe('OnboardingFlow state model', () => {
     })
     mount(true)
 
-    expect(screen.getByTestId('reminder-state')).toHaveTextContent('failed')
-    expect(screen.queryByRole('button', { name: 'back' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('failed')
+    expect(screen.queryByRole('button', { name: 'onboarding.flow.back' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.retry' }))
 
     await waitFor(() => expect(mocks.subscribe).toHaveBeenCalledOnce())
     await waitFor(() => expect(mocks.finishOnboarding).toHaveBeenCalledOnce())
   })
 
-  it.each(['retry', 'remind.continue'])('dismisses the retained paid Pro recovery session after %s succeeds', async (choice) => {
+  it.each(['onboarding.flow.retry', 'onboarding.flow.remind.continue'])('dismisses the retained paid Pro recovery session after %s succeeds', async (choice) => {
     let completeRecovery!: () => void
     mocks.finishOnboarding.mockImplementationOnce(() => new Promise<void>((resolve) => { completeRecovery = resolve }))
-    mocks.useRealShell = true
     holdAccount('paid-pro-recovery')
     const profile = createMockProfile({ hasCompletedOnboarding: true, hasProAccess: true, plan: 'pro', isTrialActive: false })
     Object.assign(mocks.profile, profile)
@@ -1190,7 +1007,7 @@ describe('OnboardingFlow state model', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const source = render(<QueryClientProvider client={queryClient}><RetainedRecoverySource profile={profile} /></QueryClientProvider>)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByTestId('reminder-state')).toHaveTextContent('failed')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('failed')
     fireEvent.click(screen.getByRole('button', { name: choice }))
     await waitFor(() => expect(mocks.finishOnboarding).toHaveBeenCalledOnce())
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -1199,7 +1016,7 @@ describe('OnboardingFlow state model', () => {
     await screen.findByText('destination ready')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(mocks.finishOnboarding).toHaveBeenCalledOnce()
-    expect(mocks.subscribe).toHaveBeenCalledTimes(choice === 'retry' ? 1 : 0)
+    expect(mocks.subscribe).toHaveBeenCalledTimes(choice === 'onboarding.flow.retry' ? 1 : 0)
     expect(useOnboardingDraftStore.getState().pushRegistrationFailed).toBe(false)
     expect(useOnboardingDraftStore.getState().habits).toEqual([])
     source.unmount()
@@ -1221,12 +1038,12 @@ describe('OnboardingFlow state model', () => {
     else mocks.finishOnboarding.mockRejectedValueOnce(new Error('completion failed'))
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={queryClient}><RetainedRecoverySource profile={profile} /></QueryClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.retry' }))
     await waitFor(() => expect(mocks.subscribe).toHaveBeenCalledOnce())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'retry' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'onboarding.flow.retry' })).toBeEnabled())
     expect(mocks.finishOnboarding).toHaveBeenCalledTimes(failure === 'completion' ? 1 : 0)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByTestId('reminder-state')).toHaveTextContent('failed')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('failed')
     expect(screen.queryByText('destination ready')).not.toBeInTheDocument()
     expect(useOnboardingDraftStore.getState().pushRegistrationFailed).toBe(true)
     expect(useOnboardingDraftStore.getState().habits).toHaveLength(1)
@@ -1237,8 +1054,8 @@ describe('OnboardingFlow state model', () => {
     mocks.subscribe.mockReturnValue(new Promise((resolve) => { resolveSubscription = resolve }))
     await reachReminder(true)
 
-    fireEvent.click(screen.getByRole('button', { name: 'remind.allow' }))
-    const notNow = screen.getByRole('button', { name: 'remind.deny' })
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.guided.remind.allow' }))
+    const notNow = screen.getByRole('button', { name: 'onboarding.flow.remind.deny' })
     expect(notNow).toBeDisabled()
     fireEvent.click(notNow)
     expect(mocks.updateHabit).not.toHaveBeenCalled()
@@ -1254,10 +1071,10 @@ describe('OnboardingFlow state model', () => {
     mocks.subscribe.mockReturnValue(new Promise((resolve) => { resolveSubscription = resolve }))
     await reachReminder(true)
 
-    fireEvent.click(screen.getByRole('button', { name: 'remind.allow' }))
-    fireEvent.click(screen.getByRole('button', { name: 'back' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.guided.remind.allow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.back' }))
 
-    expect(screen.getByTestId('reminder-state')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
     expect(screen.queryByTestId('schedule')).toBeNull()
 
     resolveSubscription({ supported: true, subscribed: true, permission: 'granted', status: 'registered' })
@@ -1316,7 +1133,7 @@ describe('login context through the owning onboarding layouts', () => {
     await resetAuthStore()
     localStorage.clear()
     document.cookie = 'referral_code=;max-age=0;path=/'
-    useOnboardingDraftStore.setState(useOnboardingDraftStore.getInitialState())
+    useOnboardingDraftStore.setState({ ...useOnboardingDraftStore.getInitialState(), introSeen: true })
     await useOnboardingDraftStore.persist.rehydrate()
     mocks.navigate.mockReset()
     mocks.profileAvailable = false
@@ -1330,13 +1147,13 @@ describe('login context through the owning onboarding layouts', () => {
     await waitFor(() => expect(screen.getByLabelText('Current URL')).toHaveTextContent('/onboarding?ref=friend-42&returnUrl=%2Fcalendar'))
     expect(screen.queryByText(/Entrar/)).not.toBeInTheDocument()
     if (exit === 'shortcut') {
-      fireEvent.click(screen.getByRole('button', { name: 'what.haveAccount' }))
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.what.haveAccount' }))
     } else {
-      fireEvent.change(screen.getByLabelText('sentence'), { target: { value: 'Walk every Monday at 18:00' } })
-      fireEvent.click(screen.getByRole('button', { name: 'continue' }))
-      fireEvent.click(await screen.findByRole('button', { name: 'create' }))
-      await screen.findByTestId('reminder-state')
-      fireEvent.click(screen.getByRole('button', { name: 'remind.continue' }))
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
+      typePhrase('Walk every Monday at 18:00')
+      fireEvent.click(await answerOpenStepsUntilCreate())
+      await reminderScreen()
+      fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.remind.continue' }))
       fireEvent.click(await screen.findByRole('button', { name: 'finish' }))
     }
     await screen.findByText(/Entrar friend-42/)

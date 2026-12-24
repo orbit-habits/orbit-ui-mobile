@@ -31,7 +31,10 @@ describe('a quick option that waits for its own request', () => {
 
   it('shows the wait on the confirm action of a question sheet, and disables the other action', () => {
     render(<ConfirmSheet open quickOptions loading confirmImmediately title="Quer registrar este hábito?" message="" confirmLabel="Registrar hábito" onCancel={vi.fn()} onConfirm={vi.fn()} />)
-    const [cancel, confirm] = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="sheet-actions"] button')]
+    const actions = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="sheet-actions"] button')]
+    const confirm = actions.find((button) => button.textContent === 'Registrar hábito')!
+    const cancel = actions.find((button) => button !== confirm)!
+    expect(actions).toHaveLength(2)
     expect(document.querySelector('[data-option-card]')).toBeNull()
     expect(confirm).toHaveAttribute('aria-busy', 'true')
     expect(confirm).toHaveTextContent('Registrar hábito')

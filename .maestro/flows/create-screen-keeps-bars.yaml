@@ -1,4 +1,4 @@
-# A person scrolls Today to its end, presses the plus and comes back. Today is where they left it: the bars stayed while the create screen arrived, so the list did not move.
+# A person scrolls the list of habits (All) to its end, presses the plus and comes back. The list is where they left it: the bars stayed while the create screen arrived, so the list did not move.
 # Android clamps the scroll offset when the list grows, so the old code fails there every time. iOS keeps or loses the offset by timing, so it only signs in here.
 appId: org.useorbit.app
 tags:
@@ -16,11 +16,17 @@ tags:
       - extendedWaitUntil:
           visible: "Habit 1"
           timeout: 60000
+      - tapOn: "All|Todos"
+      - extendedWaitUntil:
+          visible: "Habit 1"
+          timeout: 30000
       - scrollUntilVisible:
           element: "Habit 9"
           centerElement: false
       - waitForAnimationToEnd
-      - tapOn: "Create habit|Criar hábito"
+      - tapOn:
+          id: "fab"
+          point: "85%,50%"
       - extendedWaitUntil:
           visible:
             id: "input-control"

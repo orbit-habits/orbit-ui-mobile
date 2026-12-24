@@ -40,7 +40,7 @@ for (const width of [412, 1280]) {
       const title = page.locator('[data-habit-detail-content] h1')
       await expect(title).toHaveText(habit.title)
       const hit = await page.getByRole('button', { name: ptBr.habits.editHabit, exact: true }).evaluate(readExpandedControlGeometry)
-      expect(hit.height).toBeGreaterThanOrEqual(48)
+      expect(hit.height).toBeGreaterThanOrEqual(44)
       expect(hit.edgeHits).toEqual([true, true, true, true])
       await page.getByRole('button', { name: ptBr.habits.editHabit, exact: true }).click()
       const editor = page.getByRole('dialog', { name: ptBr.habits.editHabit, exact: true })

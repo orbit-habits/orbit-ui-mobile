@@ -32,9 +32,16 @@ function expectStaticMark(card: HTMLElement) {
 afterEach(cleanup)
 
 describe('the mark in a shared image on web', () => {
-  it.each(['wrapped', 'progress'] as const)('draws the new static mark and no old mark in the %s share card', (variant) => {
-    renderInPortuguese(<ShareCard recap={createMockRecap()} variant={variant} />)
+  it('draws the new static mark and no old mark in the wrapped share card', () => {
+    renderInPortuguese(<ShareCard recap={createMockRecap()} variant="wrapped" />)
     expectStaticMark(screen.getByTestId('share-card'))
+  })
+
+  it('draws no mark in the progress poster, because Orbit stands on its top edge in the page, and no old mark', () => {
+    renderInPortuguese(<ShareCard recap={createMockRecap()} variant="progress" link="https://useorbit.org/r/XY" />)
+    const card = screen.getByTestId('share-card')
+    expect(card.querySelector('svg')).toBeNull()
+    expect(card.querySelector('[data-asset="orbit-mark"], [data-asset="astra-glyph"]')).toBeNull()
   })
 
   it('draws the new static mark, the streak eyebrow and the QR line in the streak milestone card', () => {

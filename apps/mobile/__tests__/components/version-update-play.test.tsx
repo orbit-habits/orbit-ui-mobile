@@ -4,10 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VersionUpdateDrawer } from '@/components/version-update-drawer'
 import * as Sentry from '@sentry/react-native'
-import { PADDING } from '@orbit/shared/theme'
 import { applyPostHogGate, posthog } from '@/lib/posthog'
 import { Sheet } from '@/components/ui/sheet'
-import { __resetTestHostConfig, __setMeasureInWindowImpl, __setWindowDimensions } from '../../test-mocks/react-native'
+import { __resetTestHostConfig } from '../../test-mocks/react-native'
 
 vi.unmock('@/components/ui/sheet')
 
@@ -124,8 +123,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 const updateChecked = vi.fn()
-const sheetShown = vi.fn()
-const posthogEvents: Record<string, typeof sheetShown> = { android_update_checked: updateChecked, android_update_sheet_shown: sheetShown }
+const posthogEvents: Record<string, typeof updateChecked> = { android_update_checked: updateChecked }
 
 let tree: TestTree | undefined
 let queryClient: QueryClient
@@ -153,33 +151,20 @@ function footerHost(testID: 'sheet-footer' | 'sheet-footer-space') {
   if (!host?.props.onLayout) throw new Error(`Missing ${testID}`)
   return host.props.onLayout
 }
-function placeFooter(sheetTop: number, footerLocalBottom: number) {
-  mocks.sheetPosition = sheetTop
-  __setMeasureInWindowImpl((callback, props) => {
-    if (props.testID === 'sheet-footer') callback(0, footerLocalBottom - FOOTER_HEIGHT, 412, FOOTER_HEIGHT)
-  })
+async function layOutFooter(height = 92) {
+  const layout = { nativeEvent: { layout: { x: 0, y: 0, width: 412, height } } }
+  await TestRenderer.act(() => footerHost('sheet-footer')(layout))
+  await TestRenderer.act(() => footerHost('sheet-footer-space')(layout))
 }
-async function layOutFooter(height: number, footerSpaceHeight = height) {
-  const layout = (layoutHeight: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height: layoutHeight } } })
-  await TestRenderer.act(() => footerHost('sheet-footer')(layout(height)))
-  await TestRenderer.act(() => footerHost('sheet-footer-space')(layout(footerSpaceHeight)))
-}
-const FOOTER_HEIGHT = 92
-const WINDOW_HEIGHT = 892
-const SHEET_HEIGHT = 400
-const NATIVE_BOTTOM_INSET = 24
-const SHEET_TOP = WINDOW_HEIGHT - SHEET_HEIGHT
-const FOOTER_LOCAL_BOTTOM = SHEET_HEIGHT - NATIVE_BOTTOM_INSET
-const DRAWN_FOOTER = {
-  footer_height: FOOTER_HEIGHT, footer_space_height: FOOTER_HEIGHT, sheet_position: SHEET_TOP,
-  footer_local_bottom: FOOTER_LOCAL_BOTTOM, footer_bottom: SHEET_TOP + FOOTER_LOCAL_BOTTOM, window_width: 412,
-  window_height: WINDOW_HEIGHT, font_scale: 1, bottom_inset: NATIVE_BOTTOM_INSET, footer_below_window: false,
+function noticeMessages() {
+  const notice = tree?.root.findAll((node) => node.type === 'View' && node.props.testID === 'version-update-notice').at(0)
+  return notice?.findAll((node) => node.type === 'Text').map((node) => node.props.children) ?? []
 }
 async function press(label: string) {
-  const action = tree?.root.findAll((node) => typeof node.props.onClick === 'function' &&
+  const action = tree?.root.findAll((node) => (typeof node.props.onClick === 'function' || typeof (node.props as { onPress?: unknown }).onPress === 'function') &&
     node.findAll((child) => child.type === 'Text' && child.props.children === label).length > 0).at(-1)
   if (!action) throw new Error(`Missing action: ${label}`)
-  await TestRenderer.act(() => { action.props.onClick?.() })
+  await TestRenderer.act(() => { (action.props.onClick ?? (action.props as { onPress?: () => void }).onPress)?.() })
   await TestRenderer.act(() => { mocks.completeDismissal() })
 }
 
@@ -209,9 +194,8 @@ beforeEach(async () => {
   }))
   mocks.present.mockReset().mockResolvedValue(undefined)
   mocks.completeDismissal = () => {}
-  mocks.insets = { top: 0, bottom: NATIVE_BOTTOM_INSET, left: 0, right: 0 }
+  mocks.insets = { top: 0, bottom: 24, left: 0, right: 0 }
   __resetTestHostConfig()
-  placeFooter(SHEET_TOP, FOOTER_LOCAL_BOTTOM)
   vi.mocked(posthog!.capture).mockImplementation((event, properties) => { posthogEvents[event]?.(properties) })
   await applyPostHogGate(true)
 })
@@ -221,147 +205,10 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-describe('Play update sheet footer report', () => {
-  it('records the drawn footer geometry without a warning', async () => {
-    __setWindowDimensions({ width: 594, height: 939, scale: 2.625, fontScale: 1.3 })
-    placeFooter(939 - 420, 420 - NATIVE_BOTTOM_INSET)
-    await mount()
-    expect(sheetShown).not.toHaveBeenCalled()
-    await layOutFooter(FOOTER_HEIGHT)
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith({
-      sheet: 'available', available_version_code: 141, installed_version_code: 140,
-      footer_height: FOOTER_HEIGHT, footer_space_height: FOOTER_HEIGHT, sheet_position: 519, footer_local_bottom: 396,
-      footer_bottom: 915, window_width: 594, window_height: 939, font_scale: 1.3, bottom_inset: NATIVE_BOTTOM_INSET,
-      footer_below_window: false,
-    })
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(sheetShown).toHaveBeenCalledOnce()
-    expect(Sentry.captureMessage).not.toHaveBeenCalled()
-  })
-  it('waits until the reserved footer space matches the footer', async () => {
-    await mount()
-    await layOutFooter(FOOTER_HEIGHT, 0)
-    expect(sheetShown).not.toHaveBeenCalled()
-    await TestRenderer.act(() => footerHost('sheet-footer-space')({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height: FOOTER_HEIGHT } } }))
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(DRAWN_FOOTER))
-    expect(Sentry.captureMessage).not.toHaveBeenCalled()
-  })
-  it('warns once after the bounded wait when the footer measures 0', async () => {
-    await mount()
-    await layOutFooter(0)
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1500) })
-    expect(sheetShown).not.toHaveBeenCalled()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(28_500) })
-    expect(sheetShown).not.toHaveBeenCalled()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(100) })
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-    const footer = { ...DRAWN_FOOTER, footer_height: 0, footer_space_height: 0 }
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
-    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', {
-      level: 'warning', tags: { operation: 'android_update_sheet_footer', reason: 'zero_height' }, extra: footer,
-    })
-    await layOutFooter(FOOTER_HEIGHT)
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(sheetShown).toHaveBeenCalledOnce()
-    expect(Sentry.captureMessage).toHaveBeenCalledOnce()
-  })
-  it('opens a sheet whose footer never lays out, records it for PostHog and sends no Sentry warning', async () => {
-    await mount()
-    expect(mocks.present).not.toHaveBeenCalled()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
-    expect(mocks.present).not.toHaveBeenCalled()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(100) })
-    expect(mocks.present).toHaveBeenCalledOnce()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-    const footer = { ...DRAWN_FOOTER, footer_height: null, footer_space_height: null }
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
-    expect(Sentry.captureMessage).not.toHaveBeenCalled()
-  })
-  it('warns once when the drawn footer ends below the window although its sheet-local bottom is inside it', async () => {
-    const loweredSheetTop = SHEET_TOP + FOOTER_HEIGHT + NATIVE_BOTTOM_INSET
-    placeFooter(loweredSheetTop, FOOTER_LOCAL_BOTTOM)
-    await mount()
-    await layOutFooter(FOOTER_HEIGHT)
-    const footer = {
-      ...DRAWN_FOOTER, sheet_position: loweredSheetTop, footer_bottom: WINDOW_HEIGHT + FOOTER_HEIGHT, footer_below_window: true,
-    }
-    expect(footer.footer_local_bottom).toBeLessThan(WINDOW_HEIGHT)
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
-    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', {
-      level: 'warning', tags: { operation: 'android_update_sheet_footer', reason: 'below_window' }, extra: footer,
-    })
-    await layOutFooter(FOOTER_HEIGHT)
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(Sentry.captureMessage).toHaveBeenCalledOnce()
-  })
-  it('does not warn for the OPPO CPH2791 reading, where only the footer bottom padding ends below the window', async () => {
-    __setWindowDimensions({ width: 360, height: 784.67, scale: 3, fontScale: 1 })
-    mocks.insets = { top: 0, bottom: 16, left: 0, right: 0 }
-    placeFooter(497.67, 291.67)
-    await mount()
-    await layOutFooter(FOOTER_HEIGHT)
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      footer_height: FOOTER_HEIGHT, footer_bottom: 789.34, window_height: 784.67, bottom_inset: 16, footer_below_window: true,
-    }))
-    expect(Sentry.captureMessage).not.toHaveBeenCalled()
-  })
-  it('warns once when the buttons end inside the bottom inset by more than the pixel tolerance', async () => {
-    const footerBottom = WINDOW_HEIGHT - NATIVE_BOTTOM_INSET + PADDING.sheetBottom + 2
-    placeFooter(footerBottom - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
-    await mount()
-    await layOutFooter(FOOTER_HEIGHT)
-    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', expect.objectContaining({
-      tags: { operation: 'android_update_sheet_footer', reason: 'below_window' },
-    }))
-  })
-  it('warns once when a 3-button navigation bar covers the buttons although they end inside the window', async () => {
-    mocks.insets = { top: 0, bottom: 48, left: 0, right: 0 }
-    placeFooter(912 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
-    await mount()
-    await layOutFooter(FOOTER_HEIGHT)
-    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', expect.objectContaining({
-      tags: { operation: 'android_update_sheet_footer', reason: 'below_window' },
-      extra: expect.objectContaining({ footer_bottom: 912, window_height: WINDOW_HEIGHT, bottom_inset: 48 }),
-    }))
-  })
-  it('does not warn for a sub-pixel overshoot of the window', async () => {
-    placeFooter(WINDOW_HEIGHT + 0.5 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
-    await mount()
-    await layOutFooter(FOOTER_HEIGHT)
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ footer_bottom: WINDOW_HEIGHT + 0.5, footer_below_window: false }))
-    expect(Sentry.captureMessage).not.toHaveBeenCalled()
-  })
-  it('records the sheet when it closes before the footer report settles', async () => {
-    await mount()
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
-    await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(100) })
-    await press('versionUpdate.laterCta')
-    expect(sheetTitles()).toEqual([])
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      sheet: 'available', footer_height: null, sheet_position: SHEET_TOP, footer_local_bottom: null, footer_bottom: null,
-      footer_below_window: null,
-    }))
-    expect(Sentry.captureMessage).not.toHaveBeenCalled()
-  })
-})
-
 describe('Play update sheet selection', () => {
-  it('records the sheet only after native presentation completes', async () => {
-    let completePresentation!: () => void
-    mocks.present.mockImplementation(() => new Promise((resolve) => { completePresentation = resolve }))
+  it('does not present again when the offered version changes on the mounted sheet', async () => {
     await mount()
-    await layOutFooter(FOOTER_HEIGHT)
-    expect(mocks.present).toHaveBeenCalledOnce()
-    expect(sheetShown).not.toHaveBeenCalled()
-    await TestRenderer.act(() => completePresentation())
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith({
-      sheet: 'available', available_version_code: 141, installed_version_code: 140, ...DRAWN_FOOTER,
-    })
-  })
-  it('does not record another presentation when the offered version changes on the mounted sheet', async () => {
-    await mount()
-    await layOutFooter(FOOTER_HEIGHT)
+    await layOutFooter()
     mocks.offeredBuild = 142
     await TestRenderer.act(() => {
       for (const listener of mocks.resumeListeners) listener('active')
@@ -369,36 +216,29 @@ describe('Play update sheet selection', () => {
     await flushQueries()
     expect(updateChecked).toHaveBeenLastCalledWith(expect.objectContaining({ available_version_code: 142 }))
     expect(mocks.present).toHaveBeenCalledOnce()
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith({
-      sheet: 'available', available_version_code: 141, installed_version_code: 140, ...DRAWN_FOOTER,
-    })
   })
   it('does not record a sheet when native presentation rejects', async () => {
     mocks.present.mockRejectedValue(new Error('VIEW_NOT_FOUND'))
     await mount()
-    await layOutFooter(FOOTER_HEIGHT)
+    await layOutFooter()
     expect(mocks.present).toHaveBeenCalledOnce()
-    expect(sheetShown).not.toHaveBeenCalled()
     expect(sheetTitles()).toEqual([])
   })
-  it('records the Play result once per check and the sheet once per presentation', async () => {
+  it('records the Play result once per check and presents the sheet once', async () => {
     await mount()
-    await layOutFooter(FOOTER_HEIGHT)
+    await layOutFooter()
     expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'success', play_status: 2, available_version_code: 141,
       installed_version_code: 140, play_error_code: null,
     })
-    expect(sheetShown).toHaveBeenCalledExactlyOnceWith({
-      sheet: 'available', available_version_code: 141, installed_version_code: 140, ...DRAWN_FOOTER,
-    })
+    expect(mocks.present).toHaveBeenCalledOnce()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(sheetShown).toHaveBeenCalledOnce()
     await TestRenderer.act(() => {
       for (const listener of mocks.resumeListeners) listener('active')
     })
     await flushQueries()
     expect(updateChecked).toHaveBeenCalledTimes(2)
-    expect(sheetShown).toHaveBeenCalledOnce()
+    expect(mocks.present).toHaveBeenCalledOnce()
   })
   it('records concurrent Play service bind failures without reporting either to Sentry or retrying', async () => {
     const error = new Error('m9.E: Failed to bind to the service.')
@@ -416,7 +256,6 @@ describe('Play update sheet selection', () => {
     expect(updateChecked).toHaveBeenCalledOnce()
     expect(Sentry.captureException).not.toHaveBeenCalled()
     expect(sheetTitles()).toEqual([])
-    expect(sheetShown).not.toHaveBeenCalled()
   })
   it.each([
     [-3, 'The API is not available on this device.'],
@@ -441,7 +280,6 @@ describe('Play update sheet selection', () => {
     expect(updateChecked).toHaveBeenCalledOnce()
     expect(Sentry.captureException).not.toHaveBeenCalled()
     expect(sheetTitles()).toEqual([])
-    expect(sheetShown).not.toHaveBeenCalled()
   })
   it.each([-2, -4, -7, -100, -90, null])('reports unexpected Play failure code %s once without retrying', async (code) => {
     const message = code === null ? 'Unexpected Play failure' : `Install Error(${code}): unexpected failure`
@@ -460,7 +298,6 @@ describe('Play update sheet selection', () => {
     expect(updateChecked).toHaveBeenCalledOnce()
     expect(Sentry.captureException).toHaveBeenCalledOnce()
     expect(sheetTitles()).toEqual([])
-    expect(sheetShown).not.toHaveBeenCalled()
   })
   it.each([-3, -5, -6, -8, -9, -10])('records update-check unavailability code %s when install status succeeds', async (code) => {
     mocks.checkNeedsUpdate.mockRejectedValue(new Error(`Install Error(${code}): unavailable`))
@@ -536,7 +373,6 @@ describe('Play update sheet selection', () => {
       installed_version_code: 140, play_error_code: null,
     })
     expect(sheetTitles()).toEqual([])
-    expect(sheetShown).not.toHaveBeenCalled()
   })
   it('does not snooze versionCode 181 after snoozing 180 in the same session', async () => {
     mocks.offeredBuild = 180
@@ -576,10 +412,10 @@ describe('Play update sheet selection', () => {
     await mount()
     expect(sheetTitles()).toEqual([])
   })
-  it('shows the restart sheet for an already downloaded flexible update', async () => {
+  it('shows the restart notice for an already downloaded flexible update', async () => {
     mocks.downloaded = true
     await mount()
-    expect(sheetTitles()).toEqual(['versionUpdate.readyTitle'])
+    expect(noticeMessages()).toEqual(['versionUpdate.readyTitle', 'versionUpdate.restartCta'])
     await press('versionUpdate.restartCta')
     expect(mocks.installUpdate).toHaveBeenCalledOnce()
     expect(mocks.startUpdate).not.toHaveBeenCalled()
@@ -592,7 +428,7 @@ describe('Play update sheet selection', () => {
       for (const listener of mocks.resumeListeners) listener('active')
     })
     await flushQueries()
-    expect(sheetTitles()).toEqual(['versionUpdate.readyTitle'])
+    expect(noticeMessages()).toEqual(['versionUpdate.readyTitle', 'versionUpdate.restartCta'])
     expect(mocks.startUpdate).not.toHaveBeenCalled()
     await unmount()
     expect(mocks.resumeListeners.size).toBe(0)
@@ -633,7 +469,7 @@ describe('Play update sheet selection', () => {
     mocks.downloaded = true
     mocks.priority = 5
     await mount()
-    expect(sheetTitles()).toEqual(['versionUpdate.readyTitle'])
+    expect(noticeMessages()).toEqual(['versionUpdate.readyTitle', 'versionUpdate.restartCta'])
     expect(mocks.startUpdate).not.toHaveBeenCalled()
   })
   it('shows no store sheet if Play install status cannot be read', async () => {
@@ -674,7 +510,6 @@ describe('Play update sheet selection', () => {
     expect(sheetTitles()).toEqual([])
     expect(mocks.present).not.toHaveBeenCalled()
     expect(mocks.startUpdate).not.toHaveBeenCalled()
-    expect(sheetShown).not.toHaveBeenCalled()
   })
   it.each([
     'm9.E: Failed to bind to the service.',

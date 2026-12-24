@@ -4,7 +4,7 @@ import { Suspense, type CSSProperties } from 'react'
 import { geist, geistMono, spaceGrotesk } from './fonts'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
-import { neutralColors, skeletonPulseIterations } from '@orbit/shared/theme'
+import { neutralColors, skeletonBeat, skeletonPulseIterations } from '@orbit/shared/theme'
 import { API } from '@orbit/shared/api'
 import { profileSchema } from '@orbit/shared/types/profile'
 import { captureException } from '@sentry/nextjs'
@@ -12,7 +12,7 @@ import { PwaLaunchHandler } from '@/components/pwa-launch-handler'
 import { PostHogProvider } from '@/components/posthog-provider'
 import { NavigationHistoryTracker } from '@/components/navigation/navigation-history-tracker'
 import { RouteContext } from '@/components/navigation/route-context'
-import { resolveInitialTheme, resolveWebThemeVariables } from '@/lib/theme-dom'
+import { resolveInitialTheme, resolveWebPaperCss, resolveWebThemeVariables } from '@/lib/theme-dom'
 import { buildThemeBootstrapScript } from '@/lib/theme-bootstrap'
 import { serverRenderFetch } from '@/lib/server-fetch'
 import { ThrottleScreen } from '@/components/ui/throttle-screen'
@@ -22,6 +22,7 @@ import { PublicSessionBootstrap } from '@/lib/public-session-bootstrap'
 import { SessionCookieProvider } from '@/lib/session-cookie-provider'
 import { SidebarPreferenceProvider } from '@/components/shell/sidebar-preference-provider'
 import { SIDEBAR_COLLAPSED_COOKIE, parseSidebarCollapsed } from '@/lib/sidebar-preference'
+import { InputWatcher } from '@/components/shell/input-watcher'
 import { KeyboardPlatformProvider } from '@/components/shell/keyboard-platform-provider'
 import { AccountClock } from '@/lib/account-clock'
 import { NotificationsPreload } from '@/lib/notifications-preload'
@@ -102,6 +103,7 @@ export default async function RootLayout({
   const initialThemeStyle = {
     ...resolveWebThemeVariables('orange', initialTheme),
     colorScheme: initialTheme,
+    '--skeleton-beat': `${skeletonBeat}ms`,
     '--skeleton-pulse-iterations': skeletonPulseIterations,
   } as CSSProperties
   const themeBootstrapScript = buildThemeBootstrapScript(initialAccount.theme)
@@ -115,6 +117,7 @@ export default async function RootLayout({
     >
       <head>
         <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
+        <style nonce={nonce} dangerouslySetInnerHTML={{ __html: resolveWebPaperCss() }} />
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
@@ -127,6 +130,7 @@ export default async function RootLayout({
           <NextIntlClientProvider locale={locale} messages={messages}>
             <RouteContext>
               <PwaLaunchHandler />
+              <InputWatcher />
               <Suspense fallback={null}>
                 <PublicSessionBootstrap hasSessionCookie={hasSessionCookie} />
                 <NavigationHistoryTracker />

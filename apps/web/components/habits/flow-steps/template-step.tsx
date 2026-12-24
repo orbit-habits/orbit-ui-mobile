@@ -9,11 +9,8 @@ import { applyChecklistTemplate } from '@orbit/shared/utils'
 import { ListMotionItem, ListPresence } from '@/components/motion/list-motion'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
-import { FileText } from '@/components/ui/icons'
-import { OptionCard } from '@/components/ui/option-card'
-import { OptionIcon } from '@/components/ui/option-icon'
+import { Answers } from '@/components/kit/answers'
 import { PillButton } from '@/components/ui/pill-button'
-import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useChecklistTemplates, useCreateChecklistTemplate, useDeleteChecklistTemplate } from '@/hooks/use-checklist-templates'
@@ -31,11 +28,11 @@ function TemplateRow({ template, label, loadable, onLoad, onDelete }: Readonly<{
 }>) {
   const t = useTranslations()
   return (
-    <div data-template-row="" className="orbit-list-action-surface flex min-h-12 min-w-0 items-center gap-2">
+    <div data-template-row="" className="flex min-h-12 min-w-0 items-center gap-2">
       {loadable
-        ? <button type="button" className="press-hit-layer orbit-list-row-body min-h-12 min-w-0 flex-1 rounded-[12px] px-3 text-start text-base text-[var(--fg-1)] motion-safe:enabled:active:scale-[0.96]" onClick={onLoad}>{label}</button>
+        ? <button type="button" className="press-hit-layer min-h-12 min-w-0 flex-1 rounded-[12px] px-3 text-start text-base text-[var(--fg-1)] transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]" onClick={onLoad}>{label}</button>
         : <span className="min-w-0 flex-1 px-3 text-base text-[var(--fg-1)]">{label}</span>}
-      <button type="button" aria-label={`${t('common.delete')}: ${template.name}`} className="press-hit-layer orbit-list-row-action grid size-[var(--touch-min)] shrink-0 place-items-center rounded-full motion-safe:enabled:active:scale-[0.96]" onClick={onDelete}>
+      <button type="button" aria-label={`${t('common.delete')}: ${template.name}`} className="press-hit-layer grid size-[var(--touch-min)] shrink-0 place-items-center rounded-full transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]" onClick={onDelete}>
         <Icon name="trash" size={20} color="var(--status-bad)" />
       </button>
     </div>
@@ -55,7 +52,7 @@ export function useTemplateQuestionView({ onLoad, onWrite }: Readonly<{ onLoad: 
     deleteTemplate.mutate(id, { onError: () => setDeleteError(t('habits.form.deleteTemplateError')) })
   }
   const empty = !isLoading && !isError && templates.length === 0
-  let free = <PrimaryActionSlot><PillButton variant="ghost" onClick={onWrite}>{t('habits.flow.templates.write')}</PillButton></PrimaryActionSlot>
+  let free = <div className="flex justify-start"><PillButton variant="ghost" onClick={onWrite}>{t('habits.flow.templates.write')}</PillButton></div>
   if (isLoading) free = <Skeleton variant="settings" rows={2} label={t('common.loading')} />
   else if (isError) free = <><InlineLoadError message={t('habits.flow.templates.loadError')} onRetry={() => void refetch()} />{free}</>
   else if (!empty) free = <div className="flex flex-col gap-1">
@@ -68,7 +65,8 @@ export function useTemplateQuestionView({ onLoad, onWrite }: Readonly<{ onLoad: 
     question: t('habits.flow.templates.question'),
     line: empty ? t('habits.flow.templates.lineEmpty') : t('habits.flow.templates.line'),
     options: templates.length > 0
-      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} leading={<OptionIcon icon={FileText} />} onSelect={() => load(template)} />)}</>
+      ? <Answers label={t('habits.flow.templates.question')} value={null} onChange={(id) => { const picked = templates.find((template) => template.id === id); if (picked) load(picked) }}
+          options={templates.slice(0, QUICK_TEMPLATES).map((template) => ({ value: template.id, label: template.name, hint: String(template.items.length) }))} />
       : undefined,
     free,
   }

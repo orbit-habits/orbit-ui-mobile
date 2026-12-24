@@ -1,6 +1,6 @@
 
 interface ButtonBase {
-  variant?: 'primary' | 'ghost' | 'secondary' | 'destructive' | 'caution'
+  variant?: 'primary' | 'ink' | 'ghost' | 'secondary' | 'destructive' | 'caution'
   size?: 'md' | 'sm'
   loading?: boolean
   loadingFace?: 'skeleton' | 'icon'

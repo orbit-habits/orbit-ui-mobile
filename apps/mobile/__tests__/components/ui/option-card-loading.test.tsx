@@ -37,7 +37,8 @@ describe('a quick option that waits for its own request on Android', () => {
 
   it('shows the wait on the confirm action of a question sheet, and disables the other action', () => {
     const tree = mount(<ConfirmSheet open quickOptions loading confirmImmediately title="Quer registrar este hábito?" message="" confirmLabel="Registrar hábito" onCancel={vi.fn()} onConfirm={vi.fn()} />)
-    const [cancel, confirm] = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && /^button-(ghost|primary)-sm$/.test(String(node.props.testID)))
+    const cancel = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && node.props.testID === 'button-ghost-sm')[0]!
+    const confirm = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && node.props.testID === 'button-primary-sm')[0]!
     expect(cards(tree)).toHaveLength(0)
     expect(labelOf(confirm)).toContain('Registrar hábito')
     expect(confirm.props.accessibilityState).toMatchObject({ busy: true })

@@ -24,9 +24,9 @@ vi.mock('@/lib/motion', () => ({
   usePrefersReducedMotion: () => true,
   useResolvedMotionPreset: (scenario: MotionScenario) => resolveMotionPreset(scenario, true),
 }))
-vi.mock('@/components/ui/keyboard-aware-scroll-view', async () => {
+vi.mock('@/components/ui/keyboard-aware-scroll-view', async (importOriginal) => {
   const { View } = await import('react-native')
-  return { useKeyboardAwareInputReveal: () => null, KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => React.createElement(View, {}, children) }
+  return { ...await importOriginal<typeof import('@/components/ui/keyboard-aware-scroll-view')>(), useKeyboardAwareInputReveal: () => null, KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => React.createElement(View, {}, children) }
 })
 vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
 vi.mock('@/stores/auth-store', () => ({
@@ -47,7 +47,6 @@ vi.mock('@/lib/auth-flow', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/auth-flow')>(),
   clearStoredReferralCode: vi.fn(),
   clearStoredAuthReturnUrl: vi.fn(),
-  consumeStoredAuthReturnUrl: vi.fn(),
   getStoredAuthReturnUrl: vi.fn(),
   getStoredReferralCode: mocks.getStoredReferralCode,
   isSafeReturnUrl: () => true,

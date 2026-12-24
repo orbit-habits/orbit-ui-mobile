@@ -8,7 +8,7 @@ export const styles = StyleSheet.create({
   billingBody: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 25 },
   billingSecondary: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 22 },
   billingSectionHeading: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 22 },
-  billingMeta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 17, fontVariant: ['tabular-nums'] },
+  billingMeta: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 17, fontVariant: ['tabular-nums'] },
   billingHeading: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 22, lineHeight: 27, letterSpacing: -0.44, flexShrink: 0 },
   pricingSections: {
     alignSelf: 'flex-start',
@@ -42,7 +42,7 @@ export const styles = StyleSheet.create({
     width: 1,
   },
   allowanceLabel: {
-    fontFamily: 'GeistMono_400Regular',
+    fontFamily: 'Geist_400Regular',
     fontSize: 12,
     letterSpacing: 0.48,
   },
@@ -97,7 +97,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: SPACING.s16,
   },
   convertEyebrow: {
-    fontFamily: 'GeistMono_400Regular',
+    fontFamily: 'Geist_400Regular',
     fontSize: 12,
     letterSpacing: 0.48,
     lineHeight: 17,
@@ -161,7 +161,7 @@ export const styles = StyleSheet.create({
     lineHeight: 20,
   },
   tierSecond: {
-    fontFamily: 'GeistMono_400Regular',
+    fontFamily: 'Geist_400Regular',
     fontSize: 12,
     fontVariant: ['tabular-nums'],
     lineHeight: 18,

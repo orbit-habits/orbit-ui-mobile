@@ -10,7 +10,7 @@ import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { ChoiceBlock } from '@/components/chat/choice-block'
 import { PickListBlock } from '@/components/chat/pick-list-block'
-import { ArrowUp, Lock } from '@/components/ui/icons'
+import { ArrowUp, Check, Lock } from '@/components/ui/icons'
 import { IconButton } from '@/components/ui/icon-button'
 import { Button } from '@/components/ui/pill-button'
 import { Input } from '@/components/ui/input'
@@ -32,15 +32,16 @@ function roles(role: string): ReactTestInstance[] {
   return tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === role)
 }
 function rowTexts(control: ReactTestInstance): ReactTestInstance[] {
-  const row = tree.root.findAll(node => typeof node.type === 'string' && node.props['data-slot'] === 'list-row-body' && node.findAll(child => child === control).length > 0)[0]!
-  return row.findAll(node => String(node.type) === 'Text' && (StyleSheet.flatten(node.props.style as StyleProp<TextStyle>) as TextStyle | undefined)?.opacity !== 0 && (node.props.children === 'Completed habit' || pickListBlockFixture.items.some(item => item.label === node.props.children || item.detail === node.props.children)))
+  return control.findAll(node => String(node.type) === 'Text' && (typeof node.props.children === 'string' && node.props.children !== '' && pickListBlockFixture.items.some(item => item.label.endsWith(node.props.children as string) || item.detail === node.props.children)))
 }
-async function mount(element: React.ReactElement) { await renderer.act(() => { tree = renderer.create(element) as typeof tree }) }
-async function press(node: ReactTestInstance) { await renderer.act(async () => { (node.props.onPress as () => void)(); await Promise.resolve() }) }
-const button = () => tree.root.findAll(node => node.type === Button)[0]!.props as unknown as React.ComponentProps<typeof Button>
+async function mount(element: React.ReactElement) { await renderer.act(() => { tree = renderer.create(element) }) }
+async function press(node: ReactTestInstance) { await renderer.act(async () => { ((node.props.onPress ?? node.props.onClick) as () => void)(); await Promise.resolve() }) }
+const button = () => (tree.root.findAll(node => node.type === Button && node.props.variant !== 'ghost')[0] ?? tree.root.findAll(node => node.type === IconButton && (node.props.label === words.submit || node.props.label === words.review))[0])!.props as unknown as React.ComponentProps<typeof Button>
+async function openWords() { if (!tree.root.findAll(node => node.type === Input)[0]) await press(tree.root.findAll(node => node.type === Button && node.props.children === words.freeText)[0]!) }
+async function typeWords(value: string) { await openWords(); await renderer.act(() => input().onChange(value)) }
 const input = () => tree.root.findAll(node => node.type === Input)[0]!.props as unknown as React.ComponentProps<typeof Input>
 const state = (node: ReactTestInstance) => node.props.accessibilityState as { checked: boolean; disabled?: boolean }
-async function submit() { await renderer.act(async () => { button().onClick?.(); await Promise.resolve() }) }
+async function submit() { await renderer.act(async () => { ((button().onPress ?? button().onClick) as (() => void) | undefined)?.(); await Promise.resolve() }) }
 const content = () => JSON.stringify(tree.toJSON())
 beforeEach(async () => { await i18n.changeLanguage('pt-BR') })
 afterEach(async () => { await renderer.act(() => tree.unmount()); await i18n.changeLanguage('en') })
@@ -52,7 +53,7 @@ describe('Android choice and pick list answers', () => {
     expect(roles('radiogroup')).toHaveLength(1)
     const radios = roles('radio')
     expect(radios).toHaveLength(3)
-    expect(radios[2]!.props.accessibilityLabel).toContain('3 de 3')
+    expect(radios[2]!.props).toMatchObject({ 'aria-posinset': 3, 'aria-setsize': 3 })
     await press(radios[2]!)
     expect(state(roles('radio')[2]!).checked).toBe(true)
     expect(context.send).not.toHaveBeenCalled()
@@ -69,14 +70,14 @@ describe('Android choice and pick list answers', () => {
     const typedOnly = interaction()
     await mount(choice(typedOnly, true))
     expect(button().disabled).toBe(true)
-    await renderer.act(() => input().onChange('Outro horário'))
+    await typeWords('Outro horário')
     expect(button().disabled).toBe(false)
     await submit()
     expect(typedOnly.send).toHaveBeenCalledTimes(1)
     expect(typedOnly.send).toHaveBeenCalledWith(expect.objectContaining({ answer: { blockId: choiceBlockFixture.blockId, selectedIds: [], freeText: 'Outro horário' } }))
     const context = interaction()
     await mount(choice(context, true))
-    await renderer.act(() => input().onChange('Outro horário'))
+    await typeWords('Outro horário')
     await press(roles('checkbox')[0]!)
     await press(roles('checkbox')[2]!)
     await submit()
@@ -90,6 +91,7 @@ describe('Android choice and pick list answers', () => {
     await press(roles('radio')[0]!)
     await submit()
     expect(button().disabled).toBe(true)
+    await openWords()
     expect(input().disabled).toBe(true)
     expect(roles('radio').every(row => state(row).disabled)).toBe(true)
     await submit()
@@ -133,11 +135,11 @@ describe('Android choice and pick list answers', () => {
   it('reviews exactly the selected proposed items at quota', async () => {
     const context = interaction({ atMessageLimit: true })
     await mount(<PickListBlock block={pickListBlockFixture} interaction={context} />)
-    const proposedRows = () => tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'proposed-row')
-    expect(proposedRows()).toHaveLength(4)
+    const picked = () => roles('checkbox').filter(row => state(row).checked)
+    expect(roles('checkbox')).toHaveLength(4)
     await press(roles('checkbox')[0]!)
     await press(roles('checkbox')[2]!)
-    expect(proposedRows()).toHaveLength(2)
+    expect(picked()).toHaveLength(2)
     expect(button().disabled).toBe(false)
     await submit()
     expect(context.send).toHaveBeenCalledExactlyOnceWith({ kind: 'pickList', answer: { blockId: pickListBlockFixture.blockId, selectedIds: ['1', '3'] }, labels: [pickListBlockFixture.items[0]!.label, pickListBlockFixture.items[2]!.label] })
@@ -145,24 +147,28 @@ describe('Android choice and pick list answers', () => {
   it('labels and caps a free answer', async () => {
     const context = interaction()
     await mount(choice(context))
+    await openWords()
     expect(input().maxLength).toBe(500)
     expect(input().label).toBe(words.freeText)
-    await renderer.act(() => input().onChange('Outro horário'))
+    await typeWords('Outro horário')
     await submit()
     expect(context.send).toHaveBeenCalledWith(expect.objectContaining({ answer: { blockId: choiceBlockFixture.blockId, selectedIds: [], freeText: 'Outro horário' } }))
   })
 })
 
-it('keeps proposed label and detail legible while pressed', async () => {
+it('keeps the label and detail of a pressed pick row in the text colour, with no fill behind them', async () => {
   await mount(<PickListBlock block={pickListBlockFixture} interaction={interaction()} />)
-  await renderer.act(() => { (roles('button').find(node => node.props.accessibilityLabel === pickListBlockFixture.items[0]!.label)!.props.onPressIn as () => void)() })
+  const row = () => roles('checkbox')[0]!
+  await renderer.act(() => { (row().props.onPressIn as () => void)() })
   const tokens = createTokensV2()
-  const texts = rowTexts(roles('checkbox')[0]!)
+  const texts = rowTexts(row())
   expect(texts).toHaveLength(2)
   for (const text of texts) {
-    const style = StyleSheet.flatten(text.props.style) as { color: string }
-    expect(controlContrast(style.color, tokens.bgHover, [tokens.bg, tokens.bgCard]).graphic).toBeGreaterThanOrEqual(4.5)
+    const style = StyleSheet.flatten(text.props.style) as { color: string; opacity?: number }
+    expect(style.opacity ?? 1).not.toBe(0)
+    expect(controlContrast(style.color, tokens.bg, [tokens.bg]).graphic).toBeGreaterThanOrEqual(3)
   }
+  expect(StyleSheet.flatten(row().props.style as StyleProp<TextStyle>).backgroundColor).toBeUndefined()
 })
 
 it.each(['single', 'multi', 'pickList'])('announces one acting reason outside Android %s controls', async kind => {
@@ -181,15 +187,15 @@ it.each(['single', 'multi', 'pickList'])('announces one acting reason outside An
   expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLiveRegion === 'polite')).toHaveLength(0)
 })
 
-it('keeps checked selection text distinct from completed habit text', async () => {
-  const { CheckRow } = await import('@/components/ui/check-row')
-  await mount(<><PickListBlock block={pickListBlockFixture} interaction={interaction()} /><CheckRow label="Completed habit" checked onChange={vi.fn()} /></>)
-  const color = (row: ReactTestInstance) => (StyleSheet.flatten(rowTexts(row)[0]!.props.style) as TextStyle).color
-  const tokens = createTokensV2()
-  expect(color(roles('checkbox')[0]!)).toBe(tokens.fg3)
-  await press(roles('checkbox')[0]!)
-  expect(color(roles('checkbox')[0]!)).toBe(tokens.fg1)
-  expect(color(roles('checkbox').at(-1)!)).toBe(tokens.fg3)
+it('draws a picked row with a check in its circle and keeps its name in the same colour', async () => {
+  await mount(<PickListBlock block={pickListBlockFixture} interaction={interaction()} />)
+  const row = () => roles('checkbox')[0]!
+  const color = () => (StyleSheet.flatten(rowTexts(row())[0]!.props.style) as TextStyle).color
+  const before = color()
+  expect(row().findAll(node => node.type === Check)).toHaveLength(0)
+  await press(row())
+  expect(row().findAll(node => node.type === Check)).toHaveLength(1)
+  expect(color()).toBe(before)
 })
 
 it.each([false, true])('keeps the action glyph on the control foreground, disabled %s', async disabled => {
@@ -213,30 +219,29 @@ it.each(['offline', 'limit'])('shows the current Android %s reason after failure
   expect(roles('alert')).toHaveLength(0)
 })
 
-it('opens a full Android pick-list habit name before selecting it', async () => {
+it('shows a full pick-list habit name without a cut before selecting it', async () => {
   await mount(<PickListBlock block={pickListBlockFixture} interaction={interaction()} />)
-  const label = pickListBlockFixture.items[0]!.label
-  const disclosure = () => roles('button').find(row => row.props.accessibilityLabel === label)!
-  expect(disclosure()).toBeDefined()
-  await press(disclosure())
-  expect((disclosure().props.accessibilityState as { expanded: boolean }).expanded).toBe(true)
-  expect(state(roles('checkbox')[0]!).checked).toBe(false)
+  const row = () => roles('checkbox')[0]!
+  const name = rowTexts(row()).find(node => pickListBlockFixture.items[0]!.label.endsWith(String(node.props.children)))!
+  expect(name.props.numberOfLines).toBeUndefined()
+  expect(state(row()).checked).toBe(false)
+  await press(row())
+  expect(state(row()).checked).toBe(true)
 })
-
 
 it('enables only the unchanged answer after a lost reply and a limit refresh', async () => {
   const send = vi.fn().mockResolvedValueOnce({ ok: false, status: null }).mockResolvedValueOnce({ ok: true })
   const context = interaction({ send })
   await mount(choice(context))
   await press(roles('radio')[2]!)
-  await renderer.act(() => input().onChange('After work'))
+  await typeWords('After work')
   await submit()
   await renderer.act(() => tree.update(choice({ ...context, atMessageLimit: true })))
   expect(button().disabled).toBe(false)
   expect(content()).toContain(words.error)
-  await renderer.act(() => input().onChange('Before work'))
+  await typeWords('Before work')
   expect(button().disabled).toBe(true)
-  await renderer.act(() => input().onChange('After work'))
+  await typeWords('After work')
   await submit()
   expect(send).toHaveBeenCalledTimes(2)
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
@@ -244,7 +249,7 @@ it('enables only the unchanged answer after a lost reply and a limit refresh', a
 })
 
 const iconButtons = () => tree.root.findAll(node => node.type === IconButton) as (ReactTestInstance & { props: React.ComponentProps<typeof IconButton> })[]
-const closeButton = (label = pt.chat.question.close) => iconButtons().find(node => node.props.label === label)
+const closeButton = (label = pt.chat.question.close) => iconButtons().find(node => node.props.label === label) ?? tree.root.findAll(node => node.type === Button && node.props.variant === 'ghost' && node.props.children === (label === en.chat.question.close ? en.chat.question.skip : pt.chat.question.skip))[0]
 
 it.each(['en', 'pt-BR'] as const)('closes a choice card with the X in %s, shows Lock, announces the closed line and focuses the composer', async locale => {
   await i18n.changeLanguage(locale)
@@ -258,7 +263,7 @@ it.each(['en', 'pt-BR'] as const)('closes a choice card with the X in %s, shows 
   await mount(<ChoiceBlock block={choiceBlockFixture} interaction={context} />)
   const control = closeButton(copy.chat.question.close)
   expect(control).toBeDefined()
-  await renderer.act(async () => { control!.props.onClick?.(); await Promise.resolve() })
+  await renderer.act(async () => { ((control!.props.onPress ?? control!.props.onClick) as (() => void) | undefined)?.(); await Promise.resolve() })
   expect(close).toHaveBeenCalledExactlyOnceWith(choiceBlockFixture.blockId)
   expect(context.send).not.toHaveBeenCalled()
   expect(content()).toContain(copy.chat.choice.closed)
@@ -278,7 +283,7 @@ it('reopens the Android choice card with its selection and error when close fail
   await press(roles('radio')[1]!)
   const control = closeButton()
   expect(control).toBeDefined()
-  await renderer.act(async () => { control!.props.onClick?.(); await Promise.resolve() })
+  await renderer.act(async () => { ((control!.props.onPress ?? control!.props.onClick) as (() => void) | undefined)?.(); await Promise.resolve() })
   expect(closeButton()).toBeDefined()
   expect(state(roles('radio')[1]!).checked).toBe(true)
   expect(content()).toContain(words.error)
@@ -297,8 +302,7 @@ it('shows no X without close or on a pick list, and disables it offline and whil
   expect(closeButton()).toBeDefined()
   expect(closeButton()!.props.disabled).toBe(false)
   await press(roles('radio')[0]!)
-  const sendControl = iconButtons().find(node => node.props.label === words.submit)!
-  await renderer.act(async () => { sendControl.props.onClick?.(); await Promise.resolve() })
+  await submit()
   expect(closeButton()!.props.disabled).toBe(true)
 })
 

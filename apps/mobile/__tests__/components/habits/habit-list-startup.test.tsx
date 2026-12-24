@@ -58,7 +58,7 @@ it.each([480, 840])('settles Hoje through startup query failures and layout at %
   client = new QueryClient({ defaultOptions: { queries: { retry: 2, retryDelay: 10 } } })
   let search = ''
   const render = () => <I18nextProvider i18n={testI18n}><QueryClientProvider client={client}>
-    <HabitList view="today" filters={{ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true, search }} showCompleted onCreatePress={vi.fn()} />
+    <HabitList view="all" filters={{ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true, search }} showCompleted onCreatePress={vi.fn()} />
   </QueryClientProvider></I18nextProvider>
   await act(() => { tree = TestRenderer.create(render()) })
   await act(async () => {
@@ -68,12 +68,12 @@ it.each([480, 840])('settles Hoje through startup query failures and layout at %
   })
   for (let retry = 0; retry < 5; retry += 1) await act(async () => { await vi.advanceTimersByTimeAsync(20) })
   expect(client.getQueryCache().findAll({ queryKey: habitKeys.lists() })[0]!.state.status).toBe('success')
-  const rows = () => tree!.root.findAll((node) => node.props.testID === 'habit-list')[0]!.props.data as { id: string; habit: { title: string } }[]
+  const rows = () => tree!.root.findAll((node) => node.props.testID === 'habit-list-all')[0]!.props.data as { id: string; habit: { title: string } }[]
   expect(rows().map((row) => row.habit.title)).toContain('Startup habit')
-  const layout = tree!.root.findAll((node) => node.props.testID === 'habit-list')[0]!.props.onLayout as (event: { nativeEvent: { layout: { width: number; height: number; x: number; y: number } } }) => void
+  const layout = tree!.root.findAll((node) => node.props.testID === 'habit-list-all')[0]!.props.onLayout as (event: { nativeEvent: { layout: { width: number; height: number; x: number; y: number } } }) => void
   await act(() => layout({ nativeEvent: { layout: { width: width - 40, height: 600, x: 0, y: 0 } } }))
   search = 'Startup'
-  client.setQueryData(habitKeys.list(habitListQueryFilters({ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true, search }, true)), [{ ...habit, title: 'Startup cached' }])
+  client.setQueryData(habitKeys.list(habitListQueryFilters({ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true, search }, false)), [{ ...habit, title: 'Startup cached' }])
   await act(() => { tree!.update(render()) })
   expect(rows().map((row) => row.habit.title)).toContain('Startup cached')
   await act(async () => { advanceAccountGeneration(); tree!.update(render()); await vi.advanceTimersByTimeAsync(400) })

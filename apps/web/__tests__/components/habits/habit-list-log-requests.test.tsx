@@ -9,15 +9,16 @@ import { habitKeys } from '@orbit/shared/query'
 import { createHabitViewItems, createHabitViewScheduleItems } from '@orbit/shared/__tests__/habit-view-fixtures'
 import { makeMonthlyChildDaySchedule } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { HabitListHandle } from '@/components/habits/habit-list'
-import { apiCalls, bulkLogItems, clickRowCheck, clickRowMenuAction, confirmSheet, findPromptDialog, markLogged, renderHabitList, requests, server, setServerCookieAccount, settle, startHabitListApi, stopHabitListApi, unexpectedRequests } from '@/__tests__/support/habit-list-api'
+import { apiCalls, bulkLogItems, clickRowCheck, clickRowMenuAction, confirmSheet, findPromptDialog, queryPromptDialog, markLogged, renderHabitList, requests, server, setServerCookieAccount, settle, startHabitListApi, stopHabitListApi, unexpectedRequests } from '@/__tests__/support/habit-list-api'
 import { useAuthStore } from '@/stores/auth-store'
 
 const [TODAY, YESTERDAY, TOMORROW, WEEK_AGO] = ['2026-09-12', '2026-09-11', '2026-09-13', '2026-09-05'] as const
 const pendingOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], instances: [{ date, status: 'Pending' as const, logId: null }] })
 const doneOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], isCompleted: true, isLoggedInRange: true, instances: [{ date, status: 'Completed' as const, logId: `done-${date}` }] })
-const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
-const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
-const onDate = (date: string) => ({ filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T09:00:00Z`) })
+const matchesTodayRowSearch = (id: string) => [{ field: 'title' as const, value: id }]
+const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const onDate = (date: string) => ({ view: 'today' as const, searchQuery: 'title', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T09:00:00Z`) })
 const logBodies = (id: string) => apiCalls('POST', API.habits.log(id)).map((req) => req.body)
 const writes = () => requests.filter((req) => req.method !== 'GET').map((req) => `${req.method} ${req.path}`)
 const rowCopies = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-habit-id="${id}"]`)]
@@ -138,7 +139,7 @@ it.each(['{Enter}', ' '])('logs from the focused check control with %s', async (
 })
 it('keeps grandchild depth when it logs the grandchild', async () => {
   server.habits = [makeRoot('parent', { children: [makeChild('branch', { children: [makeChild('first'), makeChild('second')] })] })]
-  const { client } = await renderHabitList({ view: 'today', showCompleted: true })
+  const { client } = await renderHabitList({ view: 'all', showCompleted: true })
   expect(liveRow('first')).toHaveAttribute('data-depth', '2')
   await clickRowCheck('first')
   await settle(client)
@@ -200,12 +201,12 @@ it.each(['same', 'changed'] as const)('settles the parent after a row skip only 
   server.habits = [makeRoot('parent', { children: [makeChild('child', doneOn()), makeChild('second')] })]
   let release: () => void = () => {}
   server.handleWrite = (req) => req.path === '/api/habits/second/skip' ? new Promise<Response>((resolve) => { release = () => resolve(new Response(null, { status: 204 })) }) : undefined
-  const { client } = await renderHabitList({ view: 'today' })
+  const { client } = await renderHabitList({ view: 'all' })
   await clickRowMenuAction('second', 'habits.actions.skip')
   await waitFor(() => expect(apiCalls('POST', '/api/habits/second/skip')).toHaveLength(1))
   await act(async () => { if (account === 'changed') { setServerCookieAccount('account-b'); useAuthStore.getState().setAuth({ userId: 'account-b', name: 'Bea', email: 'account-b@example.com' }) } release() })
   await settle(client)
   if (account === 'same') { expect(await findPromptDialog('habits.autoLogParentTitle')).toBeVisible(); return }
-  expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull()
+  expect(queryPromptDialog('habits.autoLogParentTitle')).toBeNull()
   expect(writes()).toEqual(['POST /api/habits/second/skip'])
 })

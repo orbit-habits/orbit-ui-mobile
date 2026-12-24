@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
@@ -25,7 +26,7 @@ let stylesheet: string
 registerChromeLaunchHook(beforeAll, async (launch) => { browserLaunch = launch; browser = await launch })
 beforeAll(async () => {
   const source = resolve(process.cwd(), 'app/globals.css')
-  const compiled = await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })
+  const compiled = await postcss([tailwind()]).process(appStyleSource(source), { from: source })
   const fonts = [400, 500].map(weight => {
     const folder = weight === 400 ? '400Regular/Geist_400Regular.ttf' : '500Medium/Geist_500Medium.ttf'
     const font = readFileSync(require.resolve(`@expo-google-fonts/geist/${folder}`)).toString('base64')

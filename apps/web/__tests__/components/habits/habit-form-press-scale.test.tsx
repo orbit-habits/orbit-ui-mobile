@@ -13,11 +13,6 @@ vi.mock('@/components/ui/sheet', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/components/ui/sheet')>(),
   Sheet: ({ children, headerAccessory }: { children: ReactNode; headerAccessory?: ReactNode }) => <div role="dialog">{headerAccessory}{children}</div>,
 }))
-vi.mock('@/hooks/use-checklist-templates', () => ({
-  useChecklistTemplates: () => ({ data: [] }),
-  useCreateChecklistTemplate: () => ({ mutate: vi.fn(), isPending: false }),
-  useDeleteChecklistTemplate: () => ({ mutate: vi.fn() }),
-}))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
 
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
@@ -25,13 +20,12 @@ import { PickerRow } from '@/components/ui/picker-row'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
 import { TimeField } from '@/components/ui/time-field'
-import { ChecklistTemplates } from '@/components/habits/checklist-templates'
 import { HabitChecklist } from '@/components/habits/habit-checklist'
 import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-emoji-selector'
 import { ReminderSection } from '@/components/habits/habit-form-fields/reminder-section'
 import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 import { TagEditorRow } from '@/components/habits/habit-form-fields/tag-editor-row'
-import { TagPickerField } from '@/components/habits/habit-form-fields/tag-picker-field'
+import { TagPickerRow } from '@/components/habits/habit-form-fields/tag-picker-row'
 
 const translate = ((key: string) => key) as unknown as Parameters<typeof ReminderSection>[0]['t']
 const tag = { id: 'tag-0', name: 'Health', color: '#6d5bd0' }
@@ -66,21 +60,14 @@ const DISABLED_PRESS_CONTROLS: ReadonlyArray<readonly [string, () => HTMLElement
     return [screen.getByRole('button', { name: 'Reading' })]
   }],
   ['the tag picker row, edit and delete', () => {
-    const props = { tags: [tag], selectedIds: [], atLimit: false, onToggle: vi.fn(), onCreate: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), editLabel: 'Edit', deleteLabel: 'Delete' }
-    const view = render(<TagPickerField {...props} disabled={false} />)
-    fireEvent.click(screen.getByText('habits.form.tags'))
-    view.rerender(<TagPickerField {...props} disabled />)
+    const props = { tag, selected: false, atLimit: false, onToggle: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), editLabel: 'Edit', deleteLabel: 'Delete' }
+    const view = render(<TagPickerRow {...props} disabled={false} />)
+    view.rerender(<TagPickerRow {...props} disabled />)
     return [screen.getByRole('button', { name: 'Health' }), screen.getByRole('button', { name: 'Edit: Health' }), screen.getByRole('button', { name: 'Delete: Health' })]
   }],
   ['the last reminder remove', () => {
     render(<ReminderSection reminderEnabled reminderTimes={[15]} onReminderTimesChange={vi.fn()} reminderLabel={(minutes) => `${minutes} min`} t={translate} />)
     return [screen.getByRole('button', { name: 'habits.form.removeReminder' })]
-  }],
-  ['the checklist template save', () => {
-    render(<ChecklistTemplates items={[{ text: 'Run', isChecked: false }]} onLoad={vi.fn()} />)
-    fireEvent.click(screen.getByText('habits.form.useTemplate'))
-    fireEvent.click(screen.getByText('habits.form.saveCurrentList'))
-    return [screen.getByRole('button', { name: 'common.save' })]
   }],
   ['the tag editor cancel while its tag request runs (its save is the shared PillButton, which owns its press scale)', () => {
     render(<TagEditorRow value="Health" inputAriaLabel="Tag name" actionLabel="Save tag" cancelAriaLabel="Cancel tag" pending onChange={vi.fn()} onCommit={vi.fn()} onCancel={vi.fn()} />)
@@ -127,7 +114,7 @@ const DISABLED_PRESS_CONTROLS: ReadonlyArray<readonly [string, () => HTMLElement
 ]
 
 const HABITS = 'components/habits'
-const FIELDSET_FILES = ['habit-form-fields/', 'checklist-templates.tsx', 'habit-checklist.tsx', 'goal-linking-field.tsx']
+const FIELDSET_FILES = ['habit-form-fields/', 'habit-checklist.tsx', 'use-linkable-goals.ts']
 const FORM_CONTROLS = new Set(['button', 'input', 'select', 'textarea'])
 const INTERACTION_TOKEN = /^(?<chain>(?:[\w-]+(?:\/[\w-]+)?:)*?)(?<group>group-)?(?<state>hover|active)(?:\/(?<name>[\w-]+))?:(?:[\w-]+:)*(?:bg|text|scale)-/
 
@@ -235,12 +222,22 @@ describe('habit form press scale', () => {
     return rules.rulesFor(control).filter((rule) => rule.declarations.has('scale') && rule.state.includes(':active') && !rule.state.includes('>') && !rule.state.includes('::'))
   }
 
-  it.each(DISABLED_PRESS_CONTROLS)('scales %s on press only while enabled, as the mobile press scale does', (_, renderControls) => {
+  function pressFade(control: Element) {
+    return rules.rulesFor(control).filter((rule) => rule.declarations.has('opacity') && rule.state.includes(':active') && !rule.state.includes('::'))
+  }
+
+  it.each(DISABLED_PRESS_CONTROLS)('gives %s its press feedback only while enabled, as the mobile press does', (_, renderControls) => {
     const controls = renderControls()
     for (const control of controls) {
       expect(control).toBeDisabled()
-      expect(pressScaleRules(control).map((rule) => rule.declarations.get('scale'))).toEqual(['0.96'])
-      expect(pressScaleRules(control).map((rule) => rule.state)).toEqual([':enabled:active'])
+      if (control.classList.contains('k-press')) {
+        expect(pressScaleRules(control)).toEqual([])
+        expect(pressFade(control).map((rule) => rule.declarations.get('opacity'))).toEqual(['.6'])
+        expect(pressFade(control).map((rule) => rule.state)).toEqual([':not(.k-primary):active:not(:disabled, [aria-disabled="true"])'])
+      } else {
+        expect(pressScaleRules(control).map((rule) => rule.declarations.get('scale'))).toEqual(['0.96'])
+        expect(pressScaleRules(control).map((rule) => rule.state)).toEqual([':enabled:active'])
+      }
     }
   })
 
@@ -297,10 +294,11 @@ describe('habit form press scale', () => {
 })
 
 describe('habit form controls in source', () => {
-  it('lists the fieldset files HabitFormFields renders', () => {
-    const fields = readFileSync('components/habits/habit-form-fields.tsx', 'utf8')
-    for (const file of FIELDSET_FILES.filter((prefix) => prefix.endsWith('.tsx'))) expect(fields).toContain(`from './${file.replace(/\.tsx$/, '')}'`)
-    expect(fields).toContain("from './habit-form-fields/")
+  it('lists the fieldset files that the habit screens render', () => {
+    for (const prefix of FIELDSET_FILES) expect(() => statSync(join(HABITS, prefix))).not.toThrow()
+    const screens = habitSourceFiles(join(HABITS, 'guided')).map((file) => readFileSync(file, 'utf8')).join('\n')
+    expect(screens).toContain("habit-form-fields/")
+    expect(screens).toContain('use-linkable-goals')
   })
 
   it('gates every hover and press paint or scale of a control that can be disabled, directly or by the form fieldset, on :enabled', () => {

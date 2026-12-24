@@ -31,7 +31,7 @@ it('subscribes to a log on Hoje through the real habit query cache', async () =>
   const occurrences = (inPlaceDayFixture.rows ?? []).map(item => createMockHabitScheduleItem({ id: item.id, title: item.title, dueDate: inPlaceDayFixture.date }))
   client.setQueryData(key, occurrences)
   let tree!: GeometryTree
-  await act(() => { tree = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={inPlaceDayFixture} /></QueryClientProvider>) as GeometryTree })
+  await act(() => { tree = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={inPlaceDayFixture} /></QueryClientProvider>) })
   expect(tree.root.findAll(node => node.props.accessibilityLabel === 'chat.habitList.log:Habit 1').length).toBeGreaterThan(0)
   expect(tree.root.findAll(node => node.props.accessibilityRole === 'progressbar')[0]?.props).toMatchObject({ accessibilityLabel: 'chat.daySummary.ring', accessibilityValue: { now: 0, min: 0, max: 100 } })
   await act(async () => {
@@ -55,7 +55,7 @@ it('retains the nothing-due state without a completion ring', async () => {
   const filters = { dateFrom: inPlaceDayFixture.date, dateTo: inPlaceDayFixture.date, includeGeneral: true, includeOverdue: true }
   client.setQueryData(habitKeys.list(habitListQueryFilters(filters, true)), [])
   let tree!: GeometryTree
-  await act(() => { tree = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={{ ...inPlaceDayFixture, due: 0, done: 0, completionRate: null, rows: [], totalRows: 0 }} /></QueryClientProvider>) as GeometryTree })
+  await act(() => { tree = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={{ ...inPlaceDayFixture, due: 0, done: 0, completionRate: null, rows: [], totalRows: 0 }} /></QueryClientProvider>) })
   expect(tree.root.findAll(node => node.props.children === 'chat.daySummary.nothingDue').length).toBeGreaterThan(0)
   expect(tree.root.findAll(node => node.props.accessibilityRole === 'progressbar')).toHaveLength(0)
   expect(tree.root.findAll(node => node.props.children === 'chat.daySummary.open' && typeof node.props.onClick === 'function')).toHaveLength(0)
@@ -72,7 +72,7 @@ it('keeps a seven-day summary and its saved check when the first-day cache chang
   const habit = createMockHabitScheduleItem({ id: 'habit-1', dueDate: rangeDaySummaryFixture.date })
   client.setQueryData(key, [habit])
   let tree!: GeometryTree
-  await act(() => { tree = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={rangeDaySummaryFixture} /></QueryClientProvider>) as GeometryTree })
+  await act(() => { tree = create(<QueryClientProvider client={client}><DaySummaryCard daySummary={rangeDaySummaryFixture} /></QueryClientProvider>) })
   const assertSnapshot = () => {
     expect(tree.root.findAll(node => node.props.accessibilityRole === 'progressbar')[0]?.props.accessibilityValue).toMatchObject({ now: 43 })
     expect(tree.root.findAll(node => node.props.accessibilityRole === 'image' && node.props.accessibilityLabel === 'chat.habitList.logged').length).toBeGreaterThan(0)

@@ -1,12 +1,11 @@
 'use client'
 
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-
 import { useTranslations } from 'next-intl'
 import { tagSuggestionStatusKey } from '@orbit/shared/hooks'
 import type { useTagSuggestions } from '@/hooks/use-tag-suggestions'
 import { getFriendlyErrorMessage } from '@orbit/shared/utils'
-import { PillButton } from '@/components/ui/pill-button'
+import { ToolPill } from '@/components/kit/tool-pill'
+import { Tag } from '@/components/ui/icons'
 import { PickerRow } from '@/components/ui/picker-row'
 import { Proposed } from '@/components/ui/proposed'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -28,7 +27,7 @@ export function TagSuggestions({ suggestions, atLimit, disabled, translateError 
   const failure = suggestions.error
   const statusKey = tagSuggestionStatusKey(suggestions, atLimit, suggestions.needsTitle)
   return <div className="flex flex-col gap-4 pt-4">
-    <div className="self-start"><PillButton minimumHeight={48} borderless hint={suggestions.pending === 'suggest' ? t('habits.form.suggestingTags') : suggestions.needsTitle ? t('habits.form.titleRequired') : atLimit ? t('habits.form.tagLimit') : undefined} iconOnly label={t('habits.form.suggestTags')} variant="ghost" disabled={!suggestions.canSuggest} loading={suggestions.pending === 'suggest'} loadingFace="icon" onClick={() => void suggestions.suggest()}><OrbitMascot size={20} reading={suggestions.pending === 'suggest'} /></PillButton></div>
+    <div className="self-start"><ToolPill icon={Tag} disabled={!suggestions.canSuggest || suggestions.pending === 'suggest'} onPress={() => void suggestions.suggest()}>{suggestions.pending === 'suggest' ? t('habits.form.suggestingTags') : t('habits.form.suggestTags')}</ToolPill></div>
     <div role="status" aria-label={t('habits.form.suggestTags')} className="empty:absolute text-sm text-[var(--fg-3)]">{statusKey ? <TagStatus accepting={suggestions.pending === 'accept'} label={t(statusKey)} /> : null}</div>
     {failure ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{getFriendlyErrorMessage(failure.cause, translateError, failure.operation === 'suggest' ? 'habits.form.suggestTagsError' : 'toast.errors.validation', failure.operation === 'suggest' ? 'generic' : 'tag')}</p> : null}
     {suggestions.suggestions.length > 0 ? <Proposed proposed scope="field" label={t('habits.form.suggestedTagsLabel')}><div aria-busy={suggestions.pending === 'accept'} className="flex flex-col gap-2 p-2">

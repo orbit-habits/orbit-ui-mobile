@@ -107,7 +107,7 @@ export function useTodayHabitsData({
   const childrenByParent = habitsQuery.data?.childrenByParent ?? EMPTY_CHILDREN_BY_PARENT
   const habitsCount = habitsById.size
   const hasFetched = habitsQuery.dataUpdatedAt > 0
-  const showLoadError = habitsQuery.isError && !hasFetched
+  const showLoadError = habitsQuery.errorUpdateCount > 0 && !hasFetched
 
   return {
     filters,

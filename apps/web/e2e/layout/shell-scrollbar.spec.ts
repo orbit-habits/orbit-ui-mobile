@@ -73,21 +73,21 @@ async function restOutsideScroller(page: Page, scroller: Locator) {
 }
 
 async function expectRestingEdge(page: Page) {
-  const scroller = page.locator('main[data-shell-scroller]')
+  const scroller = page.locator('main[data-shell-scroller] .k-scroll').first()
   expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
   await restOutsideScroller(page, scroller)
-  await page.waitForTimeout(1500)
-  const resting = await measureScrollbarPaint(scroller)
-  expect.soft(resting.backgroundPixels, 'resting trailing edge matches the canvas').toBe(resting.totalPixels)
   const bounds = await scroller.boundingBox()
   expect(bounds).not.toBeNull()
-  await page.mouse.move(bounds!.x + bounds!.width - 16, bounds!.y + bounds!.height / 2)
+  await page.mouse.move(bounds!.x + bounds!.width - 6, bounds!.y + bounds!.height / 2)
   await page.waitForTimeout(300)
-  expect((await measureScrollbarPaint(scroller)).thumbPixels, 'hovered thumb paints the hairline').toBeGreaterThan(0)
+  expect(await scroller.evaluate((element) => ({ width: getComputedStyle(element).scrollbarWidth, gutter: measureGutter(element as HTMLElement) }))).toEqual({ width: 'none', gutter: 0 })
+  const hovered = await measureScrollbarPaint(scroller)
+  expect.soft(hovered.thumbPixels, 'no thumb paints on hover').toBe(0)
   await restOutsideScroller(page, scroller)
-  await page.waitForTimeout(300)
-  const afterHover = await measureScrollbarPaint(scroller)
-  expect.soft(afterHover.backgroundPixels, 'leaving clears the trailing edge').toBe(afterHover.totalPixels)
+}
+
+function measureGutter(element: HTMLElement) {
+  return element.offsetWidth - element.clientWidth
 }
 
 for (const width of [1352, 1100, 600]) {
@@ -111,7 +111,7 @@ for (const width of [1352, 1100, 600]) {
           await expect(page.getByTestId('calendar-agenda-day')).toHaveCount(7)
           await expect(page.getByText(calendarMonth.habits[0]!.title, { exact: true }).first()).toBeAttached()
         } else {
-          await expect(page.getByRole('region').filter({ has: page.getByTestId('month-grid-days') })).toHaveAttribute('aria-busy', 'false')
+          await expect(page.locator('.k-snake')).toBeVisible()
         }
         await page.evaluate(() => document.fonts.ready)
         await expectScrollbarGeometry(page)
@@ -123,13 +123,12 @@ for (const width of [1352, 1100, 600]) {
       await expectScrollbarGeometry(page)
       await expectRestingEdge(page)
       await page.goto('/')
-      await expect(page.locator('[data-today-header-actions]')).toBeVisible()
-      await expect(page.locator('[data-shell-pinned-slot] [data-composer-input]')).toHaveCount(0)
+      await expect(page.locator('header.k-top')).toBeVisible()
       if (width >= 1024) {
         await expect(page.locator('[data-shell-astra-row]')).toBeVisible()
-        await expect(page.locator('[data-astra-button]')).toHaveCount(0)
+        await expect(page.locator('.k-plus')).toHaveCount(0)
       } else {
-        await expect(page.locator('[data-astra-button]')).toBeVisible()
+        await expect(page.locator('.k-plus')).toBeVisible()
       }
       await page.evaluate(() => document.fonts.ready)
       await expectScrollbarGeometry(page)

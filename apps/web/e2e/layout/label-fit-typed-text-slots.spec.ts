@@ -13,6 +13,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
 import { expectLabelsFit, markRequiredLabels, markUserText } from './label-fit-contract'
+import { showTodayRows } from './today-rows'
 import { test } from './upgrade-fixtures'
 
 const day = '2026-09-04'
@@ -55,7 +56,6 @@ for (const width of [320, 1352]) {
           test('fits and discloses picker names without toggling them', async ({ page }) => {
             await page.goto('/habits/new')
             const form = page.locator('[data-habit-create-screen]')
-            await form.getByRole('button', { name: words.habits.form.moreDetails }).click()
             for (const label of [words.habits.form.goals, words.habits.form.tags]) {
               await form.getByRole('button').filter({ has: page.getByText(label, { exact: true }) }).click()
               const picker = page.getByRole('dialog', { name: label, exact: true })
@@ -79,8 +79,9 @@ for (const width of [320, 1352]) {
 
         test('fits and discloses the drill heading while preserving back', async ({ page }) => {
           await page.goto(`/?date=${day}`)
+          await showTodayRows(page)
           const row = page.locator('[data-habit-title]').filter({ has: page.locator('[data-personal-text]', { hasText: name }) }).first()
-          await row.locator('[data-habit-row-control="menu"]').click()
+          await row.click({ button: 'right' })
           await page.getByRole('menu', { name, exact: true }).getByRole('menuitem', { name: words.habits.actions.openSubHabits, exact: true }).click()
           const heading = page.getByRole('heading', { name, level: 2, exact: true })
           await markRequiredLabels(heading.locator('..').getByText(createTranslator({ locale, messages: words })('habits.drillProgress', { done: 0, total: 1 }), { exact: true }))

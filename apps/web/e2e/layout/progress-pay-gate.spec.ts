@@ -30,13 +30,12 @@ for (const locale of ['en', 'pt-BR'] as const) {
         const firstResponse = page.waitForResponse(retrospectiveRoute).then(() => performance.now())
         await page.goto('/progress', { waitUntil: 'commit' })
         const respondedAt = await firstResponse
-        const section = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
-        const lockedCard = section.getByTestId('progress-locked-card')
-        await expect(lockedCard).toBeVisible({ timeout: Math.max(1, 1000 - (performance.now() - respondedAt)) })
+        const unlock = page.getByRole('link', { name: words.progressScreen.window.lockedAction, exact: true })
+        await expect(unlock).toBeVisible({ timeout: Math.max(1, 1000 - (performance.now() - respondedAt)) })
         expect(performance.now() - respondedAt).toBeLessThanOrEqual(1000)
-        await expect(lockedCard).toContainText(words.progressScreen.window.lockedTitle)
-        await expect(lockedCard.getByRole('link', { name: words.progressScreen.window.lockedAction })).toHaveAttribute('href', '/upgrade?from=%2Fprogress')
-        await expect(section.getByRole('progressbar')).toHaveCount(0)
+        await expect(page.getByText(words.progressScreen.window.lockedBody, { exact: true })).toBeVisible()
+        await expect(unlock).toHaveAttribute('href', '/upgrade?from=%2Fprogress')
+        await expect(page.getByRole('progressbar')).toHaveCount(0)
         // WHY: a failed query retries queryRetryDelay(0) = 1000 ms after its failure, so a retry of this pay gate arrives inside this window. https://github.com/thomasluizon/orbit-tickets/issues/2074
         const retryWindowMs = Math.max(1, 3000 - (performance.now() - respondedAt))
         await expect(page.waitForRequest(retrospectiveRoute, { timeout: retryWindowMs })).rejects.toThrow('Timeout')

@@ -1,6 +1,6 @@
 import en from '@orbit/shared/i18n/en.json'
 import { API } from '@orbit/shared/api'
-import { ASTRA_STACK_CLEARANCE, getAccountDay } from '@orbit/shared/utils'
+import { getAccountDay } from '@orbit/shared/utils'
 import { SPACING } from '@orbit/shared/theme'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { createPaginatedSchema, habitScheduleItemSchema } from '@orbit/shared/types/habit'
@@ -10,19 +10,12 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { LAYOUT_FIXED_TIME } from './clock.mjs'
 import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-session'
 import { measureShellScrollEnd, shellScrollViewports } from './shell-scroll-extent'
-import { waitForSettledAstraStack } from './shell-conversation-entry'
+import { showTodayRows } from './today-rows'
 import { test } from './layout-test'
 
-async function floatingClearance(page: Page, width: number) {
-  const button = page.locator('[data-astra-button]')
-  if (width >= 1024) {
-    await expect(button).toHaveCount(0)
-    return { clearance: SPACING.s32, buttonTop: undefined }
-  }
-  await waitForSettledAstraStack(page)
-  const box = (await button.boundingBox())!
-  const stacked = await page.locator('[data-shell-fab] button').count() > 0
-  return { clearance: stacked ? ASTRA_STACK_CLEARANCE : SPACING.s96, buttonTop: box.y }
+async function barClearance(page: Page, lastBottom: number) {
+  const chrome = (await page.locator('[data-shell-bottom]').last().boundingBox())!
+  return chrome.y - lastBottom
 }
 
 for (const viewport of shellScrollViewports) {
@@ -45,16 +38,17 @@ for (const viewport of shellScrollViewports) {
         { path: API.habits.list, body: habits,
         afterMutation: { method: 'POST', path: API.habits.bulkSkip, body: { ...habits, items: items.slice(10), totalCount: items.length - 10 } } }])
       await page.goto('/')
-      const scroller = page.locator('[data-shell-scroller]')
+      await showTodayRows(page)
+      const scroller = page.locator('[data-shell-scroller] .k-scroll')
       await expect(scroller.locator('[data-testid="habit-row"]')).toHaveCount(items.length)
       await page.evaluate(() => document.fonts.ready)
       const measured = await scroller.evaluate(measureShellScrollEnd)
       await testInfo.attach('initial-scroll-extent', { body: JSON.stringify({ ...viewport, ...measured }), contentType: 'application/json' })
-      const { clearance } = await floatingClearance(page, viewport.width)
       expect(measured.scrollTop).toBeGreaterThan(0)
       expect(measured.scrollTop).toBe(measured.scrollHeight - measured.clientHeight)
       expect(measured.lastTop).toBeGreaterThanOrEqual(measured.scrollerTop)
-      expect(measured.scrollerBottom - measured.lastBottom).toBeCloseTo(clearance, 0)
+      expect(measured.scrollerBottom - measured.lastBottom).toBeCloseTo(measured.padding, 0)
+      expect(await barClearance(page, measured.lastBottom)).toBeGreaterThanOrEqual(SPACING.s16)
       await scroller.locator('[data-habit-row-control="menu"]').first().click()
       await page.getByRole('menuitem', { name: en.common.select, exact: true }).click()
       for (let index = 0; index < 9; index++) {
@@ -68,14 +62,8 @@ for (const viewport of shellScrollViewports) {
       const afterRemoval = await scroller.evaluate(measureShellScrollEnd)
       await testInfo.attach('settled-scroll-extent', { body: JSON.stringify({ ...viewport, ...afterRemoval }), contentType: 'application/json' })
       expect(afterRemoval.lastTop).toBeGreaterThanOrEqual(afterRemoval.scrollerTop)
-      const restored = await floatingClearance(page, viewport.width)
-      const restoredClearance = restored.clearance
-      expect(afterRemoval.scrollerBottom - afterRemoval.lastBottom).toBeCloseTo(restoredClearance, 0)
-      if (restored.buttonTop !== undefined) {
-        expect(restored.buttonTop - afterRemoval.lastBottom).toBeGreaterThanOrEqual(SPACING.s16 - 1)
-        const tabs = (await page.locator('[data-shell-tab-bar]').boundingBox())!
-        expect(tabs.y - afterRemoval.lastBottom).toBeCloseTo(restoredClearance + tabs.y - afterRemoval.scrollerBottom, 0)
-      }
+      expect(afterRemoval.scrollerBottom - afterRemoval.lastBottom).toBeCloseTo(afterRemoval.padding, 0)
+      expect(await barClearance(page, afterRemoval.lastBottom)).toBeGreaterThanOrEqual(SPACING.s16)
     })
   })
 }

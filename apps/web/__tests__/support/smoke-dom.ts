@@ -85,6 +85,12 @@ export class SmokeDomLocator {
     await act(async () => { fireEvent.click(element) })
   }
 
+  async dispatchEvent(type: string) {
+    await this.page.checkpoint(this)
+    const element = await waitFor(() => this.element())
+    await act(async () => { fireEvent(element, new Event(type, { bubbles: true, cancelable: true })) })
+  }
+
   async getAttribute(name: string) { return this.element().getAttribute(name) }
 }
 
@@ -128,7 +134,7 @@ export class SmokeDomPage {
     }
     const dialogs = queryAllByRole(document.body, 'dialog')
     if (dialogs.some((dialog) => !target.matches().some((element) => dialog.contains(element)))) {
-      throw new Error('An undismissed dialog blocks the smoke action')
+      throw new Error(`An undismissed dialog blocks the smoke action: ${dialogs.map((dialog) => `${dialog.getAttribute('aria-label') ?? dialog.getAttribute('aria-labelledby') ?? ''} <${dialog.tagName.toLowerCase()} ${dialog.className}> ${dialog.textContent.slice(0, 80)}`).join(' | ')}`)
     }
   }
 
@@ -137,6 +143,8 @@ export class SmokeDomPage {
       this.respond = (response) => { if (predicate(response)) resolve(response) }
     })
   }
+
+  async waitForURL(pattern: RegExp) { await waitFor(() => expect(this.currentPath()).toMatch(pattern)) }
 
   async reload() { await this.onReload() }
 }
@@ -157,7 +165,7 @@ export function expectSmokeDom(subject: unknown) {
         if (!(error instanceof StrictModeViolation)) throw error
         violation = error
       }
-    }, options)
+    }, { timeout: 5000, ...options })
     if (violation) throw violation
   }
   return {
@@ -167,6 +175,7 @@ export function expectSmokeDom(subject: unknown) {
       expect(subject.element()).not.toHaveAttribute('aria-disabled', 'true')
     }),
     toBeHidden: () => check(() => expect(subject.matches().filter((element) => element.isConnected)).toHaveLength(0)),
+    toBeAttached: (options?: { timeout?: number }) => check(() => expect(subject.element().isConnected).toBe(true), options),
     toHaveAttribute: (name: string, value: string) => check(() => expect(subject.element()).toHaveAttribute(name, value)),
     not: { toHaveAttribute: (name: string, value: string) => check(() => expect(subject.element()).not.toHaveAttribute(name, value)) },
   }

@@ -1,5 +1,5 @@
 import { getShellConversationEntry } from './shell-conversation-entry'
-import { openTodayListOptions } from './hydration-guard'
+import { showTodayRows } from './today-rows'
 import { setLayoutFixtureSession } from './profile-session'
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
@@ -27,9 +27,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
         await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habits }])
         await context.route(`${LAYOUT_ORIGIN}${API.habits.count}`, (route) => route.fulfill({ json: { count: habits.totalCount } }))
         await page.goto('/')
-        await openTodayListOptions(page, messages.habits.listOptions)
-        await page.getByRole('menu', { name: messages.habits.listOptions, exact: true })
-          .getByRole('menuitem', { name: messages.habits.refresh }).click()
+        await showTodayRows(page, 'viewGeneral')
         await expect(page.locator('[data-habit-title="Reading"]')).toBeVisible()
         await getShellConversationEntry(page, width, messages).click()
         const conversation = page.locator('[data-shell-conversation="overlay"]')
@@ -41,7 +39,6 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
         await expect(strip.getByRole('button').first()).toHaveAccessibleName(messages.shell.composer.chips.today.logLastDays)
         await expect(logLastDays).toHaveText(messages.shell.composer.chips.today.logLastDays)
         for (const chip of await strip.getByRole('button').all()) {
-          await expect(chip.locator('[data-asset="orbit-mascot"]')).toHaveCount(1)
           const label = await chip.locator('[data-suggestion-label]').innerText()
           await expect(chip).toHaveAccessibleName(label)
           await expect(chip).toHaveText(label)

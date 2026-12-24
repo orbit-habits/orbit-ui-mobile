@@ -10,11 +10,6 @@ export interface ReminderChanges {
   scheduled?: NormalizedHabit['scheduledReminders']
 }
 
-export function toggleHabitDetailGoal(goalIds: string[], goalId: string): string[] {
-  return goalIds.includes(goalId)
-    ? goalIds.filter((id) => id !== goalId)
-    : [...goalIds, goalId]
-}
 
 export function toggleHabitDetailField(
   openField: HabitDetailField | null,

@@ -1,5 +1,5 @@
+import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { useCallback, useRef } from 'react'
 import { NextIntlClientProvider } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
@@ -10,14 +10,12 @@ import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-f
 import { bulkSkipResultSchema, type BulkSkipItemRequest } from '@orbit/shared/types/habit'
 import { SelectionTray } from '@/components/habits/selection-tray'
 import { ShellWide } from '@/components/shell/shell-wide'
-import { AstraButton } from '@/components/shell/astra-button'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
-import { ShellHeaderHostContext } from '@/components/shell/shell-header'
-import { useUIStore } from '@/stores/ui-store'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
 import { TodayProvider } from '@/app/(app)/today-provider'
 import { useTodayPage } from '@/app/(app)/use-today-page'
-import { TodayHabitsPanel, TodayHeaderRegion } from '@/app/(app)/today-page-view'
+import { TodayHabitsPanel } from '@/app/(app)/today-page-view'
+import { TodayHeaderRegion } from '@/__tests__/support/today-day-row'
 import { profileFixture } from '@/test-support/hermetic/mock-api/fixtures/profile'
 
 const date = getAccountDay(new Date(), 'UTC')
@@ -53,27 +51,22 @@ window.skipScrollFixture = async (path, options) => {
 }
 
 function Fixture() {
-  const headerHost = useRef<HTMLDivElement>(null)
-  const registerHeaderHost = useCallback((element: HTMLDivElement | null) => { headerHost.current = element }, [])
   const view = useTodayPage(date, null)
+  const showAll = view.changeView
+  useEffect(() => { showAll('all') }, [showAll])
   const selecting = view.isSelectMode
-  const fabHidden = useUIStore((state) => state.todayFabHidden)
-  return <ShellHeaderHostContext.Provider value={headerHost}><ShellWide items={[]} activeId="hoje" navLabel="Navigation" astraRow={{ label: 'Astra', onOpen: () => {} }} registerHeaderHost={registerHeaderHost}
-    tabBar={<BottomTabBar activeId="hoje" label="Navigation" onSelect={() => {}} items={[{ id: 'hoje', href: '/', label: 'Today' }]} />}
-    astraButton={document.getElementById('root')!.hasAttribute('data-astra') ? <AstraButton /> : undefined}
-    fab={selecting || fabHidden ? undefined : <button>Create</button>}
-    composer={selecting ? <SelectionTray selectedCount={view.selectedHabitIds.size} allSelected={view.selection.allSelected}
-      skippableCount={view.selection.skippableCount}
-      onSelectAll={view.selection.selectAll} onDeselectAll={view.selection.deselectAll} onBulkLog={() => {}}
-      onBulkMove={() => {}} onBulkDelete={() => {}} onCancel={view.toggleSelectMode}
+  return <ShellWide items={[]} activeId="hoje" navLabel="Navigation" astraRow={{ label: 'Astra', onOpen: () => {} }}
+    tabBar={<BottomTabBar activeId="hoje" label="Navigation" onSelect={() => {}} createLabel="Create" onCreate={() => {}} items={[{ id: 'hoje', href: '/', label: 'Today', icon: () => null }]} />}
+    composer={selecting ? <SelectionTray selectedCount={view.selectedHabitIds.size} skippableCount={view.selection.skippableCount} onBulkLog={() => {}}
+      onBulkMove={() => {}} onBulkDelete={() => {}}
       onBulkSkip={() => { void view.selection.confirmBulkSkip() }} /> : undefined}>
     <div id="orbit-main" className="flex min-h-full flex-col"><RouteTransitionShell className="flex flex-1 flex-col">
       <div className="relative mx-auto w-full max-w-[740px]"><div className="flex min-w-0 flex-col gap-6">
         <TodayHeaderRegion view={view} />
-        <TodayHabitsPanel view={view} />
+        <TodayHabitsPanel view={view} onDialScene={() => {}} />
       </div></div>
     </RouteTransitionShell></div>
-  </ShellWide></ShellHeaderHostContext.Provider>
+  </ShellWide>
 }
 
 createRoot(document.getElementById('root')!).render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">

@@ -5,7 +5,7 @@ import type { ClarificationRequest, PendingAgentOperation } from '@orbit/shared/
 import type { MessageBubbleProps, PendingOperationMessageState } from '@orbit/shared/chat'
 import { useChatCardOperation } from '@/hooks/use-chat-card-operation'
 import { useResolveClarification } from '@/hooks/use-resolve-clarification'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
 import { ActionRow } from '@/components/ui/action-row'
 import { Button } from '@/components/ui/pill-button'
 import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'

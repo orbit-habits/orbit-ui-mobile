@@ -9,6 +9,7 @@ import {
   extractBackendFieldErrors,
   extractBackendRequestId,
   extractBackendStatus,
+  isMissingResourceError,
   getErrorMessage,
   getFriendlyErrorKey,
   getFriendlyErrorMessage,
@@ -709,5 +710,18 @@ describe('validateApiResponse', () => {
   it('names the root when the entire response is invalid', () => {
     expect(() => validateApiResponse(null, schema, '/api/profile'))
       .toThrow('Unexpected API response shape for /api/profile at <root>')
+  })
+})
+
+describe('isMissingResourceError', () => {
+  it('reads a 404, a NOT_FOUND code and the empty id of the API as a thing that is gone', () => {
+    expect(isMissingResourceError({ status: 404 })).toBe(true)
+    expect(isMissingResourceError(createApiClientError(404, { error: 'That habit is not here any more.', errorCode: 'HABIT_NOT_FOUND' }, 'x'))).toBe(true)
+    expect(isMissingResourceError(createApiClientError(400, { type: 'ValidationFailure', status: 400, errors: { GoalId: ['Enter Goal Id.'] }, errorDetails: { GoalId: [{ code: 'NotEmptyValidator', message: 'Enter Goal Id.' }] } }, 'x'))).toBe(true)
+  })
+  it('keeps a network failure and another validation failure as a failure to retry', () => {
+    expect(isMissingResourceError(new TypeError('Failed to fetch'))).toBe(false)
+    expect(isMissingResourceError({ status: 500 })).toBe(false)
+    expect(isMissingResourceError(createApiClientError(400, { type: 'ValidationFailure', status: 400, errorDetails: { Name: [{ code: 'NotEmptyValidator', message: 'Enter a name.' }] } }, 'x'))).toBe(false)
   })
 })

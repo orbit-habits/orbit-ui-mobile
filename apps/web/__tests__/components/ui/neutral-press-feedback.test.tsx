@@ -6,10 +6,8 @@ import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import type { Locator, Page } from '@playwright/test'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
-import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { SelectionTray } from '@/components/habits/selection-tray'
-import { AstraAllowancePanel } from '@/components/profile/astra-allowance-panel'
-import { PromptQuietAction } from '@/components/ui/prompt-quiet-action'
+import { SelectTop } from '@/components/today/today-top'
 import { PillButton, PillLink } from '@/components/ui/pill-button'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
@@ -25,32 +23,26 @@ const noop = () => {}
 
 function feedbackControls(allSelected: boolean, unavailable = false, completionReadOnly = false) {
   return <>
-    <SelectionTray onBulkMove={() => {}} selectedCount={unavailable ? 0 : 2} allSelected={allSelected} completionReadOnly={completionReadOnly}
-      onSelectAll={noop} onDeselectAll={noop} onBulkLog={noop} onBulkSkip={noop} onBulkDelete={noop} onCancel={noop} />
-    <AstraAllowancePanel profile={createMockProfile()} />
+    <SelectTop count={unavailable ? 0 : 2} allSelected={allSelected} onClose={noop} onSelectAll={noop} onDeselectAll={noop} />
+    <SelectionTray onBulkMove={() => {}} selectedCount={unavailable ? 0 : 2} completionReadOnly={completionReadOnly}
+      onBulkLog={noop} onBulkSkip={noop} onBulkDelete={noop} />
     <PillButton variant="ghost" disabled={unavailable}>Ghost</PillButton>
-    <div style={{ background: 'var(--bg-elev)' }}><PromptQuietAction disabled={unavailable}>Quiet</PromptQuietAction></div>
+    <PillButton variant="ghost" quiet disabled={unavailable}>Quiet</PillButton>
     <PillButton variant="ghost" loading>Saving</PillButton>
     <PillLink href="/upgrade" variant="ghost">Ghost link</PillLink>
   </>
 }
 
-function readPaintedFill(element: Element) {
-  const layer = element.querySelector('[data-press-fill]')
-  if (layer && getComputedStyle(layer).opacity !== '0') return getComputedStyle(layer).backgroundColor
-  return getComputedStyle(element).backgroundColor
-}
-
 function measureControl(element: Element) {
   const style = getComputedStyle(element)
-  const bounds = element.getBoundingClientRect()
-  const layer = element.querySelector('[data-press-fill]')
-  const fill = layer && getComputedStyle(layer).opacity !== '0' ? getComputedStyle(layer).backgroundColor : style.backgroundColor
-  return { fill, width: bounds.width, height: bounds.height, scale: style.scale, radius: style.borderTopLeftRadius, overflow: style.overflow }
+  const box = element as HTMLElement
+  const scale = style.transform === 'none' ? 1 : new DOMMatrixReadOnly(style.transform).a
+  return { fill: style.backgroundColor, opacity: Number.parseFloat(style.opacity), scale: Math.round(scale * 100) / 100, width: box.offsetWidth, height: box.offsetHeight }
 }
 
-async function expectFill(control: Locator, fill: string, label: string) {
-  await expect.poll(() => control.evaluate(readPaintedFill), { message: label }).toBe(fill)
+async function expectFeedback(control: Locator, expected: { opacity?: number; scale?: number }, label: string) {
+  await expect.poll(() => control.evaluate(measureControl).then(({ opacity, scale }) => ({ opacity, scale })), { message: label })
+    .toEqual({ opacity: expected.opacity ?? 1, scale: expected.scale ?? 1 })
 }
 
 async function holdControl(page: Page, control: Locator, hasTouch: boolean) {
@@ -95,15 +87,11 @@ async function holdControl(page: Page, control: Locator, hasTouch: boolean) {
   }
 }
 
-async function neutralFill(page: Page, opaque = false) {
-  return page.evaluate((opaque) => {
-    const probe = document.createElement('span')
-    probe.style.backgroundColor = opaque ? 'var(--bg-hover-opaque)' : 'var(--bg-hover)'
-    document.body.append(probe)
-    const fill = getComputedStyle(probe).backgroundColor
-    probe.remove()
-    return fill
-  }, opaque)
+const PRESSED_OPACITY = 0.6
+
+function dimmed(color: string, opacity: number) {
+  const [red, green, blue] = color.match(/[\d.]+/g)!.map(Number)
+  return `rgba(${red}, ${green}, ${blue}, ${opacity})`
 }
 
 describe('neutral press feedback in Chromium', () => {
@@ -148,33 +136,26 @@ describe('neutral press feedback in Chromium', () => {
         const page = await browser.newPage({ reducedMotion: 'reduce', hasTouch, viewport: { width: 412, height: 1200 } })
         try {
           await mountControls(page, mode, allSelected)
-          const expectedFill = await neutralFill(page)
-          for (const label of [allSelected ? 'common.deselectAll' : 'common.selectAll', 'habits.bulkBar.log', 'habits.bulkBar.skip', 'habits.bulkBar.delete', 'common.cancel', 'Ghost', 'Quiet', 'Ghost link', 'profile.allowance.seePro']) {
-            const control = page.getByRole(label.includes('link') || label.startsWith('profile.') ? 'link' : 'button', { name: label, exact: true })
-            const onSheet = ['common.selectAll', 'common.deselectAll', 'habits.bulkBar.log', 'habits.bulkBar.skip', 'habits.bulkBar.delete', 'common.cancel', 'Quiet'].includes(label)
-            const expectedControlFill = onSheet ? await neutralFill(page, true) : expectedFill
+          for (const label of [allSelected ? 'common.deselectAll' : 'common.selectAll', 'habits.bulkBar.log', 'habits.bulkBar.skip', 'habits.bulkBar.delete', 'common.cancel', 'Ghost', 'Quiet', 'Ghost link']) {
+            const control = page.getByRole(label === 'Ghost link' ? 'link' : 'button', { name: label, exact: true })
+            const iconButton = label === 'common.cancel'
+            const pressed = iconButton ? { scale: 0.86 } : { opacity: PRESSED_OPACITY }
             const rest = await control.evaluate(measureControl)
             const restingColor = await control.evaluate((element) => getComputedStyle(element).color)
             expect(rest.fill, `${label} rest`).toBe('rgba(0, 0, 0, 0)')
             expect(rest.width, `${label} width`).toBeGreaterThanOrEqual(44)
             expect(rest.height, `${label} height`).toBeGreaterThanOrEqual(44)
-            expect(rest.overflow, `${label} clipping, which a hit layer never takes`).toBe(await control.evaluate((element) => element.matches('.orbit-pill-action, .press-hit-layer')) ? 'visible' : 'hidden')
-            expect(Number.parseFloat(rest.radius), `${label} radius`).toBeGreaterThan(0)
-            if (label === 'common.selectAll' || label === 'common.deselectAll') expect(Math.min(Number.parseFloat(rest.radius), rest.width / 2, rest.height / 2)).toBe(Math.min(rest.width, rest.height) / 2)
-            if (!hasTouch) {
-              await control.hover()
-              await expectFill(control, expectedControlFill, `${label} hover`)
-            }
             const release = await holdControl(page, control, hasTouch)
-            await expectFill(control, expectedControlFill, `${label} press`)
-            expect(await control.evaluate(measureControl), `${label} pressed geometry`).toEqual({ ...rest, fill: expectedControlFill })
+            await expectFeedback(control, pressed, `${label} press`)
+            const during = await control.evaluate(measureControl)
+            expect({ width: during.width, height: during.height, fill: during.fill }, `${label} pressed geometry`).toEqual({ width: rest.width, height: rest.height, fill: rest.fill })
             if (label === 'common.selectAll' || label === 'common.deselectAll') {
               const foreground = await control.evaluate((element) => getComputedStyle(element).color)
               const variables = resolveWebThemeVariables('orange', mode)
-              expect(contrastOnSurface(foreground, [variables['--bg']!, variables['--bg-sheet']!, expectedControlFill])).toBeGreaterThanOrEqual(4.5)
+              expect(contrastOnSurface(dimmed(foreground, PRESSED_OPACITY), [variables['--bg']!]), `${label} pressed contrast`).toBeGreaterThanOrEqual(3)
             }
-            await release(() => expectFill(control, rest.fill, `${label} release`))
-            expect(await control.evaluate(measureControl), `${label} restored geometry`).toEqual(rest)
+            await release(() => expectFeedback(control, {}, `${label} release`))
+            expect(await control.evaluate(measureControl), `${label} restored`).toEqual(rest)
             expect(await control.evaluate((element) => getComputedStyle(element).color), `${label} restored text`).toBe(restingColor)
           }
         } finally { await page.close() }
@@ -191,14 +172,10 @@ describe('neutral press feedback in Chromium', () => {
         const rest = await control.evaluate(measureControl)
         const restingColor = await control.evaluate((element) => getComputedStyle(element).color)
         await page.keyboard.down('Space')
-        const fill = await neutralFill(page, true)
-        await expectFill(control, fill, `${label} keyboard press`)
-        const foreground = await control.evaluate((element) => getComputedStyle(element).color)
-        const variables = resolveWebThemeVariables('orange', mode)
-        expect(contrastOnSurface(foreground, [variables['--bg']!, variables['--bg-sheet']!, fill])).toBeGreaterThanOrEqual(4.5)
-        expect(await control.evaluate(measureControl)).toEqual({ ...rest, fill })
+        await expectFeedback(control, { opacity: PRESSED_OPACITY }, `${label} keyboard press`)
+        expect(await control.evaluate((element) => ({ width: (element as HTMLElement).offsetWidth, height: (element as HTMLElement).offsetHeight })), 'keyboard press geometry').toEqual({ width: rest.width, height: rest.height })
         await page.keyboard.up('Space')
-        await expectFill(control, rest.fill, `${label} keyboard release`)
+        await expectFeedback(control, {}, `${label} keyboard release`)
         expect(await control.evaluate((element) => getComputedStyle(element).color)).toBe(restingColor)
       } finally { await page.close() }
     })
@@ -237,8 +214,8 @@ describe('neutral press feedback in Chromium', () => {
         const remove = page.getByRole('button', { name: 'habits.bulkBar.delete', exact: true })
         expect(await remove.isDisabled()).toBe(false)
         const release = await holdControl(page, remove, true)
-        await expectFill(remove, await neutralFill(page, true), 'read-only delete press')
-        await release(() => expectFill(remove, 'rgba(0, 0, 0, 0)', 'read-only delete release'))
+        await expectFeedback(remove, { opacity: PRESSED_OPACITY }, 'read-only delete press')
+        await release(() => expectFeedback(remove, {}, 'read-only delete release'))
       } finally { await page.close() }
     })
   }

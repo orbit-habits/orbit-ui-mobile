@@ -45,10 +45,12 @@ export interface QuestionFlowProps {
     /** Keeps the place of the action and shows nothing, so the block does not move when the action arrives. */
     reserved?: boolean
   }
-  /** One secondary action of the primary action row. It renders as a ghost small pill before the primary, 12 apart, and needs a `primary`. */
+  /** One secondary action of the primary action row. It renders as a tool pill (44 high, with its icon) next to the primary, and needs a `primary`. */
   secondary?: {
     label: string
     onPress: () => void
+    /** The icon of the pill. Give one when a common icon exists. */
+    icon?: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
   }
   /** One quiet control under the block, such as a link. */
   footer?: React.ReactNode
@@ -57,17 +59,12 @@ export interface QuestionFlowProps {
 /** What one step shows. A step owner returns it and the flow host passes it to the frame: `free` becomes the children. */
 export type FlowStepView = Pick<QuestionFlowProps, 'question' | 'line' | 'options' | 'primary' | 'secondary' | 'orbitState' | 'statusText'> & {
   free?: React.ReactNode
+  /** A quiet control after the ways, such as a link. */
+  footer?: React.ReactNode
   /** Changes when the Orbit line changes with no step change, such as after a press on a tag. The host passes it to the frame, which cross-fades the line. */
   lineKey?: string
   /** A question inside the step, such as the template question of the checklist step. The host passes it as the frame `stepKey`, so the question slides and takes focus. */
   stepKey?: string
   /** Back inside the step. When present, the host calls it instead of its own back. */
   onBack?: () => void
-}
-
-/** The frame of one step of a short Perfil flow: its place, its question and line, its way back, the close of its screen and its main action. */
-export type FlowStepFrame = Pick<QuestionFlowProps, 'position' | 'direction' | 'question' | 'onBack' | 'primary'> & {
-  line: string | null
-  /** The close of the screen: the way back when there is one, else the close of the flow. */
-  onDismiss: () => void
 }

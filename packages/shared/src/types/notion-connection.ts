@@ -26,12 +26,6 @@ export type NotionAuthorizeRequest = z.infer<typeof notionAuthorizeRequestSchema
 export const NOTION_CALLBACK_PATH = '/auth-callback/notion'
 export const NOTION_RETURN_PATH = '/profile/ai'
 
-export function notionConnectionLabel(connection: NotionConnection | undefined):
-  'profile.connections.renew' | 'profile.connections.connected' | 'profile.connections.notConnected' {
-  if (connection?.status === 'ReconnectRequired') return 'profile.connections.renew'
-  return connection?.connected ? 'profile.connections.connected' : 'profile.connections.notConnected'
-}
-
 export function notionConnectionAccess(featureEnabled: boolean | undefined, hasProAccess: boolean): { visible: boolean; enabled: boolean } {
   const visible = featureEnabled === true
   return { visible, enabled: visible && hasProAccess }

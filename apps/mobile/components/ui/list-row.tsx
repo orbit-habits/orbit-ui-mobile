@@ -1,16 +1,16 @@
-import { FeedbackView, isRowHighlighted, useNestedControlFill, useRowPressFeedback, useSurfaceFill, useSurfaceTint, type RowPressState } from '@/hooks/use-row-feedback'
+import { useRowPressFeedback } from '@/hooks/use-row-feedback'
 import { PersonalText } from '@/components/ui/personal-text'
 import { Text, type TextLines, type TextTone } from '@/components/ui/text'
-import { INTERACTION_FILL_CLEARANCE, PADDING, SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { PressScale } from '@/components/motion/press-scale'
 import * as SwitchPrimitive from '@rn-primitives/switch'
 import { InsetFocusPressable as Pressable } from '@/components/ui/inset-focus-pressable'
-import { useAnimatedStyle, type AnimatedStyle } from 'react-native-reanimated'
+import { SIZES } from '@/components/kit/sizes'
 import type { ReactNode, Ref } from 'react'
 import { cloneElement, isValidElement, useState } from 'react'
-import { Pressable as NativePressable, StyleSheet, View, type TextStyle } from 'react-native'
+import { Pressable as NativePressable, StyleSheet, View } from 'react-native'
 import type { ListRowProps } from '@orbit/shared/contracts/lists'
-import { ChevronDown, ChevronRight } from '@/components/ui/icons'
+import { ChevronDown } from '@/components/ui/icons'
 import { SwitchTrack } from '@/components/ui/switch'
 import { Icon } from '@/components/ui/icon'
 import { createTokensV2 } from '@/lib/theme'
@@ -20,28 +20,24 @@ function getDisabledStyle(disabled: boolean) {
   return disabled ? styles.disabled : null
 }
 
-function hasSupportingLine({ description, textMode, value }: Readonly<Pick<ListRowProps, 'description' | 'textMode' | 'value'>>) {
-  return !!description || (textMode === 'personal' && !!value)
-}
-
 function alignsFirstLine({ textMode, description, value, toggle, trailing, readOnly }: Readonly<Pick<ListRowProps, 'textMode' | 'description' | 'value' | 'toggle' | 'trailing' | 'readOnly'>>) {
   return !!toggle || (textMode === 'label' && !!(description || value || (trailing && !readOnly)))
 }
 
-function getBodyStyle(hasDescription: boolean, column: boolean, field: boolean) {
-  return [styles.body, column ? styles.columnBody : styles.insetBody, field ? styles.fieldBody : null, hasDescription ? styles.descriptionBody : null]
+function getBodyStyle(field: boolean) {
+  return [styles.body, field ? styles.fieldBody : null]
 }
 
-function RowValue({ value, hidden, wrap, tint, personal, expanded, label }: Readonly<{ value: ListRowProps['value']; hidden?: boolean; wrap: boolean; tint: AnimatedStyle<TextStyle>; personal?: boolean; expanded?: boolean; label?: boolean }>) {
+function RowValue({ value, hidden, wrap, personal, expanded, label }: Readonly<{ value: ListRowProps['value']; hidden?: boolean; wrap: boolean; personal?: boolean; expanded?: boolean; label?: boolean }>) {
   if (!value) return null
   const accessibility = { accessibilityElementsHidden: hidden, importantForAccessibility: hidden ? 'no-hide-descendants' : 'auto' } as const
   const hiddenStyle = hidden ? { opacity: 0 } : null
   if (typeof value !== 'string') return <View {...accessibility} data-slot="list-row-value" style={[styles.trailing, hiddenStyle]}>{value}</View>
   if (personal) {
-    const personalValue = <PersonalText {...accessibility} expanded={expanded} role="meta" leading="readable" tone="fg3" pressTint={tint}>{value}</PersonalText>
+    const personalValue = <PersonalText {...accessibility} expanded={expanded} role="secondary" size="value" tone="fg3">{value}</PersonalText>
     return hidden ? <View style={hiddenStyle}>{personalValue}</View> : personalValue
   }
-  return <View style={[wrap ? styles.wrappedValue : styles.value, label ? styles.labelValue : null, hiddenStyle]}><Text {...accessibility} slot="list-row-value" fit={wrap ? 'label' : 'user'} role="meta" tone="fg3" pressTint={tint} leading="readable">{value}</Text></View>
+  return <View style={[wrap ? styles.wrappedValue : styles.value, label ? styles.labelValue : null, hiddenStyle]}><Text {...accessibility} slot="list-row-value" fit={wrap ? 'label' : 'user'} role="secondary" size="value" tone="fg3" leading="readable">{value}</Text></View>
 }
 
 function getTextBlockStyle(textMode: ListRowProps['textMode'], wrapValue: ListRowProps['wrapValue']) {
@@ -57,37 +53,37 @@ function RowTitle({ textMode, title, wrapTitle, hasDescription, hasValue, expand
   return <Text slot="list-row-title" fit={wrapTitle ? 'prose' : 'label'} role="row" tone={tone} leading={textMode === 'label' || (wrapTitle && !hasDescription) ? 'readable' : undefined} onLines={onLines}>{title}</Text>
 }
 
-function RowDescription({ textMode, description, expanded, tint }: Readonly<{ textMode: ListRowProps['textMode']; description: string; expanded: boolean | undefined; tint: AnimatedStyle<TextStyle> }>) {
-  if (textMode === 'personal') return <PersonalText data-slot="list-row-description" expanded={expanded} role="row" size="sm" tone="fg3" pressTint={tint}>{description}</PersonalText>
-  return <Text slot="list-row-description" fit="prose" role="row" size="sm" tone="fg3" pressTint={tint} leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text>
+function RowDescription({ textMode, description, expanded }: Readonly<{ textMode: ListRowProps['textMode']; description: string; expanded: boolean | undefined }>) {
+  if (textMode === 'personal') return <PersonalText data-slot="list-row-description" expanded={expanded} role="secondary" size="note" tone="fg3">{description}</PersonalText>
+  return <Text slot="list-row-description" fit="prose" role="secondary" size="note" tone="fg3" leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text>
 }
 
-function RowTextContent({ title, textMode, wrapTitle, description, value, wrapValue, trailing, readOnly, toggle, valueHidden, titleTone, valueTint, personalExpanded, valueTextMode, labelWrapped, firstLineHeight, onTitleLines }: Readonly<Pick<ListRowProps, 'title' | 'textMode' | 'wrapTitle' | 'description' | 'value' | 'wrapValue' | 'trailing' | 'compact' | 'readOnly' | 'toggle' | 'personalExpanded' | 'valueTextMode' | 'valueHidden'> & { titleTone: TextTone; valueTint: AnimatedStyle<TextStyle>; labelWrapped: boolean; firstLineHeight: number; onTitleLines: (lines: TextLines) => void }>) {
+function RowTextContent({ title, textMode, wrapTitle, description, value, wrapValue, trailing, readOnly, toggle, valueHidden, titleTone, personalExpanded, valueTextMode, labelWrapped, firstLineHeight, onTitleLines }: Readonly<Pick<ListRowProps, 'title' | 'textMode' | 'wrapTitle' | 'description' | 'value' | 'wrapValue' | 'trailing' | 'compact' | 'readOnly' | 'toggle' | 'personalExpanded' | 'valueTextMode' | 'valueHidden'> & { titleTone: TextTone; labelWrapped: boolean; firstLineHeight: number; onTitleLines: (lines: TextLines) => void }>) {
   const keepsControlInline = !!toggle || hasInlineControl(textMode, trailing, value, readOnly === true || labelWrapped)
   const titleLine = <RowTitle textMode={textMode} title={title} wrapTitle={wrapTitle} hasDescription={!!description} hasValue={!!value} expanded={personalExpanded} tone={titleTone} onLines={onTitleLines} />
   const text = <View style={[getTextBlockStyle(textMode, wrapValue), keepsControlInline ? styles.labelControlText : null, readOnly && trailing && !value ? { flexBasis: 'auto', flexGrow: 0, flexShrink: 0 } : null, toggle ? { minHeight: 28, justifyContent: firstLineHeight ? 'flex-start' : 'center', paddingTop: Math.max(0, (28 - (firstLineHeight || 28)) / 2) } : null]}>
     {titleLine}
-    {description ? <RowDescription textMode={textMode} description={description} expanded={personalExpanded} tint={valueTint} /> : null}
+    {description ? <RowDescription textMode={textMode} description={description} expanded={personalExpanded} /> : null}
   </View>
-  const rowValue = <RowValue hidden={valueHidden} label={textMode === 'label'} personal={valueTextMode === 'personal'} expanded={personalExpanded} value={value} wrap={wrapValue === true || textMode === 'label'} tint={valueTint} />
-  return arrangedRowText({ textMode, wrapValue, trailing, value, description, readOnly }, text, rowValue, keepsControlInline, labelWrapped || alignsFirstLine({ textMode, description, value, toggle, trailing, readOnly }), firstLineHeight)
+  const rowValue = <RowValue hidden={valueHidden} label={textMode === 'label'} personal={valueTextMode === 'personal'} expanded={personalExpanded} value={value} wrap={wrapValue === true || textMode === 'label'} />
+  return arrangedRowText({ textMode, valueTextMode, wrapValue, trailing, value, description, readOnly }, text, rowValue, keepsControlInline, labelWrapped || alignsFirstLine({ textMode, description, value, toggle, trailing, readOnly }), firstLineHeight)
 }
 
 function trailingLineStyle(textMode: ListRowProps['textMode'], keepsControlInline: boolean, description: ListRowProps['description'], firstLineHeight: number) {
   if (textMode !== 'label') return null
-  const minHeight = Math.max(keepsControlInline ? 28 : 24, firstLineHeight)
+  const minHeight = Math.max(keepsControlInline ? 26 : 24, firstLineHeight)
   return { minHeight, height: description && !keepsControlInline ? minHeight : undefined, justifyContent: 'center' as const }
 }
 
-function arrangedRowText({ textMode, wrapValue, trailing, value, description, readOnly }: Readonly<Pick<ListRowProps, 'textMode' | 'wrapValue' | 'trailing' | 'value' | 'description' | 'readOnly'>>, text: ReactNode, rowValue: ReactNode, keepsControlInline: boolean, labelWrapped: boolean, firstLineHeight: number) {
-  if (textMode === 'personal') return <View style={{ flex: 1, minWidth: 0, gap: 4 }}>{text}{rowValue}</View>
+function arrangedRowText({ textMode, valueTextMode, wrapValue, trailing, value, description, readOnly }: Readonly<Pick<ListRowProps, 'textMode' | 'valueTextMode' | 'wrapValue' | 'trailing' | 'value' | 'description' | 'readOnly'>>, text: ReactNode, rowValue: ReactNode, keepsControlInline: boolean, labelWrapped: boolean, firstLineHeight: number) {
+  if (textMode === 'personal') return typeof value === 'string' && valueTextMode !== 'personal' ? <>{text}{rowValue}</> : <View style={{ flex: 1, minWidth: 0, gap: 4 }}>{text}{rowValue}</View>
   if (!wrapValue && textMode !== 'label') return <>{text}{rowValue}</>
   const trailingStyle = trailingLineStyle(textMode, keepsControlInline, description, firstLineHeight)
   return <View style={[styles.wrappedContent, textMode === 'label' ? styles.labelContent : null, keepsControlInline ? styles.labelControlContent : null, labelWrapped ? styles.firstLineContent : null]}>{text}{textMode === 'label' && value ? <View style={{ minHeight: firstLineHeight, justifyContent: 'center' }}>{rowValue}</View> : rowValue}{textMode === 'label' && trailing ? <View data-slot="list-row-trailing" style={[styles.trailing, trailingStyle, readOnly ? { flexShrink: 1, minWidth: 0 } : null]}>{trailing}</View> : null}</View>
 }
 
 function renderLeadingIcon(icon: ListRowProps['icon'], color: string) {
-  if (typeof icon === 'string') return <Icon name={icon} size={24} color={color} />
+  if (typeof icon === 'string') return <Icon name={icon} size={20} color={color} />
   if (isValidElement<{ color?: string }>(icon)) {
     return icon.props.color === undefined ? cloneElement(icon, { color }) : icon
   }
@@ -101,29 +97,26 @@ function ownsPersonalDisclosure(original: Readonly<ListRowProps>) {
 function useRowDisclosure(original: Readonly<ListRowProps & { ref?: Ref<View> }>) {
   const [disclosed, setDisclosed] = useState(false)
   const ownsDisclosure = ownsPersonalDisclosure(original)
-  const props = ownsDisclosure ? { ...original, accessibilityLabel: original.accessibilityLabel ?? [original.title, original.description, typeof original.value === 'string' ? original.value : undefined].filter(Boolean).join(', '), expanded: disclosed, personalExpanded: disclosed, onClick: () => setDisclosed(!disclosed), chevron: original.chevron ?? true } : original
-  const ChevronIcon = ownsDisclosure ? ChevronDown : ChevronRight
-  return { props, ChevronIcon }
+  return ownsDisclosure ? { ...original, accessibilityLabel: original.accessibilityLabel ?? [original.title, original.description, typeof original.value === 'string' ? original.value : undefined].filter(Boolean).join(', '), expanded: disclosed, personalExpanded: disclosed, onClick: () => setDisclosed(!disclosed), chevron: original.chevron ?? true } : original
 }
 
 function rowAccessibilityState(props: ListRowProps) {
   return { ...(props.disabled || props.toggle?.pending ? { disabled: true } : {}), ...(props.expanded === undefined ? {} : { expanded: props.expanded }), ...(props.toggle ? { checked: props.toggle.checked } : {}), ...(props.toggle?.pending ? { busy: true } : {}) }
 }
 
-function RowFill({ props, interaction, tokens }: Readonly<{ props: ListRowProps; interaction?: ReturnType<typeof useRowPressFeedback>; tokens?: ReturnType<typeof createTokensV2> }>) {
-  const column = props.placement !== undefined
-  const state = interaction?.state
-  const hover = tokens?.bgHover
-  const fill = useAnimatedStyle(() => state ? { backgroundColor: isRowHighlighted(state) ? hover : 'transparent' } : {})
-  if (props.action || (!column && !interaction)) return null
-  const focusStyle = state && tokens ? { outlineWidth: state.focused ? 2 : 0, outlineColor: tokens.fg1, outlineOffset: -2, outlineStyle: 'solid' as const } : null
-  return <FeedbackView pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" data-slot={column ? 'list-row-body' : 'list-row-fill'} style={[column ? styles.outset : styles.insetFill, props.placement === 'field' ? styles.fieldFill : null, column && hasSupportingLine(props) ? styles.descriptionBody : null, focusStyle, fill]} />
+function RowFocus({ props, interaction, tokens }: Readonly<{ props: ListRowProps; interaction?: ReturnType<typeof useRowPressFeedback>; tokens?: ReturnType<typeof createTokensV2> }>) {
+  if (props.action || !interaction?.state.focused || !tokens) return null
+  return <FocusLine color={tokens.fg1} />
+}
+
+function FocusLine({ color }: Readonly<{ color: string }>) {
+  return <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" data-slot="list-row-focus" style={[styles.focus, { outlineColor: color }]} />
 }
 
 function RowControl({ ref, props, bodyStyle, interaction, tokens, children }: Readonly<{ ref?: Ref<View>; props: ListRowProps; bodyStyle: ReturnType<typeof getBodyStyle>; interaction: ReturnType<typeof useRowPressFeedback>; tokens: ReturnType<typeof createTokensV2>; children: ReactNode }>) {
   const column = props.placement !== undefined
   const slot = column ? undefined : 'list-row-body'
-  if (props.readOnly || (!props.onClick && !props.toggle)) return <View data-slot={slot} style={bodyStyle}><RowFill props={props} />{children}</View>
+  if (props.readOnly || (!props.onClick && !props.toggle)) return <View data-slot={slot} accessible={props.accessibilityLabel !== undefined} accessibilityLabel={props.accessibilityLabel} style={bodyStyle}>{children}</View>
   const toggle = props.toggle
   const disabled = Boolean(props.disabled || toggle?.pending)
   const control = <NativePressable data-slot={slot} ref={ref} hitSlop={props.placement === 'column' ? { left: 16, right: 16 } : undefined}
@@ -132,7 +125,7 @@ function RowControl({ ref, props, bodyStyle, interaction, tokens, children }: Re
     onPress={toggle ? undefined : props.onClick}
     onPressIn={interaction.handlers.onPressIn} onPressOut={interaction.handlers.onPressOut} onFocus={interaction.handlers.onFocus} onBlur={interaction.handlers.onBlur} onHoverIn={interaction.handlers.onHoverIn} onHoverOut={interaction.handlers.onHoverOut}
     style={[bodyStyle, getDisabledStyle(disabled)]}>
-    <RowFill props={props} interaction={interaction} tokens={tokens} />
+    <RowFocus props={props} interaction={interaction} tokens={tokens} />
     {children}
   </NativePressable>
   return toggle ? <SwitchPrimitive.Root asChild checked={toggle.checked} onCheckedChange={toggle.onChange} disabled={disabled}>{control}</SwitchPrimitive.Root> : control
@@ -148,60 +141,41 @@ function rowAccessory(props: ListRowProps) {
 
 function accessoryLineStyle(props: ListRowProps, labelWrapped: boolean, firstLineHeight: number) {
   if (!labelWrapped && !alignsFirstLine(props)) return null
-  return { minHeight: Math.max(props.toggle ? 28 : 24, firstLineHeight), justifyContent: 'center' as const }
+  return { minHeight: Math.max(props.toggle ? 26 : 24, firstLineHeight), justifyContent: 'center' as const }
 }
 
-function RowChevron({ ChevronIcon, disabled, tokens, lineStyle }: Readonly<{
-  ChevronIcon: typeof ChevronRight
+function RowChevron({ disabled, tokens, lineStyle }: Readonly<{
   disabled: boolean
   tokens: ReturnType<typeof createTokensV2>
   lineStyle: ReturnType<typeof accessoryLineStyle>
 }>) {
-  return <View data-slot="list-row-chevron" importantForAccessibility="no-hide-descendants" style={[styles.chevron, lineStyle]}><ChevronIcon size={24} color={disabled ? tokens.fg1 : tokens.fg3} strokeWidth={1.5} /></View>
+  return <View data-slot="list-row-chevron" importantForAccessibility="no-hide-descendants" style={[styles.chevron, lineStyle]}><ChevronDown size={16} color={disabled ? tokens.fg1 : tokens.fg3} strokeWidth={2} /></View>
 }
 
-function RowAction({ action, hasDescription, tokens, feedback }: Readonly<{ action: ListRowProps['action']; hasDescription: boolean; tokens: ReturnType<typeof createTokensV2>; feedback: ReturnType<typeof useRowPressFeedback> }>) {
-  const fill = useNestedControlFill(feedback.state, tokens)
+function RowAction({ action, tokens, feedback }: Readonly<{ action: ListRowProps['action']; tokens: ReturnType<typeof createTokensV2>; feedback: ReturnType<typeof useRowPressFeedback> }>) {
   if (!action) return null
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress} {...feedback.handlers} style={[styles.action, { marginVertical: hasDescription ? SPACING.s8 : SPACING.s4, marginEnd: SPACING.s16 }]}>
-      <FeedbackView pointerEvents="none" accessible={false} testID="list-row-action-feedback" style={[StyleSheet.absoluteFill, styles.actionFill, fill]} />
+    <Pressable accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress} {...feedback.handlers} style={styles.action}>
       <PressScale pressed={feedback.state.pressed} disabled={false} style={styles.control}>
-        <Icon name={action.icon} size={20} color={action.danger ? tokens.statusBad : tokens.fg2} />
+        <Icon name={action.icon} size={20} color={action.danger ? tokens.statusBadText : tokens.fg3} />
       </PressScale>
     </Pressable>
   )
 }
 
-function useListRowFeedback(disabled: boolean, tones: ReturnType<typeof createTokensV2>) {
-  const interaction = useRowPressFeedback(disabled)
-  const actionFeedback = useRowPressFeedback()
-  return { interaction, actionFeedback, valueTint: useSurfaceTint(interaction.state, [actionFeedback.state], tones) }
-}
-
-function listRowShellStyle(hasAction: boolean, column: boolean) {
-  return [styles.row, hasAction ? { gap: INTERACTION_FILL_CLEARANCE, borderRadius: 12, marginVertical: SPACING.s4, ...(column ? { marginHorizontal: -SPACING.s8, paddingHorizontal: SPACING.s8 } : {}) } : null]
-}
-
-function RowActionFill({ action, body, nested, tokens }: Readonly<{ action: ListRowProps['action']; body: RowPressState; nested: RowPressState; tokens: ReturnType<typeof createTokensV2> }>) {
-  const fill = useSurfaceFill(body, [nested], tokens.bgHover)
-  if (!action) return null
-  return <FeedbackView pointerEvents="none" accessible={false} data-slot="list-row-fill" style={[StyleSheet.absoluteFill, { borderRadius: 12, outlineWidth: body.focused ? 2 : 0, outlineStyle: 'solid', outlineColor: tokens.fg1, outlineOffset: -2 }, fill]} />
-}
-
 export function ListRow({ ref, ...original }: Readonly<ListRowProps & { ref?: Ref<View> }>) {
-  const { props: disclosedProps, ChevronIcon } = useRowDisclosure(original)
+  const disclosedProps = useRowDisclosure(original)
   const props = disclosedProps.toggle ? { ...disclosedProps, textMode: 'label' as const } : disclosedProps
   const [titleLayout, setTitleLayout] = useState({ wrapped: false, height: 0 })
   const labelWrapped = props.textMode === 'label' && titleLayout.wrapped
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
-  const { icon, description, danger = false, action, chevron = true, disabled = false, readOnly = false } = props
+  const { icon, danger = false, action, chevron = true, disabled = false, readOnly = false } = props
   const blocked = Boolean(disabled || props.toggle?.pending)
-  const { interaction, actionFeedback, valueTint } = useListRowFeedback(blocked, tokens)
-  const rowColors = { iconColor: danger ? tokens.statusBad : tokens.fg1 }
-  const column = props.placement !== undefined
-  const bodyStyle = getBodyStyle(hasSupportingLine(props), column, props.placement === 'field')
+  const interaction = useRowPressFeedback(blocked)
+  const actionFeedback = useRowPressFeedback()
+  const rowColors = { iconColor: danger ? tokens.statusBadText : tokens.fg3 }
+  const bodyStyle = getBodyStyle(props.placement === 'field')
   const rowTrailing = rowAccessory(props)
   const switchLine = accessoryLineStyle(props, labelWrapped, titleLayout.height)
   const body: ReactNode = (
@@ -211,36 +185,30 @@ export function ListRow({ ref, ...original }: Readonly<ListRowProps & { ref?: Re
           {renderLeadingIcon(icon, rowColors.iconColor)}
         </View>
       ) : null}
-      <RowTextContent {...props} labelWrapped={labelWrapped} firstLineHeight={titleLayout.height} onTitleLines={({ count, firstLineHeight }) => { const wrapped = count > 1; setTitleLayout((previous) => previous.wrapped === wrapped && previous.height === firstLineHeight ? previous : { wrapped, height: firstLineHeight }) }} trailing={rowTrailing} titleTone={danger ? 'statusBadText' : 'fg1'} valueTint={valueTint} />
+      <RowTextContent {...props} labelWrapped={labelWrapped} firstLineHeight={titleLayout.height} onTitleLines={({ count, firstLineHeight }) => { const wrapped = count > 1; setTitleLayout((previous) => previous.wrapped === wrapped && previous.height === firstLineHeight ? previous : { wrapped, height: firstLineHeight }) }} trailing={rowTrailing} titleTone={danger ? 'statusBadText' : 'fg1'} />
       {rowTrailing && props.textMode !== 'label' ? <View data-slot="list-row-trailing" style={[styles.trailing, switchLine]}>{rowTrailing}</View> : null}
-      {!readOnly && !props.toggle && chevron ? <RowChevron ChevronIcon={ChevronIcon} disabled={disabled} tokens={tokens} lineStyle={switchLine} /> : null}
+      {!readOnly && !props.toggle && props.expanded !== undefined && chevron ? <RowChevron disabled={disabled} tokens={tokens} lineStyle={switchLine} /> : null}
     </PressScale>
   )
 
   return (
-    <View style={listRowShellStyle(Boolean(action), column)}>
-      <RowActionFill action={action} body={interaction.state} nested={actionFeedback.state} tokens={tokens} />
+    <View style={styles.row}>
+      {action && interaction.state.focused ? <FocusLine color={tokens.fg1} /> : null}
       <RowControl ref={ref} props={props} bodyStyle={bodyStyle} interaction={interaction} tokens={tokens}>{body}</RowControl>
-      <RowAction feedback={actionFeedback} action={action} hasDescription={Boolean(description)} tokens={tokens} />
+      <RowAction feedback={actionFeedback} action={action} tokens={tokens} />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 52, flexDirection: 'row', alignItems: 'stretch' },
-  body: { position: 'relative', minHeight: 52, paddingVertical: PADDING.rowBlock, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', borderRadius: 12 },
-  insetFill: { position: 'absolute', top: INTERACTION_FILL_CLEARANCE, bottom: INTERACTION_FILL_CLEARANCE, left: INTERACTION_FILL_CLEARANCE, right: INTERACTION_FILL_CLEARANCE, borderRadius: 12 },
-  insetBody: { paddingHorizontal: PADDING.rowInline, overflow: 'hidden' },
-  columnBody: { position: 'relative' },
+  row: { minHeight: SIZES.cell.height, flexDirection: 'row', alignItems: 'stretch' },
+  body: { position: 'relative', minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
   fieldBody: { paddingHorizontal: SPACING.s8 },
-  fieldFill: { left: SPACING.s0, right: SPACING.s0 },
-  outset: { minHeight: 52, paddingVertical: PADDING.rowBlock, position: 'absolute', top: 0, bottom: 0, left: INTERACTION_FILL_CLEARANCE - PADDING.rowInline, right: INTERACTION_FILL_CLEARANCE - PADDING.rowInline, borderRadius: 12 },
-  descriptionBody: { minHeight: 68 },
-  bodyContent: { minHeight: 24, flex: 1, minWidth: 0, gap: 12, flexDirection: 'row', alignItems: 'center' },
-  action: { width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, marginStart: SPACING.s0, alignSelf: 'center', flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 999, overflow: 'hidden' },
-  actionFill: { borderRadius: 999 },
-  iconSlot: { width: 28, minHeight: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
-  textBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, gap: 4 },
+  focus: { ...StyleSheet.absoluteFill, borderRadius: 12, outlineWidth: 2, outlineOffset: -2, outlineStyle: 'solid' },
+  bodyContent: { minHeight: 24, flex: 1, minWidth: 0, gap: SIZES.cell.gap, flexDirection: 'row', alignItems: 'center' },
+  action: { width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, marginEnd: SPACING.s8, alignSelf: 'center', flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
+  iconSlot: { width: 24, minHeight: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  textBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   wrappedContent: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   labelContent: { minHeight: 24, alignItems: 'center' },
   firstLineContent: { alignItems: 'flex-start' },
@@ -248,8 +216,8 @@ const styles = StyleSheet.create({
   labelControlText: { flexBasis: 0, flexShrink: 1 },
   labelTextBlock: { flexBasis: 'auto', flexShrink: 0, maxWidth: '100%', minHeight: 24, justifyContent: 'center' },
   wrappedTextBlock: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
-  chevron: { width: 24, minHeight: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
-  value: { flexShrink: 1, maxWidth: '50%' },
+  chevron: { width: 16, minHeight: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  value: { flexShrink: 1, maxWidth: '60%' },
   labelValue: { minHeight: 23.8, justifyContent: 'center' },
   wrappedValue: { flexShrink: 0, maxWidth: '100%' },
   trailing: { flexShrink: 0 },

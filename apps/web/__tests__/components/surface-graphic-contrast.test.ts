@@ -8,37 +8,27 @@ import { resolveWebThemeVariables } from '@/lib/theme-dom'
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const graphicFloor = 3
 const graphicSites = [
-  'apps/mobile/app/support.tsx',
   'apps/mobile/components/auth/login-sections.tsx',
   'apps/mobile/components/calendar-sync/calendar-sync-event-row.tsx',
-  'apps/mobile/components/search/search-results.tsx',
   'apps/mobile/components/shell/composer.tsx',
   'apps/mobile/components/ui/list-row.tsx',
   'apps/mobile/components/ui/time-field.tsx',
-  'apps/web/app/(app)/support/_components/support-form.tsx',
   'apps/web/components/calendar-sync/calendar-sync-event-row.tsx',
-  'apps/web/app/(auth)/login/login-sections.tsx',
-  'apps/web/components/search/search-results.tsx',
   'apps/web/components/ui/select.tsx',
   'apps/web/components/ui/date-field.tsx',
   'apps/web/components/ui/list-row.tsx',
 ] as const
 
 const graphicNames: Record<(typeof graphicSites)[number], string> = {
-  'apps/mobile/app/support.tsx': 'WifiOff',
   'apps/mobile/components/auth/login-sections.tsx': 'WifiOff',
   'apps/mobile/components/calendar-sync/calendar-sync-event-row.tsx': 'X',
-  'apps/mobile/components/search/search-results.tsx': 'ChevronRight',
   'apps/mobile/components/shell/composer.tsx': 'Plus',
-  'apps/mobile/components/ui/list-row.tsx': 'ChevronIcon',
+  'apps/mobile/components/ui/list-row.tsx': 'ChevronDown',
   'apps/mobile/components/ui/time-field.tsx': 'Clock3',
-  'apps/web/app/(app)/support/_components/support-form.tsx': 'WifiOff',
   'apps/web/components/calendar-sync/calendar-sync-event-row.tsx': 'X',
-  'apps/web/app/(auth)/login/login-sections.tsx': 'WifiOff',
-  'apps/web/components/search/search-results.tsx': 'ChevronRight',
   'apps/web/components/ui/select.tsx': 'ChevronDown',
   'apps/web/components/ui/date-field.tsx': 'Calendar',
-  'apps/web/components/ui/list-row.tsx': 'Chevron',
+  'apps/web/components/ui/list-row.tsx': 'ChevronDown',
 }
 
 const raisedSurfaces = {
@@ -54,8 +44,10 @@ const raisedSurfaces = {
 describe.each(['dark', 'light'] as const)('raised-surface graphic contrast in the %s theme', (theme) => {
   const tokens = resolveWebThemeVariables('orange', theme)
 
-  it.each(Object.entries(raisedSurfaces))('keeps the graphic token above the floor on the %s surface', (_surface, layers) => {
-    expect(contrastOnSurface(tokens['--fg-3']!, layers.map((layer) => tokens[layer]!))).toBeGreaterThanOrEqual(graphicFloor)
+  it.each(Object.entries(raisedSurfaces))('keeps each ink token that paints a graphic above the floor on the %s surface', (_surface, layers) => {
+    for (const ink of ['--fg-1', '--fg-2', '--fg-3'] as const) {
+      expect(contrastOnSurface(tokens[ink]!, layers.map((layer) => tokens[layer]!))).toBeGreaterThanOrEqual(graphicFloor)
+    }
   })
 })
 
@@ -67,11 +59,11 @@ describe('raised-surface graphic sites', () => {
       const dismissalIcon = source.indexOf('<X size={20}')
       expect(dismissalIcon).toBeGreaterThan(0)
       const dismissalButton = source.slice(source.lastIndexOf('<button', dismissalIcon), dismissalIcon)
-      expect(dismissalButton).toContain("color: 'var(--fg-3)'")
+      expect(dismissalButton).toMatch(/className="k-ib"|color: 'var\(--fg-[123]\)'/)
       return
     }
     const graphicTags = [...source.matchAll(new RegExp(`<${graphicNames[site]}\\b[^>]*>`, 'g'))]
     expect(graphicTags.length).toBeGreaterThan(0)
-    expect(graphicTags.some(([tag]) => /tokens\.fg3|var\(--fg-3\)/.test(tag))).toBe(true)
+    expect(graphicTags.some(([tag]) => /(?:tokens|paper)\.fg[123]|var\(--fg-[123]\)|className=\{?[`"]k-i\b/.test(tag))).toBe(true)
   })
 })

@@ -35,14 +35,6 @@ export interface NativePushStatusSnapshot {
   isRegistered: boolean
 }
 
-export function getPushStatusToneClass(tone: PushStatusTone): string {
-  if (tone === 'critical') {
-    return 'text-[var(--status-bad-text)]'
-  }
-
-  return 'text-[var(--fg-3)]'
-}
-
 export function getWebPushStatusTone(status: WebPushPreferenceStatus): PushStatusTone {
   if (status === 'sync-failed') {
     return 'critical'

@@ -22,7 +22,6 @@ tags:
 - extendedWaitUntil:
     visible: "Morning routine"
     timeout: 60000
-- tapOn: "Collapse"
 - waitForAnimationToEnd
 - tapOn: "More actions"
 - extendedWaitUntil:

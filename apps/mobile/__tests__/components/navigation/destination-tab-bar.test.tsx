@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import { useUIStore } from '@/stores/ui-store'
+import { createTokensV2 } from '@/lib/theme'
 import { press, renderNavigation } from '../ui/navigation-render'
 const mocks = vi.hoisted(() => ({ navigate: vi.fn(), setParams: vi.fn(), dismissAll: vi.fn(async () => {}) }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ navigate: mocks.navigate, setParams: mocks.setParams }) }))
@@ -50,14 +51,17 @@ describe('DestinationTabBar', () => {
 })
 
 it.each([
-  ['/', 'HomeFilled'], ['/calendar', 'CalendarDaysFilled'],
-  ['/progress', 'LayoutDashboardFilled'], ['/profile', 'UserFilled'],
-])('renders the filled destination glyph on %s', (pathname, filledIcon) => {
+  ['/', 'nav.today'], ['/calendar', 'nav.calendar'],
+  ['/progress', 'nav.progress'], ['/profile', 'nav.profile'],
+])('draws four icons on %s, the current one in the main ink and the rest quiet', (pathname, current) => {
+  const tokens = createTokensV2('orange', 'dark')
   const tree = renderNavigation(<DestinationTabBar pathname={pathname} />)
-  const icons = tree.hosts().filter((node) => ['Home', 'HomeFilled', 'CalendarDays', 'CalendarDaysFilled', 'LayoutDashboard', 'LayoutDashboardFilled', 'User', 'UserFilled', 'ChartLine'].includes(String(node.type)))
-  expect(icons).toHaveLength(4)
-  expect(icons.filter((node) => String(node.type).endsWith('Filled')).map((node) => node.type)).toEqual([filledIcon])
-  expect(icons.some((node) => node.type === 'ChartLine')).toBe(false)
+  const colors = tree.hosts().filter((node) => node.props.accessibilityRole === 'tab').map((tab) => {
+    const glyph = tab.findAll((node) => typeof node.type === 'string' && (node.props as { color?: string }).color !== undefined)
+    expect(glyph).toHaveLength(1)
+    return [tab.props.accessibilityLabel, (glyph[0]!.props as { color?: string }).color]
+  })
+  expect(colors).toEqual(['nav.today', 'nav.calendar', 'nav.progress', 'nav.profile'].map((name) => [name, name === current ? tokens.fg1 : tokens.fg3]))
   tree.unmount()
 })
 
