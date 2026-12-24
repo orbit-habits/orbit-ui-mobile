@@ -1,10 +1,10 @@
+import { kitType } from '@/lib/theme'
 import React from 'react'
 import { Platform, StyleSheet, type TextStyle } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createLoginScreenFixture } from '@orbit/shared/__tests__/auth-screen-fixtures'
 import { resolveMotionPreset, type MotionScenario } from '@orbit/shared/theme'
 import { LoginContent } from '@/components/auth/login-content'
-import { AppTextInput } from '@/components/ui/app-text-input'
 import { BottomSheetAppTextInput } from '@/components/ui/bottom-sheet-app-text-input'
 import { Input } from '@/components/ui/input'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
@@ -30,7 +30,6 @@ vi.mock('@/lib/motion', () => ({ usePrefersReducedMotion: () => true, toAnimated
 const fields = [
   { name: 'Input', element: (multiline: boolean) => multiline ? <Input label="Name" value="" onChange={vi.fn()} multiline /> : <Input label="Name" value="" onChange={vi.fn()} /> },
   { name: 'TypedTextInput', element: (multiline: boolean) => <TypedTextInput accessibilityLabel="Name" value="" multiline={multiline} style={{ fontSize: 16, lineHeight: 24 }} /> },
-  { name: 'AppTextInput', element: (multiline: boolean) => <AppTextInput accessibilityLabel="Name" value="" multiline={multiline} style={{ lineHeight: 24 }} /> },
   { name: 'BottomSheetAppTextInput', element: (multiline: boolean) => <BottomSheetAppTextInput accessibilityLabel="Name" value="" multiline={multiline} style={{ lineHeight: 24 }} /> },
 ]
 
@@ -61,16 +60,16 @@ describe('a single-line field on iOS gives React Native the paragraph style that
     expect(email!.props.multiline).toBeUndefined()
     expect(StyleSheet.flatten(email!.props.style)).not.toHaveProperty('lineHeight')
     expect(email!.props.lineBreakModeIOS).toBe('tail')
-    expect(StyleSheet.flatten(email!.props.style)).toMatchObject({ fontSize: 16, minHeight: 54 })
+    expect(StyleSheet.flatten(email!.props.style)).toMatchObject({ fontSize: kitType.answer.fontSize, minHeight: 44 })
     void renderer.act(() => tree.unmount())
   })
 
-  it.each(fields)('gives a single-line $name no line height and the tail line break mode on iOS, and keeps the other styles', ({ element }) => {
+  it.each(fields)('gives a single-line $name no line height and the tail line break mode on iOS, and keeps the other styles', ({ name, element }) => {
     usePlatform('ios')
     const { style, lineBreakMode } = nativeField(element(false))
     expect(style).not.toHaveProperty('lineHeight')
     expect(lineBreakMode).toBe('tail')
-    expect(style.fontSize).toBe(16)
+    expect(style.fontSize).toBe(name === 'Input' ? kitType.answer.fontSize : 16)
   })
 
   it.each(fields)('keeps the line height of a multiline $name on iOS and sets no line break mode', ({ element }) => {

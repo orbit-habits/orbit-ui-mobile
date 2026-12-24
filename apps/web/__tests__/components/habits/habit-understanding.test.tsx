@@ -4,8 +4,8 @@ import { createTranslator, NextIntlClientProvider } from 'next-intl'
 import { describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import { MAX_HABIT_INTERVAL_WEEKS } from '@orbit/shared/types/habit'
-import { buildHabitUnderstandingLabels, buildHabitUnderstandingSentence, readHabitPhrase } from '@orbit/shared/utils'
-import { HabitRepeatInterval, HabitUnderstanding } from '@/components/habits/habit-form-fields/habit-understanding'
+import { buildHabitUnderstandingLabels, readHabitPhrase } from '@orbit/shared/utils'
+import { HabitRepeatInterval, ScheduleCorrections } from '@/components/habits/habit-form-fields/habit-understanding'
 
 const translate = createTranslator({ locale: 'en', messages: en }) as (key: string, values?: Record<string, string | number>) => string
 const labels = buildHabitUnderstandingLabels(translate)
@@ -23,13 +23,8 @@ function EditableUnderstanding({ phrase, scheduleLocked = false, onQuantityChang
   const parsed = readHabitPhrase(phrase, 'en')
   const [quantity, setQuantity] = useState(parsed.frequencyQuantity ?? 1)
   const [days, setDays] = useState(parsed.days)
-  const flexible = parsed.cadence === 'flexible'
-  const sentence = buildHabitUnderstandingSentence(days, dayOptions, flexible,
-    parsed.cadence === 'fixed' ? 'Day' : flexible ? 'Week' : null, quantity, parsed.dueTime ?? '', 'en', translate)
   return <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-    <HabitUnderstanding value={phrase} emoji="" days={days} dayOptions={dayOptions} quantity={quantity}
-      mode={flexible ? 'flexible' : 'fixed'} sentence={sentence} consumed={parsed.consumed} labels={labels}
-      scheduleLocked={scheduleLocked} onValueChange={() => {}} onEmojiSelect={() => {}}
+    <ScheduleCorrections days={days} dayOptions={dayOptions} quantity={quantity} showCount labels={labels} scheduleLocked={scheduleLocked}
       onQuantityChange={(next) => { setQuantity(next); onQuantityChange(next) }}
       onToggleDay={(day) => { setDays(days.includes(day) ? days.filter((selected) => selected !== day) : [...days, day]); onToggleDay(day) }} />
     <output aria-label="Saved quantity">{quantity}</output>

@@ -15,7 +15,7 @@ const web = path.resolve(__dirname, '../..')
 const TODAY_PATH = {
   'app/(app)/layout.tsx': ['AppLayoutContent'],
   'app/(app)/today-page-client.tsx': ['TodayPageContent'],
-  'app/(app)/today-page-view.tsx': ['TodayHeaderRegion', 'TodayHabitsPanel', 'TodayOverlays'],
+  'app/(app)/today-page-view.tsx': ['TodayHabitsPanel', 'TodayOverlays'],
   'app/(app)/today-provider.tsx': ['TodayProvider'],
   'components/habits/habit-list.tsx': ['HabitList'],
   'components/habits/habit-row.tsx': ['RepeatHabitRow', 'HabitRowView'],

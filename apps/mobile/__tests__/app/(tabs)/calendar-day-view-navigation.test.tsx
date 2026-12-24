@@ -57,6 +57,7 @@ vi.mock('react-native', async () => {
 })
 
 vi.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: () => ({ push: mockPush, replace: vi.fn(), back: vi.fn() }),
   usePathname: () => '/calendar',
   useFocusEffect: () => {},
@@ -183,10 +184,9 @@ function pressButton(root: TestNode, label: string) {
 }
 
 function findGridDayCell(root: TestNode, dateStr: string) {
-  const slot = root.findAll(
-    (candidate) => candidate.props.testID === `calendar-day-slot-${dateStr}`,
-  )[0]
-  const cell = slot?.findAll((candidate) => candidate.type === 'Pressable')[0]
+  const grid = root.findAll((candidate) => candidate.props.testID === 'calendar-grid')[0]
+  const points = grid?.findAll((candidate) => candidate.type === 'Pressable' && candidate.props.accessibilityRole === 'button') ?? []
+  const cell = points[Number(dateStr.slice(8)) - 1]
   if (!cell) throw new Error(`Day cell not found: ${dateStr}`)
   return cell
 }
@@ -205,7 +205,7 @@ describe('CalendarScreen day-detail navigation (mobile)', () => {
       hasGoogleConnection: true,
     }
     autoSyncQueryOptions = undefined
-    calendarDayMap = new Map()
+    calendarDayMap = new Map([['2026-08-03', [{ habitId: 'habit-0', title: 'Stretch', status: 'completed', isBadHabit: false, dueTime: null, isOneTime: false }]]])
     sheetTestControls.defer(true)
   })
 
@@ -324,39 +324,34 @@ describe('CalendarScreen day-detail navigation (mobile)', () => {
     TestRenderer.act(() => {
       pressButton(tree.root, 'calendar.view.range')
     })
-    const rangeDays = tree.root.findAll(
-      (node) =>
-        node.type === 'View' &&
-        typeof node.props.testID === 'string' &&
-        node.props.testID.startsWith('day-cell-'),
-    )
-    expect(rangeDays).toHaveLength(14)
-    expect(rangeDays.every((day) => day.props.accessibilityRole === 'image')).toBe(true)
-    expect(rangeDays.every((day) => day.props.onPress === undefined)).toBe(true)
+    const range = tree.root.findAll((node) => node.props.testID === 'calendar-range-view')[0]!
+    const isSelected = (day: { props: Record<string, unknown> }) => Boolean((day.props.accessibilityState as { selected?: boolean }).selected)
+    const rangeDays = () => range.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button' && (node.props.accessibilityState as { selected?: boolean } | undefined)?.selected !== undefined)
+    expect(rangeDays()).toHaveLength(14)
+    expect(rangeDays().filter((day) => isSelected(day))).toHaveLength(1)
+    expect(rangeDays().every((day) => typeof day.props.onPress === 'function')).toBe(true)
+    const target = rangeDays().find((day) => !isSelected(day))!
+    TestRenderer.act(() => { (target.props.onPress as () => void)() })
+    expect(rangeDays().filter((day) => isSelected(day))).toHaveLength(1)
+    expect(rangeDays().find((day) => isSelected(day))!.props.accessibilityLabel).toBe(target.props.accessibilityLabel)
+    expect(tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'checkbox')).toHaveLength(0)
     expect(tree.root.findAll((node) => node.type === 'Sheet')).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.props.testID === 'calendar-day-detail')).toHaveLength(0)
+    expect(mockPush).not.toHaveBeenCalled()
   })
 
-  it('keeps one named loading region with a placeholder for every month date', () => {
+  it('keeps one named loading region with the weekday letters and no day to press', () => {
     calendarIsLoading = true
     let tree!: TestTree
     TestRenderer.act(() => {
       tree = TestRenderer.create(<CalendarScreen />)
     })
 
-    const shapes = tree.root.findAll(
-      (node) => typeof node.type === 'string' && node.props.testID === 'skeleton-grid-shape',
-    )
-    const month = buildCalendarMonthModel(new Date(2026, 7, 1), calendarDayMap, 1, '2026-08-15')
-    expect(shapes).toHaveLength(month.gridDays.length)
-    for (const shape of shapes) expect(StyleSheet.flatten(shape.props.style)).toMatchObject({ width: 34, height: 34 })
-    const grid = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'calendar-grid')[0]!
-    const loadingRegions = grid.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'progressbar')
+    const loadingRegions = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'progressbar')
     expect(loadingRegions).toHaveLength(1)
-    expect(loadingRegions[0]?.props).toMatchObject({ accessibilityLabel: 'calendar.loading', accessibilityState: { busy: true } })
-    const header = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'month-grid-header')[0]!
-    expect(StyleSheet.flatten(header.props.style)).toMatchObject({ opacity: 0 })
-    expect(header.props.accessibilityElementsHidden).toBe(true)
-    expect(header.props.importantForAccessibility).toBe('no-hide-descendants')
-    expect(tree.root.findAll((node) => String(node.props.testID).startsWith('day-cell-'))).toHaveLength(0)
+    expect(loadingRegions[0]?.props).toMatchObject({ testID: 'page-skeleton-month', accessibilityLabel: 'calendar.loading', accessibilityState: { busy: true } })
+    const letters = tree.root.findAll((node) => typeof node.type === 'string' && node.type === 'Text' && node.props.accessible === false).map((node) => node.props.children)
+    expect(letters).toHaveLength(7)
+    expect(tree.root.findAll((node) => node.props.testID === 'calendar-grid')).toHaveLength(0)
   })
 })

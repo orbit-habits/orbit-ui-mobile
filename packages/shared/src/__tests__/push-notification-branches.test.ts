@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  getNativePushStatusMessageKey,
-  getNativePushStatusPresentation,
-  getNativePushStatusTone,
-  getPushStatusToneClass,
-  type NativePushStatusSnapshot,
+  getNativePushStatusMessageKey, getNativePushStatusPresentation, getNativePushStatusTone, type NativePushStatusSnapshot,
 } from '../utils/push-notification-settings'
 
 function snapshot(overrides: Partial<NativePushStatusSnapshot> = {}): NativePushStatusSnapshot {
@@ -17,12 +13,6 @@ function snapshot(overrides: Partial<NativePushStatusSnapshot> = {}): NativePush
   }
 }
 
-describe('getPushStatusToneClass', () => {
-  it('maps each tone to its token class', () => {
-    expect(getPushStatusToneClass('critical')).toBe('text-[var(--status-bad-text)]')
-    expect(getPushStatusToneClass('muted')).toBe('text-[var(--fg-3)]')
-  })
-})
 
 describe('getNativePushStatusTone', () => {
   it.each(['sync-failed', 'token-missing'] as const)(

@@ -56,7 +56,7 @@ it.each([600, 1100, 1352])('renders routed links in the real shell at %ipx', asy
   const links = destinationLinks().getAllByRole('link')
   expect(links.map((link) => link.getAttribute('href'))).toEqual(destinations.map(({ href }) => href))
   expect(links.filter((link) => link.hasAttribute('aria-current'))).toEqual([links[1]])
-  if (width >= 1024) expect(screen.getByRole('button', { name: 'shell.astraButton.open' })).not.toHaveAttribute('href')
+  if (width >= 1024) expect(within(document.querySelector<HTMLElement>('[data-shell-sidebar]')!).getByRole('button', { name: 'shell.astraButton.open' })).not.toHaveAttribute('href')
   let pushedIntent: string | undefined
   navigation.push.mockImplementationOnce(() => { pushedIntent = getCurrentRouteTransitionIntent() })
   await userEvent.click(links[2]!)

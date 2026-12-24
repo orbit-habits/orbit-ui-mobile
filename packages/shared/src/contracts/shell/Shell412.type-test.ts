@@ -17,7 +17,6 @@ type FlowPlainVariant = Extract<Shell412Props, { nav: false; conversation?: unde
 type FlowConversationVariant = Extract<Shell412Props, { nav: false; conversation: React.ReactNode }>
 type ExpectedBase = {
   children?: React.ReactNode
-  header?: React.ReactNode
   notice?: React.ReactNode
   fab?: React.ReactNode
   scrollToTop?: React.ReactNode
@@ -52,7 +51,6 @@ export type Shell412TypeContract = [
   Assert<IsExactWidth<Fields<FlowPlainVariant>, Fields<ExpectedBase & ExpectedPlainConversation & ExpectedFlow>>>,
   Assert<IsExactWidth<Fields<FlowConversationVariant>, Fields<ExpectedBase & ExpectedConversation & ExpectedFlow>>>,
   Assert<IsExactWidth<Shell412Props['children'], React.ReactNode>>,
-  Assert<IsExactWidth<Shell412Props['header'], React.ReactNode>>,
   Assert<IsExactWidth<Shell412Props['notice'], React.ReactNode>>,
   Assert<IsExactWidth<Shell412Props['fab'], React.ReactNode>>,
   Assert<IsExactWidth<Shell412Props['scrollToTop'], React.ReactNode>>,
@@ -65,7 +63,7 @@ export type Shell412TypeContract = [
   Assert<IsExactWidth<Shell412Props['composer'], React.ReactNode>>,
   Assert<IsExactWidth<Shell412Props['action'], React.ReactNode>>,
   Assert<IsExact<{ tabBar: React.ReactNode; composer: React.ReactNode }, Shell412Props>>,
-  Assert<IsExact<{ nav: true; tabBar: React.ReactNode; header: React.ReactNode }, Shell412Props>>,
+  Assert<IsExact<{ nav: true; tabBar: React.ReactNode }, Shell412Props>>,
   Assert<IsExact<{ tabBar: React.ReactNode; notice: React.ReactNode; fab: React.ReactNode }, Shell412Props>>,
   Assert<IsExact<{ nav: false; action: React.ReactNode }, Shell412Props>>,
   Assert<IsExact<{ nav: false }, Shell412Props>>,

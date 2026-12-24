@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
-import { enUS } from 'date-fns/locale'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import { motionDurations, motionLayerTiming } from '@orbit/shared/theme'
@@ -14,9 +13,9 @@ function weekColumns(firstDay: number) {
   })
 }
 
-function week(firstDay: number, slideDirection: 'left' | 'right' | null, isLoading = false) {
-  return <NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><CalendarWeekView columns={weekColumns(firstDay)} dayMap={new Map()} slideDirection={slideDirection} isLoading={isLoading} onSelectDay={vi.fn()}
-    displayTime={(time) => time} dateFnsLocale={enUS} allDayLabel="No set time" nowLabel="Now" timeZone="UTC" /></NextIntlClientProvider>
+function week(firstDay: number, slideDirection: 'left' | 'right' | null) {
+  return <NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><CalendarWeekView columns={weekColumns(firstDay)} dayMap={new Map()} events={[]} selectedDay={null} nowTime={null} slideDirection={slideDirection} onSelectDay={vi.fn()} onOpenEvent={vi.fn()} showEventSource={false}
+    displayTime={(time) => time} /></NextIntlClientProvider>
 }
 
 function slideElement(container: HTMLElement) {
@@ -102,10 +101,10 @@ describe('Week slide motion', () => {
     expect(shownOffset(slideElement(container))).toBeGreaterThan(motionLayerTiming.routeShift / 2)
   })
 
-  it('keeps one slide across the loading skeleton', async () => {
+  it('keeps one slide when the same week renders again mid slide', async () => {
     preferReducedMotion(false)
-    const { container, rerender } = render(week(5, null, true))
-    rerender(week(12, 'right', true))
+    const { container, rerender } = render(week(5, null))
+    rerender(week(12, 'right'))
     await pauseFor(3 * FRAME_MILLISECONDS)
     const element = slideElement(container)
     const beforeData = shownOffset(element)

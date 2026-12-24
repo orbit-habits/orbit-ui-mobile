@@ -14,7 +14,6 @@ vi.mock('@/lib/actions/notifications', () => ({
 import {
   ensurePushSubscription,
   getPushStatusMessageKey,
-  getPushStatusTone,
   loadPushNotificationState,
   subscribeToPushNotifications,
   unsubscribeFromPushNotifications,
@@ -171,13 +170,6 @@ describe('use-push-notification-preferences helpers', () => {
     }
 
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = originalVapidKey
-  })
-
-  it('maps push statuses to the expected tone classes', () => {
-    expect(getPushStatusTone('denied')).toBe('text-[var(--fg-3)]')
-    expect(getPushStatusTone('sync-failed')).toBe('text-[var(--status-bad-text)]')
-    expect(getPushStatusTone('registered')).toBe('text-[var(--fg-3)]')
-    expect(getPushStatusTone('not-registered')).toBe('text-[var(--fg-3)]')
   })
 
   it('maps push statuses to the expected translation keys', () => {

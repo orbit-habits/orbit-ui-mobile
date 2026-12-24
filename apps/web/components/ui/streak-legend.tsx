@@ -5,7 +5,8 @@ import { useTranslations } from 'next-intl'
 import type { FreezeBankProps } from '@orbit/shared/contracts/display'
 import { Info, Snowflake } from '@/components/ui/icons'
 import { PillButton } from '@/components/ui/pill-button'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 
 export function StreakLegend({ words, inSheet }: Readonly<Pick<FreezeBankProps, 'words' | 'inSheet'>>) {
   const t = useTranslations()

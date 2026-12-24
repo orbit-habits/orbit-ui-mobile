@@ -5,11 +5,10 @@ import { useTranslations } from 'next-intl'
 import { CommandGroup, CommandInput } from 'cmdk'
 import { ArrowLeft, Search } from '@/components/ui/icons'
 import { Button } from '@/components/ui/pill-button'
-import { Keycap } from '@/components/ui/keycap'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export const GROUP_CLASS =
-  'mb-1 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.06em] [&_[cmdk-group-heading]]:text-[var(--fg-3)] [&_[cmdk-group-heading]]:font-mono'
+  'mb-2 [&_[cmdk-group-heading]]:px-0 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[13px] [&_[cmdk-group-heading]]:text-[var(--fg-3)]'
 
 const SKELETON_ROW_WIDTHS = ['62%', '48%', '71%'] as const
 
@@ -32,14 +31,14 @@ export function CommandKeyHint({ keys, label }: Readonly<{ keys: readonly string
   return (
     <span className="flex items-center gap-2">
       {keys.map((key) => (
-        <Keycap key={key}>{key}</Keycap>
+        <kbd key={key} data-keycap="" className="inline-grid h-[22px] min-w-[22px] place-items-center rounded-[6px] bg-[var(--bg-elev)] px-1 tabular-nums text-[12px] font-medium">{key}</kbd>
       ))}
-      <span className="t-meta lowercase">{label}</span>
+      <span className="text-[13px] text-[var(--fg-3)]">{label}</span>
     </span>
   )
 }
 
-export function CommandSearchField({ search, setSearch, activePageLabel, onBack, searchMode = false, plain = false, onFieldFocus, onFieldBlur }: Readonly<{
+export function CommandSearchField({ search, setSearch, activePageLabel, onBack, searchMode = false, onFieldFocus, onFieldBlur }: Readonly<{
   search: string; setSearch: (value: string) => void; activePageLabel: string | null; onBack: () => void; searchMode?: boolean
   plain?: boolean
   onFieldFocus?: (event: FocusEvent<HTMLInputElement>) => void
@@ -51,7 +50,7 @@ export function CommandSearchField({ search, setSearch, activePageLabel, onBack,
     if (activePageLabel !== null) inputRef.current?.focus()
   }, [activePageLabel])
   return (
-      <div className={plain ? 'flex items-center gap-2' : 'flex items-center gap-2 p-4 shadow-[inset_0_-1px_0_var(--hairline)]'}>
+      <div className="flex items-center gap-2 border-0 border-b-[1.5px] border-solid border-[var(--hairline-strong)] pb-1 focus-within:border-[var(--fg-1)]">
       {activePageLabel !== null && (
         <div className="flex shrink-0 items-center gap-1">
           <Button
@@ -67,8 +66,7 @@ export function CommandSearchField({ search, setSearch, activePageLabel, onBack,
             <ArrowLeft size={20} strokeWidth={2} aria-hidden />
           </Button>
           <span
-            className="rounded-[8px] px-3 py-1 text-[12px] font-medium text-[var(--fg-2)]"
-            style={{ background: 'var(--bg-elev)', boxShadow: 'inset 0 0 0 1px var(--hairline)' }}
+            className="px-1 text-[13px] font-medium text-[var(--primary-text)]"
           >
             {activePageLabel}
           </span>
@@ -76,7 +74,7 @@ export function CommandSearchField({ search, setSearch, activePageLabel, onBack,
       )}
 
       <div className="min-w-0 flex-1">
-        <div className="relative">
+        <div className="flex items-center gap-3">
           <CommandInput
             ref={inputRef}
             value={search}
@@ -84,10 +82,9 @@ export function CommandSearchField({ search, setSearch, activePageLabel, onBack,
             onFocus={onFieldFocus}
             onBlur={onFieldBlur}
             placeholder={t(searchMode ? 'habits.moveParent.searchPlaceholder' : 'command.placeholder')}
-            data-focus-perimeter=""
-            className="orbit-field-hover h-[54px] w-full rounded-[12px] bg-[var(--bg-field)] px-4 pr-12 text-[16px] text-[var(--fg-1)] shadow-[inset_0_0_0_1px_var(--border-control)] outline-none placeholder:text-[var(--fg-3)] focus-visible:shadow-[inset_0_0_0_2px_var(--primary)] forced-colors:border-2 forced-colors:border-[CanvasText] forced-colors:focus-visible:border-[Highlight]"
+                        className="h-[56px] min-w-0 flex-1 border-0 bg-transparent p-0 font-display text-[length:var(--size-field)] font-semibold tracking-[-0.03em] text-[var(--fg-1)] caret-[var(--primary)] outline-none focus-visible:shadow-[0_0_0_var(--hairline-strong)] placeholder:text-[var(--fg-3)]"
           />
-          <Search className="pointer-events-none absolute right-4 top-1/2 size-5 -translate-y-1/2 text-[var(--fg-3)]" strokeWidth={2} aria-hidden />
+          <Search className="pointer-events-none size-5 shrink-0 text-[var(--fg-3)]" strokeWidth={2} aria-hidden />
         </div>
       </div>
 

@@ -2,7 +2,7 @@ import { PADDING, SPACING } from '@orbit/shared/theme'
 import { StyleSheet } from "react-native"
 import { insetHairlineRing } from '@/components/ui/inset-hairline-ring'
 
-export function createStyles() {
+export function createStyles(margin: number) {
   return StyleSheet.create({
     safeArea: { flex: 1 },
     container: { flex: 1 },
@@ -12,13 +12,13 @@ export function createStyles() {
     },
 
     errorWrap: {
-      paddingHorizontal: PADDING.screenGutter,
+      paddingHorizontal: margin,
       paddingBottom: SPACING.s12,
     },
     emptyMonth: {
       alignItems: 'flex-start',
       gap: 12,
-      paddingHorizontal: PADDING.screenGutter,
+      paddingHorizontal: margin,
       paddingVertical: SPACING.s16,
     },
     emptyMonthText: {
@@ -30,7 +30,7 @@ export function createStyles() {
       alignItems: "center",
       gap: 12,
       paddingVertical: SPACING.s24,
-      paddingHorizontal: PADDING.screenGutter,
+      paddingHorizontal: margin,
       borderRadius: 18,
       ...insetHairlineRing,
     },

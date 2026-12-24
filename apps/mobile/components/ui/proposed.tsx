@@ -66,7 +66,7 @@ export function Proposed({ proposed, scope, label, children, inset = false, keep
         accessible={false}
         importantForAccessibility="no-hide-descendants"
         testID={`proposed-${scope}-outline`}
-        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderColor: tokens.hairlineStrong, borderRadius: PROPOSED_RADIUS[scope], borderStyle: 'dashed', borderWidth: 1 }}
+        style={{ position: 'absolute', top: 0, right: -12, bottom: 0, left: -12, borderColor: tokens.hairlineStrong, borderRadius: PROPOSED_RADIUS[scope], borderStyle: 'dashed', borderWidth: 1 }}
       /> : null}
     </View>
   )

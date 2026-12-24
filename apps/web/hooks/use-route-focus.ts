@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { getShellHeading } from '@/components/shell/shell-header'
+import { getShellHeading } from '@/components/shell/shell-heading'
 
 const REPLACED_HEADING_HOLD_MS = 3000
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta'])
@@ -19,14 +19,13 @@ function isChosenControl(element: Element | null): boolean {
 function focusNewView(provisionalFocus: HTMLElement | null, movedByPerson: boolean): FocusResult {
   if (document.querySelector('[data-menu-trigger][aria-expanded="true"]')) return { done: true, target: null }
   const main = document.querySelector<HTMLElement>('main')
-  const header = document.querySelector<HTMLElement>('[data-shell-header]')
   const heading = findHeading()
   const target = heading ?? main
   if (!target || target.closest('[data-route-loading]')) return { done: false }
   const provisional = heading === null
   if (document.activeElement === target) return { done: true, target, provisional }
   const active = document.activeElement
-  const placed = main?.contains(active) || header?.contains(active) || (movedByPerson && isChosenControl(active))
+  const placed = main?.contains(active) || (movedByPerson && isChosenControl(active))
   if (active !== provisionalFocus && placed) return { done: true, target: null }
   target.tabIndex = -1
   target.focus({ preventScroll: true })

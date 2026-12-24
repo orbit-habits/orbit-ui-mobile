@@ -1,3 +1,4 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { StructuredPreviewField } from './structured-preview-field'
 import { AstraOffer } from './astra-offer'
 import { ApiKeyReveal } from '@/components/profile/api-key-create-flow'
@@ -6,7 +7,6 @@ import { IconButton } from '@/components/ui/icon-button'
 import { WeekdayPicker } from '@/components/ui/weekday-picker'
 import { getAccountDay, nowDate, toTime24 } from '@orbit/shared/utils'
 import { useProfile } from '@/hooks/use-profile'
-import { PreviewItemTitle } from './preview-item-title'
 import { ActionRow } from '@/components/ui/action-row'
 import { TimeField } from '@/components/ui/time-field'
 import { DateField } from '@/components/ui/date-field'
@@ -15,7 +15,8 @@ import { SharedPendingOperationCard, type PendingOperationCardAdapterProps, type
 import { useTranslation } from 'react-i18next'
 import { AccessibilityInfo, Text, View } from 'react-native'
 import { usePendingOperationStepUpVerification } from '@/hooks/use-pending-operation-card-state'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from './block-frame'
+import { PendingBand, previewTitleOf } from './pending-band'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { OtpInput } from '@/components/ui/otp-input'
 import { Button } from '@/components/ui/pill-button'
@@ -117,8 +118,7 @@ function PreviewDateField({ field, label, value, labels, busy, error, onChange }
 function EditPendingOperationSheet({ item, items, draft, labels, busy, stale, error, onSelectItem, onChange, onClose, onSave, fieldRemovals }: Readonly<PendingOperationEditSheetProps>) {
   const { sheetRef, closeSheet } = useSheetHost()
   const [query, setQuery] = useState('')
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
+  const tokens = useSheetTokens()
   const editableItems = items.filter((entry) => entry.fields.some(isPendingOperationEditableField))
   const editableFields = item.fields.filter((field) => isPendingOperationEditableField(field)
     && !(item.placement?.selected === 'new_parent' && field.field === 'parent_habit_id'))
@@ -255,7 +255,7 @@ function PlacementChoice({ itemName, placement, labels, disabled, busy, onSelect
 
 const pendingOperationRenderers = {
   apiKeyReveal: (key) => <ApiKeyReveal createdKey={{ key }} />,
-  blockFrame: (props) => <BlockFrame {...props} items={props.items.map((item) => ({ ...item, meta: item.id === 'remaining' ? item.meta : undefined, label: typeof item.label === 'string' && item.id !== 'remaining' ? <PreviewItemTitle key={item.id} title={item.label} meta={item.meta} detail={item.detail} icon={item.icon} rename={item.rename} proposed={item.proposed} /> : item.label }))} />,
+  blockFrame: (props) => <PendingBand frame={props} framed={<BlockFrame {...props} items={props.items.map((item) => ({ ...item, meta: item.id === 'remaining' ? item.meta : undefined, label: previewTitleOf(item, true) }))} />} />,
   button: ({ label, ...props }) => <PreviewButton label={label} {...props} />,
   confirmSheet: (props) => <ConfirmSheet {...props} />,
   stepUp: (props) => <View style={{ flexBasis: '100%', minWidth: 0 }}><StepUp {...props} /></View>,

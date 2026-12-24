@@ -30,8 +30,25 @@ function buildChatParts(response: Omit<ChatResponse, 'actions'>): ChatPart[] {
   ]
 }
 
-export function getChatMessageParts(message: ChatMessage, isStreaming = false): ChatPart[] {
-  if (isStreaming) return []
+/** The words of a live answer join its last text, or start a new text after a block. */
+export function appendLiveText(message: ChatMessage, text: string): ChatMessage {
+  const content = message.content + text
+  if (!message.parts) return { ...message, content }
+  const last = message.parts.at(-1)
+  const parts: ChatPart[] = last?.type === 'text'
+    ? [...message.parts.slice(0, -1), { ...last, text: last.text + text }]
+    : [...message.parts, { type: 'text', text }]
+  return { ...message, content, parts }
+}
+
+/** A finished block of a live answer takes its place after the words that came before it. */
+export function appendLivePart(message: ChatMessage, part: ChatPart): ChatMessage {
+  if (!part) return message
+  if (part.type === 'text') return appendLiveText(message, part.text)
+  return { ...message, parts: [...getChatMessageParts(message), part] }
+}
+
+export function getChatMessageParts(message: ChatMessage): ChatPart[] {
   return buildChatParts({ ...message, aiMessage: message.content })
 }
 

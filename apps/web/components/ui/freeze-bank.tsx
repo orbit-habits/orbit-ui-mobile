@@ -32,7 +32,7 @@ export function FreezeBank(props: Readonly<FreezeBankProps>) {
           <div className="flex flex-col gap-1">
             <div className="flex flex-wrap items-baseline gap-3">
               <p className="max-w-full grow shrink-0 text-[14px] text-[var(--fg-2)]">{props.words.nextLabel}</p>
-              <p className="font-[var(--font-mono)] text-[12px] tabular-nums text-[var(--fg-3)]">{props.words.nextFreezeProgress}</p>
+              <p className="text-[12px] tabular-nums text-[var(--fg-3)]">{props.words.nextFreezeProgress}</p>
             </div>
             <ProgressBar value={props.daysTowardNext} max={props.earnRateDays} label={props.words.nextProgressLabel} />
           </div>
@@ -43,7 +43,7 @@ export function FreezeBank(props: Readonly<FreezeBankProps>) {
         {protectedEmpty ? <p className="text-[14px] text-[var(--fg-3)]">{props.words.protectedEmpty}</p> : props.protectedDays.map((day) => (
           <div key={day.id} className="flex min-h-7 items-center gap-2">
             <Snowflake size={16} strokeWidth={2} color="var(--status-frozen)" aria-hidden="true" />
-            <span className="min-w-0 flex-1 font-[var(--font-mono)] text-[12px] tabular-nums text-[var(--fg-2)]">{day.dateLabel}</span>
+            <span className="min-w-0 flex-1 text-[12px] tabular-nums text-[var(--fg-2)]">{day.dateLabel}</span>
             <span className="text-[12px] text-[var(--fg-3)]">{day.isToday ? props.words.protectedToday : props.words.protectedDay}</span>
           </div>
         ))}

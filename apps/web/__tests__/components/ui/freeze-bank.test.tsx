@@ -6,7 +6,6 @@ import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import type { FreezeBankWords } from '@orbit/shared/contracts/display'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { expectFillShape } from '../../../e2e/layout/label-interaction-fill'
 import { FreezeBank } from '@/components/ui/freeze-bank'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
@@ -85,7 +84,7 @@ describe('FreezeBank rendered spacing', () => {
   })
   afterAll(async () => { await closeChrome(launch) }, 30_000)
 
-  it.each(['dark', 'light'] as const)('renders the legend as a 48px ghost pill with padded hover fills in %s', async (mode) => {
+  it.each(['dark', 'light'] as const)('renders the legend as a 48px icon action with no ring or plate, and a press that dims it, in %s', async (mode) => {
     const page = await browser.newPage({ viewport: { width: 1352, height: 706 } })
     try {
       const { container, unmount } = render(<FreezeBank {...baseProps} />)
@@ -102,11 +101,13 @@ describe('FreezeBank rendered spacing', () => {
       expect.soft(geometry.width).toBeGreaterThanOrEqual(48)
       expect.soft(geometry.height).toBeGreaterThanOrEqual(48)
       expect.soft(geometry.radius).toBeGreaterThanOrEqual(geometry.height / 2)
-      expect.soft(geometry.ring).toContain('inset')
-      expect.soft(geometry.ring).toMatch(/0px 0px 0px 1\.5px/)
+      expect.soft(geometry.ring).toBe('none')
       await legend.hover()
       await legend.evaluate((element) => { for (const animation of element.getAnimations()) animation.finish() })
-      await expectFillShape(legend, 'hover')
+      expect(await legend.evaluate((element) => getComputedStyle(element).backgroundColor), 'a hover paints no plate').toBe('rgba(0, 0, 0, 0)')
+      await page.mouse.down()
+      await expect.poll(() => legend.evaluate((element) => Number.parseFloat(getComputedStyle(element).opacity)), { message: 'a press dims the icon' }).toBe(0.6)
+      await page.mouse.up()
     } finally { await page.close() }
   })
 

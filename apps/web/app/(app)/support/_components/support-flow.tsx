@@ -1,13 +1,19 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
-import { describeSupportFlowStep, SUPPORT_SUBJECT_OPTIONS, type SupportSubjectId } from '@orbit/shared/utils'
+import { SUPPORT_SUBJECT_OPTIONS, type SupportSubjectId } from '@orbit/shared/utils'
+import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { Input } from '@/components/ui/input'
-import { OptionCard } from '@/components/ui/option-card'
-import { QuestionFlow } from '@/components/ui/question-flow'
-import { ResultDialog } from '@/components/ui/result-dialog'
+import { PillButton } from '@/components/ui/pill-button'
+import { Answers } from '@/components/kit/answers'
+import { Desk } from '@/components/kit/desk'
+import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
+import { Sentence, SentenceQuestion, SentenceWord } from '@/components/kit/sentence'
+import { TopBar } from '@/components/kit/top-bar'
+import { Caption, ErrorText } from '@/components/kit/words'
+import { useProfileFlowTracking } from '@/components/profile/use-profile-flow-tracking'
 import { SupportReplyEmail } from './support-reply-email'
 
 export interface SupportFlowProps {
@@ -26,7 +32,8 @@ export interface SupportFlowProps {
   isOnline: boolean
   disabledReason: string | null
   messageFocusRequest: number
-  onSubjectSelect: (next: SupportSubjectId) => void
+  subjectFocusRequest: number
+  onSubjectSelect: (next: SupportSubjectId, via?: 'arrow') => void
   onMessageChange: (next: string) => void
   onMessageBlur: () => void
   onSend: () => void
@@ -34,111 +41,64 @@ export interface SupportFlowProps {
   onClose: () => void
 }
 
-function SubjectOptions({ props }: Readonly<{ props: SupportFlowProps }>) {
-  const t = useTranslations()
-  return SUPPORT_SUBJECT_OPTIONS.map((option) => (
-    <OptionCard
-      key={option.id}
-      label={t(option.optionKey)}
-      selected={props.subject === option.id}
-      disabled={props.isSending}
-      disabledReason={t('profile.support.subjectSendingReason')}
-      onSelect={() => props.onSubjectSelect(option.id)}
-    />
-  ))
-}
+const SUBJECT_WORD: Record<SupportSubjectId, string> = { problem: 'profile.help.problem', billing: 'profile.help.billing', account: 'profile.help.account', other: 'profile.help.other' }
 
-function useFocusAfterQuestionTakesFocus() {
-  const [opened, setOpened] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setOpened(true), 0)
-    return () => clearTimeout(timer)
-  }, [])
-  return opened ? 1 : 0
-}
-
-function MessageStep({ props }: Readonly<{ props: SupportFlowProps }>) {
-  const t = useTranslations()
-  const openedFocus = useFocusAfterQuestionTakesFocus()
-  return (
-    <>
-      {props.error ? (
-        <div role="alert" className="flex flex-col gap-2 rounded-[var(--r-well)] bg-[var(--bg-well)] p-4 text-center">
-          <p className="text-[17px] font-medium leading-[1.4] text-[var(--fg-1)]">{t('profile.support.failureTitle')}</p>
-          <p className="text-pretty text-sm leading-[1.55] text-[var(--fg-2)]">{props.validationMessage ?? t('profile.support.failureBody')}</p>
-        </div>
-      ) : null}
-      <Input
-        label={t('profile.support.message')}
-        hideLabel
-        required
-        name="message"
-        value={props.message}
-        onChange={props.onMessageChange}
-        placeholder={t('profile.support.messagePlaceholder')}
-        disabled={props.isSending}
-        error={props.messageError ?? undefined}
-        hint={props.messageError ? undefined : props.messageOverLimitHint ?? undefined}
-        maxLength={props.messageMaxLength}
-        autoComplete="off"
-        multiline
-        rows={6}
-        focusRequest={props.messageFocusRequest + openedFocus}
-        onBlur={props.onMessageBlur}
-      />
-      <SupportReplyEmail email={props.email} />
-      {props.appVersion ? <p className="text-pretty text-center text-sm leading-[1.5] text-[var(--fg-3)]">{t('profile.support.versionIncluded', { version: props.appVersion })}</p> : null}
-      {props.isOnline ? null : <p role="status" className="text-pretty text-center text-sm leading-[1.5] text-[var(--fg-2)]">{t('profile.support.offlineReason')}</p>}
-    </>
-  )
-}
-
-function SubjectError({ error }: Readonly<{ error: string | null }>) {
-  return error ? <p role="alert" className="text-center text-sm text-[var(--status-bad-text)]">{error}</p> : null
-}
-
-/** The support request as a one-question flow: the subject, then the message. No mascot. A failure stays on the message step with the failure text and retry. */
+/** The support request as one sentence: the subject is its word and the message waits on the desk. A failure is a page of its own, with the message kept. */
 export function SupportFlow(props: Readonly<SupportFlowProps>) {
   const t = useTranslations()
-  const step = describeSupportFlowStep(props, (key, values) => t(key, values))
-  const messaging = props.step === 'message'
+  const subjectBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (props.subjectFocusRequest > 0) subjectBox.current?.querySelector<HTMLElement>('[role="radio"]')?.focus()
+  }, [props.subjectFocusRequest])
+  useProfileFlowTracking('support_request', props.error ? 'failed' : 'sentence', 2)
+  const firstFocus = () => {
+    const screen = subjectBox.current?.closest('[data-flow-screen]')
+    return props.subject ? screen?.querySelector<HTMLElement>('textarea') : subjectBox.current?.querySelector<HTMLElement>('[role="radio"]')
+  }
+  const top = <TopBar onBack={props.onClose} backLabel={t('common.back')} />
+  if (props.error) {
+    return (
+      <FlowScreen label={t('profile.support.title')} onDismiss={props.onClose}>
+        <MomentScreen top={top} scene={PROFILE_SCENES.helpFail} title={t('profile.help.failTitle')} line={props.validationMessage ?? t('profile.support.failureBody')} ways={<PillButton loading={props.isSending} focusableWhenLoading onClick={props.onSend}>{t('profile.support.retry')}</PillButton>} />
+      </FlowScreen>
+    )
+  }
+  const chosen = SUPPORT_SUBJECT_OPTIONS.find((option) => option.id === props.subject)
   return (
-    <FlowScreen label={t('profile.support.title')} onDismiss={step.onDismiss}>
-      <QuestionFlow
-        flow="support_request"
-        showOrbit={false}
-        stepKey={props.step}
-        position={step.position}
-        total={2}
-        direction={step.direction}
-        progressLabel={t('habits.flow.progress', { position: step.position, total: 2 })}
-        backLabel={t('common.back')}
-        closeLabel={t('common.close')}
-        onClose={props.onClose}
-        onBack={step.onBack}
-        question={step.question}
-        line={step.line}
-        options={messaging ? undefined : <SubjectOptions props={props} />}
-        primary={step.primary}
-      >
-        {messaging ? <MessageStep props={props} /> : <SubjectError error={props.subjectError} />}
-      </QuestionFlow>
+    <FlowScreen label={t('profile.support.title')} onDismiss={props.onClose} initialFocus={firstFocus}>
+      <SentenceScreen
+        top={top}
+        scene={PROFILE_SCENES.help}
+        sentence={(
+          <Sentence>
+            {t('profile.help.lead')}{' '}
+            {chosen ? <SentenceWord label={t('profile.support.subject')} active end="." onPress={() => undefined}>{t(SUBJECT_WORD[chosen.id])}</SentenceWord> : <SentenceQuestion>{t('profile.support.subject')}</SentenceQuestion>}
+          </Sentence>
+        )}
+        desk={(
+          <Desk ways={<PillButton loading={props.isSending} disabled={props.isSending || !props.isOnline} focusableWhenLoading hint={props.disabledReason ?? undefined} onClick={props.onSend}>{t('profile.support.send')}</PillButton>}>
+            <div ref={subjectBox}>
+              <Answers label={t('profile.support.subject')} required value={props.subject} options={SUPPORT_SUBJECT_OPTIONS.map((option) => ({ value: option.id, label: t(option.optionKey), disabled: props.isSending }))} onChange={props.onSubjectSelect} />
+            </div>
+            {props.subjectError ? <ErrorText>{props.subjectError}</ErrorText> : null}
+            <Input label={t('profile.support.message')} hideLabel required name="message" value={props.message} onChange={props.onMessageChange} placeholder={t('profile.support.messagePlaceholder')} disabled={props.isSending} error={props.messageError ?? undefined} hint={props.messageError ? undefined : props.messageOverLimitHint ?? undefined} maxLength={props.messageMaxLength} autoComplete="off" multiline rows={4} focusRequest={props.messageFocusRequest} onBlur={props.onMessageBlur} />
+            <SupportReplyEmail email={props.email} />
+            {props.appVersion ? <Caption>{t('profile.support.versionIncluded', { version: props.appVersion })}</Caption> : null}
+            {props.isOnline ? null : <p role="status" className="k-cap">{t('profile.support.offlineReason')}</p>}
+          </Desk>
+        )}
+      />
     </FlowScreen>
   )
 }
 
-/** The guided support surface: the flow, then the result dialog with Orbit in Feliz. The dialog replaces the success state and keeps the way back to About. */
+/** The guided support surface: the sentence, then the page that says the message arrived. */
 export function SupportGuided({ sent, onOpenAbout, onDismissResult, ...flow }: Readonly<SupportFlowProps & { sent: boolean; onOpenAbout: () => void; onDismissResult: () => void }>) {
   const t = useTranslations()
   if (!sent) return <SupportFlow {...flow} />
   return (
-    <ResultDialog
-      title={t('result.title')}
-      sentence={t('result.support.sent', { email: flow.email })}
-      primaryLabel={t('profile.support.backToAbout')}
-      onPrimary={onOpenAbout}
-      onClose={onDismissResult}
-      orbitState="feliz"
-    />
+    <FlowScreen label={t('profile.support.title')} onDismiss={onDismissResult}>
+      <MomentScreen announce scene={PROFILE_SCENES.helpSent} title={t('profile.support.success')} line={t('profile.support.successHint', { email: flow.email })} ways={<PillButton onClick={onOpenAbout}>{t('common.done')}</PillButton>} />
+    </FlowScreen>
   )
 }

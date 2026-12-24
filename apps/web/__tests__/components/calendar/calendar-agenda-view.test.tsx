@@ -34,15 +34,17 @@ const dayMap = new Map<string, CalendarDayEntry[]>([
   [formatAPIDate(startDate), [entry()]],
 ])
 
-function renderAgenda(isLoading = false) {
+function renderAgenda() {
   return render(
     <CalendarAgendaView
       startDate={startDate}
       dayMap={dayMap}
       displayTime={(time) => time}
       todayKey={formatAPIDate(startDate)}
-      isLoading={isLoading}
-      loadingLabel="common.loading"
+      events={[]}
+      nowTime={null}
+      showEventSource={false}
+      onImportEvent={() => {}}
     />,
   )
 }
@@ -65,14 +67,13 @@ describe('CalendarAgendaView', () => {
       }, { from: day, to: day }, new Date(2026, 9, scenario.upcoming ? 5 : 6, 12))
       renderWithoutMessages(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC">
         <CalendarAgendaView startDate={startDate} dayMap={entries} displayTime={createTimeDisplay(locale, locale === 'pt-BR').displayTime}
-          todayKey={day} isLoading={false} loadingLabel="common.loading" />
+          events={[]} nowTime={null} showEventSource={false} onImportEvent={() => {}} todayKey={day} />
       </NextIntlClientProvider>)
       const value = scenario.dueTime ? locale === 'en' ? '8:00 AM' : '08:00' : (locale === 'en' ? en : ptBR).calendar.timeGrid.noSetTime
       const row = screen.getByRole('button', { name: `${title}, ${value}, ${locale === 'en' ? scenario.en : scenario.pt}` })
-      expect(row.querySelector('[data-slot="list-row-value"]')).toHaveTextContent(value)
+      expect(row.querySelector('time')).toHaveTextContent(value)
       expect(screen.getAllByRole('button')).toHaveLength(1)
       expect(row.querySelectorAll('button, a, input, [tabindex="0"]')).toHaveLength(0)
-      expect(row.querySelector('[data-status]')?.closest('[aria-hidden="true"]')).not.toBeNull()
       expect(screen.queryByRole('img')).toBeNull()
       expect(screen.queryByRole('dialog')).toBeNull()
     })
@@ -91,7 +92,7 @@ describe('CalendarAgendaView', () => {
     renderAgenda()
     const row = screen.getByRole('button', { name: /Morning walk/ })
     expect(row).toHaveAccessibleName('Morning walk, 08:00, agendado')
-    expect(row.querySelector('[data-slot="list-row-value"]')).toHaveTextContent('08:00')
+    expect(row.querySelector('time')).toHaveTextContent('08:00')
     fireEvent.click(row)
     expect(screen.getByRole('dialog')).toHaveTextContent('Morning walk')
   })
@@ -100,35 +101,22 @@ describe('CalendarAgendaView', () => {
     const title = 'Morning walk with every preparation step and the complete destination '.repeat(8).trim()
     render(<CalendarAgendaView startDate={startDate} dayMap={new Map([[formatAPIDate(startDate), [entry({ title })]]])}
       displayTime={() => '8:00 AM'}
-      todayKey={formatAPIDate(startDate)} isLoading={false} loadingLabel="common.loading" />)
+      events={[]} nowTime={null} showEventSource={false} onImportEvent={() => {}} todayKey={formatAPIDate(startDate)} />)
     expect(screen.getByRole('button', { name: `${title}, 8:00 AM, agendado` })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('orders no-time entries first and supplies a value and status ring on every two-line row', () => {
+  it('orders timed entries by hour and puts the entries with no set time last, each row with a time and a title', () => {
     const entries = [entry({ habitId: 'late', title: 'Ler 10 minutos', dueTime: '21:00' }),
       entry({ habitId: 'early', title: 'Beber água', dueTime: '08:00' }),
       entry({ habitId: 'avoid', title: 'Evitar distrações', dueTime: null, isBadHabit: true, status: 'completed' }),
       entry({ habitId: 'long', title: 'Preparar tudo para uma caminhada tranquila com cada coisa no seu lugar', dueTime: null })]
     const { container } = render(<CalendarAgendaView startDate={startDate} dayMap={new Map([[formatAPIDate(startDate), entries]])}
       displayTime={(time) => time}
-      todayKey={formatAPIDate(startDate)} isLoading={false} loadingLabel="common.loading" />)
+      events={[]} nowTime={null} showEventSource={false} onImportEvent={() => {}} todayKey={formatAPIDate(startDate)} />)
     const rows = [...container.querySelectorAll<HTMLButtonElement>('[data-testid="calendar-agenda-day"] button')]
-    expect(rows.map((row) => row.querySelector('[data-slot="list-row-title"]')?.textContent)).toEqual([entries[2]!.title, entries[3]!.title, entries[1]!.title, entries[0]!.title])
-    expect(rows.map((row) => row.querySelector('[data-slot="list-row-value"]')?.textContent)).toEqual([ptBR.calendar.timeGrid.noSetTime, ptBR.calendar.timeGrid.noSetTime, '08:00', '21:00'])
-    for (const row of rows) {
-      expect(row.style.paddingBlock).toBe('12px')
-      expect(row.querySelectorAll('[data-status]')).toHaveLength(1)
-      expect(row.querySelectorAll(':scope > span > span > svg')).toHaveLength(0)
-    }
-  })
-
-  it('renders a shaped placeholder instead of definitive empty days while loading', () => {
-    renderAgenda(true)
-
-    expect(screen.getAllByTestId('calendar-agenda-loading-day')).toHaveLength(7)
-    expect(screen.getByRole('progressbar', { name: 'common.loading' })).toBeDefined()
-    expect(screen.queryByText(ptBR.calendar.agenda.empty)).toBeNull()
+    expect(rows.map((row) => row.querySelector('.k-txt b')?.textContent)).toEqual([entries[1]!.title, entries[0]!.title, entries[2]!.title, entries[3]!.title])
+    expect(rows.map((row) => row.querySelector('time')?.textContent)).toEqual(['08:00', '21:00', ptBR.calendar.timeGrid.noSetTime, ptBR.calendar.timeGrid.noSetTime])
   })
 })
 
@@ -145,7 +133,7 @@ describe('CalendarAgendaView sub-habit carry', () => {
     })], logs: {} }, { from: day, to: day })
     render(<CalendarAgendaView startDate={startDate} dayMap={entries}
       displayTime={(time) => time}
-      todayKey={day} isLoading={false} loadingLabel="common.loading" />)
+      events={[]} nowTime={null} showEventSource={false} onImportEvent={() => {}} todayKey={day} />)
     expect(screen.getByText('Stretch')).toBeInTheDocument()
     expect(screen.getByText('18:00')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Stretch/ })).toBeInTheDocument()

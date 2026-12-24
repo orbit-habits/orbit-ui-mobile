@@ -1,13 +1,13 @@
 import { StyleSheet, type ViewStyle } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
-import { PADDING, SPACING } from '@orbit/shared/theme'
+import { SPACING } from '@orbit/shared/theme'
 import type { Recap } from '@orbit/shared/types/gamification'
 import {
   createMockRecap,
   createMockRetrospectiveMetrics,
 } from '@orbit/shared/__tests__/factories'
+import QRCode from 'qrcode'
 import { ShareCard } from '@/components/share/share-card'
-import { createTokensV2 } from '@/lib/theme'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 
 const TestRenderer = require('react-test-renderer')
@@ -31,7 +31,7 @@ function collectText(node: unknown): string {
   return ''
 }
 
-function render(props: { recap: Recap; variant?: 'progress' | 'wrapped' }) {
+function render(props: { recap: Recap; variant?: 'progress' | 'wrapped'; link?: string }) {
   let tree: {
     toJSON: () => unknown
     root: {
@@ -48,44 +48,65 @@ function render(props: { recap: Recap; variant?: 'progress' | 'wrapped' }) {
 
 describe('ShareCard (mobile)', () => {
   it.each([
-    { variant: 'wrapped' as const, inset: SPACING.s32 },
-    { variant: 'progress' as const, inset: PADDING.cardInset },
-  ])('draws the $variant card hairline inside its edge, so the copy starts at the web inset', ({ variant, inset }) => {
-    const tree = render({ recap: createMockRecap(), variant })
+    { variant: 'wrapped' as const, inset: SPACING.s32, bottom: SPACING.s32 },
+    { variant: 'progress' as const, inset: SPACING.s24, bottom: SPACING.s16 },
+  ])('draws the $variant card hairline inside its edge, so the copy starts at the web inset', ({ variant, inset, bottom: foot }) => {
+    const tree = render({ recap: createMockRecap(), variant, link: 'https://useorbit.org/r/XY' })
     const card = tree.root.findAll((node) => typeof node.type === 'string' && node.props?.testID === 'share-card')[0] as { props: { style: unknown } }
     const cardStyle = StyleSheet.flatten(card.props.style as ViewStyle)
     expect(cardStyle.borderWidth, 'the card hairline takes no layout space').toBeUndefined()
-    expect(cardStyle).toMatchObject({ outlineWidth: 1, outlineOffset: -1, outlineStyle: 'solid', outlineColor: createTokensV2('purple', 'dark').hairline })
+    expect(cardStyle.outlineWidth, 'the orange poster has no hairline').toBeUndefined()
 
     const measured = measureProfileRow(tree.toJSON() as Parameters<typeof measureProfileRow>[0], 360, 1)
     const box = (testID: string) => measured.boxes.find((candidate) => candidate.testID === testID)!
     const frame = box('share-card')
     expect(box('share-card-figure'), 'the primary figure spans the card padding, as on web').toMatchObject({ left: inset, right: frame.right - inset })
-    expect(box('share-card-weekday'), 'the weekday line ends at the card padding, as on web').toMatchObject({ left: inset, right: frame.right - inset, bottom: frame.bottom - inset })
-  })
-
-  it('reads the shared card inset for progress sharing', () => {
-    const originalInset = PADDING.cardInset
-    try {
-      PADDING.cardInset = SPACING.s48
-      const tree = render({ recap: createMockRecap(), variant: 'progress' })
-      const card = tree.root.findAll((node) => node.props?.testID === 'share-card')[0] as {
-        props: { style: unknown }
-      }
-      expect(StyleSheet.flatten(card.props.style)).toMatchObject({ padding: PADDING.cardInset })
-    } finally {
-      PADDING.cardInset = originalInset
+    if (variant === 'wrapped') expect(box('share-card-weekday'), 'the weekday line ends at the card padding, as on web').toMatchObject({ left: inset, right: frame.right - inset, bottom: frame.bottom - foot })
+    else {
+      expect(box('share-card-weekday'), 'the weekday line spans the poster padding').toMatchObject({ left: inset, right: frame.right - inset })
+      expect(box('share-card-qr-tile'), 'the code sits at the foot of the poster').toMatchObject({ bottom: frame.bottom - foot })
     }
   })
 
-  it('restores active days and completion rate on the progress image', () => {
-    const text = collectText(render({
-      recap: createMockRecap({ metrics: createMockRetrospectiveMetrics({ activeDays: 5, completionRate: 73.5 }) }),
-      variant: 'progress',
-    }).toJSON())
-    expect(text).toContain('shareCard.stats.activeDays')
+  it('draws the streak as the large number, the words under it, and the rate and the completions at the foot', () => {
+    const recap = createMockRecap({ metrics: createMockRetrospectiveMetrics({ currentStreak: 12, bestStreak: 20, activeDays: 5, completionRate: 73.5, totalCompletions: 40 }) })
+    const tree = render({ recap, variant: 'progress', link: 'https://useorbit.org/r/XY' })
+    const figures = tree.root.findAll((node) => typeof node.type === 'string' && node.props?.testID === 'share-card-figure').map(collectText)
+    expect(figures).toEqual(['12', '74%', '40'])
+    const text = collectText(tree.toJSON())
+    expect(text).toContain('shareCard.daysInARow:{"count":12}')
     expect(text).toContain('shareCard.stats.completionRate')
-    expect(text).toContain('74%')
+    expect(text).toContain('shareCard.stats.completions')
+    expect(tree.root.findAll((node) => node.props?.accessibilityRole === 'button')).toHaveLength(0)
+  })
+
+  it('keeps the active days, the best streak and the period in the small lines', () => {
+    const recap = createMockRecap({ period: 'month', metrics: createMockRetrospectiveMetrics({ currentStreak: 12, bestStreak: 20, activeDays: 5 }) })
+    const tree = render({ recap, variant: 'progress', link: 'https://useorbit.org/r/XY' })
+    const facts = collectText(tree.root.findAll((node) => typeof node.type === 'string' && node.props?.testID === 'share-card-facts')[0])
+    expect(facts).toContain('shareCard.periods.month')
+    expect(facts).toContain('shareCard.stats.activeDays 5')
+    expect(facts).toContain('shareCard.stats.bestStreak 20')
+  })
+
+  it('tells the active days, never a streak of zero, for a person with no streak', () => {
+    const recap = createMockRecap({ metrics: createMockRetrospectiveMetrics({ currentStreak: 0, bestStreak: 3, activeDays: 4 }) })
+    const tree = render({ recap, variant: 'progress', link: 'https://useorbit.org/r/XY' })
+    const text = collectText(tree.toJSON())
+    expect(collectText(tree.root.findAll((node) => typeof node.type === 'string' && node.props?.testID === 'share-card-figure')[0])).toBe('4')
+    expect(text).not.toContain('shareCard.daysInARow')
+  })
+
+  it('puts a code of the link on a white pad with a quiet zone of at least 4 modules, at least 72 points wide', () => {
+    const link = 'https://app.useorbit.org/r/ABC123'
+    const tree = render({ recap: createMockRecap(), variant: 'progress', link })
+    const code = tree.root.findAll((node) => (node.props as { value?: string; size?: number }).value === link && (node.props as { size?: number }).size !== undefined)[0] as { props: { size: number; backgroundColor: string } }
+    expect(code.props.size).toBeGreaterThanOrEqual(72)
+    expect(code.props.backgroundColor).toBe('#ffffff')
+    const tile = tree.root.findAll((node) => typeof node.type === 'string' && node.props?.testID === 'share-card-qr-tile')[0] as { props: { style: unknown } }
+    const pad = StyleSheet.flatten(tile.props.style as ViewStyle).padding as number
+    const modules = QRCode.create(link, {}).modules.size
+    expect(pad).toBeGreaterThanOrEqual(4 * (code.props.size / modules))
   })
 
   it('renders the branded capture target at the 9 by 16 story ratio', () => {

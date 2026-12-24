@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createUseGuidedHabitFlow, type GuidedHabitFlowForm } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { isHabitAstraLimitReached, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership, applySuggestionSchedule } from '@orbit/shared/utils'
+import { isHabitAstraLimitReached, type HabitFlowStepKey, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership, applySuggestionSchedule } from '@orbit/shared/utils'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useDateInterpretation } from '@/hooks/use-date-interpretation'
 import { useHabitPhraseRead } from '@/hooks/use-habit-phrase-read'
@@ -18,13 +18,14 @@ interface GuidedHabitFlowOptions {
   formHelpers: HabitFormHelpers
   lockedGeneral: boolean | null
   mode: 'create' | 'edit'
+  startStep?: HabitFlowStepKey
   onReminderEnabledChange?: (enabled: boolean) => void
   onSlipAlertEnabledChange?: (enabled: boolean) => void
   onPhraseOwnershipChange?: (ownership: HabitPhraseFormOwnership) => void
 }
 
 /** The Android wiring of the shared guided habit flow: the form of the modal, the locale of i18next, the profile and the free phrase reader and the Orbit date read. */
-export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange }: Readonly<GuidedHabitFlowOptions>) {
+export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, startStep, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange }: Readonly<GuidedHabitFlowOptions>) {
   const { form } = formHelpers
   const { i18n } = useTranslation()
   const { profile } = useProfile()
@@ -38,7 +39,7 @@ export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, onReminde
   }), [form])
   const applySchedule = useCallback((patch: HabitFormSuggestionPatch, ownership: HabitPhraseFormOwnership) => applySuggestionSchedule(patch, formHelpers, ownership), [formHelpers])
   return useGuidedHabitFlowCore({
-    mode, lockedGeneral, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange,
+    mode, startStep, lockedGeneral, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange,
     locale: i18n.language,
     timeZone: profile?.timeZone,
     isOnline,

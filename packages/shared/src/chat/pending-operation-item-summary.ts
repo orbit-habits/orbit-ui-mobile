@@ -2,6 +2,7 @@ import type { PendingOperationChange } from '../types/ai'
 import { frequencyUnitSchema } from '../types/habit'
 import { computeHabitFrequencyLabel } from '../utils/habit-card-helpers'
 import { formatHabitReminderLabel } from '../utils/habit-form-helpers'
+import { shiftCalendarDate } from '../utils/habit-flow-answers'
 import { parseAPIDate } from '../utils/dates'
 import { formatLocaleDate } from '../utils/locale-format'
 import { formatHabitMonthDays, isHabitMonthDay } from '../utils/month-days'
@@ -29,6 +30,8 @@ export function summarizePendingOperationItem(
 ): string {
   const reschedule = actionKey === 'rescheduleHabits' ? summarizeReschedule(fields, translate, locale, today) : undefined
   if (reschedule) return reschedule
+  const done = actionKey === 'applyAccountChanges' ? summarizeDone(fields, translate, locale, today) : undefined
+  if (done) return done
   const changed = fields.filter(field => field.oldValue !== field.newValue && !['habit_id', 'title', 'emoji'].includes(field.field))
   if (['updateHabit', 'updateHabits'].includes(actionKey ?? '') && changed.length) {
     return summarizeHabitUpdate(fields, changed, translate, formatTime, locale)
@@ -40,11 +43,24 @@ export function summarizePendingOperationItem(
   const cadence = cadenceSummary(fields, translate, actionKey)
   const intervalLabel = weekIntervalSummary(value('interval_weeks'), translate, creating && cadence.label != null)
   const date = value('due_date') ?? value('date')
-  const dateLabel = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? formatLocaleDate(parseAPIDate(date), locale, { dateStyle: 'medium' }) : null
+  const dateLabel = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? dayLabel(date, translate, locale, today, { dateStyle: 'medium' }) : null
   const time = value('due_time')
   const summary = [cadence.label, intervalLabel, dateLabel, time ? translate('chat.preview.atTime', { time: formatTime(time) }) : null, ...additionalChanges(fields, translate, formatTime, locale, cadence.complete, creating), creating ? createReminderSummary(fields, translate, formatTime) : null].filter(Boolean).join(' · ')
   const namesAction = actionKey != null && PREVIEW_ACTION_KEYS.includes(actionKey) && (creating || !HABIT_CREATE_ACTION_KEYS.includes(actionKey))
   return summary || (namesAction ? translate(`chat.operation.source.${actionKey}`) : '')
+}
+
+function summarizeDone(fields: readonly PendingOperationChange[], translate: PreviewTranslation, locale: string, today?: string): string | undefined {
+  const [field] = fields
+  if (fields.length !== 1 || field?.field !== 'date' || field.oldValue || !field.newValue || !/^\d{4}-\d{2}-\d{2}$/.test(field.newValue)) return undefined
+  return field.newValue === today ? translate('chat.preview.doneToday')
+    : translate('chat.preview.doneOn', { date: formatLocaleDate(parseAPIDate(field.newValue), locale, { dateStyle: 'medium' }) })
+}
+
+function dayLabel(date: string, translate: PreviewTranslation, locale: string, today: string | undefined, form: Intl.DateTimeFormatOptions): string {
+  if (date === today) return translate('dates.today')
+  if (today && date === shiftCalendarDate(today, 1)) return translate('dates.tomorrow')
+  return formatLocaleDate(parseAPIDate(date), locale, form)
 }
 
 function summarizeReschedule(fields: readonly PendingOperationChange[], translate: PreviewTranslation, locale: string, today?: string): string | undefined {
@@ -54,7 +70,7 @@ function summarizeReschedule(fields: readonly PendingOperationChange[], translat
     const change = compactDateChange([date], translate, locale, today)
     if (change) return change
   }
-  return date.newValue === today ? translate('dates.today') : formatLocaleDate(parseAPIDate(date.newValue), locale, { dateStyle: 'medium' })
+  return dayLabel(date.newValue, translate, locale, today, { dateStyle: 'medium' })
 }
 
 function summarizeHabitUpdate(
@@ -70,7 +86,7 @@ function summarizeHabitUpdate(
   return before === after || !before ? after : translate('chat.preview.beforeAfter', { before, after })
 }
 
-const ADDED_ON_UPDATE_FIELDS: readonly string[] = ['description', 'due_time', 'due_end_time', 'end_date']
+const ADDED_ON_UPDATE_FIELDS: readonly string[] = ['description', 'due_time', 'due_end_time', 'end_date', 'clear_parent', 'parent_habit_id', 'parent_id', 'new_parent_id']
 
 function beforeChange(field: PendingOperationChange): PendingOperationChange {
   if (field.field === 'frequency_unit') return { ...field, newValue: field.oldValue, proposedValue: field.oldValue }
@@ -83,8 +99,8 @@ function compactDateChange(fields: readonly PendingOperationChange[], translate:
     || !field.oldValue || !field.newValue || !/^\d{4}-\d{2}-\d{2}$/.test(field.oldValue) || !/^\d{4}-\d{2}-\d{2}$/.test(field.newValue)) return undefined
   const sameYear = field.oldValue.slice(0, 4) === field.newValue.slice(0, 4)
   return translate('chat.preview.beforeAfter', {
-    before: field.oldValue === today ? translate('dates.today') : formatLocaleDate(parseAPIDate(field.oldValue), locale, { day: 'numeric', month: 'numeric', ...(!sameYear ? { year: '2-digit' } as const : {}) }),
-    after: field.newValue === today ? translate('dates.today') : formatLocaleDate(parseAPIDate(field.newValue), locale, { day: 'numeric', month: 'numeric', year: '2-digit' }),
+    before: dayLabel(field.oldValue, translate, locale, today, { day: 'numeric', month: 'numeric', ...(!sameYear ? { year: '2-digit' } as const : {}) }),
+    after: dayLabel(field.newValue, translate, locale, today, { day: 'numeric', month: 'numeric', year: '2-digit' }),
   })
 }
 
@@ -239,11 +255,17 @@ function writeOutcome(field: PendingOperationChange, translate: PreviewTranslati
   const text = field.newValue
   if (field.field === 'repeat_reminder') return [text || translate('chat.preview.summary.stopReminders')]
   if (['note', 'subject', 'message', 'email', 'text', 'summary'].includes(field.field) && text) return [text]
-  if (['parent_id', 'new_parent_id'].includes(field.field)) return [translate(`chat.preview.summary.${text ? 'moveUnderHabit' : 'moveToTop'}`)]
-  if (field.field === 'parent_habit_id') return [field.proposedValue === null ? translate('habits.moveParent.toRoot') : text ?? '']
   if (field.field === 'color' && text) return [translate('chat.preview.summary.tagColor', { color: text })]
   if (field.field === 'action' && text) return actionOutcome(text, translate)
-  return [...goalOutcome(field, translate), ...collectionOutcome(field, translate), ...preferenceOutcome(field, translate), ...dateOutcome(field, translate, formatTime, locale)]
+  return [...placeOutcome(field, translate), ...goalOutcome(field, translate), ...collectionOutcome(field, translate), ...preferenceOutcome(field, translate), ...dateOutcome(field, translate, formatTime, locale)]
+}
+
+function placeOutcome(field: PendingOperationChange, translate: PreviewTranslation): string[] {
+  const text = field.newValue ?? ''
+  if (field.field === 'parent_id' || field.field === 'new_parent_id') return [translate(`chat.preview.summary.${text ? 'moveUnderHabit' : 'moveToTop'}`)]
+  if (field.field === 'clear_parent') return [text === 'true' ? translate('habits.moveParent.toRoot') : text]
+  if (field.field === 'parent_habit_id') return [field.proposedValue === null ? translate('habits.moveParent.toRoot') : text]
+  return []
 }
 
 function goalOutcome(field: PendingOperationChange, translate: PreviewTranslation): string[] {

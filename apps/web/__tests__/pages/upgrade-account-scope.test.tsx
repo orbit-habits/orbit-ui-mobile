@@ -128,7 +128,7 @@ describe('UpgradePage across an account change', () => {
     vi.stubEnv('NEXT_PUBLIC_PLAY_PACKAGE_NAME', 'org.useorbit.app')
     vi.stubGlobal('fetch', vi.fn())
     status = LAPSED_STATUS
-    billing = { status: 'active', cancelAtPeriodEnd: false }
+    billing = { status: 'active', cancelAtPeriodEnd: false, recentInvoices: [] }
     mocks.openCustomerPortal.mockReset()
     mocks.refetchStatus.mockReset().mockResolvedValue(undefined)
     mocks.refetchBilling.mockReset().mockResolvedValue(undefined)

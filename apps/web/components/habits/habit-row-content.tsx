@@ -19,7 +19,7 @@ export function buildHabitRowMetaTokens(habit: NormalizedHabit, meta: HabitRowMe
   const checklist = getHabitChecklistProgress(habit)
   const cleanDays = getHabitRowCleanDays(habit)
   return [
-    { kind: 'type', label: t(getHabitRowTypeLabelKey(habit)) },
+    ...(getHabitRowTypeLabelKey(habit) === 'habits.rowTypeTask' ? [{ kind: 'type' as const, label: t('habits.rowTypeTask') }] : []),
     ...(cleanDays === null ? [] : [t('habits.cleanDays', { count: cleanDays })]),
     ...meta,
     ...(checklist ? [{ kind: 'checklist' as const, ...checklist, label: `${t('habits.form.checklist')}, ${t('habits.rowProgress', checklist)}` }] : []),
@@ -90,6 +90,7 @@ interface MetaStripProps {
 
 export function MetaStrip({ tokens, largeText = false, supportingLine = false }: Readonly<MetaStripProps>) {
   const wrapDateStatus = largeText || supportingLine
+  if (!tokens.some((token) => typeof token === 'string' || token.kind !== 'type')) return null
   return (
     <span
       data-habit-row-meta=""
@@ -97,16 +98,15 @@ export function MetaStrip({ tokens, largeText = false, supportingLine = false }:
       className="habit-row-meta flex min-w-0 flex-wrap items-center"
       style={{
         gap: HABIT_ROW_META_TOKEN_GAP,
-        fontFamily: 'var(--font-mono)',
-        fontSize: '0.75rem',
-        fontVariantNumeric: 'tabular-nums',
+        fontFamily: 'var(--font-sans)',
+        fontSize: '0.8125rem',
         lineHeight: 1.4,
       }}
     >
-      {tokens.map((token, i) => (
+      {tokens.filter((token) => typeof token === 'string' || token.kind !== 'type').map((token, i, shown) => (
         <span key={metaTokenKey(token, i)} data-habit-row-meta-token="" className={`inline-flex items-center gap-[4px] ${wrapDateStatus && typeof token !== 'string' && token.kind === 'date-status' ? 'min-w-0 max-w-full shrink whitespace-normal' : 'shrink-0 whitespace-nowrap'}`}>
           {renderMetaToken(token, largeText, wrapDateStatus)}
-          {i < tokens.length - 1 && <span>·</span>}
+          {i < shown.length - 1 && <span>·</span>}
         </span>
       ))}
     </span>

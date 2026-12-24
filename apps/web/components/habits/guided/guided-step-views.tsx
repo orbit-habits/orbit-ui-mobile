@@ -6,26 +6,26 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 import type { WhenPreview } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, phraseLineKey, proposedWhenChoice, summaryValueStep, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitWhenChoice, type HabitFormCommonProps } from '@orbit/shared/utils'
+import { ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitFlowStepKey, type HabitWhenChoice, type HabitFormCommonProps } from '@orbit/shared/utils'
+import { formatConjunctionList } from '@orbit/shared/utils/conjunction-list'
 import { MAX_HABIT_TITLE_LENGTH } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import type { TagSelectionState } from '@/hooks/use-tag-selection'
 import { useProfile } from '@/hooks/use-profile'
 import { useTimeFormat } from '@/hooks/use-time-format'
+import { HOUR_FALLBACK } from './habit-sentence-frame'
 import { DateField } from '@/components/ui/date-field'
-import { Bell, BellRing, Calendar, CalendarCheck, CheckCircle, Clock, Clock3, FastForward, Moon, Repeat, Sun, X } from '@/components/ui/icons'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Input } from '@/components/ui/input'
-import { OptionCard } from '@/components/ui/option-card'
-import { OptionIcon, type OptionGlyph } from '@/components/ui/option-icon'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { Skeleton } from '@/components/ui/skeleton'
-import { SummaryCard, SummaryLink, type SummaryChipValue } from '@/components/ui/summary-card'
-import { TimeField } from '@/components/ui/time-field'
-import { HabitEmojiSelector } from '../habit-form-fields/habit-emoji-selector'
+import { PillButton } from '@/components/ui/pill-button'
+import { Answers } from '@/components/kit/answers'
+import { ErrorText } from '@/components/kit/words'
+import { HourRuler } from '@/components/kit/hour-ruler'
 import { HabitTypeField } from '../habit-form-fields/habit-type-field'
 import { PhraseField } from './phrase-field'
 import type { useGuidedHabitFlow } from './use-guided-habit-flow'
+import { Bell, Calendar, Settings2, Smile } from '@/components/ui/icons'
 
 export type GuidedFlow = ReturnType<typeof useGuidedHabitFlow>
 
@@ -39,6 +39,7 @@ export interface GuidedHabitCompletion {
 
 export interface GuidedHabitFlowProps {
   mode?: 'create' | 'edit'
+  startStep?: HabitFlowStepKey
   formHelpers: HabitFormHelpers
   fields: GuidedHabitFields
   lockedGeneral: boolean | null
@@ -61,9 +62,6 @@ interface ViewInput {
   flow: GuidedFlow
   formHelpers: HabitFormHelpers
 }
-
-const WHEN_ICONS: Record<HabitWhenChoice, OptionGlyph> = { today: CalendarCheck, tomorrow: FastForward, everyDay: Repeat, noDate: Calendar }
-const TIME_ICONS: Record<(typeof HABIT_TIME_OPTIONS)[number], OptionGlyph> = { '08:00': Sun, '14:00': Clock, '20:00': Moon }
 
 function usePhraseParts({ flow, formHelpers }: Readonly<ViewInput>): string | null {
   const t = useTranslations()
@@ -91,11 +89,16 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
   return {
     question: t('habits.flow.what.question'),
     line: flow.offline ? t('habits.flow.orbit.offline') : t(phraseLineKey(title, parts !== null), { parts: parts ?? '' }),
-    free: <PhraseField label={t('habits.flow.what.label')} value={title} placeholder={t('habits.flow.what.placeholder')} maxLength={MAX_HABIT_TITLE_LENGTH} hint={hint ?? serverError}
-      marks={flow.mode === 'create' ? flow.localRead.consumed : []} marksLabel={t('habits.form.understood')}
-      focusRequest={focusRequest || backendFormFieldFocusRequest('title', formHelpers.backendFocusField, formHelpers.backendFocusRequest)}
-      onChange={(value) => { setHint(undefined); flow.changeTitle(value) }} onSubmit={submit} />,
+    free: <>
+      <PhraseField label={t('habits.flow.what.label')} value={title} placeholder={t('habits.flow.what.placeholder')} maxLength={MAX_HABIT_TITLE_LENGTH} hint={hint ?? serverError}
+        marks={flow.mode === 'create' ? flow.localRead.consumed : []} marksLabel={t('habits.form.understood')}
+        focusRequest={focusRequest || backendFormFieldFocusRequest('title', formHelpers.backendFocusField, formHelpers.backendFocusRequest)}
+        onChange={(value) => { setHint(undefined); flow.changeTitle(value) }} onSubmit={submit} />
+      <Answers label={t('habits.flow.what.examples')} value={null} onChange={(key) => { setHint(undefined); flow.changeTitle(t(`onboarding.flow.what.starters.${key}`)) }}
+        options={ONBOARDING_STARTERS.map((key) => ({ value: key, label: t(`onboarding.flow.what.starterLabels.${key}`) }))} />
+    </>,
     primary: { label: t('habits.flow.continue'), onPress: submit },
+    secondary: { label: flow.reading ? t('habits.form.emojiSuggesting') : t('habits.form.emojiSuggest'), icon: Smile, onPress: () => { flow.open('emoji'); void flow.suggestEmoji() } },
   }
 }
 
@@ -105,12 +108,26 @@ const WHEN_REFUSAL_KEYS = {
   taskRepeat: 'habits.form.recurrenceRequiresHabit',
 } as const
 
+function scheduleChoice(values: { frequencyUnit?: unknown; isFlexible?: boolean; days?: readonly string[] | null }): 'fixed' | null {
+  return values.frequencyUnit || values.isFlexible || (values.days ?? []).length > 0 ? 'fixed' : null
+}
+
+function whenPreviewWords(preview: WhenPreview | null, locale: string): string | undefined {
+  if (!preview) return undefined
+  return preview.kind === 'repeat' ? preview.text : formatLocaleDate(preview.date, locale, { weekday: 'long', day: 'numeric', month: 'long' })
+}
+
+function whenDraft({ proposed, text, guess, proposedWords }: Readonly<{ proposed: boolean; text: string | null; guess: string | null; proposedWords: string }>) {
+  return { keeping: proposed && text === null, shownText: text ?? (proposed && guess === null ? proposedWords : '') }
+}
+
 export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowStepView {
   const t = useTranslations()
   const locale = useLocale()
   const { profile } = useProfile()
   const allowanceText = createAstraAllowanceTranslator(t, profile, locale)
   const [text, setText] = useState<string | null>(null)
+  const [calendarAsked, setCalendarAsked] = useState(false)
   const [issue, setIssue] = useState<string | undefined>()
   const [held, setHeld] = useState<{ step: string; preview: WhenPreview | null } | null>(null)
   const { form } = formHelpers
@@ -118,12 +135,11 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const preview = held?.step === flow.current.step ? held.preview : null
   const setPreview = (value: WhenPreview | null) => setHeld({ step: flow.current.step, preview: value })
   const shownDate = preview?.kind === 'date' ? preview.date : dueDate
-  const repeatWords = preview?.kind === 'repeat' ? preview.text : undefined
+  const repeatWords = whenPreviewWords(preview, locale)
   const summary = useSummaryValues(formHelpers)
   const proposed = flow.proposals.schedule
   const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
-  const keeping = proposed && text === null
-  const shownText = text ?? (proposed && guess === null ? summary.when : '')
+  const { keeping, shownText } = whenDraft({ proposed, text, guess, proposedWords: summary.when })
   const dayUnknown = flow.today === null
   const wordsWait = dayUnknown && !keeping && shownText.trim() !== ''
   const askOrbit = async (words: string) => {
@@ -132,14 +148,6 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
     if (read.kind === 'resolved') { setPreview(null); setIssue(undefined); return }
     setIssue(read.kind === 'failed' ? describeDateReadFailure(read.error, allowanceText) : t(WHEN_REFUSAL_KEYS[read.kind]))
   }
-  const submitText = () => {
-    if (flow.interpretingDate) return
-    if (keeping || (shownText.trim() === '' && dueDate !== '')) { flow.keepProposedWhen(); return }
-    const refusal = flow.readWhenWords(shownText)
-    if (!refusal) setPreview(null)
-    if (refusal === 'unresolved') { setIssue(undefined); void askOrbit(shownText); return }
-    setIssue(refusal ? t(WHEN_REFUSAL_KEYS[refusal]) : undefined)
-  }
   const typeText = (value: string) => {
     setText(value)
     setIssue(undefined)
@@ -147,59 +155,86 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   }
   const dropWords = () => { setText(null); setIssue(undefined); setPreview(null) }
   const proposedLabel = t('habits.detail.proposed')
-  const quick = (choice: HabitWhenChoice, label: string) => (
-    <OptionCard key={choice} label={label} leading={<OptionIcon icon={WHEN_ICONS[choice]} />} selected={guess === choice} loading={dayUnknown && choice !== 'noDate'} proposed={guess === choice ? { label: proposedLabel } : undefined} onSelect={() => { dropWords(); flow.answerWhen(choice) }} />
-  )
+  const day = (offset: number) => (flow.today === null ? undefined : String(Number(shiftCalendarDate(flow.today, offset).slice(8, 10))))
+  const chosenWhen = flow.answers.when || proposed ? guess ?? scheduleChoice(form.watch()) : null
+  const choose = (value: string) => {
+    dropWords()
+    if (value === 'fixed') flow.open('repeat')
+    else flow.answerWhen(value as HabitWhenChoice)
+  }
+  const submitText = () => {
+    if (flow.interpretingDate) return
+    if (keeping || (shownText.trim() === '' && dueDate !== '')) { flow.keepProposedWhen(); return }
+    if (shownText.trim() === '' && chosenWhen) { choose(chosenWhen); return }
+    const refusal = flow.readWhenWords(shownText)
+    if (!refusal) setPreview(null)
+    if (refusal === 'unresolved') { setIssue(undefined); void askOrbit(shownText); return }
+    setIssue(refusal ? t(WHEN_REFUSAL_KEYS[refusal]) : undefined)
+  }
+  const nothingYet = shownText.trim() === '' && !chosenWhen && dueDate === ''
   return {
     question: t('habits.flow.when.question'),
-    line: t('habits.flow.when.line'),
-    options: <>
-      {quick('today', t('habits.flow.when.today'))}
-      {quick('tomorrow', t('habits.flow.when.tomorrow'))}
-      {quick('everyDay', t('habits.flow.when.everyDay'))}
-      {quick('noDate', t('habits.flow.when.noDate'))}
-    </>,
+    options: <Answers label={t('habits.flow.when.question')} value={chosenWhen} onChange={choose} options={[
+      { value: 'today', label: t('habits.flow.when.today'), hint: day(0), disabled: dayUnknown },
+      { value: 'tomorrow', label: t('habits.flow.when.tomorrow'), hint: day(1), disabled: dayUnknown },
+      { value: 'everyDay', label: t('habits.flow.when.everyDay'), disabled: dayUnknown },
+      { value: 'fixed', label: t('onboarding.flow.guided.mode.fixed') },
+      { value: 'noDate', label: t('habits.flow.when.noDate') },
+    ]} />,
     free: <>
       <Input label={t('habits.flow.when.freeLabel')} name="datePhrase" proposed={keeping && guess === null ? { label: proposedLabel } : undefined} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <span role="status" aria-busy aria-label={t('habits.form.dateInterpreting')}><OrbitMascot size={16} color="var(--fg-3)" reading /></span> : undefined} onChange={typeText} onSubmit={submitText} />
-      <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} />
+      {calendarAsked ? <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} /> : null}
     </>,
-    primary: { label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, variant: proposed ? undefined : 'ghost' },
+    primary: { label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, reserved: nothingYet },
+    secondary: calendarAsked ? undefined : { label: t('nav.calendar'), icon: Calendar, onPress: () => setCalendarAsked(true) },
   }
 }
 
 export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowStepView {
   const t = useTranslations()
   const { displayTime } = useTimeFormat()
+  const uses12 = /[ap]\.?\s?m/i.test(displayTime('13:00'))
   const dueTime = formHelpers.form.watch('dueTime') ?? ''
-  const proposed = flow.proposals.time
-  const proposedLabel = t('habits.detail.proposed')
-  const isQuickTime = (HABIT_TIME_OPTIONS as readonly string[]).includes(dueTime)
+  const shown = toTime24(dueTime) || HOUR_FALLBACK
+  const quick = (HABIT_TIME_OPTIONS as readonly string[]).includes(dueTime) ? dueTime : dueTime ? shown : null
+  const setHour = (value: string) => { flow.touchTime(); formHelpers.form.setValue('dueTime', value, { shouldDirty: true }) }
+  const pick = (value: string) => { if (value === 'none') flow.answerTime(null); else flow.answerTime(value) }
   return {
     question: t('habits.flow.time.question'),
-    line: t('habits.flow.time.line'),
+    line: t('onboarding.flow.when.timeLabel'),
     options: <>
-      {HABIT_TIME_OPTIONS.map((time) => (
-        <OptionCard key={time} label={displayTime(time)} leading={<OptionIcon icon={TIME_ICONS[time]} />} selected={dueTime === time} proposed={proposed && dueTime === time ? { label: proposedLabel } : undefined} onSelect={() => flow.answerTime(time)} />
-      ))}
-      <OptionCard label={t('habits.flow.time.none')} leading={<OptionIcon icon={X} />} onSelect={() => flow.answerTime(null)} />
+      <HourRuler value={shown} label={t('habits.sentence.hourLabel')} uses12HourClock={uses12} formatTime={displayTime} onChange={setHour} />
+      <Answers label={t('habits.flow.time.question')} value={dueTime === '' && flow.answers.time ? 'none' : quick} onChange={pick} options={[
+        ...HABIT_TIME_OPTIONS.map((time) => ({ value: time, label: displayTime(time) })),
+        { value: 'none', label: t('habits.flow.time.none') },
+      ]} />
     </>,
-    free: (
-      <TimeField label={t('habits.flow.time.freeLabel')} proposed={proposed && !isQuickTime ? { label: proposedLabel } : undefined} value={toTime24(dueTime)} onChange={flow.answerTime} onClear={() => flow.answerTime(null)} onTyping={flow.touchTime} />
-    ),
-    ...(proposed || flow.awaitsProposal ? { primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(dueTime), reserved: !proposed } } : {}),
+    primary: { label: t('habits.flow.continue'), onPress: () => flow.answerTime(shown), reserved: false },
   }
 }
 
-export function useReminderView({ flow, formHelpers }: Readonly<ViewInput>): FlowStepView {
+const REMINDER_CHOICES = [0, 5, 15, 60] as const
+
+export function useReminderView({ flow, formHelpers, fields }: Readonly<ViewInput & { fields: GuidedHabitFields }>): FlowStepView {
   const t = useTranslations()
+  const locale = useLocale()
   const { displayTime } = useTimeFormat()
+  const enabled = formHelpers.form.watch('reminderEnabled') ?? false
+  const times = enabled ? fields.reminderTimes : []
+  const toggle = (value: string) => {
+    if (value === 'none') { fields.onReminderTimesChange([]); flow.answerReminder(false); return }
+    const minutes = Number(value)
+    const next = times.includes(minutes) ? times.filter((time) => time !== minutes) : [...times, minutes].sort((a, b) => a - b)
+    fields.onReminderTimesChange(next)
+    flow.controller.setReminderEnabled(next.length > 0)
+  }
+  const options = [...new Set([...REMINDER_CHOICES, ...times])].sort((a, b) => a - b).map((minutes) => ({ value: String(minutes), label: describeReminderTimes([minutes], (key, values) => t(key, values), (items) => formatConjunctionList(items, locale)) }))
   return {
     question: t('habits.flow.reminder.question', { time: displayTime(formHelpers.form.watch('dueTime') ?? '') }),
     line: t('habits.flow.reminder.line'),
-    options: <>
-      <OptionCard label={t('habits.flow.reminder.yes')} leading={<OptionIcon icon={BellRing} />} onSelect={() => flow.answerReminder(true)} />
-      <OptionCard label={t('habits.flow.reminder.no')} leading={<OptionIcon icon={Bell} />} onSelect={() => flow.answerReminder(false)} />
-    </>,
+    options: <Answers multiple label={t('habits.sentence.reminderChoices')} value={enabled ? times.map(String) : ['none']} onChange={toggle} options={[...options, { value: 'none', label: t('habits.flow.reminder.no') }]} />,
+    primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },
+    secondary: { label: t('habits.sentence.otherReminders'), icon: Bell, onPress: () => flow.open('reminderKind') },
   }
 }
 
@@ -219,49 +254,23 @@ function useSummaryValues(formHelpers: HabitFormHelpers) {
   return describeHabitFlowSummary({ ...formHelpers.form.watch(), isGeneral: formHelpers.isGeneral }, { translate: (key, values) => t(key, values), locale, displayTime })
 }
 
-function SummaryCardSkeleton() {
+export function useSummaryView({ flow, props }: Readonly<ViewInput & { props: GuidedHabitFlowProps }>): FlowStepView {
   const t = useTranslations()
-  return (
-    <div role="progressbar" aria-busy="true" aria-label={t('common.loading')} data-summary-skeleton="" className="flex flex-col gap-3">
-      <div data-summary-skeleton-card="" className="h-[224px] w-full overflow-hidden rounded-[20px]"><Skeleton variant="fill" grouped /></div>
-      <div data-summary-skeleton-link="" className="h-12 w-40 self-center overflow-hidden rounded-[12px]"><Skeleton variant="fill" grouped /></div>
-    </div>
-  )
-}
-
-function SummaryRows({ flow, formHelpers, props }: Readonly<ViewInput & { props: GuidedHabitFlowProps }>) {
-  const t = useTranslations()
-  const { form } = formHelpers
-  const typed = form.watch('title')
-  const title = flow.savedTitle(typed, formHelpers.isGeneral)
-  const values = useSummaryValues(formHelpers)
-  const item = { itemType: form.watch('itemType'), isGeneral: formHelpers.isGeneral }
-  const chips: SummaryChipValue[] = [
-    { key: 'type', label: t('habits.flow.summary.type'), value: values.type, leading: item.itemType === 'task' ? <CheckCircle size={16} aria-hidden="true" focusable="false" /> : <Repeat size={16} aria-hidden="true" focusable="false" />, onPress: () => flow.open('type') },
-    { key: 'when', label: t('habits.flow.summary.when'), value: values.when, leading: <Calendar size={16} aria-hidden="true" focusable="false" />, proposed: flow.proposals.schedule, locked: props.lockedGeneral === true, onPress: () => flow.open(summaryValueStep('when', item)) },
-    ...(!formHelpers.isGeneral ? [{ key: 'time', label: t('habits.flow.summary.time'), value: values.time, leading: <Clock size={16} aria-hidden="true" focusable="false" />, proposed: flow.proposals.time, onPress: () => flow.open('time') }] : []),
-    ...(!formHelpers.isGeneral && values.timed ? [{ key: 'duration', label: t('habits.flow.summary.duration'), value: values.duration, leading: <Clock3 size={16} aria-hidden="true" focusable="false" />, onPress: () => flow.open('duration') }] : []),
-    { key: 'reminder', label: t('habits.flow.summary.reminder'), value: values.reminder, leading: <Bell size={16} aria-hidden="true" focusable="false" />, onPress: () => flow.open(summaryValueStep('reminder', item)) },
-  ]
-  return <SummaryCard title={title} titleLabel={t('habits.flow.summary.title')} onTitlePress={() => flow.open('what')} chips={chips} proposedLabel={t('habits.detail.proposed')} lockedLabel={t('common.locked')}
-    lead={<HabitEmojiSelector selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji}
-      onSuggest={() => void flow.suggestEmoji()} canSuggest={typed.trim().length > 0 && !flow.offline} isSuggesting={flow.reading} />} />
-}
-
-export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput & { props: GuidedHabitFlowProps }>): FlowStepView {
-  const t = useTranslations()
-  const fromConversation = props.fromConversation ? t('habits.form.fromConversation') : t('habits.flow.confirm.line')
+  const fromConversation = props.fromConversation ? t('habits.form.fromConversation') : null
   const detailsReady = !props.detailsLoading && !props.detailsError
-  const waiting = props.detailsLoading ? <SummaryCardSkeleton /> : props.detailsError ? <InlineLoadError message={props.detailsError.message} onRetry={props.detailsError.onRetry} /> : null
+  const create = flow.mode === 'create'
+  const submit = () => props.onSubmit({ stepCount: flow.steps.length, usedAiRead: flow.usedAiRead })
   return {
     question: t('habits.flow.confirm.question'),
     line: flow.offline ? t('habits.flow.orbit.offline') : fromConversation,
-    free: <fieldset aria-label={t('habits.flow.confirm.question')} className="flex flex-col gap-3 short:gap-2 min-w-0">
-      {waiting ?? <SummaryRows flow={flow} formHelpers={formHelpers} props={props} />}
+    free: <>
+      {props.detailsLoading ? <div role="status" aria-busy="true" aria-label={t('common.loading')} /> : null}
+      {props.detailsError ? <InlineLoadError message={props.detailsError.message} onRetry={props.detailsError.onRetry} /> : null}
       {props.notice}
-      {props.saveError ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{props.saveError}</p> : null}
-      {detailsReady ? <SummaryLink label={t('habits.flow.more')} onPress={() => flow.open('more')} /> : null}
-    </fieldset>,
-    primary: { label: props.createLabel, onPress: () => props.onSubmit({ stepCount: flow.steps.length, usedAiRead: flow.usedAiRead }), loading: props.pending || Boolean(props.detailsLoading), disabled: !props.detailsLoading && Boolean(props.detailsError) },
+      {props.saveError ? <ErrorText>{props.saveError}</ErrorText> : null}
+    </>,
+    primary: { label: props.createLabel, onPress: submit, loading: props.pending || Boolean(props.detailsLoading), disabled: !props.detailsLoading && Boolean(props.detailsError) },
+    secondary: detailsReady && create ? { label: t('habits.flow.more'), icon: Settings2, onPress: () => flow.open('more') } : undefined,
+    ...(create ? {} : { footer: detailsReady ? <PillButton variant="ghost" onClick={() => flow.open('more')}>{t('habits.flow.more')}</PillButton> : undefined }),
   }
 }

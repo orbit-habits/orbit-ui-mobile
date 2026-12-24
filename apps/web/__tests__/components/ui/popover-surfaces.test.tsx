@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HabitRow } from '@/components/habits/habit-row'
-import { TodayDateControl } from '@/app/(app)/today-shell'
+import { TodayHeader } from '@/__tests__/support/today-day-row'
 import * as Menu from '@/components/ui/dropdown-menu'
 
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
@@ -13,7 +13,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function TodayControls() {
-  return <TodayDateControl dayName="Monday" numericDate="01/01" isTodaySelected nextDisabled={false}
+  return <TodayHeader dayName="Monday" numericDate="01/01" isTodaySelected nextDisabled={false}
     previousLabel="Previous" goToTodayLabel="Go to today" nextLabel="Next"
     moreLabel="List options" selectLabel="Select" collapseLabel="Collapse" allCollapsed={false}
     refreshLabel="Refresh" completedLabel="Completed" showCompleted={false} isFetching={false}

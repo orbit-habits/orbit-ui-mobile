@@ -2,13 +2,14 @@ import * as Primitive from '@rn-primitives/select'
 import { createContext, useContext, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { SelectOption, SelectProps } from '@orbit/shared/contracts/forms'
-import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { Check, ChevronDown } from '@/components/ui/icons'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressValue } from '@/components/motion/press-value'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { SIZES } from '@/components/kit/sizes'
+import { kitType } from '@/lib/theme'
 import { useThemeTokens } from '@/hooks/use-theme-tokens'
 
 const SelectionContext = createContext<(() => void) | null>(null)
@@ -28,7 +29,7 @@ export function Root({ value, onChange, options, disabled, children }: Readonly<
   </SelectionContext.Provider>
 }
 
-/** A field-shaped trigger: the `borderControl` field border, the `bgHoverOpaque` layer over its field fill on hover and press, and the shared press of its face. */
+/** A field: the chosen words on one line, with the point that opens the list. */
 export function Trigger(props: ComponentProps<typeof Primitive.Trigger>) {
   const tokens = useThemeTokens()
   const { value, disabled } = Primitive.useRootContext()
@@ -38,8 +39,7 @@ export function Trigger(props: ComponentProps<typeof Primitive.Trigger>) {
   const hoverShown = hovered && !inert
   const atRest = { opacity: hoverShown ? 1 : 0 }
   const layer = { pressed: press.pressed, disabled: inert, scaleEnabled: false }
-  return <Primitive.Trigger {...props} disabled={disabled} accessibilityRole="combobox" accessibilityValue={{ text: value?.label ?? '' }} asChild><MotionPressable focusInset onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPressIn={press.onPressIn} onPressOut={press.onPressOut} focusColor={tokens.fg1} style={[styles.trigger, { backgroundColor: tokens.bgField, borderColor: tokens.borderControl }]}>
-    <PressScale {...layer} slot="press-fill" restStyle={atRest} pressedStyle={{ opacity: 1 }} style={[styles.fill, { backgroundColor: tokens.bgHoverOpaque }]}>{null}</PressScale>
+  return <Primitive.Trigger {...props} disabled={disabled} accessibilityRole="combobox" accessibilityValue={{ text: value?.label ?? '' }} asChild><MotionPressable focusInset onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onPressIn={press.onPressIn} onPressOut={press.onPressOut} focusColor={tokens.fg1} style={[styles.trigger, { borderBottomColor: tokens.hairlineStrong }]}>
     <Primitive.Value placeholder="" style={[styles.value, { color: tokens.fg1 }]} />
     <View>
       <PressScale {...layer} slot="chevron-rest" restStyle={{ opacity: hoverShown ? 0 : 1 }} pressedStyle={{ opacity: 0 }}><ChevronDown size={20} color={tokens.fg3} /></PressScale>
@@ -84,9 +84,9 @@ export function Select(props: Readonly<SelectProps>) {
 const styles = StyleSheet.create({
   root: { minWidth: 0 },
   fill: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
-  trigger: { overflow: 'hidden', minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 12, borderWidth: 1, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12 },
-  value: { fontFamily: 'Geist_400Regular', fontSize: 16, flexShrink: 1 },
-  item: { overflow: 'hidden', minHeight: TOUCH_TARGET_MIN, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: SPACING.s12, paddingVertical: SPACING.s8, borderRadius: 12 },
+  trigger: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: SIZES.field.line },
+  value: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 24, flexShrink: 1 },
+  item: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 12, overflow: 'hidden' },
   itemContent: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  label: { fontFamily: 'Geist_400Regular', fontSize: 14, flexShrink: 1 },
+  label: { ...kitType.row, flexShrink: 1 },
 })

@@ -47,33 +47,34 @@ async function dictate(page: Page, width: number, messages: typeof en) {
   await openHome(page)
   await openConversation(page, width, messages)
   const conversation = page.getByRole('dialog', { name: 'Orbit' })
-  const field = conversation.locator('[data-composer-input-row]')
-  const fieldHeight = async () => (await field.boundingBox())!.height
-  await expect(field).toBeVisible()
+  await expect(conversation.locator('[data-composer-input-row]')).toBeVisible()
 
   await conversation.getByRole('button', { name: messages.shell.composer.voice.start, exact: true }).click()
-  const voiceRow = conversation.locator('[data-composer-voice-row]')
-  await expect(voiceRow).toBeVisible()
-  await expect(conversation.locator('[data-composer-waveform]')).toBeVisible()
+  const voice = conversation.locator('[data-conversation-voice]')
+  await expect(voice).toBeVisible()
+  const title = voice.getByRole('heading', { level: 1, name: messages.shell.composer.voice.recording, exact: true })
+  await expect(title).toBeVisible()
+  await expect(voice.locator('[data-composer-waveform]')).toBeVisible()
   await expect(conversation.locator('[data-composer-input]')).toHaveCount(0)
+  await expect(conversation.locator('[data-composer-input-row]')).toHaveCount(0)
   const stop = conversation.getByRole('button', { name: messages.shell.composer.voice.stop, exact: true })
   await expect(stop).toBeVisible()
-  await expect(conversation.getByText(/^\d\d:\d\d$/)).toBeVisible()
+  await expect(stop).toBeEnabled()
 
-  const geometry = async () => {
-    const [fieldBox, rowBox, stopBox] = await Promise.all([field.boundingBox(), voiceRow.boundingBox(), stop.boundingBox()])
-    return { fieldBox: fieldBox!, rowBox: rowBox!, stopBox: stopBox! }
+  const inside = async (heading = title) => {
+    const [titleBox, waveBox, stopBox] = await Promise.all([heading.boundingBox(), voice.locator('[data-composer-waveform]').boundingBox(), stop.boundingBox()])
+    return { titleBox: titleBox!, waveBox: waveBox!, stopBox: stopBox! }
   }
-  await expect.poll(fieldHeight, { timeout: 5_000 }).toBeLessThanOrEqual(64)
-  const recording = await geometry()
-  expect(recording.fieldBox.height).toBeGreaterThanOrEqual(56)
-  expect(recording.rowBox.y + recording.rowBox.height).toBeLessThanOrEqual(recording.fieldBox.y + recording.fieldBox.height)
-  expect(recording.stopBox.y).toBeGreaterThanOrEqual(recording.fieldBox.y)
-  expect(recording.rowBox.x + recording.rowBox.width).toBeLessThanOrEqual(recording.stopBox.x)
-  const wordsAbove = await page.evaluate((top) => [...document.querySelectorAll<HTMLElement>('p,span,div')]
-    .filter((node) => node.children.length === 0 && /Listening|Ouvindo|Transcribing|Transcrevendo/.test(node.textContent) && node.getBoundingClientRect().height > 1 && !node.className.includes('sr-only'))
-    .filter((node) => node.getBoundingClientRect().bottom <= top).length, recording.fieldBox.y)
-  expect(wordsAbove).toBe(0)
+  const recording = await inside()
+  for (const box of [recording.titleBox, recording.waveBox, recording.stopBox]) {
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(box.y + box.height).toBeLessThanOrEqual(640)
+  }
+  expect(recording.stopBox.height).toBeGreaterThanOrEqual(44)
+  expect(recording.titleBox.y + recording.titleBox.height).toBeLessThanOrEqual(recording.waveBox.y)
+  expect(recording.waveBox.y + recording.waveBox.height).toBeLessThanOrEqual(recording.stopBox.y)
+  expect(await conversation.getByText(messages.shell.composer.voice.recording, { exact: true }).evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().height > 1 && !node.closest('[aria-live]')).length)).toBe(1)
 
   await setVoice(page, 0)
   await expect.poll(async () => Math.max(...(await barScales(page))), { timeout: 5_000 }).toBeLessThan(0.3)
@@ -81,10 +82,14 @@ async function dictate(page: Page, width: number, messages: typeof en) {
   await expect.poll(async () => Math.max(...(await barScales(page))), { timeout: 10_000 }).toBeGreaterThan(0.6)
 
   await stop.click()
-  await expect(conversation.locator('[data-composer-voice-word]')).toHaveText(messages.shell.composer.voice.transcribing)
-  await expect.poll(fieldHeight, { timeout: 5_000 }).toBeLessThanOrEqual(64)
-  expect((await geometry()).fieldBox.height).toBeGreaterThanOrEqual(56)
-  await expect(conversation.locator('[data-composer-voice-row]')).toHaveCount(0, { timeout: 60_000 })
+  const waiting = voice.getByRole('heading', { level: 1, name: messages.shell.composer.voice.transcribing, exact: true })
+  await expect(waiting).toBeVisible()
+  await expect(stop).toBeDisabled()
+  const transcribing = await inside(waiting)
+  expect(transcribing.stopBox.x + transcribing.stopBox.width).toBeLessThanOrEqual(width)
+  expect(transcribing.stopBox.y + transcribing.stopBox.height).toBeLessThanOrEqual(640)
+  await expect(voice).toHaveCount(0, { timeout: 60_000 })
+  await expect(conversation.locator('[data-composer-input]')).toBeVisible()
 }
 
 test('a person dictates on one row at 320 and 412, in English and Brazilian Portuguese, with and without reduced motion', async ({ page }) => {
@@ -104,7 +109,7 @@ test('a person dictates on one row at 320 and 412, in English and Brazilian Port
   await openConversation(page, 360, ptBR)
   const conversation = page.getByRole('dialog', { name: 'Orbit' })
   await conversation.getByRole('button', { name: ptBR.shell.composer.voice.start, exact: true }).click()
-  await expect(conversation.locator('[data-composer-waveform]')).toBeVisible()
+  await expect(conversation.locator('[data-conversation-voice] [data-composer-waveform]')).toBeVisible()
   await setVoice(page, 0.5)
   await expect.poll(async () => Math.max(...(await barScales(page))), { timeout: 10_000 }).toBeGreaterThan(0.6)
   const durations = await conversation.locator('[data-voice-bar]').evaluateAll((nodes) => nodes.map((node) => parseFloat(getComputedStyle(node).transitionDuration)))

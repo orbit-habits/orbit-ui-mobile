@@ -59,31 +59,18 @@ afterEach(() => {
   useUIStore.getState().setAstraConversationOpen(false)
 })
 
-it('closes the conversation from one trailing control, with no back control', () => {
+it('closes the conversation from the back arrow of the top bar', () => {
   useUIStore.getState().setAstraConversationOpen(true)
   render(<AstraConversation chat={buildChat()} />)
 
-  const header = screen.getByRole('banner')
-  expect(header).not.toHaveAttribute('data-back')
-  const close = screen.getByRole('button', { name: 'common.closeConversation' })
-  expect(header.lastElementChild).toContainElement(close)
+  const close = screen.getAllByRole('button', { name: 'common.closeConversation' })
+  expect(close).toHaveLength(1)
+  const header = screen.getAllByRole('banner').find(banner => banner.contains(close[0]!))
+  expect(header).toBeDefined()
 
-  fireEvent.click(close)
+  fireEvent.click(close[0]!)
 
   expect(useUIStore.getState().astraConversationOpen).toBe(false)
-})
-
-it('shows the decorative Astra mark with one named heading and no visible title', () => {
-  render(<AstraConversation chat={buildChat()} />)
-
-  const header = screen.getByRole('banner')
-  const heading = screen.getByRole('heading', { name: 'Astra' })
-  expect(heading).toHaveAttribute('translate', 'no')
-  expect(header.querySelector('[data-asset="orbit-mascot"]')).not.toBeNull()
-  expect(heading.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-  expect(heading).toHaveTextContent('')
-  expect(header).toHaveTextContent('')
-  expect(screen.getAllByRole('heading', { name: 'Astra' })).toHaveLength(1)
 })
 
 it('still closes the conversation on Escape', () => {

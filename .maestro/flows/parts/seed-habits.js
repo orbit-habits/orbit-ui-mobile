@@ -1,4 +1,4 @@
-// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none. With OTHER_DAY 2, it is due on tomorrow's weekday and on the one 2 days after it, as a habit on Tuesday and Thursday seen on a Monday. LANGUAGE sets the language of the account.
+// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none. With OTHER_DAY 2, it is due on tomorrow's weekday and on the one 2 days after it, as a habit on Tuesday and Thursday seen on a Monday. LANGUAGE sets the language of the account. THEME (dark or light) sets the theme of the account.
 const headers = { 'Content-Type': 'application/json' }
 const call = (path, body, token) => http.post(`${API}/api/${path}`, {
   headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
@@ -30,6 +30,13 @@ if (typeof LANGUAGE !== 'undefined') {
     body: JSON.stringify({ language: LANGUAGE }),
   })
   if (language.status >= 300) throw new Error(`Could not set the language: ${language.status} ${language.body}`)
+}
+if (typeof THEME !== 'undefined') {
+  const theme = http.put(`${API}/api/profile/theme-preference`, {
+    headers: { ...headers, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ themePreference: THEME }),
+  })
+  if (theme.status >= 300) throw new Error(`Could not set the theme: ${theme.status} ${theme.body}`)
 }
 const weekday = (ahead) => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.now() + ahead * 86400000).getDay()]
 const days = typeof OTHER_DAY === 'undefined' ? {} : { days: Number(OTHER_DAY) === 2 ? [weekday(1), weekday(3)] : [weekday(1)] }

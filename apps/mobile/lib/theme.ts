@@ -1,4 +1,5 @@
 import {
+  DESK_RADIUS,
   motionEasings,
   neutralColors,
   elevatedControlHoverFill,
@@ -8,6 +9,7 @@ import {
   resolveResponsiveTypeRole,
   type ResponsiveTypeRoleName,
   type ColorScheme,
+  type PaperMode,
 } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
 import type { TextStyle } from 'react-native'
@@ -15,12 +17,57 @@ import type { TextStyle } from 'react-native'
 export function responsiveTypeStyle(name: ResponsiveTypeRoleName, width: number): TextStyle {
   const role = resolveResponsiveTypeRole(name, width)
   return {
-    fontFamily: role.weight === 500 ? 'SpaceGrotesk_500Medium' : 'SpaceGrotesk_600SemiBold',
+    fontFamily: DISPLAY,
     fontSize: role.size,
     lineHeight: role.size * role.lineHeight,
     letterSpacing: role.size * role.letterSpacingEm,
     ...(role.tabularNums ? { fontVariant: ['tabular-nums'] as TextStyle['fontVariant'] } : {}),
   }
+}
+
+const DISPLAY = 'SpaceGrotesk_600SemiBold'
+
+/** The texts of the redesign. A color comes from the paper, never from here. */
+export const kitType = {
+  sentence: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 27, lineHeight: 44, letterSpacing: -0.945 },
+  sentenceSmall: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 23, lineHeight: 40, letterSpacing: -0.805 },
+  sentenceLong: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 20, lineHeight: 37, letterSpacing: -0.7 },
+  lead: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 23 },
+  note: { fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 19 },
+  row: { fontFamily: 'Geist_500Medium', fontSize: 16, lineHeight: 21, letterSpacing: -0.16 },
+  value: { fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 21 },
+  answer: { fontFamily: 'Geist_500Medium', fontSize: 17, lineHeight: 24 },
+  pill: { fontFamily: 'Geist_500Medium', fontSize: 16, lineHeight: 22 },
+  pillLarge: { fontFamily: DISPLAY, fontSize: 20, lineHeight: 24, letterSpacing: -0.6 },
+  tile: { fontFamily: 'Geist_500Medium', fontSize: 13, lineHeight: 16, textAlign: 'center' },
+  section: { fontFamily: DISPLAY, fontSize: 17, lineHeight: 22, letterSpacing: -0.34 },
+  view: { fontFamily: DISPLAY, fontSize: 22, lineHeight: 28, letterSpacing: -0.77 },
+  pickTitle: { fontFamily: 'Geist_600SemiBold', fontSize: 15, lineHeight: 21 },
+  sheetTitle: { fontFamily: DISPLAY, fontSize: 22, lineHeight: 26, letterSpacing: -0.77 },
+  bandTitle: { fontFamily: DISPLAY, fontSize: 23, lineHeight: 27, letterSpacing: -0.8 },
+  front: { fontFamily: DISPLAY, fontSize: 24, lineHeight: 27, letterSpacing: -0.84 },
+  fact: { fontFamily: DISPLAY, fontSize: 24, lineHeight: 28, letterSpacing: -0.96 },
+  number: { fontFamily: DISPLAY, fontSize: 46, lineHeight: 52, letterSpacing: -2.3 },
+  huge: { fontFamily: DISPLAY, fontSize: 104, lineHeight: 104, letterSpacing: -7.28 },
+  ringNumber: { fontFamily: DISPLAY, fontSize: 96, lineHeight: 100, letterSpacing: -6 },
+  dayNumber: { fontFamily: DISPLAY, fontSize: 19, lineHeight: 21, letterSpacing: -0.34 },
+  frontPart: { fontFamily: DISPLAY, fontSize: 21, lineHeight: 24, letterSpacing: -0.84 },
+  emoji: { fontSize: 19, lineHeight: 24 },
+  frontEmoji: { fontSize: 36, lineHeight: 44 },
+  objectEmoji: { fontSize: 56, lineHeight: 72 },
+} as const satisfies Record<string, TextStyle>
+
+/** A large title: its size comes from `fitTitle`. */
+export function titleStyle(size: number): TextStyle {
+  return { fontFamily: DISPLAY, fontSize: size, lineHeight: Math.round(size * 1.12), letterSpacing: -0.045 * size }
+}
+
+/** The letters of the app grow to this scale and no more, so that no word of a control is cut. */
+export const KIT_FONT_SCALE = 1.3
+
+/** The orange paper has the brand marks of the dark theme. */
+export function brandThemeOf(paper: PaperMode): ThemeMode {
+  return paper === 'light' ? 'light' : 'dark'
 }
 
 type ThemeRuntime = {
@@ -92,7 +139,7 @@ export const radius: AppRadius = {
   lg: 16,
   xl: 20,
   '2xl': 20,
-  sheet: 26,
+  sheet: DESK_RADIUS,
   full: 9999,
 } as const
 
@@ -124,6 +171,8 @@ export interface AppTokensV2 {
   hairlineGhost: string
   hairlineStrong: string
   scrim: string
+  /** The first line of a large title. On the orange paper it is the dark ink. */
+  title: string
   fg1: string
   fg2: string
   fg3: string
@@ -170,26 +219,9 @@ export interface AppShadowsV2 {
   shadow3: AppShadowV2
 }
 
-function hexChannels(hex: string): [number, number, number] {
-  const normalized = hex.replace('#', '')
-  return [
-    Number.parseInt(normalized.slice(0, 2), 16),
-    Number.parseInt(normalized.slice(2, 4), 16),
-    Number.parseInt(normalized.slice(4, 6), 16),
-  ]
-}
-
-function blendWhiteOverHex(baseHex: string, alpha: number): string {
-  const [r, g, b] = hexChannels(baseHex)
-  const blend = (canvas: number, white: number) =>
-    Math.round(canvas * (1 - alpha) + white * alpha)
-  const toHexByte = (channel: number) => channel.toString(16).padStart(2, '0')
-  return `#${toHexByte(blend(r, 248))}${toHexByte(blend(g, 250))}${toHexByte(blend(b, 252))}`
-}
-
 export function createTokensV2(
   _colorScheme: ColorScheme = runtimeTheme.scheme,
-  themeMode: ThemeMode = runtimeTheme.themeMode,
+  themeMode: PaperMode = runtimeTheme.themeMode,
 ): AppTokensV2 {
   const accent = schemes.orange.accent[themeMode]
   const fgOnPrimary = schemes.orange.fgOnPrimary[themeMode]
@@ -213,6 +245,7 @@ export function createTokensV2(
     hairlineGhost: neutral.hairlineGhost,
     hairlineStrong: neutral.hairlineStrong,
     scrim: neutral.scrim,
+    title: neutral.title,
     fg1: neutral.fg1,
     fg2: neutral.fg2,
     fg3: neutral.fg3,
@@ -246,31 +279,6 @@ export const tokens = new Proxy({} as AppTokensV2, {
 /** rgba() tint of the scheme primary at the given alpha (handoff tint ladder). */
 export function tintFromPrimary(appTokens: AppTokensV2, alpha: number): string {
   return `rgba(${appTokens.primaryRgb},${alpha})`
-}
-
-/** Solid hex equal to the primary tint alpha-composited over the canvas. */
-export function solidTintFromPrimary(
-  appTokens: AppTokensV2,
-  alpha: number,
-): string {
-  const [pr, pg, pb] = hexChannels(appTokens.primary)
-  const [br, bgC, bb] = hexChannels(appTokens.bg)
-  const mix = (top: number, base: number) =>
-    Math.round(top * alpha + base * (1 - alpha))
-  const channel = (value: number) => value.toString(16).padStart(2, '0')
-  return `#${channel(mix(pr, br))}${channel(mix(pg, bgC))}${channel(mix(pb, bb))}`
-}
-
-/**
- * Solid hex equal to the dark translucent surface alpha composited over the
- * canvas. RemoteViews and stacking-sensitive surfaces (sheets, overlays)
- * need pre-blended opaque colors instead of alpha layers.
- */
-export function blendElevOverCanvas(
-  appTokens: AppTokensV2,
-  alpha: number,
-): string {
-  return blendWhiteOverHex(appTokens.bg, alpha)
 }
 
 export const shadowsV2: AppShadowsV2 = {
@@ -338,7 +346,7 @@ export const shadows: AppShadows = {
 
 export function createSurfaces(
   colorScheme: ColorScheme = runtimeTheme.scheme,
-  themeMode: ThemeMode = runtimeTheme.themeMode,
+  themeMode: PaperMode = runtimeTheme.themeMode,
 ): AppSurfaces {
   const appTokens = createTokensV2(colorScheme, themeMode)
   const isLight = themeMode === 'light'
@@ -388,16 +396,4 @@ export function createSurfaces(
       elevation: 8,
     },
   }
-}
-
-
-/**
- * Mixes two opaque hex colors in sRGB to match the web pressed fills.
- * amount is 0-1 (0 = original, 1 = target).
- */
-export function mixHex(hex: string, targetHex: string, amount: number): string {
-  const channels = hexChannels(hex)
-  const target = hexChannels(targetHex)
-  const blended = channels.map((channel, index) => Math.round(channel * (1 - amount) + target[index]! * amount))
-  return `rgb(${blended.join(',')})`
 }

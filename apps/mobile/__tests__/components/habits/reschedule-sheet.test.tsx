@@ -1,5 +1,4 @@
 import React from 'react'
-import { StyleSheet } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit, createMockRescheduleSuggestion } from '@orbit/shared/__tests__/factories'
 import type { RescheduleSuggestion } from '@orbit/shared/types/habit'
@@ -90,9 +89,9 @@ describe('RescheduleSheet (mobile)', () => {
     const actions = tree.root.findAll((node) => node.type === 'SheetActions')[0]!
     expect(actions).toBeDefined()
     expect(actions.findAll((node) => node.type === 'View' && node.props.testID === 'action-row')).toHaveLength(1)
-    expect(actions.findAll((node) => node.type === 'Pressable' && typeof node.props.testID === 'string').map((node) => node.props.testID)).toEqual(['button-ghost-sm', 'button-primary-sm'])
+    expect(actions.findAll((node) => node.type === 'Pressable' && typeof node.props.testID === 'string').map((node) => node.props.testID)).toEqual(['button-primary-sm', 'button-ghost-sm'])
     const terminalAction = state === 'free' ? 'upgrade' : state === 'error' ? 'askDate' : 'accept'
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['habits.reschedule.dismiss', terminalAction === 'askDate' ? 'habits.reschedule.suggestDate' : `habits.reschedule.${terminalAction}`])
+    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual([terminalAction === 'askDate' ? 'habits.reschedule.suggestDate' : `habits.reschedule.${terminalAction}`, 'habits.reschedule.dismiss'])
     expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
     if (state === 'error') {
       const action = tree.root.findAll(node => node.type === 'Pressable' && node.findAll(child => child.type === 'Text' && child.props.children === 'habits.reschedule.suggestDate').length > 0)[0]!

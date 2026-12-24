@@ -20,6 +20,7 @@ export function useAppTheme(): ThemeContextValue {
     return {
       currentScheme: scheme,
       currentTheme: themeMode,
+      savedTheme: themeMode,
       surfaces: createSurfaces(scheme, themeMode),
       radius,
       shadows,

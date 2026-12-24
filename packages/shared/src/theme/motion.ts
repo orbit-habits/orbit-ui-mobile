@@ -59,6 +59,9 @@ export const motionDurations = {
 
 export const skeletonPulseIterations = 4
 
+/** One beat of a waiting shape, in milliseconds. */
+export const skeletonBeat = 1600
+
 /** Orbit's timings, in milliseconds. The mascot reads its timing from here and nowhere else. */
 export const mascotMotion = {
   blinkInterval: 4200,

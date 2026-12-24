@@ -119,7 +119,7 @@ async function renderTodayList(items: HabitScheduleItem[], locale: 'en' | 'pt-BR
   client.setQueryData(habitKeys.count(), 3)
   render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC">
     <QueryClientProvider client={client}><TodayProvider>
-      <HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />
+      <HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} />
     </TodayProvider></QueryClientProvider>
   </NextIntlClientProvider>)
   await waitFor(() => expect(document.querySelectorAll('[data-testid="habit-row"]').length).toBe(3))

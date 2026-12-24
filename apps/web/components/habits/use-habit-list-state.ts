@@ -119,8 +119,9 @@ export function useHabitListVisibility({ habitsById, childrenByParent, selectedD
 
 type HabitListCollapseInputs = Pick<ReturnType<typeof useHabitListQueries>, 'habitsById' | 'childrenByParent'> & Pick<HabitListProps, 'onAllCollapsedChange'>
 
-export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<HabitListCollapseInputs, 'habitsById' | 'childrenByParent'>, { onAllCollapsedChange }: Pick<HabitListCollapseInputs, 'onAllCollapsedChange'>) {
+export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<HabitListCollapseInputs, 'habitsById' | 'childrenByParent'>, { onAllCollapsedChange, view }: Pick<HabitListCollapseInputs, 'onAllCollapsedChange'> & { view?: HabitView }) {
   const [collapsedIds, setCollapsedIds] = useAccountScopedState(() => new Set<string>())
+  const [dialOpen, setDialOpen] = useAccountScopedState(() => new Set<string>())
 
   const toggleExpand = useCallback((habitId: string) => {
     setCollapsedIds((prev) => {
@@ -134,6 +135,15 @@ export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<Habi
     })
   }, [setCollapsedIds])
 
+  const toggleDial = useCallback((habitId: string) => {
+    setDialOpen((prev) => {
+      const next = new Set(prev)
+      if (next.has(habitId)) next.delete(habitId)
+      else next.add(habitId)
+      return next
+    })
+  }, [setDialOpen])
+
   const expandableIds = useMemo(() => {
     const ids: string[] = []
     for (const h of habitsById.values()) {
@@ -143,7 +153,8 @@ export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<Habi
     return ids
   }, [habitsById, childrenByParent])
 
-  const allCollapsed = expandableIds.length > 0 && expandableIds.every((id) => collapsedIds.has(id))
+  const dialView = view === 'today'
+  const allCollapsed = expandableIds.length > 0 && expandableIds.every((id) => (dialView ? !dialOpen.has(id) : collapsedIds.has(id)))
 
   useEffect(() => {
     // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- allCollapsed is derived from both collapsedIds (local) and expandableIds (data-driven); the parent toolbar must reflect it, and no single event handler covers the data-driven changes, so a notify-effect is the correct channel https://github.com/thomasluizon/orbit-ui-mobile/issues/243
@@ -152,12 +163,14 @@ export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<Habi
 
   const collapseAll = useCallback(() => {
     setCollapsedIds(new Set(expandableIds))
-  }, [expandableIds, setCollapsedIds])
+    setDialOpen((previous) => previous.size === 0 ? previous : new Set())
+  }, [expandableIds, setCollapsedIds, setDialOpen])
 
   const expandAll = useCallback(() => {
     setCollapsedIds((previous) => previous.size === 0 ? previous : new Set())
-  }, [setCollapsedIds])
-  return { collapsedIds, setCollapsedIds, toggleExpand, collapseAll, expandAll, allCollapsed }
+    setDialOpen(new Set(expandableIds))
+  }, [expandableIds, setCollapsedIds, setDialOpen])
+  return { collapsedIds, setCollapsedIds, toggleExpand, collapseAll, expandAll, allCollapsed, dialOpen, toggleDial }
 }
 
 type HabitListRootsInputs = Pick<ReturnType<typeof useHabitListQueries>, 'topLevelHabits'> & { view: HabitView } & { showCompleted: boolean } & Pick<ReturnType<typeof useHabitRecentCompletionState>, 'recentlyCompletedIds'> & Pick<ReturnType<typeof useHabitListVisibility>, 'visibility' | 'getVisibleChildren'> & Pick<HabitListProps, 'onAllLoadedIdsChange'>

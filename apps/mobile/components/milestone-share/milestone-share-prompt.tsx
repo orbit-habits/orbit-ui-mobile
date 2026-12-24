@@ -1,27 +1,23 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { StyleSheet, Text } from 'react-native'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { gamificationKeys, referralKeys } from '@orbit/shared/query'
 import type { GamificationProfile } from '@orbit/shared/types/gamification'
 import type { ReferralDashboard } from '@orbit/shared/types/referral'
 import { canPromptEngagement, hasOpenPromptBlockingOverlay, parseMilestoneShareKey } from '@orbit/shared/stores'
-import { buildReferralUrl , SETTLE_DELAY_MS } from '@orbit/shared/utils'
+import { buildReferralUrl, SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { useSheetHost } from '@/components/ui/sheet'
-import { PromptActions, PromptSheet } from '@/components/ui/prompt-sheet'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 
 import { useShareCard } from '@/hooks/use-share-card'
-import { createTokensV2 } from '@/lib/theme'
 import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
-import { useAppTheme } from '@/lib/use-app-theme'
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
-import { useFlag } from '@/hooks/use-flag'
 import {
   MilestoneShareCard,
   type MilestoneShareVariant,
 } from '@/components/milestone-share/milestone-share-card'
-import { MilestoneCardPreview, MilestoneShareDialog } from '@/components/milestone-share/milestone-share-dialog'
+import { MilestoneCardPreview } from '@/components/milestone-share/milestone-card-preview'
 
 
 function resolveVariant(
@@ -44,18 +40,11 @@ function resolveVariant(
 
 /**
  * Curated milestone share nudge: shows a branded card once no celebration is in flight and the shared re-prompt guard allows it, then hands off to the native share sheet.
- * Under `orbit_guided_flows` it is a centred dialog. That dialog leaves the screen while a celebration shows and returns after it, so a view holds one live Orbit.
+ * It is a moment: it leaves the screen while a celebration shows and returns after it, so a view holds one live Orbit.
  */
 export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: boolean }>) {
   'use no memo' // WHY: React Compiler would cache a query cache read, so it would not see new data. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
-  const guided = useFlag('orbit_guided_flows')
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = useMemo(
-    () => createTokensV2(currentScheme, currentTheme),
-    [currentScheme, currentTheme],
-  )
-  const styles = useMemo(() => createStyles(tokens), [tokens])
   const queryClient = useQueryClient()
   const armedPrompt = useEngagementPromptStore((s) => s.armedPrompt)
   const markEngagementPrompted = useEngagementPromptStore((s) => s.markEngagementPrompted)
@@ -143,22 +132,14 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
       shareText: t('milestoneShare.shareText'),
       url: referralUrl,
     })
-  const notice = guided && hasError ? (
-    <Text
-      accessibilityRole="alert"
-      style={[styles.errorText, { width: '100%' }]}
-    >
-      {t('milestoneShare.shareError')}
-    </Text>
-  ) : null
-  const actionProps = { primaryLabel: t('milestoneShare.share'), onPrimary: shareMilestone, primaryBusy: isSharing, secondaryLabel: t('milestoneShare.later'), onSecondary: dismiss, notice }
+  const actionProps = { primaryLabel: t('milestoneShare.share'), onPrimary: shareMilestone, primaryBusy: isSharing, secondaryLabel: t('milestoneShare.later'), onSecondary: dismiss }
 
-  if (guided) return celebrationInFlight ? null : <MilestoneShareDialog card={card} actions={<PromptActions {...actionProps} />} onDismiss={dismiss} />
+  if (celebrationInFlight) return null
 
   return (
-    <PromptSheet
+    <PromptMoment
       ref={sheetRef}
-      orbitState="feliz"
+      scene={{ act: 'hello', options: { target: 'sky', size: 1.2, fy: 0.96 } }}
       onClose={() => setShown(null)}
       title={t('milestoneShare.title')}
       sentence={t('milestoneShare.body')}
@@ -166,17 +147,6 @@ export function MilestoneSharePrompt({ suppressed }: Readonly<{ suppressed: bool
       {...actionProps}
     >
       <MilestoneCardPreview>{card}</MilestoneCardPreview>
-    </PromptSheet>
+    </PromptMoment>
   )
-}
-
-function createStyles(tokens: ReturnType<typeof createTokensV2>) {
-  return StyleSheet.create({
-    errorText: {
-      textAlign: 'center',
-      fontFamily: 'Geist_400Regular',
-      fontSize: 14,
-      color: tokens.statusBadText,
-    },
-  })
 }

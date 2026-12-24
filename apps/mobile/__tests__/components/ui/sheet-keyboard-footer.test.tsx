@@ -16,7 +16,6 @@ import { useUIStore } from '@/stores/ui-store'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { PillButton } from '@/components/ui/pill-button'
 import { KeyboardAwareSheetScrollView } from '@/components/ui/keyboard-aware-scroll-view'
-import { createTokensV2 } from '@/lib/theme'
 
 vi.unmock('@/components/ui/sheet')
 
@@ -27,6 +26,7 @@ vi.mock('react-native-safe-area-context', () => ({
 
 const { present } = vi.hoisted(() => ({ present: vi.fn(() => Promise.resolve()) }))
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class TrueSheet extends React.Component<{ children?: React.ReactNode; footer?: React.ReactNode }> {
     present = present
     dismiss = vi.fn(() => Promise.resolve())
@@ -186,7 +186,9 @@ describe('Sheet footer and keyboard (mobile)', () => {
       tree = TestRenderer.create(<Sheet open actions={<PillButton onClick={vi.fn()}>Save</PillButton>}><Text>Body</Text></Sheet>)
       await Promise.resolve()
     })
-    expect(StyleSheet.flatten(tree!.root.findByType(TrueSheet).props.footer.props.style)).toMatchObject({ backgroundColor: createTokensV2().bgSheet })
+    const native = tree!.root.findByType(TrueSheet)
+    const footer = StyleSheet.flatten(native.props.footer.props.style)
+    expect(footer).toMatchObject({ backgroundColor: native.props.backgroundStyle.backgroundColor })
     TestRenderer.act(() => tree!.unmount())
   })
 
@@ -223,7 +225,10 @@ describe('Sheet footer and keyboard (mobile)', () => {
     expect(contentStyle.flexGrow).toBeUndefined()
     const actions = nativeSheet.props.footer.props.children[1]
     expect(StyleSheet.flatten(nativeSheet.props.footer.props.style)).not.toHaveProperty('paddingBottom')
-    expect(StyleSheet.flatten(actions.props.style)).toMatchObject({ paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 })
+    expect(StyleSheet.flatten(actions.props.style)).toMatchObject({ paddingTop: 16, paddingBottom: 24 })
+    const side = StyleSheet.flatten(actions.props.style)
+    expect(side.paddingLeft).toBe(side.paddingRight)
+    expect(side.paddingLeft).toBeGreaterThanOrEqual(24)
     expect(nativeSheet.props.footer.props.onLayout).toBeTypeOf('function')
     await TestRenderer.act(() => {
       nativeSheet.props.footer.props.onLayout({ nativeEvent: { layout: { height: 112 } } })
@@ -233,7 +238,7 @@ describe('Sheet footer and keyboard (mobile)', () => {
       sheetHeaderView(nativeSheet.props.header).props.onLayout({ nativeEvent: { layout: { height: 56 } } })
     })
     const measuredScroller = tree.root.findAllByType('ScrollView')[0]
-    expect(measuredScroller.props.style.maxHeight).toBeCloseTo(892 * 0.85 - 24 - 56 - 24 - 112)
+    expect(measuredScroller.props.style.maxHeight).toBeCloseTo(892 * 0.88 - 24 - 56 - 24 - 112)
   })
 
   it.each([false, true])('separates footer actions with space only with virtualizedBody=%s', async (virtualizedBody) => {

@@ -1,4 +1,5 @@
 import React from 'react'
+import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import { QueryClient } from '@tanstack/react-query'
 import { Pressable, StyleSheet } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +7,7 @@ import { testI18n } from '@/__tests__/support/i18n'
 import { countedMessageExamples } from '@orbit/shared/test-support/plural-messages'
 import HabitCreateRoute from '@/app/habits/new'
 import { useAppToastNavigation } from '@/hooks/use-app-toast-navigation'
-import { OfflineNotice } from '@/components/offline-notice'
+import { useOfflineNoticeContent } from '@/components/offline-notice'
 import { Shell412 } from '@/components/shell/shell-412'
 import { Toast } from '@/components/ui/app-toast'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
@@ -19,6 +20,9 @@ import { accountTimezoneDependency, buildQueuedMutation, flushQueuedMutations, c
 import type { PersistedQueuedMutation } from '@orbit/shared/types/sync'
 
 const TestRenderer = require('react-test-renderer')
+function OfflineNotice() {
+  return useOfflineNoticeContent()
+}
 interface RenderTree {
   update: (element: React.ReactNode) => void
   unmount: () => void
@@ -396,7 +400,7 @@ describe.each(['en', 'pt-BR'])('derived offline notice in %s', (locale) => {
 })
 
 describe('offline notice in the shell notice slot', () => {
-  it('leaves the horizontal inset to the shell slot', async () => {
+  it('leaves the horizontal inset to the shell slot, equal to the page margin', async () => {
     Object.assign(mocks.queue, { isOnline: false, pendingCount: 2, isFlushing: false, hasFailed: false })
     useOfflineSyncStore.setState({ drops: [] })
     useAppToastStore.setState({ currentToast: null, queue: [] })
@@ -412,8 +416,8 @@ describe('offline notice in the shell notice slot', () => {
       style[`padding${side}`] ?? style.paddingHorizontal ?? style.padding ?? 0
     const slot = styleOf('shell-notice')
     const host = styleOf('offline-notice')
-    expect(inset(slot, 'Left') + inset(host, 'Left')).toBe(16)
-    expect(inset(slot, 'Right') + inset(host, 'Right')).toBe(16)
+    expect(inset(slot, 'Left') + inset(host, 'Left')).toBe(SCREEN_MARGIN.phone)
+    expect(inset(slot, 'Right') + inset(host, 'Right')).toBe(SCREEN_MARGIN.phone)
     expect(host).toMatchObject({ paddingVertical: 16, gap: 12 })
     await TestRenderer.act(() => shell.unmount())
   })

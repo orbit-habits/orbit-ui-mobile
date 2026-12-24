@@ -12,7 +12,6 @@ import { RepeatReminderFields } from '@/components/habits/habit-form-fields/repe
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
 import { i18n } from '@/lib/i18n'
-import { createTokensV2 } from '@/lib/theme'
 import { useAuthStore } from '@/stores/auth-store'
 import { press, renderNavigation } from '../ui/navigation-render'
 
@@ -57,7 +56,7 @@ function ReminderStep({ initialData }: Readonly<{ initialData: InitialData }>) {
 function TimingField({ initialData }: Readonly<{ initialData: InitialData }>) {
   const formHelpers = useHabitForm({ initialData })
   const controller = { setDueTime: vi.fn(), clearDueTime: vi.fn(), setReminderEnabled: vi.fn() } as unknown as ReturnType<typeof createHabitFormController>
-  return <HabitTimingField tokens={createTokensV2()} formHelpers={formHelpers} controller={controller} reminderTimes={[]} onReminderTimesChange={vi.fn()} showError={vi.fn()} />
+  return <HabitTimingField formHelpers={formHelpers} controller={controller} reminderTimes={[]} onReminderTimesChange={vi.fn()} showError={vi.fn()} />
 }
 
 const surfaces = [

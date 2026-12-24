@@ -16,26 +16,25 @@
 All authored copy uses the paired English and Brazilian Portuguese locales.
 
 Every Apple sign-in button follows Apple's Human Interface Guidelines for Sign in with Apple. It is
-as tall as the Google pill (`SIGN_IN_BUTTON_HEIGHT`, 44) and has the same capsule corner radius. It
+as tall and as wide as the Google pill (`SIGN_IN_BUTTON_HEIGHT`, 44) and has the same capsule corner radius. It
 is white with a black logo and title on the dark theme, and black with a white logo and title on
-the light theme. The title is 43% of the button height (`SIGN_IN_TITLE_SIZE`, 19). The Google pill uses
-the same title size, so the two titles on the sign-in card match on every platform. Each platform uses
+the light theme. The title is `SIGN_IN_TITLE_SIZE`, 16. The Google pill uses
+the same title size, so the two titles on the sign-in screen match on every platform. At this size the longest title, `Continuar com a Apple`, stays on one line in the 290 column. Each platform uses
 artwork that Apple permits there:
 
 | Platform | Button | Apple artwork |
 | --- | --- | --- |
-| iOS | `PillButton brand="apple"`, 44 pt, title 19; the system control `ASAuthorizationAppleIDButton` is not used, because iOS sets its title size from the system font and the app cannot match the Google title to it | `apps/mobile/assets/auth/apple-sign-in-logo-on-*.png`, as on Android |
-| Android | `PillButton brand="apple"`, 44 pt, title 19 | `apps/mobile/assets/auth/apple-sign-in-logo-on-*.png`, from `https://appleid.cdn-apple.com/appleid/button/logo` (size 44, no border, scales 1 to 4) |
-| Web | `PillButton brand="apple"`, 44 px, title 19 | The left-aligned medium logo file from Apple Design Resources (`Logo-Sign-in-with-Apple`), in `apps/web/components/auth/apple-sign-in-logo.tsx` |
+| iOS | `PillButton brand="apple"`, 44 pt, title 16; the system control `ASAuthorizationAppleIDButton` is not used, because iOS sets its title size from the system font and the app cannot match the Google title to it | `apps/mobile/assets/auth/apple-sign-in-logo-on-*.png`, as on Android |
+| Android | `PillButton brand="apple"`, 44 pt, title 16 | `apps/mobile/assets/auth/apple-sign-in-logo-on-*.png`, from `https://appleid.cdn-apple.com/appleid/button/logo` (size 44, no border, scales 1 to 4) |
+| Web | `PillButton brand="apple"`, 44 px, title 16 | The left-aligned medium logo file from Apple Design Resources (`Logo-Sign-in-with-Apple`), in `apps/web/components/auth/apple-sign-in-logo.tsx` |
 
 The [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple#Creating-a-custom-Sign-in-with-Apple-button)
 say: "App Review evaluates all custom Sign in with Apple buttons." A custom button uses only Apple's
-logo artwork, a logo file as tall as the button, a black or white logo and title, the system's
-title-to-height proportion, and a margin of "at least 8% of the button's width" between the title
+logo artwork, a logo file as tall as the button, a black or white logo and title, and a margin of "at least 8% of the button's width" between the title
 and the trailing edge. The Android and web pills use 8% on both inline edges, so the logo and title
 stay centred, as on the Google pill. The guidelines permit the larger leading inset: "you can adjust
 the space between the logo and the button's leading edge." `APPLE_SIGN_IN_BUTTON` in
-`packages/shared/src/theme/button.ts` holds the proportion, the inset and the two colour pairs. While
+`packages/shared/src/theme/button.ts` holds the inset and the two colour pairs. While
 busy, the Android and web pills keep Apple's colours, logo and title. They are disabled and busy, and
 they dim to the existing 0.4 disabled opacity. They show no skeleton face,
 because the Android logo tile is opaque and Apple's rules fix the button colours. The busy Google

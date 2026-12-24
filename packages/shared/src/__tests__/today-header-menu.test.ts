@@ -7,18 +7,18 @@ const translate = (key: string) => key
 const makeActions = () => ({ onToggleSelect: vi.fn(), onToggleCollapse: vi.fn(), onRefresh: vi.fn(), onToggleCompleted: vi.fn(), setFrequencyUnit: vi.fn(), openFrequencyMenu: vi.fn() })
 
 describe('Hoje header menu', () => {
-  it('preserves action order, toggle glyphs and refresh availability', () => {
+  it('states each action in order, the value of the frequency, the state of the completed switch and when a refresh runs', () => {
     expect(buildTodayHeaderMenuItems(labels, false, undefined, translate)).toEqual([
-      { id: 'select', label: 'Select', icon: 'checkbox' },
-      { id: 'collapse', label: 'Collapse', icon: 'chevrons-up' },
-      { id: 'refresh', label: 'Refresh', icon: 'refresh', disabled: false },
-      { id: 'completed', label: 'Completed', icon: 'eye' },
-      { id: 'frequency', label: 'habits.frequencyFilter', icon: 'adjustments-horizontal' },
+      { id: 'select', label: 'Select' },
+      { id: 'frequency', label: 'habits.frequencyFilter', badge: HABIT_FREQUENCY_FILTER_OPTIONS[0].labelKey },
+      { id: 'collapse', label: 'Collapse' },
+      { id: 'refresh', label: 'Refresh', disabled: false },
+      { id: 'completed', label: 'Completed', checked: false },
     ])
-    const items = buildTodayHeaderMenuItems({ ...labels, allCollapsed: true, showCompleted: true, isFetching: true }, false, undefined, translate)
-    expect(items[1]?.icon).toBe('chevrons-down')
-    expect(items[2]?.disabled).toBe(true)
-    expect(items[3]?.icon).toBe('eye-off')
+    const items = buildTodayHeaderMenuItems({ ...labels, showCompleted: true, isFetching: true }, false, 'Week', translate)
+    expect(items.find((item) => item.id === 'frequency')?.badge).toBe(HABIT_FREQUENCY_FILTER_OPTIONS.find((option) => option.value === 'Week')?.labelKey)
+    expect(items.find((item) => item.id === 'refresh')?.disabled).toBe(true)
+    expect(items.find((item) => item.id === 'completed')?.checked).toBe(true)
   })
 
   it.each(HABIT_FREQUENCY_FILTER_OPTIONS)('exposes the selected frequency $id and clears it on re-selection', ({ id, value, labelKey }) => {

@@ -63,7 +63,7 @@ it.each([320, 360, 384, 412, 1352].flatMap(width => ['en', 'pt-BR'].flatMap(loca
   ]
   for (const element of elements) {
     let tree!: Tree
-    await act(() => { tree = create(element) as Tree })
+    await act(() => { tree = create(element) })
     try {
       const available = Math.min(width - 32, 740)
       const geometry = measureProfileRow(tree.toJSON(), available, scale)

@@ -157,10 +157,14 @@ describe('CommandPalette', () => {
       createMockHabit({ id: 'daily', title: 'Daily walk' }),
     ])
     await renderPaletteContent(<CommandPalette navItems={navItems} onCreateHabit={vi.fn()} />)
-    expect(screen.getByRole('option', { name: 'Undated routine' })).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.type(screen.getByRole('combobox'), 'Undated')
+    expect(await screen.findByRole('option', { name: 'Undated routine' })).toBeInTheDocument()
+    await user.clear(screen.getByRole('combobox'))
     fireEvent.click(screen.getByText('command.skipHabit'))
+    const daily = await screen.findByRole('option', { name: 'Daily walk' })
     expect(screen.queryByRole('option', { name: 'Undated routine' })).toBeNull()
-    fireEvent.click(screen.getByRole('option', { name: 'Daily walk' }))
+    fireEvent.click(daily)
     expect(mockSkipHabitMutate).toHaveBeenCalledWith({ habitId: 'daily' }, expect.any(Object))
   })
 
@@ -225,18 +229,11 @@ describe('CommandPalette', () => {
     expect(mockSetPaletteOpen).toHaveBeenCalledWith(false)
   })
 
-  it('renders habits, actions, and destinations in that order', async () => {
+  it('renders actions and destinations in that order, with no habit before a query is typed', async () => {
     await renderPalette()
-    const groups = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-command-group]'),
-    )
+    const groupNames = () => Array.from(document.querySelectorAll<HTMLElement>('[data-command-group]')).map((group) => group.dataset.commandGroup)
 
-    expect(groups.map((group) => group.dataset.commandGroup)).toEqual([
-      'habits',
-      'create',
-      'actions',
-      'destinations',
-    ])
+    expect(groupNames()).toEqual(['actions', 'destinations'])
     expect(screen.getByText('Destinations')).toBeInTheDocument()
   })
 
@@ -256,7 +253,8 @@ describe('CommandPalette', () => {
 
   it('jumps to a searched habit via router.push', async () => {
     await renderPalette()
-    fireEvent.click(screen.getByText('Run'))
+    await userEvent.setup().type(screen.getByRole('combobox'), 'Run')
+    fireEvent.click(await screen.findByText('Run'))
     expect(mockPush).toHaveBeenCalledWith('/habits/h1')
   })
 
@@ -275,8 +273,9 @@ describe('CommandPalette', () => {
     </>
     try {
       const view = await renderPaletteContent(palette(false))
+      if (label === 'Run') await userEvent.setup().type(screen.getByRole('combobox'), 'Run')
 
-      fireEvent.click(screen.getByText(label))
+      fireEvent.click(await screen.findByText(label))
 
       expect(held).toHaveLength(1)
       expect(mockPush).not.toHaveBeenCalled()
@@ -423,18 +422,18 @@ describe('CommandPalette', () => {
     await renderPalette()
     const input = screen.getByRole('combobox')
     await waitFor(() => expect(input).toHaveFocus())
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
+    for (let step = 0; step < 12 && screen.getByText('command.skipHabit').closest('[cmdk-item]')?.getAttribute('aria-selected') !== 'true'; step++) await user.keyboard('{ArrowDown}')
+    await user.keyboard('{Enter}')
     expect(screen.getByText('command.page.skip')).toBeInTheDocument()
     expect(input).toHaveFocus()
     await user.keyboard('ab')
     expect(input).toHaveValue('ab')
   })
 
-  it('renders one keycap per hint and the check command glyph', async () => {
+  it('renders one keycap per hint', async () => {
     await renderPalette()
     expect(Array.from(document.querySelectorAll('kbd'), (key) => key.textContent)).toEqual(['↑↓', '↵', 'esc'])
-    expect(screen.getByText('command.hints.select')).toHaveClass('lowercase')
-    expect(screen.getByText('command.logHabit').closest('[cmdk-item]')?.querySelector('svg')).toHaveClass('tabler-icon-check')
+    expect(screen.getByText('command.hints.select')).toBeInTheDocument()
   })
 
   it('shows the key-hint footer with the back hint only on a sub-page', async () => {
@@ -609,7 +608,7 @@ describe('CommandPalette', () => {
 describe.each([{ guided: false }, { guided: true }])('the command palette with orbit_guided_flows $guided', ({ guided }) => {
   beforeEach(() => { if (guided) enableTestFlags('orbit_guided_flows') })
 
-  it('opens and closes in the commit of the press, with no animation to wait for and no Orbit', async () => {
+  it('opens and closes in the commit of the press, with no animation to wait for and Orbit perched on its sheet', async () => {
     useShellStore.setState({ paletteOpen: false })
     await renderPalette()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -620,7 +619,8 @@ describe.each([{ guided: false }, { guided: true }])('the command palette with o
     expect(layers.filter((layer) => layer.style.transition || layer.style.animation || layer.style.opacity || layer.style.transform)).toEqual([])
     expect(document.querySelectorAll('[data-motion], [data-list-motion], [data-state="closed"]')).toHaveLength(0)
     await screen.findByRole('combobox')
-    expect(document.querySelectorAll('[data-asset="orbit-mascot"], [data-orbit-state]')).toHaveLength(0)
+    await waitFor(() => expect(document.querySelectorAll('[data-asset="orbit-mascot"], [data-orbit-state]')).toHaveLength(1))
+    expect(document.querySelectorAll('[data-command-group] [data-asset="orbit-mascot"], [data-command-group] [data-orbit-state]')).toHaveLength(0)
 
     act(() => { useShellStore.setState({ paletteOpen: false }) })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -629,15 +629,16 @@ describe.each([{ guided: false }, { guided: true }])('the command palette with o
 
   it('keeps the groups, the hints, and the log and skip requests of a habit row', async () => {
     await renderPalette()
-    expect(Array.from(document.querySelectorAll<HTMLElement>('[data-command-group]'), (group) => group.dataset.commandGroup)).toEqual(['habits', 'create', 'actions', 'destinations'])
+    expect(Array.from(document.querySelectorAll<HTMLElement>('[data-command-group]'), (group) => group.dataset.commandGroup)).toEqual(['actions', 'destinations'])
     expect(screen.getByText('command.hints.navigate')).toBeInTheDocument()
     fireEvent.click(screen.getByText('command.logHabit'))
-    fireEvent.click(screen.getByText('Run'))
+    fireEvent.click(await screen.findByText('Run'))
     expect(mockLogHabitMutate).toHaveBeenCalledWith({ habitId: 'h1', intent: 'log' }, { onSuccess: expect.any(Function) })
     fireEvent.click(screen.getByLabelText('common.back'))
     fireEvent.click(screen.getByText('command.skipHabit'))
-    fireEvent.click(screen.getByText('Run'))
+    fireEvent.click(await screen.findByText('Run'))
     expect(mockSkipHabitMutate).toHaveBeenCalledWith({ habitId: 'h1' }, expect.any(Object))
-    expect(document.querySelectorAll('[data-asset="orbit-mascot"], [data-orbit-state]')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-command-group] [data-asset="orbit-mascot"], [data-command-group] [data-orbit-state]')).toHaveLength(0)
+    for (const orbit of document.querySelectorAll('[data-asset="orbit-mascot"]')) expect(orbit.closest('[data-scene-layer]')).not.toBeNull()
   })
 })

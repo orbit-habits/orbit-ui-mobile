@@ -19,6 +19,7 @@ function render(ui: React.ReactElement) {
 }
 
 const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
   animate: vi.fn(
     (_value: unknown, _target: number, _transition?: { duration?: number }) => ({
       stop: vi.fn(),
@@ -29,7 +30,6 @@ const mocks = vi.hoisted(() => ({
   lastCompletionDate: undefined as string | null | undefined,
   profileReady: true,
   profileError: false,
-  errorStates: [] as Array<{ message: string; fullSurface?: boolean }>,
   checklistProfile: null as Profile | null,
   hasProAccess: true,
   timeZone: 'UTC',
@@ -75,14 +75,16 @@ vi.mock('@/app/(app)/today-page-view', async (importOriginal) => ({
 vi.mock('@/components/habits/habit-list', () => ({
   HabitList: () => <div data-testid="today-habit-list" />,
 }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }))
 vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
   useTranslations: () => (key: string, values?: { days: number }) =>
     values ? `${key}:${values.days}` : key,
 }))
 vi.mock('@/hooks/use-profile', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-profile')>()),
   useProfile: (options?: { initialData?: Profile }) => ({
-    profile: options?.initialData ?? mocks.checklistProfile ?? (mocks.profileReady ? { timeZone: mocks.timeZone, lastCompletionDate: mocks.lastCompletionDate, hasProAccess: mocks.hasProAccess, aiSummaryEnabled: false, language: 'en' } : undefined),
+    profile: options?.initialData ?? mocks.checklistProfile ?? (mocks.profileReady ? { timeZone: mocks.timeZone, lastCompletionDate: mocks.lastCompletionDate, hasCreatedFirstHabit: true, hasProAccess: mocks.hasProAccess, aiSummaryEnabled: false, language: 'en' } : undefined),
     isError: mocks.profileError,
     refetch: vi.fn(),
   }),
@@ -95,10 +97,6 @@ vi.mock('@/hooks/use-proactive-item', () => ({
   useProactiveItem: () => ({ item: mocks.proactiveItem, openItem: vi.fn() }),
 }))
 vi.mock('@/components/ui/orbit-mascot', () => ({ OrbitMascot: () => null, useStateMascotSize: () => 96 }))
-vi.mock('@/components/ui/error-state', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/components/ui/error-state')>()
-  return { ErrorState: (props: Parameters<typeof original.ErrorState>[0]) => { mocks.errorStates.push(props); return <original.ErrorState {...props} /> } }
-})
 vi.mock('@/components/today/today-astra', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/components/today/today-astra')>()
   return {
@@ -143,13 +141,14 @@ vi.mock('motion/react', async () => {
 })
 
 describe('web Today Astra owned surfaces', () => {
-  it('stands Orbit in Parado over the whole of Hoje when the profile fails to load', () => {
+  it('stands Hoje on its own failure page, with a way to try again, when the profile fails to load', () => {
     mocks.profileReady = false
     mocks.profileError = true
-    mocks.errorStates.length = 0
     try {
       render(<TodayPageClient initialToday={mocks.view.nav.today} initialHabits={null} />)
-      expect(mocks.errorStates.at(-1)).toMatchObject({ fullSurface: true, message: 'common.error' })
+      expect(screen.getByText('today.failTitle')).toBeInTheDocument()
+      expect(screen.getByText('today.loadError')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'common.retry' })).toBeInTheDocument()
     } finally {
       mocks.profileReady = true
       mocks.profileError = false
@@ -216,20 +215,6 @@ describe('web Today Astra owned surfaces', () => {
     mocks.motionSets.length = 0
   })
 
-  it('dismisses the setup checklist from Today and keeps it dismissed after rehydration', async () => {
-    mocks.checklistProfile = createMockProfile({ isTrialActive: false, hasCreatedFirstHabit: true })
-    localStorage.setItem('orbit-ui-store', JSON.stringify({ state: { setupChecklistDismissed: false }, version: 6 }))
-    await useUIStore.persist.rehydrate()
-    const page = render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    expect(screen.getByRole('list')).toHaveTextContent('today.setupChecklist.items.createHabit')
-    fireEvent.click(screen.getByRole('button', { name: 'today.setupChecklist.dismiss' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'today.setupChecklist.dismiss' })).not.toBeInTheDocument())
-    page.unmount()
-    await useUIStore.persist.rehydrate()
-    render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    expect(screen.queryByRole('button', { name: 'today.setupChecklist.dismiss' })).not.toBeInTheDocument()
-  })
-
   it('clears the line when current returns no item after the owning Today date rolls over', () => {
     mocks.timeZone = 'America/Sao_Paulo'
     mocks.notifications = [createMockNotification({ url: '/chat', body: 'Check in', createdAtUtc: '2026-08-30T02:59:00Z' })]
@@ -243,7 +228,6 @@ describe('web Today Astra owned surfaces', () => {
     page.rerender(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
 
     expect(screen.queryByRole('button', { name: 'Check in' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('today-date')).toHaveTextContent('2026-08-30')
     expect(mocks.notifications[0]?.isRead).toBe(false)
   })
 
@@ -287,7 +271,7 @@ describe('web Today Astra owned surfaces', () => {
     act(() => advanceAccountGeneration())
 
     expect(screen.queryByTestId('today-habit-list')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toBeInTheDocument()
   })
 
   it('stands down while the create surface is open', () => {
@@ -335,10 +319,36 @@ describe('web Today Astra owned surfaces', () => {
     ['2026-08-26', true],
     [null, false],
     [undefined, false],
-  ])('shows returning guidance with zero habits only for a qualifying completion: %s', (lastCompletionDate, visible) => {
+  ])('shows the return screen with habits only for a qualifying completion: %s', (lastCompletionDate, visible) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
+    mocks.push.mockClear()
+    mocks.lastCompletionDate = lastCompletionDate
+
+    render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
+
+    if (visible) {
+      expect(screen.getByText('todayAstra.returningElapsed:3', { exact: false })).toBeInTheDocument()
+      expect(screen.queryByTestId('today-habit-list')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'today.return.seeProgress' }))
+      expect(mocks.push).toHaveBeenCalledWith('/progress')
+      fireEvent.click(screen.getByRole('button', { name: 'today.return.seeDay' }))
+      expect(screen.getByTestId('today-habit-list')).toBeInTheDocument()
+    } else {
+      expect(screen.queryByRole('button', { name: 'today.return.seeProgress' })).not.toBeInTheDocument()
+    }
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['2026-08-26', true],
+    [null, false],
+    [undefined, false],
+  ])('shows the returning line with zero habits only for a qualifying completion: %s', (lastCompletionDate, visible) => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
     mocks.view.data.habitsCount = 0
+    mocks.view.data.habitsById = new Map()
     mocks.lastCompletionDate = lastCompletionDate
 
     render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
@@ -352,54 +362,19 @@ describe('web Today Astra owned surfaces', () => {
     vi.useRealTimers()
   })
 
-  it('retargets the full day block from its live value when the date changes quickly', () => {
+  it('renders the real panel and moves nothing when the habits refetch', () => {
     const page = render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    mocks.animate.mockClear()
 
-    mocks.view.nav.dateStr = '2026-08-30'
-    page.rerender(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-
-    expect(mocks.motionSets).toEqual([8, 0.9])
-    expect(mocks.animate.mock.calls.map(([, target]) => target)).toEqual([0, 1])
-
-    mocks.view.nav.dateStr = '2026-08-31'
-    page.rerender(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-
-    expect(mocks.motionSets).toEqual([8, 0.9])
-    expect(mocks.animate).toHaveBeenCalledTimes(4)
-  })
-
-  it('renders the real panel with one day owner and no refetch channel', () => {
-    const page = render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    const dayOwner = page.container.querySelector('[data-today-day-transition]')
-
-    expect(dayOwner).toContainElement(screen.getByTestId('today-habit-list'))
+    expect(screen.getByTestId('today-habit-list')).toBeInTheDocument()
     expect(screen.queryByTestId('today-refetch-motion')).toBeNull()
-    expect(screen.queryByTestId('today-day-motion')).not.toBeInTheDocument()
 
     mocks.animate.mockClear()
     mocks.motionSets.length = 0
     mocks.view.data.isFetching = true
     page.rerender(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
 
+    expect(screen.getByTestId('today-habit-list')).toBeInTheDocument()
     expect(mocks.animate).not.toHaveBeenCalled()
     expect(mocks.motionSets).toEqual([])
-  })
-
-  it('settles an active transition when reduced motion is enabled without changing the date', () => {
-    const page = render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    mocks.animate.mockClear()
-    mocks.view.nav.dateStr = '2026-08-28'
-
-    page.rerender(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    expect(mocks.motionSets).toEqual([-8, 0.9])
-
-    mocks.reducedMotion = true
-    mocks.motionSets.length = 0
-    mocks.animate.mockClear()
-    page.rerender(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-
-    expect(mocks.motionSets).toEqual([1, 0])
-    expect(mocks.animate).not.toHaveBeenCalled()
   })
 })

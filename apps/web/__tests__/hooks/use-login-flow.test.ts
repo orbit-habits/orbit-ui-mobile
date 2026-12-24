@@ -651,7 +651,11 @@ it.each(['en', 'pt-BR'] as const)('shows the five-digit format error in the moun
   fireEvent.blur(code)
   expect(code).toHaveAttribute('aria-invalid', 'true')
   expect(document.getElementById(code.getAttribute('aria-describedby') ?? '')).toHaveTextContent(translate('auth.errors.codeFormat'))
-  expect(screen.getByRole('button', { name: translate('auth.verify') })).toBeDisabled()
+  const verifyCalls = () => fetchMock.mock.calls.filter(([input]) => toUrlString(input).includes('verify-code')).length
+  expect(verifyCalls()).toBe(0)
+  fireEvent.click(screen.getByRole('button', { name: translate('auth.verify') }))
+  expect(verifyCalls(), 'a code of five digits is never sent').toBe(0)
+  expect(code).toHaveAttribute('aria-invalid', 'true')
   fireEvent.change(code, { target: { value: '1234' } })
   expect(code).not.toHaveAttribute('aria-invalid')
 })
