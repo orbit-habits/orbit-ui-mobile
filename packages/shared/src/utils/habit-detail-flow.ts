@@ -446,12 +446,16 @@ export function isHabitDetailCompletionDisabled(
 }
 
 export function buildHabitDetailReminderRows(
-  habit: Pick<NormalizedHabit, 'dueTime' | 'reminderEnabled' | 'reminderTimes' | 'scheduledReminders'>,
+  habit: Pick<NormalizedHabit, 'dueTime' | 'reminderEnabled' | 'reminderTimes' | 'scheduledReminders'> & Partial<Pick<NormalizedHabit, 'relativeReminders'>>,
   translate: (key: string) => string,
 ): { key: string; time: string; label: string }[] {
   if (!habit.reminderEnabled) return []
+  const relative = habit.relativeReminders ?? []
+  const minutesBefore = [...new Set([...habit.reminderTimes, ...relative.flatMap((reminder) => reminder.minutesBefore == null ? [] : [reminder.minutesBefore])])]
+  const clocks = [...habit.scheduledReminders, ...relative.flatMap((reminder) => reminder.when && reminder.time ? [{ when: reminder.when, time: reminder.time }] : [])]
+    .filter((reminder, index, all) => all.findIndex((other) => other.when === reminder.when && other.time === reminder.time) === index)
   const dueMinutes = habit.dueTime ? Number(habit.dueTime.slice(0, 2)) * 60 + Number(habit.dueTime.slice(3, 5)) : null
-  const offsets = dueMinutes === null ? [] : habit.reminderTimes.map((minutes) => {
+  const offsets = dueMinutes === null ? [] : minutesBefore.map((minutes) => {
     const clockMinutes = ((dueMinutes - minutes) % 1440 + 1440) % 1440
     return {
       key: `offset:${minutes}`,
@@ -459,7 +463,7 @@ export function buildHabitDetailReminderRows(
       label: minutes === 0 ? translate('habits.detail.reminderHabitTime') : formatHabitReminderLabel(minutes, translate),
     }
   })
-  return [...offsets, ...habit.scheduledReminders.map((reminder) => ({
+  return [...offsets, ...clocks.map((reminder) => ({
     key: `${reminder.when}:${reminder.time}`,
     time: reminder.time,
     label: translate(reminder.when === 'day_before' ? 'habits.detail.reminderDayBefore' : 'habits.detail.reminderSameDay'),

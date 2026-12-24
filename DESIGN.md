@@ -150,7 +150,7 @@ for, and building that instead is the defect.
 
 Hoje has three views as words in its top line: Hoje, Todos and Geral. The chosen view persists in `activeView`.
 
-- **Hoje is the dial.** The habits of the day stand on a ring round Orbit, in the order of the day, with the late ones first. A drag, a wheel, an arrow key or a tap brings a habit to the front. The one in front shows its object, its name at 24, one line of facts, the round orange button and its quiet actions. A tap on it opens the habit. A habit with sub-habits opens them on a smaller orbit, and each one has its own check. Closed, it shows one small point for each sub-habit. The short actions of the habit in front use the word `More` on a narrow screen. A done habit is quiet and has a filled check. In a window, Orbit is large in the center of the ring.
+- **Hoje is the dial.** The habits of the day stand on a ring round Orbit, in the order of the day, with the late ones first. A drag, a wheel, an arrow key or a tap brings a habit to the front. The one in front shows its object, its name at 24, one line of facts, the round orange button and its quiet actions. A tap on it opens the habit. A habit with sub-habits opens them on a smaller orbit, and each one has its own check. Closed, it shows one small point for each sub-habit. The habit in front has at most 2 lines of title, the others 1. Its actions are icon buttons only (skip, reschedule, more): a face of 36, a target of 44, each with a name for a screen reader. A habit with no emoji shows a small grey point. The wheel follows the finger one to one, a release continues with the speed of the finger and stops on the nearest habit, and a fast flick passes several habits. A drag that starts on a check or a button turns the wheel after 8 px, and a tap still presses. The habits that are far from the front are not drawn. The group of the front habit (title, facts, buttons) never touches a neighbour, also at 360 by 640. A done habit is quiet and has a filled check. In a window, Orbit is large in the center of the ring.
 - **Todos is a list** of the scheduled habits across dates, with the late ones first and then by date. **Geral is a list** of the habits with no day. In both, all the lines start at the same place. A done habit waits behind `Show completed`.
 - The date stands below the views with an arrow at each side, and the count of the day at the right. A tap on the date returns to today. On today it does nothing. A day other than today opens a day page on a phone and on the compact web. From 1024 the side column shows that day.
 - The menu of the list holds the filters, the selection of many habits, the order, the theme and what each view shows. The order by hand has `Move earlier` and `Move later` in the menu, and a drag in Geral. Todos follows the dates. The selection replaces the top line with its count, and its actions stand at the bottom. The desk of a selection reaches the bottom edge of the screen.
@@ -180,7 +180,7 @@ Each setting has one home. A row of Perfil has no icon and no line below it that
 
 ### Calendário
 
-Calendário shows the month and the agenda of the day. The row of the period opens the month picker, a full page with `Show day`. The titles show only day numbers inside one month. The range of dates starts with the last 14 days, and a row with no set time stays in the agenda. The switch for recurring habits is in the options menu, with the theme. On a compact width the figures of the range stand under the list. In a window the side column shows the chosen day. The import of Google Calendar is full screens in place of the calendar, and the `Calendars` row shows only when Google is connected. The import page keeps 96 of sky over its title, and its `Import` button stands above the bar at each scroll position. The age of the sync reads `5 minutes ago`. A calendar that is read with no network says that it needs a connection.
+Calendário shows the month and the agenda of the day. Each day of the month is a circle of one size with its number inside: a whole ring for a full day, an arc for a part, a thin gray ring for a day with nothing done, and only the gray number for a day with no habits or a day to come. Today is the orange circle with a white number, and the chosen day has a ring outside its circle with a gap of 2. Orbit stands on the top of the circle of today and covers no number. The row of the period opens the month picker, a full page with `Show day`. The titles show only day numbers inside one month. The range of dates starts with the last 14 days, and a row with no set time stays in the agenda. The switch for recurring habits is in the options menu, with the theme. On a compact width the figures of the range stand under the list. In a window the side column shows the chosen day. The import of Google Calendar is full screens in place of the calendar, and the `Calendars` row shows only when Google is connected. The import page keeps 96 of sky over its title, and its `Import` button stands above the bar at each scroll position. The age of the sync reads `5 minutes ago`. A calendar that is read with no network says that it needs a connection.
 
 ### Progresso overview and detail navigation
 
@@ -408,7 +408,7 @@ Canonical CSS lives in `apps/web/app/globals.css`; the mobile equivalent is `cre
 | between two controls with a fill | 12 |
 | around a control with no fill | 24 |
 | top and bottom of a desk | 24 and 38 |
-| corner of a desk and of a sheet | 30 at the top (`DESK_RADIUS`) |
+| corner of a desk and of a sheet | 30 at the top (`DESK_RADIUS`). A card in the center of a window has 36 on the four corners |
 
 The dimensions of a part of the kit (`apps/web/app/kit.css` and `apps/mobile/components/kit`) come from the drawing. The scale governs each other layout.
 
@@ -807,7 +807,7 @@ This section governs the app. The scenes of the landing page follow `### The lan
 |---|---|
 | a press on a control | the face shrinks at once: a round control to 0.86, a pill to 0.95, a check to 0.78 |
 | a check | the circle fills at once, the tick draws in 300ms, and Orbit jumps |
-| the day turns | the ring and Orbit's look follow the finger, and settle on a spring |
+| the day turns | the ring and Orbit's look follow the finger, and settle on a spring. Orbit's own ring turns the same way in one motion: one turn for a step, one steady speed for a fast scroll, and a soft stop |
 | a word opens its answers | the desk comes up straight in 420ms, and Orbit goes to stand on it |
 | an answer | the word changes in place. Orbit looks at the next question |
 | a page opens or closes | the platform push on a phone, a short fade in a window. Tabs change at once |
@@ -837,7 +837,7 @@ Motion with no cause is limited to: Orbit and its objects in their scene, the be
 
 - A desk and a sheet take at most 420ms. Every other part of the interface takes at most 280ms.
 - Enter with `motionEasings.enter`, exit with `motionEasings.exit`, and change a state with `motionEasings.standard`.
-- After the first paint, a change of theme cross-fades once in 220ms. Under reduced motion it is instant.
+- After the first paint, a change of theme cross-fades once in 220ms. The browser fades one snapshot of the page, so the cost does not depend on the number of elements. Under reduced motion it is instant.
 - The operating system owns the time of a native push and of a native sheet.
 
 **The daily streak moment.** The first check that adds a day to the streak shows the new number once a day, with Orbit happy. It never blocks a control. It closes itself after 2500ms, and a pointer or a focus on it holds it. It never shows for a past day, for an undo or for a slip. A milestone shows its own full paper in its place. A screen reader hears the final fact once.
@@ -878,7 +878,7 @@ The floor is **WCAG 2.2 Level AA**, and **WCAG is the gate while APCA is the tie
 
 ### Perception
 
-- **Never encode state or meaning in colour alone.** Every status must also be carried by an icon, a shape, a text label, or a position. A point of the calendar shows the part of the day by its size, and its name says it in words.
+- **Never encode state or meaning in colour alone.** Every status must also be carried by an icon, a shape, a text label, or a position. A circle of the calendar shows the part of the day by the arc of its ring, and its name says it in words.
 - **Non-text UI elements meet 3:1 against their adjacent surface.** `--track-empty` is derived to clear this floor on its worst permitted surface. `--fg-4` is canvas-only when used as a graphic.
 - **Measure the pair that actually renders**, not the page background, and remeasure in both modes. A pair that passes in light can fail in dark.
 - **Honour `prefers-contrast: more`** (see derivation rule 7). No part of the interface is translucent, so `prefers-reduced-transparency` has nothing to change.

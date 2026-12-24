@@ -142,7 +142,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
     const list: DialAction[] = []
     if (entry.canSkip) list.push({ id: 'skip', icon: SkipForward, label: t('habits.actions.skip'), onPress: () => skip(entry.habit) })
     if (entry.canReschedule) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAstra'), onPress: () => handlers.current.reschedule(entry.habit) })
-    list.push({ id: 'more', icon: MoreHorizontal, iconOnly: true, label: t('habits.actions.moreShort'), name: t('habits.actions.more'), onPress: () => setMenuId(id) })
+    list.push({ id: 'more', icon: MoreHorizontal, label: t('habits.actions.more'), onPress: () => setMenuId(id) })
     return list
   }
   const checkLabel = (id: string) => {

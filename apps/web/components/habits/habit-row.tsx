@@ -63,7 +63,6 @@ interface HabitRowProps {
   hasChildren?: boolean
   hasSubHabits?: boolean
   expanded?: boolean
-  childPanelId?: string
   childProgress?: { done: number; total: number }
   reorderInstructionsId?: string
   actions?: HabitRowActions
@@ -132,7 +131,6 @@ function HabitRowStructuralColumn({
   hasChildren,
   drillInsteadOfExpand,
   expanded,
-  childPanelId,
   onToggleExpand,
   collapseLabel,
   expandLabel,
@@ -141,7 +139,6 @@ function HabitRowStructuralColumn({
   hasChildren: boolean
   drillInsteadOfExpand: boolean
   expanded: boolean
-  childPanelId?: string
   onToggleExpand?: () => void
   collapseLabel: string
   expandLabel: string
@@ -155,7 +152,6 @@ function HabitRowStructuralColumn({
       data-habit-row-control="disclosure"
       aria-label={drillInsteadOfExpand ? drillLabel : expanded ? collapseLabel : expandLabel}
       aria-expanded={drillInsteadOfExpand ? undefined : expanded}
-      aria-controls={drillInsteadOfExpand ? undefined : childPanelId}
       className="press-hit-layer flex min-h-[48px] w-[48px] shrink-0 appearance-none items-center justify-center rounded-full border-0 bg-transparent text-[var(--fg-3)] transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)] cursor-pointer motion-safe:active:scale-[0.96]"
     >
       <ChevronDown
@@ -199,7 +195,6 @@ function HabitRowView({
   hasChildren = false,
   hasSubHabits = false,
   expanded = false,
-  childPanelId,
   childProgress,
   reorderInstructionsId,
   actions = EMPTY_ACTIONS,
@@ -290,7 +285,6 @@ function HabitRowView({
           drillInsteadOfExpand={drillInsteadOfExpand}
           drillLabel={t('habits.actions.openSubHabits')}
           expanded={expanded}
-          childPanelId={childPanelId}
           onToggleExpand={onToggleExpand}
           collapseLabel={t('common.collapse')}
           expandLabel={t('common.expand')}
@@ -387,7 +381,7 @@ function HabitRowPrimaryButton({ onClick, supportingMeta, largeText, isChild, ro
         aria-label={accessibleLabel}
         aria-roledescription={onReorder ? t('dragAndDrop.roleDescription') : undefined}
         aria-describedby={[descriptionId, reorderInstructionsId].filter(Boolean).join(' ')}
-        className={`${layoutClass} col-start-1 col-span-full row-start-1 row-span-2 min-w-0 flex-1 items-center self-stretch overflow-hidden rounded-[20px] appearance-none border-0 bg-transparent text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--primary)]`}
+        className={`${layoutClass} col-start-1 col-span-full row-start-1 row-span-2 min-w-0 flex-1 items-center self-stretch overflow-hidden rounded-[20px] appearance-none border-0 bg-transparent text-left`}
         style={rowPadding}
       >
         {supportingMeta ? (
@@ -439,7 +433,7 @@ function HabitRowLayout({ measureRef, habitId, habitTitle, depth, plain, state, 
       <div data-testid="habit-row" data-habit-id={habitId} data-habit-title={habitTitle} data-depth={depth} data-status={state} tabIndex={-1}
         role="group" aria-label={habitTitle}
         className={`habit-row relative rounded-[20px] ${supportingMeta ? 'grid' : 'flex'} ${contentLayoutClass}`}
-        style={{ minHeight, '--habit-row-heading': compact ? `${SELECT_ROW_HEIGHT}px` : undefined, marginInlineStart: depth * SPACING.s16 + (depth > 0 && plain ? CHILD_TITLE_INDENT : 0) } as CSSProperties}>
+        style={{ minHeight, '--habit-row-heading': compact ? `${SELECT_ROW_HEIGHT}px` : undefined, '--habit-row-indent': `${depth * SPACING.s16 + (depth > 0 && plain ? CHILD_TITLE_INDENT : 0)}px` } as CSSProperties}>
         {children}
       </div>
     </div>

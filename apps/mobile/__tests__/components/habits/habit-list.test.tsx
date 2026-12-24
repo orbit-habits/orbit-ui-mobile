@@ -3703,7 +3703,7 @@ describe('HabitList', () => {
 
     expect(draggableList.props.initialNumToRender).toBe(10)
     expect(draggableList.props.maxToRenderPerBatch).toBe(8)
-    expect(draggableList.props.windowSize).toBe(11)
+    expect(draggableList.props.windowSize).toBe(7)
     expect(draggableList.props.removeClippedSubviews).toBeFalsy()
 
     await TestRenderer.act(async () => {

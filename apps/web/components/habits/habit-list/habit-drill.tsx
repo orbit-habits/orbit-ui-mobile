@@ -4,8 +4,8 @@ import { IconButton } from '@/components/ui/icon-button'
 
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
-import { ListMotionItem, ListPresence } from '@/components/motion/list-motion'
-import { useState, type ReactNode } from 'react'
+import { VirtualRows } from '@/components/ui/virtual-rows'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { useDrillNavigation } from '@/hooks/use-drill-navigation'
 import { PersonalText } from '@/components/ui/personal-text'
@@ -24,7 +24,7 @@ interface HabitDrillProps {
     depth: number,
     hasChildren: boolean,
     hasSubHabits: boolean,
-    options?: { isDrillCard?: boolean; isDraggingList?: boolean },
+    options?: { isDrillCard?: boolean },
   ) => ReactNode
   onAddSubHabit: (parent: NormalizedHabit) => void
   subHabitRefusal?: boolean
@@ -60,6 +60,7 @@ export function HabitDrill({
   onShowCompleted,
 }: Readonly<HabitDrillProps>) {
   const [clamped, setClamped] = useState(false)
+  const rows = useMemo(() => drill.drillChildren.map((habit, index) => ({ key: habit.id, habit, gap: index === 0 ? SPACING.s0 : SPACING.s12 })), [drill.drillChildren])
   const addRow = drill.currentParent ? (
     <ListRow
       compact={false}
@@ -149,16 +150,10 @@ export function HabitDrill({
             </>
           ) : (
             <div className="flex min-w-0 flex-col gap-3">
-              <ListPresence>{drill.drillChildren.map((child) => {
-                const nestedChildren = drill.getDrillChildren(child.id)
-                return <ListMotionItem key={child.id}>{renderHabitCard(
-                  child,
-                  0,
-                  nestedChildren.length > 0,
-                  child.hasSubHabits || nestedChildren.length > 0,
-                  { isDrillCard: true },
-                )}</ListMotionItem>
-              })}</ListPresence>
+              <VirtualRows rows={rows} estimate={() => 80} renderRow={({ habit, gap }) => {
+                const nestedChildren = drill.getDrillChildren(habit.id)
+                return <div style={{ paddingTop: gap }}>{renderHabitCard(habit, 0, nestedChildren.length > 0, habit.hasSubHabits || nestedChildren.length > 0, { isDrillCard: true })}</div>
+              }} edgeControl="[data-habit-row-body]" />
               {addRow}
             </div>
           )}

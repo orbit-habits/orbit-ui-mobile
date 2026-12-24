@@ -774,8 +774,7 @@
       "openSubHabits": "Abrir os sub-hábitos",
       "unlog": "Marcar como não feito",
       "rescheduleAstra": "Reagendar",
-      "reschedule": "Reagendar",
-      "moreShort": "Mais"
+      "reschedule": "Reagendar"
     },
     "reschedule": {
       "suggestDate": "Sugerir data",
@@ -4099,6 +4098,8 @@
       "typeStandard": "Progresso",
       "typeStreak": "Sequência",
       "streakTarget": "Quantos dias seguidos?",
+      "searchHabits": "Buscar hábitos",
+      "searchHabitsMiss": "Nenhum hábito com esse nome.",
       "habitsError": "Não foi possível carregar os hábitos. Tente de novo.",
       "streakUnit": "dias seguidos",
       "target": "Meta",

@@ -121,7 +121,7 @@ export function calendarScene(state: CalendarScreenState): SceneSpec {
   if (state.view === 'agenda') return { act: 'perch', options: { target: 'nowline', x: 0.8, size: 0.6, looks: [['hour', 0.3, 0.5, 0], ['hour', 0.3, 0.5, 1]] } }
   if (state.monthDisplayState === 'future') return { act: 'search', options: { target: 'sky', size: 1.4 } }
   if (state.monthDisplayState === 'empty') return { act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.8, tall: 1.12, size: 1.15 } }
-  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.4, jump: state.isWideDesktop ? 0.6 : 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
+  return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.26, jump: state.isWideDesktop ? 0.6 : 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
 }
 
 /** The body of the shown view, and what stands beside it in a window. */

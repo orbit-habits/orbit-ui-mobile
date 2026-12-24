@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { emphasisWeight, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
 import { OrbitNameText } from '@/components/ui/orbit-name-text'
+import { observeResize } from '@/lib/shared-resize-observer'
 
 /** How a text holds its line. `label` is app copy: one line at its natural width, never shrunk and never cut. It wraps between words only when large root text leaves no room. `prose` wraps. `user` is text that a person typed: it ends in an ellipsis after `lines` lines. */
 export type TextFit = 'label' | 'prose' | 'user'
@@ -49,9 +50,7 @@ export function useReadableLineHeight(ref: RefObject<HTMLSpanElement | null>, te
       setLong(height > parseFloat(computed.lineHeight) + 0.5)
     }
     measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
+    return observeResize(element, measure)
   }, [text, enabled, ref])
   return enabled && long ? 'max(1.4em, ' + (typeof style?.lineHeight === 'number' ? `${style.lineHeight}em` : style?.lineHeight ?? '1.4em') + ')' : style?.lineHeight
 }

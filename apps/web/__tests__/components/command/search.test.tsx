@@ -57,7 +57,6 @@ beforeEach(() => {
   mocks.wide = false
   mocks.timeZone = 'UTC'
   Element.prototype.scrollIntoView = vi.fn()
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   mocks.query.mockReturnValue(result([]))
 })
 afterEach(() => { Reflect.deleteProperty(navigator, 'onLine') })

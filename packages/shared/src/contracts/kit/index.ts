@@ -98,6 +98,19 @@ export interface ChoiceRowProps {
   onSelect: () => void
 }
 
+export interface PickListItem { id: string; title: string; note?: string }
+
+/** Things of the account to choose from: many can be on. `full` means that the choice holds no more. */
+export interface PickListProps {
+  label: string
+  items: readonly PickListItem[]
+  selected: ReadonlySet<string>
+  full: boolean
+  searchLabel: string
+  searchMiss: string
+  onToggle: (id: string) => void
+}
+
 /** A line that adds one more line to a list. It looks like an empty field and opens a real one. */
 export interface AddLineProps {
   label: string
@@ -259,7 +272,7 @@ export interface DayDialProps {
   onOpen: (id: string) => void
   onToggleParts: (id: string) => void
   onCheck: (id: string) => void
-  /** The quiet actions below the habit in front. `name` is the full name for a screen reader when the word is short. */
+  /** The round icon buttons below the habit in front. `name` or `label` names each one for a screen reader and for a tooltip. */
   actions?: (id: string) => readonly DialAction[]
   checkLabel: (id: string) => string
   label: string
@@ -268,10 +281,7 @@ export interface DayDialProps {
 export interface DialAction {
   id: string
   label: string
-  name?: string
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
-  /** The icon stands alone, and `name` or `label` names it for a screen reader. */
-  iconOnly?: boolean
   onPress: () => void
 }
 
@@ -286,7 +296,7 @@ export interface SceneSpec {
   options?: Readonly<Record<string, unknown>>
   /** Orbit is on a part that has the opposite paper, such as the desk. */
   flip?: boolean
-  /** The habit in front of the day, by its place. A change turns the ring and starts nothing again. */
+  /** The habit in front of the day, by its place. The ring follows each change in its direction, from its angle and speed of that moment, and starts nothing again. */
   front?: number
   /** One object or null for each habit of the day. */
   objects?: readonly (SceneObject | null)[]

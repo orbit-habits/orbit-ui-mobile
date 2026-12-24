@@ -292,7 +292,7 @@ export function useHabitListEditState({ habitToEdit, setShowEditModal, setHabitT
   return { openDetail, handleEditModalOpenChange, editHabitLockedGeneral }
 }
 
-export function useHabitListHandle({ ref }: Pick<HabitListHandleInputs, 'ref'>, { collapseAll, expandAll, allCollapsed }: Pick<HabitListHandleInputs, 'collapseAll' | 'expandAll' | 'allCollapsed'>, { allLoadedIds }: Pick<HabitListHandleInputs, 'allLoadedIds'>, { markRecentlyCompleted }: Pick<HabitListHandleInputs, 'markRecentlyCompleted'>, { checkAndPromptParentLog, settleBulkHabitResolutions }: Pick<HabitListHandleInputs, 'checkAndPromptParentLog' | 'settleBulkHabitResolutions'>, { openBulkMove }: Pick<HabitListHandleInputs, 'openBulkMove'>, { listContainerRef }: Pick<HabitListHandleInputs, 'listContainerRef'>) {
+export function useHabitListHandle({ ref }: Pick<HabitListHandleInputs, 'ref'>, { collapseAll, expandAll, allCollapsed }: Pick<HabitListHandleInputs, 'collapseAll' | 'expandAll' | 'allCollapsed'>, { allLoadedIds }: Pick<HabitListHandleInputs, 'allLoadedIds'>, { markRecentlyCompleted }: Pick<HabitListHandleInputs, 'markRecentlyCompleted'>, { checkAndPromptParentLog, settleBulkHabitResolutions }: Pick<HabitListHandleInputs, 'checkAndPromptParentLog' | 'settleBulkHabitResolutions'>, { openBulkMove }: Pick<HabitListHandleInputs, 'openBulkMove'>) {
   useImperativeHandle(ref, () => ({
     collapseAll,
     expandAll,
@@ -303,30 +303,6 @@ export function useHabitListHandle({ ref }: Pick<HabitListHandleInputs, 'ref'>, 
     settleBulkHabitResolutions,
     openBulkMove,
   }))
-
-  useEffect(() => {
-    const container = listContainerRef.current
-    if (!container) return
-
-    const handleHomeEndFocus = (event: KeyboardEvent) => {
-      if (event.key !== 'Home' && event.key !== 'End') return
-
-      const rows = Array.from(
-        container.querySelectorAll<HTMLElement>(':scope [data-habit-row-body]'),
-      ).filter((row) => !row.closest('[inert]'))
-      const activeElement = document.activeElement
-      if (!(activeElement instanceof HTMLElement) || !rows.includes(activeElement)) return
-
-      const target = event.key === 'Home' ? rows[0] : rows.at(-1)
-      if (!target) return
-      event.preventDefault()
-      target.focus()
-    }
-
-    container.addEventListener('keydown', handleHomeEndFocus)
-    return () => container.removeEventListener('keydown', handleHomeEndFocus)
-  }, [listContainerRef])
-
 }
 
 export const useHabitRecentCompletions = createUseHabitRecentCompletions({ useRef, useEffect, useCallback }, motionDurations.micro)

@@ -395,7 +395,8 @@ export interface HabitRowState {
 
 export interface HabitListRow extends DragItem, HabitRowState {
   phase: 'present' | 'enter' | 'exit'
-  offset: number | null
+  shift: number
+  turn: number
   panelEnd: boolean
   isFirst: boolean
   fromCache: boolean
@@ -423,11 +424,11 @@ export function useHabitRowState({ collapsedIds }: Pick<ReturnType<typeof useHab
 
 export function useHabitListRows({ rows }: Pick<ReturnType<typeof useRetainedHabitList<DragItem>>, 'rows'>, readRowState: ReturnType<typeof useHabitRowState>, { groupHeadings }: Pick<ReturnType<typeof useHabitListItems>, 'groupHeadings'>, { launchFromCache }: Pick<ReturnType<typeof useHabitListQueries>, 'launchFromCache'>) {
   const [keepRows] = useState(createHabitListRowKeeper)
-  return keepRows(rows.map(({ item, phase, offset }, index): HabitListRow => {
+  return useMemo(() => keepRows(rows.map(({ item, phase, shift, turn }, index): HabitListRow => {
     const next = rows[index + 1]?.item
-    return { ...item, ...readRowState(item.id, item.hasChildren), phase, offset, panelEnd: !next || next.depth === 0,
+    return { ...item, ...readRowState(item.id, item.hasChildren), phase, shift, turn, panelEnd: !next || next.depth === 0,
       isFirst: index === 0, fromCache: index === 0 && launchFromCache, heading: groupHeadings.get(item.id) }
-  }))
+  })), [groupHeadings, keepRows, launchFromCache, readRowState, rows])
 }
 
 type HabitMoveParentSelectionInputs = Pick<ReturnType<typeof useHabitListMoveState>, 'moveInventory' | 'bulkMovingIds' | 'movingHabitId' | 'selectedMoveParentId' | 'moveState' | 'isMovingParent'> & Pick<ReturnType<typeof useHabitListQueries>, 'maxHabitDepth' | 'moveParentMutation'> & Pick<ReturnType<typeof useHabitListAccount>, 't'>

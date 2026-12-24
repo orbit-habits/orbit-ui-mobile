@@ -183,6 +183,15 @@ describe('habit detail flow model', () => {
     expect(buildHabitDetailReminderRows({ ...habit, dueTime: '00:10', reminderTimes: [30], scheduledReminders: [] }, translate)[0]?.time).toBe('23:40')
   })
 
+  it('lists the reminders that the create flow saves as relative reminders', () => {
+    const habit = createMockHabit({ dueTime: '18:00', reminderEnabled: true, reminderTimes: [], scheduledReminders: [], relativeReminders: [{ minutesBefore: 0, when: null, time: null }, { minutesBefore: 15, when: null, time: null }, { minutesBefore: null, when: 'day_before', time: '20:00' }] })
+    expect(buildHabitDetailReminderRows(habit, (key: string) => key)).toEqual([
+      { key: 'offset:0', time: '18:00', label: 'habits.detail.reminderHabitTime' },
+      { key: 'offset:15', time: '17:45', label: 'habits.form.reminder15min' },
+      { key: 'day_before:20:00', time: '20:00', label: 'habits.detail.reminderDayBefore' },
+    ])
+  })
+
   it('keeps detail completion inside the selected date boundary', () => {
     const habit = createMockHabit()
     expect(isHabitDetailCompletionDisabled(habit, '2026-08-28', '2026-08-28')).toBe(false)

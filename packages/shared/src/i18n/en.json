@@ -774,8 +774,7 @@
       "openSubHabits": "Open the sub-habits",
       "unlog": "Mark incomplete",
       "rescheduleAstra": "Reschedule",
-      "reschedule": "Reschedule",
-      "moreShort": "More"
+      "reschedule": "Reschedule"
     },
     "reschedule": {
       "suggestDate": "Suggest date",
@@ -4099,6 +4098,8 @@
       "typeStandard": "Progress",
       "typeStreak": "Streak",
       "streakTarget": "How many days in a row?",
+      "searchHabits": "Search habits",
+      "searchHabitsMiss": "No habit with that name.",
       "habitsError": "Could not load habits. Try again.",
       "streakUnit": "consecutive days",
       "target": "Target",

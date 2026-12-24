@@ -8,6 +8,7 @@ import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { profileKeys } from '@orbit/shared/query'
 import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import { installHabitHookHarness, makeHabit, makeHabitPage, PINNED_TEST_TIME } from '@/__tests__/support/habit-hook-harness'
+import { DIAL_REACH } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
 import { HabitList } from '@/components/habit-list'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
@@ -63,7 +64,7 @@ async function mountToday() {
   await vi.waitFor(async () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
     layoutDial()
-    expect(dialHabits()).toHaveLength(ids.length)
+    expect(dialHabits()).toHaveLength(DIAL_REACH + 1)
   }, { timeout: 10_000 })
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)))
   commits.screen = 0

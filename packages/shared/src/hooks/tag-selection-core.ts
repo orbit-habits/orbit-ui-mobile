@@ -68,6 +68,11 @@ export function createInitialTagSelectionState(
   }
 }
 
+/** Takes the stored selection of the same habit and keeps the tag name that a person types meanwhile. */
+export function replaceSelectedTags(state: TagSelectionCoreState, tagIds: string[]): TagSelectionCoreState {
+  return { ...state, selectedTagIds: [...tagIds] }
+}
+
 /** True when the selection already holds the maximum number of tags. */
 export function isTagSelectionAtLimit(
   state: TagSelectionCoreState,

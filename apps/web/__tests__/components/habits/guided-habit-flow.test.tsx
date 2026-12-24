@@ -829,7 +829,7 @@ describe.each(['pt-BR', 'en'] as const)('the detail questions in %s', (locale) =
     state.templates = []
     await tap(flowCopy().checklist.useTemplate)
     expect(control(flowCopy().templates.write)).toBeDefined()
-    expect(answers().filter((node) => node.getAttribute('role') === 'radio')).toHaveLength(0)
+    expect(answers().filter((node) => node.getAttribute('role') === 'radio').map(labelOf)).toEqual([flowCopy().templates.write])
   })
 
   it('scenario 18: asks the reminder kind with one quick option for each kind and no switch or second heading', async () => {

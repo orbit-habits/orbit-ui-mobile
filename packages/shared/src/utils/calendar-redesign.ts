@@ -3,26 +3,21 @@ export function calendarDayShare(completed: number, total: number): number | nul
   return total > 0 ? Math.min(1, Math.max(0, completed / total)) : null
 }
 
-export type CalendarDayDotKind = 'now' | 'done' | 'none' | 'next'
+export type CalendarDayMarkKind = 'now' | 'full' | 'part' | 'none' | 'quiet'
 
-export interface CalendarDayDot {
-  kind: CalendarDayDotKind
-  /** The size of the point in pixels. The more of the day is done, the larger it is. */
-  size: number
+export interface CalendarDayMark {
+  kind: CalendarDayMarkKind
+  /** The part of the day that is done, from 0 to 1. A `part` or `full` day draws it, as the arc of a ring. */
+  share: number
 }
 
-export const CALENDAR_DOT_NOW = 22
-export const CALENDAR_DOT_NEXT = 5
-const CALENDAR_DOT_SMALLEST = 8
-const CALENDAR_DOT_RANGE = 14
-
-/** The point of one day of the month: orange for today, large for a day that is done, hollow for a day with nothing logged, small for a day that has nothing yet. */
-export function calendarDayDot(input: Readonly<{ completed: number; total: number; today: boolean; future: boolean }>): CalendarDayDot {
-  if (input.today) return { kind: 'now', size: CALENDAR_DOT_NOW }
+/** The circle of one day of the month: orange for today, a whole ring for a day that is done, a ring that fills for a part, a thin ring for a day with nothing logged, and only the number for a day with no habits or a day to come. */
+export function calendarDayMark(input: Readonly<{ completed: number; total: number; today: boolean; future: boolean }>): CalendarDayMark {
+  if (input.today) return { kind: 'now', share: 0 }
   const share = calendarDayShare(input.completed, input.total)
-  if (input.future || share === null) return { kind: 'next', size: CALENDAR_DOT_NEXT }
-  if (share === 0) return { kind: 'none', size: CALENDAR_DOT_NEXT }
-  return { kind: 'done', size: Math.round(CALENDAR_DOT_SMALLEST + CALENDAR_DOT_RANGE * share) }
+  if (input.future || share === null) return { kind: 'quiet', share: 0 }
+  if (share === 0) return { kind: 'none', share: 0 }
+  return share === 1 ? { kind: 'full', share: 1 } : { kind: 'part', share }
 }
 
 export const CALENDAR_WIRE_FIRST_HOUR = 6

@@ -19,7 +19,7 @@ Read this file when you add or change a part. Build each part on web and on the 
 | HourRuler | the hours of a day in one line. A drag, an arrow key or a press chooses, and Orbit stands on the hour | `kit/hour-ruler.tsx` | same |
 | Band | crosses the full width in orange. The old value is struck out, the new one is large, and two ways are below | `kit/band.tsx` | same |
 | DayCircle | the days of a period as points in a circle round its center. The name for a screen reader says the count | `kit/day-circle.tsx` | same |
-| DayDial | the habits of the day on a ring round Orbit. The one in front is 24/600 with its object, its round check of 46 and its quiet actions | `kit/day-dial.tsx` | same |
+| DayDial | the habits of the day on a ring round Orbit. The one in front is 24/600 with its object, its round check of 46 and its quiet actions, which are icon buttons only (face 36, target 44). Its title has at most 2 lines and the others 1. One number, the position of the wheel, drives every habit, so the ring follows the finger one to one | `kit/day-dial.tsx` | same |
 | Facts | two or three numbers of 24/600, each with one caption of 13 | `kit/facts.tsx` | same |
 | HabitCheck | a circle of 24 with a line of 2, in a target of 48 by 52, or 46 and orange for the habit in front. Done is fg-1 with the tick of the paper color. `PartDots` shows the sub-habits of a closed habit | `kit/habit-check.tsx` | same |
 | TopBar | 48 high: the way back or the views at the left, at most two tools at the right. `FlowTop` has a point for each step. `TopTool` is a round tool of 44 | `kit/top-bar.tsx` | same |
@@ -49,7 +49,7 @@ Read this file when you add or change a part. Build each part on web and on the 
 | Slider | one thumb of 24 in a target of 48 on a track of 4 | `ui/slider.tsx` | same |
 | ProgressBar | a track of 4, orange while it goes on and fg-1 when it is complete | `ui/progress-bar.tsx` | same |
 | BarChart | the values as bars. Each column is a target, and the arrows move between them | `ui/bar-chart.tsx` | same |
-| DayCell | one day of the month: its number and one point that grows with the part that is done. Today has the accent | `dates/day-cell.tsx` | same |
+| DayCell | one day of the month: a circle with its number inside, and a ring that fills with the part that is done. Today has the accent | `dates/day-cell.tsx` | same |
 | MonthGrid | the month in seven columns with no lines. The names of the days are not letters alone for a screen reader | `dates/month-grid.tsx` | same |
 | EventRow | an event with its hour or "All day", its source, and one action | `dates/event-row.tsx` | same |
 | HabitRow | a row of a list: the emoji, the name 16/500, one line of facts, the check. A sub-habit is 16 further in for each level, and with no emoji its name stands under the name of its parent. A done one is quiet and struck out | `habits/habit-row.tsx` | same |

@@ -3,19 +3,49 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type RefCallback } from 'react'
 import { getHabitInlineDepthLimit, habitRowMetaNeedsSupportingLine } from '@orbit/shared/utils'
 
-function textScale() {
+const listeners = new Set<() => void>()
+let scale = 1
+let stop: (() => void) | null = null
+
+function readTextScale() {
   const rootSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
   return rootSize > 16 ? rootSize / 16 : 1
 }
 
-function subscribe(onChange: () => void) {
-  const observer = new MutationObserver(onChange)
+function refresh() {
+  const next = readTextScale()
+  if (next === scale) return
+  scale = next
+  for (const listener of listeners) listener()
+}
+
+function watch() {
+  const observer = new MutationObserver(refresh)
   observer.observe(document.documentElement, { attributes: true })
-  window.addEventListener('resize', onChange)
+  window.addEventListener('resize', refresh)
   return () => {
     observer.disconnect()
-    window.removeEventListener('resize', onChange)
+    window.removeEventListener('resize', refresh)
   }
+}
+
+function subscribe(onChange: () => void) {
+  listeners.add(onChange)
+  if (!stop) {
+    scale = readTextScale()
+    stop = watch()
+  }
+  return () => {
+    listeners.delete(onChange)
+    if (listeners.size > 0) return
+    stop?.()
+    stop = null
+  }
+}
+
+function textScale() {
+  if (!stop) scale = readTextScale()
+  return scale
 }
 
 export function useHabitInlineDepthLimit() {

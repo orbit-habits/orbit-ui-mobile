@@ -145,11 +145,11 @@ export interface HabitListHandle {
 const KEYBOARD_SHOULD_PERSIST_TAPS = 'handled'
 
 const NO_ITEMS: HabitListRow[] = []
+const LIST_WINDOW = { initialNumToRender: 10, maxToRenderPerBatch: 8, windowSize: 7 } as const
 const HOME_SCENE = { act: 'home' } as const
 
 interface HabitListCellContext {
   view: NonNullable<HabitListProps['view']>
-  itemIds: readonly string[]
   measure: (id: string, height: number) => void
   isDndEnabled: boolean
   styles: ReturnType<typeof createStyles>
@@ -161,7 +161,7 @@ interface HabitListCellContext {
 const HabitListCell = memo(function HabitListCell({ row, drag, context }: Readonly<{ row: HabitListRow; drag?: () => void; context: HabitListCellContext }>) {
   const { view, styles, isDndEnabled, renderRowCard, prepareDrag } = context
   return (
-    <HabitListMotionRow id={row.id} phase={row.phase} offset={row.offset} itemIds={context.itemIds} measure={context.measure} positionMotion={view === 'all'}>
+    <HabitListMotionRow id={row.id} phase={row.phase} shift={row.shift} turn={row.turn} measure={context.measure} positionMotion={view === 'all'}>
       {row.heading ? <Text accessibilityRole="header" style={styles.dateGroupHeading}>{row.heading}</Text> : null}
       <TodayLaunchContent enabled={view === 'today' && row.isFirst} fromCache={row.fromCache} empty={false}>
         {renderRowCard(row.habit, row.depth, row.hasChildren, row.hasSubHabits, row, {
@@ -279,9 +279,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
           onScrollOffsetChange={offset => { keyboard.onScrollOffsetChange(offset); handleMainListOffsetChange(offset) }}
           onScrollBeginDrag={onScrollBeginDrag}
           showsVerticalScrollIndicator={false}
-          initialNumToRender={10}
-          maxToRenderPerBatch={8}
-          windowSize={11}
+          {...LIST_WINDOW}
         />}</KeyboardAwareScrollHost></ContentFade>
         {commonOverlays}
       </BulkMotionScope>
@@ -386,10 +384,10 @@ function useHabitListItemRendering({ presentation }: Pick<HabitListItemRendering
     prepareDragRef.current = dragState.prepareDrag
   })
   const prepareDrag = useCallback((item: DragItem, drag: () => void) => prepareDragRef.current(item, drag), [])
-  const { itemIds, measure } = presentation
+  const { measure } = presentation
   const context = useMemo<HabitListCellContext>(
-    () => ({ view, itemIds, measure, isDndEnabled, styles, renderRowCard, prepareDrag }),
-    [view, itemIds, measure, isDndEnabled, styles, renderRowCard, prepareDrag],
+    () => ({ view, measure, isDndEnabled, styles, renderRowCard, prepareDrag }),
+    [view, measure, isDndEnabled, styles, renderRowCard, prepareDrag],
   )
   const renderItem = useCallback(
     ({ item, drag }: RenderItemParams<HabitListRow>) => <HabitListCell row={item} drag={drag} context={context} />,
@@ -713,6 +711,7 @@ function renderHabitAllState(state: Readonly<HabitListScreenState & { commonOver
       scrollEventThrottle={16}
       onScrollBeginDrag={onScrollBeginDrag}
       showsVerticalScrollIndicator={false}
+      {...LIST_WINDOW}
     /></ContentFade>
     {commonOverlays}
   </>)
