@@ -665,8 +665,9 @@ test("the flow machines of ci.yml together run each flow one time", () => {
   const ui = join(dirname(fileURLToPath(import.meta.url)), "..")
   const ci = readFileSync(join(ui, ".github", "workflows", "ci.yml"), "utf8")
   const shards = JSON.parse(/^ {2}flows:\n[\s\S]*?matrix: \{ shard: (\[[^\]]+\]) \}/m.exec(ci)[1])
-  const total = Number(/FLOW_SHARD: "\$\{\{ matrix\.shard \}\}\/(\d+)"/.exec(ci)[1])
+  const total = shards.length
   assert.deepEqual(shards, Array.from({ length: total }, (_, index) => index + 1))
+  assert.ok(ci.includes('FLOW_SHARD: "${{ matrix.shard }}/${{ strategy.job-total }}"'))
   const flowsOfRun = (selection) => {
     const { status, stdout, stderr } = spawnSync(join(ui, "node_modules", ".bin", "playwright"), ["test", "-c", "playwright.flows.config.ts", "--list", ...selection], { cwd: join(ui, "apps", "web"), encoding: "utf8", env: { ...process.env, CI: "" } })
     assert.equal(status, 0, stderr)
@@ -677,8 +678,8 @@ test("the flow machines of ci.yml together run each flow one time", () => {
   assert.deepEqual(shards.flatMap((shard) => flowRuns(`${shard}/${total}`)).flatMap(flowsOfRun).sort(), whole.sort())
 })
 
-test("a change of a text file that the code imports gets the type check, because the web build of ci.yml skips its own", () => {
+test("a change of the flow machines or of the Playwright config runs the test that compares them", () => {
   const roots = { ui: "/ui", api: "/api", landing: "/landing" }
-  assert.ok(commandsOf({ ui: ["packages/shared/src/i18n/en.json"] }, roots, []).some(({ name }) => name === "types"))
-  assert.equal(commandsOf({ ui: ["README.md"] }, roots, []).some(({ name }) => name === "types"), false)
+  for (const path of [".github/workflows/ci.yml", "apps/web/playwright.flows.config.ts", "factory/app.mjs"]) assert.ok(commandsOf({ ui: [path] }, roots, []).some(({ name }) => name === "factory"), path)
+  assert.equal(commandsOf({ ui: ["apps/web/playwright.config.ts"] }, roots, []).some(({ name }) => name === "factory"), false)
 })

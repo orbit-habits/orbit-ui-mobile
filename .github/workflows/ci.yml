@@ -56,7 +56,6 @@ jobs:
       - env: { ONLY: "${{ matrix.only }}", SHARD: "${{ matrix.shard }}" }
         run: node factory/check.mjs --only "$ONLY" ${SHARD:+--shard "$SHARD"}
 
-  # The type check of the build is skipped: the part `types` of the check runs it on the same change.
   web-build:
     name: Web build
     runs-on: ubuntu-latest
@@ -67,17 +66,25 @@ jobs:
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
       - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: ./.github/actions/restore-next-cache
+      # This flag only skips the type check of the build. The last step runs it, so the flows do not wait for it.
       - env: { ORBIT_HERMETIC_BUILD: "1" }
         run: node factory/app.mjs build
       - run: tar -C apps/web --exclude='.next/cache' --exclude='.next/standalone' --zstd -cf "$RUNNER_TEMP/web-build.tar.zst" .next
-      - uses: actions/upload-artifact@v7
+      - name: Upload web-build
+        uses: actions/upload-artifact@v7
         with:
           name: web-build
           path: ${{ runner.temp }}/web-build.tar.zst
           compression-level: 0
           if-no-files-found: error
-          retention-days: 1
+          overwrite: true
+          retention-days: 7
+      # The build writes a type file for each page and route. `next typegen` in the part `types` writes less, so only this check sees a wrong page export.
+      - name: Type check of the build
+        working-directory: apps/web
+        run: |
+          test -d .next/types/app
+          ../../node_modules/.bin/tsc --noEmit
 
   # Each machine has its own API and database. It starts them while the web build runs, so it does not wait for that job with `needs`.
   flows:
@@ -126,7 +133,7 @@ jobs:
         env: { ORBIT_WEB: production }
         run: node factory/app.mjs up web
       - name: Run the flows of this machine
-        env: { FLOW_SHARD: "${{ matrix.shard }}/3" }
+        env: { FLOW_SHARD: "${{ matrix.shard }}/${{ strategy.job-total }}" }
         run: node factory/app.mjs flow web
       - uses: actions/upload-artifact@v7
         if: failure()

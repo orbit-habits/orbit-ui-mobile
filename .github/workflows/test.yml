@@ -116,16 +116,12 @@ jobs:
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
       - run: npm ci --prefer-offline --no-audit --fund=false
-      - uses: ./.github/actions/restore-next-cache
-        id: next-cache
-      - run: npm run build:hermetic -w apps/web
-      - uses: actions/cache/save@v6
-        if: steps.next-cache.outputs.cache-hit != 'true'
+      - uses: actions/cache@v6
         with:
-          path: |
-            apps/web/.next/cache/webpack
-            apps/web/.next/cache/.rscinfo
-          key: ${{ steps.next-cache.outputs.cache-primary-key }}
+          path: apps/web/.next/cache/webpack
+          key: ${{ runner.os }}-next-hermetic-${{ hashFiles('package-lock.json') }}
+          restore-keys: ${{ runner.os }}-next-hermetic-
+      - run: npm run build:hermetic -w apps/web
       - run: tar -C apps/web --exclude='.next/cache' -czf "$RUNNER_TEMP/web-hermetic-build.tgz" .next
       - uses: actions/upload-artifact@v7
         with:

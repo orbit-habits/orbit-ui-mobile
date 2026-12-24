@@ -5,7 +5,7 @@ inputs:
     description: Name of the job that uploads the artifact
     required: true
   artifact:
-    description: Name of the artifact. It holds one file, <artifact>.tar.zst
+    description: Name of the artifact. It holds one file, <artifact>.tar.zst, and the step `Upload <artifact>` of the job uploads it
     required: true
   directory:
     description: Folder that receives the content
@@ -22,17 +22,23 @@ runs:
         ARTIFACT: ${{ inputs.artifact }}
         DIRECTORY: ${{ inputs.directory }}
       run: |
-        for _ in $(seq 1 180); do
-          if gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT" -D "$RUNNER_TEMP/$ARTIFACT" 2> "$RUNNER_TEMP/wait-for-build.log"; then
-            exec tar -C "$DIRECTORY" --zstd -xf "$RUNNER_TEMP/$ARTIFACT/$ARTIFACT.tar.zst"
+        for _ in $(seq 1 90); do
+          read -r job upload < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == env.JOB) | "\(.conclusion // "running") \([.steps[]? | select(.name == "Upload " + env.ARTIFACT) | .conclusion][0] // "waiting")"') || true
+          if [ "$upload" = success ]; then
+            for try in 1 2 3; do
+              if gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT" -D "$RUNNER_TEMP/$ARTIFACT-$try"; then
+                exec tar -C "$DIRECTORY" --zstd -xf "$RUNNER_TEMP/$ARTIFACT-$try/$ARTIFACT.tar.zst"
+              fi
+              sleep 5
+            done
+            echo "::error::The artifact $ARTIFACT is gone. Run all the jobs again, not only the failed ones."
+            exit 1
           fi
-          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq ".jobs[] | select(.name == env.JOB) | .conclusion // \"\"" || true)
-          case "$result" in failure | cancelled | timed_out | skipped)
-            echo "::error::The job $JOB ended with $result, so there is no build to test"
+          case "$job" in failure | cancelled | timed_out | skipped)
+            echo "::error::The job $JOB ended with $job, so there is no build to test"
             exit 1 ;;
           esac
-          sleep 5
+          sleep 10
         done
-        cat "$RUNNER_TEMP/wait-for-build.log"
         echo "::error::The job $JOB gave no artifact $ARTIFACT in time"
         exit 1
