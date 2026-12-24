@@ -9,7 +9,7 @@ import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLo
 import { apiEnvironment, slotOf, startOnce, stop } from "./app.mjs"
 import { browserTestsOf, commandsOf, partOf, relatedTests, removeMetroTypes } from "./check.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
-import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, stagedApp } from "./release.mjs"
+import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phoneHold, productionTarget, servedCommit, stagedApp } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf } from "./run.mjs"
 import { config, sleep } from "./shared.mjs"
 
@@ -533,6 +533,26 @@ test("production takes the app that staging has on both phones", () => {
   assert.equal(stagedApp(records(["staging", "c"], ["staging", "b"]), records(["production", "a"], ["staging", "c"])), "c")
   assert.equal(stagedApp(records(["staging", "c"]), records(["staging", "b"], ["staging", "c"])), null)
   assert.equal(stagedApp(records(["production", "a"]), records(["production", "a"])), null)
+})
+
+test("a suspended staging service is known at once, and a service that sleeps gets more tries", async () => {
+  const sha = "a".repeat(40)
+  const answers = [new Error("network"), new Response("Too many requests", { status: 429 }), new Response(`{"commit":"${sha}"}`)]
+  const get = async () => {
+    const answer = answers.shift()
+    if (answer instanceof Error) throw answer
+    return answer
+  }
+  assert.equal(await servedCommit("https://staging.test", { get, pause: async () => {} }), sha)
+  const suspended = async () => new Response("This service has been suspended.", { status: 503, headers: { "x-render-routing": "suspend" } })
+  assert.equal(await servedCommit("https://staging.test", { get: suspended, pause: () => assert.fail("no second try") }), null)
+})
+
+test("with staging suspended, the web takes the commit of the phones and the API waits", () => {
+  assert.equal(productionTarget({ name: "web", staged: "b", app: "c" }), "b")
+  assert.equal(productionTarget({ name: "web", staged: null, app: "c" }), "c")
+  assert.equal(productionTarget({ name: "web", staged: null, app: null }), null)
+  assert.equal(productionTarget({ name: "api", staged: null, app: "c" }), null)
 })
 
 test("Android and iPhone share the next version, and each store keeps its counter", () => {

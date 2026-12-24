@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { IN_REVIEW } from "./app-store-review.mjs"
 import { apiClient, appStoreToken } from "./lib/app-store-connect.mjs"
 
 const STORE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../apps/mobile/store")
@@ -51,6 +52,7 @@ export const pushAppStoreListing = async ({ createToken, appId = "6831372835", v
   const hasReadyForSale = versions.some((v) => v.attributes?.appStoreState === "READY_FOR_SALE")
   const target = version ? versions.find((v) => v.attributes?.versionString === version) : versions.find((v) => EDITABLE_STATES.has(v.attributes?.appStoreState))
   if (!target) throw new Error(`no matching App Store version (${version ?? "editable"})`)
+  if (IN_REVIEW.has(target.attributes.appStoreState)) return { versionId: target.id, versionString: target.attributes.versionString, locales: [] }
 
   if (!promotionalOnly) {
     const infos = await client.getAll(`/v1/apps/${appId}/appInfos`)
@@ -127,5 +129,5 @@ if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
   if (dryRun) { console.log(`Validated App Store listing (${appId}): ${entries.map((e) => e.locale).join(", ")}`); process.exit(0) }
   const creds = loadAscCredentials()
   const out = await pushAppStoreListing({ createToken: () => appStoreToken(creds), appId, version, promotionalOnly, include65 })
-  console.log(`Updated and verified App Store version ${out.versionString} (${out.locales.join(", ")})`)
+  console.log(out.locales.length > 0 ? `Updated and verified App Store version ${out.versionString} (${out.locales.join(", ")})` : `App Store version ${out.versionString} waits for review, so its listing stays as it is`)
 }

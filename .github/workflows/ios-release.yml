@@ -313,6 +313,20 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      # Apple refuses an update with no "What's New", and the pictures belong to one version.
+      - name: Put the store texts and pictures on the version
+        env:
+          ORBIT_IOS_APP_STORE_ID: ${{ vars.ORBIT_IOS_APP_STORE_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+          ORBIT_ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ORBIT_ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ORBIT_ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+          APP_VERSION: ${{ inputs.app_version }}
+        run: |
+          node tools/app-store-review.mjs prepare --app-id "$ORBIT_IOS_APP_STORE_ID" --version "$APP_VERSION"
+          node tools/app-store-listing.mjs --include-65 --version "$APP_VERSION"
       - name: Submit for review with automatic release
         env:
           ORBIT_IOS_APP_STORE_ID: ${{ vars.ORBIT_IOS_APP_STORE_ID }}
