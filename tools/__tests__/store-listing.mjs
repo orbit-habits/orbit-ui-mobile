@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { loadAppStoreSource, pushAppStoreListing } from "../app-store-listing.mjs"
-import { loadPlaySource, pushGooglePlayListing } from "../google-play-listing.mjs"
+import { loadPlaySource, pushGooglePlayListing, writePlayNews } from "../google-play-listing.mjs"
 import { check, REPO_ROOT, stage, T } from "./_harness.mjs"
 
 const pngHeader = (file) => { const b = readFileSync(file); return { width: b.readUInt32BE(16), height: b.readUInt32BE(20), colorType: b[25] } }
@@ -16,6 +17,10 @@ export const cases = async () => {
 
   const storeDir = join(REPO_ROOT, "apps/mobile/store")
   const playEntries = loadPlaySource(storeDir)
+  const news = mkdtempSync(join(tmpdir(), "play-news-"))
+  writePlayNews(news, storeDir)
+  T("google-play-listing: the news of the version goes to one file for each language",
+    playEntries.every(({ locale, data }) => readFileSync(join(news, `whatsnew-${locale}`), "utf8") === data.whatsNew))
   const ascEntries = loadAppStoreSource(storeDir, true)
   const fits = (files, width, height) => files.every((f) => { const p = pngHeader(f); return p.width === width && p.height === height && p.colorType === 2 })
   const dimsOk = playEntries.every(({ images: i }) => pngHeader(i.icon[0]).width === 512 && fits(i.featureGraphic, 1024, 500) && fits(i.phoneScreenshots, 1080, 1920) && fits(i.sevenInchScreenshots, 1920, 1080) && fits(i.tenInchScreenshots, 2560, 1440)) &&
@@ -24,6 +29,8 @@ export const cases = async () => {
   const rejects = async (run, re) => { try { await run() } catch (e) { return re.test(e.message) } return false }; const bad = (i, over) => dirname(["en-US", "pt-BR"].map((l) => stage(`bad-${i}/${l}.json`, JSON.stringify({ ...JSON.parse(readFileSync(join(storeDir, `${l}.json`), "utf8")), ...over })))[0])
   T("store-listing: validators reject a 31 character name, a wrong-store term and missing images", await rejects(() => loadPlaySource(bad(0, { name: "x".repeat(31) })), /exceeds limit/) && await rejects(() => loadAppStoreSource(bad(1, { name: "x".repeat(31) })), /exceeds limit/) && await rejects(() => loadPlaySource(bad(2, { fullDescription: "On the App Store." })), /Apple platform/) &&
     await rejects(() => loadAppStoreSource(bad(3, { fullDescription: "On Google Play." })), /non-Apple/) && await rejects(() => loadPlaySource(bad(4, {})), /missing image/) && await rejects(() => loadAppStoreSource(bad(5, {})), /missing image/))
+
+  T("store-listing: news over the limit of Google Play is refused", await rejects(() => loadPlaySource(bad(6, { whatsNew: "x".repeat(501) })), /1 to 500 characters/))
 
   const playState = { listings: new Map(), images: new Map(), calls: [], edits: 0, committed: [], deleted: [] }
   const playSend = async (url, init) => {

@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 import { sign } from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const STORE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../apps/mobile/store")
 const LOCALES = ["en-US", "pt-BR"]
-const USAGE = `usage: google-play-listing.mjs [--dry-run] [--package <id>]\n\n  Pushes apps/mobile/store/{en-US,pt-BR}.json and apps/mobile/store/images/ to Google Play\n  listings and images only (never tracks or countries), commits the edit, and reads it back.`
+const USAGE = `usage: google-play-listing.mjs [--dry-run] [--package <id>]\n       google-play-listing.mjs --news <directory>   write only the news of the version, one file for each language\n\n  Pushes apps/mobile/store/{en-US,pt-BR}.json and apps/mobile/store/images/ to Google Play\n  listings and images only (never tracks or countries), commits the edit, and reads it back.`
 
 export const loadPlaySource = (storeDir = STORE_DIR) => LOCALES.map((locale) => {
   const data = JSON.parse(readFileSync(join(storeDir, `${locale}.json`), "utf8"))
   if (data.name.length > 30 || data.shortDescription.length > 80 || data.fullDescription.length > 4000) throw new Error(`${locale}: Play text exceeds limit`)
+  if (!data.whatsNew || data.whatsNew.length > 500) throw new Error(`${locale}: Google Play takes news of 1 to 500 characters. Change whatsNew in apps/mobile/store/${locale}.json`)
   if (/\b(iPhone|iPad|App Store|Apple Account|Conta Apple)\b/i.test(`${data.name}\n${data.shortDescription}\n${data.fullDescription}`)) throw new Error(`${locale}: Play text mentions Apple platform terms`)
   const slugs = data.frames.map((f) => `${f.slug}.png`)
   const images = {
@@ -23,6 +24,12 @@ export const loadPlaySource = (storeDir = STORE_DIR) => LOCALES.map((locale) => 
   for (const list of Object.values(images)) for (const file of list) if (!existsSync(file)) throw new Error(`missing image: ${file}`)
   return { locale, data, images }
 })
+
+/** The news of the version in the files that the upload action reads: https://github.com/r0adkll/upload-google-play#whatsnewdirectory */
+export const writePlayNews = (directory, storeDir = STORE_DIR) => {
+  mkdirSync(directory, { recursive: true })
+  for (const { locale, data } of loadPlaySource(storeDir)) writeFileSync(join(directory, `whatsnew-${locale}`), data.whatsNew)
+}
 
 const b64u = (v) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url")
 
@@ -86,11 +93,14 @@ if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
   if (args.includes("--help") || args.includes("-h")) { console.log(USAGE); process.exit(0) }
   let dryRun = false
   let packageName = "org.useorbit.app"
+  let news = null
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--dry-run") dryRun = true
     else if (args[i] === "--package" && args[i + 1]) packageName = args[++i]
+    else if (args[i] === "--news" && args[i + 1]) news = args[++i]
     else { console.error(`google-play-listing: invalid option ${args[i]}\n${USAGE}`); process.exit(2) }
   }
+  if (news) { writePlayNews(news); process.exit(0) }
   const entries = loadPlaySource()
   if (dryRun) { console.log(`Validated Google Play listing (${packageName}): ${entries.map((e) => e.locale).join(", ")}`); process.exit(0) }
   if (!process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON) { console.error("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is required"); process.exit(2) }
