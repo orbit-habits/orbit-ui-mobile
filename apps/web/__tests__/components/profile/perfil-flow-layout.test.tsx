@@ -65,6 +65,8 @@ describe('Perfil flow rules in Chromium', () => {
     const page = await openRulePage(browser, stylesheet, 360, markupOf(flow, locale))
     try {
       await page.setViewportSize({ width: 360, height: 360 })
+      // WHY: on a busy CI runner the page can lay out at the old height when the field scrolls, so the desk has nothing to scroll yet and the field stays under the main button. https://playwright.dev/docs/api/class-page#page-wait-for-function
+      await page.waitForFunction(() => window.innerHeight === 360 && matchMedia('(max-height: 520px)').matches)
       await page.locator('textarea, input').first().focus()
       await page.evaluate(() => new Promise<void>((done) => { document.querySelector('textarea, input')!.scrollIntoView({ block: 'nearest' }); requestAnimationFrame(() => requestAnimationFrame(() => done())) }))
       const view = await page.evaluate(() => {

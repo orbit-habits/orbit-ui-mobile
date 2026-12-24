@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { motion } from 'motion/react'
 import { motionPresets } from '@orbit/shared/theme'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
+import { useKeyboardViewportOn } from '@/hooks/use-keyboard-viewport'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -41,6 +42,9 @@ function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonl
   const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
   const preset = motionPresets['route-push']
   const timing = reducedMotion ? preset.reducedMotion : preset
+  // WHY: the popup lives in a portal, outside the shell that answers the on-screen keyboard, so it answers the keyboard itself. https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport
+  const [popup, setPopup] = useState<HTMLDivElement | null>(null)
+  useKeyboardViewportOn(popup)
   useLayoutEffect(() => {
     useUIStore.getState().registerOpenOverlay(overlayId)
     return () => useUIStore.getState().unregisterOpenOverlay(overlayId)
@@ -49,7 +53,7 @@ function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonl
     <OrbitOverlayLayer>
       <Dialog.Root open modal onOpenChange={(open: boolean) => { if (!open) onDismiss() }}>
         <Dialog.Portal>
-          <Dialog.Popup aria-label={label} data-flow-screen="" initialFocus={initialFocus ? () => initialFocus() ?? true : undefined} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]">
+          <Dialog.Popup ref={setPopup} aria-label={label} data-flow-screen="" initialFocus={initialFocus ? () => initialFocus() ?? true : undefined} className="fixed inset-0 z-modal flex flex-col bg-[var(--bg)]">
             <motion.div
               data-flow-screen-motion=""
               data-enter-duration={timing.enterDuration}

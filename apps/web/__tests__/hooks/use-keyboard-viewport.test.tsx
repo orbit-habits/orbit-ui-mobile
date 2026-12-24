@@ -5,11 +5,11 @@ import { isKeyboardViewportOpen, subscribeKeyboardViewport, useKeyboardViewport 
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-function KeyboardForm() {
+function KeyboardForm({ footRoom }: Readonly<{ footRoom?: number }>) {
   const rootRef = useRef<HTMLDivElement>(null)
   useKeyboardViewport(rootRef)
   return <div ref={rootRef} data-testid="keyboard-form">
-    <div data-testid="fields" style={{ overflowY: 'auto' }}><textarea aria-label="Message" /></div>
+    <div data-testid="fields" style={{ overflowY: 'auto', scrollPaddingBottom: footRoom }}><textarea aria-label="Message" /></div>
     <footer><button type="button">Send</button></footer>
   </div>
 }
@@ -108,6 +108,21 @@ describe('Keyboard viewport', () => {
     expect(field.getBoundingClientRect().bottom).toBeLessThanOrEqual(420 - 100 - 24)
     act(() => resize(740))
     expect(root.style.height).toBe('')
+  })
+
+  it('keeps the field above the room that the scroller saves for its sticky main button', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    const { resize } = createViewport()
+    render(<KeyboardForm footRoom={72} />)
+    const scroller = screen.getByTestId('fields')
+    const field = screen.getByRole('textbox', { name: 'Message' })
+    Object.defineProperty(scroller, 'clientHeight', { get: () => document.documentElement.clientHeight - 100 })
+    vi.spyOn(scroller, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 360, scroller.clientHeight))
+    vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(16, 220 - scroller.scrollTop, 328, 72))
+    act(() => field.focus())
+    layoutViewportHeight(420)
+    act(() => resize(420))
+    expect(field.getBoundingClientRect().bottom).toBeLessThanOrEqual(420 - 100 - 72)
   })
 
   it('clears a keyboard height when pinch zoom takes over', () => {
