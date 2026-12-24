@@ -18,14 +18,11 @@ const views = [{ name: 'Today', radio: en.habits.viewToday }, { name: 'All', rad
 async function reachable(page: Page) {
   const entry = page.getByRole('button', TALK).filter({ visible: true }).first()
   await expect(entry, 'a person has a way to the conversation').toBeVisible()
-  const box = (await entry.boundingBox())!
-  expect(box.width).toBeGreaterThanOrEqual(44)
-  expect(box.height).toBeGreaterThanOrEqual(44)
-  const hit = await page.evaluate(({ x, y }) => {
-    const top = document.elementFromPoint(x, y)
-    return top?.closest('button')?.getAttribute('aria-label') ?? null
-  }, { x: box.x + box.width / 2, y: box.y + box.height / 2 })
-  expect(hit, 'the centre of the entry takes the press').toBe(TALK.name)
+  await expect.poll(async () => {
+    const box = (await entry.boundingBox())!
+    const name = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null, { x: box.x + box.width / 2, y: box.y + box.height / 2 })
+    return { name, large: box.width >= 44 && box.height >= 44 }
+  }, { message: 'the entry is 44 or more, and its centre takes the press' }).toEqual({ name: TALK.name, large: true })
 }
 
 async function createStaysReachable(page: Page) {
