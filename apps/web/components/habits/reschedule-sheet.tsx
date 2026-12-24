@@ -188,7 +188,11 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
         />
       )
     }
-    return null
+    return (
+      <p data-testid="reschedule-error" style={{ fontFamily: 'var(--font-sans)', fontSize: 14, lineHeight: 1.55, color: 'var(--fg-2)' }}>
+        {t('habits.reschedule.error')}
+      </p>
+    )
   }
 
   return (

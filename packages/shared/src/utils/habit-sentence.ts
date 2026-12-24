@@ -1,7 +1,7 @@
 import { formatConjunctionList } from './conjunction-list'
 import { describeHabitResult, formatHabitCadence, optimisticHabitResult } from './habit-flow'
 import type { HabitFlowOptionalId, HabitFlowStepKey } from './habit-flow-navigation'
-import { formatLocaleDate } from './locale-format'
+import { formatLocaleDate, formatLocaleDayInSentence, formatLocaleDayMonth } from './locale-format'
 
 const WORD = '\u0000'
 
@@ -189,9 +189,11 @@ export function describeReminderTimes(minutes: readonly number[], translate: Tra
   const unique = [...new Set(minutes)].sort((a, b) => a - b)
   return join(unique.map((value) => {
     if (value === 0) return translate('habits.sentence.atTime')
-    if (value % 1440 === 0) return translate('habits.sentence.beforeDays', { count: value / 1440 })
-    if (value % 60 === 0) return translate('habits.sentence.beforeHours', { count: value / 60 })
-    return translate('habits.sentence.beforeMinutes', { count: value })
+    const side = value < 0 ? 'after' : 'before'
+    const distance = Math.abs(value)
+    if (distance % 1440 === 0) return translate(`habits.sentence.${side}Days`, { count: distance / 1440 })
+    if (distance % 60 === 0) return translate(`habits.sentence.${side}Hours`, { count: distance / 60 })
+    return translate(`habits.sentence.${side}Minutes`, { count: distance })
   }))
 }
 
@@ -222,6 +224,8 @@ export interface HabitSentenceFormValues {
 export interface HabitSentenceContext {
   translate: Translate
   locale: string
+  /** The day of the account, for the year of a date. Null until the profile loads. */
+  today: string | null
   displayTime: (time: string | null | undefined) => string
   /** The reminder times in minutes before the time. */
   reminderTimes: readonly number[]
@@ -231,6 +235,8 @@ export interface HabitSentenceContext {
   /** The time that stands in the sentence while the hour is in change and the form holds none. */
   timeFallback?: string
 }
+
+const dateWords = (date: string, today: string | null, locale: string): string => (today ? formatLocaleDayInSentence(date, today, locale) : formatLocaleDayMonth(date, locale))
 
 /** The sentence input of the form values: the repeat or the date in words, the time, the reminders and the optional pieces. */
 export function habitSentenceInputFromForm(values: Readonly<HabitSentenceFormValues>, context: Readonly<HabitSentenceContext>): HabitSentenceInput {
@@ -255,7 +261,7 @@ export function habitSentenceInputFromForm(values: Readonly<HabitSentenceFormVal
     itemType: values.itemType,
     isGeneral: values.isGeneral,
     isBadHabit: values.isBadHabit === true,
-    when: cadence || (dated ? formatLocaleDate(dueDate, locale, { day: 'numeric', month: 'long' }) : ''),
+    when: cadence || (dated ? dateWords(dueDate, context.today, locale) : ''),
     whenIsDate: !cadence && dated,
     time: dueTime ? displayTime(dueTime) : '',
     reminders,

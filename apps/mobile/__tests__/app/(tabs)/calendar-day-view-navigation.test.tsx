@@ -28,34 +28,6 @@ let calendarDayMap = new Map<string, CalendarDayEntry[]>()
 const mockLogHabit = vi.fn(async () => {})
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
-vi.mock('react-native', async () => {
-  const ReactLib = require('react')
-  const reactNative = await import('../../../test-mocks/react-native')
-
-  function FlatListWithVirtualParts({
-    ListHeaderComponent,
-    ListFooterComponent,
-    ...props
-  }: Readonly<{
-    ListHeaderComponent?: React.ReactNode
-    ListFooterComponent?: React.ReactNode
-    [key: string]: unknown
-  }>) {
-    return ReactLib.createElement(
-      'FlatList',
-      props,
-      ReactLib.isValidElement(ListHeaderComponent) ? ListHeaderComponent : null,
-      ReactLib.isValidElement(ListFooterComponent) ? ListFooterComponent : null,
-    )
-  }
-
-  return {
-    ...reactNative,
-    FlatList: FlatListWithVirtualParts,
-    default: { ...reactNative.default, FlatList: FlatListWithVirtualParts },
-  }
-})
-
 vi.mock('expo-router', () => ({
   useIsFocused: () => true,
   useRouter: () => ({ push: mockPush, replace: vi.fn(), back: vi.fn() }),

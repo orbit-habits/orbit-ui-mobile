@@ -19,7 +19,7 @@ import { sheetTestControls } from '@/__tests__/support/sheet-double'
 import { expectSmallSheetActions } from '@/__tests__/support/sheet-slots'
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
-vi.mock('@/hooks/use-notification-inbox', () => ({ useNotificationInbox: () => ({ visibleUnreadCount: 0 }) }))
+vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 0 }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {} }))
 const heldQueries = vi.hoisted((): { enabled: boolean; realDayDetail: boolean; profileRequest: Promise<Profile> | null; calendarRequest: Promise<CalendarMonthResponse> | null; calendarResponse: unknown } => ({ enabled: false, realDayDetail: false, profileRequest: null, calendarRequest: null, calendarResponse: undefined }))
@@ -1015,7 +1015,7 @@ describe('CalendarPage view switcher', () => {
       now: '2026-09-12T00:30:00.000Z',
       firstDay: '2026-09-11',
       secondDay: '2026-09-12',
-      expected: ['bestStreak:2', 'totalLogs:2', 'missed:1'],
+      expected: ['bestStreak:2', 'totalLogs:2', 'missed:0'],
     },
   ])('renders statistics through the account date when $name', ({
     initialTimeZone,

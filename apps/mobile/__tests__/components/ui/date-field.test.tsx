@@ -38,6 +38,15 @@ function render(element: React.ReactElement) {
   return tree
 }
 
+it('writes the names of the week days as they are, not in capitals', () => {
+  const tree = render(<DateField value="2025-06-15" onChange={vi.fn()} />)
+  TestRenderer.act(() => tree.root.findAllByType(Pressable)[0].props.onPress())
+  const texts = tree.root.findAll((node: any) => String(node.type) === 'Text')
+  expect(texts.length).toBeGreaterThan(30)
+  expect(texts.filter((text: any) => flatten(text.props.style).textTransform)).toEqual([])
+  TestRenderer.act(() => tree.unmount())
+})
+
 function pressScaleLayer(target: any) {
   const face = pressFace(target)
   if (face) return face

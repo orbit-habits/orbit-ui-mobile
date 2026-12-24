@@ -6,6 +6,7 @@ import {
   type ApplyOnboardingHabit,
   type ApplyOnboardingRequest,
 } from '../types/onboarding'
+import { formatAPIDate } from '../utils/dates'
 import { isRecord } from '../utils/is-record'
 
 export const ONBOARDING_DRAFT_STORAGE_VERSION = 3
@@ -16,6 +17,8 @@ type OnboardingDraftSet = (
     | ((state: OnboardingDraftState) => Partial<OnboardingDraftState>),
   replace?: false,
 ) => void
+
+type BufferedHabitInput = ApplyOnboardingHabit & { monthDays?: number[] }
 
 type OnboardingDraftGet = () => OnboardingDraftState
 
@@ -38,8 +41,8 @@ export interface OnboardingDraftState extends PersistedOnboardingDraft {
   accountKey: string | null
   introSeen: boolean
   setAccountScope: (accountKey: string | null, preserveAnonymousDraft?: boolean) => void
-  bufferHabit: (habit: ApplyOnboardingHabit) => number
-  replaceHabit: (habitIndex: number, habit: ApplyOnboardingHabit) => void
+  bufferHabit: (habit: BufferedHabitInput) => number
+  replaceHabit: (habitIndex: number, habit: BufferedHabitInput) => void
   bufferFirstLog: (habitIndex: number, date: string) => void
   bufferGoal: (goal: CreateGoalRequest | null) => void
   bufferWeekStartDay: (day: OnboardingWeekStartDay) => void
@@ -142,6 +145,14 @@ export function buildApplyOnboardingPayload(
   }
 }
 
+// WHY: The apply endpoint takes no days of the month, and a monthly habit repeats on the day of its due date. https://github.com/orbit-habits/orbit-api/blob/main/src/Orbit.Application/Profile/Commands/ApplyOnboardingCommand.cs
+function toBufferedHabit({ monthDays, ...habit }: BufferedHabitInput, today: Date): ApplyOnboardingHabit {
+  if (!monthDays?.length) return habit
+  const next = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  while (!monthDays.includes(next.getDate())) next.setDate(next.getDate() + 1)
+  return { ...habit, dueDate: formatAPIDate(next) }
+}
+
 export function createOnboardingDraftState(
   set: OnboardingDraftSet,
   get: OnboardingDraftGet,
@@ -160,14 +171,14 @@ export function createOnboardingDraftState(
 
     bufferHabit: (habit) => {
       const index = get().habits.length
-      set((state) => ({ habits: [...state.habits, { ...habit }] }))
+      set((state) => ({ habits: [...state.habits, toBufferedHabit(habit, new Date())] }))
       return index
     },
 
     replaceHabit: (habitIndex, habit) =>
       set((state) => ({
         habits: state.habits.map((current, index) =>
-          index === habitIndex ? { ...habit } : current,
+          index === habitIndex ? toBufferedHabit(habit, new Date()) : current,
         ),
       })),
 

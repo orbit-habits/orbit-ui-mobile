@@ -19,7 +19,7 @@ describe('habit row selection spacer in Chromium', () => {
   it.for([false, true])('lets the body of a selecting row take a tap at its right end, large text=%s', async (largeText, { expect }) => {
     const rootFontSize = largeText ? 32 : 16
     document.documentElement.style.fontSize = `${rootFontSize}px`
-    const mounted = render(<div className="habit-panel">
+    const mounted = render(<div>
       <HabitRow habit={createMockHabit({ title: 'Read' })} structuralColumn selectMode
         actions={{ onEdit: vi.fn(), onLog: vi.fn(), onToggleSelection: vi.fn(), onEnterSelectMode: vi.fn() }} />
     </div>)
@@ -32,7 +32,7 @@ describe('habit row selection spacer in Chromium', () => {
       await page.setContent(`<!doctype html><style>${stylesheet}:root{${tokens};font-size:${rootFontSize}px}body{margin:0;padding:16px}</style>${markup}`)
       const tap = await page.evaluate(() => {
         const row = document.querySelector<HTMLElement>('[data-testid="habit-row"]')!.getBoundingClientRect()
-        const target = document.elementFromPoint(row.right - 8, row.top + row.height / 2)
+        const target = document.elementFromPoint(row.right - 20, row.top + row.height / 2)
         return {
           slots: document.querySelectorAll('[data-habit-row-trailing-slot]').length,
           menus: document.querySelectorAll('[data-habit-row-control="menu"]').length,

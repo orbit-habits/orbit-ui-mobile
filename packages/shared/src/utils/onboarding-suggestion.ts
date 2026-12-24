@@ -72,7 +72,7 @@ function editSchedule(
     case 'mode':
       return changeOnboardingScheduleMode(schedule, edit.mode)
     case 'frequencyUnit':
-      return { ...schedule, frequencyUnit: edit.frequencyUnit, days: [], isGeneral: false }
+      return { ...schedule, frequencyUnit: edit.frequencyUnit, days: [], monthDays: undefined, isGeneral: false }
     case 'quantity':
       return { ...schedule, frequencyQuantity: edit.frequencyQuantity }
     case 'intervalWeeks':

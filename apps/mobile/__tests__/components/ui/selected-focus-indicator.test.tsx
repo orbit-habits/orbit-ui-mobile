@@ -56,7 +56,7 @@ describe('a focused selected control keeps its selection ring inside the focus r
     expect(style.borderWidth ?? 0).toBe(0)
     const word = (label: string) => StyleSheet.flatten(tree!.root.findAllByType('Text').find((node: { props: { children: unknown; testID?: string } }) => node.props.children === label && node.props.testID !== 'segment-measure')!.props.style).color
     expect(word('One')).toBe(tokens.fg1)
-    expect(word('Two')).toBe(tokens.fg4)
+    expect(word('Two')).toBe(tokens.trackEmpty)
     TestRenderer.act(() => tree!.unmount())
   })
 })

@@ -12,6 +12,7 @@ import { TopBar } from '@/components/kit/top-bar'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { ChevronLeft, ChevronRight, MoreVertical, Search, X } from '@/components/ui/icons'
+import { Input } from '@/components/ui/input'
 import { plural } from '@/lib/plural'
 import { NotificationBell } from '@/components/navigation/notification-bell'
 import { useColorScheme } from '@/hooks/use-color-scheme'
@@ -82,18 +83,34 @@ export function TodayDayRow({ nav, done, total, menu }: Readonly<{
   menu: Readonly<TodayDateControlProps>
 }>) {
   const t = useTranslations()
-  const label = nav.isTodaySelected || nav.isTomorrow || !nav.shortDayName ? nav.numericDate : `${nav.shortDayName}, ${nav.numericDate}`
   return (
     <div className="k-daytop lg:pointer-events-none lg:relative lg:z-[6] lg:-mt-12 lg:flex lg:h-12 lg:items-center lg:justify-end lg:pe-12 lg:ps-0" data-today-date-row="">
       <div className="k-when lg:pointer-events-auto lg:m-0 lg:gap-3 lg:[&>b]:ml-6">
         <button type="button" className="k-ib" aria-label={nav.previousLabel} onClick={nav.onGoToPreviousDay}><ChevronLeft size={16} strokeWidth={2} aria-hidden="true" /></button>
-        <button type="button" data-today-date="" className="min-h-[44px] whitespace-nowrap px-1" aria-label={`${nav.dayName}, ${nav.numericDate}${nav.isTodaySelected ? '' : `, ${nav.goToTodayLabel}`}`} aria-disabled={nav.isTodaySelected} onClick={() => { if (!nav.isTodaySelected) nav.onGoToToday() }}>{label}</button>
+        <button type="button" data-today-date="" className="min-h-[44px] min-w-0 truncate px-1" aria-label={`${nav.dayName}, ${nav.numericDate}${nav.isTodaySelected ? '' : `, ${nav.goToTodayLabel}`}`} aria-disabled={nav.isTodaySelected} onClick={() => { if (!nav.isTodaySelected) nav.onGoToToday() }}>{nav.rowDate.weekday ? <span className="max-[374px]:hidden">{nav.rowDate.weekday}, </span> : null}{nav.rowDate.date}</button>
         <button type="button" className="k-ib" aria-label={nav.nextLabel} disabled={nav.nextDisabled} onClick={nav.onGoToNextDay}><ChevronRight size={16} strokeWidth={2} aria-hidden="true" /></button>
         <b>{nav.isTomorrow ? nav.dayName : t('habits.rowProgress', { done, total })}</b>
         <ListMenu {...menu} />
       </div>
     </div>
   )
+}
+
+/** The field that filters the habits of the list in place. Each view of the list shows it at all times. */
+export function ListFilter({ text, onText, onClear }: Readonly<{ text: string; onText: (text: string) => void; onClear: () => void }>) {
+  const t = useTranslations()
+  return (
+    <div className="k-daytop k-list-filter" data-list-filter="">
+      <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} onChange={onText} onCancel={onClear} autoComplete="off"
+        trailing={text ? <button type="button" className="k-ib" aria-label={t('common.clear')} onClick={onClear}><X size={16} strokeWidth={2} aria-hidden="true" /></button> : null} />
+    </div>
+  )
+}
+
+/** The filter field while the list loads: the same line, held still. */
+export function ListFilterLoading() {
+  const t = useTranslations()
+  return <div className="k-daytop k-list-filter" aria-hidden="true"><div className="k-field" style={{ minHeight: 48 }}><span className="text-[17px] leading-6 text-[var(--fg-3)]">{t('habits.search.title')}</span></div></div>
 }
 
 function ListMenu(props: Readonly<TodayDateControlProps>) {

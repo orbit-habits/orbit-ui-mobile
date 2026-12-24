@@ -4,11 +4,11 @@ import { motionSprings, resolveMotionPreset } from '@orbit/shared/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useListBulk } from '@/components/motion/list-scope'
 
-export function HabitListMotionRow({ id, phase, offset, itemIds, measure, children, positionMotion = true }: Readonly<{
+export function HabitListMotionRow({ id, phase, shift, turn, measure, children, positionMotion = true }: Readonly<{
   id: string
   phase: 'present' | 'enter' | 'exit'
-  offset: number | null
-  itemIds: readonly string[]
+  shift: number
+  turn: number
   measure: (id: string, height: number) => void
   children: ReactNode
   positionMotion?: boolean
@@ -23,20 +23,16 @@ export function HabitListMotionRow({ id, phase, offset, itemIds, measure, childr
   }
   const opacity = useSharedValue(1)
   const translation = useSharedValue(0)
-  const previousPosition = useRef({ offset, itemIds })
+  const movedTurn = useRef(turn)
   const enter = resolveMotionPreset('list-enter', reduced)
   const exit = resolveMotionPreset('list-exit', reduced)
   useLayoutEffect(() => {
-    const previous = previousPosition.current
-    previousPosition.current = { offset, itemIds }
+    if (turn === 0 || turn === movedTurn.current) return
+    movedTurn.current = turn
     if (reduced || bulk || !positionMotion) { translation.value = 0; return }
-    const sameOrder = previous.itemIds.length === itemIds.length &&
-      previous.itemIds.every((itemId, index) => itemId === itemIds[index])
-    if (!sameOrder && previous.offset !== null && offset !== null && previous.offset !== offset) {
-      translation.value += previous.offset - offset
-      translation.value = withSpring(0, { ...motionSprings.soft, overshootClamping: true })
-    }
-  }, [bulk, itemIds, offset, positionMotion, reduced, translation])
+    translation.value += shift
+    translation.value = withSpring(0, { ...motionSprings.soft, overshootClamping: true })
+  }, [bulk, positionMotion, reduced, shift, translation, turn])
   useEffect(() => {
     if (exitAtOnce) {
       opacity.value = 0

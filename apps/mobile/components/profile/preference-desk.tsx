@@ -46,7 +46,7 @@ function ZoneRow({ zone, index, on, locale, time, onPress }: Readonly<ZoneRowPro
     <Press ref={anchor} collapsable={false} accessibilityRole="radio" accessibilityLabel={`${city}, ${time}`} accessibilityState={{ checked: on }} onPress={onPress} style={styles.row}>
       <Text style={[kitType.row, styles.city, { color: tokens.fg1 }]}>{city}</Text>
       <Text style={[kitType.note, { color: tokens.fg3 }]}>{time}</Text>
-      <View style={[styles.circle, on ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.fg4 }]}>
+      <View style={[styles.circle, on ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.trackEmpty }]}>
         {on ? <Check size={16} color={tokens.bg} strokeWidth={3.2} /> : null}
       </View>
     </Press>

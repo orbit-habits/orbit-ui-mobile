@@ -500,7 +500,6 @@ function createStyles(tokens: AppTokens) {
       color: tokens.fg3,
       fontFamily: 'Geist_400Regular',
       fontSize: 12,
-      textTransform: 'uppercase',
       fontVariant: ['tabular-nums'],
       textAlign: 'center',
     },

@@ -44,7 +44,7 @@ function ViewWord<TValue extends string>({ option, selected, disabled, look, onC
     <Primitive.Item value={option.value} disabled={disabled} asChild>
       <Press hitSlop={HALF_GAP} onFocus={onFocus} focusable={focusable} ref={elementRef} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }} disabled={disabled}
         testID={`segment-${option.value}-${selected ? 'selected' : 'unselected'}-${disabled ? 'disabled' : 'enabled'}`} style={[styles.option, disabled ? styles.disabled : null]}>
-        <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[look, { color: selected ? tokens.fg1 : tokens.fg4 }]}>{option.label}</Text>
+        <Text maxFontSizeMultiplier={KIT_FONT_SCALE} style={[look, { color: selected ? tokens.fg1 : tokens.trackEmpty }]}>{option.label}</Text>
       </Press>
     </Primitive.Item>
   )

@@ -8,7 +8,6 @@ export interface TypeRole {
   readonly weight: 400 | 500 | 600 | 700
   readonly lineHeight?: number
   readonly letterSpacingEm?: number
-  readonly uppercase?: boolean
   readonly tabularNums?: boolean
   readonly colorToken: TypeRoleColor
 }

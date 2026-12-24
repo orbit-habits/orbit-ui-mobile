@@ -59,6 +59,7 @@ export const tagKeys = {
 export const notificationKeys = {
   all: ['notifications'] as const,
   lists: () => [...notificationKeys.all, 'list'] as const,
+  older: () => [...notificationKeys.lists(), 'older'] as const,
   list: (filters: Record<string, unknown>) => [...notificationKeys.lists(), filters] as const,
 }
 

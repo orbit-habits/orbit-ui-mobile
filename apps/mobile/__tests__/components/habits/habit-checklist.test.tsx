@@ -274,6 +274,14 @@ describe('HabitChecklist editable rows', () => {
     expect(StyleSheet.flatten(control.props.style as ViewStyle)).toMatchObject({ borderBottomWidth: 1.5, position: 'relative' })
   })
 
+  it('shows the whole text of a long item on more lines, and keeps it one logical line', () => {
+    const tree = renderChecklist()
+    const field = itemInputs(tree)[0]!
+    expect(field.props).toMatchObject({ multiline: true, scrollEnabled: false, submitBehavior: 'blurAndSubmit' })
+    TestRenderer.act(() => field.props.onChangeText('Pack\nthe bag'))
+    expect(itemInputs(tree)[0]!.props.value).toBe('Pack the bag')
+  })
+
   it.each(['dark', 'light'] as const)('uses a disabled ghost small pill and adds trimmed text by press and keyboard in %s', (mode) => {
     themeState.mode = mode
     const tree = renderChecklist()

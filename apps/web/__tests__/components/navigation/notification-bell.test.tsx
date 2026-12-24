@@ -38,17 +38,18 @@ vi.mock('next-intl', async () => {
   }
   return { useTranslations: () => translators[state.locale === 'pt-BR' ? 'pt-BR' : 'en'] }
 })
-vi.mock('@/hooks/use-notifications', () => ({
-  useNotifications: () => ({ ...state }),
+vi.mock('@/hooks/use-notifications', async (original) => ({
+  useOlderNotifications: (await original<typeof import('@/hooks/use-notifications')>()).useOlderNotifications,
+  useNotifications: () => ({ ...state, data: { items: state.notifications, unreadCount: state.unreadCount } }),
   useMarkNotificationRead: () => ({ mutate: state.mark }),
   useMarkAllNotificationsRead: () => ({ mutate: state.markAll }),
   useDeleteNotification: () => ({ mutate: state.remove, mutateAsync: async (id: string) => state.remove(id) }),
   useDeleteAllNotifications: () => ({ mutate: state.clear }),
 }))
 
-function showInbox() {
+function showInbox(element = <><NotificationInbox /><NotificationDeleteNotice /></>) {
   const queryClient = new QueryClient()
-  return render(<><NotificationInbox /><NotificationDeleteNotice /></>, {
+  return render(element, {
     wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   })
 }
@@ -110,7 +111,7 @@ describe('alerts', () => {
         createMockNotification({ id: 'unknown', title: 'Unknown destination', url: '/unknown' }),
       ]
       state.unreadCount = 3
-      render(<><NotificationBell /><NotificationInbox /></>)
+      showInbox(<><NotificationBell /><NotificationInbox /></>)
       expect(screen.getByRole('button', { name: 'Alerts, 2 unread' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /^Retired notification\./ })).not.toBeInTheDocument()
       for (const title of ['Streak saved', 'Achievement earned', 'Unknown destination']) {
@@ -128,7 +129,7 @@ describe('alerts', () => {
       (url, index) => createMockNotification({ id: `retired-${index}`, url }),
     )
     state.unreadCount = 3
-    const { container } = render(<><NotificationBell /><NotificationInbox /></>)
+    const { container } = showInbox(<><NotificationBell /><NotificationInbox /></>)
     expect(screen.getByRole('button', { name: 'Alerts' })).toBeInTheDocument()
     expect(container.querySelector('[data-notification-dot]')).toBeNull()
     expect(screen.getByRole('heading', { name: en.notifications.empty })).toBeInTheDocument()
@@ -308,10 +309,12 @@ describe('alerts', () => {
     expect(state.refetch).toHaveBeenCalledOnce()
   })
 
-  it.each([1, 50])('renders the endpoint list of %s items without paging', (count) => {
-    seed(count)
+  it('draws the notices near the screen from the first one, with no way to load more', () => {
+    seed(50)
     showInbox()
-    expect(screen.getAllByRole('listitem')).toHaveLength(count)
+    const rows = screen.getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Alert 0')
+    expect(rows.length).toBeLessThan(50)
     expect(screen.queryByText(/load more/i)).toBeNull()
   })
 
@@ -319,7 +322,7 @@ describe('alerts', () => {
     seed(1)
     const view = showInbox()
     const row = screen.getByRole('listitem')
-    expect(row.querySelector('.k-unread')).not.toBeNull()
+    expect(row).toHaveClass('k-unread')
     expect(row.querySelector('[data-notification-title]')).toHaveStyle({ fontWeight: 600 })
     fireEvent.click(screen.getByRole('button', { name: 'Alert 0. unread. Progress' }))
     const detailAction = within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark as read' })
@@ -328,7 +331,7 @@ describe('alerts', () => {
     fireEvent.click(detailAction)
     view.rerender(<><NotificationInbox /><NotificationDeleteNotice /></>)
     expect(screen.queryByRole('button', { name: 'Mark as read' })).toBeNull()
-    expect(row.querySelector('.k-unread')).toBeNull()
+    expect(row).not.toHaveClass('k-unread')
     expect(row.querySelector('[data-notification-title]')).toHaveStyle({ fontWeight: 400 })
   })
 
@@ -397,7 +400,7 @@ describe('alerts', () => {
     for (const pill of actions.querySelectorAll('.orbit-pill-action')) expect(pill).toHaveAttribute('data-size', 'sm')
     expect(state.clear).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: messages.common.cancel }))
-    expect(screen.getAllByRole('listitem')).toHaveLength(50)
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Alert 0')
     deleteFromSheet('Alert 0')
     await chooseInboxAction(messages.notifications.deleteAll)
     fireEvent.click(screen.getByRole('button', { name: messages.notifications.deleteAllAction }))

@@ -15,7 +15,7 @@ type ReadOnlyVariant = Extract<ListRowProps, { readOnly: true }>
 type ActionVariant = Extract<ListRowProps, { readOnly?: false }>
 type ExpectedKeys =
   | 'icon' | 'textMode' | 'valueHidden' | 'valueTextMode' | 'personalExpanded' | 'title'
-  | 'wrapTitle' | 'accessibilityLabel' | 'expanded' | 'controls' | 'description'
+  | 'wrapTitle' | 'accessibilityLabel' | 'expanded' | 'controls' | 'description' | 'wrapDescription'
   | 'value' | 'wrapValue' | 'trailing' | 'danger' | 'chevron' | 'href'
   | 'onClick' | 'disabled' | 'placement' | 'toggle' | 'compact' | 'readOnly' | 'action'
 
@@ -71,6 +71,7 @@ export type ListRowTypeAssertionsWidthAssertions = [
   Assert<IsExactWidth<ListRowProps['expanded'], boolean | undefined>>,
   Assert<IsExactWidth<ListRowProps['controls'], string | undefined>>,
   Assert<IsExactWidth<ListRowProps['description'], string | undefined>>,
+  Assert<IsExactWidth<ListRowProps['wrapDescription'], boolean | undefined>>,
   Assert<IsExactWidth<ListRowProps['value'], string | React.ReactElement | undefined>>,
   Assert<IsExactWidth<ListRowProps['wrapValue'], boolean | undefined>>,
   Assert<IsExactWidth<ListRowProps['trailing'], React.ReactNode>>,

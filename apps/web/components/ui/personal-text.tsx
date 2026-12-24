@@ -3,6 +3,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type RefObject } from 'react'
 import { typeRoles, type TypeRole } from '@orbit/shared/theme'
 import { Text, useReadableLineHeight } from '@/components/ui/text'
+import { observeResize } from '@/lib/shared-resize-observer'
 
 export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
 
@@ -28,13 +29,12 @@ function useClampedText(ref: RefObject<HTMLSpanElement | null>, text: string, li
       onClampedChange(element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth || overflowingToken)
     }
     measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
+    const unobserve = observeResize(element, measure)
     document.fonts.addEventListener('loadingdone', measure)
     void document.fonts.ready.then(measure)
     return () => {
       active = false
-      observer.disconnect()
+      unobserve()
       document.fonts.removeEventListener('loadingdone', measure)
     }
   }, [ref, text, lines, expanded, onClampedChange])
@@ -48,10 +48,8 @@ function ScrollableToken({ children, accessibleName, className = '', ...props }:
     if (!element) return
     const measure = () => setOverflowing(element.scrollWidth > element.clientWidth)
     measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    observer.observe(element.firstElementChild!)
-    return () => observer.disconnect()
+    const stops = [observeResize(element, measure), observeResize(element.firstElementChild!, measure)]
+    return () => stops.forEach((stop) => stop())
   }, [])
   return <span {...props} ref={scrollerRef} tabIndex={overflowing ? 0 : undefined} role={overflowing ? 'region' : undefined} aria-label={accessibleName} className={`overflow-x-auto ${overflowing ? 'pointer-events-auto' : ''} ${className}`}><span className="inline-block">{children}</span></span>
 }

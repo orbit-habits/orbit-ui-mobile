@@ -54,7 +54,7 @@ export function useHabitSentencePieces(flow: GuidedFlow, formHelpers: HabitFormH
   const translate = (key: string, vars?: Record<string, string | number>) => t(key, vars)
   const title = step === 'what' ? values.title : flow.savedTitle(values.title, formHelpers.isGeneral)
   const input = habitSentenceInputFromForm({ ...values, title, isGeneral: formHelpers.isGeneral }, {
-    translate, locale, displayTime, reminderTimes: fields.reminderTimes, tags: tagNames, goals: goalTitles,
+    translate, locale, today: flow.today, displayTime, reminderTimes: fields.reminderTimes, tags: tagNames, goals: goalTitles,
     subHabitCount: (fields.subHabitTitles ?? []).filter((title) => title.trim() !== '').length,
     timeFallback: step === 'time' ? HOUR_FALLBACK : undefined,
   })
