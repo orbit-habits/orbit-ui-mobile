@@ -1,9 +1,9 @@
-import { Animated, Keyboard, Text } from 'react-native'
-import { motionPresets } from '@orbit/shared/theme'
+import { Keyboard, Text } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { ResultDialog } from '@/components/ui/result-dialog'
-import { nativeWindows, press, renderNavigation } from './navigation-render'
+import { useUIStore } from '@/stores/ui-store'
+import { nativeWindows, renderNavigation } from './navigation-render'
 
 const motion = vi.hoisted(() => ({ reduced: false }))
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => motion.reduced }))
@@ -13,7 +13,7 @@ type Tree = ReturnType<typeof renderNavigation>
 const byTestId = (tree: Tree, testID: string) => tree.hosts().find((node) => node.props.testID === testID)
 
 function result(overrides: Partial<Parameters<typeof ResultDialog>[0]> = {}) {
-  return <ResultDialog title="Pronto!" sentence="A tarefa foi criada para amanhã às 8:00." primaryLabel="Ver hábitos de hoje" orbitState="parado" onPrimary={vi.fn()} onClose={vi.fn()} {...overrides} />
+  return <ResultDialog title="Pronto!" sentence="A tarefa foi criada para amanhã às 8:00." primaryLabel="Ver Hoje" orbitState="parado" onPrimary={vi.fn()} onClose={vi.fn()} {...overrides} />
 }
 
 function flow(resultNode?: React.ReactNode, onDismiss = vi.fn()) {
@@ -21,6 +21,22 @@ function flow(resultNode?: React.ReactNode, onDismiss = vi.fn()) {
 }
 
 describe('the result dialog of a flow on Android and iOS', () => {
+  it('registers its open window, so the Orbit of the page stops behind it, and lets it go on close', () => {
+    const tree = renderNavigation(flow())
+    expect(useUIStore.getState().openOverlayIds).toHaveLength(1)
+    tree.update(<FlowScreen label="Criar" open={false} onDismiss={vi.fn()}><Text>Quando?</Text></FlowScreen>)
+    expect(useUIStore.getState().openOverlayIds).toHaveLength(0)
+    tree.update(flow())
+    tree.unmount()
+    expect(useUIStore.getState().openOverlayIds).toHaveLength(0)
+  })
+
+  it('registers nothing for a flow that is a route of the app, which has no window over the page', () => {
+    const tree = renderNavigation(<FlowScreen label="Criar" presentation="route" onDismiss={vi.fn()}><Text>Quando?</Text></FlowScreen>)
+    expect(useUIStore.getState().openOverlayIds).toHaveLength(0)
+    tree.unmount()
+  })
+
   it('draws inside the window of the flow, so no second Modal presents over the one that is presented', () => {
     const tree = renderNavigation(flow())
     expect(nativeWindows(tree)).toHaveLength(1)
@@ -28,7 +44,6 @@ describe('the result dialog of a flow on Android and iOS', () => {
     tree.update(flow(result()))
     expect(nativeWindows(tree)).toHaveLength(1)
     expect(byTestId(tree, 'result-dialog')).toBeDefined()
-    expect(byTestId(tree, 'result-dialog-scrim')).toBeDefined()
     tree.unmount()
   })
 
@@ -50,14 +65,6 @@ describe('the result dialog of a flow on Android and iOS', () => {
     tree.update(flow(undefined, onDismiss))
     back()
     expect([onClose.mock.calls.length, onDismiss.mock.calls.length]).toEqual([1, 1])
-    tree.unmount()
-  })
-
-  it('closes on the scrim', () => {
-    const onClose = vi.fn()
-    const tree = renderNavigation(flow(result({ onClose })))
-    press(byTestId(tree, 'result-dialog-scrim')!)
-    expect(onClose).toHaveBeenCalledTimes(1)
     tree.unmount()
   })
 
@@ -91,14 +98,11 @@ describe('the result dialog of a flow on Android and iOS', () => {
     dismiss.mockRestore()
   })
 
-  it.each([false, true])('fades in with the dialog preset, and not under reduced motion %s', (reduced) => {
+  it.each([false, true])('fades in as a window of its own, and not under reduced motion %s', (reduced) => {
     motion.reduced = reduced
-    const timing = vi.spyOn(Animated, 'timing')
-    const tree = renderNavigation(flow(result()))
-    const fades = timing.mock.calls.filter(([, config]) => config.duration === motionPresets.dialog.enterDuration)
-    expect(fades).toHaveLength(reduced ? 0 : 1)
+    const tree = renderNavigation(result())
+    expect((nativeWindows(tree)[0]!.props as { animationType?: string }).animationType).toBe(reduced ? 'none' : 'fade')
     tree.unmount()
-    timing.mockRestore()
     motion.reduced = false
   })
 })

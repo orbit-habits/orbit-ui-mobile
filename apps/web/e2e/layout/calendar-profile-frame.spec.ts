@@ -28,13 +28,13 @@ for (const width of [412, 1352]) {
         const radio = page.getByRole('radio', { name: ptBR.calendar.view.week, exact: true })
         await radio.focus()
         await expect(radio).toBeFocused()
-        await expect(page.getByTestId('calendar-grid-card').getByRole('progressbar')).toBeVisible()
+        await expect(page.locator('[data-page-skeleton="month"]')).toBeVisible()
         const originalRadio = await radio.elementHandle()
         expect(originalRadio).not.toBeNull()
         const profileResponse = page.waitForResponse((response) => response.url() === `${LAYOUT_ORIGIN}${API.profile.get}`)
         releaseProfile()
         await profileResponse
-        await expect(page.getByTestId('calendar-grid-card').getByRole('progressbar')).toHaveCount(0)
+        await expect(page.locator('[data-page-skeleton]')).toHaveCount(0)
         expect(await originalRadio!.evaluate((element) => ({
           connected: element.isConnected,
           focused: document.activeElement === element,

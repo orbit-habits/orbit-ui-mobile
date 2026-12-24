@@ -10,19 +10,19 @@ type IsExactWidth<T, U> =
     : false
 type Assert<T extends true> = T
 
-type Item = { id: 'today'; label: 'Today' }
+type Item = { id: 'today'; label: 'Today'; icon: (state: { active: boolean }) => null }
 type Props = { items: readonly [Item]; activeId: 'today'; onSelect: (id: string) => void; label: 'Navigation' }
 
 export type TabBarTypeContract = [
   Assert<IsExactWidth<TabBarItem['id'], string>>,
   Assert<IsExactWidth<TabBarItem['label'], string>>,
-  Assert<IsExactWidth<TabBarItem['icon'], ((state: { active: boolean }) => React.ReactNode) | undefined>>,
+  Assert<IsExactWidth<TabBarItem['icon'], (state: { active: boolean }) => React.ReactNode>>,
   Assert<IsExactWidth<TabBarProps['items'], readonly TabBarItem[]>>,
   Assert<IsExactWidth<TabBarProps['activeId'], string>>,
   Assert<IsExactWidth<TabBarProps['onSelect'], (id: string) => void>>,
   Assert<IsExactWidth<TabBarProps['label'], string>>,
   Assert<IsExact<Item, TabBarItem>>,
-  Assert<IsExact<Item & { icon: (state: { active: boolean }) => null }, TabBarItem>>,
+  Assert<IsExact<Omit<Item, 'icon'>, TabBarItem> extends true ? false : true>,
   Assert<IsExact<Props, TabBarProps>>,
   Assert<Exclude<Keys<TabBarItem>, 'id' | 'label' | 'icon'> extends never ? true : false>,
   Assert<Exclude<'id' | 'label' | 'icon', Keys<TabBarItem>> extends never ? true : false>,

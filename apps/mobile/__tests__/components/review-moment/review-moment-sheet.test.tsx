@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReviewMomentSheet } from '@/components/review-moment/review-moment-sheet'
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
-import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 
 const translateCalls = vi.hoisted(() => [] as [string, Record<string, unknown> | undefined][])
 
@@ -72,7 +71,7 @@ type RenderedTree = {
 
 let currentTree: RenderedTree | null = null
 
-function findByType(tree: RenderedTree, typeName: string) {
+function findByType(tree: RenderedTree, typeName: unknown) {
   return tree.root.findAll((node) => node.type === typeName)
 }
 
@@ -128,7 +127,7 @@ describe('ReviewMomentSheet (mobile)', () => {
 
   it('renders nothing when no review moment is armed', async () => {
     const tree = await render()
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('renders nothing when a milestone-share prompt is armed (kind isolation)', async () => {
@@ -139,21 +138,17 @@ describe('ReviewMomentSheet (mobile)', () => {
     })
     await settle(1000)
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('shows the streak variant after the settle delay and burns the shared cooldown', async () => {
     const tree = await render()
     await armReview('review-streak-7')
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
 
     await settle()
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
-    const glyphs = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')
-    expect(glyphs).toHaveLength(1)
-    expect(glyphs[0]!.props['data-orbit-state']).toBe('feliz')
-    expect(glyphs[0]!.props.accessible).toBe(false)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
     expect(JSON.stringify(tree.toJSON())).toContain('reviewMoment.streakTitle')
     expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
       'review-streak-7',
@@ -161,15 +156,12 @@ describe('ReviewMomentSheet (mobile)', () => {
     expect(useEngagementPromptStore.getState().lastPromptedAtIso).not.toBeNull()
   })
 
-  it('pins Rate and Not now in the sheet footer, never in the scrolling body', async () => {
+  it('offers Rate first and Not now after it', async () => {
     const tree = await render()
     await armReview('review-streak-7')
     await settle()
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['reviewMoment.cta', 'reviewMoment.notNow'])
-    expectStackedSheetActions(tree.root)
-    expect(sheetActionsUseActionPair(tree.root)).toBe(true)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
+    expect(findByType(tree, 'PillButtonStub').map((node) => node.props.accessibilityLabel)).toEqual(['reviewMoment.cta', 'reviewMoment.notNow'])
   })
 
   it('uses a ghost pill for Not now', async () => {
@@ -186,34 +178,23 @@ describe('ReviewMomentSheet (mobile)', () => {
     await armReview('review-level-5')
     await settle()
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
     expect(JSON.stringify(tree.toJSON())).toContain('reviewMoment.levelTitle')
   })
 
   it.each([
     { key: 'review-streak-7', title: 'reviewMoment.streakTitle', body: 'reviewMoment.streakBody' },
     { key: 'review-level-5', title: 'reviewMoment.levelTitle', body: 'reviewMoment.levelBody' },
-  ])('holds one Orbit in Feliz and no Orbit line for $key, and renders the same sheet with orbit_guided_flows on and off', async ({ key, title, body }) => {
-    const current = await render()
-    await armReview(key)
-    await settle()
-    const withoutNativeTags = (tree: RenderedTree) => JSON.stringify(tree.toJSON()).replaceAll(/"__nativeTag":\d+/g, '').replaceAll(/orbit-planet-\w+/g, 'orbit-planet')
-    const currentSheet = withoutNativeTags(current)
-    TestRenderer.act(() => current.unmount())
-    currentTree = null
-    resetStores()
-
-    enableTestFlags('orbit_guided_flows')
+  ])('names the moment by its title and holds its sentence for $key', async ({ key, title, body }) => {
     const tree = await render()
     await armReview(key)
     await settle()
 
-    expect(withoutNativeTags(tree)).toBe(currentSheet)
-    expect(findByType(tree, 'Sheet')[0]!.props.accessibleTitle).toBe(title)
-    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')).toHaveLength(1)
-    expect(tree.root.findAll((node) => node.type === 'Text' && typeof node.props.children === 'string')
-      .map((node) => node.props.children)).toEqual([title, body])
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['reviewMoment.cta', 'reviewMoment.notNow'])
+    const [moment] = findByType(tree, PromptMoment)
+    expect(moment!.props.title).toBe(title)
+    expect(moment!.props.sentence).toBe(body)
+    const overlay = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'moment-overlay')
+    expect(overlay.map((node) => node.props.accessibilityLabel)).toEqual([title])
   })
 
   it.each([
@@ -229,7 +210,7 @@ describe('ReviewMomentSheet (mobile)', () => {
         const tree = await render()
         await armReview(key)
         await settle()
-        expect(findByType(tree, 'Sheet')).toHaveLength(1)
+        expect(findByType(tree, PromptMoment)).toHaveLength(1)
         TestRenderer.act(() => tree.unmount())
         currentTree = null
       }
@@ -247,7 +228,7 @@ describe('ReviewMomentSheet (mobile)', () => {
     await armReview('review-level-5')
     await settle(1000)
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('waits for an open sheet before offering a review moment', async () => {
@@ -255,14 +236,14 @@ describe('ReviewMomentSheet (mobile)', () => {
     const tree = await render()
     await armReview('review-streak-7')
     await settle()
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
 
     await TestRenderer.act(async () => {
       useUIStore.getState().unregisterOpenOverlay('already-open')
       await Promise.resolve()
     })
     await settle()
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
   })
 
   it('stays hidden and clears the arm when the key was already prompted', async () => {
@@ -271,7 +252,7 @@ describe('ReviewMomentSheet (mobile)', () => {
     await armReview('review-streak-7')
     await settle(1000)
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
     expect(useEngagementPromptStore.getState().armedPrompt).toBeNull()
   })
 
@@ -281,7 +262,7 @@ describe('ReviewMomentSheet (mobile)', () => {
     await armReview('review-streak-7')
     await settle(1000)
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
     expect(useEngagementPromptStore.getState().armedPrompt).toBeNull()
   })
 
@@ -303,43 +284,26 @@ describe('ReviewMomentSheet (mobile)', () => {
     })
 
     expect(reviewReminder.dismiss).toHaveBeenCalledTimes(1)
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
-  it('snoozes when the sheet is dismissed natively (swipe/back)', async () => {
-    const tree = await render()
-    await armReview('review-streak-7')
-    await settle()
-
-    const dismiss = tree.root.findAll(
-      (node) => node.props.accessibilityLabel === 'attempt-dismiss',
-    )[0]!
-    await TestRenderer.act(async () => {
-      ;(dismiss.props.onPress as () => void)()
-      await Promise.resolve()
-    })
-
-    expect(reviewReminder.dismiss).toHaveBeenCalledTimes(1)
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
-  })
-
-  it('names the sheet by its title, and takes it away from its close control', async () => {
-    sheetUnderTest.real = true
+  it('snoozes when the owner leaves through the close control or Android back', async () => {
     const tree = await render()
     await armReview('review-streak-7')
     await settle()
 
     const hosts = (label: string) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === label)
-    expect(hosts('reviewMoment.streakTitle').filter((node) => node.props.accessible === true)).toHaveLength(1)
     const close = hosts('common.close')
     expect(close).toHaveLength(1)
-    expect(useUIStore.getState().openOverlayIds).toHaveLength(2)
+    expect(useUIStore.getState().openOverlayIds).toHaveLength(1)
 
     await TestRenderer.act(async () => {
       ;(close[0]!.props.onPress as () => void)()
       await vi.advanceTimersByTimeAsync(1000)
     })
 
+    expect(reviewReminder.dismiss).toHaveBeenCalledTimes(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
     expect(hosts('common.close')).toHaveLength(0)
     expect(hosts('reviewMoment.streakTitle')).toHaveLength(0)
     expect(useUIStore.getState().openOverlayIds).toEqual([])
@@ -360,6 +324,6 @@ describe('ReviewMomentSheet (mobile)', () => {
 
     expect(reviewReminder.requestReview).toHaveBeenCalledTimes(1)
     expect(reviewReminder.dismiss).not.toHaveBeenCalled()
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 })

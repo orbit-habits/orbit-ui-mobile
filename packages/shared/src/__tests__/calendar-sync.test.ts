@@ -6,25 +6,21 @@ import {
   buildCalendarSyncImportRequest,
   calendarImportEventsKey,
   calendarImportRouteRequestKey,
-  calendarImportTitleKey,
-  formatCalendarAutoSyncLastSynced,
   formatCalendarSyncRecurrenceLabel,
   formatCalendarSyncTimestamp,
+  formatCalendarSyncAge,
   filterCalendarSyncEventsByDate,
   getCalendarSyncImportIssue,
   getCalendarSyncImportIssueMessageKey,
   isCalendarSyncEventImportable,
-  isCalendarAutoSyncStatusReconnectRequired,
   isCalendarSyncConnectionActive,
   isCalendarSyncNotConnectedMessage,
   parseCalendarSyncRecurrence,
-  resolveCalendarSyncEndDate,
   reconcileCalendarAutoSyncGrantRevocation,
   resolveCalendarEventsGrantRevocation,
   resolveCalendarImportEvents,
   resolveCalendarImportConnectionStep,
   resolveCalendarImportSelection,
-  runCalendarSyncNowWithFeedback,
   selectInitialCalendarImportEvent,
   shouldOpenCalendarImportSheet,
   shouldPromptForCalendarConnection,
@@ -66,22 +62,6 @@ describe('calendar-sync utils', () => {
       .toEqual([importEvent.id])
   })
 
-  it('reports a failed sync only for the account that started it', async () => {
-    const failures: unknown[] = []
-    let generation = 1
-    const reportFailure = (error: unknown) => { failures.push(error) }
-    const failure = new Error('sync failed')
-    await runCalendarSyncNowWithFeedback(async () => 'synced', reportFailure, () => generation)
-    expect(failures).toEqual([])
-    await runCalendarSyncNowWithFeedback(async () => { throw failure }, reportFailure, () => generation)
-    expect(failures).toEqual([failure])
-    await runCalendarSyncNowWithFeedback(async () => {
-      generation = 2
-      throw new Error('previous account failed')
-    }, reportFailure, () => generation)
-    expect(failures).toEqual([failure])
-  })
-
   it('shows the connect step only for an online browsing account with settled disconnected state', () => {
     expect(shouldPromptForCalendarConnection(false, false, true, true)).toBe(true)
     expect(shouldPromptForCalendarConnection(true, false, true, true)).toBe(false)
@@ -103,8 +83,6 @@ describe('calendar-sync utils', () => {
     expect(calendarImportRouteRequestKey(true, false)).toBe('review')
     expect(calendarImportRouteRequestKey(false, true)).toBe('import')
     expect(calendarImportRouteRequestKey(false, false)).toBe('')
-    expect(calendarImportTitleKey(true)).toBe('calendar.autoSync.reviewModeTitle')
-    expect(calendarImportTitleKey(false)).toBe('calendar.calendars.title')
   })
 
   it('keeps imported events out of manual import and preserves review selection on refresh', () => {
@@ -381,27 +359,6 @@ describe('calendar-sync utils', () => {
   })
 
 
-  it('bounds a COUNT weekday series at its last occurrence', () => {
-    expect(resolveCalendarSyncEndDate('RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3', '2026-09-14')).toBe('2026-09-28')
-    expect(resolveCalendarSyncEndDate('RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3', '2026-09-14')).toBe('2026-09-21')
-  })
-
-  it('bounds a daily COUNT series using its interval', () => {
-    expect(resolveCalendarSyncEndDate('RRULE:FREQ=DAILY;INTERVAL=2;COUNT=3', '2026-09-14')).toBe('2026-09-18')
-  })
-
-  it('bounds a weekly COUNT series using its frequency', () => {
-    expect(resolveCalendarSyncEndDate('RRULE:FREQ=WEEKLY;COUNT=3', '2026-09-14')).toBe('2026-09-28')
-  })
-
-  it('bounds a weekly COUNT series using its interval', () => {
-    expect(resolveCalendarSyncEndDate('RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3', '2026-09-14')).toBe('2026-10-12')
-  })
-
-  it('bounds a monthly COUNT series using its frequency', () => {
-    expect(resolveCalendarSyncEndDate('RRULE:FREQ=MONTHLY;COUNT=3', '2026-01-15')).toBe('2026-03-15')
-  })
-
   it('keeps a finite monthly series whose anchor exists in every month', () => {
     const event = {
       id: 'event-monthly-28',
@@ -598,15 +555,6 @@ describe('calendar-sync utils', () => {
       fromSyncReview: true,
     })
     expect(performance.now() - startedAt).toBeLessThan(100)
-  })
-
-  it('bounds an UNTIL series at the date the rule names', () => {
-    expect(resolveCalendarSyncEndDate('RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261019T235959Z', '2026-09-14')).toBe('2026-10-19')
-  })
-
-  it('leaves an unbounded rule unbounded', () => {
-    expect(resolveCalendarSyncEndDate('RRULE:FREQ=WEEKLY;BYDAY=MO', '2026-09-14')).toBeNull()
-    expect(resolveCalendarSyncEndDate(null, '2026-09-14')).toBeNull()
   })
 
   it('sends the finite bound with the import so a habit cannot outlive its series', () => {
@@ -885,35 +833,6 @@ describe('calendar-sync utils', () => {
     expect(request.fromSyncReview).toBe(true)
   })
 
-  it('formats last-synced-at values', () => {
-    const t = (key: string, values?: Record<string, unknown>) =>
-      values ? `${key}:${JSON.stringify(values)}` : key
-    const now = new Date('2026-04-09T12:00:00Z')
-
-    expect(formatCalendarAutoSyncLastSynced(null, t, now)).toBe('calendar.autoSync.lastSyncedNever')
-    expect(formatCalendarAutoSyncLastSynced('2026-04-09T11:59:30Z', t, now)).toBe(
-      'calendar.autoSync.lastSyncedJustNow',
-    )
-    expect(formatCalendarAutoSyncLastSynced('2026-04-09T11:55:00Z', t, now)).toBe(
-      'calendar.autoSync.lastSyncedMinutesAgo:{"n":5}',
-    )
-    expect(formatCalendarAutoSyncLastSynced('2026-04-09T10:00:00Z', t, now)).toBe(
-      'calendar.autoSync.lastSyncedHoursAgo:{"n":2}',
-    )
-    expect(formatCalendarAutoSyncLastSynced('2026-04-08T12:00:00Z', t, now)).toBe(
-      'calendar.autoSync.lastSyncedYesterday',
-    )
-    expect(formatCalendarAutoSyncLastSynced('2026-04-06T12:00:00Z', t, now)).toBe(
-      'calendar.autoSync.lastSyncedDaysAgo:{"n":3}',
-    )
-  })
-
-  it('detects reconnect-required status', () => {
-    expect(isCalendarAutoSyncStatusReconnectRequired('ReconnectRequired')).toBe(true)
-    expect(isCalendarAutoSyncStatusReconnectRequired('Idle')).toBe(false)
-    expect(isCalendarAutoSyncStatusReconnectRequired(null)).toBe(false)
-  })
-
   it('recognizes the events signals that revoke a cached connection', () => {
     const connectedState = {
       enabled: true,
@@ -950,5 +869,23 @@ describe('calendar-sync utils', () => {
     expect(isCalendarSyncNotConnectedMessage('Calendar connection is missing')).toBe(true)
     expect(isCalendarSyncNotConnectedMessage('Google Calendar connection expired. Please reconnect.')).toBe(true)
     expect(isCalendarSyncNotConnectedMessage('Something else')).toBe(false)
+  })
+})
+
+describe('formatCalendarSyncAge', () => {
+  const now = Date.parse('2026-09-12T12:00:00Z')
+  const say = (key: string, values?: { n: number }) => values ? `${key}:${values.n}` : key
+  it.each([
+    ['2026-09-12T11:59:40Z', 'calendar.autoSync.lastSyncedNow'],
+    ['2026-09-12T11:55:00Z', 'calendar.autoSync.lastSyncedMinutesAgo:5'],
+    ['2026-09-12T09:00:00Z', 'calendar.autoSync.lastSyncedHoursAgo:3'],
+    ['2026-09-10T11:00:00Z', 'calendar.autoSync.lastSyncedDaysAgo:2'],
+    ['2026-09-01T12:00:00Z', '01/09/2026, 09:00'],
+  ])('reads %s as a time that passed', (timestamp, expected) => {
+    expect(formatCalendarSyncAge(timestamp, 'pt-BR', 'America/Sao_Paulo', true, say, now)).toBe(expected)
+  })
+  it('has no text without a valid time', () => {
+    expect(formatCalendarSyncAge(null, 'en', 'UTC', true, say, now)).toBeNull()
+    expect(formatCalendarSyncAge('invalid', 'en', 'UTC', true, say, now)).toBeNull()
   })
 })

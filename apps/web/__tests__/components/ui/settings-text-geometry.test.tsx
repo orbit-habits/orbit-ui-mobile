@@ -34,11 +34,11 @@ describe('settings text geometry in Chromium', () => {
         const style = getComputedStyle(label)
         return { fontSize: parseFloat(style.fontSize), clamp: style.webkitLineClamp, height: label.clientHeight, scrollHeight: label.scrollHeight, lineHeight: parseFloat(style.lineHeight), overflowWrap: style.overflowWrap }
       })
-      expect(geometry.fontSize).toBe(34)
+      expect(geometry.fontSize).toBe(32)
       expect(geometry.clamp).toBe('none')
       expect(geometry.height).toBeGreaterThan(2 * geometry.lineHeight)
       expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.height)
-      expect(geometry.overflowWrap).toBe('break-word')
+      expect(geometry.overflowWrap).toBe('anywhere')
     } finally { await page.close() }
   })
 
@@ -59,7 +59,7 @@ describe('settings text geometry in Chromium', () => {
               fontSize: parseFloat(getComputedStyle(label).fontSize), clamp: getComputedStyle(label).webkitLineClamp,
               height: label.clientHeight, scrollHeight: label.scrollHeight,
             }))
-            expect(geometry.fontSize).toBeCloseTo(17 * scale, 1)
+            expect(geometry.fontSize).toBeCloseTo(16 * scale, 1)
             expect(geometry.clamp).toBe('none')
             expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.height)
           }

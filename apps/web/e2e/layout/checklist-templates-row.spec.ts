@@ -11,9 +11,8 @@ for (const width of [412, 1280] as const) {
       await page.goto('/habits/new')
       const screen = page.locator('[data-habit-create-screen]')
       await expect(screen).toBeVisible()
-      await screen.getByRole('button', { name: messages.habits.form.moreDetails }).click()
 
-      const disclosure = screen.locator('.habit-form-disclosure[data-open="true"]')
+      const disclosure = screen
       const input = disclosure.getByPlaceholder(messages.habits.form.checklistPlaceholder)
       const inputBlock = disclosure.getByRole('button', { name: messages.common.add, exact: true }).locator('xpath=..')
       const button = disclosure.getByRole('button', { name: messages.habits.form.useTemplate })
@@ -41,7 +40,7 @@ for (const width of [412, 1280] as const) {
       const paint = await button.evaluate(readControlPaint)
       const fillBox = { x: paint.target.left, width: paint.target.right - paint.target.left }
       const contentBox = (await first.boundingBox())!
-      await expect(row).toHaveClass(/orbit-list-row-field/)
+      await expect(row).toHaveAttribute('data-text-mode', 'field')
       expect(contentBox.x).toBeCloseTo(inputBlockBox.x + 8, 1)
       expect(fillBox.x).toBeCloseTo(inputBlockBox.x, 1)
       expect(fillBox.x + fillBox.width).toBeCloseTo(inputBlockBox.x + inputBlockBox.width, 1)

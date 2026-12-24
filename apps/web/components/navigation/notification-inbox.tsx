@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { useNotificationInbox } from '@/hooks/use-notification-inbox'
@@ -8,10 +8,13 @@ import { useMarkNotificationRead, useMarkAllNotificationsRead, useDeleteNotifica
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { cancelPendingNotificationDelete, clearFailedNotificationDeletes, queuePendingNotificationDelete } from '@/lib/pending-notification-deletes'
-import { PageHeader } from '@/components/ui/page-header'
+import { PageScreen, MomentScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { MoreVertical } from '@/components/ui/icons'
 import * as Menu from '@/components/ui/dropdown-menu'
+import { RetryWay } from '@/components/kit/ways'
 import { NotificationDetailModal } from './notification-detail-modal'
 import { NotificationList } from './notification-list'
 
@@ -30,6 +33,14 @@ export function NotificationInbox() {
   const menuId = useId()
   const menuAnchorRef = useRef<HTMLButtonElement>(null)
 
+  const emptied = !inbox.isLoading && inbox.visibleNotifications.length === 0
+  const wasFilled = useRef(false)
+  useEffect(() => {
+    const active = document.activeElement
+    if (emptied && wasFilled.current && (!active || active === document.body)) document.querySelector<HTMLElement>('[data-screen="moment"] h1')?.focus()
+    wasFilled.current = !inbox.isLoading && !emptied
+  }, [emptied, inbox.isLoading])
+
   useResetOnAccountChange(() => {
     setSelected(null)
     setDetailOpen(false)
@@ -41,28 +52,34 @@ export function NotificationInbox() {
     queuePendingNotificationDelete(item.id, () => deleteNotification.mutateAsync(item.id))
   }
 
-  return (
-    <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}><section className="flex w-full flex-1 flex-col">
-      <PageHeader title={t('notifications.title')} backLabel={t('common.back')}
-        onBack={() => goBack('/')} action={inbox.visibleNotifications.length > 0 ? <Menu.Trigger asChild><button ref={menuAnchorRef} type="button"
-          aria-label={t('notifications.options')} aria-expanded={menuOpen} aria-controls={menuId}
+  const back = <TopBar onBack={() => goBack('/')} backLabel={t('common.back')} />
+  if (inbox.isLoading) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
+  if (inbox.visibleNotifications.length === 0) {
+    const failed = inbox.isError
+    return <MomentScreen top={back} scene={{ act: 'line', options: { target: 'sky', props: ['bottle', 'glass'], gap: 3 } }}
+      title={t(failed ? 'notifications.loadError' : 'notifications.empty')} ways={failed ? <RetryWay label={t('common.retry')} onRetry={() => void inbox.refetch()} /> : undefined} />
+  }
+  const unreadCount = inbox.visibleUnreadCount
+  const title = unreadCount > 0 ? `${t('notifications.title')}|${t('notifications.newCount', { count: unreadCount })}` : t('notifications.title')
+  const menu = <Menu.Trigger asChild><button ref={menuAnchorRef} type="button" className="k-ib" aria-label={t('notifications.options')} aria-expanded={menuOpen} aria-controls={menuId}>
+    <MoreVertical size={20} aria-hidden="true" />
+  </button></Menu.Trigger>
 
-          className="grid min-h-[48px] w-[48px] shrink-0 cursor-pointer place-items-center rounded-full text-[var(--fg-2)] transition-[background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] hover:bg-[var(--bg-hover)] active:enabled:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:-outline-offset-2">
-          <MoreVertical size={20} aria-hidden="true" />
-        </button></Menu.Trigger> : undefined}
-        refreshKey={`${inbox.visibleUnreadCount}:${inbox.visibleNotifications.length}:${menuOpen}`} />
-      <Menu.Content id={menuId} title={t('notifications.options')} shortTitle={t('common.options')}
+  return (
+    <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+      <PageScreen title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={t('common.back')} tools={menu} />}>
+        <NotificationList items={inbox.visibleNotifications} scope={inbox.notifications.map((item) => item.id).join(' ')}
+          onDelete={requestDeleteNotification} onOpen={(item) => { setSelected(item); setDetailOpen(true) }} />
+      </PageScreen>
+      <Menu.Content id={menuId} title={t('notifications.title')} shortTitle={t('notifications.title')}
         items={[
-          ...(inbox.visibleUnreadCount > 0 ? [{ id: 'read', label: t('notifications.markAllReadMenu'), icon: 'check' }] : []),
-          ...(inbox.visibleNotifications.length > 0 ? [{ id: 'clear', label: t('notifications.deleteAll'), icon: 'trash', destructive: true }] : []),
+          ...(unreadCount > 0 ? [{ id: 'read', label: t('notifications.markAllReadMenu') }] : []),
+          { id: 'clear', label: t('notifications.deleteAll'), destructive: true },
         ]}
         onSelect={(id) => {
           if (id === 'read') markAllAsRead.mutate()
           else if (id === 'clear') setConfirmOpen(true)
         }} />
-      <NotificationList items={inbox.visibleNotifications} scope={inbox.notifications.map((item) => item.id).join(' ')} isLoading={inbox.isLoading} isError={inbox.isError}
-        onRetry={() => void inbox.refetch()} onDelete={requestDeleteNotification}
-        onOpen={(item) => { setSelected(item); setDetailOpen(true) }} />
       {selected ? <NotificationDetailModal open={detailOpen} onOpenChange={setDetailOpen}
         notification={inbox.notifications.find((item) => item.id === selected.id) ?? selected}
         onMarkAsRead={(id) => markAsRead.mutate(id)}
@@ -77,6 +94,6 @@ export function NotificationInbox() {
           clearFailedNotificationDeletes()
           deleteAll.mutate()
         }} />
-    </section></Menu.Root>
+    </Menu.Root>
   )
 }

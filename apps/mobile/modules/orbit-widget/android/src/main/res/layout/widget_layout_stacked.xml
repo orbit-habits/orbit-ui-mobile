@@ -21,11 +21,14 @@
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
         android:orientation="vertical"
         android:padding="@dimen/widget_inset_card">
 
-        <include layout="@layout/widget_header_stacked" />
+        <include layout="@layout/widget_front_stacked" />
+
         <include layout="@layout/widget_body" />
+        <include layout="@layout/widget_header" />
 
     </LinearLayout>
 </FrameLayout>

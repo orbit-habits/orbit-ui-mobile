@@ -3,7 +3,8 @@ import { motionDurations } from '@orbit/shared/theme'
 import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
 import { entranceOf } from '@/__tests__/support/entrance'
 import { markGuidedFlowCompleted } from '@orbit/shared/utils'
-import { act } from 'react-test-renderer'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { MomentScreen } from '@/components/kit/screens'
 import { describe, expect, it, vi } from 'vitest'
 import { OptionCard } from '@/components/ui/option-card'
 import { QuestionFlow } from '@/components/ui/question-flow'
@@ -237,31 +238,34 @@ describe('ResultDialog on Android', () => {
     focus.mockRestore()
   })
 
-  it('closes on the scrim, on Android back and never by itself', () => {
+  it('closes on Android back and never by itself, and draws no scrim', () => {
     const onClose = vi.fn()
     const tree = renderNavigation(dialog({ onClose }))
     expect(onClose).not.toHaveBeenCalled()
-    press(tree.hosts().find((node) => node.props.testID === 'result-dialog-scrim')!)
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(tree.hosts().filter((node) => String(node.props.testID).includes('scrim')), 'the result is a full screen: no scrim to press').toHaveLength(0)
     const modal = (tree as unknown as { hosts: () => { props: { onRequestClose?: () => void } }[] }).hosts().find((node) => typeof node.props.onRequestClose === 'function')
     modal?.props.onRequestClose?.()
-    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onClose).toHaveBeenCalledTimes(1)
     tree.unmount()
   })
 
-  it('runs the two actions and draws Orbit at 128 in Feliz or Parado', () => {
+  it('runs the two actions and asks the sky scene for Orbit, a party in Feliz and none in Parado', () => {
     const onPrimary = vi.fn()
     const onSecondary = vi.fn()
     const tree = renderNavigation(dialog({ onPrimary, onSecondary }))
     press(tree.hosts().find((node) => node.props.testID === 'button-primary-sm')!)
     press(tree.hosts().find((node) => node.props.testID === 'button-ghost-sm')!)
     expect([onPrimary.mock.calls.length, onSecondary.mock.calls.length]).toEqual([1, 1])
-    const orbit = tree.hosts().find((node) => (node.props as Record<string, unknown>)['data-orbit-state'] !== undefined)!
-    expect((orbit.props as Record<string, unknown>)['data-orbit-state']).toBe('feliz')
-    expect((orbit.props as Record<string, unknown>).width).toBe(128)
-    tree.update(dialog({ orbitState: 'parado' }))
-    expect((tree.hosts().find((node) => (node.props as Record<string, unknown>)['data-orbit-state'] !== undefined)!.props as Record<string, unknown>)['data-orbit-state']).toBe('parado')
     tree.unmount()
+    const scene = (orbitState?: 'parado') => {
+      let rendered!: ReactTestRenderer
+      void act(() => { rendered = create(dialog(orbitState ? { orbitState } : {})) })
+      const spec = rendered.root.findAllByType(MomentScreen)[0]!.props.scene
+      void act(() => { rendered.unmount() })
+      return spec
+    }
+    expect(scene()).toMatchObject({ act: 'system', options: { target: 'sky', party: true, size: 1.4 } })
+    expect(scene('parado')).toMatchObject({ act: 'system', options: { target: 'sky', party: false } })
   })
 
   it('mounts a Modal so the panel centres at every width', () => {

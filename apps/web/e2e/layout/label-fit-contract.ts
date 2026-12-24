@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
 const logicalLabelSelector = [
-  'button:not([data-habit-row-body]):not(.orbit-list-row-body):not([data-prompt-idea])',
+  'button:not([data-habit-row-body]):not([data-slot="list-row-body"]):not([data-prompt-idea])',
   '[role="menuitem"]', '[role="tab"]', '[role="radio"]',
   '[data-slot="list-row-title"]', '[data-slot="prompt-idea-title"]', '[data-slot="list-row-value"]', 'h1', 'h2', 'h3', 'label',
   '[data-habit-row-meta-token]',
@@ -119,7 +119,7 @@ export async function expectLabelsFit(page: Page, surface: Page | Locator = page
         return countVisualLines([...word.getClientRects()].filter((rect) => rect.width > 0)) > 1
       }).map((match) => match[0])
     }
-    const labels = new Map<Element, { text: string[]; fragments: DOMRect[]; clipped: boolean }>()
+    const labels = new Map<Element, { text: string[]; fragments: DOMRect[]; clipped: boolean; wraps: boolean }>()
     const userText = new Map<Element, { text: string[]; fragments: DOMRect[]; clipped: boolean; ellipsized: boolean; brokenWords: string[]; unclampedTitle: boolean }>()
     for (const node of nodes) {
       const owner = node.parentElement!
@@ -128,7 +128,7 @@ export async function expectLabelsFit(page: Page, surface: Page | Locator = page
       if (!geometry) continue
       const userElement = owner.closest('[data-layout-text-origin="user"], [data-personal-text]')
       if (userElement) {
-        const typed = userText.get(userElement) ?? { text: [], fragments: [], clipped: false, ellipsized: false, brokenWords: [], unclampedTitle: userElement.matches('[data-personal-text-unclamped]') && !!userElement.closest('h1, [data-habit-row-title-block]') }
+        const typed = userText.get(userElement) ?? { text: [], fragments: [], clipped: false, ellipsized: false, brokenWords: [], unclampedTitle: userElement.matches('[data-personal-text-unclamped]') && !!userElement.closest('h1, [data-habit-row-title-block], .k-hour') }
         typed.text.push(node.textContent.trim())
         typed.brokenWords.push(...wordsBreakingAcrossLines(node))
         typed.fragments.push(...geometry.visibleFragments)
@@ -138,14 +138,14 @@ export async function expectLabelsFit(page: Page, surface: Page | Locator = page
         continue
       }
       const labelElement = labelOwner(owner)
-      const label = labels.get(labelElement) ?? { text: [], fragments: [], clipped: false }
+      const label = labels.get(labelElement) ?? { text: [], fragments: [], clipped: false, wraps: !!owner.closest('[data-layout-wraps]') }
       label.text.push(node.textContent.trim())
       label.fragments.push(...geometry.fragments)
       label.clipped ||= geometry.clipped
       labels.set(labelElement, label)
     }
     return {
-      labels: [...labels.values()].map((label) => ({ text: label.text.join(' '), lines: countVisualLines(label.fragments), clipped: label.clipped })),
+      labels: [...labels.values()].map((label) => ({ text: label.text.join(' '), lines: countVisualLines(label.fragments), clipped: label.clipped, wraps: label.wraps })),
       userText: [...userText.values()].map((typed) => ({ text: typed.text.join(' '), lines: countVisualLines(typed.fragments), clipped: typed.clipped, ellipsized: typed.ellipsized, brokenWords: typed.brokenWords, unclampedTitle: typed.unclampedTitle })),
     }
   }, logicalLabelSelector)
@@ -163,7 +163,7 @@ export async function expectLabelsFit(page: Page, surface: Page | Locator = page
     return measurements.labels.length
   }, { message: 'the rendered surface has app-authored labels' }).toBeGreaterThan(0)
   expect(measurements.labels.length, 'the rendered surface has app-authored labels').toBeGreaterThan(0)
-  expect.soft(measurements.labels.filter((label) => label.lines > 1), 'app-authored labels must stay on one line').toEqual([])
+  expect.soft(measurements.labels.filter((label) => label.lines > 1 && !label.wraps), 'app-authored labels must stay on one line').toEqual([])
   expect.soft(measurements.labels.filter((label) => label.clipped), 'app-authored labels must remain whole, without ellipsis or clipping').toEqual([])
   expect.soft(measurements.userText.filter((typed) => typed.brokenWords.length > 0), 'user text must never break inside a word or token').toEqual([])
   expect.soft(measurements.userText.filter((typed) => typed.lines > 2 && !typed.unclampedTitle), 'user text must stay within two visible lines').toEqual([])

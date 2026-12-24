@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { redirectSystemPath } from '@/app/+native-intent'
+import { useUIStore } from '@/stores/ui-store'
 
 describe('legacy Progresso routes', () => {
   it.each(['streak', 'achievements', 'insights', 'retrospective'])(
@@ -43,4 +44,15 @@ describe('legacy Progresso routes', () => {
       expect(redirectSystemPath({ path, initial: false })).toBe(path)
     },
   )
+
+  it.each([
+    ['/calendar', false],
+    ['orbit://progress/streak', false],
+    ['orbit:///auth-callback?code=1', true],
+  ])('a link to %s leaves the conversation open: %s', (path, open) => {
+    useUIStore.getState().setAstraConversationOpen(true)
+    redirectSystemPath({ path, initial: false })
+    expect(useUIStore.getState().astraConversationOpen).toBe(open)
+    useUIStore.getState().setAstraConversationOpen(false)
+  })
 })

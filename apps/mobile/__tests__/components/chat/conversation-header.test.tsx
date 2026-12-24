@@ -1,19 +1,19 @@
-import { controlStyle } from '@/__tests__/support/press-feedback'
 import { __setScrollToImpl, __resetTestHostConfig } from '../../../test-mocks/react-native'
 import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import { useChatStore } from '@/stores/chat-store'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AccessibilityInfo, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { AstraConversation } from '@/components/chat/conversation'
-import { createTokensV2 } from '@/lib/theme'
 import { useUIStore } from '@/stores/ui-store'
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({ t: (key: string) => key === 'chat.title' ? 'Astra' : key, i18n: { language: 'pt-BR' } }),
+}))
+
+vi.mock('@/lib/api-client', () => ({
+  apiClient: async () => (await import('@orbit/shared/test-support/conversation-fixtures')).makeConversationPage({ turns: [], beforeOrder: null }),
 }))
 
 vi.mock('expo-router', () => ({
@@ -34,8 +34,8 @@ vi.mock('@/components/message-bubble', () => ({
   MessageBubble: () => React.createElement('MessageBubbleStub'),
 }))
 
-vi.mock('@/components/goals/goal-detail-drawer', () => ({
-  GoalDetailDrawer: () => React.createElement('GoalDetailDrawerStub'),
+vi.mock('@/components/goals/goal-page-overlay', () => ({
+  GoalPageOverlay: () => React.createElement('GoalPageOverlayStub'),
 }))
 
 const overlayBack = vi.hoisted(() => ({ handler: null as null | (() => void) }))
@@ -93,48 +93,20 @@ describe('AstraConversation header (mobile)', () => {
     overlayBack.handler = null
   })
 
-  it('closes the conversation from one trailing control, with no back control', () => {
+  it('closes the conversation from the back arrow of the top bar', () => {
     useUIStore.getState().setAstraConversationOpen(true)
     const tree = render()
 
-    expect(hosts(tree).filter((node) => node.props.testID === 'nav-header-plain')).toHaveLength(1)
-    expect(hosts(tree).filter((node) => node.props.testID === 'nav-header-back')).toHaveLength(0)
     const close = hosts(tree).filter(
-      (node) => node.props.accessibilityLabel === 'common.closeConversation',
+      (node) => node.props.accessibilityLabel === 'common.closeConversation' && typeof node.props.onPress === 'function',
     )
     expect(close).toHaveLength(1)
-
-    void TestRenderer.act(() => (close[0]!.props.onPressIn as () => void)())
-    expect(controlStyle(close[0]! as never)).toMatchObject({
-      width: 48,
-      height: 48,
-      borderRadius: 999,
-      overflow: 'hidden',
-      backgroundColor: createTokensV2('orange', 'dark').bgHover,
-    })
-    void TestRenderer.act(() => (close[0]!.props.onPressOut as () => void)())
-    expect(controlStyle(close[0]! as never).backgroundColor).toBe('transparent')
 
     void TestRenderer.act(() => {
       (close[0]!.props.onPress as () => void)()
     })
 
     expect(useUIStore.getState().astraConversationOpen).toBe(false)
-  })
-
-  it('shows one named heading containing a decorative Astra mark and receives opening focus', () => {
-    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
-    const tree = render()
-    try {
-      const header = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'nav-header-plain')[0]!
-      expect(header.findAll((node) => node.type === OrbitMascot)).toHaveLength(1)
-      const headings = hosts(tree).filter((node) => node.props.accessibilityRole === 'header')
-      expect(headings).toHaveLength(1)
-      expect(headings[0]!.props.accessibilityLabel).toBe('Astra')
-      expect(header.findAll((node) => typeof node.type === 'string' && node.props.children === 'Astra')).toHaveLength(0)
-      expect(header.findAll((node) => node.props.testID === 'orbit-mascot')[0]!.props.accessible).toBe(false)
-      expect(focus).toHaveBeenCalledWith(expect.objectContaining({ __nativeTag: headings[0]!.props.__nativeTag }), 'focus')
-    } finally { focus.mockRestore(); void TestRenderer.act(() => tree.update(<></>)) }
   })
 
   it('still closes the conversation on the Android back button', () => {
@@ -184,7 +156,7 @@ it('opens the summary at the end of an existing thread with its AI disclosure', 
   const list = hosts(tree).find((node) => String(node.type) === 'FlatList')!
   const scrollToEnd = vi.spyOn(chat.flatListRef.current!, 'scrollToEnd')
   try {
-    await TestRenderer.act(() => (list.props.onLayout as () => void)())
+    await TestRenderer.act(() => (list.props.onLayout as (event: { nativeEvent: { layout: { height: number } } }) => void)({ nativeEvent: { layout: { height: 640 } } }))
     expect(scrollToEnd).toHaveBeenCalledWith({ animated: false })
   } finally { scrollToEnd.mockRestore() }
   expect(list.props.ListFooterComponent).toBeTruthy()

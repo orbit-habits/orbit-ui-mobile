@@ -19,7 +19,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           })
           const sidebar = page.locator('[data-shell-sidebar]')
           const composer = page.locator('[data-shell-pinned-slot] [data-composer-root]')
-          const header = destination === 'today' ? '[data-today-header-actions]'
+          const header = destination === 'today' ? 'header.k-top'
             : destination === 'calendar' ? '[data-testid="calendar-shell-header"]' : '[data-root-notification-header]'
           const headerBell = page.locator(header).getByRole('button', { name: words.notifications.bell, exact: true })
           const sidebarBell = sidebar.getByRole('button', { name: words.notifications.bell, exact: true })
@@ -70,7 +70,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
             releaseScripts()
             await page.waitForLoadState('load')
             if (destination === 'today' || destination === 'calendar') {
-              await expect(page.locator(`[data-shell-header] ${header}`)).toBeVisible()
+              await expect(page.locator(`header.k-top ${header}`)).toBeVisible()
             } else {
               const palette = page.getByRole('dialog', { name: words.command.title, exact: true })
               await expect(async () => {

@@ -40,7 +40,7 @@ describe('ErrorState', () => {
       expect(faces[0]).toHaveAttribute('data-orbit-state', 'parado')
       expect(faces[0]).toHaveAttribute('width', size)
       expect(faces[0]).toHaveAttribute('aria-hidden', 'true')
-      expect(faces[0]!.nextElementSibling).toHaveTextContent('Check the connection and try again.')
+      expect(faces[0]!.closest('.k-state-orbit')!.nextElementSibling).toHaveTextContent('Check the connection and try again.')
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     } finally { vi.unstubAllGlobals() }
   })

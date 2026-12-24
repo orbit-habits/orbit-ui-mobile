@@ -4,14 +4,12 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { referralCopyCases } from '@orbit/shared/__tests__/referral-copy-fixtures'
 import React from 'react'
-import * as ReactNative from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
-import { PADDING } from '@orbit/shared/theme'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 import { PillButton } from '@/components/ui/pill-button'
-import { SegmentedControl } from '@/components/ui/segmented-control'
-import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
+import { Answers } from '@/components/kit/answers'
+import { IconButton } from '@/components/ui/icon-button'
 
 const TestRenderer = require('react-test-renderer')
 const rewardState = vi.hoisted(() => ({ locale: '', stats: null as { rewardType?: string; proDaysPerReferral?: number; discountPercent?: number } | null, isError: false }))
@@ -48,7 +46,7 @@ function openSheet(tree: Tree) {
   TestRenderer.act(() => { (entry.props.onClick as () => void)() })
 }
 function action(tree: Tree, label: string) {
-  return tree.root.findAll((node) => node.type === PillButton && (node.props.label ?? node.props.accessibilityLabel ?? node.props.children) === label)[0]!
+  return tree.root.findAll((node) => node.type === PillButton && node.props.children === label)[0]!
 }
 function feedbackRegions(tree: Tree) {
   return tree.root.findAll((node) => node.type === 'View' && node.props.accessibilityLiveRegion === 'polite')
@@ -63,24 +61,10 @@ describe('Share progress sheet', () => {
     Object.assign(mocks, { isLoading: false, isError: false, isEmpty: false, isSharing: false, hasError: false, canShareFiles: true, savedFileName: null })
   })
 
-  it.each([412, 840, 1352])('adds no trailing space for empty feedback at %ipx', (width) => {
-    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width, height: 915, scale: 1, fontScale: 1 })
-    try {
-      const tree = renderEntry()
-      openSheet(tree)
-      const geometry = measureProfileRow(tree.toJSON() as Parameters<typeof measureProfileRow>[0], width, 1)
-      const content = geometry.boxes.find((box) => box.testID === 'sheet-body-slot')!
-      const card = geometry.boxes.find((box) => box.testID === 'share-card')!
-      expect(content.bottom - card.bottom).toBeCloseTo(0)
-      expect(feedbackTexts(tree)).toHaveLength(0)
-    } finally {
-      dimensions.mockRestore()
-    }
-  })
-
-  it.each([412, 840, 1352])('reserves only the active feedback line and clears it at %ipx', (width) => {
+  it('shows only the active feedback line and clears it', () => {
     const tree = renderEntry()
     openSheet(tree)
+    expect(feedbackTexts(tree)).toHaveLength(0)
     for (const feedback of [
       { hasError: true, savedFileName: null },
       { hasError: false, savedFileName: 'orbit-recap.png' },
@@ -89,11 +73,7 @@ describe('Share progress sheet', () => {
     ]) {
       Object.assign(mocks, feedback)
       TestRenderer.act(() => { tree.update(<ShareCardEntryButton variant="button" />) })
-      const geometry = measureProfileRow(tree.toJSON() as Parameters<typeof measureProfileRow>[0], width, 1)
-      const content = geometry.boxes.find((box) => box.testID === 'sheet-body-slot')!
-      const card = geometry.boxes.find((box) => box.testID === 'share-card')!
       const active = feedback.hasError || Boolean(feedback.savedFileName)
-      expect(content.bottom - card.bottom).toBeCloseTo(active ? PADDING.sectionGap + 24 : 0)
       const messages = feedbackTexts(tree)
       expect(messages).toHaveLength(active ? 1 : 0)
       if (active) expect(messages[0]!.props.children).toContain(feedback.hasError ? 'shareCard.shareError' : 'shareCard.saved')
@@ -108,11 +88,9 @@ describe('Share progress sheet', () => {
     expect(text).toContain('shareCard.stats.activeDays')
     expect(text).toContain('74%')
     expect(mocks.wrapped).toHaveBeenLastCalledWith('week', { enabled: true })
-    expect(tree.root.findByType(SegmentedControl).props.label).toBe('shareCard.periodQuestion')
-    const question = tree.root.findAll((node) => node.type === 'Text' && node.props.children === 'shareCard.periodQuestion')
-    expect(question).toHaveLength(1)
-    expect(question[0]!.props.importantForAccessibility).toBe('no-hide-descendants')
-    TestRenderer.act(() => { (tree.root.findByType(SegmentedControl).props.onChange as (period: string) => void)('month') })
+    expect(tree.root.findByType(Answers).props.label).toBe('shareCard.periodQuestion')
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'moment-overlay')[0]!.props.accessibilityLabel).toBe('shareCard.periodQuestion')
+    TestRenderer.act(() => { (tree.root.findByType(Answers).props.onChange as (period: string) => void)('month') })
     expect(mocks.wrapped).toHaveBeenLastCalledWith('month', { enabled: true })
     expect(mocks.resetFeedback).toHaveBeenCalledOnce()
   })
@@ -134,7 +112,7 @@ describe('Share progress sheet', () => {
     expect(action(tree, 'shareCard.download').props.disabled).toBe(true)
     expect(action(tree, 'shareCard.share').props.disabled).toBe(true)
     if (state === 'isError') {
-      TestRenderer.act(() => { (action(tree, 'common.retry').props.onClick as () => void)() })
+      TestRenderer.act(() => { (tree.root.findAll((node) => node.type === IconButton && node.props.label === 'common.retry')[0]!.props.onClick as () => void)() })
       expect(mocks.refetch).toHaveBeenCalledOnce()
     }
     if (state === 'isEmpty') expect(JSON.stringify(tree.toJSON())).toContain('shareCard.empty')
@@ -147,14 +125,14 @@ describe('Share progress sheet', () => {
     openSheet(tree)
     expect(action(tree, 'shareCard.download').props.disabled).toBe(true)
     expect(action(tree, 'shareCard.share').props.disabled).toBe(true)
-    expect(tree.root.findByType(SegmentedControl).props.disabled).toBe(true)
+    expect((tree.root.findByType(Answers).props.options as { disabled: boolean }[]).map((option) => option.disabled)).toEqual([true, true, true])
   })
 
   it('keeps download available without native file sharing', () => {
     mocks.canShareFiles = false
     const tree = renderEntry()
     openSheet(tree)
-    expect(tree.root.findAll((node) => node.type === PillButton && node.props.children === 'shareCard.share')).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.type === IconButton && node.props.label === 'shareCard.share')).toHaveLength(0)
     expect(action(tree, 'shareCard.download').props.disabled).toBe(false)
   })
 

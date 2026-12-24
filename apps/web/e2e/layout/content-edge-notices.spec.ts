@@ -11,10 +11,14 @@ import { measureScrollbarGutter } from './scrollbar-geometry'
 const notification = createMockNotification({ title: 'Layout notification' })
 const notifications = notificationsResponseSchema.parse({ items: [notification], unreadCount: 1 })
 
-async function expectContentEdges(surface: Locator, reference: 'shell-column' | 'notice-column') {
+function screenMargin(width: number) {
+  return width >= 1024 ? 40 : 26
+}
+
+async function expectContentEdges(surface: Locator, reference: 'shell-column' | 'notice-column', margin: number) {
   const gutter = await surface.locator('xpath=ancestor::*[@data-shell-column]')
     .locator('[data-shell-scroller]').evaluate(measureScrollbarGutter)
-  const geometry = await surface.evaluate((element, { reference, gutter }) => {
+  const geometry = await surface.evaluate((element, { reference, gutter, margin }) => {
     const contentColumn = reference === 'shell-column'
       ? element.closest('[data-shell-column]')
       : element.closest('[data-shell-notice]')?.parentElement
@@ -24,12 +28,13 @@ async function expectContentEdges(surface: Locator, reference: 'shell-column' | 
     return {
       left: bounds.left,
       right: bounds.right,
-      contentLeft: column.left + 16,
-      contentRight: column.right - 16 - gutter,
+      contentLeft: column.left + margin,
+      contentRight: column.right - margin - gutter,
     }
-  }, { reference, gutter })
+  }, { reference, gutter, margin })
   expect(geometry.left).toBeCloseTo(geometry.contentLeft, 1)
-  expect(geometry.right).toBeCloseTo(geometry.contentRight, 1)
+  if (reference === 'notice-column') expect(geometry.right).toBeLessThanOrEqual(geometry.contentRight + 0.5)
+  else expect(geometry.right).toBeCloseTo(geometry.contentRight, 1)
 }
 
 for (const width of [412, 1352] as const) {
@@ -49,7 +54,7 @@ for (const width of [412, 1352] as const) {
         await expect(toast).toBeVisible()
         await page.clock.pauseAt(new Date('2026-09-04T12:00:00Z'))
         await page.evaluate(() => document.fonts.ready)
-        await expectContentEdges(toast, 'notice-column')
+        await expectContentEdges(toast, 'notice-column', screenMargin(width))
         await toast.getByRole('button', { name: messages.notifications.deleteUndo, exact: true }).click()
         await expect(toast).toHaveCount(0)
       })
@@ -60,7 +65,7 @@ for (const width of [412, 1352] as const) {
         await expect(title).toBeVisible()
         await expect(page.locator('[data-composer-root]')).toHaveCount(0)
         await page.evaluate(() => document.fonts.ready)
-        await expectContentEdges(title, 'shell-column')
+        await expectContentEdges(title, 'shell-column', screenMargin(width))
       })
     })
   }

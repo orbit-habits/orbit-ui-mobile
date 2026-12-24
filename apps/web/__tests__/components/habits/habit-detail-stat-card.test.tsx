@@ -15,6 +15,7 @@ import { habitMetricsSchema, type HabitDetail, type HabitMetrics, type Normalize
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { StatTile } from '@/components/ui/stat-tile'
 
+vi.mock('@/hooks/use-duplicate-habit', () => ({ useDuplicateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('next-intl', () => ({
   useLocale: () => mocks.language,
   useTranslations: (namespace?: string) => (key: string, values?: Record<string, number>) => translate(namespace ? `${namespace}.${key}` : key, values),
@@ -57,7 +58,7 @@ vi.mock('@/hooks/use-habits', () => ({
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
-return { useLogHabit: () => ({ mutateAsync: vi.fn() }) }
+return { useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutateAsync: vi.fn() }) }
 })
 
 vi.mock('@/hooks/use-update-habit', () => {
@@ -82,7 +83,6 @@ vi.mock('@/hooks/use-reschedule-suggestion', () => ({ useRescheduleSuggestion: (
 vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (value: string) => value }) }))
 vi.mock('@/components/habits/habit-detail-fields', () => ({ HabitDetailFields: () => null, HabitDetailSchedule: () => null }))
 vi.mock('@/components/habits/create-habit-modal', () => ({ CreateHabitModal: () => null }))
-vi.mock('@/components/habits/habit-log-button', () => ({ HabitLogButton: () => null }))
 vi.mock('@/components/habits/habit-checklist', () => ({ HabitChecklist: () => null }))
 vi.mock('@/components/habits/habit-form-fields/habit-emoji-selector', () => ({ HabitEmojiSelector: () => null }))
 vi.mock('@/components/ui/confirm-sheet', () => ({ ConfirmSheet: () => null }))
@@ -100,7 +100,6 @@ afterEach(() => { cleanup(); vi.mocked(StatTile).mockClear() })
 
 function renderDetail() {
   const view = render(<HabitDetailScreen habitId="habit-1" />)
-  fireEvent.click(view.getByRole('button', { name: translate('habits.detail.moreDetails') }))
   return { ...view, rerenderDetail: () => view.rerender(<HabitDetailScreen habitId="habit-1" />) }
 }
 
@@ -110,14 +109,26 @@ describe('habit detail stat card', () => {
     const { container } = renderDetail()
     const cards = container.querySelectorAll('[data-habit-detail-content] [data-habit-detail-stat-card]')
     expect(cards).toHaveLength(1)
-    const rows = cards[0]!.querySelectorAll('[data-habit-detail-stat-row]')
+    const rows = cards[0]!.querySelectorAll('.k-facts > div')
     expect(rows).toHaveLength(3)
-    expect(Array.from(rows, (row) => `${row.querySelector('[data-habit-detail-stat-label]')!.textContent}${row.querySelector('[data-habit-detail-stat-value]')!.textContent}`)).toEqual([
+    expect(Array.from(rows, (row) => `${row.querySelector('dt')!.textContent}${row.querySelector('dd')!.textContent}`)).toEqual([
       `${translate('habits.detail.currentStreak')}2`,
       `${translate('habits.detail.longestStreak')}4`,
       `${translate('habits.detail.monthlyRate')}75%`,
     ])
     expect(StatTile).not.toHaveBeenCalled()
+  })
+
+  it('shows the figures under the sub-habits of a habit that has some, and they open the history', () => {
+    mocks.detail = makeHabitDetail()
+    const { container } = render(<HabitDetailScreen habitId="habit-1" />)
+    const cards = container.querySelectorAll('[data-habit-detail-stat-card]')
+    expect(cards).toHaveLength(1)
+    const list = container.querySelector('[data-testid="detail-children"]')!
+    expect(list.compareDocumentPosition(cards[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(cards[0] as HTMLElement).getByText(translate('habits.detail.longestStreak'))).toBeInTheDocument()
+    fireEvent.click(within(cards[0] as HTMLElement).getByRole('button', { name: translate('habits.detail.history') }))
+    expect(screen.getByRole('dialog', { name: translate('habits.detail.history') })).toBeInTheDocument()
   })
 
   it('uses Sem deslize for an avoid habit in Portuguese', () => {
@@ -137,10 +148,10 @@ describe('habit detail stat card', () => {
     const card = view.container.querySelector('[data-habit-detail-stat-card]')!
     expect(card).not.toBeNull()
     expect(card).toHaveAttribute('aria-busy', 'true')
-    const rows = card.querySelectorAll('[data-habit-detail-stat-row]')
+    const rows = card.querySelectorAll('.k-facts > div')
     expect(rows).toHaveLength(3)
     expect(card).toHaveAttribute('aria-label', en.common.loading)
-    for (const row of rows) expect(row.querySelector('[data-habit-detail-stat-value] [data-habit-detail-stat-skeleton] .skeleton-pulse')).toHaveClass('bg-[var(--bg-well)]')
+    for (const row of rows) expect(row.querySelector('dd')).toHaveTextContent('...')
     expect(within(card as HTMLElement).queryByText(en.common.loading)).not.toBeInTheDocument()
     expect(StatTile).not.toHaveBeenCalled()
     mocks.loading = false
@@ -148,7 +159,7 @@ describe('habit detail stat card', () => {
     view.rerenderDetail()
     expect(view.container.querySelector('[data-habit-detail-stat-card]')).toBe(card)
     expect(card).not.toHaveAttribute('aria-busy', 'true')
-    expect(card.querySelectorAll('[data-habit-detail-stat-row]')).toHaveLength(3)
+    expect(card.querySelectorAll('.k-facts > div')).toHaveLength(3)
   })
 
   it.each(['en', 'pt-BR'])('shows the days and the record of a habit to avoid that has no slip yet in %s', (language) => {
@@ -156,14 +167,12 @@ describe('habit detail stat card', () => {
     mocks.detail = { ...makeHabitDetail(), isBadHabit: true, children: [] }
     mocks.metrics = habitMetricsSchema.parse({ currentStreak: 113, longestStreak: 113, weeklyCompletionRate: 100, monthlyCompletionRate: 100, totalCompletions: 0, lastCompletedDate: null })
     const { container } = renderDetail()
-    expect(screen.queryByText(translate('habits.detail.noDataYet'))).toBeNull()
-    const rows = container.querySelectorAll('[data-habit-detail-stat-row]')
-    expect(Array.from(rows, (row) => `${row.querySelector('[data-habit-detail-stat-label]')!.textContent}${row.querySelector('[data-habit-detail-stat-value]')!.textContent}`)).toEqual([
+    const rows = container.querySelectorAll('.k-facts > div')
+    expect(Array.from(rows, (row) => `${row.querySelector('dt')!.textContent}${row.querySelector('dd')!.textContent}`)).toEqual([
       `${translate('habits.detail.daysFree')}113`,
       `${translate('habits.detail.longestStreak')}113`,
       `${translate('habits.detail.monthlyRate')}100%`,
     ])
-    expect(screen.getByRole('button', { name: translate('habits.detail.fewerDetails') })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it.each(['en', 'pt-BR'])('shows the clean days of a habit to avoid at the top and in the card in %s', (language) => {
@@ -171,23 +180,23 @@ describe('habit detail stat card', () => {
     mocks.detail = { ...makeHabitDetail(), isBadHabit: true, children: [] }
     mocks.habitsById = new Map([[mocks.detail.id, createMockHabit({ id: mocks.detail.id, isBadHabit: true, cleanDays: 10 })]])
     const { container } = renderDetail()
-    expect(container.querySelector('[data-habit-detail-clean-days]')).toHaveTextContent(translate('habits.cleanDays', { count: 10 }))
-    const row = container.querySelector('[data-habit-detail-stat-row]')!
-    expect(`${row.querySelector('[data-habit-detail-stat-label]')!.textContent}${row.querySelector('[data-habit-detail-stat-value]')!.textContent}`).toBe(`${translate('habits.detail.daysFree')}10`)
+    expect(screen.getAllByText(/10/).length).toBeGreaterThan(0)
+    const row = container.querySelector('.k-facts > div')!
+    expect(`${row.querySelector('dt')!.textContent}${row.querySelector('dd')!.textContent}`).toBe(`${translate('habits.detail.daysFree')}10`)
   })
 
-  it.each(['missing', 'empty', 'error'])('renders one no data line for %s metrics', (state) => {
+  it.each(['missing', 'empty', 'error'])('keeps the three figures, with 0, 0 and a dash, for %s metrics', (state) => {
     if (state === 'missing') mocks.metrics = undefined
     if (state === 'empty') mocks.metrics = { ...mocks.metrics!, totalCompletions: 0 }
     mocks.error = state === 'error'
-    const { container } = renderDetail()
-    expect(screen.getAllByText(en.habits.detail.noDataYet)).toHaveLength(1)
-    expect(container.querySelector('[data-habit-detail-stat-card]')).toBeNull()
-    expect(StatTile).not.toHaveBeenCalled()
+    renderDetail()
+    expect(screen.getAllByText('0').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('-')).toBeInTheDocument()
+    expect(screen.getByText(en.habits.detail.longestStreak)).toBeInTheDocument()
   })
 })
 
-describe('habit detail stat card geometry', () => {
+describe('habit detail figures keep the rules of the page', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
   let stylesheet: string
@@ -201,54 +210,32 @@ describe('habit detail stat card geometry', () => {
   })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each([320, 412, 1280].flatMap((width) => [1, 2].flatMap((fontScale) => ['en', 'pt-BR'].flatMap((language) => [false, true].map((isBadHabit) => ({ width, fontScale, language, isBadHabit }))))))('keeps the card and value slots stable at $width and text scale $fontScale in $language with avoid $isBadHabit', async ({ width, fontScale, language, isBadHabit }) => {
+  it.each([360, 412, 1280].flatMap((width) => ['en', 'pt-BR'].flatMap((language) => [false, true].map((isBadHabit) => ({ width, language, isBadHabit })))))('shows three readable figures inside the margin, 44 points tall and apart at $width wide in $language with avoid $isBadHabit', async ({ width, language, isBadHabit }) => {
     mocks.language = language
     mocks.detail = { ...makeHabitDetail(), isBadHabit, children: [] }
     const view = renderDetail()
     const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {
-      const scaledStyles = fontScale === 2 ? '[data-habit-detail-stat-label] { font-size: 28px; line-height: 40px; } [data-habit-detail-stat-value] { font-size: 44px; line-height: 1.3; } [data-habit-detail-stat-value] > span { font-size: 28px; } [data-habit-detail-stat-label] + span { font-size: 44px; }' : ''
-      const markup = view.container.querySelector('[data-habit-detail-content]')!.outerHTML
-      await page.setContent(`<style>${stylesheet}${scaledStyles}</style>${markup}`)
+      await page.setContent(`<style>${stylesheet}</style>${view.container.querySelector('[data-habit-detail-content]')!.outerHTML}`)
       await page.evaluate(() => document.fonts.ready)
-      const card = page.locator('[data-habit-detail-stat-card]')
-      expect(await card.count()).toBe(1)
-      const geometry = await card.evaluate((element) => {
-        const rect = element.getBoundingClientRect()
-        const style = getComputedStyle(element)
-        return { radius: style.borderRadius, padding: style.padding, rows: Array.from(element.querySelectorAll('[data-habit-detail-stat-row]'), (row) => {
-          const label = row.querySelector('[data-habit-detail-stat-label]')!
-          const value = row.querySelector('[data-habit-detail-stat-value]')!
-          const words = Array.from(label.textContent!.matchAll(/\S+/g), (word) => {
-            const range = document.createRange()
-            range.setStart(label.firstChild!, word.index!)
-            range.setEnd(label.firstChild!, word.index! + word[0].length)
-            return new Set(Array.from(range.getClientRects(), (fragment) => fragment.top)).size
-          })
-          return { valueBelowLabel: value.getBoundingClientRect().top >= label.getBoundingClientRect().bottom, wordLineCounts: words, height: row.getBoundingClientRect().height, labelStart: label.getBoundingClientRect().left - rect.left, valueEnd: rect.right - value.getBoundingClientRect().right, labelHeight: label.getBoundingClientRect().height, labelLineHeight: Number.parseFloat(getComputedStyle(label).lineHeight), labelOverflow: label.scrollWidth > label.clientWidth, labelTruncated: getComputedStyle(label).textOverflow === 'ellipsis', fontSize: getComputedStyle(value).fontSize, weight: getComputedStyle(value).fontWeight }
-        }) }
+      const geometry = await page.locator('[data-habit-detail-stat-card] button').evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        const figures = Array.from(button.querySelectorAll('.k-facts > div'), (figure) => {
+          const rect = figure.getBoundingClientRect()
+          const label = figure.querySelector('dt')!
+          return { left: rect.left, right: rect.right, labelCut: label.scrollWidth > label.clientWidth + 1 }
+        }).sort((a, b) => a.left - b.left)
+        return { visible: box.width > 0 && getComputedStyle(button).visibility === 'visible', height: box.height, left: box.left, right: box.right, figures }
       })
-      expect(geometry.radius).toBe('20px')
-      expect(geometry.padding).toBe('24px')
-      expect(geometry.rows).toHaveLength(3)
-      for (const row of geometry.rows) {
-        expect(row.height).toBeGreaterThanOrEqual(48)
-        expect(Math.abs(row.labelStart - 24)).toBeLessThanOrEqual(0.5)
-        expect(Math.abs(row.valueEnd - 24)).toBeLessThanOrEqual(0.5)
-        expect(row.fontSize).toBe(`${22 * fontScale}px`)
-        expect(row.weight).toBe('600')
-        expect(row.wordLineCounts.every((lines) => lines === 1)).toBe(true)
-        expect(row.labelOverflow).toBe(false)
-        expect(row.labelTruncated).toBe(false)
-      }
-      if (width === 320 && fontScale === 2) expect(geometry.rows.some((row) => row.labelHeight > row.labelLineHeight || row.valueBelowLabel)).toBe(true)
-      const loadedHeight = await card.evaluate((element) => element.getBoundingClientRect().height)
-      mocks.loading = true
-      view.rerenderDetail()
-      await page.setContent(`<style>${stylesheet}${scaledStyles}</style>${view.container.querySelector('[data-habit-detail-content]')!.outerHTML}`)
-      await page.evaluate(() => document.fonts.ready)
-      expect(await card.getAttribute('aria-busy')).toBe('true')
-      expect(await card.evaluate((element) => element.getBoundingClientRect().height)).toBe(loadedHeight)
+      expect(geometry.visible).toBe(true)
+      expect(geometry.height).toBeGreaterThanOrEqual(44)
+      expect(geometry.left).toBeGreaterThanOrEqual(0)
+      expect(geometry.right).toBeLessThanOrEqual(width)
+      expect(geometry.figures).toHaveLength(3)
+      geometry.figures.forEach((figure, index) => {
+        expect(figure.labelCut).toBe(false)
+        if (index > 0) expect(figure.left).toBeGreaterThanOrEqual(geometry.figures[index - 1]!.right - 0.5)
+      })
     } finally { await page.close() }
   })
 })

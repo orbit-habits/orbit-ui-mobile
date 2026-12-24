@@ -14,8 +14,8 @@ export function getTabRoutePath(routeName: string): string {
 }
 
 function createTabScene(visible: boolean) {
-  const opacity = new Animated.Value(visible ? 1 : 0)
-  const enterDirection = new Animated.Value(0)
+  const opacity = new Animated.Value(visible ? 1 : 0, { useNativeDriver: true })
+  const enterDirection = new Animated.Value(0, { useNativeDriver: true })
   const { shift } = resolveMotionPreset('tab-switch')
   const travel = opacity.interpolate({ inputRange: [0, 1], outputRange: [shift, 0] })
   const style = { opacity, transform: [{ translateX: Animated.multiply(enterDirection, travel) }] }
@@ -34,7 +34,7 @@ function createTabSwitch(initialPath: string) {
     }
   }
 
-  function animate(leavingPath: string, direction: -1 | 1) {
+  function animate(leavingPath: string, direction: -1 | 1, onRest: () => void) {
     const preset = resolveMotionPreset('tab-switch')
     const animations: Animated.CompositeAnimation[] = []
     for (const [path, scene] of scenes) {
@@ -48,18 +48,18 @@ function createTabSwitch(initialPath: string) {
         scene.opacity.setValue(0)
       }
     }
-    Animated.parallel(animations).start()
+    Animated.parallel(animations).start(({ finished }) => { if (!finished) return; settle(); onRest() })
   }
 
   return {
-    show(pathname: string, instant: boolean) {
+    show(pathname: string, instant: boolean, onRest: () => void) {
       const previousPath = focusedPath
       if (scenes.has(pathname)) focusedPath = pathname
       if (instant) return settle()
       if (focusedPath === previousPath) return
       const direction = resolveTabSwitchDirection(previousPath, focusedPath)
       if (direction === null) return settle()
-      animate(previousPath, direction)
+      animate(previousPath, direction, onRest)
     },
     styleFor: (routeName: string) => scenes.get(getTabRoutePath(routeName))?.style ?? {},
   }
@@ -67,6 +67,9 @@ function createTabSwitch(initialPath: string) {
 
 export function useTabSceneMotion(pathname: string, instant: boolean) {
   const [tabs] = useState(() => createTabSwitch(pathname))
-  useLayoutEffect(() => tabs.show(pathname, instant), [instant, pathname, tabs])
-  return tabs.styleFor
+  const [styleFor, setStyleFor] = useState(() => tabs.styleFor)
+  useLayoutEffect(() => {
+    tabs.show(pathname, instant, () => { setStyleFor(() => (routeName: string) => tabs.styleFor(routeName)) })
+  }, [instant, pathname, tabs])
+  return styleFor
 }

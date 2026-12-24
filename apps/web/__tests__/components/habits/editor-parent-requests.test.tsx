@@ -65,18 +65,28 @@ it.each([false, true])('journals complete editor writes and retries against fres
   const element = (open: boolean) => <QueryClientProvider client={client}><EditHabitModal open={open} habit={source} onOpenChange={onClose} onSaved={onSaved} /></QueryClientProvider>
   const view = render(element(true))
   try {
-    const field = () => screen.getByRole('button', { name: /habits.form.parentHabit/ })
+    const field = () => screen.getByRole('button', { name: /habits.flow.optional.parentRow, / })
+    const toSummary = () => {
+      for (let step = 0; step < 4 && !screen.queryByRole('button', { name: 'common.save' }); step += 1) fireEvent.click(screen.getByRole('button', { name: 'habits.flow.back' }))
+    }
+    const openOption = (label: string) => {
+      toSummary()
+      if (!screen.queryByRole('group', { name: 'habits.flow.more' })) fireEvent.click(screen.getByRole('button', { name: 'habits.flow.more' }))
+      fireEvent.click(screen.getByText(label))
+    }
     const choose = async () => {
+      openOption('habits.flow.optional.parentRow')
       fireEvent.click(field())
-      const picker = await screen.findByRole('dialog', { name: 'habits.form.parentHabit' })
+      const picker = await screen.findByRole('dialog', { name: 'habits.flow.optional.parentPicker' })
       await act(async () => fireEvent.click(within(picker).getByRole('radio', { name: /Off-day destination/ })))
       expect(transport.attempted).toEqual([])
-      await act(async () => fireEvent.click(within(picker).getByRole('button', { name: 'close-overlay' })))
+      await act(async () => fireEvent.click(within(picker).getByRole('button', { name: 'common.back' })))
       expect(transport.attempted).toEqual([])
     }
     expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'common.cancel' })).toBeVisible()
-    expect(screen.getAllByRole('textbox', { name: 'habits.form.checklistItemLabel' })).toHaveLength(2)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'habits.flow.back' })).toBeVisible())
+    fireEvent.click([...document.querySelectorAll<HTMLElement>('[data-sentence-word]')].find((word) => word.textContent === 'habits.sentence.stepsCount')!)
+    expect(await screen.findAllByRole('textbox', { name: 'habits.form.checklistItemLabel' })).toHaveLength(2)
     await choose()
     expect(field()).toHaveTextContent('Off-day destination')
     if (retryUncertain) {
@@ -98,19 +108,23 @@ it.each([false, true])('journals complete editor writes and retries against fres
         else if (request.parentId) persistedParent = request.parentId
         if (transport.attempted.length === 1) throw new Error('Response lost')
       })
+      toSummary()
       await act(async () => fireEvent.click(screen.getByRole('button', { name: 'common.save' })))
       expect(await screen.findByText('habits.form.saveUncertain')).toBeVisible()
       expect(persistedParent).toBe(parentId)
       expect(onSaved).not.toHaveBeenCalled()
       expect(client.getQueryData(habitKeys.detail(source.id))).toMatchObject({ parentId: null })
+      openOption('habits.flow.optional.parentRow')
       fireEvent.click(field())
-      const picker = await screen.findByRole('dialog', { name: 'habits.form.parentHabit' })
+      const picker = await screen.findByRole('dialog', { name: 'habits.flow.optional.parentPicker' })
       await act(async () => fireEvent.click(within(picker).getByRole('radio', { name: /habits.moveParent.toRoot/ })))
-      await act(async () => fireEvent.click(within(picker).getByRole('button', { name: 'close-overlay' })))
+      await act(async () => fireEvent.click(within(picker).getByRole('button', { name: 'common.back' })))
       expect(field()).toHaveTextContent('habits.moveParent.toRoot')
       expect(transport.attempted).toHaveLength(1)
       readsFail = false
+      toSummary()
       await act(async () => fireEvent.click(screen.getByRole('button', { name: 'common.save' })))
+      fireEvent.click(await screen.findByRole('button', { name: 'result.seeToday' }))
       await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
       expect(transport.attempted).toHaveLength(2)
       expect(transport.attempted.every((write) => write.method === 'PUT' && write.endpoint === API.habits.update(source.id))).toBe(true)
@@ -118,20 +132,24 @@ it.each([false, true])('journals complete editor writes and retries against fres
       expect(persistedParent).toBeNull()
       return
     }
-    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
-    fireEvent.click(screen.getByRole('button', { name: 'common.discardChangesAction' }))
+    fireEvent.click(screen.getByRole('button', { name: 'habits.flow.close' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.discardChangesAction', hidden: true }))
     expect(onClose).toHaveBeenCalledExactlyOnceWith(false)
     expect(transport.attempted).toEqual([])
     view.rerender(element(false))
     view.rerender(element(true))
+    openOption('habits.flow.optional.parentRow')
     expect(field()).toHaveTextContent('habits.moveParent.toRoot')
     await choose()
-    fireEvent.change(screen.getByRole('textbox', { name: /habits.form.(?:taskDescribe|describe)/ }), { target: { value: 'Read together' } })
+    openOption('habits.form.description')
+    fireEvent.change(screen.getByRole('textbox', { name: 'habits.flow.optional.description' }), { target: { value: 'Read together' } })
+    toSummary()
     expect(transport.attempted).toEqual([])
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'common.save' })))
+    fireEvent.click(await screen.findByRole('button', { name: 'result.seeToday' }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
     expect(transport.attempted).toEqual([{ endpoint: API.habits.update(source.id), method: 'PUT', body: expect.any(String) }])
-    expect(JSON.parse(transport.attempted[0]!.body as string)).toMatchObject({ title: 'Read together', parentId, checklistItems: source.checklistItems, goalIds: [], tagIds: [], startDate: source.startDate })
+    expect(JSON.parse(transport.attempted[0]!.body as string)).toMatchObject({ title: 'Read', description: 'Read together', parentId, checklistItems: source.checklistItems, goalIds: [], tagIds: [], startDate: source.startDate })
   } finally {
     view.unmount()
     client.clear()

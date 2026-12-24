@@ -50,7 +50,7 @@ const confirm = vi.fn()
 async function mount(send = vi.fn(async () => {})) {
   let tree!: GeometryTree
   await act(() => { tree = create(<QueryClientProvider client={queryClient}><PendingOperationCard pendingOperation={makeHeldHabitMessage().pendingOperations![0]!} onConfirmExecute={confirm}
-    onPrepareStepUp={vi.fn()} onVerifyStepUp={vi.fn()} onSendMessage={send} /></QueryClientProvider>) as GeometryTree })
+    onPrepareStepUp={vi.fn()} onVerifyStepUp={vi.fn()} onSendMessage={send} /></QueryClientProvider>) })
   return { tree, send }
 }
 async function press(tree: GeometryTree, label: string) {

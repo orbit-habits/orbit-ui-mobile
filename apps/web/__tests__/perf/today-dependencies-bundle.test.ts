@@ -162,8 +162,9 @@ it.each(['web', 'mobile'])('loads only the plan announcement hook in the %s plan
       entryPoints: [process.argv[1]],
       bundle: true, write: false, metafile: true,
       format: 'esm', platform: 'browser', jsx: 'automatic',
+      loader: { '.css': 'empty' },
       external: [
-        'react', 'react-dom', 'react-native', 'react-i18next', 'next-intl', '@/*',
+        'react', 'react-dom', 'react-native', 'react-native-web', 'react-native-web/*', 'react-i18next', 'next-intl', '@/*',
         '@orbit/shared/types', '@orbit/shared/chat', '@orbit/shared/theme',
       ],
     });
@@ -174,5 +175,5 @@ it.each(['web', 'mobile'])('loads only the plan announcement hook in the %s plan
     stop();
   `, `../${platform}/components/chat/plan-block.tsx`], { encoding: 'utf8' }))
 
-  expect(sharedHooks).toEqual(['plan-announcement-core.ts'])
+  expect(sharedHooks.sort((a, b) => a.localeCompare(b))).toEqual(platform === 'mobile' ? ['conversation-crossfade-snapshot-core.ts', 'plan-announcement-core.ts'] : ['plan-announcement-core.ts'])
 })

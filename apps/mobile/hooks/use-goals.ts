@@ -189,7 +189,7 @@ export function useRestoreGoal() {
 }
 
 interface DeleteGoalOptions {
-  onDeleted?: (actions: { undo: () => void; release?: () => void }) => void
+  onDeleted?: (actions: { undo: () => void; release?: () => void; queuedMutationId?: string }) => void
 }
 
 export function useDeleteGoal({ onDeleted }: DeleteGoalOptions = {}) {
@@ -241,7 +241,7 @@ export function useDeleteGoal({ onDeleted }: DeleteGoalOptions = {}) {
         showUndoToast(t('undo.goalDeleted'), undo, queuedMutationId)
         return
       }
-      onDeleted({ undo, release: queuedMutationId ? () => discardCompactedCreateForUndo(queuedMutationId) : undefined })
+      onDeleted({ undo, queuedMutationId, release: queuedMutationId ? () => discardCompactedCreateForUndo(queuedMutationId) : undefined })
     },
 
     onMutate: (goalId) => removeGoalFromCache(queryClient, goalId),

@@ -9,7 +9,6 @@ import { canPromptEngagement, hasOpenPromptBlockingOverlay, parseMilestoneShareK
 import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
-import { useFlag } from '@/hooks/use-flag'
 import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import type { MilestoneShareVariant } from '@/components/milestone-share/milestone-share-card'
@@ -45,7 +44,6 @@ function resolveVariant(
 export function MilestoneSharePrompt() {
   'use no memo' // WHY: React Compiler would cache a query cache read, so it would not see new data. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
-  const guided = useFlag('orbit_guided_flows')
   const queryClient = useQueryClient()
   const armedPrompt = useEngagementPromptStore((s) => s.armedPrompt)
   const markEngagementPrompted = useEngagementPromptStore((s) => s.markEngagementPrompted)
@@ -122,27 +120,15 @@ export function MilestoneSharePrompt() {
     setShown,
   ])
 
-  function renderActions({ canShareFiles, isSharing, hasError, share, download, dismiss }: MilestoneShareActionState): MilestoneShareActions {
-    const notice = guided && hasError ? (
-      <p
-        role="alert"
-        className="m-0 w-full"
-        style={{
-          textAlign: 'center',
-          fontSize: 14, color: 'var(--status-bad-text)',
-        }}
-      >
-        {t('milestoneShare.shareError')}
-      </p>
-    ) : null
+  function renderActions({ canShareFiles, isSharing, share, download, dismiss }: MilestoneShareActionState): MilestoneShareActions {
     const later = t('milestoneShare.later')
     const downloadLabel = t('milestoneShare.download')
     const buttons = canShareFiles
       ? { primaryLabel: t('milestoneShare.share'), onPrimary: share, secondaryLabel: downloadLabel, onSecondary: download, secondaryBusy: isSharing, tertiaryLabel: later, onTertiary: dismiss }
       : { primaryLabel: downloadLabel, onPrimary: download, secondaryLabel: later, onSecondary: dismiss }
-    return { ...buttons, primaryBusy: isSharing, notice }
+    return { ...buttons, primaryBusy: isSharing }
   }
 
   if (shown === null) return null
-  return <shown.presentation.MilestoneShareView variant={shown.variant} guided={guided} celebrationInFlight={celebrationInFlight} renderActions={renderActions} onClosed={() => setShown(null)} />
+  return <shown.presentation.MilestoneShareView variant={shown.variant} celebrationInFlight={celebrationInFlight} renderActions={renderActions} onClosed={() => setShown(null)} />
 }

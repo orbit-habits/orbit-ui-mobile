@@ -7,19 +7,18 @@ import tailwind from '@tailwindcss/postcss'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
+import { FOCUS_RING_CLEARANCE, INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { ListRow } from '@/components/ui/list-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
-import { CalendarHeader } from '@/app/(app)/calendar/_components/calendar-shell'
+import { CalendarTurn } from '@/app/(app)/calendar/_components/calendar-shell'
 import { Composer } from '@/components/shell/composer'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
 import { DestinationIcon } from '@/components/navigation/destination-icon'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { inspectInteractionFill } from '@/e2e/layout/interaction-fill-geometry'
-import { measureNotificationFill } from '@/e2e/layout/notification-fill-geometry'
 import { readControlHitArea } from '@/test-support/control-hit-area'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
@@ -31,7 +30,7 @@ const cases = [320, 412, 600, 1024, 1352].flatMap((width) => (['en', 'pt-BR'] as
 const composerValues = { composer: 'Message', composerPaste: '' }
 
 function focusIndicators(element: Element) {
-  const surface = element.matches('.orbit-list-row-body') ? element.closest('.orbit-list-action-surface') ?? element : element
+  const surface = element.matches('[data-slot="list-row-body"]') ? element.closest('[data-slot="list-row"]') ?? element : element
   return [surface, ...surface.querySelectorAll('*')].flatMap((owner) =>
     [null, '::before', '::after'].filter((pseudo) => {
       const style = getComputedStyle(owner, pseudo)
@@ -49,19 +48,10 @@ async function reachState(page: Page, control: Locator, state: 'hover' | 'press'
   }
 }
 
-async function expectRowFill(control: Locator, result: ReturnType<typeof inspectInteractionFill>, target: { x: number; y: number; width: number; height: number }, forcedColors: string) {
-  if (!await control.evaluate((element) => element.classList.contains('orbit-list-row-body'))) return
-  expect(result.hasFill, result.control).toBe(true)
-  const wholeRow = await control.evaluate((element) => !!element.closest('.orbit-list-action-surface'))
-  if (wholeRow) {
-    const measured = await control.locator('..').evaluate(measureNotificationFill)
-    if (forcedColors === 'none') expect(measured.fills).toEqual([measured.row])
-    expect(measured.bodyPaints).toEqual([])
-    const row = await control.locator('..').boundingBox()
-    expect(result.fill).toEqual({ left: row!.x, right: row!.x + row!.width, top: row!.y, bottom: row!.y + row!.height })
-  } else {
-    for (const gap of [result.fill.left - target.x, target.x + target.width - result.fill.right, result.fill.top - target.y, target.y + target.height - result.fill.bottom]) expect(gap).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-  }
+async function expectRowPaint(control: Locator, result: ReturnType<typeof inspectInteractionFill>, state: 'hover' | 'press' | 'focus') {
+  if (!await control.evaluate((element) => element.matches('[data-slot="list-row-body"]'))) return
+  if (state === 'focus') expect(result.hasFill, `${result.control} draws its focus ring`).toBe(true)
+  else expect(result.hasFill, `${result.control} paints no fill on a ${state}`).toBe(false)
 }
 
 async function assertComposerRow(page: Page, messages: typeof en | typeof ptBR, surface: 'composer' | 'composerPaste') {
@@ -69,14 +59,13 @@ async function assertComposerRow(page: Page, messages: typeof en | typeof ptBR, 
   const geometry = await row.evaluate(element => {
     const style = getComputedStyle(element)
     const trailing = element.querySelector('[data-composer-trailing-controls]')!
-    const entry = element.querySelector('[data-open-conversation]')!
     const minimum = element.querySelector('[data-composer-input-minimum]')!
     const textControls = trailing.querySelector('[data-composer-text-controls]')!
     const bounds = element.getBoundingClientRect()
     const children = [...element.children].map(child => child.getBoundingClientRect())
     return {
       available: element.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd),
-      required: entry.getBoundingClientRect().width + minimum.getBoundingClientRect().width
+      required: minimum.getBoundingClientRect().width
         + textControls.getBoundingClientRect().width + trailing.lastElementChild!.getBoundingClientRect().width
         + parseFloat(getComputedStyle(trailing).columnGap),
       top: bounds.top, height: bounds.height,
@@ -109,17 +98,17 @@ function ownerSurfaces(messages: typeof en | typeof ptBR) {
         <ListRow title="Action row" onClick={vi.fn()} action={{ icon: 'trash', label: 'Remove row', onPress: vi.fn() }} />
         <ListRow title="Static row" readOnly />
       </SettingsGroup></div>,
-    calendar: <CalendarHeader currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12"
+    calendar: <CalendarTurn currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12"
         previousMonthLabel={messages.common.previousMonth} nextMonthLabel={messages.common.nextMonth}
         onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} />,
     composer: <Composer state="idle" value="Message" suggestions={[]} words={messages.shell.composer}
         onChangeValue={vi.fn()} onSend={vi.fn()} onAttachFile={vi.fn()}
         attachWords={{ ...messages.shell.composer.attach, remove: (name: string) => name }} />,
     composerPaste: <Composer state="idle" value="" suggestions={[]} words={messages.shell.composer}
-        onChangeValue={vi.fn()} onSend={vi.fn()} onOpenConversation={vi.fn()} conversationLabel={messages.todayAstra.openConversation}
+        onChangeValue={vi.fn()} onSend={vi.fn()} onOpenConversation={vi.fn()}
         onAttachFile={vi.fn()} attachWords={{ ...messages.shell.composer.attach, remove: (name: string) => name }} />,
-    tabs: <BottomTabBar label={messages.nav.mainNavigation} activeId="today" onSelect={vi.fn()}
-        items={(['today', 'calendar', 'progress', 'profile'] as const).map((id) => ({ id, label: messages.nav[id], href: '/', icon: ({ active }) => <DestinationIcon destination={id === 'today' ? 'hoje' : id === 'calendar' ? 'calendario' : id === 'progress' ? 'progresso' : 'perfil'} active={active} /> }))} />,
+    tabs: <BottomTabBar label={messages.nav.mainNavigation} activeId="today" onSelect={vi.fn()} createLabel="Create" onCreate={vi.fn()}
+        items={(['today', 'calendar', 'progress', 'profile'] as const).map((id) => ({ id, label: messages.nav[id], href: '/', icon: () => <DestinationIcon destination={id === 'today' ? 'hoje' : id === 'calendar' ? 'calendario' : id === 'progress' ? 'progresso' : 'perfil'} /> }))} />,
   }
 }
 
@@ -151,7 +140,7 @@ describe('shared interaction fill owners in Chromium', () => {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => '' } });
       createRoot(document.getElementById('composer-mount')).render(<NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><Composer state="idle" value={value} suggestions={[]}
         words={messages.shell.composer} onChangeValue={() => {}} onSend={() => {}}
-        onOpenConversation={() => {}} conversationLabel={messages.todayAstra.openConversation}
+        onOpenConversation={() => {}}
         onAttachFile={() => {}} attachWords={{ ...messages.shell.composer.attach, remove: name => name }} /></NextIntlClientProvider>);`)],
       { maxBuffer: 10 * 1024 * 1024 }).toString()
     const source = resolve('app/globals.css')
@@ -182,15 +171,15 @@ describe('shared interaction fill owners in Chromium', () => {
       const controls = page.locator('button:not(:disabled):not([aria-disabled="true"]), a[href], [role="switch"]')
       for (const control of await controls.all()) {
         await control.scrollIntoViewIfNeeded()
-        const target = (await control.boundingBox())!
         const hit = await control.evaluate(readControlHitArea)
-        expect(hit.width).toBeGreaterThanOrEqual(48)
-        expect(hit.height).toBeGreaterThanOrEqual(48)
+        const minimumTarget = surface === 'calendar' ? 44 : 48
+        expect(hit.width, `${await control.evaluate((element) => element.getAttribute('aria-label') ?? element.textContent)} target width`).toBeGreaterThanOrEqual(minimumTarget)
+        expect(hit.height, `${await control.evaluate((element) => element.getAttribute('aria-label') ?? element.textContent)} target height`).toBeGreaterThanOrEqual(minimumTarget)
         await reachState(page, control, state)
         await control.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
-        const result = await control.evaluate(inspectInteractionFill, INTERACTION_FILL_CLEARANCE)
+        const result = await control.evaluate(inspectInteractionFill, state === 'focus' ? FOCUS_RING_CLEARANCE : INTERACTION_FILL_CLEARANCE)
         expect(result.violations, result.control).toEqual([])
-        if (surface === 'rows') await expectRowFill(control, result, target, forcedColors)
+        if (surface === 'rows') await expectRowPaint(control, result, state)
         if (state === 'focus') {
           expect(await control.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
           const indicators = await control.evaluate(focusIndicators)

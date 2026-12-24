@@ -11,6 +11,7 @@ import { AstraConversation } from '@/components/chat/conversation'
 import { Shell412 } from '@/components/shell/shell-412'
 import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { useChatStore } from '@/stores/chat-store'
+import { StyleSheet } from 'react-native'
 import { __emitKeyboardEvent, __resetTestHostConfig } from '../../test-mocks/react-native'
 
 const TestRenderer = require('react-test-renderer')
@@ -104,22 +105,10 @@ vi.mock('@/components/message-bubble', () => ({
   MessageBubble: (props: Record<string, unknown>) => React.createElement('MessageBubble', props),
 }))
 vi.mock('@/components/chat/typing-indicator', () => ({ TypingIndicator: () => null }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({
-  GoalDetailDrawer: (props: Record<string, unknown>) => React.createElement('GoalDetailDrawer', props),
+vi.mock('@/components/goals/goal-page-overlay', () => ({
+  GoalPageOverlay: (props: Record<string, unknown>) => React.createElement('GoalPageOverlay', props),
 }))
 vi.mock('@/components/habits/habit-detail-drawer', () => ({ HabitDetailDrawer: () => null }))
-vi.mock('@/components/ui/app-bar', () => ({
-  AppBar: (props: Record<string, unknown>) => React.createElement(
-    'AppBar',
-    props,
-    React.createElement('Text', {
-      ref: props.titleRef,
-      accessibilityRole: 'header',
-      testID: 'conversation-title',
-    }, props.title as string),
-    props.action as React.ReactNode,
-  ),
-}))
 vi.mock('@/components/ui/offline-unavailable-state', () => ({ OfflineUnavailableState: () => null }))
 
 type TestNode = {
@@ -215,7 +204,7 @@ describe('ChatScreen composer recoveries', () => {
     const avoidingView = findByType(tree.root, 'KeyboardAvoidingView')
 
     expect(avoidingView).toBeDefined()
-    expect(tree.root.findAll((node) => node.type === 'KeyboardAvoidingView')).toHaveLength(1)
+    expect(tree.root.findAll((node) => node.type === 'KeyboardAvoidingView' && node.props.behavior !== undefined)).toHaveLength(1)
     expect(avoidingView?.props.behavior).toBe('height')
     expect(findByType(avoidingView!, 'Composer')).toBeDefined()
     expect(findByType(avoidingView!, 'DestinationList')).toBeDefined()
@@ -242,7 +231,7 @@ describe('ChatScreen composer recoveries', () => {
       } })
       ;(composer?.props.onInputFocus as () => void)()
       __emitKeyboardEvent('keyboardDidShow', { endCoordinates: { screenY: 400, height: 400 } })
-      ;(feed?.props.onLayout as () => void)()
+      ;(feed?.props.onLayout as (event: { nativeEvent: { layout: { height: number } } }) => void)({ nativeEvent: { layout: { height: 500 } } })
       await Promise.resolve()
     })
     expect(scrollToEnd).toHaveBeenCalledWith({ animated: false })
@@ -250,7 +239,7 @@ describe('ChatScreen composer recoveries', () => {
 
     await TestRenderer.act(async () => {
       __emitKeyboardEvent('keyboardDidHide')
-      ;(feed?.props.onLayout as () => void)()
+      ;(feed?.props.onLayout as (event: { nativeEvent: { layout: { height: number } } }) => void)({ nativeEvent: { layout: { height: 500 } } })
       await Promise.resolve()
     })
     expect(scrollToEnd).toHaveBeenCalledExactlyOnceWith({ animated: false })
@@ -287,16 +276,21 @@ describe('ChatScreen composer recoveries', () => {
     const tree = await renderScreen()
     const empty = findByType(tree.root, 'ChatEmptyState')!
 
-    expect(empty.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button').map(node => nodeText(node).trim())).toEqual(['chat.templates.browse'])
+    expect(empty.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button')).toHaveLength(0)
+    const options = tree.root.findAll(node => Array.isArray(node.props.items) && node.props.title === 'common.options')[0]!
+    expect((options.props.items as { id: string; label: string }[]).map(item => [item.id, item.label])).toEqual([['browse', 'chat.templates.browse']])
+    expect(mocks.composer.composerProps.suggestions.length).toBeGreaterThan(3)
     expect(renderedChips(tree.root).map(node => node.props.accessibilityLabel)).toEqual(
-      mocks.composer.composerProps.suggestions.map(chip => `${chip.label}`),
+      mocks.composer.composerProps.suggestions.slice(0, 3).map(chip => `${chip.label}`),
     )
-    expect(tree.root.findAll(node => node.type === 'ScrollView' && node.props.accessibilityLabel === 'shell.composer.suggestionsLabel')).toHaveLength(1)
+    expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'shell.composer.suggestionsLabel')).toHaveLength(1)
     mocks.composer.messages = [{ id: 'message-1', role: 'user', content: 'Hello', timestamp: new Date() }]
     mocks.composer.showSuggestions = false
     TestRenderer.act(() => tree.update(<AstraConversation chat={mocks.composer as never} />))
     expect(findByType(tree.root, 'ChatEmptyState')).toBeUndefined()
-    expect(renderedChips(tree.root)).toHaveLength(0)
+    expect(renderedChips(tree.root).map(node => node.props.accessibilityLabel)).toEqual(
+      mocks.composer.composerProps.suggestions.map(chip => `${chip.label}`),
+    )
   })
 
   it('renders the requested Progress action once in the composer and sends its prompt', async () => {
@@ -316,9 +310,11 @@ describe('ChatScreen composer recoveries', () => {
     const tree = await renderScreen()
     const empty = findByType(tree.root, 'ChatEmptyState')!
 
-    expect(empty.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button').map(node => nodeText(node).trim())).toEqual(['chat.templates.browse'])
+    expect(empty.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button')).toHaveLength(0)
+    const options = tree.root.findAll(node => Array.isArray(node.props.items) && node.props.title === 'common.options')[0]!
+    expect((options.props.items as { id: string; label: string }[]).map(item => [item.id, item.label])).toEqual([['browse', 'chat.templates.browse']])
     expect(renderedChips(tree.root)).toHaveLength(0)
-    expect(tree.root.findAll(node => node.type === 'ScrollView' && node.props.accessibilityLabel === 'shell.composer.suggestionsLabel')).toHaveLength(0)
+    expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'shell.composer.suggestionsLabel')).toHaveLength(0)
   })
 
   it('renders the feed and routes goal and habit actions', async () => {
@@ -340,13 +336,13 @@ describe('ChatScreen composer recoveries', () => {
       selectAction('goal-1', 'CreateGoal')
     })
 
-    const goalDrawer = findByType(tree.root, 'GoalDetailDrawer')
+    const goalDrawer = findByType(tree.root, 'GoalPageOverlay')
     expect(goalDrawer?.props).toMatchObject({ goalId: 'goal-1', open: true })
     TestRenderer.act(() => {
       const closeDrawer = goalDrawer?.props.onClose as (() => void)
       closeDrawer()
     })
-    expect(findByType(tree.root, 'GoalDetailDrawer')?.props.open).toBe(false)
+    expect(findByType(tree.root, 'GoalPageOverlay')?.props.open).toBe(false)
 
     TestRenderer.act(() => {
       const selectAction = bubble?.props.onActionChipClick as ((id: string, type: string) => void)
@@ -438,38 +434,31 @@ describe('ChatScreen composer recoveries', () => {
   })
 
   it('moves Android accessibility focus to the conversation header on open', async () => {
-    const titleNode = { testID: 'conversation-title' }
-    let tree!: TestTree
-    await TestRenderer.act(async () => {
-      tree = TestRenderer.create(
-        <AstraConversation chat={mocks.composer as never} />,
-        { createNodeMock: ({ props }: { props: { testID?: string } }) =>
-          props.testID === 'conversation-title' ? titleNode : null },
-      )
-      await Promise.resolve()
-    })
-    mountedTrees.push(tree)
+    const tree = await renderScreen()
+    const title = tree.root.findAll(node => node.props.testID === 'conversation-title' && node.props.__nativeTag !== undefined)[0]!
 
-    expect(mocks.sendAccessibilityEvent).toHaveBeenCalledWith(titleNode, 'focus')
+    expect(mocks.sendAccessibilityEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ __nativeTag: title.props.__nativeTag }), 'focus',
+    )
   })
 
   it('keeps the composer inside Android keyboard avoidance with safe-area padding', async () => {
+    const composerBottomPadding = 20
     const tree = await renderShellScreen()
     const avoidingView = findByType(tree.root, 'KeyboardAvoidingView')
-    const composerContainer = avoidingView?.findAll((node) => {
-      const style = node.props.style
-      return typeof style === 'object' && style !== null && 'paddingBottom' in style
-    })[0]
+    const bottom = () => tree.root.findAll(node => node.props.testID === 'shell-bottom')[0]!
 
     expect(findByType(avoidingView!, 'Composer')).toBeDefined()
     expect(avoidingView?.props.behavior).toBe('height')
-    expect(composerContainer?.props.style).toHaveProperty('paddingBottom', 20)
-    expect(composerContainer?.props.style).not.toHaveProperty('marginBottom')
+    const safeAreaBottom = 20
+    expect(StyleSheet.flatten(bottom().props.style)).toMatchObject({ paddingBottom: safeAreaBottom })
+    expect(StyleSheet.flatten(bottom().props.style)).not.toHaveProperty('marginBottom')
     await TestRenderer.act(async () => {
       __emitKeyboardEvent('keyboardDidShow', { endCoordinates: { screenY: 400, height: 400 } })
       await Promise.resolve()
     })
     expect(findByType(tree.root, 'KeyboardAvoidingView')).toBeDefined()
+    expect(StyleSheet.flatten(bottom().props.style)).toMatchObject({ paddingBottom: 0 })
   })
 
   afterEach(async () => {

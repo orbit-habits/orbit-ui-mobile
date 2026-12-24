@@ -4,7 +4,6 @@ import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CheckRow } from '@/components/ui/check-row'
-import { DateRow } from '@/components/ui/date-row'
 import { Input } from '@/components/ui/input'
 import { OtpInput } from '@/components/ui/otp-input'
 import { Switch } from '@/components/ui/switch'
@@ -88,11 +87,8 @@ describe('form primitives on mobile', () => {
     const style = () => StyleSheet.flatten(prop(tree.root.findAll((node) => prop(node, 'testID') === 'input-control')[0]!, 'style'))
     const resting = style()
     void act(() => prop<(() => void) | undefined>(input, 'onFocus')?.())
-    expect(style()).not.toEqual(resting)
-    expect(style()).toMatchObject({
-      borderColor: tokens.primary,
-      borderWidth: 2,
-    })
+    expect(style()).toMatchObject({ borderBottomColor: error ? tokens.statusBadText : tokens.fg1, borderBottomWidth: 1.5 })
+    if (!error) expect(style()).not.toEqual(resting)
     expect((style() as { outlineWidth?: number }).outlineWidth ?? 0).toBe(0)
     void act(() => prop<() => void>(input, 'onBlur')())
     expect(style()).toEqual(resting)
@@ -123,13 +119,13 @@ describe('form primitives on mobile', () => {
     expect(cell().props['data-active']).toBeUndefined()
     void act(() => prop<(() => void) | undefined>(input, 'onFocus')?.())
     expect(cell().props['data-active']).toBe('')
-    expect(StyleSheet.flatten(prop(cell(), 'style'))).toMatchObject({ borderWidth: 2, borderColor: tokens.primary })
+    expect(StyleSheet.flatten(prop(cell(), 'style'))).toMatchObject({ borderBottomWidth: 3, borderBottomColor: error ? tokens.statusBadText : tokens.primarySoft })
     expect(StyleSheet.flatten(prop<{ outlineWidth?: number }>(cell(), 'style')).outlineWidth ?? 0).toBe(0)
     void act(() => prop<() => void>(input, 'onBlur')())
     expect(cell().props['data-active']).toBeUndefined()
     expect(StyleSheet.flatten(prop(cell(), 'style'))).toMatchObject({
-      borderWidth: error ? 2 : 1,
-      borderColor: error ? tokens.statusBad : tokens.borderControl,
+      borderBottomWidth: 3,
+      borderBottomColor: error ? tokens.statusBadText : tokens.hairlineStrong,
     })
   })
 
@@ -179,7 +175,7 @@ describe('form primitives on mobile', () => {
     const input = tree.root.findAllByType('TextInput')[0]!
 
     expect(StyleSheet.flatten(prop(input, 'style'))).toMatchObject({
-      fontFamily: 'GeistMono_400Regular',
+      fontFamily: 'GeistMono_500Medium',
     })
   })
 
@@ -312,18 +308,5 @@ describe('form primitives on mobile', () => {
     expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('10:')
     void act(() => prop<() => void>(tree.root.findAllByType('TextInput')[0]!, 'onBlur')())
     expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('7:30 pm')
-  })
-
-  it('renders DateRow only as formatted text with its fixed-date note', () => {
-    const tree = render(
-      <DateRow
-        label="Start date"
-        value="Aug 28, 2026"
-        note="The start date does not change."
-      />,
-    )
-    expect(textValues(tree.root)).toContain('Aug 28, 2026')
-    expect(textValues(tree.root)).toContain('The start date does not change.')
-    expect(byRole(tree.root, 'button')).toHaveLength(0)
   })
 })

@@ -1,6 +1,5 @@
 import { formatConjunctionList } from './conjunction-list'
 import {
-  differenceInCalendarDays,
   format,
   isValid,
   parseISO,
@@ -21,19 +20,6 @@ export function getProgressGoalLabelKey(goal: Goal): string | null {
   if (goal.progressPercentage >= 100) return 'progressScreen.goals.targetReached'
   return getGoalMetricsStatusPresentation(goal.trackingStatus)?.labelKey ?? null
 }
-export type GoalDeadlineState = 'overdue' | 'dueToday' | 'soon' | 'later'
-export type AchievementGlyphKey =
-  | 'calendar'
-  | 'flame'
-  | 'moon'
-  | 'satellite'
-  | 'shield'
-  | 'star'
-  | 'sun'
-  | 'target'
-  | 'trophy'
-  | 'zap'
-
 const HIDDEN_ACHIEVEMENT_CATEGORIES = new Set(['Social', 'Sharing', 'Together'])
 const GAMIFICATION_LEVEL_TITLE_KEYS = [
   'starter',
@@ -48,17 +34,47 @@ const GAMIFICATION_LEVEL_TITLE_KEYS = [
   'legend',
 ] as const
 
-export function achievementGlyphKey(iconKey: string): AchievementGlyphKey {
-  if (/goal|target|dream/.test(iconKey)) return 'target'
-  if (/streak|warrior|momentum|habit|dedicated|relentless/.test(iconKey)) return 'flame'
-  if (/week|month|year|quarter|calendar/.test(iconKey)) return 'calendar'
-  if (/night_owl/.test(iconKey)) return 'moon'
-  if (/perfect_day|early_bird/.test(iconKey)) return 'sun'
-  if (/breaker|shield/.test(iconKey)) return 'shield'
-  if (/liftoff|orbit|mission|onboarding/.test(iconKey)) return 'satellite'
-  if (/perfect|comeback|bolt/.test(iconKey)) return 'zap'
-  if (/champion|centurion|hero|titan|overachiever|trophy/.test(iconKey)) return 'trophy'
-  return 'star'
+/** The icon and the ink of each achievement, as the drawing of the page has them. The key is the `iconKey` of the API. */
+export const ACHIEVEMENT_ART = {
+  first_orbit: { glyph: 'rocket', ink: 'blue' },
+  liftoff: { glyph: 'planeDeparture', ink: 'orange' },
+  mission_control: { glyph: 'flag', ink: 'purple' },
+  onboarding_complete: { glyph: 'listChecks', ink: 'green' },
+  week_warrior: { glyph: 'calendarWeek', ink: 'yellow' },
+  fortnight_focus: { glyph: 'calendarCheck', ink: 'orange' },
+  monthly_master: { glyph: 'calendarMonth', ink: 'blue' },
+  quarter_champion: { glyph: 'award', ink: 'green' },
+  centurion: { glyph: 'medal', ink: 'purple' },
+  half_year_hero: { glyph: 'mountain', ink: 'blue' },
+  year_of_discipline: { glyph: 'planet', ink: 'orange' },
+  streak_titan: { glyph: 'diamond', ink: 'purple' },
+  streak_immortal: { glyph: 'infinity', ink: 'yellow' },
+  getting_momentum: { glyph: 'zap', ink: 'yellow' },
+  building_habits: { glyph: 'trendingUp', ink: 'green' },
+  dedicated: { glyph: 'heart', ink: 'orange' },
+  relentless: { glyph: 'flame', ink: 'orange' },
+  legendary: { glyph: 'crown', ink: 'yellow' },
+  unstoppable: { glyph: 'comet', ink: 'purple' },
+  goal_setter: { glyph: 'target', ink: 'blue' },
+  goal_crusher: { glyph: 'trophy', ink: 'green' },
+  overachiever: { glyph: 'telescope', ink: 'purple' },
+  dream_maker: { glyph: 'moonStars', ink: 'yellow' },
+  perfect_day: { glyph: 'sun', ink: 'green' },
+  perfect_week: { glyph: 'stars', ink: 'purple' },
+  perfect_month: { glyph: 'checks', ink: 'blue' },
+  early_bird: { glyph: 'sunrise', ink: 'purple' },
+  night_owl: { glyph: 'moon', ink: 'blue' },
+  comeback: { glyph: 'arrowBackUp', ink: 'green' },
+  bad_habit_breaker: { glyph: 'shieldCheck', ink: 'orange' },
+} as const satisfies Record<string, { glyph: string; ink: string }>
+
+type KnownArt = (typeof ACHIEVEMENT_ART)[keyof typeof ACHIEVEMENT_ART]
+export type AchievementGlyphKey = KnownArt['glyph'] | 'star'
+export type AchievementInk = KnownArt['ink']
+
+/** An achievement that this version of the app does not know shows a star. */
+export function achievementArt(iconKey: string): { glyph: AchievementGlyphKey; ink: AchievementInk } {
+  return Object.hasOwn(ACHIEVEMENT_ART, iconKey) ? ACHIEVEMENT_ART[iconKey as keyof typeof ACHIEVEMENT_ART] : { glyph: 'star', ink: 'blue' }
 }
 
 export function filterProgressGoals(
@@ -85,18 +101,6 @@ export function buildGoalMovePositions(
   if (!moved) return null
   reordered.splice(boundedTarget, 0, moved)
   return reordered.map((goal, position) => ({ id: goal.id, position }))
-}
-
-export function getGoalDeadlinePresentation(
-  deadline: string | null | undefined,
-  status: GoalStatus,
-  now: Date = new Date(),
-): { days: number; state: GoalDeadlineState } | null {
-  if (!deadline || status !== 'Active') return null
-  const days = differenceInCalendarDays(parseISO(deadline), now)
-  if (days < 0) return { days: Math.abs(days), state: 'overdue' }
-  if (days === 0) return { days, state: 'dueToday' }
-  return { days, state: days <= 7 ? 'soon' : 'later' }
 }
 
 export function visibleProgressAchievements(
@@ -217,4 +221,10 @@ export function buildProtectedDayLabels(
     }]
   })
   return protectedDays.map((day) => ({ ...day, isToday: isFrozenToday && day.id === accountToday }))
+}
+
+/** The full order of the goals after a person moved the goals of one view: the other goals keep their places. */
+export function mergeViewGoalOrder(goals: readonly Goal[], view: readonly Goal[], moved: readonly Goal[]): Goal[] {
+  const queue = [...moved]
+  return goals.map((goal) => (view.some((item) => item.id === goal.id) ? (queue.shift() ?? goal) : goal))
 }

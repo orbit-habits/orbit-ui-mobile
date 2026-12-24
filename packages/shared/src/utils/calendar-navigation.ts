@@ -2,7 +2,7 @@ import { startOfWeek } from 'date-fns'
 import type { CalendarAutoSyncState } from '../types/calendar'
 import type { Profile } from '../types/profile'
 import { formatAPIDate, parseAPIDate } from './dates'
-import { formatCalendarSpanEnds, type CalendarMonthDisplayState } from './calendar-month-state'
+import { formatCalendarSpanTitle, type CalendarMonthDisplayState } from './calendar-month-state'
 
 export type CalendarView = 'month' | 'week' | 'range' | 'agenda'
 
@@ -73,6 +73,7 @@ interface CalendarHeaderStateInput {
   agendaOffset: number
   weekLabel: string
   rangeLabel: string
+  rangeTitle: string
   agendaStart: Date
   agendaEnd: Date
   locale: string
@@ -96,12 +97,12 @@ export function buildCalendarHeaderState(input: Readonly<CalendarHeaderStateInpu
   }
   if (view === 'range') return {
     isTodaySelected: rangeOffset === 0,
-    period: { view, label: input.rangeLabel, previousLabel: translate('calendar.range.previous'), nextLabel: translate('calendar.range.next'),
+    period: { view, label: input.rangeTitle, previousLabel: translate('calendar.range.previous'), nextLabel: translate('calendar.range.next'),
       onPrevious: input.previousRange, onNext: input.nextRange, onCurrent: () => input.setRangeOffset(0), nextDisabled: rangeOffset === 0 },
   }
   return {
     isTodaySelected: agendaOffset === 0,
-    period: { view, label: translate('calendar.range.label', formatCalendarSpanEnds(input.agendaStart, input.agendaEnd, input.locale)),
+    period: { view, label: translate('calendar.range.label', formatCalendarSpanTitle(input.agendaStart, input.agendaEnd, input.locale)),
       previousLabel: translate('common.previousWeek'), nextLabel: translate('common.nextWeek'),
       onPrevious: () => input.setAgendaOffset((offset) => offset - 1), onNext: () => input.setAgendaOffset((offset) => offset + 1), onCurrent: () => input.setAgendaOffset(0) },
   }

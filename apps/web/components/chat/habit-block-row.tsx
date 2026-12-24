@@ -1,9 +1,9 @@
 'use client'
 
 import { useId, useState, type ReactNode } from 'react'
-import { HabitRowLeading } from '@/components/habits/habit-row-leading'
 import { PersonalText } from '@/components/ui/personal-text'
 
+/** One habit of a block: its emoji, its name and its note on a straight line, and its own control at the end. */
 export function HabitBlockRow({ title, emoji, meta, reason, error, label, onOpen, disabled = false, control, expanded, proposed = false }: Readonly<{
   title: string
   emoji?: string | null
@@ -21,13 +21,16 @@ export function HabitBlockRow({ title, emoji, meta, reason, error, label, onOpen
   const [disclosed, setDisclosed] = useState(false)
   const open = onOpen ?? (() => setDisclosed(!disclosed))
   const shownExpanded = onOpen ? expanded : disclosed
-  const content = <><HabitRowLeading title={title} emoji={emoji ?? null} emojiSize={22} wellSize={46} wellRadius={16} />
-    <span className="flex min-w-0 flex-1 flex-col gap-1"><span className={`block min-w-0 ${proposed ? 'text-[var(--orbit-list-row-secondary,var(--fg-3))]' : 'text-[var(--fg-1)]'}`}><PersonalText id={textId} expanded={shownExpanded} size="base" weight={500}>{title}</PersonalText></span>
-    {error ? <span role="alert" className="text-xs text-[var(--status-bad-text)]">{error}</span> : null}
-    {meta ? <span data-habit-block-meta="" className="text-xs leading-[1.5] text-[var(--fg-2)]">{meta}</span> : null}
-    {reason ? <span title={reason} className="truncate text-xs text-[var(--fg-2)]">{reason}</span> : null}</span></>
-  return <div data-habit-block-row="" className="orbit-list-action-surface flex min-w-0 items-center gap-2 rounded-[20px] bg-[var(--bg-card)] p-2">
-     <button type="button" aria-label={label ?? title} aria-expanded={shownExpanded} aria-controls={shownExpanded == null ? undefined : textId} disabled={disabled} onClick={open} className="orbit-list-row-body flex min-h-[48px] min-w-0 flex-1 items-center gap-2 rounded-[12px] border-0 bg-transparent text-start transition-[background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] focus-visible:outline-2 disabled:opacity-60">{content}</button>
+  return <div data-habit-block-row="" className="cv-row">
+    <button type="button" aria-label={label ?? title} aria-expanded={shownExpanded} aria-controls={shownExpanded == null ? undefined : textId} disabled={disabled} onClick={open} className="flex min-h-[50px] min-w-0 flex-1 items-center gap-3 border-0 bg-transparent text-start k-press disabled:opacity-60">
+      <span aria-hidden="true" className={emoji ? 'w-6 shrink-0 text-center text-xl' : 'w-6 shrink-0 text-center text-base font-medium text-[var(--fg-3)]'}>{emoji ?? Array.from(title.trim())[0]?.toLocaleUpperCase() ?? ''}</span>
+      <span className="cv-row-words">
+        <span className="cv-row-label" data-proposed={proposed ? '' : undefined}><PersonalText id={textId} expanded={shownExpanded} size="base" weight={500}>{title}</PersonalText></span>
+        {error ? <span role="alert" className="text-[13px] text-[var(--status-bad-text)]">{error}</span> : null}
+        {meta ? <span data-habit-block-meta="" className="cv-row-meta">{meta}</span> : null}
+        {reason ? <span title={reason} className="cv-row-meta truncate">{reason}</span> : null}
+      </span>
+    </button>
     {control ? <div className="flex shrink-0 items-center">{control}</div> : null}
   </div>
 }

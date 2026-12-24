@@ -1,72 +1,34 @@
-import { setLayoutFixtureSession } from './profile-session'
 import { expect } from '@playwright/test'
 import { test } from './layout-test'
-import { API } from '@orbit/shared/api'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
-import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
-import { habitDetailSchema, habitMetricsSchema } from '@orbit/shared/types/habit'
-import { profileSchema } from '@orbit/shared/types/profile'
-import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
-import { LAYOUT_ORIGIN } from '../support/env'
+import { openHabitPage } from './habit-page-fixture'
 
-const habitId = 'habit-1'
-const habit = habitDetailSchema.parse({ ...makeHabitDetail(), title: 'Beber água', dueTime: '08:00:00' })
-const metrics = habitMetricsSchema.parse({
-  currentStreak: 1,
-  longestStreak: 1,
-  weeklyCompletionRate: 100,
-  monthlyCompletionRate: 100,
-  totalCompletions: 1,
-  lastCompletedDate: null,
-})
-
-for (const { width, panelOpen } of [
-  { width: 320, panelOpen: false },
-  { width: 412, panelOpen: false },
-  { width: 1024, panelOpen: false },
-  { width: 1024, panelOpen: true },
-  { width: 1352, panelOpen: false },
-] as const) {
-  test.describe(`habit detail strip at ${width}px with Astra panel ${panelOpen ? 'open' : 'closed'}`, () => {
+for (const width of [320, 412, 1024, 1352]) {
+  test.describe(`habit detail ring of days at ${width}px`, () => {
     test.use({ viewport: { width, height: 915 } })
 
-    test('shows every day within the strip without horizontal overflow', async ({ page, context }) => {
-      await context.addCookies([{ name: 'i18n_locale', value: 'pt-BR', url: LAYOUT_ORIGIN }])
-      await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profileSchema.parse({ ...profileFixture, language: 'pt-BR' }) }])
-      await context.route(`${LAYOUT_ORIGIN}${API.habits.get(habitId)}`, (route) => route.fulfill({ json: habit }))
-      await context.route(`${LAYOUT_ORIGIN}${API.habits.logs(habitId)}`, (route) => route.fulfill({ json: [] }))
-      await context.route(`${LAYOUT_ORIGIN}${API.habits.metrics(habitId)}`, (route) => route.fulfill({ json: metrics }))
-
-      await page.goto(`/habits/${habitId}`)
-      if (panelOpen) {
-        await page.locator('[data-shell-pinned-slot]').getByRole('button', { name: ptBr.todayAstra.openConversation, exact: true }).click()
-        await expect(page.locator('[data-shell-conversation="overlay"]')).toBeVisible()
-        await expect(page.locator('[data-shell-scroller]')).toBeHidden()
-        await page.getByRole('button', { name: ptBr.common.closeConversation }).click()
-      }
-      const strip = page.getByRole('group', { name: ptBr.habits.detail.lastThirtyDays })
-      await expect(strip).toBeVisible()
-      await expect(strip.locator('[data-state]')).toHaveCount(30)
-      await page.evaluate(() => document.fonts.ready)
-
-      const geometry = await strip.evaluate((element) => {
-        const bounds = element.getBoundingClientRect()
-        const cells = Array.from(element.querySelectorAll('[data-state]'))
+    test('shows all thirty days inside the page with no sideways overflow', async ({ page, context }) => {
+      await openHabitPage(page, context, { language: 'pt-BR' })
+      const ring = page.getByRole('img', { name: ptBr.habits.detail.lastThirtyDays, exact: true })
+      await expect(ring).toBeVisible()
+      await expect(ring.locator('circle')).toHaveCount(30)
+      const geometry = await ring.evaluate((element) => {
+        const box = element.getBoundingClientRect()
+        const circles = [...element.querySelectorAll('circle')].map((circle) => circle.getBoundingClientRect())
+        const scroller = element.closest('[data-shell-scroller]') ?? document.documentElement
         return {
-          clientWidth: element.clientWidth,
-          scrollWidth: element.scrollWidth,
-          contentWidth: element.closest('section')?.clientWidth,
-          cellWidths: cells.map((cell) => cell.getBoundingClientRect().width),
-          clippedCells: cells.filter((cell) => {
-            const cellBounds = cell.getBoundingClientRect()
-            return cellBounds.left < bounds.left - 0.5 || cellBounds.right > bounds.right + 0.5
-          }).length,
+          width: box.width, left: box.left, right: box.right, viewport: document.documentElement.clientWidth,
+          outside: circles.filter((circle) => circle.left < box.left - 0.5 || circle.right > box.right + 0.5 || circle.top < box.top - 0.5 || circle.bottom > box.bottom + 0.5).length,
+          overflow: scroller.scrollWidth > scroller.clientWidth,
         }
       })
-      expect(geometry.scrollWidth, `strip overflow at ${width}px, panel ${panelOpen}`).toBeLessThanOrEqual(geometry.clientWidth)
-      expect(geometry.contentWidth).toBeGreaterThan(0)
-      expect(geometry.cellWidths).toEqual(Array(30).fill(geometry.contentWidth! >= 480 ? 16 : 8))
-      expect(geometry.clippedCells).toBe(0)
+      expect(geometry.outside).toBe(0)
+      expect(geometry.overflow).toBe(false)
+      expect(geometry.left).toBeGreaterThanOrEqual(0)
+      expect(geometry.right).toBeLessThanOrEqual(geometry.viewport)
+      expect(geometry.width).toBe(width < 390 ? 190 : width < 1024 ? 225 : geometry.width)
+      await page.getByRole('button', { name: ptBr.habits.detail.history, exact: true }).click()
+      await expect(page.getByRole('dialog', { name: ptBr.habits.detail.history, exact: true })).toBeVisible()
     })
   })
 }

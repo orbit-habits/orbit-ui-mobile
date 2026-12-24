@@ -24,5 +24,5 @@ const styles = StyleSheet.create({
   summary: { gap: 12, width: '100%' },
   row: { alignItems: 'baseline', flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
   title: { flex: 1, fontFamily: 'Geist_500Medium', fontSize: 17, lineHeight: 22 },
-  meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16 },
+  meta: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16 },
 })

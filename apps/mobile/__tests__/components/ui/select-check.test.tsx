@@ -1,5 +1,5 @@
 import * as Primitive from '@rn-primitives/radio-group'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { PADDING } from '@orbit/shared/theme'
@@ -500,7 +500,7 @@ describe('RadioRow secondary text contrast', () => {
     const tagStyle = StyleSheet.flatten(tag.props.style) as { color: string; fontSize: number }
     const foregrounds = [descriptionStyle.color, metaStyle.color, tagStyle.color]
     expect(metaStyle.fontSize).toBe(12)
-    expect(tagStyle.fontSize).toBe(12)
+    expect(tagStyle.fontSize).toBe(13)
     const accessibilityState = row.props.accessibilityState as { checked: boolean; disabled?: boolean }
     const rowStyle = (disabled ? StyleSheet.flatten(row.props.style as StyleProp<ViewStyle>) : controlStyle(row)) as { backgroundColor: string; opacity: number }
     expect(descriptionStyle.fontSize).toBe(14)
@@ -568,7 +568,7 @@ describe('disabled personal destination reason layout', () => {
     const tag = words.habits.moveParent.currentParent
     let tree!: ReactTestRenderer & { toJSON: () => Parameters<typeof measureProfileRow>[0] }
     void act(() => { tree = create(<RadioRow label={label} textMode="personal" depth={2}
-      meta="12" tag={tag} leading={<Text accessible={false} style={{ fontSize: 16, lineHeight: 16 }}>·</Text>} disabled reason={reasonText} />) as typeof tree })
+      meta="12" tag={tag} leading={<Text accessible={false} style={{ fontSize: 16, lineHeight: 16 }}>·</Text>} disabled reason={reasonText} />) })
     const measure = () => measureProfileRow(tree.toJSON(), 320 - 2 * PADDING.sheetInline, fontScale)
     const assertLayout = () => {
       const measured = measure()

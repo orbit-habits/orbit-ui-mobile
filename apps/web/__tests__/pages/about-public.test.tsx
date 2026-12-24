@@ -24,7 +24,6 @@ vi.mock('@/hooks/use-go-back-or-fallback', () => ({
   useGoBackOrFallback: () => vi.fn(),
 }))
 
-vi.mock('@/components/ui/app-bar', () => ({ AppBar: () => null }))
 vi.mock('@/components/onboarding/feature-guide-drawer', () => ({
   FeatureGuideDrawer: () => null,
 }))

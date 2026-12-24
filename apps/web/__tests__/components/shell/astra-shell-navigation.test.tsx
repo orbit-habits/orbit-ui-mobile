@@ -36,6 +36,10 @@ vi.mock('@/components/command/command-palette', () => ({
   CommandPalette: () => useShellStore((state) => state.paletteOpen) ? <div role="dialog" aria-label="Search palette" /> : null,
 }))
 
+function railAstra() {
+  return within(document.querySelector<HTMLElement>('[data-shell-sidebar]')!).getByRole('button', { name: 'Falar com o Orbit' })
+}
+
 type ChatController = Parameters<typeof AstraConversation>[0]['chat']
 const words = { placeholder: 'Message', send: 'Send', paste: 'Paste', nothingToPaste: 'Nothing to paste', clear: 'Clear message', actions: 'Attachments', suggestionsLabel: 'Suggestions' }
 const attachWords = { image: 'Photo', file: 'Document', trayLabel: 'Attachments', remove: (name: string) => name }
@@ -81,7 +85,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('keeps focus in each anchored attachment action and lets Escape close the menu before Astra', async () => {
   render(<App />)
-  const row = screen.getByRole('button', { name: 'Falar com o Orbit' })
+  const row = railAstra()
   fireEvent.click(row)
   expect(screen.getByRole('textbox', { name: words.placeholder })).toHaveFocus()
   fireEvent.pointerDown(screen.getByRole('button', { name: words.actions }), { button: 0, ctrlKey: false })
@@ -104,7 +108,7 @@ it('keeps focus in each anchored attachment action and lets Escape close the men
 
 it('redirects focus from an unrelated portal back to the conversation', () => {
   render(<App />)
-  fireEvent.click(screen.getByRole('button', { name: 'Falar com o Orbit' }))
+  fireEvent.click(railAstra())
   const unrelated = document.createElement('button')
   unrelated.textContent = 'Unrelated portal'
   document.body.append(unrelated)
@@ -118,7 +122,7 @@ it('shows the conversation suggestions at full composer width with no collapse c
   const labels = ['Review routine', 'Plan routine']
   const chat = buildChat('', labels.map((label, index) => ({ id: `chip-${index}`, label, onSelect: vi.fn() })))
   render(<App chat={chat} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Falar com o Orbit' }))
+  fireEvent.click(railAstra())
   const strip = screen.getByRole('group', { name: words.suggestionsLabel })
   expect(within(strip).getAllByRole('button').map(button => button.textContent)).toEqual(labels)
   const row = strip.closest('[data-composer-suggestion-row]')!
@@ -130,13 +134,13 @@ it('shows the conversation suggestions at full composer width with no collapse c
 
 it.each([false, true])('hands attachment-menu focus back to the composer on Tab with shift=%s', async (shiftKey) => {
   render(<App draft="Keep this draft" />)
-  fireEvent.click(screen.getByRole('button', { name: 'Falar com o Orbit' }))
+  fireEvent.click(railAstra())
   fireEvent.pointerDown(screen.getByRole('button', { name: words.actions }), { button: 0, ctrlKey: false })
   const menu = await screen.findByRole('menu', { name: words.actions })
   act(() => within(menu).getByRole('menuitem', { name: attachWords.image }).focus())
   fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey })
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-  expect(screen.getByRole('button', { name: shiftKey ? words.clear : words.send })).toHaveFocus()
+  expect(shiftKey ? screen.getByRole('textbox', { name: words.placeholder }) : screen.getByRole('button', { name: words.send })).toHaveFocus()
   expect(useUIStore.getState().astraConversationOpen).toBe(true)
   expect(screen.getByRole('textbox', { name: words.placeholder })).toHaveValue('Keep this draft')
 })
@@ -147,7 +151,7 @@ it.each([
   ['nav.progress', '/progress', 'link', ['tab']], ['nav.profile', '/profile', 'link', ['tab']],
 ])('closes Astra before sidebar navigation through %s', (label, pathname, role, pushedIntents) => {
   const view = render(<App />)
-  fireEvent.click(screen.getByRole('button', { name: 'Falar com o Orbit' }))
+  fireEvent.click(railAstra())
   const control = screen.getByRole(role, { name: label })
   fireEvent.click(control)
   expect(useUIStore.getState().astraConversationOpen).toBe(false)
@@ -162,7 +166,7 @@ it.each([
 
 it('closes Astra before opening sidebar search', () => {
   render(<App />)
-  fireEvent.click(screen.getByRole('button', { name: 'Falar com o Orbit' }))
+  fireEvent.click(railAstra())
   fireEvent.click(screen.getByRole('button', { name: /^nav.search/ }))
   expect(useUIStore.getState().astraConversationOpen).toBe(false)
   expect(screen.queryByRole('dialog', { name: 'Orbit' })).toBeNull()
@@ -232,7 +236,7 @@ it.each([false, true])('opens the conversation with disabled sending at the dail
 })
 
 it.each([
-  ['/wrapped', false], ['/wrapped', true], ['/habits/new', false],
+  ['/wrapped', false], ['/habits/new', false],
 ] as const)('does not open Astra where shell shortcuts are disabled at %s with wide=%s', (pathname, wide) => {
   navigation.pathname = pathname
   navigation.wide = wide
@@ -242,6 +246,15 @@ it.each([
   expect(useUIStore.getState().astraConversationOpen).toBe(false)
   expect(screen.queryByRole('dialog', { name: 'Orbit' })).toBeNull()
   expect(navigation.push).not.toHaveBeenCalled()
+})
+
+it('opens Astra by shortcut over the Wrapped cover in a wide window, where the side rail stays', () => {
+  navigation.pathname = '/wrapped'
+  navigation.wide = true
+  render(<App />)
+  fireEvent.keyDown(document, { key: 'g' })
+  fireEvent.keyDown(document, { key: 'a' })
+  expect(useUIStore.getState().astraConversationOpen).toBe(true)
 })
 
 const insight: PeriodInsightData = {
@@ -282,7 +295,7 @@ it('keeps Astra open when a shell destination link opens in another tab', () => 
 
 it('opens the account menu from Astra without navigating and returns focus on Escape', async () => {
   render(<App />)
-  fireEvent.click(screen.getByRole('button', { name: 'Falar com o Orbit' }))
+  fireEvent.click(railAstra())
   const trigger = screen.getByRole('button', { name: 'Person, person@example.com' })
   await userEvent.click(trigger)
   const menu = await screen.findByRole('menu', { name: 'Person, person@example.com' })
@@ -295,16 +308,27 @@ it('opens the account menu from Astra without navigating and returns focus on Es
   expect(trigger).toHaveFocus()
 })
 
+it('opens the conversation from the rail row on wide web', () => {
+  useShellStore.setState({ sidebarCollapsed: false })
+  render(<App />)
+  const sidebar = document.querySelector<HTMLElement>('[data-shell-sidebar]')!
+  expect(useUIStore.getState().astraConversationOpen).toBe(false)
+
+  fireEvent.click(within(sidebar).getByRole('button', { name: 'Falar com o Orbit' }))
+
+  expect(useUIStore.getState().astraConversationOpen).toBe(true)
+})
+
 it.each([false, true])('owns one conversation entry row, named by its action, before the four destinations with collapsed=%s', (collapsed) => {
   useShellStore.setState({ sidebarCollapsed: collapsed })
   render(<App />)
   const sidebar = document.querySelector<HTMLElement>('[data-shell-sidebar]')!
   const navigation = within(sidebar).getByRole('navigation', { name: 'nav.mainNavigation' })
-  const rows = within(navigation).getAllByRole('button', { name: 'Falar com o Orbit' })
+  const rows = within(sidebar).getAllByRole('button', { name: 'Falar com o Orbit' })
   expect(rows).toHaveLength(1)
-  expect(rows[0]).toHaveTextContent(/^Falar com o Orbit$/)
-  expect(rows[0]).toHaveAccessibleName('Falar com o Orbit')
-  expect([...rows[0]!.querySelectorAll('[translate]')].map(name => [name.getAttribute('translate'), name.textContent])).toEqual([['no', 'Orbit']])
+  expect(rows[0]!.compareDocumentPosition(navigation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(rows[0]).toHaveTextContent(collapsed ? /^$/ : /^Orbit$/)
+  expect([...rows[0]!.querySelectorAll('[translate]')].map(name => [name.getAttribute('translate'), name.textContent])).toEqual(collapsed ? [] : [['no', 'Orbit']])
   expect(rows[0]!.querySelector('svg')).toHaveAttribute('data-asset', 'orbit-mascot')
   expect(within(navigation).getAllByRole('link')).toHaveLength(4)
 })

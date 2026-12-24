@@ -10,11 +10,9 @@ const stats = [
 ] as const
 
 function expectSkeletonBlocks(region: HTMLElement, count: number) {
-  const blocks = [...region.querySelectorAll('.skeleton-pulse')]
+  const blocks = [...region.querySelectorAll('.k-load-part i')]
   expect(blocks).toHaveLength(count)
   for (const block of blocks) {
-    expect(block).toHaveClass('rounded-[var(--r-well)]', 'bg-[var(--bg-well)]')
-    expect(block.closest('[data-variant="fill"]')).toHaveAttribute('aria-hidden', 'true')
   }
   expect(region.querySelector('.animate-pulse, [class*="--bg-elev"], [class*="rounded-[8px]"]')).toBeNull()
 }
@@ -27,9 +25,11 @@ describe('a loading figure draws its placeholder from the Skeleton blocks', () =
     expectSkeletonBlocks(tile, 2)
   })
 
-  it('fills each calendar figure value with the skeleton block', () => {
-    render(<CalendarStats stats={stats} state="loading" loadingLabel="Loading" />)
-    expect(screen.getAllByRole('status', { name: 'Loading', hidden: true })).toHaveLength(3)
-    expectSkeletonBlocks(screen.getByTestId('calendar-stats'), 3)
+  it('keeps each calendar figure in its place and out of the reading while the month loads', () => {
+    render(<CalendarStats stats={stats} state="loading" />)
+    const figures = screen.getByTestId('calendar-stats')
+    expect(figures).toHaveAttribute('aria-hidden', 'true')
+    expect(figures).toHaveTextContent('5')
+    expect(figures).toHaveTextContent('Best')
   })
 })

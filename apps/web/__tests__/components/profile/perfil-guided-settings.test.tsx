@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, 
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 import { MarketingConsentSection } from '@/app/(app)/preferences/_components/marketing-consent-section'
-import { EditNameSheet } from '@/app/(app)/profile/_components/edit-name-sheet'
+import { EditNameScreen } from '@/app/(app)/profile/_components/edit-name-screen'
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
 import { ApiKeyList } from '@/components/profile/api-key-list'
 
@@ -37,22 +37,19 @@ beforeEach(() => {
 
 describe.each(locales)('Perfil settings with orbit_guided_flows in $locale', ({ locale, messages }) => {
   it('answers the product email question with two quick options', async () => {
-    mount(locale, messages, <MarketingConsentSection showSectionLabel={false} contained guided />)
+    mount(locale, messages, <MarketingConsentSection />)
     expect(screen.getByText(messages.profile.marketingEmails.question)).toBeInTheDocument()
-    const options = [...document.querySelectorAll('[data-option-card]')].map((option) => option.textContent)
-    expect(options).toEqual([messages.profile.marketingEmails.decline, messages.profile.marketingEmails.accept])
+    expect(screen.getByRole('button', { name: messages.profile.marketingEmails.decline })).toBeInTheDocument()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.marketingEmails.accept })) })
     expect(mocks.updateConsent).toHaveBeenCalledWith({ enabled: true }, 'user-1')
     expect(mocks.patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
   })
 
-  it('titles the name sheet with its question, which also names the field', () => {
-    mount(locale, messages, <EditNameSheet open guided onOpenChange={vi.fn()} />)
-    const named = screen.getAllByText(messages.profile.editName.label)
-    expect(named.filter((node) => node.tagName !== 'LABEL')).toHaveLength(1)
-    expect(named.find((node) => node.tagName === 'LABEL')).toHaveClass('sr-only')
-    expect(screen.queryByText(messages.profile.editName.title)).toBeNull()
+  it('asks the name as a sentence, and the field is named by the same question', () => {
+    mount(locale, messages, <EditNameScreen open onOpenChange={vi.fn()} />)
+    expect(screen.getByRole('dialog', { name: messages.profile.editName.title })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: messages.profile.editName.label })).toHaveValue('Ada')
+    expect(screen.getByRole('button', { name: messages.common.save })).toBeInTheDocument()
   })
 
   it('draws a skeleton and no spinner while the push devices load', () => {
@@ -69,13 +66,5 @@ describe.each(locales)('API key list loading in $locale', ({ locale, messages })
     mount(locale, messages, <ApiKeyList apiKeys={[]} isLoading loadError={null} onRevoke={vi.fn()} onRetry={vi.fn()} />)
     expect(screen.getByRole('progressbar', { name: messages.common.loading })).toHaveAttribute('data-variant', 'settings')
     expect(document.querySelector(SPINNER_SELECTOR)).toBeNull()
-  })
-})
-
-describe('flag off', () => {
-  it('keeps the current answers and the current name sheet title', () => {
-    mount('en', en, <><MarketingConsentSection showSectionLabel={false} contained /><EditNameSheet open onOpenChange={vi.fn()} /></>)
-    expect(document.querySelector('[data-option-card]')).toBeNull()
-    expect(screen.getByText(en.profile.editName.title)).toBeInTheDocument()
   })
 })

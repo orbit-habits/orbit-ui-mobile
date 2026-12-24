@@ -34,12 +34,12 @@ afterEach(async () => {
 
 describe('HabitChecklist edit row at 320 dp', () => {
   it.each([
-    { flow: false, inset: SPACING.s24 + SPACING.s16 },
-    { flow: true, inset: SPACING.s16 },
-  ])('shows 12 characters of the item name with flow=$flow', async ({ flow, inset }) => {
+    { inset: SPACING.s24 + SPACING.s16 },
+    { inset: SPACING.s16 },
+  ])('shows 12 characters of the item name with a margin of $inset', async ({ inset }) => {
     __setWindowDimensions({ width: 320, height: 915, scale: 3.375, fontScale: 1 })
     await act(() => {
-      tree = create(<View style={{ width: 320, paddingHorizontal: inset }}><HabitChecklist editable flow={flow} items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} /></View>) as GeometryTree
+      tree = create(<View style={{ width: 320, paddingHorizontal: inset }}><HabitChecklist editable items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} /></View>)
     })
     const label = t('habits.form.checklistItemLabel', { n: 1 })
     const field = measureSafeArea(tree!.toJSON(), (host) => host.type === 'TextInput' && host.props.accessibilityLabel === label ? 'field' : undefined, { width: 320, height: 915 }, 3.375).get('field')!
@@ -56,7 +56,7 @@ describe('HabitChecklist edit row at 320 dp', () => {
       current = items
       return <View><PortalHost /><HabitChecklist editable items={items} onItemsChange={setItems} /></View>
     }
-    await act(() => { tree = create(<Harness />) as GeometryTree })
+    await act(() => { tree = create(<Harness />) })
     const pressables = () => tree!.root.findAll((node) => String(node.type) === 'Pressable')
     const named = (label: string): ReactTestInstance => pressables().find((node) => node.props.accessibilityLabel === label
       || node.findAll((child) => String(child.type) === 'Text' && child.props.children === label).length > 0)!
@@ -78,7 +78,7 @@ describe('HabitChecklist edit row at 320 dp', () => {
 
   it('keeps the inline row actions at 411 dp', async () => {
     __setWindowDimensions({ width: 411, height: 915, scale: 2.625, fontScale: 1 })
-    await act(() => { tree = create(<HabitChecklist editable items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} />) as GeometryTree })
+    await act(() => { tree = create(<HabitChecklist editable items={[{ text: NAME, isChecked: false }]} onItemsChange={vi.fn()} />) })
     const labels = tree!.root.findAll((node) => String(node.type) === 'Pressable').map((node) => node.props.accessibilityLabel as string)
     expect(labels).toEqual(expect.arrayContaining(['moveChecklistItemUp', 'moveChecklistItemDown', 'duplicateChecklistItem', 'removeChecklistItem'].map((key) => t(`habits.form.${key}`))))
     expect(labels).not.toContain(t('habits.actions.more'))

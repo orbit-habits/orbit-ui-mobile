@@ -2,8 +2,7 @@ import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-import { EditNameSheet } from '@/app/(tabs)/profile/_components/edit-name-sheet'
-import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { EditNameScreen } from '@/app/(tabs)/profile/_components/edit-name-screen'
 
 interface TestNode {
   type: unknown
@@ -61,9 +60,14 @@ vi.mock('@/lib/queued-api-mutation', () => ({
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 function findByTestId(tree: TestInstance, testID: string): TestNode {
-  const node = tree.root.findAllByProps({ testID }).at(0)
-  if (!node) throw new Error(`No node with testID "${testID}"`)
-  return node
+  if (testID === 'edit-name-input') {
+    const field = tree.root.findAll((node) => node.props.accessibilityLabel === 'profile.editName.label' && typeof node.props.onChangeText === 'function')[0]
+    if (!field) throw new Error('No name field')
+    return field
+  }
+  const error = tree.root.findAll((node) => typeof node.type === 'string' && typeof node.props.children === 'string' && ['profile.editName.required', 'profile.editName.tooLong', 'profile.editName.errorGeneric'].includes(String(node.props.children)))[0]
+  if (!error) throw new Error('No error line')
+  return error
 }
 
 function flattenText(node: unknown): string {
@@ -94,7 +98,7 @@ async function renderSheet(onClose = vi.fn()) {
   await TestRenderer.act(() => {
     tree = TestRenderer.create(
       <QueryClientProvider client={queryClient}>
-        <EditNameSheet open onClose={onClose} />
+        <EditNameScreen open onClose={onClose} />
       </QueryClientProvider>,
     )
   })
@@ -110,7 +114,7 @@ async function typeAndSave(tree: TestInstance, value: string) {
   })
 }
 
-describe('EditNameSheet', () => {
+describe('EditNameScreen', () => {
   beforeEach(() => {
     mockPatchProfile.mockReset()
     mockPerformQueuedApiMutation.mockReset()
@@ -123,16 +127,13 @@ describe('EditNameSheet', () => {
     expect(findByTestId(tree, 'edit-name-input').props.value).toBe('Alex')
   })
 
-  it('pins Save in the sheet footer, never in the scrolling body', async () => {
+  it('offers Cancel and Save as the two ways of the page, in that order of importance: Save first', async () => {
     const { tree } = await renderSheet()
-
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['common.cancel', 'common.save'])
-    expectSmallSheetActions(tree.root)
-    expect(sheetActionsUseActionPair(tree.root)).toBe(true)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
+    const names = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function').map((node) => flattenText(node.props.children))
+    expect(names.filter((name) => name === 'common.save' || name === 'common.cancel').slice(0, 2)).toEqual(['common.save', 'common.cancel'])
   })
 
-  it('cancels through the sheet host without saving the draft', async () => {
+  it('cancels without saving the draft', async () => {
     const { tree, onClose } = await renderSheet()
     await TestRenderer.act(() => {
       findByTestId(tree, 'edit-name-input').props.onChangeText?.('Draft')

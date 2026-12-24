@@ -70,7 +70,8 @@ vi.mock('@/lib/use-app-theme', () => ({
   }),
 }))
 
-vi.mock('@/lib/theme', () => ({
+vi.mock('@/lib/theme', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/theme')>()),
   radius: { xl: 20, full: 9999 },
   shadows: { sm: {} },
   createTokensV2: () => new Proxy({}, {
@@ -257,7 +258,7 @@ describe('ClarificationCard (mobile)', () => {
     expect(output).toContain('Beber água')
     expect(output).toContain('chat.operation.approve')
     expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'chat.operation.edit').length).toBeGreaterThan(0)
-    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'chat.operation.reject').length).toBeGreaterThan(0)
+    expect(output).toContain('chat.operation.reject')
     expect(announce).toHaveBeenCalledWith('chat.operation.pendingTitle')
     expect(output).not.toContain('habits.clarification.errorGeneric')
     expect(onPreview).toHaveBeenCalledWith(pendingOperation)

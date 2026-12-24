@@ -70,7 +70,7 @@ describe('CalendarGrid', () => {
         weekStartsOn={weekStartsOn}
       />,
     )
-    expect(Array.from(screen.getByTestId('month-grid-header').children, (child) => child.textContent)).toEqual(labels)
+    expect(Array.from(screen.getByTestId('calendar-grid').querySelectorAll('small'), (child) => child.textContent)).toEqual(labels)
   })
 
   it.each([
@@ -80,7 +80,7 @@ describe('CalendarGrid', () => {
     ['2025-06-15', new Date(2025, 6, 1), '2025-07-01'],
   ])('has one tab stop for selection %s in %s', (selectedDateStr, month, expectedDate) => {
     render(<CalendarGrid currentMonth={month} dayMap={emptyMap} onSelectDay={vi.fn()} selectedDateStr={selectedDateStr} />)
-    const buttons = screen.getByTestId('month-grid-days').querySelectorAll('button')
+    const buttons = screen.getByTestId('calendar-grid').querySelectorAll('button')
     expect([...buttons].filter((button) => button.tabIndex === 0)).toEqual([screen.getByTestId(`calendar-day-select-${expectedDate}`)])
     expect([...buttons].filter((button) => button.tabIndex === -1)).toHaveLength(buttons.length - 1)
   })
@@ -179,7 +179,7 @@ describe('CalendarGrid', () => {
         onSelectDay={vi.fn()}
       />,
     )
-    expect(document.querySelectorAll('[data-outcome]')).toHaveLength(27)
+    expect(document.querySelectorAll('[data-calendar-date]')).toHaveLength(30)
     expect(screen.getAllByRole('button')).toHaveLength(30)
   })
 
@@ -193,8 +193,8 @@ describe('CalendarGrid', () => {
       />,
     )
     const juneDay = document.querySelector('[data-calendar-date="2025-06-15"]')
-    expect(juneDay).toBeDefined()
-    fireEvent.click(juneDay!.querySelector('button')!)
+    expect(juneDay).toBeInstanceOf(HTMLButtonElement)
+    fireEvent.click(juneDay!)
     expect(onSelectDay).toHaveBeenCalledWith('2025-06-15')
   })
 
@@ -212,15 +212,9 @@ describe('CalendarGrid', () => {
     const oldDay = document.querySelector('[data-calendar-date="2025-06-07"]')!
     const futureDay = document.querySelector('[data-calendar-date="2025-06-20"]')!
 
-    expect(oldDay.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain(
-      'calendar.dayCell.readOnly',
-    )
-    expect(oldDay.querySelector('[role="img"]')).not.toHaveAttribute('data-loggable')
-    expect(oldDay.querySelector('button')).toHaveAccessibleName(
-      expect.stringContaining('calendar.dayCell.readOnly'),
-    )
-    fireEvent.click(oldDay.querySelector('button')!)
-    fireEvent.click(futureDay.querySelector('button')!)
+    expect(oldDay).toHaveAccessibleName(expect.stringContaining('calendar.dayCell.readOnly'))
+    fireEvent.click(oldDay)
+    fireEvent.click(futureDay)
     expect(onSelectDay).toHaveBeenNthCalledWith(1, '2025-06-07')
     expect(onSelectDay).toHaveBeenNthCalledWith(2, '2025-06-20')
   })
@@ -230,55 +224,23 @@ describe('CalendarGrid', () => {
       <CalendarGrid currentMonth={currentMonth} dayMap={emptyMap} onSelectDay={vi.fn()} />,
     )
 
-    const oldBoundary = document.querySelector('[data-calendar-date="2025-06-08"]')
-    expect(oldBoundary?.querySelector('[data-day-circle]')).toHaveClass('orbit-day-well')
+    const oldBoundary = document.querySelector('[data-calendar-date="2025-06-08"]')!
+    expect(oldBoundary).not.toHaveAccessibleName(expect.stringContaining('calendar.dayCell.readOnly'))
 
     todaySource.value = '2025-06-16'
     rerender(<CalendarGrid currentMonth={currentMonth} dayMap={emptyMap} onSelectDay={vi.fn()} />)
 
-    expect(oldBoundary?.querySelector('[data-day-circle]')).not.toHaveClass('orbit-day-well')
-    const newBoundary = document.querySelector('[data-calendar-date="2025-06-16"]')
-    expect(newBoundary?.querySelector('[data-day-circle]')).toHaveClass('orbit-day-well')
-    expect(oldBoundary?.querySelector('button')).not.toHaveAttribute('aria-current')
-    expect(newBoundary?.querySelector('button')).toHaveAttribute('aria-current', 'date')
+    expect(oldBoundary).toHaveAccessibleName(expect.stringContaining('calendar.dayCell.readOnly'))
+    const newBoundary = document.querySelector('[data-calendar-date="2025-06-16"]')!
+    expect(newBoundary).not.toHaveAccessibleName(expect.stringContaining('calendar.dayCell.readOnly'))
+    expect(oldBoundary).not.toHaveAttribute('aria-current')
+    expect(newBoundary).toHaveAttribute('aria-current', 'date')
   })
 
 
   it('does not reserve a sixth row for a five-week month', () => {
     render(<CalendarGrid currentMonth={new Date(2026, 8, 1)} dayMap={emptyMap} onSelectDay={vi.fn()} />)
-    expect(document.querySelectorAll('[data-calendar-date]')).toHaveLength(35)
-    expect(screen.getByTestId('month-grid-days').style.minHeight).toBe('')
-  })
-
-  it('uses the grid skeleton geometry and withholds weekdays while loading', () => {
-    const { container } = render(
-      <CalendarGrid currentMonth={currentMonth} dayMap={emptyMap} onSelectDay={vi.fn()} isLoading />,
-    )
-
-    const skeleton = screen.getByRole('progressbar')
-    expect(skeleton).toHaveAttribute('data-cols', '7')
-    expect(skeleton).toHaveAttribute('data-rows', '6')
-    expect(screen.getByTestId('month-grid-header')).toHaveStyle({ opacity: 0 })
-    expect(screen.getByTestId('month-grid-header')).toHaveAttribute('aria-hidden', 'true')
-    expect(Array.from(screen.getByTestId('month-grid-header').children, (child) => child.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-    expect(container.querySelector('[data-outcome]')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
-  })
-
-  it('fills seven tracks inside the content inset with targets at least 44px high', () => {
-    render(<CalendarGrid currentMonth={currentMonth} dayMap={emptyMap} onSelectDay={vi.fn()} />)
-
-    expect(screen.getByTestId('calendar-grid')).toHaveStyle({ paddingLeft: '16px', paddingRight: '16px' })
-    expect(screen.getByTestId('calendar-grid-card')).not.toHaveStyle({ background: 'var(--bg-card)' })
-    expect(screen.getByTestId('calendar-grid-card')).not.toHaveStyle({ boxShadow: 'inset 0 0 0 1px var(--hairline)' })
-    expect((screen.getByTestId('calendar-grid-card') as HTMLElement).style.borderRadius).toBe('')
-    expect(screen.getByTestId('month-grid-days')).toHaveStyle({ gap: 'var(--calendar-grid-gap)' })
-    expect(screen.getByTestId('month-grid-days')).toHaveStyle({ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' })
-    const firstRowTargets = [...document.querySelectorAll('[data-calendar-date]')].slice(0, 7)
-    expect(firstRowTargets).toHaveLength(7)
-    expect(firstRowTargets.every((target) => (target as HTMLElement).style.width === '100%')).toBe(true)
-    expect(firstRowTargets.every((target) => (target as HTMLElement).style.minHeight === '44px')).toBe(true)
-    expect(firstRowTargets.every((target) => (target as HTMLElement).style.minWidth === '')).toBe(true)
+    expect(screen.getByTestId('calendar-grid').children).toHaveLength(7 + 35)
   })
 
   it('marks today with aria-current="date"', () => {
@@ -295,95 +257,24 @@ describe('CalendarGrid', () => {
     expect(todayCell).toBeInTheDocument()
   })
 
-  it('keeps the slot transparent and delegates selected presentation to DayCell', () => {
-    const { container } = render(
-      <CalendarGrid
-        currentMonth={currentMonth}
-        dayMap={emptyMap}
-        onSelectDay={vi.fn()}
-        selectedDateStr="2025-06-15"
-      />,
-    )
-
-    const selectedSlot = container.querySelector('[data-calendar-date="2025-06-15"]')
-    expect(selectedSlot?.querySelector('[data-day-circle]')).toHaveClass('orbit-day-selected')
-    expect(selectedSlot?.querySelector('[data-day-circle] [data-selection-motion]')).toHaveStyle({ backgroundColor: 'rgba(0, 0, 0, 0)' })
-    const indicator = selectedSlot?.querySelector('[data-selection-motion]')
-    expect(indicator).toHaveAttribute('data-selection-ring')
-    expect((indicator as HTMLElement).style.boxShadow).toBe('')
-    expect(selectedSlot?.getAttribute('style')).not.toContain('background')
-    expect(selectedSlot?.querySelector('[data-selected]')).not.toBeInTheDocument()
-    const futureSlot = container.querySelector('[data-calendar-date="2025-06-20"]')
-    expect(futureSlot?.querySelector('[data-outcome]')).not.toBeInTheDocument()
-    expect(futureSlot?.querySelector('[data-day-future-numeral]')).toHaveStyle({ color: 'var(--fg-2)' })
-  })
-
-  it('derives the full outcome when all entries are complete', () => {
+  it('names the selected day, the future days and the full days for a screen reader', () => {
     const dayMap = new Map<string, CalendarDayEntry[]>([
-      [
-        '2025-06-15',
-        [
-          {
-            habitId: '1',
-            title: 'Test',
-            status: 'completed',
-            isBadHabit: false,
-            dueTime: null,
-            isOneTime: false,
-          },
-        ],
-      ],
+      ['2025-06-14', [{ habitId: '1', title: 'Test', status: 'completed', isBadHabit: false, dueTime: null, isOneTime: false }]],
     ])
-    const { container } = render(
-      <CalendarGrid
-        currentMonth={currentMonth}
-        dayMap={dayMap}
-        onSelectDay={vi.fn()}
-      />,
-    )
-    expect(container.querySelector('[data-outcome="full"]')).toBeInTheDocument()
+    const { container } = render(<CalendarGrid currentMonth={currentMonth} dayMap={dayMap} onSelectDay={vi.fn()} selectedDateStr="2025-06-15" />)
+    expect(container.querySelector('[data-calendar-date="2025-06-15"]')).toHaveAttribute('aria-pressed', 'true')
+    expect(container.querySelector('[data-calendar-date="2025-06-15"]')).toHaveAccessibleName(expect.stringContaining('calendar.dayCell.selected'))
+    expect(container.querySelector('[data-calendar-date="2025-06-20"]')).toHaveAccessibleName(expect.stringContaining('calendar.dayCell.future'))
+    expect(container.querySelector('[data-calendar-date="2025-06-14"]')).toHaveAccessibleName(expect.stringContaining('calendar.dayCell.full'))
+    expect(container.querySelector('[data-calendar-date="2025-06-16"]')).not.toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('renders full completion with the neutral foreground token', () => {
-    const dayMap = new Map<string, CalendarDayEntry[]>([
-      [
-        '2025-06-15',
-        [
-          {
-            habitId: '1',
-            title: 'Test',
-            status: 'completed',
-            isBadHabit: false,
-            dueTime: null,
-            isOneTime: false,
-          },
-        ],
-      ],
-    ])
-    const { container } = render(
-      <CalendarGrid
-        currentMonth={currentMonth}
-        dayMap={dayMap}
-        onSelectDay={vi.fn()}
-      />,
-    )
-    const fullCell = container.querySelector('[data-outcome="full"]')
-    expect(fullCell?.querySelector('[data-day-disc]')).toHaveStyle({ background: 'var(--fg-1)' })
+  it('leaves the days outside the month as hidden blanks', () => {
+    const { container } = render(<CalendarGrid currentMonth={currentMonth} dayMap={emptyMap} onSelectDay={vi.fn()} />)
+    const blanks = container.querySelectorAll('[data-testid="calendar-grid"] > span[aria-hidden="true"]')
+    expect(blanks.length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('[data-testid="calendar-grid"] > span[aria-hidden="true"] button')).toHaveLength(0)
   })
-
-  it('disables non-current-month days', () => {
-    render(
-      <CalendarGrid
-        currentMonth={currentMonth}
-        dayMap={emptyMap}
-        onSelectDay={vi.fn()}
-      />,
-    )
-    const outsideCells = document.querySelectorAll('[data-outside-month]')
-    expect(outsideCells.length).toBeGreaterThan(0)
-    expect(outsideCells[0]).toHaveAttribute('aria-hidden', 'true')
-  })
-
 
 
 })

@@ -17,6 +17,7 @@ interface TodayMenuLabels {
   allCollapsed: boolean
   showCompleted: boolean
   isFetching: boolean
+  nothingToSelect?: boolean
 }
 
 export interface TodayDateControlProps extends TodayMenuActions, TodayMenuLabels {
@@ -26,6 +27,7 @@ export interface TodayDateControlProps extends TodayMenuActions, TodayMenuLabels
   dayName: string
   numericDate: string
   isTodaySelected: boolean
+  isTomorrow?: boolean
   nextDisabled: boolean
   previousLabel: string
   goToTodayLabel: string
@@ -42,12 +44,13 @@ export function buildTodayHeaderMenuItems(props: Readonly<TodayMenuLabels>, freq
   if (frequencyMenu) return HABIT_FREQUENCY_FILTER_OPTIONS.map((option) => ({
     id: option.id, label: translate(option.labelKey), checked: frequencyUnit === option.value,
   }))
+  const chosen = HABIT_FREQUENCY_FILTER_OPTIONS.find((option) => option.value === frequencyUnit) ?? HABIT_FREQUENCY_FILTER_OPTIONS[0]
   return [
-    { id: 'select', label: props.selectLabel, icon: 'checkbox' },
-    { id: 'collapse', label: props.collapseLabel, icon: props.allCollapsed ? 'chevrons-down' : 'chevrons-up' },
-    { id: 'refresh', label: props.refreshLabel, icon: 'refresh', disabled: props.isFetching },
-    { id: 'completed', label: props.completedLabel, icon: props.showCompleted ? 'eye-off' : 'eye' },
-    { id: 'frequency', label: translate('habits.frequencyFilter'), icon: 'adjustments-horizontal' },
+    { id: 'select', label: props.selectLabel, disabled: props.nothingToSelect },
+    { id: 'frequency', label: translate('habits.frequencyFilter'), badge: translate(chosen.labelKey) },
+    { id: 'collapse', label: props.collapseLabel },
+    { id: 'refresh', label: props.refreshLabel, disabled: props.isFetching },
+    { id: 'completed', label: props.completedLabel, checked: props.showCompleted },
   ]
 }
 

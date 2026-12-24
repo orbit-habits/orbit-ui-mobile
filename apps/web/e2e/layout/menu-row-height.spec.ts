@@ -1,4 +1,5 @@
 import { openTodayListOptions } from './hydration-guard'
+import { showTodayRows } from './today-rows'
 import { settleAnimations } from './settle-animations'
 import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
@@ -43,9 +44,7 @@ for (const { width, mode } of [412, 1280].flatMap((width) =>
       await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
       await page.goto('/?date=2026-09-03')
       await expect(page.locator('html')).toHaveClass(new RegExp(mode))
-      await openTodayListOptions(page, ptBr.habits.listOptions)
-      await page.getByRole('menu', { name: ptBr.habits.listOptions })
-        .getByRole('menuitem', { name: ptBr.habits.refresh }).click()
+      await showTodayRows(page)
 
       const row = page.locator('[data-habit-title="Beber água"]')
       await expect(row).toBeVisible()
@@ -117,10 +116,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         { path: API.habits.list, body: habitsPage },
       ])
       await page.goto('/?date=2026-09-03')
-      await openTodayListOptions(page, words.habits.listOptions)
-      const listMenu = page.getByRole('menu', { name: words.habits.listOptions })
-      await listMenu.getByRole('menuitem', { name: words.habits.refresh, exact: true }).click()
-      await expect(listMenu).toHaveCount(0)
+      await showTodayRows(page)
       const row = page.locator('[data-habit-title="Beber água"]')
       await expect(row).toBeVisible()
       await page.locator('html').evaluate((root) => { root.style.fontSize = '200%' })

@@ -1,5 +1,5 @@
 import { getShellConversationEntry } from './shell-conversation-entry'
-import { openTodayListOptions } from './hydration-guard'
+import { showTodayRows } from './today-rows'
 import { expect } from '@playwright/test'
 import { test } from './layout-test'
 import { API } from '@orbit/shared/api'
@@ -36,9 +36,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', pt]] as const) {
         await setLayoutProfileSession(context, profileSchema.parse({ ...profileFixture, language: locale }))
         await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habits }])
         await page.goto('/')
-        await openTodayListOptions(page, messages.habits.listOptions)
-        await page.getByRole('menu', { name: messages.habits.listOptions, exact: true })
-          .getByRole('menuitem', { name: messages.habits.refresh }).click()
+        await showTodayRows(page)
         await expect(page.locator('[data-habit-title="Rotina da casa"]')).toBeVisible()
         await getShellConversationEntry(page, viewport.width, messages).click()
         const conversation = page.locator('[data-shell-conversation="overlay"]')

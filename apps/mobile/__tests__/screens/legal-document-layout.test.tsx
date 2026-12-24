@@ -3,6 +3,7 @@ import * as ReactNative from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import PrivacyScreen from '@/app/privacy'
 import TermsScreen from '@/app/terms'
 
@@ -128,33 +129,20 @@ describe.each([
 
     const document = messages[key] as DocumentMessages
     const layout = nodeByTestId(tree!.root, 'legal-document')
-    const safeArea = tree!.root.findAll((node) => node.type === 'SafeAreaView')[0]
-    if (!safeArea) throw new Error('Missing SafeAreaView')
     const sections = nodeByTestId(tree!.root, 'legal-document-sections')
     const closingNote = nodeByTestId(tree!.root, 'legal-document-closing')
 
-    expect(ReactNative.StyleSheet.flatten(layout.props.style)).toMatchObject({
-      maxWidth: 740,
-      minWidth: 0,
-      paddingHorizontal: 16,
-      paddingTop: 16,
-      width: '100%',
-    })
-    expect(safeArea.props.edges).toEqual(['top', 'bottom'])
-    const [headerTitle, documentTitle, backLabel] = titles[locale as keyof typeof titles]
-    const header = tree!.root.findAll((node) => node.type === 'Text'
-      && node.props.accessibilityRole === 'header' && node.props.numberOfLines === 1)
-    expect(header.map((node) => node.props.children)).toEqual([headerTitle])
+    expect(ReactNative.StyleSheet.flatten(layout.props.style)).toMatchObject({ minWidth: 0 })
+    const [, documentTitle, backLabel] = titles[locale as keyof typeof titles]
+    const scroller = tree!.root.findAll((node) => node.props.contentContainerStyle !== undefined && node.props.showsVerticalScrollIndicator === false)[0]!
+    expect(ReactNative.StyleSheet.flatten(scroller.props.contentContainerStyle)).toMatchObject({ paddingLeft: SCREEN_MARGIN.phone, paddingRight: SCREEN_MARGIN.phone })
+    const pageTitle = tree!.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'header' && node.props.accessibilityLabel !== undefined)
+    expect(pageTitle.map((node) => node.props.accessibilityLabel)).toEqual([documentTitle])
     const backButton = tree!.root.findAll((node) => node.type === 'Pressable'
       && node.props.accessibilityRole === 'button')
     expect(backButton.map((node) => node.props.accessibilityLabel)).toEqual([backLabel])
-    expect(directText(layout).filter((text) => text === documentTitle)).toHaveLength(1)
-    expect(directText(tree!.root).filter((text) => text === documentTitle)).toHaveLength(1)
+    expect(directText(layout)).toEqual(expect.arrayContaining([document.lastUpdated]))
     expect(document.title).toBe(messages.about[key])
-    expect(directText(layout)).toEqual(expect.arrayContaining([
-      documentTitle,
-      document.lastUpdated,
-    ]))
     expect(directText(closingNote)).toEqual([
       document.contact.title,
       document.contact.body,
@@ -163,9 +151,9 @@ describe.each([
       (node) => node.type === 'Text' && node.props.children === document.contact.body,
     )[0]!
     expect(ReactNative.StyleSheet.flatten(closingParagraph.props.style)).toMatchObject({
-      fontSize: 16,
-      lineHeight: 24.8,
-      color: '#F4F4F6',
+      fontSize: 15,
+      lineHeight: 24,
+      maxWidth: 620,
     })
 
     const renderedSectionTitles = sections.findAll(

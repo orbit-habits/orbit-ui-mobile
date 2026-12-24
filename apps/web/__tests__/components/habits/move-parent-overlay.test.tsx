@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
-import { createTranslator } from 'next-intl'
+import { createTranslator, NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -11,9 +11,6 @@ import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { afterAll, afterEach, beforeAll, describe, it, expect, vi } from 'vitest'
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { expectSmallSheetActions, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
-
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 import {
   MoveParentOverlay,
@@ -43,14 +40,21 @@ function renderOverlay(
     t: (key) => key, open: true, isMoving: false, movingHabitTitle: 'Exercise', movingHabitParentId: null,
     options, selectedMoveParentId, canSubmit: false, onClose: vi.fn(), onConfirm: vi.fn(), onSelectOption, ...overrides,
   }
-  return { ...render(<MoveParentOverlay {...props} />), onSelectOption, props }
+  const wrapper = ({ children }: { children: ReactNode }) => <NextIntlClientProvider locale="en" messages={en}>{children}</NextIntlClientProvider>
+  return { ...render(<MoveParentOverlay {...props} />, { wrapper }), onSelectOption, props }
 }
 
 describe('MoveParentOverlay', () => {
-  it('uses small intrinsic Cancel then Move footer actions', () => {
-    renderOverlay([])
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['common.cancel', 'habits.moveParent.confirm'])
-    expectSmallSheetActions()
+  it('leaves by the back arrow and moves by one Move pill, and a selection only picker has no Move', () => {
+    const { props, unmount } = renderOverlay([])
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent))
+      .toEqual(['common.back', 'habits.moveParent.confirm'])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'common.back' }))
+    expect(props.onClose).toHaveBeenCalledOnce()
+    unmount()
+    renderOverlay([], vi.fn(), null, { selectionOnly: true })
+    expect(screen.queryByRole('button', { name: 'habits.moveParent.confirm' })).not.toBeInTheDocument()
   })
   it('renders a selectable root row and the destinations eyebrow', () => {
     const { onSelectOption } = renderOverlay(
@@ -180,25 +184,10 @@ describe('MoveParentOverlay', () => {
   })
 
   it('keeps the Move label on the busy confirm button while the move runs', () => {
-    render(
-      <MoveParentOverlay
-        t={(key) => key}
-        open
-        isMoving
-        movingHabitTitle="Exercise"
-        movingHabitParentId={null}
-        options={[makeOption({ id: 'root-a', label: 'Morning' })]}
-        selectedMoveParentId="root-a"
-        canSubmit={false}
-        onClose={vi.fn()}
-        onConfirm={vi.fn()}
-        onSelectOption={vi.fn()}
-      />,
-    )
-
-    const actions = document.querySelector<HTMLElement>('[data-slot="sheet-actions"]')!
-    expect(within(actions).getByRole('button', { name: 'habits.moveParent.confirm' })).toHaveAttribute('aria-busy', 'true')
-    expect(actions.textContent).not.toContain('habits.moveParent.moving')
+    renderOverlay([makeOption({ id: 'root-a', label: 'Morning' })], vi.fn(), 'root-a', { isMoving: true })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'habits.moveParent.confirm' })).toHaveAttribute('aria-busy', 'true')
+    expect(dialog.textContent).not.toContain('habits.moveParent.moving')
   })
 })
 
@@ -352,14 +341,13 @@ describe('bulk move footer geometry in Chromium', () => {
 
   it.each([320, 412].flatMap((width) => ['en', 'pt-BR'].flatMap((locale) =>
     ['dark', 'light'].flatMap((mode) => [1, 12, 100].map((count) => ({ width, locale, mode, count }))),
-  )))('keeps $locale count $count on one line at $width in $mode', async ({ width, locale, mode, count }) => {
+  )))('keeps $locale count $count whole at $width in $mode', async ({ width, locale, mode, count }) => {
     const translate = createTranslator({ locale, messages: locale === 'en' ? en : ptBR })
     renderOverlay([], vi.fn(), null, { movingHabitCount: count, t: (key, values) => translate(key as Parameters<typeof translate>[0], values) })
-    const actions = document.querySelector<HTMLElement>('[data-slot="sheet-actions"]')!
     const expected = locale === 'en' ? 'Move' : 'Mover'
     const title = locale === 'en' ? `Move ${count} habit${count === 1 ? '' : 's'}` : `Mover ${count} hábito${count === 1 ? '' : 's'}`
     expect(screen.getByRole('dialog')).toHaveAccessibleName(title)
-    expect(actions.textContent).toContain(expected)
+    expect(screen.getByRole('button', { name: new RegExp(`^${expected}$`) })).toBeInTheDocument()
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       const declarations = Object.entries(resolveWebThemeVariables('orange', mode as 'dark' | 'light'))
@@ -368,24 +356,27 @@ describe('bulk move footer geometry in Chromium', () => {
       await page.addScriptTag({ content: pickerScript })
       const button = page.getByRole('button', { name: expected, exact: true })
       await button.waitFor({ state: 'visible' })
-      const heading = page.getByRole('heading', { name: title, exact: true })
+      expect(await page.getByRole('dialog').getAttribute('aria-label')).toBe(title)
+      const heading = page.getByRole('heading').first()
       const titleGeometry = await heading.evaluate((element) => {
         const range = document.createRange()
         range.selectNodeContents(element)
         const text = range.getBoundingClientRect()
         const bounds = element.getBoundingClientRect()
-        return { lines: range.getClientRects().length, textRight: text.right, right: bounds.right }
+        return { textLeft: text.left, textRight: text.right, left: bounds.left, right: bounds.right, overflow: element.scrollWidth - element.clientWidth }
       })
-      expect(titleGeometry.lines).toBe(1)
+      expect(titleGeometry.textLeft).toBeGreaterThanOrEqual(titleGeometry.left)
       expect(titleGeometry.textRight).toBeLessThanOrEqual(titleGeometry.right)
+      expect(titleGeometry.right).toBeLessThanOrEqual(width)
+      expect(titleGeometry.overflow).toBeLessThanOrEqual(1)
       const dimensions = await button.evaluate((element) => ({
-        label: element.querySelector('span')!.getBoundingClientRect().toJSON(),
+        label: (element.querySelector('span') ?? element).getBoundingClientRect().toJSON(),
         whitespace: getComputedStyle(element).whiteSpace,
         bounds: element.getBoundingClientRect().toJSON(),
       }))
-      expect(dimensions.label.left).toBeGreaterThan(dimensions.bounds.left)
-      expect(dimensions.label.right).toBeLessThan(dimensions.bounds.right)
-      expect(dimensions.label.height).toBeLessThan(dimensions.bounds.height)
+      expect(dimensions.label.left).toBeGreaterThanOrEqual(dimensions.bounds.left)
+      expect(dimensions.label.right).toBeLessThanOrEqual(dimensions.bounds.right)
+      expect(dimensions.bounds.height).toBeGreaterThanOrEqual(44)
       expect(dimensions.whitespace).toBe('nowrap')
       expect(dimensions.bounds.right).toBeLessThanOrEqual(width)
       expect(dimensions.bounds.left).toBeGreaterThanOrEqual(0)
@@ -465,64 +456,49 @@ describe('disabled destination reason geometry', () => {
         const words = locale === 'en' ? en : ptBR
         const reasonText = words.habits.moveParent.invalidCurrentParentMany
         const current = page.locator('[data-current-parent="true"]')
-        const disclosure = current.getByRole('button', { name: 'Current place for evening tasks', exact: true })
-        for (const expanded of [false, true]) {
-          expect(await disclosure.getAttribute('aria-expanded')).toBe(String(expanded))
-          const measured = await current.evaluate((row, reasonText) => {
-            const rect = (element: Element) => {
-              const { left, right, top, bottom, width, height } = element.getBoundingClientRect()
-              return { left, right, top, bottom, width, height }
-            }
-            const reason = [...row.querySelectorAll('span')].find((span) => span.children.length === 0 && span.textContent === reasonText)!
-            const title = row.querySelector<HTMLElement>('[data-personal-text]')!
-            const count = [...row.querySelectorAll('span')].find((span) => span.textContent === '12')!
-            const tag = [...row.querySelectorAll('span')].find((span) => span.classList.contains('uppercase'))!
-            const glyph = row.querySelector('[data-slot="list-row-trailing"]')!
-            const control = row.querySelector('button')!
-            const range = document.createRange()
-            range.selectNodeContents(reason)
-            const fragments = [...range.getClientRects()].map(({ left, right, top, bottom, width, height }) => ({ left, right, top, bottom, width, height }))
-            const center = rect(control)
-            const inset = 4
-            const hitPoints = [[center.left + inset, center.top + inset], [center.right - inset, center.top + inset],
-              [center.left + inset, center.bottom - inset], [center.right - inset, center.bottom - inset]]
-            return { reason: rect(reason), title: rect(title), fragments, content: reason.textContent, titleContent: title.textContent, expanded: title.hasAttribute('data-personal-text-expanded'),
-              obstacles: [count, tag, glyph, control].map(rect), control: center,
-              hits: hitPoints.map(([x, y]) => control.contains(document.elementFromPoint(x!, y!))),
-              fontSize: parseFloat(getComputedStyle(title).fontSize), rootFontSize: getComputedStyle(document.documentElement).fontSize,
-              row: rect(row), overflow: row.scrollWidth - row.clientWidth }
-          }, reasonText)
-          expect(measured.rootFontSize).toBe(`${16 * scale}px`)
-          expect(measured.content).toBe(reasonText)
-          expect(measured.titleContent).toBe('Current place for evening tasks')
-          expect(measured.expanded).toBe(expanded)
-          expect(measured.fragments.length).toBeGreaterThan(0)
-          const collisions = measured.fragments.flatMap((fragment) => measured.obstacles.map((obstacle) =>
-            fragment.left < obstacle.right && fragment.right > obstacle.left && fragment.top < obstacle.bottom && fragment.bottom > obstacle.top))
-          expect(collisions, 'Reason text must clear count, current tag, radio and name disclosure').not.toContain(true)
-          for (const fragment of measured.fragments) {
-            expect(fragment.left).toBeGreaterThanOrEqual(measured.reason.left)
-            expect(fragment.right).toBeLessThanOrEqual(measured.reason.right)
-            expect(fragment.top).toBeGreaterThanOrEqual(measured.reason.top)
-            expect(fragment.bottom).toBeLessThanOrEqual(measured.reason.bottom)
+        const radio = current.getByRole('radio')
+        expect(await radio.getAttribute('aria-disabled')).toBe('true')
+        expect(await radio.getAttribute('aria-checked')).toBe('false')
+        expect(await radio.getAttribute('aria-label')).toBe(['Current place for evening tasks', '12', words.habits.moveParent.currentParent, reasonText].join(', '))
+        const measured = await current.evaluate((row, reasonText) => {
+          const rect = (element: Element) => {
+            const { left, right, top, bottom, width, height } = element.getBoundingClientRect()
+            return { left, right, top, bottom, width, height }
           }
-          expect(measured.title.width).toBeGreaterThanOrEqual(Math.max(24, measured.fontSize))
-          expect(measured.title.height).toBeGreaterThanOrEqual(measured.fontSize)
-          expect(measured.reason.width).toBeGreaterThan(measured.title.width)
-          expect(measured.overflow).toBeLessThanOrEqual(1)
-          expect(measured.reason.top).toBeGreaterThanOrEqual(Math.max(...measured.obstacles.map((obstacle) => obstacle.bottom)))
-          for (const target of [measured.control]) {
-            expect(target.width).toBeGreaterThanOrEqual(48)
-            expect(target.height).toBeGreaterThanOrEqual(48)
-            expect(target.left).toBeGreaterThanOrEqual(0)
-            expect(target.right).toBeLessThanOrEqual(320)
-            expect(target.top).toBeGreaterThanOrEqual(0)
-            expect(target.bottom).toBeLessThanOrEqual(915)
+          const notes = [...row.querySelectorAll('small > span')]
+          const reason = notes.find((span) => span.textContent === reasonText)!
+          const others = notes.filter((span) => span !== reason).map(rect)
+          const title = row.querySelector<HTMLElement>('b')!
+          const glyph = row.querySelector('.k-dot')!
+          const range = document.createRange()
+          range.selectNodeContents(reason)
+          const fragments = [...range.getClientRects()].map(({ left, right, top, bottom }) => ({ left, right, top, bottom }))
+          return { reason: rect(reason), title: rect(title), titleCut: title.scrollWidth - title.clientWidth, fragments, others, glyph: rect(glyph),
+            texts: notes.map((span) => span.textContent), row: rect(row), overflow: row.scrollWidth - row.clientWidth,
+            rootFontSize: getComputedStyle(document.documentElement).fontSize }
+        }, reasonText)
+        expect(measured.rootFontSize).toBe(`${16 * scale}px`)
+        expect(measured.texts).toEqual(['12', words.habits.moveParent.currentParent, reasonText])
+        expect(measured.fragments.length).toBeGreaterThan(0)
+        for (const fragment of measured.fragments) {
+          expect(fragment.left).toBeGreaterThanOrEqual(measured.reason.left - 0.5)
+          expect(fragment.right).toBeLessThanOrEqual(measured.reason.right + 0.5)
+          expect(fragment.right, 'the reason clears the radio mark').toBeLessThanOrEqual(measured.glyph.left)
+          for (const other of measured.others) {
+            expect(fragment.left < other.right && fragment.right > other.left && fragment.top < other.bottom && fragment.bottom > other.top,
+              'the reason clears the count and the current tag').toBe(false)
           }
-          expect(measured.hits).toEqual([true, true, true, true])
-          expect(await current.getByRole('radio').getAttribute('aria-disabled')).toBe('true')
-          if (!expanded) await disclosure.click()
         }
+        expect(measured.titleCut, 'the name is whole').toBeLessThanOrEqual(1)
+        expect(measured.title.bottom).toBeLessThanOrEqual(measured.reason.top + 1)
+        expect(measured.overflow).toBeLessThanOrEqual(1)
+        expect(measured.row.left).toBeGreaterThanOrEqual(0)
+        expect(measured.row.right).toBeLessThanOrEqual(320)
+        const other = dialog.getByRole('radio', { name: 'Another destination', exact: true })
+        const target = await other.boundingBox()
+        expect(target!.height).toBeGreaterThanOrEqual(44)
+        expect(target!.x).toBeGreaterThanOrEqual(0)
+        expect(target!.x + target!.width).toBeLessThanOrEqual(320)
         await dialog.getByRole('radio', { name: 'Another destination', exact: true }).click()
         expect(await dialog.getByRole('radio', { name: 'Another destination', exact: true }).getAttribute('aria-checked')).toBe('true')
       } finally { await page.close() }

@@ -68,13 +68,13 @@ for (const locale of ['en', 'pt-BR'] as const) {
 
       await page.goto('/profile')
       const groups = page.getByTestId('profile-settings-groups')
-      const accountRow = page.getByTestId('profile-settings-group-you').locator('.orbit-row-list > div').first()
+      const accountRow = page.getByTestId('profile-settings-group-you').locator('.k-group > *').first()
       await expect(accountRow).toContainText(profile.name)
       await page.evaluate(() => document.fonts.ready)
       const profileLeft = width < 1024 ? todayLeft : await centredContentLeft(groups)
       await assertRowEdge(accountRow, profileLeft, contentWidth)
       expect(await groups.evaluate((element) => element.getBoundingClientRect().width)).toBeCloseTo(contentWidth + 32, 0)
-      for (const panel of await groups.locator('.orbit-row-list').all()) await assertRowEdge(panel, profileLeft, contentWidth)
+      for (const panel of await groups.locator('.k-group').all()) await assertRowEdge(panel, profileLeft, contentWidth)
       if (width === 600 || width === 840) {
         const bellInset = await page.locator('[data-root-notification-header]').evaluate((element) =>
           element.getBoundingClientRect().left + 16)
@@ -85,7 +85,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
       for (const screen of ['account', 'preferences', 'astra', 'notifications']) {
         await page.goto(`/profile/${screen}`)
         const group = page.getByTestId(`profile-settings-group-${screen}`)
-        const firstRow = group.locator('.orbit-row-list > div').first()
+        const firstRow = group.locator('.k-group > *').first()
         await expect(firstRow).toBeVisible()
         await expect(group.locator('[aria-busy="true"]')).toHaveCount(0)
         await page.evaluate(() => document.fonts.ready)

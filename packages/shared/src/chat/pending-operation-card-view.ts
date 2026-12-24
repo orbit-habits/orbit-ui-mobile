@@ -266,13 +266,6 @@ function pendingActions<Node>(
     variant: 'primary',
     onClick: () => (destructive ? card.setConfirmOpen(true) : void card.execute()),
   }))
-  const reject = render.button({
-    label: labels.reject,
-    icon: 'close',
-    disabled: card.busy || revision?.busy === true,
-    variant: 'ghost',
-    onClick: revision?.canRevise ? () => void revision.rejectAll() : card.dismiss,
-  })
   const approve = render.button({
     label: labels.approve(count),
     accessibleName: labels.approveName?.(count),
@@ -283,10 +276,17 @@ function pendingActions<Node>(
     disabled: card.busy || revision?.busy === true || revision?.hasTitleDrafts === true || card.hasRequiredChoices === true || (revision?.canRevise === true && revision.items.length === 0),
     onClick: () => (destructive ? card.setConfirmOpen(true) : void card.execute()),
   })
-  if (!revision?.canRevise) return render.fragment(reject, approve)
+  const reject = render.button({
+    label: labels.reject,
+    disabled: card.busy || revision?.busy === true,
+    variant: 'ghost',
+    onClick: revision?.canRevise ? () => void revision.rejectAll() : card.dismiss,
+  })
+  if (!revision?.canRevise) return render.fragment(approve, reject)
   const firstEditableItem = revision.items.find((item) => item.fields.some(isPendingOperationEditableField))
-  if (!firstEditableItem) return render.fragment(reject, approve)
+  if (!firstEditableItem) return render.fragment(approve, reject)
   return render.fragment(
+    approve,
     reject,
     render.button({
       label: labels.edit,
@@ -295,7 +295,6 @@ function pendingActions<Node>(
       variant: 'ghost',
       onClick: () => revision.startEdit(firstEditableItem.itemId),
     }),
-    approve,
   )
 }
 

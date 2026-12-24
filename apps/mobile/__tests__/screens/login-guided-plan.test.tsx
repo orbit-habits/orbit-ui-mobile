@@ -2,7 +2,6 @@ import React from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 import { LoginContent } from '@/components/auth/login-content'
 import { i18n } from '@/lib/i18n'
 import { resolveMotionPreset, type MotionScenario } from '@orbit/shared/theme'
@@ -24,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useNavigation: () => ({ dispatch: vi.fn() }),
   useLocalSearchParams: () => mocks.params,
   useRouter: () => ({ replace: mocks.replace, push: mocks.push }),
@@ -64,7 +64,6 @@ vi.mock('@/components/auth/turnstile-widget', () => ({ TurnstileWidget: () => nu
 
 vi.mock('@/lib/auth-flow', () => ({
   clearStoredReferralCode: vi.fn(),
-  consumeStoredAuthReturnUrl: vi.fn(),
   getSafeReturnUrl: (url?: string) => url ?? '/',
   getStoredReferralCode: vi.fn().mockResolvedValue(undefined),
   isSafeReturnUrl: () => true,
@@ -82,9 +81,9 @@ vi.mock('@/lib/motion', () => ({
   useResolvedMotionPreset: (scenario: MotionScenario) => resolveMotionPreset(scenario, true),
 }))
 
-vi.mock('@/components/ui/keyboard-aware-scroll-view', async () => {
+vi.mock('@/components/ui/keyboard-aware-scroll-view', async (importOriginal) => {
   const { View } = await import('react-native')
-  return {
+  return { ...await importOriginal<typeof import('@/components/ui/keyboard-aware-scroll-view')>(),
     useKeyboardAwareInputReveal: () => null,
     KeyboardAwareScrollView: ({ children }: { children: React.ReactNode }) => (
       <View>{children}</View>
@@ -100,19 +99,13 @@ interface TestNode {
 }
 
 const textOf = (node: TestNode): string => node.children.map((child) => typeof child === 'string' ? child : textOf(child)).join('')
-const buttonNames = (root: TestNode) => root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button')
-  .map((node) => (node.props.accessibilityLabel as string | undefined) ?? textOf(node))
-const questions = (root: TestNode) => root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'header')
-const orbitLines = (root: TestNode) => questions(root).map((node) => node.props.accessibilityHint)
 
 async function renderLogin(): Promise<{ root: TestNode; unmount(): void }> {
   let tree!: { root: TestNode; unmount(): void }
   await TestRenderer.act(async () => {
     tree = TestRenderer.create(
       <I18nextProvider i18n={i18n}>
-        <GuidedSignInContext value={true}>
-          <LoginContent />
-        </GuidedSignInContext>
+        <LoginContent />
       </I18nextProvider>,
     )
     await Promise.resolve()
@@ -128,31 +121,28 @@ beforeEach(async () => {
   await i18n.changeLanguage('en')
 })
 
-describe('mobile guided sign-in states the plan that waits only for a real draft', () => {
-  it('asks the email question for a returning person with an empty draft', async () => {
+const text = (root: TestNode) => root.findAll((node) => node.type === 'Text').map(textOf)
+
+describe('mobile sign-in states the plan that waits only for a real draft', () => {
+  it('does not state a plan for a returning person with an empty draft', async () => {
     mocks.onboardingState.onboardingLocallyDone = true
     const tree = await renderLogin()
-    expect(questions(tree.root).map(textOf)).toEqual([i18n.t('auth.email')])
-    expect(buttonNames(tree.root)).not.toContain(i18n.t('auth.onboarding.continue'))
-    expect(orbitLines(tree.root)).not.toContain(i18n.t('auth.line.plan', { count: 0 }))
+    expect(text(tree.root)).not.toContain(i18n.t('auth.line.plan', { count: 0 }))
     tree.unmount()
   })
 
   it('states the plan for a real onboarding draft', async () => {
-    mocks.onboardingState.onboardingLocallyDone = true
+    mocks.params = { from: 'onboarding' }
     mocks.onboardingState.habits = [{ title: 'Walk' }, { title: 'Read' }]
     const tree = await renderLogin()
-    expect(orbitLines(tree.root)).toContain(i18n.t('auth.line.plan', { count: 2 }))
-    expect(buttonNames(tree.root)).toContain(i18n.t('auth.onboarding.continue'))
+    expect(text(tree.root)).toContain(i18n.t('auth.line.plan', { count: 2 }))
     tree.unmount()
   })
 
-  it('asks the email question when onboarding was skipped without a draft', async () => {
+  it('does not state a plan when onboarding was skipped without a draft', async () => {
     mocks.params = { from: 'onboarding' }
     const tree = await renderLogin()
-    expect(questions(tree.root).map(textOf)).toEqual([i18n.t('auth.email')])
-    expect(buttonNames(tree.root)).not.toContain(i18n.t('auth.onboarding.continue'))
-    expect(orbitLines(tree.root)).not.toContain(i18n.t('auth.line.plan', { count: 0 }))
+    expect(text(tree.root)).not.toContain(i18n.t('auth.line.plan', { count: 0 }))
     tree.unmount()
   })
 })

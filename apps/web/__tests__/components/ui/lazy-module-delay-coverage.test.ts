@@ -35,7 +35,7 @@ async function componentImports() {
   for (const { path, kind } of Object.values(metafile.inputs).flatMap((input) => input.imports)) {
     // WHY: an `@/` specifier that esbuild cannot resolve counts as a package, so it stays raw with no error. https://esbuild.github.io/api/#packages
     const target = path.replace(/^@\//, '')
-    if (!target.startsWith('components/') && !target.endsWith('.tsx')) continue
+    if (!target.startsWith('components/') || !target.endsWith('.tsx')) continue
     if (kind === 'dynamic-import') lazy.add(target)
     else eager.add(target)
   }

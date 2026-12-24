@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,32 +41,30 @@ function renderIn(locale: keyof typeof catalogs) {
   return render(<QueryClientProvider client={queryClient}><NextIntlClientProvider locale={locale} messages={catalogs[locale]} timeZone="UTC"><ProgressContent /></NextIntlClientProvider></QueryClientProvider>)
 }
 
-const heading = (locale: keyof typeof catalogs) => screen.findByRole('heading', { level: 2, name: catalogs[locale].progressScreen.sections.avoid })
 
 describe('Progresso root habits to avoid', () => {
   it.each([['en', true, '10 days without a slip'], ['pt-BR', false, '10 dias sem deslize']] as const)('lists each one with its clean days and its route in %s, guided %s', async (locale, guided, value) => {
     if (guided) enableTestFlags('orbit_guided_flows')
     renderIn(locale)
-    const section = (await heading(locale)).closest('section')!
-    expect((await screen.findByTestId('progress-top-habit')).compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(within(section).getByRole('link', { name: `Sugar, ${value}` })).toHaveAttribute('href', '/habits/sugar')
+    expect(await screen.findByRole('link', { name: `Sugar, ${value}` })).toHaveAttribute('href', '/habits/sugar')
+    expect(screen.getByLabelText(catalogs[locale].progressScreen.sections.avoid)).toBeInTheDocument()
     expect(api.requests).toEqual(['/api/habits?pageSize=200'])
   })
 
-  it('shows no heading with no habit to avoid', async () => {
+  it('shows no avoid row with no habit to avoid', async () => {
     api.items = [createMockHabitScheduleItem()]
     renderIn('en')
     await waitFor(() => expect(api.requests).toHaveLength(1))
     await waitFor(() => expect(queryClient.isFetching()).toBe(0))
-    expect(screen.queryByRole('heading', { name: en.progressScreen.sections.avoid })).toBeNull()
+    expect(screen.queryByLabelText(en.progressScreen.sections.avoid)).toBeNull()
   })
 
-  it('keeps the heading with a retry when the read fails, and the retry reads again', async () => {
+  it('says that the read failed with a retry, and the retry reads again', async () => {
     api.status = 500
     renderIn('en')
-    const section = (await heading('en')).closest('section')!
+    expect(await screen.findByText(en.goals.form.habitsError)).toBeInTheDocument()
     api.status = 200
-    fireEvent.click(within(section).getByRole('button', { name: en.progressScreen.retry }))
+    fireEvent.click(screen.getByRole('button', { name: en.common.retry }))
     expect(await screen.findByRole('link', { name: 'Sugar, 10 days without a slip' })).toBeInTheDocument()
   })
 })

@@ -1,0 +1,125 @@
+'use client'
+
+import { useId, useRef, useState } from 'react'
+import Link from 'next/link'
+import { useLocale, useTranslations } from 'next-intl'
+import { formatLocaleDayMonth } from '@orbit/shared/utils'
+import { buildTodayHeaderMenuItems, selectTodayHeaderMenuItem } from '@orbit/shared/utils/today-header-menu'
+import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
+import type { TodayDateNavBundle } from '@/app/(app)/use-today-navigation'
+import type { ActiveView } from '@orbit/shared/stores'
+import { TopBar } from '@/components/kit/top-bar'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import * as Menu from '@/components/ui/dropdown-menu'
+import { ChevronLeft, ChevronRight, MoreVertical, Search, X } from '@/components/ui/icons'
+import { plural } from '@/lib/plural'
+import { NotificationBell } from '@/components/navigation/notification-bell'
+import { useColorScheme } from '@/hooks/use-color-scheme'
+import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
+import { useUIStore } from '@/stores/ui-store'
+
+/** The views of the page as words: Today, All and General. */
+export function TodayViews({ value, onChange }: Readonly<{ value: ActiveView; onChange: (view: ActiveView) => void }>) {
+  const t = useTranslations()
+  return <SegmentedControl label={t('habits.viewsLabel')} value={value} onChange={onChange} options={[
+    { value: 'today', label: t('habits.viewToday') },
+    { value: 'all', label: t('habits.viewAll') },
+    { value: 'general', label: t('habits.viewGeneral') },
+  ]} />
+}
+
+export function TodayTop({ value, onChange, menu }: Readonly<{ value: ActiveView; onChange: (view: ActiveView) => void; menu?: Readonly<TodayDateControlProps> }>) {
+  const t = useTranslations()
+  return (
+    <TopBar
+      views={<TodayViews value={value} onChange={onChange} />}
+      tools={<>
+        <span className="contents lg:hidden">
+          <Link href="/search" className="k-ib" aria-label={t('nav.search')} data-today-search=""><Search size={20} strokeWidth={2} aria-hidden="true" /></Link>
+          <NotificationBell />
+        </span>
+        {menu ? <ListMenu {...menu} /> : null}
+      </>}
+    />
+  )
+}
+
+/** The top of a selection: the way out, how many are chosen, and one word to choose all or none. */
+export function SelectTop({ count, allSelected, onClose, onSelectAll, onDeselectAll }: Readonly<{ count: number; allSelected: boolean; onClose: () => void; onSelectAll: () => void; onDeselectAll: () => void }>) {
+  const t = useTranslations()
+  return (
+    <TopBar
+      views={<span className="-ms-3 flex items-center">
+        <button type="button" className="k-ib" aria-label={t('common.cancel')} onClick={onClose}><X size={20} strokeWidth={2} aria-hidden="true" /></button>
+        <b className="k-top-title k-pick-title" role="status" aria-live="polite">{plural(t('common.selected', { n: count }), count)}</b>
+      </span>}
+      tools={<button type="button" className="k-quiet" onClick={allSelected ? onDeselectAll : onSelectAll}>{allSelected ? t('common.deselectAll') : t('common.selectAll')}</button>}
+    />
+  )
+}
+
+/** The day row while the day loads: the same line, held still, so that the page does not move when the habits come. */
+export function TodayDayRowLoading() {
+  'use no memo' // WHY: React Compiler would cache the date of the day, so it would not change at midnight. https://react.dev/reference/react-compiler/directives/use-no-memo
+  const locale = useLocale()
+  return (
+    <div className="k-daytop lg:pointer-events-none lg:relative lg:z-[6] lg:-mt-12 lg:flex lg:h-12 lg:items-center lg:justify-end lg:pe-12 lg:ps-0" aria-hidden="true">
+      <div className="k-when lg:m-0 lg:gap-3 lg:[&>b]:ml-6">
+        <span className="k-ib"><ChevronLeft size={16} strokeWidth={2} aria-hidden="true" /></span>
+        <span className="min-h-[44px] px-1 leading-[44px]">{formatLocaleDayMonth(new Date(), locale)}</span>
+        <span className="k-ib"><ChevronRight size={16} strokeWidth={2} aria-hidden="true" /></span>
+        <b />
+        <span className="k-ib"><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></span>
+      </div>
+    </div>
+  )
+}
+
+export function TodayDayRow({ nav, done, total, menu }: Readonly<{
+  nav: Readonly<TodayDateNavBundle>
+  done: number
+  total: number
+  menu: Readonly<TodayDateControlProps>
+}>) {
+  const t = useTranslations()
+  const label = nav.isTodaySelected || nav.isTomorrow || !nav.shortDayName ? nav.numericDate : `${nav.shortDayName}, ${nav.numericDate}`
+  return (
+    <div className="k-daytop lg:pointer-events-none lg:relative lg:z-[6] lg:-mt-12 lg:flex lg:h-12 lg:items-center lg:justify-end lg:pe-12 lg:ps-0" data-today-date-row="">
+      <div className="k-when lg:pointer-events-auto lg:m-0 lg:gap-3 lg:[&>b]:ml-6">
+        <button type="button" className="k-ib" aria-label={nav.previousLabel} onClick={nav.onGoToPreviousDay}><ChevronLeft size={16} strokeWidth={2} aria-hidden="true" /></button>
+        <button type="button" data-today-date="" className="min-h-[44px] whitespace-nowrap px-1" aria-label={`${nav.dayName}, ${nav.numericDate}${nav.isTodaySelected ? '' : `, ${nav.goToTodayLabel}`}`} aria-disabled={nav.isTodaySelected} onClick={() => { if (!nav.isTodaySelected) nav.onGoToToday() }}>{label}</button>
+        <button type="button" className="k-ib" aria-label={nav.nextLabel} disabled={nav.nextDisabled} onClick={nav.onGoToNextDay}><ChevronRight size={16} strokeWidth={2} aria-hidden="true" /></button>
+        <b>{nav.isTomorrow ? nav.dayName : t('habits.rowProgress', { done, total })}</b>
+        <ListMenu {...menu} />
+      </div>
+    </div>
+  )
+}
+
+function ListMenu(props: Readonly<TodayDateControlProps>) {
+  const t = useTranslations()
+  const { currentTheme, toggleTheme } = useColorScheme()
+  const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit)
+  const setFilters = useUIStore((state) => state.setFilters)
+  const [open, setOpen] = useState(false)
+  const [frequency, setFrequency] = useState(false)
+  const id = useId()
+  const anchor = useRef<HTMLButtonElement>(null)
+  useResetOnTodayReset(() => setOpen(false))
+  const dark = currentTheme === 'dark'
+  const items = buildTodayHeaderMenuItems(props, frequency, frequencyUnit, t)
+  if (!frequency) items.push({ id: 'theme', label: t(dark ? 'settings.theme.switchToLight' : 'settings.theme.switchToDark') })
+  return (
+    <Menu.Root open={open} onOpenChange={(next) => { if (next) setFrequency(false); setOpen(next) }}>
+      <Menu.Trigger asChild><button ref={anchor} type="button" className="k-ib" aria-label={props.moreLabel} aria-expanded={open} aria-controls={id}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></button></Menu.Trigger>
+      <Menu.Content key={frequency ? 'frequency' : 'options'} id={id} title={frequency ? t('habits.frequencyFilter') : props.moreLabel} shortTitle={frequency ? t('habits.frequencyFilter') : props.menuHeading} items={items}
+        onSelect={(item) => {
+          if (item === 'theme' && !frequency) { toggleTheme(); return }
+          selectTodayHeaderMenuItem(item, frequency, frequencyUnit, {
+            ...props, setFrequencyUnit: (value) => setFilters({ frequencyUnit: value }),
+            openFrequencyMenu: () => { setFrequency(true); setOpen(true) },
+          })
+        }} />
+    </Menu.Root>
+  )
+}

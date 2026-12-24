@@ -1,4 +1,5 @@
 import { openTodayListOptions } from './hydration-guard'
+import { showTodayRows } from './today-rows'
 import { setLayoutFixtureSession } from './profile-session'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
@@ -140,8 +141,6 @@ test.describe('classic create screen', () => {
     await expect(screen).toBeVisible()
     await expect(page.getByRole('heading', { name: messages.habits.form.newTask })).toBeVisible()
     await expect(page.getByRole('dialog', { name: messages.habits.form.newTask })).toHaveCount(0)
-    await screen.getByRole('button', { name: messages.habits.form.moreDetails }).click()
-    await expect(screen.locator('.habit-form-disclosure[data-open="true"]')).toBeVisible()
     const footer = page.locator('[data-habit-create-action]')
     await expect(footer.getByRole('button', { name: messages.habits.createTask, exact: true })).toBeVisible()
     await screen.evaluate(() => document.fonts.ready.then(() => undefined))
@@ -206,6 +205,7 @@ test('a menu sheet without actions keeps its last row above the safe area', asyn
   })
   await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habitsPage }])
   await page.goto('/?date=2026-09-03')
+  await showTodayRows(page)
   await openTodayListOptions(page, messages.habits.listOptions)
   const panel = page.getByRole('dialog', { name: messages.habits.listOptions })
   await expect(panel).toBeVisible()
