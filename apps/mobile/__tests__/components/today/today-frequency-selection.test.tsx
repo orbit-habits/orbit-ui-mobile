@@ -4,7 +4,7 @@ import { Pressable, Text } from 'react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
-import { TodayDateControl } from '@/components/today/today-date-control'
+import { TodayListMenu } from '@/components/today/today-top'
 import { useTodaySelection } from '@/app/(tabs)/use-today-selection'
 import { HabitListFrequencyEmptyState } from '@/components/habit-list/empty-state'
 import type { HabitListHandle } from '@/components/habit-list'
@@ -74,14 +74,10 @@ function TodayHarness({ recovery = false }: Readonly<{ recovery?: boolean }>) {
   React.useEffect(() => { selection = currentSelection }, [currentSelection])
   return <>
     <Text testID="visible">{visible.map((habit) => habit.id).join(',')}</Text>
-    <TodayDateControl dayName={en.dates.today} numericDate="12/09" isTodaySelected nextDisabled={false}
-      previousLabel={en.dates.previousDay} goToTodayLabel={en.dates.goToToday}
-      nextLabel={en.dates.nextDay} moreLabel={en.habits.listOptions} menuHeading={en.common.options}
+    <TodayListMenu moreLabel={en.habits.listOptions} menuHeading={en.common.options}
       selectLabel={en.common.select} collapseLabel={en.habits.collapseAll} allCollapsed={false}
       refreshLabel={en.habits.refresh} completedLabel={en.habits.showCompleted} showCompleted={false}
-      isFetching={false} searchLabel={en.habits.search.title} onSearch={noop}
-      onToggleSelect={noop} onToggleCollapse={noop} onRefresh={noop} onToggleCompleted={noop}
-      onGoToPreviousDay={noop} onGoToToday={noop} onGoToNextDay={noop} />
+      isFetching={false} onToggleSelect={noop} onToggleCollapse={noop} onRefresh={noop} onToggleCompleted={noop} />
     {recovery && frequencyUnit ? <HabitListFrequencyEmptyState frequencyUnit={frequencyUnit} /> : null}
   </>
 }

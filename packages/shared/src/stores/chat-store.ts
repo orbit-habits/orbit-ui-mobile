@@ -1,3 +1,4 @@
+import { appendLiveText } from '../chat/final-message'
 import type { ProactiveItem } from '../types/proactive'
 import type { ChatMessage } from '../types/chat'
 
@@ -194,7 +195,7 @@ export function createChatStoreState(set: ChatStoreSet): ChatStoreState {
     appendToMessageContent: (id, text) =>
       set((state) => ({
         messages: state.messages.map((message) =>
-          message.id === id ? { ...message, content: message.content + text } : message,
+          message.id === id ? appendLiveText(message, text) : message,
         ),
       })),
 

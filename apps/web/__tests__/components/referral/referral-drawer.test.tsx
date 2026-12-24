@@ -36,7 +36,6 @@ vi.mock('@/hooks/use-referral', () => ({
 
 import { ReferralDrawer } from '@/components/referral/referral-drawer'
 import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
-import { expectCopyStateIcon } from '@/__tests__/support/copy-state-icon'
 
 describe('ReferralDrawer', () => {
   beforeEach(() => {
@@ -75,21 +74,17 @@ describe('ReferralDrawer', () => {
     expect(container.innerHTML).toBe('')
   })
 
-  it.each([
-    'referral.drawer.title',
-    'referral.drawer.yourLink',
-  ])('renders %s when open', (text) => {
+  it('names the open moment by its title and shows the link', () => {
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'referral.drawer.title' })).toBeInTheDocument()
+    expect(document.body.textContent).toContain(mockReferralUrl)
   })
 
-  it('shows the loaded layout as a skeleton, never a spinner, while it loads', () => {
+  it('shows one busy status, never a spinner, while it loads', () => {
     mockIsLoading = true
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
     const loading = screen.getByRole('status', { name: 'common.loading' })
     expect(loading).toHaveAttribute('aria-busy', 'true')
-    expect(loading.querySelectorAll('.skeleton-pulse').length).toBeGreaterThanOrEqual(3)
-    expect(loading.querySelectorAll('[data-settings-skeleton-row]')).toHaveLength(2)
     expect(document.querySelector('.animate-spin, svg.animate-spin')).toBeNull()
     expect(document.body.textContent).not.toContain(mockReferralUrl)
   })
@@ -123,18 +118,18 @@ describe('ReferralDrawer', () => {
     ).toBeInTheDocument()
   })
 
-  it('swaps the copy icon through CopyStateIcon on the shared fast duration and swaps instantly under reduced motion', async () => {
+  it('says the link is copied in the button word, and copies the referral link', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
     const copy = screen.getByRole('button', { name: 'referral.drawer.copyLink' })
-    expectCopyStateIcon(copy, { copied: false, strokeWidth: 2, color: 'var(--fg-2)' })
+    expect(copy).toHaveTextContent('referral.drawer.copyLink')
     fireEvent.click(copy)
-    await waitFor(() => expectCopyStateIcon(copy, { copied: true, strokeWidth: 2, color: 'var(--fg-2)' }))
+    await waitFor(() => expect(copy).toHaveTextContent('referral.drawer.linkCopied'))
     expect(writeText).toHaveBeenCalledWith(mockReferralUrl)
   })
 
-  it('restores the copy icon after 2 seconds and leaves no timer after it unmounts', async () => {
+  it('restores the copy word after 2 seconds and leaves no timer after it unmounts', async () => {
     vi.useFakeTimers()
     try {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } })
@@ -142,9 +137,9 @@ describe('ReferralDrawer', () => {
       const copy = screen.getByRole('button', { name: 'referral.drawer.copyLink' })
       await act(async () => { fireEvent.click(copy) })
       act(() => { vi.advanceTimersByTime(2000) })
-      expectCopyStateIcon(copy, { copied: false, strokeWidth: 2, color: 'var(--fg-2)' })
+      expect(copy).toHaveTextContent('referral.drawer.copyLink')
       await act(async () => { fireEvent.click(copy) })
-      expectCopyStateIcon(copy, { copied: true, strokeWidth: 2, color: 'var(--fg-2)' })
+      expect(copy).toHaveTextContent('referral.drawer.linkCopied')
       view.unmount()
       const sheetNextFrameMs = 20
       act(() => { vi.advanceTimersByTime(sheetNextFrameMs) })
@@ -186,7 +181,7 @@ describe('ReferralDrawer', () => {
       discountPercent: 10,
     }
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
-    expect(screen.queryByText('referral.drawer.couponsEarned')).not.toBeInTheDocument()
+    expect(screen.queryByText('referral.drawer.pending')).not.toBeInTheDocument()
     expect(screen.getByText('3 / 10')).toBeInTheDocument()
   })
 
@@ -221,41 +216,41 @@ describe('ReferralDrawer', () => {
     })
   })
 
-  it('shows a failed share in the pinned footer, beside Share', async () => {
+  it('shows a failed share once, as an alert', async () => {
     Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn().mockRejectedValue(new Error('share failed')) })
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'referral.drawer.share' }))
 
-    expect((await screen.findByRole('alert')).closest('[data-slot="sheet-actions"]')).not.toBeNull()
+    expect(await screen.findByRole('alert')).toHaveTextContent('referral.drawer.actionFailed')
   })
 
-  it('shows a failed copy in the body, beside the link', async () => {
+  it('shows a failed copy once, as an alert', async () => {
     Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn() })
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'referral.drawer.copyLink' }))
 
-    expect((await screen.findByRole('alert')).closest('[data-slot="sheet-body"]')).not.toBeNull()
+    expect(await screen.findByRole('alert')).toHaveTextContent('referral.drawer.actionFailed')
   })
 
-  it('pins Share in the sheet footer and keeps only the copy control in the body', () => {
+  it('offers its actions in order inside the moment', async () => {
     Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn() })
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
 
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['common.cancel', 'referral.drawer.share'])
-    expectSmallSheetActions()
-    expect(sheetActionsUseActionPair()).toBe(true)
-    expect(sheetSlotButtons('sheet-body')).toEqual(['referral.drawer.copyLink'])
+    const moment = screen.getByRole('dialog')
+    const expected = ['referral.drawer.share', 'referral.drawer.copyLink']
+    const found = Array.from(moment.querySelectorAll('button')).map((button) => button.textContent).filter((name) => expected.includes(name))
+    expect(found).toEqual(expected)
   })
 
-  it('cancels through the sheet host without sharing', () => {
+  it('closes from its close control without sharing', () => {
     const share = vi.fn()
     Object.defineProperty(navigator, 'share', { configurable: true, value: share })
     const onOpenChange = vi.fn()
     render(<ReferralDrawer open onOpenChange={onOpenChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(share).not.toHaveBeenCalled()
   })
@@ -268,12 +263,12 @@ describe('ReferralDrawer', () => {
     arrange()
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
 
-    expect(document.querySelector('[data-slot="sheet-actions"]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'referral.drawer.share' })).toBeNull()
   })
 
   it('does not invent discount copy before stats load', () => {
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
-    expect(document.body.textContent).not.toContain('referral.drawer.howItWorks')
+    expect(document.body.textContent).not.toContain('referral.reward.discount')
     expect(document.body.textContent).not.toContain('referral.reward.eligibility')
   })
   it.each(referralCopyCases)('shows exact $locale reward prose and shares its matching offer', ({ locale, stats, invitation, explanation }) => {

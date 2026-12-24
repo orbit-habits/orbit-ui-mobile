@@ -36,11 +36,6 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }))
 
-vi.mock('@/components/ui/section-label', () => ({
-  SectionLabel: ({ children }: { children: React.ReactNode }) =>
-    React.createElement('SectionLabelStub', {}, children),
-}))
-
 vi.mock('@/components/ui/list-row', () => ({
   ListRow: ({ title, toggle }: import('@orbit/shared/contracts/lists').ListRowProps) =>
     React.createElement('SettingsRowStub', {}, React.createElement('SwitchStub', { label: title, ...toggle })),
@@ -71,9 +66,9 @@ function getSwitch(tree: RenderedTree) {
   return node
 }
 
-async function render(contained = false) {
+async function render() {
   await TestRenderer.act(async () => {
-    currentTree = TestRenderer.create(<MarketingConsentSection contained={contained} />)
+    currentTree = TestRenderer.create(<MarketingConsentSection />)
     await Promise.resolve()
   })
   return currentTree!
@@ -94,12 +89,12 @@ describe('MarketingConsentSection (mobile)', () => {
     }
   })
 
-  it.each([false, true])('asks for an explicit answer when consent has never been decided with contained %s', async (contained) => {
+  it('asks for an explicit answer when consent has never been decided', async () => {
     profileValue = { marketingEmailConsent: null }
-    const tree = await render(contained)
+    const tree = await render()
     expect(tree.root.findAll((candidate) => candidate.type === 'SwitchStub')).toHaveLength(0)
     expect(
-      tree.root.findAll((candidate) => candidate.props.testID === 'button-primary-sm').length,
+      tree.root.findAll((candidate) => candidate.props.testID === 'button-secondary-sm').length,
     ).toBeGreaterThan(0)
     expect(
       tree.root.findAll((candidate) => candidate.props.testID === 'button-ghost-sm').length,
@@ -124,9 +119,9 @@ describe('MarketingConsentSection (mobile)', () => {
     expect(getSwitch(tree).props.checked).toBe(true)
   })
 
-  it.each([false, true])('opts in through the offline queue and patches optimistically with contained %s', async (contained) => {
+  it('opts in through the offline queue and patches optimistically', async () => {
     profileValue = { marketingEmailConsent: false }
-    const tree = await render(contained)
+    const tree = await render()
 
     await TestRenderer.act(async () => {
       getSwitch(tree).props.onChange?.(true)
@@ -144,10 +139,10 @@ describe('MarketingConsentSection (mobile)', () => {
     expect(patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
   })
 
-  it.each([false, true])('rolls the optimistic patch back when the mutation fails with contained %s', async (contained) => {
+  it('rolls the optimistic patch back when the mutation fails', async () => {
     profileValue = { marketingEmailConsent: true }
     performQueuedApiMutation.mockRejectedValueOnce(new Error('network'))
-    const tree = await render(contained)
+    const tree = await render()
 
     await TestRenderer.act(async () => {
       getSwitch(tree).props.onChange?.(false)

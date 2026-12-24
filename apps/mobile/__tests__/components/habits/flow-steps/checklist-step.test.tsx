@@ -11,6 +11,7 @@ import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { QuestionFlow } from '@/components/ui/question-flow'
 import { useChecklistStepView } from '@/components/habits/flow-steps/checklist-step'
 import { i18n } from '@/lib/i18n'
+import { answerLabel, findAnswers } from '@/__tests__/support/kit-answers'
 import { press, renderNavigation } from '../../ui/navigation-render'
 
 const state = vi.hoisted(() => ({
@@ -47,8 +48,9 @@ function StepFlow({ view }: Readonly<{ view: FlowStepView }>) {
 
 function Harness({ initial = [], proposedItemCount, onContinue = noop }: Readonly<{ initial?: ChecklistItem[]; proposedItemCount?: number; onContinue?: () => void }>) {
   const [items, setItems] = useState(initial)
+  const [pending, setPending] = useState('')
   useEffect(() => { state.items = items })
-  const view = useChecklistStepView({ items, onItemsChange: setItems, proposedItemCount, onContinue })
+  const view = useChecklistStepView({ items, onItemsChange: setItems, proposedItemCount, onContinue, pendingItemText: pending, onPendingItemChange: setPending })
   useEffect(() => { state.view = view })
   return <StepFlow view={view} />
 }
@@ -57,6 +59,7 @@ type Tree = ReturnType<typeof renderNavigation>
 const plainText = (value: unknown) => (typeof value === 'string' ? value : '')
 type Host = ReturnType<Tree['hosts']>[number]
 const headings = (tree: Tree) => tree.hosts().filter((node) => node.props.accessibilityRole === 'header').map((node) => plainText(node.props.children))
+const valueOf = (node: { props: object }) => (node.props as { value?: unknown }).value
 const named = (tree: Tree, label: string) => tree.hosts().filter((node) => node.props.accessibilityLabel === label)
 const spoken = (node: Host): string => (node as unknown as { findAll: (match: (child: { type: unknown; props: { children?: unknown } }) => boolean) => { props: { children?: unknown } }[] })
   .findAll((child) => child.type === 'Text').map((child) => String(child.props.children)).join('')
@@ -95,7 +98,8 @@ describe('the checklist step on Android', () => {
     await i18n.changeLanguage(locale)
     const tree = renderNavigation(<Harness />)
     expect(headings(tree)).toEqual([i18n.t('habits.flow.optional.checklist')])
-    expect(named(tree, i18n.t('habits.flow.optional.checklist'))).toHaveLength(0)
+    expect(named(tree, i18n.t('habits.flow.optional.checklist')).map((node) => node.props.accessibilityRole)).toEqual(['radiogroup'])
+    expect(findAnswers({ findAll: (match: (node: ReturnType<Tree['hosts']>[number]) => boolean) => tree.hosts().filter(match) } as never).map(answerLabel)).toEqual([i18n.t('habits.flow.optional.no'), i18n.t('habits.flow.checklist.useTemplate')])
     expect(tree.hosts().find((node) => node.props.accessibilityRole === 'header')!.props).toMatchObject({ accessibilityHint: i18n.t('habits.flow.checklist.line') })
     expect(isDisabled(control(tree, i18n.t('habits.flow.optional.no')))).toBe(false)
     expect(control(tree, i18n.t('habits.flow.checklist.useTemplate'))).toBeDefined()
@@ -114,13 +118,30 @@ describe('the checklist step on Android', () => {
   it('never drops typed steps on Não: it waits for a clear and says why', async () => {
     const onContinue = vi.fn()
     const tree = renderNavigation(<Harness initial={items('Separar a roupa')} onContinue={onContinue} />)
-    expect(isDisabled(control(tree, 'Não'))).toBe(true)
-    expect(textOf(tree)).toContain('Limpe a lista para seguir sem passos.')
+    const no = control(tree, `Não, ${i18n.t('habits.flow.checklist.noWithItems')}`)
+    expect(isDisabled(no)).toBe(true)
+    expect(spoken(no)).toContain('Limpe a lista para seguir sem passos.')
     await tap(tree, i18n.t('habits.form.clearChecklist'))
     await tap(tree, i18n.t('common.clear'))
     expect(state.items).toEqual([])
     await tap(tree, 'Não')
     expect(onContinue).toHaveBeenCalledTimes(1)
+    tree.unmount()
+  })
+
+  it.each([['Continuar'], ['Não']])('asks before %s leaves a typed step that is not added, keeps the step on Keep editing and drops it on Discard', async (leave) => {
+    const onContinue = vi.fn()
+    const tree = renderNavigation(<Harness onContinue={onContinue} />)
+    await typeInto(tree, i18n.t('habits.form.checklistPlaceholder'), 'Separar a roupa')
+    await tap(tree, leave)
+    expect(onContinue).not.toHaveBeenCalled()
+    await tap(tree, i18n.t('common.keepEditing'))
+    expect(valueOf(named(tree, i18n.t('habits.form.checklistPlaceholder'))[0]!) ?? valueOf(named(tree, i18n.t('habits.form.checklistPlaceholder')).find((node) => valueOf(node) !== undefined)!)).toBe('Separar a roupa')
+    await tap(tree, leave)
+    await tap(tree, i18n.t('common.discardChangesAction'))
+    expect(onContinue).toHaveBeenCalledTimes(1)
+    expect(valueOf(named(tree, i18n.t('habits.form.checklistPlaceholder')).find((node) => valueOf(node) !== undefined)!)).toBe('')
+    expect(state.items).toEqual([])
     tree.unmount()
   })
 
@@ -178,7 +199,7 @@ describe('the template question inside the checklist step on Android', () => {
     const tree = renderNavigation(<Harness />)
     await tap(tree, 'Usar modelo')
     expect(headings(tree)).toEqual(['Qual modelo você quer usar?'])
-    await tap(tree, 'Treino, 2 itens')
+    await tap(tree, 'Treino, 2')
     expect(state.items).toEqual(items('Alongar', 'Correr'))
     expect(headings(tree)).toEqual(['Tem passos dentro disso?'])
     tree.unmount()
@@ -239,7 +260,7 @@ describe('the template question inside the checklist step on Android', () => {
     state.templates = ['A', 'B', 'C', 'D', 'E'].map((name, index) => template(`t${index}`, name, 'Passo'))
     const tree = renderNavigation(<Harness />)
     await tap(tree, 'Usar modelo')
-    expect(tree.hosts().filter((node) => node.props.testID === 'option-card')).toHaveLength(4)
+    expect(findAnswers({ findAll: (match: (node: ReturnType<Tree['hosts']>[number]) => boolean) => tree.hosts().filter(match) } as never).map(answerLabel)).toEqual(['A, 1', 'B, 1', 'C, 1', 'D, 1'])
     await tap(tree, 'E, 1 item')
     expect(state.items).toEqual(items('Passo'))
     tree.unmount()
@@ -324,16 +345,13 @@ describe('the action row and the add row of the checklist step on Android', () =
     tree.unmount()
   })
 
-  it('draws the add button as a 56 square with a 16 radius and the field ring, beside a field of radius 16', () => {
+  it('draws the add control as a plus at the end of a field with a bottom line', () => {
     const tree = renderNavigation(<Harness />)
     const field = StyleSheet.flatten(tree.hosts().find((node) => node.props.testID === 'input-control')!.props.style) as Record<string, unknown>
-    expect(field).toMatchObject({ borderRadius: 16, borderWidth: 1 })
-    const button = tree.hosts().find((node) => node.props.testID === 'checklist-add-button')!
-    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 56, height: 56, borderRadius: 16 })
-    const faces = (button as unknown as { findAll: (match: (child: { props: { style?: unknown } }) => boolean) => { props: { style?: unknown } }[] }).findAll((child) => child.props.style !== undefined).map((child) => StyleSheet.flatten(child.props.style as never) as Record<string, unknown>)
-    expect(faces.some((face) => face.borderRadius === 16 && face.borderWidth === 1 && face.borderColor === field.borderColor)).toBe(true)
-    const row = StyleSheet.flatten(tree.hosts().find((node) => node.props.testID === 'checklist-add-row')!.props.style)
-    expect(row).toMatchObject({ flexDirection: 'row', alignItems: 'center', gap: 12 })
+    expect(field).toMatchObject({ borderBottomWidth: 1.5, position: 'relative' })
+    const add = tree.hosts().find((node) => node.props.accessibilityLabel === i18n.t('common.add') && typeof node.props.onPress === 'function')
+    expect(add, 'the plus stands in the add row').toBeDefined()
+    expect(tree.hosts().find((node) => node.props.testID === 'checklist-add-row')).toBeDefined()
     expect(named(tree, i18n.t('habits.form.clearChecklist'))).toHaveLength(0)
     tree.unmount()
   })

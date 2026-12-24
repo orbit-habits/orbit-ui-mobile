@@ -57,7 +57,7 @@ describe('settings switch centres in Chromium', () => {
         await page.setContent(`<style>${stylesheet}html{font-size:${16 * scale}px}</style>${container.innerHTML}`)
         await loadAppFonts(page)
         const rows = await page.evaluate(() => Array.from(document.querySelectorAll('[role="switch"]')).map((control) => {
-          const row = control.closest('.orbit-list-row-shell') ?? control.parentElement!.parentElement!
+          const row = control.closest('[data-slot="list-row"]') ?? control.parentElement!.parentElement!
           const label = row.querySelector('[data-slot="list-row-title"], [data-slot="settings-row-label"]')!
           const labelBounds = label.getBoundingClientRect()
           const switchBounds = control.querySelector('[data-slot="switch-track"]')!.getBoundingClientRect()

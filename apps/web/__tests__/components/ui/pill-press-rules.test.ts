@@ -6,13 +6,7 @@ import { actionClasses } from '@/components/ui/pill-action-style'
 
 const stylesheet = postcss.parse(readFileSync('app/globals.css', 'utf8'))
 
-const pressFills: Record<ButtonVariant, string> = {
-  primary: 'var(--primary-pressed)',
-  secondary: 'color-mix(in_srgb,var(--fg-1)_90%,var(--bg))',
-  ghost: 'var(--bg-hover)',
-  destructive: 'color-mix(in_srgb,var(--status-bad)_85%,var(--fg-1))',
-  caution: 'color-mix(in_srgb,var(--status-overdue)_85%,black)',
-}
+const pressFills: Record<ButtonVariant, true> = { primary: true, secondary: true, ghost: true, destructive: true, caution: true, ink: true }
 
 function ruleWith(selector: string): Rule {
   const rules: Rule[] = []
@@ -44,18 +38,16 @@ describe('web pill press feedback', () => {
     })
   })
 
-  it.each(['button', 'link'] as const)('paints the mobile press fill on every %s variant, with no hover or motion gate', (element) => {
+  it.each(['button', 'link'] as const)('gives every %s variant a press with no fill box: the pill scales through k-press and paints nothing behind its word', (element) => {
     for (const variant of Object.keys(pressFills) as ButtonVariant[]) {
-      const pressed = pressFillClasses(actionClasses(variant, 'sm', element))
-      if (element === 'button' && variant === 'primary') expect(pressed, 'the primary button press fill lives beside its hover rule').toEqual([])
-      else expect(pressed, `${variant} ${element}`).toEqual([`${element === 'button' ? 'enabled:' : ''}active:bg-[${pressFills[variant]}]`])
+      expect(actionClasses(variant, 'sm', element).split(' '), `${variant} ${element}`).toContain('k-press')
+      expect(pressFillClasses(actionClasses(variant, 'sm', element)), `${variant} ${element}`).toEqual([])
       expect(pressFillClasses(actionClasses(variant, 'sm', element, true)), `${variant} ${element} loading`).toEqual([])
     }
   })
 
-  it('paints the quiet and elevated ghost press fills of the mobile ghost', () => {
-    expect(pressFillClasses(actionClasses('ghost', 'sm', 'button', false, true))).toEqual(['enabled:active:bg-[var(--bg-hover-opaque)]'])
-    expect(pressFillClasses(actionClasses('ghost', 'sm', 'button', false, false, true))).toEqual(['enabled:active:bg-[var(--bg-elev-hover)]'])
+  it('paints no press fill behind the quiet ghost either', () => {
+    expect(pressFillClasses(actionClasses('ghost', 'sm', 'button', false, true))).toEqual([])
   })
 
   it('scales a pressed chip only when the person allows motion', () => {

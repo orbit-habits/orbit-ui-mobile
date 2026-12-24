@@ -1,13 +1,12 @@
 import React from 'react'
 import { View } from 'react-native'
-import { act, create } from 'react-test-renderer'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildOnboardingScheduleFromPhrase, ONBOARDING_WHAT_STEP } from '@orbit/shared/utils'
-import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
-import { __setWindowDimensions } from '@/test-mocks/react-native'
+import { buildOnboardingScheduleFromPhrase, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP } from '@orbit/shared/utils'
+import { controlBoxes, controlProblems } from '@/__tests__/support/control-geometry'
+import { __emitKeyboardEvent, __resetTestHostConfig, __setWindowDimensions } from '@/test-mocks/react-native'
 import { testI18n } from '@/__tests__/support/i18n'
 import { GuidedOnboardingFlow, type GuidedOnboardingProps } from '@/components/onboarding/guided-onboarding-flow'
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 
 const mocks = vi.hoisted(() => ({ language: 'pt-BR' }))
@@ -24,34 +23,34 @@ vi.mock('@/components/ui/flow-screen', async () => {
 vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (time: string | null) => time ?? '' }) }))
 vi.mock('@/components/ui/app-text-input', () => ({ AppTextInput: (props: Record<string, unknown>) => React.createElement('TextInput', props) }))
 
-const HEIGHT = 667
-const PHONES = [{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 412, height: 915 }] as const
+const PHONES = [
+  { name: '360 x 640', width: 360, height: 640, keyboard: 280 },
+  { name: '320 x 640', width: 320, height: 640, keyboard: 280 },
+  { name: '375 x 667', width: 375, height: 667, keyboard: 235 },
+  { name: '412 x 915', width: 412, height: 915, keyboard: 300 },
+] as const
+const SCREENS = [
+  { name: 'intro', introSeen: false, scrollsToEnd: false },
+  { name: 'what', introSeen: true, scrollsToEnd: true },
+  { name: 'what with the empty-submit hint', introSeen: true, scrollsToEnd: false, press: 'button-primary' },
+  { name: 'when (how often)', introSeen: true, scrollsToEnd: true, step: ONBOARDING_WHEN_STEP, phrase: 'walk outside' },
+  { name: 'when with a daily phrase', introSeen: true, scrollsToEnd: true, step: ONBOARDING_WHEN_STEP, phrase: 'walk outside every day at 8am' },
+  { name: 'remind', introSeen: true, scrollsToEnd: true, step: ONBOARDING_REMIND_STEP, phrase: 'walk outside every day at 8am' },
+] as const
 const noop = () => {}
-let tree: GeometryTree | null = null
-afterEach(async () => { if (tree) await act(() => tree!.unmount()); tree = null })
+let tree: (ReactTestRenderer & { toJSON: () => never }) | null = null
+afterEach(async () => { if (tree) await act(() => tree!.unmount()); tree = null; __resetTestHostConfig() })
 
-function props(): GuidedOnboardingProps {
+function props(screen: { step?: number; phrase?: string; name?: string }): GuidedOnboardingProps {
+  const phrase = screen.phrase ?? ''
   return {
-    step: ONBOARDING_WHAT_STEP, sentence: '', locale: 'pt-BR', marks: [], isLive: true, emoji: '◎', schedule: buildOnboardingScheduleFromPhrase('', 'pt-BR'), dueTime: '',
+    step: screen.step ?? ONBOARDING_WHAT_STEP, sentence: phrase, locale: 'pt-BR', marks: [], isLive: true, emoji: '◎', schedule: buildOnboardingScheduleFromPhrase(phrase, 'pt-BR'), dueTime: '',
     proposed: false, correcting: false, atLimit: false, allowance: 5, createFailed: false, creating: false, suggestionPending: false, phraseReads: 0, reminderDecision: 'idle',
     reminderState: 'ask', createdTitle: '', onAccount: noop, onSentence: noop, onContinueWhat: noop, onStarter: noop, onCorrect: noop, onToggleDay: noop, onTime: noop,
     onMode: noop, onFrequencyUnit: noop, onQuantity: noop, onIntervalWeeks: noop, onSave: noop, onAllow: noop, onContinueWithout: noop, onEditSchedule: noop,
-    habitEmoji: '', emojiProposed: false, onEmoji: noop, completionPending: false, offline: false, notices: null, onBack: noop, onSkip: noop, leaveFailed: false,
+    habitEmoji: '', emojiProposed: false, onEmoji: noop, completionPending: false, offline: false, notices: null, onBack: noop, onSkip: noop, leaveFailed: false, open: true, ended: false, onEndedDismiss: noop,
   }
 }
-
-describe.each([320, 360, 384, 412])('guided onboarding block at %i px', (width) => {
-  it.each([[false, 'talk'], [true, 'what']] as const)('centres the block in the space between the header and the primary action, intro seen %s', async (introSeen, stepKey) => {
-    useOnboardingDraftStore.setState({ introSeen })
-    __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
-    await act(() => { tree = create(<View style={{ width, height: HEIGHT }}><GuidedOnboardingFlow {...props()} /></View>) as GeometryTree })
-    const boxes = measureSafeArea(tree!.toJSON(), (host) => host.type === 'ScrollView' ? 'free-area' : host.props.testID === `question-flow-step-${stepKey}` ? 'block' : undefined, { width, height: HEIGHT })
-    const free = boxes.get('free-area')!
-    const block = boxes.get('block')!
-    expect(free.bottom - free.top).toBeGreaterThan(block.bottom - block.top)
-    expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
-  })
-})
 
 function press(label: string) {
   const [target] = tree!.root.findAll((node) => typeof node.props.testID === 'string' && node.props.testID.startsWith(label) && typeof node.props.onPress === 'function')
@@ -59,34 +58,17 @@ function press(label: string) {
 }
 
 describe.each(['pt-BR', 'en'])('guided onboarding screens in %s on a phone', (language) => {
-  it.each(PHONES)('shows each screen with no vertical scroll, one 48 mascot and an icon on each option at $width by $height', async ({ width, height }) => {
+  const cases = PHONES.flatMap((phone) => SCREENS.flatMap((screen) => [0, phone.keyboard].map((keyboard) => ({ phone, screen, keyboard }))))
+  it.each(cases)('has every control of the $screen.name screen in view, 44 points or more, and none over another, at $phone.name with a keyboard of $keyboard', async ({ phone, screen, keyboard }) => {
     mocks.language = language
-    __setWindowDimensions({ width, height, scale: 1, fontScale: 1 })
-    const measured: string[] = []
-    const screens = [
-      { name: 'intro', introSeen: false, step: 'talk', after: undefined },
-      { name: 'what', introSeen: true, step: 'what', after: undefined },
-      { name: 'what with the empty-submit hint', introSeen: true, step: 'what', after: () => press('button-primary') },
-    ] as const
-    for (const { name, introSeen, step, after } of screens) {
-      useOnboardingDraftStore.setState({ introSeen })
-      await act(() => { tree = create(<View style={{ width, height }}><GuidedOnboardingFlow {...props()} onContinueWhat={noop} /></View>) as GeometryTree })
-      if (after) await act(() => { after() })
-      const boxes = measureSafeArea(tree!.toJSON(), (host) => {
-        if (host.type === 'ScrollView') return 'free-area'
-        return host.props.testID === `question-flow-step-${step}` ? 'block' : undefined
-      }, { width, height })
-      const free = boxes.get('free-area')!
-      const block = boxes.get('block')!
-      const overflow = Math.max(0, Math.round(block.bottom - block.top + 32 - (free.bottom - free.top)))
-      measured.push(`${name}: overflow ${overflow} px (block ${Math.round(block.bottom - block.top)}, area ${Math.round(free.bottom - free.top)})`)
-      expect(overflow, `${name} scrolls`).toBe(0)
-      expect(tree!.root.findAll((node) => node.type === OrbitMascot).map((node) => node.props.size), `${name} mascots`).toEqual([48])
-      const cards = tree!.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'option-card')
-      const icons = tree!.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'option-card-leading')
-      expect(icons.length, `${name} option icons`).toBe(cards.length)
-      await act(() => tree!.unmount()); tree = null
-    }
-    if (process.env.MEASURE) process.stdout.write(`Measured mobile ${language} ${width}x${height}: ${measured.join(', ')}\n`)
+    __setWindowDimensions({ width: phone.width, height: phone.height, scale: 1, fontScale: 1 })
+    if (keyboard > 0) await act(() => { __emitKeyboardEvent('keyboardDidShow', { endCoordinates: { screenY: phone.height - keyboard } }) })
+    useOnboardingDraftStore.setState({ introSeen: screen.introSeen })
+    await act(() => { tree = create(<View style={{ width: phone.width, height: phone.height }}><GuidedOnboardingFlow {...props(screen)} onContinueWhat={noop} /></View>) as never })
+    if ('press' in screen) await act(() => { press(screen.press) })
+    const controls = controlBoxes(tree!.toJSON(), phone.width, { endScrolls: screen.scrollsToEnd })
+    expect(controls.length, 'the screen has controls').toBeGreaterThan(1)
+    const found = controlProblems(controls, { width: phone.width, top: 0, bottom: phone.height - keyboard })
+    expect(found, found.join(' | ')).toEqual([])
   })
 })

@@ -73,7 +73,7 @@ it.each([412, 1352].flatMap(width => [false, true].map(growing => ({ width, grow
     <View testID="next" style={{ height: 48 }}><Text>Next message</Text></View>
   </View>
   try {
-    void act(() => { tree = create(content('previous', growing ? 48 : 240)) as typeof tree })
+    void act(() => { tree = create(content('previous', growing ? 48 : 240)) })
     void act(() => tree.update(content('current', growing ? 240 : 48)))
     void act(() => { vi.advanceTimersByTime(motionDurations.micro / 2) })
     const geometry = measureInteractionFills(tree.toJSON(), width, false)

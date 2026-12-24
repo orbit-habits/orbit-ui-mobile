@@ -2,8 +2,7 @@
 
 import { SPACING } from '@orbit/shared/theme'
 import { getHabitCheckLabelKeys } from '@orbit/shared/utils'
-import { useId, useRef, useState } from 'react'
-import { MoreVertical } from '@/components/ui/icons'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { HabitCheck } from './habit-check'
@@ -109,6 +108,17 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchorRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
+  const hasMenu = menuItems.length > 0
+  useEffect(() => {
+    const row = menuAnchorRef.current?.closest('[data-testid="habit-row"]')
+    if (!row || !hasMenu) return
+    function openFromPointer(event: Event) {
+      event.preventDefault()
+      setMenuOpen(true)
+    }
+    row.addEventListener('contextmenu', openFromPointer)
+    return () => row.removeEventListener('contextmenu', openFromPointer)
+  }, [hasMenu])
 
   return (
     <Menu.Root open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); if (!open && menuOpen) onMenuClose?.() }}>
@@ -126,11 +136,9 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
               onClick={(event) => {
                 event.stopPropagation()
               }}
-              className="press-hit-layer touch-target appearance-none border-0 bg-transparent flex items-center justify-center rounded-full text-[var(--fg-3)] transition-[background-color,color,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-out)] cursor-pointer hover:text-[var(--fg-1)] motion-safe:active:scale-[0.96]"
-              style={{ width: 48, minHeight: 48 }}
-            >
-              <MoreVertical size={20} strokeWidth={2} />
-            </button></Menu.Trigger>
+              className="sr-only"
+            />
+            </Menu.Trigger>
             <Menu.Content
               id={menuId}
               title={habit.title || t('habits.actions.menuTitle')}

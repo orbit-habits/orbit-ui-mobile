@@ -72,6 +72,7 @@ const LIE_1_EXCEPTIONS = [
   "__tests__/support/chromium.test.ts",
 ]
 const LIE_2_EXCEPTIONS = [
+  "__tests__/support/app-style-source.ts",
   "__tests__/app/fonts.test.ts",
   "__tests__/app/unused-motion-css.test.ts",
   "__tests__/components/calendar/calendar-grid-tokens.test.ts",

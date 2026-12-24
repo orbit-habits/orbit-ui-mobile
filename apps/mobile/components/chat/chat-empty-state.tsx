@@ -1,33 +1,24 @@
-import { forwardRef, type ReactElement } from "react";
-import { ScrollView, View, Text } from "react-native";
-import { useTranslation } from "react-i18next";
-import type { EmptyStateProps } from "@orbit/shared/contracts/feedback";
-import { EmptyState } from "@/components/ui/empty-state";
-import { useFlag } from "@/hooks/use-flag";
-import type { ChatStyles } from "@/components/chat/conversation.styles";
+import type { ReactNode } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import { BigTitle } from '@/components/kit/big-title'
+import { Lead } from '@/components/kit/words'
+import { Ways } from '@/components/kit/ways'
+import { usePaperTokens } from '@/components/kit/paper'
+import { kitType } from '@/lib/theme'
+import { useScreen } from '@/components/kit/use-screen'
 
-interface ChatEmptyStateProps {
-  styles: ChatStyles;
-  browseAction?: ReactElement;
-  mascotState?: EmptyStateProps["mascotState"];
-  restReason?: "todayAstra.guided.offline" | "conversation.restLimit" | null;
+/** The empty thread: its title stands above Orbit, and Orbit lives in the scene of the conversation. A thread that rests (offline or at the limit) says why in one line. */
+export function ChatEmptyState({ title, line, ways }: Readonly<{ title: string; line?: string; ways?: ReactNode }>) {
+  const { left, right } = useScreen()
+  const { t } = useTranslation()
+  const tokens = usePaperTokens()
+  return <View style={[styles.root, { paddingLeft: left, paddingRight: right }]}>
+    <BigTitle>{title}</BigTitle>
+    {line ? <Lead>{line}</Lead> : null}
+    {ways ? <Ways>{ways}</Ways> : null}
+    <Text testID="astra-ai-disclosure" style={[kitType.note, { color: tokens.fg3 }]}>{t('aiDisclosure.notMedicalAdvice')}</Text>
+  </View>
 }
 
-/** The empty thread. With the guided flows on, a thread that rests (offline or at the message limit) gives the reason in one Orbit line under Orbit. */
-export const ChatEmptyState = forwardRef<View, Readonly<ChatEmptyStateProps>>(
-  function ChatEmptyState({ styles, browseAction, mascotState, restReason }, ref) {
-    const { t } = useTranslation();
-    const guided = useFlag("orbit_guided_flows");
-    return (
-      <View ref={ref} style={styles.emptyState}>
-        <ScrollView contentContainerStyle={styles.emptyContent} keyboardShouldPersistTaps="handled">
-          <EmptyState title={t("chat.empty.title")} line={guided && restReason ? t(restReason) : undefined} action={browseAction} mascotState={mascotState} disclosure={
-            <Text style={styles.aiDisclaimer}>
-              {t("aiDisclosure.notMedicalAdvice")}
-            </Text>
-          } />
-        </ScrollView>
-      </View>
-    );
-  },
-);
+const styles = StyleSheet.create({ root: { gap: 12, paddingBottom: 16 } })

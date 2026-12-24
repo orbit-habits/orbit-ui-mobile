@@ -36,7 +36,7 @@ async function openPrompt() {
     await Promise.resolve()
   })
   await wait(SETTLE_DELAY_MS)
-  expect(tree.hosts().filter((node) => node.props.testID === 'prompt-sheet')).toHaveLength(1)
+  expect(tree.hosts().filter((node) => node.props.testID === 'moment-overlay')).toHaveLength(1)
   expect(cachedConsent()).toBeNull()
   return tree
 }
@@ -75,11 +75,11 @@ afterEach(() => {
 describe('MarketingConsentPrompt close control (mobile)', () => {
   it('takes the sheet away with no answer', async () => {
     const tree = await openPrompt()
-    expect(tree.hosts().filter((node) => node.props.children === 'marketingConsent.prompt.title')).toHaveLength(1)
+    expect(tree.hosts().filter((node) => node.props.testID === 'moment-overlay')[0]!.props.accessibilityLabel).toBe('marketingConsent.prompt.title')
 
     await pressHost(tree, 'accessibilityLabel', 'common.close')
 
-    expect(tree.hosts().filter((node) => node.props.testID === 'prompt-sheet')).toHaveLength(0)
+    expect(tree.hosts().filter((node) => node.props.testID === 'moment-overlay')).toHaveLength(0)
     expect(writes).toEqual([])
     expect(cachedConsent()).toBeNull()
     tree.unmount()

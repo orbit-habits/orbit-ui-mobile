@@ -7,9 +7,9 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { resolveShellDestination } from '@orbit/shared/utils'
 it.each([
-  { locale: 'en', messages: en, action: 'Go to Today' },
-  { locale: 'pt-BR', messages: ptBR, action: 'Ir para Hoje' },
-])('exposes the drawn Today action as a keyboard accessible link in $locale', async ({ locale, messages, action }) => {
+  { locale: 'en', messages: en, action: "View today's habits" },
+  { locale: 'pt-BR', messages: ptBR, action: 'Ver hábitos de hoje' },
+])('exposes the drawn action to the day as a keyboard accessible link in $locale', async ({ locale, messages, action }) => {
   const user = userEvent.setup()
   render(<NextIntlClientProvider locale={locale} messages={messages}><NotFoundContent /></NextIntlClientProvider>)
   expect(screen.getByRole('heading')).toHaveTextContent(messages.notFoundPage.title)

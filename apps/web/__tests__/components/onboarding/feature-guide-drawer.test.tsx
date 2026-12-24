@@ -25,49 +25,30 @@ describe('FeatureGuideDrawer', () => {
     expect(container.innerHTML).toBe('')
   })
 
-  it('names the open sheet with its question, never the bare guide noun', () => {
-    render(
-      <FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />,
-    )
-    expect(screen.getByRole('dialog', { name: 'onboarding.featureGuide.question' })).toBeInTheDocument()
-    expect(document.querySelector('.orbit-sheet-title')).not.toHaveAttribute('translate')
-  })
-
-  it('leaves the final guide group outer insets to its sheet', () => {
-    render(<FeatureGuideDrawer open onOpenChange={vi.fn()} />)
-    const body = screen.getByRole('dialog').querySelector('[data-slot="sheet-body"]')!
-    const lastGroup = Array.from(body.querySelectorAll('h3')).at(-1)!.parentElement!
-    const style = getComputedStyle(lastGroup)
-    expect(Number.parseFloat(style.paddingBottom) || 0).toBe(0)
-    expect(Number.parseFloat(style.paddingLeft) || 0).toBe(0)
-    expect(Number.parseFloat(style.paddingRight) || 0).toBe(0)
-  })
-
-  it('renders the eight guide subjects in their product order', () => {
-    render(
-      <FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />,
-    )
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+  it('opens on the question with the eight subjects as large words in the drawing order', () => {
+    render(<FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByRole('heading', { level: 1, name: 'onboarding.featureGuide.question' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button').map((button) => button.textContent).filter((text) => text.startsWith('onboarding.featureGuide.'))).toEqual([
       'onboarding.featureGuide.habits',
+      'onboarding.featureGuide.calendar',
       'onboarding.featureGuide.astra',
       'onboarding.featureGuide.connect',
-      'onboarding.featureGuide.progress',
-      'onboarding.featureGuide.calendar',
       'onboarding.featureGuide.rewards',
+      'onboarding.featureGuide.progress',
       'onboarding.featureGuide.reminders',
       'onboarding.featureGuide.widget',
     ])
   })
 
-  it('shows habits by default', () => {
-    render(
-      <FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />,
-    )
-    expect(document.body.textContent).toContain('onboarding.featureGuide.habitsSection.creatingTitle')
+  it('stays inside the page of the shell, with no dialog that hides the bar', () => {
+    render(<FeatureGuideDrawer open onOpenChange={vi.fn()} />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.querySelector('[data-flow-screen]')).toBeNull()
   })
 
   it('omits internal habit type entries from the habits guide', () => {
     render(<FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByText('onboarding.featureGuide.habits'))
     expect(document.body.textContent).not.toMatch(/habitsSection\.(oneTimeTasks|flexible|general)(Title|Desc)/)
   })
 
@@ -79,12 +60,19 @@ describe('FeatureGuideDrawer', () => {
     { tab: 'rewards', title: 'onboarding.featureGuide.rewardsSection.xpLevelsTitle' },
     { tab: 'reminders', title: 'onboarding.featureGuide.remindersSection.bellTitle' },
     { tab: 'widget', title: 'onboarding.featureGuide.widgetSection.todayTitle' },
-  ])('switches to the $tab section when its tab is clicked', ({ tab, title }) => {
-    render(
-      <FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />,
-    )
+  ])('opens the $tab section when its word is pressed, and Back returns to the list', ({ tab, title }) => {
+    render(<FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />)
     fireEvent.click(screen.getByText(`onboarding.featureGuide.${tab}`))
     expect(document.body.textContent).toContain(title)
+    fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'onboarding.featureGuide.question' })).toBeInTheDocument()
+  })
+
+  it('closes the guide with Back from the list', () => {
+    const onOpenChange = vi.fn()
+    render(<FeatureGuideDrawer open onOpenChange={onOpenChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it('moves the widget guidance out of rewards', () => {
@@ -96,6 +84,7 @@ describe('FeatureGuideDrawer', () => {
       `onboarding.featureGuide.rewardsSection.${['widget', 'Title'].join('')}`,
     )
 
+    fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
     fireEvent.click(screen.getByText('onboarding.featureGuide.widget'))
     expect(document.body.textContent).toContain(
       'onboarding.featureGuide.widgetSection.opensTitle',
@@ -144,30 +133,12 @@ describe('FeatureGuideDrawer', () => {
       `onboarding.featureGuide.calendarSection.${['colors', 'Title'].join('')}`,
     )
 
+    fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
     fireEvent.click(screen.getByText('onboarding.featureGuide.rewards'))
     for (const prefix of ['insights', 'retrospective']) {
       expect(document.body.textContent).not.toContain(
         `onboarding.featureGuide.rewardsSection.${prefix}Title`,
       )
     }
-  })
-
-  it('highlights active tab with aria-selected', () => {
-    render(
-      <FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />,
-    )
-    const astraTab = screen.getByText('onboarding.featureGuide.astra')
-    expect(astraTab).toHaveAttribute('aria-selected', 'false')
-    const habitsTab = screen.getByText('onboarding.featureGuide.habits')
-    expect(habitsTab).toHaveAttribute('aria-selected', 'true')
-    const progressTab = screen.getByText('onboarding.featureGuide.progress')
-    expect(progressTab).toHaveAttribute('aria-selected', 'false')
-  })
-
-  it('uses tablist role for tab container', () => {
-    render(
-      <FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />,
-    )
-    expect(screen.getByRole('tablist')).toBeInTheDocument()
   })
 })

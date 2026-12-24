@@ -11,7 +11,7 @@ import { toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2, radius } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
-/** Accent shows unfinished progress; a completed bar returns to neutral. */
+/** How much is done, as one line. */
 export function ProgressBar({ value = 0, max = 100, label }: Readonly<ProgressBarProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
@@ -43,14 +43,14 @@ export function ProgressBar({ value = 0, max = 100, label }: Readonly<ProgressBa
       accessibilityRole="progressbar"
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: safeMax, now: clampedValue }}
-      style={[styles.track, { backgroundColor: tokens.trackEmpty }]}
+      style={[styles.track, { backgroundColor: tokens.bgElev2 }]}
       testID={complete ? 'progress-bar-complete' : 'progress-bar-unfinished'}
     >
       <Animated.View
         style={[
           styles.fill,
           {
-            backgroundColor: complete ? tokens.fg3 : tokens.primary,
+            backgroundColor: tokens.fg1,
             transform: [{ scaleX }],
             transformOrigin: 'left',
           },
@@ -62,7 +62,7 @@ export function ProgressBar({ value = 0, max = 100, label }: Readonly<ProgressBa
 
 const styles = StyleSheet.create({
   track: {
-    height: 8,
+    height: 4,
     borderRadius: radius.full,
     overflow: 'hidden',
   },

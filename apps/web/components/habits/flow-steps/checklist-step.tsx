@@ -1,14 +1,16 @@
 'use client'
 
+import { useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { HabitChecklist } from '@/components/habits/habit-checklist'
-import { FileText, X } from '@/components/ui/icons'
-import { OptionCard } from '@/components/ui/option-card'
-import { OptionIcon } from '@/components/ui/option-icon'
+import { Answers } from '@/components/kit/answers'
+import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
+import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useSaveTemplateView, useTemplateQuestionView } from './template-step'
+import { ListChecks } from '@/components/ui/icons'
 
 export interface ChecklistStepProps {
   items: ChecklistItem[]
@@ -22,6 +24,15 @@ export interface ChecklistStepProps {
 
 type ChecklistQuestion = 'items' | 'templates' | 'save'
 
+function usePendingItemGuard(pending: string, onDiscard: () => void) {
+  const next = useRef<() => void>(() => {})
+  const guard = useDismissGuard({ isDirty: pending.trim().length > 0, onDismiss: () => { onDiscard(); next.current() } })
+  return {
+    leave: (then: () => void) => { next.current = then; guard.requestDismiss() },
+    sheet: <DiscardChangesSheet open={guard.showDiscardDialog} onKeepEditing={guard.cancelDismiss} onDiscard={guard.confirmDismiss} />,
+  }
+}
+
 /** The checklist step "Tem passos dentro disso?". The template question and the save question are questions inside it, with their own `stepKey` and back. */
 export function useChecklistStepView(props: Readonly<ChecklistStepProps>): FlowStepView {
   const { items, onItemsChange, onContinue } = props
@@ -30,21 +41,25 @@ export function useChecklistStepView(props: Readonly<ChecklistStepProps>): FlowS
   const toItems = () => setQuestion('items')
   const templates = useTemplateQuestionView({ onLoad: (loaded) => { onItemsChange(loaded); toItems() }, onWrite: toItems })
   const save = useSaveTemplateView({ items, onSaved: toItems })
+  const pending = usePendingItemGuard(props.pendingItemText ?? '', () => props.onPendingItemChange?.(''))
   if (question === 'templates') return { ...templates, stepKey: 'templates', onBack: toItems }
   if (question === 'save') return { ...save, stepKey: 'save', onBack: toItems }
   const hasItems = items.length > 0
   return {
     question: t('habits.flow.optional.checklist'),
     line: t('habits.flow.checklist.line'),
-    options: <>
-      <OptionCard label={t('habits.flow.optional.no')} leading={<OptionIcon icon={X} />} disabled={hasItems} disabledReason={t('habits.flow.checklist.noWithItems')} onSelect={onContinue} />
-      <OptionCard label={t('habits.flow.checklist.useTemplate')} leading={<OptionIcon icon={FileText} />} onSelect={() => setQuestion('templates')} />
-    </>,
+    options: <Answers label={t('habits.flow.optional.checklist')} value={null} onChange={(value) => { if (value === 'none') pending.leave(onContinue); else setQuestion('templates') }} options={[
+      { value: 'none', label: t('habits.flow.optional.no'), hint: hasItems ? t('habits.flow.checklist.noWithItems') : undefined, disabled: hasItems },
+      { value: 'template', label: t('habits.flow.checklist.useTemplate') },
+    ]} />,
     free: (
-      <HabitChecklist editable flow items={items} proposedItemCount={props.proposedItemCount} onItemsChange={onItemsChange}
-        pendingItemText={props.pendingItemText} onPendingItemChange={props.onPendingItemChange} />
+      <>
+        <HabitChecklist editable items={items} proposedItemCount={props.proposedItemCount} onItemsChange={onItemsChange}
+          pendingItemText={props.pendingItemText} onPendingItemChange={props.onPendingItemChange} />
+        {pending.sheet}
+      </>
     ),
-    primary: { label: t('habits.flow.continue'), onPress: onContinue },
-    secondary: hasItems ? { label: t('habits.form.saveAsTemplate'), onPress: () => setQuestion('save') } : undefined,
+    primary: { label: t('habits.flow.continue'), onPress: () => pending.leave(onContinue) },
+    secondary: hasItems ? { label: t('habits.form.saveAsTemplate'), icon: ListChecks, onPress: () => setQuestion('save') } : undefined,
   }
 }

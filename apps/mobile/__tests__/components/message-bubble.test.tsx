@@ -6,7 +6,7 @@ import { createTokensV2 } from '@/lib/theme'
 import { MessageBubble } from '@/components/message-bubble'
 import { useChatStore } from '@/stores/chat-store'
 import { PendingOperationCard } from '@/components/chat/pending-operation-card'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from '@/components/chat/block-frame'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { renderedText } from '../support/react-test-renderer'
 import { deniedBulkCreateReplyFixture, makeActionResult, makeAgentOperationResult, makeClarificationPreviewMessage, makeHeldGoalMessage, makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
@@ -126,7 +126,7 @@ describe('MessageBubble write blocks (mobile)', () => {
   })
 
   function blocks(tree: TestInstance) {
-    return tree.root.findAll((node) => node.type === BlockFrame)
+    return tree.root.findAll((node) => node.type === BlockFrame || (typeof node.type === 'string' && node.props.testID === 'pending-band'))
   }
 
   function press(tree: TestInstance, label: string) {
@@ -146,8 +146,8 @@ describe('MessageBubble write blocks (mobile)', () => {
       tree = TestRenderer.create(<MessageBubble message={makeHeldHabitMessage()} onPendingOperationRevise={vi.fn()} onPendingOperationConfirmExecute={confirm} onPendingOperationPrepareStepUp={vi.fn()} onPendingOperationVerifyStepUp={vi.fn()} onActionChipClick={onOpenTarget} />)
     })
     expect(blocks(tree)).toHaveLength(1)
-    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'chat.operation.edit').length).toBeGreaterThan(0)
-    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'chat.operation.reject').length).toBeGreaterThan(0)
+    expect(press(tree, 'chat.operation.edit')).toBeTypeOf('function')
+    expect(press(tree, 'chat.operation.reject')).toBeTypeOf('function')
     expect(renderedText(tree.root)).not.toContain('chat.operation.risk')
     await TestRenderer.act(async () => { press(tree, 'chat.operation.approve')(); await Promise.resolve() })
     expect(renderedText(tree.root)).toContain('status.done')
@@ -320,8 +320,8 @@ describe('MessageBubble write blocks (mobile)', () => {
     await TestRenderer.act(() => { tree.update(<StoredBubble />) })
     const output = renderedText(tree.root)
     expect(output).toContain('chat.operation.approve')
-    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'chat.operation.edit').length).toBeGreaterThan(0)
-    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'chat.operation.reject').length).toBeGreaterThan(0)
+    expect(press(tree, 'chat.operation.edit')).toBeTypeOf('function')
+    expect(press(tree, 'chat.operation.reject')).toBeTypeOf('function')
     expect(resolveClarification).toHaveBeenCalledTimes(1)
   })
 
@@ -363,11 +363,12 @@ describe('MessageBubble write blocks (mobile)', () => {
 
   it('shows a legacy success action once and no outcome for reads', async () => {
     const message = makeHeldHabitMessage({ pendingOperations: [], actions: [makeActionResult({ type: 'CreateHabit', status: 'Success' })], operations: [makeAgentOperationResult('Succeeded', 1)] })
+    const doneRows = (target: TestInstance) => target.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'operation-outcome-done')
     let tree!: TestInstance
     await TestRenderer.act(() => { tree = TestRenderer.create(<MessageBubble message={message} />) })
-    expect(blocks(tree)).toHaveLength(1)
+    expect(doneRows(tree)).toHaveLength(1)
     await TestRenderer.act(() => { tree.update(<MessageBubble message={makeHeldHabitMessage({ pendingOperations: [], operations: [makeAgentOperationResult('Succeeded', 1)] })} />) })
-    expect(blocks(tree)).toHaveLength(0)
+    expect(doneRows(tree)).toHaveLength(0)
   })
 })
 
@@ -438,13 +439,13 @@ const periodInsight: NonNullable<ChatMessage['periodInsight']> = {
 }
 
 describe('MessageBubble trace footer (mobile)', () => {
-  it('reveals the period insight only after the final response', async () => {
+  it('keeps the period insight in place through the final response', async () => {
     const message = makeMessage({ role: 'ai', periodInsight })
     let tree!: TestInstance
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<MessageBubble message={message} isStreaming />)
     })
-    expect(tree.root.findAll((node) => node.props.testID === 'block-frame-resting')).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.props.testID === 'block-frame-resting').length).toBeGreaterThan(0)
     await TestRenderer.act(() => { tree.update(<MessageBubble message={message} />) })
     expect(tree.root.findAll((node) => node.props.testID === 'block-frame-resting').length).toBeGreaterThan(0)
   })
@@ -485,34 +486,25 @@ describe('MessageBubble text copying (mobile)', () => {
     await TestRenderer.act(() => {
       tree.update(<MessageBubble message={makeMessage({ content: 'Hello [[orbit:habits:' })} isStreaming />)
     })
-    expect(renderedText(tree.root)).not.toContain('Hello')
+    expect(renderedText(tree.root)).toContain('Hello')
     expect(renderedText(tree.root)).not.toContain('[[orbit:')
     expect(tree.root.findAll(node => node.props.accessibilityRole === 'button')).toHaveLength(0)
   })
 })
 
 describe('MessageBubble thread treatment (mobile)', () => {
-  it('uses a neutral 16-radius well with an 80% cap for sent messages', async () => {
+  it('shows a sent message as large plain text with no well and no width cap', async () => {
     let tree!: TestInstance
     await TestRenderer.act(() => {
-      tree = TestRenderer.create(<MessageBubble message={makeMessage({ role: 'user' })} />)
+      tree = TestRenderer.create(<MessageBubble message={makeMessage({ role: 'user', content: 'Plain sent words' })} />)
     })
     const tokens = createTokensV2('purple', 'dark')
-    const bubble = tree.root.findAll((node) =>
-      Array.isArray(node.props.style) && node.props.style[0]?.flexShrink === 1,
-    )[0]
-    expect(bubble).toBeDefined()
-    const bubbleStyle = Object.assign({}, ...((bubble?.props.style ?? []) as object[]))
-    expect(bubbleStyle).toMatchObject({
-      backgroundColor: tokens.bgWell,
-      borderTopLeftRadius: 16,
-      borderTopRightRadius: 16,
-      borderBottomLeftRadius: 16,
-      borderBottomRightRadius: 16,
-    })
-    expect(tree.root.findAll((node) =>
-      typeof node.type === 'string' && (node.props.style as { maxWidth?: string } | undefined)?.maxWidth === '80%',
-    )).toHaveLength(1)
+    const flat = (node: unknown) => Object.assign({}, ...[(node as { props: { style?: unknown } }).props.style].flat(3).filter(Boolean)) as Record<string, unknown>
+    const words = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'Plain sent words')[0]
+    expect(words).toBeDefined()
+    expect(flat(words!)).toMatchObject({ fontSize: 23, lineHeight: 28 })
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && flat(node).backgroundColor === tokens.bgWell)).toHaveLength(0)
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && flat(node).maxWidth === '80%')).toHaveLength(0)
   })
 
   it('renders AI prose without an avatar or filled surface', async () => {
@@ -647,7 +639,7 @@ describe('MessageBubble habit-list card (mobile)', () => {
       streamingTree = TestRenderer.create(<MessageBubble message={message} isStreaming />)
     })
 
-    expect(collectStrings(streamingTree.root)).not.toContain('Keep this literal')
+    expect(collectStrings(streamingTree.root)).toContain('Keep this literal')
 
     let finalTree!: TestInstance
     await TestRenderer.act(() => {

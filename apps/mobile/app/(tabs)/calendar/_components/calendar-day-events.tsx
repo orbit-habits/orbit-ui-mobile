@@ -1,13 +1,12 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { StyleSheet, Text, View } from 'react-native'
 import type { TFunction } from 'i18next'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { EventRow } from '@/components/dates/event-row'
+import { EventLine } from './calendar-parts'
 import { Input } from '@/components/ui/input'
 import { ListRow } from '@/components/ui/list-row'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { useAppTheme } from '@/lib/use-app-theme'
-import { createTokensV2 } from '@/lib/theme'
 
 import { plural } from '@/lib/plural'
 
@@ -22,8 +21,7 @@ export function CalendarDayEvents({ calendarEvents, showEventSource, onOpenImpor
   open?: boolean
   onClose?: () => void
 }>) {
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
+  const tokens = useSheetTokens()
   const { sheetRef, closeSheet } = useSheetHost()
   const [localOpen, setLocalOpen] = useAccountScopedState(false)
   const open = controlledOpen ?? localOpen
@@ -35,12 +33,7 @@ export function CalendarDayEvents({ calendarEvents, showEventSource, onOpenImpor
     if (open) closeSheet(() => { finishClose(); onOpenImport(eventId) })
     else onOpenImport(eventId)
   }
-  const eventRows = (events: CalendarSyncEvent[]) => events.map((event) => <EventRow
-    key={event.id} title={event.title}
-    {...(event.startTime ? { time: displayTime(event.startTime) } : { allDayLabel: t('calendar.timeGrid.allDay') })}
-    source={showEventSource ? event.calendarName : undefined}
-    onClick={() => openEvent(event.id)}
-  />)
+  const eventRows = (events: CalendarSyncEvent[]) => events.map((event) => <EventLine key={event.id} title={event.title} value={event.startTime ? displayTime(event.startTime) : t('calendar.timeGrid.allDay')} note={showEventSource ? event.calendarName ?? undefined : undefined} onOpen={() => openEvent(event.id)} />)
   return <>
     <View style={styles.inlineList}>{sheetOnly ? null : eventRows(calendarEvents.slice(0, 3))}</View>
     {!sheetOnly && calendarEvents.length > 3 ? <ListRow textMode="label" title={t('calendar.dayDetail.viewAllEventsLabel')} value={`(${calendarEvents.length})`} accessibilityLabel={t('calendar.dayDetail.viewAllEvents', { count: calendarEvents.length })} onClick={onOpenEvents ?? (() => setLocalOpen(true))} /> : null}
@@ -62,6 +55,6 @@ export function CalendarDayEvents({ calendarEvents, showEventSource, onOpenImpor
 const styles = StyleSheet.create({
   inlineList: { gap: 4 },
   list: { gap: 8 },
-  count: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, fontVariant: ['tabular-nums'] },
+  count: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16.8, fontVariant: ['tabular-nums'] },
   empty: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 19.6 },
 })

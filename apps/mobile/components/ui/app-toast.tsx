@@ -24,22 +24,13 @@ import {
 } from 'react-native'
 import { IconButton } from '@/components/ui/icon-button'
 import { Check, X, RefreshCw } from '@/components/ui/icons'
-import { createTokensV2, radius, shadowsV2, type AppTokensV2 } from '@/lib/theme'
+import { createTokensV2, kitType, radius, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { PaperScope } from '@/components/kit/paper'
+import { SIZES } from '@/components/kit/sizes'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
 import { resolveCenteredOverlayFrame } from './centered-overlay-frame'
-import { insetHairlineRing } from './inset-hairline-ring'
-
-function resolveActionColor(
-  kind: ToastProps['kind'],
-  pressed: boolean,
-  rest: string,
-  tokens: ReturnType<typeof createTokensV2>,
-) {
-  if (!pressed) return rest
-  return kind === 'lost' ? tokens.fg1 : tokens.fg2
-}
 
 function resolveActionOutline(focused: boolean, color: string) {
   return focused ? {
@@ -94,7 +85,14 @@ function useToastMotion() {
   return { entrance, exiting }
 }
 
-export function Toast(props: Readonly<ToastProps & { onDismiss?: () => void; persistent?: boolean }>) {
+type AppToastProps = Readonly<ToastProps & { onDismiss?: () => void; persistent?: boolean }>
+
+/** A short note on the opposite paper, with the one thing that the person can do about it. */
+export function Toast(props: AppToastProps) {
+  return <PaperScope tone="flip"><ToastNote {...props} /></PaperScope>
+}
+
+function ToastNote(props: AppToastProps) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = useMemo(
     () => createTokensV2(currentScheme, currentTheme),
@@ -109,9 +107,6 @@ export function Toast(props: Readonly<ToastProps & { onDismiss?: () => void; per
     if (!element) presentationRef.current?.setNativeProps({ pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })
     presentationRef.current = element
   }, [])
-  const lossColors = { background: tokens.bg, action: tokens.primarySoft }
-  const neutralColors = { background: tokens.bgSheet, action: tokens.fg1 }
-  const colors = { neutral: neutralColors, working: neutralColors, done: neutralColors, lost: lossColors }[props.kind]
 
   const { dismissed, dismiss } = useToastLifecycle(props, hovered || focused, props.onDismiss, props.persistent)
   const swipe = useToastSwipe(dismiss)
@@ -144,7 +139,7 @@ export function Toast(props: Readonly<ToastProps & { onDismiss?: () => void; per
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.toast, { backgroundColor: colors.background, outlineColor: tokens.hairline }, motion.entrance]}
+      style={[styles.toast, { backgroundColor: tokens.bg }, motion.entrance]}
       testID={`toast-${props.kind}`}
     >
       <ToastLeadingMark props={props} tokens={tokens} />
@@ -157,7 +152,7 @@ export function Toast(props: Readonly<ToastProps & { onDismiss?: () => void; per
       </View>
 
       <View style={styles.controls}>
-        {props.actionLabel ? <ToastAction props={props} actionClosing={actionClosing} tokens={tokens} actionColor={colors.action} setFocused={setFocused} /> : null}
+        {props.actionLabel ? <ToastAction props={props} actionClosing={actionClosing} tokens={tokens} actionColor={tokens.fg1} setFocused={setFocused} /> : null}
         <ToastClose dismiss={dismiss} color={tokens.fg2} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
       </View>
     </AnimatedToast>
@@ -206,16 +201,15 @@ const styles = StyleSheet.create({
     zIndex: zLayers.toast,
   },
   toast: {
-    width: '100%',
+    alignSelf: 'center',
+    maxWidth: '100%',
+    minHeight: SIZES.toast.height,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 12,
-    rowGap: 0,
-    borderRadius: radius.xl,
-    padding: SPACING.s16,
-    ...insetHairlineRing,
-    ...shadowsV2.shadow2,
+    borderRadius: SIZES.toast.height / 2,
+    paddingLeft: SIZES.toast.side,
+    paddingRight: SPACING.s4,
   },
   workingMark: { flexDirection: 'row', gap: 4 },
   dot: { width: 4, height: 4, borderRadius: radius.full },
@@ -227,17 +221,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   icon: { flexShrink: 0 },
-  copy: { flexGrow: 1, flexShrink: 1, gap: 4 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: 12, marginStart: 'auto', flexShrink: 0 },
-  message: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 20 },
-  detail: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
-  action: { padding: SPACING.s8, minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center' },
-  actionText: {
-    fontFamily: 'Geist_500Medium',
-    fontSize: 14,
-    lineHeight: 20,
-    textDecorationLine: 'underline',
-  },
+  copy: { flexShrink: 1, gap: 4, paddingVertical: SPACING.s8 },
+  controls: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
+  message: { ...kitType.value, fontFamily: 'Geist_500Medium' },
+  detail: kitType.note,
+  action: { paddingHorizontal: SPACING.s12, minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center' },
+  actionText: { ...kitType.value, fontFamily: 'Geist_600SemiBold' },
 })
 
 function ToastAction({ props, actionClosing, tokens, actionColor, setFocused }: Readonly<{
@@ -248,7 +237,7 @@ function ToastAction({ props, actionClosing, tokens, actionColor, setFocused }: 
   setFocused: (focused: boolean) => void
 }>) {
   const press = usePressValue()
-  const tint = usePressColor(press.pressed, actionColor, resolveActionColor(props.kind, true, actionColor, tokens))
+  const tint = usePressColor(press.pressed, actionColor, tokens.fg2)
   const [actionFocused, setActionFocused] = useState(false)
   return props.actionIcon ? <Primitive.Action asChild><IconButton label={props.actionLabel} onPress={() => { actionClosing.current = true; props.onAction() }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}><RefreshCw size={20} accessible={false} /></IconButton></Primitive.Action> : <Primitive.Action asChild><Pressable
             onPress={() => { actionClosing.current = true; props.onAction() }}

@@ -245,7 +245,7 @@ for (const width of [320, 360, 384, 412]) {
         await page.goto('/calendar')
         await expectInteractionFill(page.getByRole('radiogroup').getByRole('radio', { checked: false }).first())
         await page.goto('/profile')
-        await expectInteractionFill(page.locator('.orbit-list-row-body').last())
+        await expectInteractionFill(page.locator('[data-slot="list-row-body"]').last())
       })
     })
   }

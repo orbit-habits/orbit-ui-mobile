@@ -11,6 +11,16 @@ export function isHabitDoneForRange(
   return habit.isCompleted || habit.isLoggedInRange
 }
 
+type ReturnHabit = Pick<NormalizedHabit, 'isCompleted' | 'isLoggedInRange' | 'isBadHabit' | 'hasSubHabits' | 'checklistItems'>
+
+/** The habit that a person who comes back sees: the first open one that one press finishes, or else the first open one. */
+export function pickReturnHabit<T extends ReturnHabit>(habits: readonly T[]): { habit: T; onePress: boolean } | null {
+  const open = habits.filter((habit) => !isHabitDoneForRange(habit) && !habit.isBadHabit)
+  const quick = open.find((habit) => !habit.hasSubHabits && habit.checklistItems.length === 0)
+  const habit = quick ?? open[0]
+  return habit ? { habit, onePress: quick !== undefined } : null
+}
+
 export interface HabitVisibilityOptions {
   habitsById: Map<string, NormalizedHabit>
   childrenByParent: Map<string, string[]>

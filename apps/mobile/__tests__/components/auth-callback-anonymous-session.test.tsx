@@ -15,8 +15,7 @@ import { API } from '@orbit/shared/api'
 import { stackFixture } from '@/test-support/navigation-fixture'
 import AuthCallbackScreen from '@/app/auth-callback'
 import { LoginContent } from '@/components/auth/login-content'
-import { EmailStep } from '@/components/auth/email-step'
-import { CodeStep } from '@/components/auth/code-step'
+import { OtpInput } from '@/components/ui/otp-input'
 import { CalendarImportContent } from '@/components/calendar-sync/calendar-import-content'
 import { useLoginFlow } from '@/app/use-login-flow'
 import { setAccountId } from '@/lib/account-scope'
@@ -137,6 +136,20 @@ async function mount(children: React.ReactNode) {
   })
   return renderer
 }
+
+type Rendered = ReturnType<typeof TestRenderer.create>
+type Node = Rendered['root']
+
+function wordButton(screen: Rendered, word: string) {
+  const found = screen.root.findAll((node: Node) => node.props.children === word && typeof node.props.onClick === 'function')
+  expect(found, word).not.toHaveLength(0)
+  return found[0]!
+}
+const pressWord = (screen: Rendered, word: string) => TestRenderer.act(() => { wordButton(screen, word).props.onClick() })
+const typeInto = (screen: Rendered, kind: 'email' | 'code', value: string) => TestRenderer.act(() => {
+  const field = kind === 'email' ? screen.root.findAllByType('TextInput')[0]! : screen.root.findByType(OtpInput)
+  field.props[kind === 'email' ? 'onChangeText' : 'onChange'](value)
+})
 
 function requestCount(path: string): number {
   return mocks.fetch.mock.calls.filter(([url]) => new URL(url).pathname === path).length
@@ -309,8 +322,8 @@ it('connects Calendar through force consent with a foreground check before the e
     expect(authorize.searchParams.get('scope')).toContain('https://www.googleapis.com/auth/calendar.readonly')
     return Promise.resolve({ type: 'success', url: `${redirect}?code=calendar-code&state=${authorize.searchParams.get('state')}` })
   })
-  const screen = await mount(<CalendarImportContent reviewMode={false} initialEventId={null} onClose={() => {}} onGoToHabits={() => {}} actionRef={null} onActionStateChange={() => {}} />)
-  const connect = screen.root.findAll((node: { props: Record<string, unknown> }) => node.props.children === i18n.t('auth.signInWithGoogle') && typeof node.props.onClick === 'function')[0]
+  const screen = await mount(<CalendarImportContent reviewMode={false} initialEventId={null} onClose={() => {}} onGoToHabits={() => {}} />)
+  const connect = screen.root.findAll((node: { props: Record<string, unknown> }) => node.props.children === i18n.t('calendar.notConnectedTitle') && typeof node.props.onClick === 'function')[0]
   expect(connect).toBeDefined()
   await TestRenderer.act(() => { connect.props.onClick() })
   expect(mocks.openAuthSession).toHaveBeenCalledOnce()
@@ -363,11 +376,11 @@ it.each(['sign-in', 'Calendar'])('retries %s on a mounted callback with one POST
   })
   let flow!: ReturnType<typeof useLoginFlow>
   function LoginProbe() { flow = useLoginFlow(); return null }
-  const source = await mount(purpose === 'Calendar' ? <CalendarImportContent reviewMode={false} initialEventId={null} onClose={() => {}} onGoToHabits={() => {}} actionRef={null} onActionStateChange={() => {}} /> : <LoginProbe />)
+  const source = await mount(purpose === 'Calendar' ? <CalendarImportContent reviewMode={false} initialEventId={null} onClose={() => {}} onGoToHabits={() => {}} /> : <LoginProbe />)
   const connect = () => {
     if (purpose === 'sign-in') return flow.signInWithGoogle()
     const button = source.root.findAll((node: { props: Record<string, unknown> }) =>
-      node.props.children === i18n.t('auth.signInWithGoogle') && typeof node.props.onClick === 'function',
+      node.props.children === i18n.t('calendar.notConnectedTitle') && typeof node.props.onClick === 'function',
     )[0]
     return button.props.onClick()
   }
@@ -432,15 +445,15 @@ it.each([false, true])('finishes a dismissed Google attempt through the App Link
 it.each(['dismiss', 'cancel'])('recovers from a delayed %s Google callback after replacement email verification fails', async (browserResult) => {
   mocks.openAuthSession.mockResolvedValue({ type: browserResult })
   const loginScreen = await mount(<LoginContent />)
-  await TestRenderer.act(() => { loginScreen.root.findByType(EmailStep).props.onSignInWithGoogle() })
+  await pressWord(loginScreen, i18n.t('auth.signInWithGoogle'))
   const authorizeUrl = new URL(mocks.openAuthSession.mock.calls[0]![0] as string)
   const googleState = authorizeUrl.searchParams.get('state')
-  await TestRenderer.act(() => { loginScreen.root.findByType(EmailStep).props.onEmailChange('person@example.com') })
-  await TestRenderer.act(() => { loginScreen.root.findByType(EmailStep).props.onSendCode() })
+  await typeInto(loginScreen, 'email', 'person@example.com')
+  await pressWord(loginScreen, i18n.t('auth.sendCode'))
   expect(requestCount(API.auth.sendCode)).toBe(1)
-  await TestRenderer.act(() => { loginScreen.root.findByType(CodeStep).props.onCodeChange('123456') })
+  await typeInto(loginScreen, 'code', '123456')
   expect(requestCount(API.auth.verifyCode)).toBe(1)
-  expect(loginScreen.root.findByType(CodeStep).props.codeFailure).toBe('wrong')
+  expect(loginScreen.root.findByType(OtpInput).props.error, 'the wrong code is named on the code field').toBeTruthy()
 
   mocks.rawUrl = `${AUTH_CALLBACK_URL}?code=late-code&state=${googleState}`
   vi.useFakeTimers()
@@ -448,8 +461,7 @@ it.each(['dismiss', 'cancel'])('recovers from a delayed %s Google callback after
   await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
 
   expect(callbackScreen.root.findByType(LoginContent).props.callback.state).toBe('failed')
-  expect(callbackScreen.root.findByType(EmailStep).props.isGoogleLoading).toBe(false)
-  expect(callbackScreen.root.findByType(EmailStep).props.isSubmitting).toBe(false)
+  expect(callbackScreen.root.findAll((node: Node) => node.props.accessibilityState?.busy === true), 'no button waits after the failed callback').toHaveLength(0)
   expect(getPendingGoogleAuthVerifier(googleState!)).toBeNull()
   expect(requestCount(API.auth.googleCode)).toBe(0)
   expect(useAuthStore.getState().isAuthenticated).toBe(false)
@@ -483,10 +495,10 @@ it('retains email return navigation when the successful session removes its logi
   }
   try {
     const screen = await mount(<ProtectedEmailLogin />)
-    await TestRenderer.act(() => { screen.root.findByType(EmailStep).props.onEmailChange(profile.email) })
-    await TestRenderer.act(() => screen.root.findByType(EmailStep).props.onSendCode())
+    await typeInto(screen, 'email', profile.email)
+    await pressWord(screen, i18n.t('auth.sendCode'))
     await TestRenderer.act(async () => {
-      screen.root.findByType(CodeStep).props.onCodeChange('123456')
+      screen.root.findByType(OtpInput).props.onChange('123456')
       await sessionWritten
     })
     expect(useAuthStore.getState().isAuthenticated).toBe(true)

@@ -1,6 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
-import { ORBIT_MASCOT_BOX_WIDTH, ORBIT_MASCOT_PLANET_RADIUS } from '@orbit/shared/contracts/brand'
 import en from '@orbit/shared/i18n/en.json'
 import { makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { createPaginatedSchema, habitScheduleItemSchema } from '@orbit/shared/types/habit'
@@ -18,7 +17,6 @@ declare global {
 const TAB_PAGE_LEG = '(orbit-tab-page)'
 const SHELL_SCROLLER = '[data-shell-scroller]'
 const SAMPLE = 24
-const PLANET_PATCH = { width: 4, height: 6 }
 const LEAVING_SCROLL_OFFSET = 40
 
 async function seedHabits(context: BrowserContext, count: number) {
@@ -91,22 +89,7 @@ async function sampleCentre(page: Page, selector: string) {
   })
 }
 
-async function sampleEntryPlanet(page: Page) {
-  const box = await page.locator('[data-astra-button] svg[data-asset="orbit-mascot"]').boundingBox()
-  expect(box).not.toBeNull()
-  const radius = (ORBIT_MASCOT_PLANET_RADIUS / ORBIT_MASCOT_BOX_WIDTH) * box!.width
-  return page.screenshot({
-    animations: 'allow',
-    clip: {
-      x: Math.round(box!.x + box!.width / 2 - PLANET_PATCH.width / 2),
-      y: Math.round(box!.y + box!.height / 2 - 0.8 * radius),
-      width: PLANET_PATCH.width,
-      height: PLANET_PATCH.height,
-    },
-  })
-}
-
-test('the Astra button and the create button stay above both tab page legs at mid-transition at 412px', async ({ page, context }) => {
+test('the create button stays above both tab page legs at mid-transition at 412px', async ({ page, context }) => {
   await seedHabits(context, 1)
   await page.setViewportSize({ width: 412, height: 915 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -118,20 +101,16 @@ test('the Astra button and the create button stay above both tab page legs at mi
   await holdTabLegsAtMidpoint(page)
   await today.click()
   await page.waitForFunction(() => window.orbitHeldTabLegs === 2)
-  await expect(page.locator('[data-shell-fab] button')).toBeVisible()
-  await expect(page.locator('[data-astra-button]')).toBeVisible()
+  await expect(page.locator('.k-plus')).toBeVisible()
   const held = {
-    create: await sampleCentre(page, '[data-shell-fab] button'),
-    astra: await sampleEntryPlanet(page),
+    create: await sampleCentre(page, '.k-plus'),
   }
 
   await finishTabLegs(page)
   const settled = {
-    create: await sampleCentre(page, '[data-shell-fab] button'),
-    astra: await sampleEntryPlanet(page),
+    create: await sampleCentre(page, '.k-plus'),
   }
   expect(held.create.equals(settled.create), 'the create button centre is covered at mid-transition').toBe(true)
-  expect(held.astra.equals(settled.astra), 'the Astra button planet is covered at mid-transition').toBe(true)
 })
 
 test('the leaving page keeps its scroll offset through the exit leg and Today opens at its top at 412px', async ({ page, context }) => {
@@ -139,7 +118,7 @@ test('the leaving page keeps its scroll offset through the exit leg and Today op
   await page.setViewportSize({ width: 412, height: 640 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/profile')
-  await expect(page.getByTestId('profile-settings-group-you')).toBeVisible()
+  await expect(page.getByTestId('profile-settings-group-you').filter({ visible: true }).first()).toBeVisible()
   const today = page.locator('[data-shell-tab-bar]').getByRole('link', { name: en.nav.today, exact: true })
   await expect(today).toBeVisible()
   await page.evaluate(() => document.fonts.ready)

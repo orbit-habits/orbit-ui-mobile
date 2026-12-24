@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockCalendarSyncEvent, createMockHabit } from '@orbit/shared/__tests__/factories'
-import { buildCalendarSyncImportRequest, DESTINATION_ICONS, SHELL_DESTINATION_IDS } from '@orbit/shared/utils'
+import { buildCalendarSyncImportRequest } from '@orbit/shared/utils'
 import { bulkCreateResponseSchema } from '@orbit/shared/types/habit'
 import { userCalendarsSchema } from '@orbit/shared/types/calendar'
 import { profileSchema } from '@orbit/shared/types/profile'
@@ -28,8 +28,6 @@ import { HabitRow } from '@/components/habits/habit-row'
 import { HabitRowContent } from '@/components/habits/habit-row-content'
 import { EventRow } from '@/components/dates/event-row'
 import { PersonalText } from '@/components/ui/personal-text'
-import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
-import { DestinationIcon } from '@/components/navigation/destination-icon'
 import { loadAppFonts } from './app-fonts'
 import { expectFillShape, expectInteractionFill } from '@/e2e/layout/label-interaction-fill'
 import { expectLabelsFit, expectLegendFits, markUserText } from '@/e2e/layout/label-fit-contract'
@@ -165,43 +163,6 @@ describe('label and interaction fill guards in Chromium', () => {
   })
 
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
-
-  describe('tab indicators', () => {
-    let page: Awaited<ReturnType<Browser['newPage']>>
-
-    beforeAll(async () => {
-      const tabs = renderToStaticMarkup(createElement(BottomTabBar, {
-        label: en.nav.mainNavigation, activeId: 'hoje', onSelect: () => {},
-        items: SHELL_DESTINATION_IDS.map((id) => ({
-          id, href: { hoje: '/', calendario: '/calendar', progresso: '/progress', perfil: '/profile' }[id], label: en.nav[DESTINATION_ICONS[id].commandId],
-          icon: ({ active }: { active: boolean }) => createElement(DestinationIcon, {
-            destination: id, active, color: active ? 'var(--primary)' : 'var(--fg-3)',
-          }),
-        })),
-      }))
-      page = await browser.newPage({ viewport: { width: 412, height: 915 } })
-      await page.setContent(`<!doctype html><html><style>${stylesheet}</style>${tabs}</html>`)
-      await loadAppFonts(page)
-    })
-
-    afterAll(async () => { await page.close() })
-
-    it.each([412, 840].flatMap((width) => (['dark', 'light'] as const).map((mode) => ({ width, mode }))))(
-      'measures tab indicator interaction fills at $width px in $mode mode',
-      async ({ width, mode }) => {
-        await page.setViewportSize({ width, height: 915 })
-        await page.evaluate(({ mode, variables }) => {
-          document.documentElement.className = mode
-          for (const [name, value] of Object.entries(variables)) document.documentElement.style.setProperty(name, value)
-        }, { mode, variables: resolveWebThemeVariables('orange', mode) })
-        const indicators = page.locator('nav[data-tab-items] > a [data-tab-indicator]')
-        expect(await indicators.count()).toBe(SHELL_DESTINATION_IDS.length)
-        for (const indicator of await indicators.all()) {
-          await expectInteractionFill(indicator)
-        }
-      },
-    )
-  })
 
   for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
     it.each([320, 600].flatMap((width) => [1, 2].flatMap((textScale) => [true, false].map((clamped) => ({ width, textScale, clamped })))))(
@@ -537,7 +498,7 @@ describe('label and interaction fill guards in Chromium', () => {
     try {
       const row = renderToStaticMarkup(createElement(CheckRow, { placement: 'column', label: en.calendar.showRecurring, checked: true, onChange: () => {} }))
       const variables = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([name, value]) => `${name}:${value}`).join(';')
-      await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}${partial ? '.orbit-list-row-outset { inset-inline: 0 }' : ''}</style><main style="padding:24px">${row}</main></html>`)
+      await page.setContent(`<html class="dark" style="${variables}"><style>${stylesheet}${partial ? '[data-press-fill] { inset-inline: 0 }' : ''}</style><main style="padding:24px">${row}</main></html>`)
       const control = page.getByRole('checkbox')
       await control.hover()
       const assertion = expectFillShape(control, 'hover')

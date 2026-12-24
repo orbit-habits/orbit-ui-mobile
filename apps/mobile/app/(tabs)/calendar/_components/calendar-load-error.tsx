@@ -1,30 +1,23 @@
-import { useMemo } from 'react'
-import { Text, View } from 'react-native'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isNetworkUnavailableError } from '@orbit/shared/utils'
-import { ErrorState } from '@/components/ui/error-state'
-import { IconButton } from '@/components/ui/icon-button'
-import { RefreshCw } from '@/components/ui/icons'
-import { useFlag } from '@/hooks/use-flag'
+import { MomentScreen } from '@/components/kit/screens'
+import { PillButton } from '@/components/ui/pill-button'
 import { useOffline } from '@/hooks/use-offline'
-import type { createTokensV2 } from '@/lib/theme'
-import { createStyles } from './calendar-screen-styles'
 
-/** The load failure of the calendar views. With the guided flows on it is the shared state surface: Orbit in Parado, one first person line and the retry, centred in the free area. A read that failed for want of a connection says so. With the flag off it is the kit card. */
-export function CalendarLoadError({ onRetry, tokens, error }: Readonly<{ onRetry: () => void; tokens: ReturnType<typeof createTokensV2>; error?: unknown }>) {
+/** The calendar did not open. Orbit holds two loose links, and the retry is the one way on. A read that failed for want of a connection says so. */
+export function CalendarLoadError({ onRetry, error, top }: Readonly<{ onRetry: () => void; error?: unknown; top?: ReactNode }>) {
   const { t } = useTranslation()
-  const guided = useFlag('orbit_guided_flows')
   const { isOnline } = useOffline()
-  const styles = useMemo(() => createStyles(), [])
-  const retry = <IconButton label={t('common.retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>
-  if (guided) {
-    const offline = !isOnline || isNetworkUnavailableError(error)
-    return <ErrorState fullSurface message={t(offline ? 'offline.description' : 'calendar.orbit.loadError')} action={retry} />
-  }
-  return <View style={styles.errorWrap}>
-    <View style={[styles.errorCard, { backgroundColor: tokens.bgCard, outlineColor: tokens.hairline }]}>
-      <Text style={[styles.errorText, { color: tokens.fg2 }]}>{t('calendar.loadError')}</Text>
-      {retry}
-    </View>
-  </View>
+  const offline = !isOnline || isNetworkUnavailableError(error)
+  return (
+    <MomentScreen
+      top={top}
+      title={t('calendar.failTitle')}
+      line={t(offline ? 'offline.description' : 'calendar.loadError')}
+      // eslint-disable-next-line local/no-text-icon-action -- the retry is the one way on of a failed screen
+      ways={<PillButton onClick={onRetry}>{t('calendar.retry')}</PillButton>}
+      scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }}
+    />
+  )
 }

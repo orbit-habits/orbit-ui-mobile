@@ -18,6 +18,7 @@ export const CHAT_BLOCK_KINDS = [
   'habitMonth',
   'habitSuggestions',
   'oneSmallStep',
+  'chart',
 ] as const
 
 export type ChatBlockKind = typeof CHAT_BLOCK_KINDS[number]

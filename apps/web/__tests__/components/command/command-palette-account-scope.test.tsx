@@ -97,7 +97,8 @@ it('drops the command page so the next account opens a habit instead of logging 
   expect(screen.queryByText('command.hints.back')).not.toBeInTheDocument()
   expect(screen.getByText('command.createHabit')).toBeInTheDocument()
 
-  fireEvent.click(screen.getByText('Run'))
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Run' } })
+  fireEvent.click(await screen.findByText('Run'))
 
   expect(mocks.logHabit).not.toHaveBeenCalled()
   expect(mocks.push).toHaveBeenCalledWith('/habits/h1')
@@ -111,7 +112,7 @@ it('keeps the command page when the same account recovers from a rejected refres
 
   expect(screen.getAllByText('command.hints.back')).toHaveLength(1)
 
-  fireEvent.click(screen.getByText('Run'))
+  fireEvent.click(await screen.findByText('Run'))
 
   expect(mocks.logHabit).toHaveBeenCalledWith(
     { habitId: 'h1', intent: 'log' },

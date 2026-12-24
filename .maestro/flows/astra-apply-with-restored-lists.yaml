@@ -33,10 +33,10 @@ tags:
             - openLink: ${output.link}
             - extendedWaitUntil:
                 visible: "Habit 1"
-                timeout: 45000
+                # A cold start evaluates the whole bundle, which takes over 40 seconds on a loaded Mac. A shorter wait opens the link again and starts the load over.
+                timeout: 120000
 - assertVisible: "Habit 1"
-- tapOn:
-    id: "astra-button"
+- tapOn: "Talk to Orbit|Falar com o Orbit"
 - extendedWaitUntil:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 20000

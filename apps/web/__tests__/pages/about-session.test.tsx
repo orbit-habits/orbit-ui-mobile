@@ -102,11 +102,13 @@ vi.mock('@/hooks/use-habit-form', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-habit-form')>()
   return { ...actual, useHabitForm: (options: HabitFormOptions) => ({ ...actual.useHabitForm(options), validateAll: mocks.validateHabit }) }
 })
-vi.mock('@/hooks/use-tag-selection', () => ({ useTagSelection: () => ({ selectedTagIds: [], resetTags: vi.fn() }) }))
+vi.mock('@/hooks/use-tag-selection', () => ({ useTagSelection: () => ({ selectedTagIds: [], newTagName: '', resetTags: vi.fn() }) }))
 vi.mock('@/hooks/use-habit-suggestion', () => ({ useHabitSuggestion: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-config', () => ({ useConfig: () => ({ config: { features: { 'sub_habits': { enabled: true, planRequirement: 'Pro' } } } }) }))
 vi.mock('@/hooks/use-dismiss-guard', () => ({ useDismissGuard: () => ({ canDismiss: true, requestDismiss: vi.fn() }) }))
-vi.mock('@/components/habits/habit-form-fields', () => ({ HabitFormFields: ({ formHelpers }: { formHelpers: HabitFormHelpers }) => <>
+vi.mock('@/components/habits/guided/guided-habit-flow', () => ({ GuidedHabitFlow: ({ formHelpers, onSubmit, saveError }: { formHelpers: HabitFormHelpers; saveError?: string | null; onSubmit: (completion: { stepCount: number; usedAiRead: boolean }) => void }) => <>
+  <button type="button" onClick={() => onSubmit({ stepCount: 1, usedAiRead: false })}>flow-submit</button>
+  {saveError ? <p role="alert">{saveError}</p> : null}
   <button type="button" role="radio" aria-label="habits.form.typeTask" aria-checked={formHelpers.form.watch('itemType') === 'task'} onClick={() => formHelpers.chooseItemType('task')}>habits.form.typeTask</button>
   <input aria-label="Habit title" value={formHelpers.form.watch('title')} onChange={(event) => formHelpers.form.setValue('title', event.target.value)} />
 </> }))
@@ -176,14 +178,14 @@ it('keeps failed form feedback and its action reachable on the creation screen',
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Habit title' })).toHaveValue('Test Habit'))
   fireEvent.click(screen.getByRole('radio', { name: 'habits.form.typeTask' }))
   expect(screen.getByRole('radio', { name: 'habits.form.typeTask' })).toBeChecked()
-  fireEvent.submit(view.container.querySelector('form')!)
+  fireEvent.click(screen.getByRole('button', { name: 'flow-submit' }))
   await waitFor(() => expect(mocks.validateHabit).toHaveBeenCalledOnce())
-  await waitFor(() => expect(view.container.querySelector('[data-shell-notice] [data-kind="neutral"]')).toHaveTextContent('Habit name is required'))
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Habit name is required'))
 
   act(() => { useAppToastStore.getState().showQueued('Retry save', 'Retry', action) })
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(action).toHaveBeenCalledOnce()
-  expect(view.container.querySelector('form')).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Habit title' })).toBeInTheDocument()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import en from '../i18n/en.json'
 import { describeHabitFlowSummary, type FlowValueFormat } from '../utils/habit-flow'
 import { formatLocaleDate } from '../utils/locale-format'
-import { formatOnboardingCadence, onboardingSummaryValue } from '../utils/onboarding-guided'
+import { formatOnboardingCadence } from '../utils/onboarding-guided'
 import type { OnboardingSchedule } from '../utils/onboarding'
 
 const translate = (key: string, values?: Record<string, string | number>) => {
@@ -49,15 +49,5 @@ describe('guided onboarding summary', () => {
     expect(formatOnboardingCadence(monday, false, format)).toBe('every Monday')
     expect(formatOnboardingCadence({ ...monday, dueTime: '' }, true, format)).toBe('every Monday')
     expect(formatOnboardingCadence({ ...monday, days: ['Monday', 'Thursday'] }, false, format)).toBe('every Monday and Thursday')
-  })
-
-  it('gives each row its own value: the habit, the repeat mode, the unit, the time, then the cadence', () => {
-    expect(onboardingSummaryValue('what', monday, 'Read 10 pages', format)).toBe('Read 10 pages')
-    expect(onboardingSummaryValue('unit', monday, 'Read', format)).toBe(en.onboarding.flow.when.units.week)
-    expect(onboardingSummaryValue('unit', { ...monday, frequencyUnit: null }, 'Read', format), 'no unit reads as a week').toBe(en.onboarding.flow.when.units.week)
-    expect(onboardingSummaryValue('time', monday, 'Read', format)).toBe('07:00h')
-    expect(onboardingSummaryValue('time', { ...monday, dueTime: '' }, 'Read', format)).toBe(en.onboarding.flow.when.anyTime)
-    expect(onboardingSummaryValue('days', monday, 'Read', format)).toBe('every Monday')
-    expect(onboardingSummaryValue('mode', monday, 'Read', format)).toBe('Set days')
   })
 })

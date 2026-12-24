@@ -13,7 +13,6 @@ type ConversationSlot =
 
 interface Shell412Base {
   children?: React.ReactNode
-  header?: React.ReactNode
   notice?: React.ReactNode
   fab?: React.ReactNode
   scrollToTop?: React.ReactNode

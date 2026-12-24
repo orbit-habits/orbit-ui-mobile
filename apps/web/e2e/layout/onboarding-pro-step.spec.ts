@@ -29,12 +29,11 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         const step = page.locator(`[data-onboarding-step="${branch}"]`)
         await expect(step).toBeVisible()
         if (branch === 'paywall') {
-          await expect(step.locator('[data-tier-reservation]')).toHaveCount(0)
-          await expect(step.locator('[data-option-card]')).toHaveCount(2)
+          await expect(step.getByRole('radio')).toHaveCount(2)
           for (const interval of ['yearly', 'monthly'] as const) {
-            await expect(step.locator(`[data-option-card][data-tier="${interval}"]`)).toBeVisible()
+            await expect(step.locator(`[data-tier="${interval}"]`)).toBeVisible()
           }
-          const outcomes = step.getByRole('list', { name: messages.upgrade.included, exact: true })
+          const outcomes = step.getByRole('list', { name: messages.upgrade.outcomes.label, exact: true })
           await expect(outcomes).toHaveCount(1)
           await expect(outcomes.getByRole('listitem')).toHaveCount(4)
           for (const key of ['astra', 'calendar', 'retrospective', 'noticing'] as const) {
@@ -42,19 +41,17 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
           }
         }
         await page.evaluate(() => document.fonts.ready)
-        const bounds = await step.boundingBox()
-        expect(bounds).not.toBeNull()
-        expect(bounds!.width).toBeLessThanOrEqual(width >= 1024 ? 560 : 440)
+        expect((await step.boundingBox())!.width).toBeLessThanOrEqual(width)
         const geometry = await step.evaluate(measureOnboardingProStep)
         expect(geometry.horizontalOffset).toBeLessThanOrEqual(1)
         expect(await step.evaluate(measureTextOverflow)).toEqual([])
         expect(geometry.wrappedActions).toEqual([])
         if (branch === 'trial') {
-          await expect(page.locator('[data-onboarding-exit]').getByRole('button', { name: messages.onboarding.flow.done.seeDay, exact: true })).toHaveCount(1)
+          await expect(step.getByRole('button', { name: messages.onboarding.flow.done.seeDay, exact: true })).toHaveCount(1)
           await expect(step.locator('[data-tier-content]')).toHaveCount(0)
           expect(geometry.tiers).toEqual([])
         } else {
-          await expect(step.getByRole('link', { name: messages.upgrade.convert.stayFree })).toBeVisible()
+          await expect(step.getByRole('button', { name: messages.upgrade.convert.stayFree, exact: true })).toBeVisible()
           await expect(step.locator('[data-tier-content]')).toHaveCount(0)
           expect(geometry.tiers).toEqual([])
         }
@@ -72,11 +69,11 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         document.cookie = `i18n_locale=${language};path=/;samesite=strict`
       }, { key: buildAccountScopedStorageKey(ONBOARDING_PRO_PENDING_KEY, 'hermetic-perf-user'), language: locale })
       await page.goto('/')
-      const exit = page.locator('[data-onboarding-exit]').getByRole('button', { name: messages.onboarding.flow.done.seeDay, exact: true })
+      const exit = page.locator('[data-onboarding-step="trial"]').getByRole('button', { name: messages.onboarding.flow.done.seeDay, exact: true })
       await expect(exit).toBeInViewport({ ratio: 1 })
-      const tabBar = await page.getByRole('navigation', { name: messages.nav.mainNavigation }).last().boundingBox()
+      const tabBar = page.getByRole('navigation', { name: messages.nav.mainNavigation }).last()
       const button = await exit.boundingBox()
-      expect(button!.y + button!.height).toBeLessThanOrEqual(tabBar!.y)
+      if (await tabBar.isVisible()) expect(button!.y + button!.height).toBeLessThanOrEqual((await tabBar.boundingBox())!.y)
       await exit.click({ trial: true })
     })
   }

@@ -38,9 +38,7 @@ vi.mock('@/hooks/use-habit-logging', () => {
 
 return { useLogHabit: () => ({ mutate: mocks.mutate, mutateAsync: mocks.mutate, isPending: mocks.pending }) }
 })
-vi.mock('@/components/ui/status-ring', () => ({ StatusRing: ({ status, label }: { status: string; label: string }) => <span data-ring-status={status}>{label}</span> }))
-vi.mock('@/components/ui/progress-ring', () => ({ ProgressRing: () => <span /> }))
-vi.mock('@/components/ui/block-frame', () => ({
+vi.mock('@/components/chat/block-frame', () => ({
   BlockFrame: ({ title, count, items, body, actions }: BlockFrameProps) => <section>
     <h2>{title}</h2>
     <p>{count}</p>

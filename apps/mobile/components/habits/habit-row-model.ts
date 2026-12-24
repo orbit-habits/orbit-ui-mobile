@@ -45,7 +45,7 @@ export function buildHabitRowMetaParts({
   t,
   locale,
 }: BuildHabitRowMetaPartsParams): HabitRowMetaPart[] {
-  const metaParts: HabitRowMetaPart[] = [{ kind: 'type', label: t(getHabitRowTypeLabelKey(habit)) }]
+  const metaParts: HabitRowMetaPart[] = getHabitRowTypeLabelKey(habit) === 'habits.rowTypeTask' ? [{ kind: 'type', label: t('habits.rowTypeTask') }] : []
   const cleanDays = getHabitRowCleanDays(habit)
   if (cleanDays !== null) metaParts.push(t('habits.cleanDays', { count: cleanDays }))
   if (childProgress && childProgress.total > 0) {

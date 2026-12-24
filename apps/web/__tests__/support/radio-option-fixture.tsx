@@ -1,7 +1,6 @@
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { HabitScheduleFields } from '@/components/habits/habit-form-fields/habit-schedule-fields'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
 
@@ -14,7 +13,6 @@ export function RadioOptionFixture({ locale }: Readonly<{ locale: 'en' | 'pt-BR'
         <RadioRow label={words.typeTask} wrapLabel />
         <RadioRow label={words.typeHabit} wrapLabel selected />
       </RadioGroup>
-      <HabitScheduleFields unit="Day" quantity={1} flexible disabled={false} onChange={() => {}} onModeChange={() => {}} />
     </main>
   </NextIntlClientProvider>
 }

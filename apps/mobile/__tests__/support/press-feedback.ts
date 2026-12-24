@@ -59,9 +59,9 @@ export function pressableStyle(host: StyledHost, pressed: boolean): Record<strin
  * Asserts the `MotionPressable` press of `DESIGN.md` Press feedback: unit scale at rest, 0.96 while pressed,
  * and unit scale under reduced motion. The easing is asserted in `press-scale-timing.test.tsx`.
  */
-export function expectMotionPress(host: StyledHost, reducedMotion: boolean) {
+export function expectMotionPress(host: StyledHost, reducedMotion: boolean, scale = 0.96) {
   expect(pressableStyle(host, false)).toMatchObject({ transform: [{ scale: 1 }] })
-  expect(pressableStyle(host, true)).toMatchObject({ transform: [{ scale: reducedMotion ? 1 : 0.96 }] })
+  expect(pressableStyle(host, true)).toMatchObject({ transform: [{ scale: reducedMotion ? 1 : scale }] })
   expect(pressableStyle(host, false)).toMatchObject({ transform: [{ scale: 1 }] })
 }
 
@@ -137,8 +137,8 @@ export function expectPressFill(tree: PressTree, label: string, backgroundColor:
   const reach = host().props.hitSlop
   const horizontal = typeof reach === 'number' ? reach * 2 : reach && typeof reach === 'object' ? Number(Reflect.get(reach, 'left') ?? 0) + Number(Reflect.get(reach, 'right') ?? 0) : 0
   const vertical = typeof reach === 'number' ? reach * 2 : reach && typeof reach === 'object' ? Number(Reflect.get(reach, 'top') ?? 0) + Number(Reflect.get(reach, 'bottom') ?? 0) : 0
-  expect(Number(resting.minHeight ?? resting.height) + vertical).toBeGreaterThanOrEqual(48)
-  expect(Number(resting.minWidth ?? resting.width) + horizontal).toBeGreaterThanOrEqual(48)
+  expect(Number(resting.minHeight ?? resting.height) + vertical).toBeGreaterThanOrEqual(44)
+  expect(Number(resting.minWidth ?? resting.width) + horizontal).toBeGreaterThanOrEqual(44)
   void renderer.act(() => { (host().props.onPressIn as (() => void) | undefined)?.() })
   expect(resolved(true)).toMatchObject({ borderRadius, overflow: 'hidden' })
   expect(paint(true)).toMatchObject({ backgroundColor })
@@ -146,4 +146,14 @@ export function expectPressFill(tree: PressTree, label: string, backgroundColor:
   void renderer.act(() => { (host().props.onPressOut as (() => void) | undefined)?.() })
   expect(resolved(false)).toEqual(resting)
   expect(paint(false)).toEqual(restingPaint)
+}
+
+/** What a person sees on a control at rest or while pressed: the box and the paint of its face, and the `data-press-fill` layer that a press shows before any render. */
+export function seenPaint(host: StyledHost, pressed: boolean): Record<string, any> {
+  const fillOf = () => (host as unknown as PressControl).findAll((node) => node.type === 'View' && node.props['data-press-fill'] !== undefined)[0]
+  if (!pressed) return StyleSheet.flatten([controlStyle(host), fillOf()?.props.style as StyleProp<ViewStyle>])
+  void renderer.act(() => { (host.props.onPressIn as (() => void) | undefined)?.() })
+  const seen = StyleSheet.flatten([controlStyle(host), fillOf()?.props.style as StyleProp<ViewStyle>])
+  void renderer.act(() => { (host.props.onPressOut as (() => void) | undefined)?.() })
+  return seen
 }

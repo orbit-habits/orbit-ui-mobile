@@ -2,26 +2,29 @@
 
 import { useLayoutEffect, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
-import type { QuestionFlowProps } from '@orbit/shared/contracts/flow'
 import { formatStepUpCountdown, getStepUpFlowProgress, type StepUpOperation } from '@orbit/shared/utils'
 import { FlowShell } from '@/components/shell/flow-shell'
-import { CapacityNotice } from '@/components/ui/capacity-notice'
+import { MomentScreen } from '@/components/kit/screens'
+import { TopBar } from '@/components/kit/top-bar'
+import { Caption } from '@/components/kit/words'
+import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
+import { useProfileFlowTracking } from '@/components/profile/use-profile-flow-tracking'
+import { useProfile } from '@/hooks/use-profile'
 import { OtpInput } from '@/components/ui/otp-input'
 import { PillButton } from '@/components/ui/pill-button'
-import { QuestionFlow } from '@/components/ui/question-flow'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
 import { useDateFormat } from '@/hooks/use-date-format'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 
-const NOTE_CLASS = 'text-sm leading-[1.55] text-[var(--fg-3)]'
-const COUNTDOWN_CLASS = 'font-mono text-xs leading-[1.5] tabular-nums text-[var(--fg-3)]'
+const COUNTDOWN_CLASS = 'text-xs leading-[1.5] tabular-nums text-[var(--fg-3)]'
 
 interface GuidedStepUpView {
   step: 'code' | 'expired' | 'exhausted' | 'done'
   question: string
   line: string
   back?: { label: string; onPress: () => void }
-  primary?: QuestionFlowProps['primary']
+  primary?: { label: string; onPress: () => void; loading?: boolean }
+  figure?: string
   body: ReactNode
 }
 
@@ -74,26 +77,23 @@ function challengeView(state: GuidedStepUpChallengeState, t: Translate, backLabe
       <OtpInput id="step-up-code" value={state.code} onChange={state.onCodeChange} error={state.otpError} focusRequest={state.codeFocusRequest} hint={expired ? undefined : t('codeHint')} disabled={checking || expired} autoFocus={!expired} label={t('codeLabel')} />
       {expired ? null : <GuidedStepUpResend cooldownSeconds={state.cooldownSeconds} requesting={requesting} onResend={state.onResend} t={t} />}
       {state.requestError ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{state.requestError}</p> : null}
-      <p className={NOTE_CLASS}>{t('neverShare')}</p>
+      <Caption>{t('neverShare')}</Caption>
     </>,
   }
 }
 
 function exhaustedView(state: Extract<GuidedStepUpState, { kind: 'exhausted' }>, t: Translate): GuidedStepUpView {
   return {
-    step: 'exhausted', question: t('exhaustedTitle'), line: t('exhaustedBody'), back: { label: state.backLabel, onPress: state.onBack },
-    body: <>
-      <div className="w-full text-start"><CapacityNotice message={t('exhaustedNotice')} /></div>
-      {state.lockSeconds === null ? null : <p data-lock-countdown="" className={COUNTDOWN_CLASS}>{t('lockCountdown', { time: formatStepUpCountdown(state.lockSeconds) })}</p>}
-      <p className={NOTE_CLASS}>{t('neverShare')}</p>
-    </>,
+    step: 'exhausted', question: t('exhaustedTitle'), line: t('exhaustedNotice'), back: { label: state.backLabel, onPress: state.onBack },
+    figure: state.lockSeconds === null ? undefined : formatStepUpCountdown(state.lockSeconds),
+    body: <Caption>{t('neverShare')}</Caption>,
   }
 }
 
 function successView(state: Extract<GuidedStepUpState, { kind: 'success' }>, t: Translate, titleDate: string): GuidedStepUpView {
   return {
     step: 'done', question: t('successTitle', { date: titleDate }), line: t('successBody'), primary: { label: t('signOut'), onPress: state.onSignOut },
-    body: state.showProNotice ? <p className={NOTE_CLASS}>{t('successPro', { date: state.deletionDate })}</p> : null,
+    body: state.showProNotice ? <Caption>{t('successPro', { date: state.deletionDate })}</Caption> : null,
   }
 }
 
@@ -110,22 +110,41 @@ export function GuidedStepUp({ operation, state }: Readonly<{ operation: StepUpO
   const t = useTranslations('stepUp')
   const translate = useTranslations()
   const { displayDateNumeric } = useDateFormat()
+  const { profile } = useProfile()
   const view = describeView(state, t, translate('common.back'), displayDateNumeric)
   const { flow, position, total } = getStepUpFlowProgress(operation)
   const closed = state.kind === 'success'
+  useProfileFlowTracking(flow, view.step, total)
   useLayoutEffect(() => {
     // WHY: a layout effect runs before the passive cleanup of the flow frame, so its tracker reads a completed run, not an abandoned one. https://react.dev/reference/react/useLayoutEffect
     if (closed) captureGuidedFlowCompleted(flow, total, false)
   }, [closed, flow, total])
+  const done = view.step === 'done'
+  const title = done ? translate('profile.bye.doneTitle', { name: profile?.name ?? '' }) : view.question
+  const line = done ? `${view.question}. ${view.line}` : view.line
+  const exhausted = view.step === 'exhausted'
+  const scene = exhausted ? PROFILE_SCENES.codeOver : done ? PROFILE_SCENES.bye : PROFILE_SCENES.code
+  const destructive = operation === 'delete'
   return (
     <FlowShell mode="full">
-      <div data-guided-step-up="" className="flex h-full w-full flex-col pb-[var(--safe-bottom)] pt-[var(--safe-top)]">
-        <UpdateAvailableBanner inset={false} mascot={false} />
-        <QuestionFlow flow={flow} showOrbit={false} stepKey={view.step} position={position} total={total} direction={1}
-          progressLabel={translate('habits.flow.progress', { position, total })} backLabel={view.back?.label ?? translate('common.back')} onBack={view.back?.onPress}
-          question={view.question} line={view.line} primary={view.primary}>
-          {view.body ? <div className="flex flex-col items-center gap-3 text-center">{view.body}</div> : null}
-        </QuestionFlow>
+      <div data-guided-step-up="" data-step={position} className="flex h-full w-full flex-col pb-[var(--safe-bottom)] pt-[var(--safe-top)]">
+        <UpdateAvailableBanner inset={false} />
+        <MomentScreen
+          top={view.back && !exhausted ? <TopBar onBack={view.back.onPress} backLabel={view.back.label} /> : undefined}
+          scene={scene}
+          figure={view.figure}
+          title={title}
+          line={line}
+          ways={(
+            <>
+              {view.primary ? <PillButton variant={destructive && view.step === 'code' ? 'destructive' : 'primary'} loading={view.primary.loading} focusableWhenLoading onClick={view.primary.onPress}>{view.primary.label}</PillButton> : null}
+              {view.step === 'code' && view.back ? <PillButton variant="ghost" onClick={view.back.onPress}>{translate('stepUp.cancel')}</PillButton> : null}
+              {exhausted && view.back ? <PillButton variant="ghost" onClick={view.back.onPress}>{view.back.label}</PillButton> : null}
+            </>
+          )}
+        >
+          {view.body}
+        </MomentScreen>
       </div>
     </FlowShell>
   )

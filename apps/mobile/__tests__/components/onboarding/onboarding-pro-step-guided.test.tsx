@@ -1,8 +1,7 @@
 import React from 'react'
-import { View } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
+import en from '@orbit/shared/i18n/en.json'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
 import { OnboardingProStep } from '@/components/onboarding/onboarding-pro-step'
@@ -24,7 +23,7 @@ vi.mock('react-i18next', async () => {
   const { testI18n } = await import('@/__tests__/support/i18n')
   return { useTranslation: () => ({ t: testI18n.getFixedT('en'), i18n: { language: 'en' } }) }
 })
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('expo-router', async (original) => ({ ...await original<typeof import('expo-router')>(), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-onboarding-plan', () => ({ useOnboardingPlan: () => ({ plan: mocks.plan, profile: mocks.profile, retry: mocks.retry }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.online }) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showSuccess: vi.fn() }) }))
@@ -60,120 +59,69 @@ beforeEach(() => {
 })
 
 describe('the Android onboarding Pro step', () => {
-  it('asks the plan question with the flag on, with the usage line and the plan options', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('shows the two plans on the page of the plans, with Orbit on the chosen one', () => {
     const tree = renderNavigation(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(headers(tree)).toContain('Which plan?')
-    expect(headers(tree)).not.toContain('Orbit Pro')
-    expect(renderedText(byTestId(tree, 'upgrade-orbit-line'))).toBe('You used 2 of 5 AI messages.')
-    expect(byTestId(tree, 'upgrade-plan-option-yearly')).toBeDefined()
-    expect(byTestId(tree, 'upgrade-plan-option-monthly')).toBeDefined()
-    const rigs = tree.hosts().map((node) => node.props as Record<string, unknown>).filter((props) => props['data-orbit-face'] === 'rig')
-    expect(rigs.map((props) => props['data-orbit-state'])).toEqual(['parado'])
+    expect(headers(tree)).toContain('Almost 3x more AI messages')
+    const deals = tree.hosts().filter((node) => node.props.accessibilityRole === 'radio')
+    expect(deals).toHaveLength(2)
+    expect(deals.map((node) => (node.props.accessibilityState as { checked: boolean }).checked)).toEqual([true, false])
     tree.unmount()
   })
 
-  it('hands the pinned plan footer to the host frame apart from the body, with the flag on', async () => {
-    enableTestFlags('orbit_guided_flows')
-    const frame = (body: React.ReactNode, footer: React.ReactNode) => <><View testID="frame-body">{body}</View><View testID="frame-footer">{footer}</View></>
-    const tree = renderNavigation(<OnboardingProStep onFinish={vi.fn(async () => {})} frame={frame} />)
-    const body = byTestId(tree, 'frame-body')!
-    const footer = byTestId(tree, 'frame-footer')!
-    expect(body.findAll((node) => node.props.testID === 'upgrade-block').length).toBeGreaterThan(0)
-    expect(body.findAll((node) => node.props.accessibilityLabel === 'Subscribe Annual, recommended')).toHaveLength(0)
-    const primary = footer.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'Subscribe Annual, recommended' && node.props.onPress !== undefined)
-    expect(primary).toHaveLength(1)
-    press(primary[0]!)
-    await settle()
-    expect(mocks.purchase).toHaveBeenCalledExactlyOnceWith('yearly')
-    tree.unmount()
-  })
-
-  it('starts the purchase of the selected plan and completes onboarding on the stay free exit, with the flag on', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('starts the purchase of the selected plan and completes onboarding on the stay free exit', async () => {
     const onFinish = vi.fn(async () => {})
     const tree = renderNavigation(<OnboardingProStep onFinish={onFinish} />)
-    press(byTestId(tree, 'upgrade-plan-option-monthly')!)
+    press(tree.hosts().filter((node) => node.props.accessibilityRole === 'radio')[1]!)
     press(byLabel(tree, 'Subscribe Monthly')!)
     await settle()
     expect(mocks.purchase).toHaveBeenCalledWith('monthly')
-    press(tree.hosts().find((node) => node.props.accessibilityRole === 'link' && renderedText(node) === 'Stay on the free plan')!)
+    press(tree.hosts().find((node) => node.props.onPress !== undefined && renderedText(node) === 'Stay free')!)
     await settle()
     expect(onFinish).toHaveBeenCalledTimes(1)
     tree.unmount()
   })
 
-  it('keeps the see my day exit of a trial person, with the flag on', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('keeps the exit of a trial person', async () => {
     mocks.plan = 'Trial'
     mocks.profile = createMockProfile({ plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2099-01-01T00:00:00Z' })
     const onFinish = vi.fn(async () => {})
     const tree = renderNavigation(<OnboardingProStep onFinish={onFinish} />)
-    expect(byTestId(tree, 'onboarding-orbit')).toBeDefined()
-    expect(orbitStates(tree)).toEqual(['parado'])
-    expect(headers(tree)).toContain('Orbit Pro is on')
+    expect(byTestId(tree, 'onboarding-step-trial')).toBeDefined()
+    expect(tree.hosts().filter((node) => node.props.accessibilityRole === 'header').map((node) => node.props.accessibilityLabel)).toEqual(['Orbit Pro is active'])
     expect(screenText(tree)).toMatch(/Your trial ends \w{3} \d{1,2}, \d{4}/)
-    press(tree.hosts().find((node) => node.props.onPress !== undefined && renderedText(node) === 'See day')!)
+    press(tree.hosts().find((node) => typeof node.props.onPress === 'function' && renderedText(node) === en.onboarding.flow.done.seeDay)!)
     await settle()
     expect(onFinish).toHaveBeenCalledTimes(1)
     tree.unmount()
   })
 
-  it('refuses the purchase offline with the reason, with the flag on', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('refuses the purchase offline and says so', async () => {
     mocks.online = false
     const tree = renderNavigation(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(renderedText(byTestId(tree, 'upgrade-orbit-line'))).toBe('I am offline right now.')
-    expect(byTestId(tree, 'upgrade-offline-reason')).toBeDefined()
+    expect(screenText(tree)).toContain('You are offline. Reconnect to manage billing.')
     press(byLabel(tree, 'Subscribe Annual, recommended')!)
     await settle()
     expect(mocks.purchase).not.toHaveBeenCalled()
     tree.unmount()
   })
 
-  it('shows Orbit in Parado over the skeleton while the plan loads, with no pitch heading and the see my day exit, with the flag on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('shows the plans skeleton while the plan loads, with no pitch heading', () => {
     mocks.plan = 'loading'
     const tree = renderNavigation(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
     const busy = tree.hosts().find((node) => (node.props.accessibilityState as { busy?: boolean } | undefined)?.busy === true)!
     expect(busy.props.accessibilityLabel).toBe('Loading...')
-    expect(orbitStates(tree)).toEqual(['parado'])
-    expect(headers(tree)).not.toContain('Orbit Pro')
-    expect(headers(tree)).toContain('Which plan?')
-    expect(tree.hosts().find((node) => (node.props as Record<string, unknown>).nativeID === 'onboarding-title')?.props.accessibilityRole).toBe('header')
-    expect(tree.hosts().some((node) => node.props.onPress !== undefined && renderedText(node) === 'See day')).toBe(true)
+    expect(orbitStates(tree)).toEqual([])
+    expect(headers(tree)).toEqual([])
     tree.unmount()
   })
 
-  it('lets Orbit name the plan read error and reads the plan again on retry, with the flag on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('names the plan read error and reads the plan again on retry', () => {
     mocks.plan = null
     const tree = renderNavigation(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(orbitStates(tree)).toEqual(['parado'])
     expect(screenText(tree)).toContain('I could not load your plan.')
     expect(headers(tree)).not.toContain('Orbit Pro')
-    expect(headers(tree)).toContain('Which plan?')
-    press(byLabel(tree, 'Try again')!)
+    press(tree.hosts().find((node) => node.props.onPress !== undefined && renderedText(node) === 'Try again')!)
     expect(mocks.retry).toHaveBeenCalledTimes(1)
-    tree.unmount()
-  })
-
-  it.each(['loading', null, 'Trial'] as const)('keeps the current %s state with no Orbit with the flag off', (plan) => {
-    mocks.plan = plan
-    if (plan === 'Trial') mocks.profile = createMockProfile({ plan: 'pro', hasProAccess: true, isTrialActive: true, trialEndsAt: '2099-01-01T00:00:00Z' })
-    const tree = renderNavigation(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(byTestId(tree, 'onboarding-orbit')).toBeUndefined()
-    expect(orbitStates(tree)).toEqual([])
-    expect(headers(tree)).toContain(plan === 'Trial' ? 'Orbit Pro is on' : 'Orbit Pro')
-    tree.unmount()
-  })
-
-  it('renders the current paywall with the flag off', () => {
-    const tree = renderNavigation(<OnboardingProStep onFinish={vi.fn(async () => {})} />)
-    expect(headers(tree)).toContain('Orbit Pro')
-    expect(byTestId(tree, 'upgrade-block')).toBeUndefined()
-    expect(byTestId(tree, 'upgrade-tier-yearly')).toBeDefined()
-    expect(byLabel(tree, 'Subscribe Annual, recommended')).toBeDefined()
     tree.unmount()
   })
 })

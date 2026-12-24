@@ -4,10 +4,18 @@ export interface MenuItem {
   label: string
   icon?: string
   destructive?: boolean
-  /** Present for a toggle item; exposes its selected state without changing selection on dismissal. */
+  /** Whether the item is on. In a menu where each item has it, the items are the values of one choice. In another menu, the item is a switch. */
   checked?: boolean
   disabled?: boolean
   badge?: string
+}
+
+export type MenuLayout = 'words' | 'grid' | 'rows'
+
+/** The shape of a menu in a sheet: a choice of one value is a line of words, actions with icons stand in two columns, and the rest is a list. */
+export function menuLayout(items: readonly MenuItem[]): MenuLayout {
+  if (items.length > 0 && items.every((item) => item.checked !== undefined)) return 'words'
+  return items.length > 3 && items.every((item) => item.icon) ? 'grid' : 'rows'
 }
 
 interface MenuBaseProps {

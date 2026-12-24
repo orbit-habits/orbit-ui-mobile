@@ -1,5 +1,4 @@
 "description" = "Veja seus hábitos de hoje";
-"today" = "Hoje";
 "tomorrow" = "Amanhã";
 "progress" = "%d de %d concluídos";
 "day" = "dia";
@@ -14,3 +13,5 @@
 "more" = "mais %d";
 "checklist" = "lista %@";
 "inside" = "+%d dentro";
+"refresh" = "Atualizar";
+"count" = "%d de %d";

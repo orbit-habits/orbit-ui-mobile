@@ -1,20 +1,21 @@
+import * as Menu from '@/components/ui/dropdown-menu'
 import React, { useEffect, useState } from 'react'
 import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { __emitKeyboardEvent, __resetTestHostConfig, __focusHost, __getFocusedNativeTag, __setWindowDimensions } from '../../test-mocks/react-native'
 import { Shell412 } from '@/components/shell/shell-412'
 import { Composer } from '@/components/shell/composer'
-import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
+import { SHELL_SCROLLER_CLEARANCE, useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { useShellScrollToTopSlot } from '@/components/shell/shell-scroll-to-top-slot'
 import { useShellComposerSlot } from '@/components/shell/shell-composer-slot'
 import { useShellNoticeSlot } from '@/hooks/use-shell-notice-slot'
 import ProgressScreen from '@/app/(tabs)/progress'
-import { Fab } from '@/components/ui/fab'
 import { Toast } from '@/components/ui/app-toast'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { clearPendingNotificationDeletes, queuePendingNotificationDelete } from '@/lib/pending-notification-deletes'
 import { createTokensV2 } from '@/lib/theme'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
+import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
@@ -64,7 +65,7 @@ describe('Shell412 mobile', () => {
       })
       const slot = findByTestId(tree, 'shell-notice')[0]!
       expect(slot.findAllByType(Toast)).toHaveLength(1)
-      expect(StyleSheet.flatten(slot.props.style)).toMatchObject({ paddingHorizontal: 16 })
+      expect(StyleSheet.flatten(slot.props.style)).toMatchObject({ paddingLeft: SCREEN_MARGIN.phone, paddingRight: SCREEN_MARGIN.phone })
       expect(StyleSheet.flatten(findByTestId(tree, 'shell-notice-content')[0]!.props.style)).toMatchObject({ gap: 12 })
     } finally {
       await TestRenderer.act(() => tree.unmount())
@@ -103,18 +104,18 @@ describe('Shell412 mobile', () => {
 
   it.each([320, 412, 840, 1600].flatMap(width => (['dark', 'light'] as const).flatMap(mode =>
     [en, ptBR].flatMap(words => [1, 2].map(fontScale => ({ width, mode, words, fontScale }))),
-  )))('retains floating coverage through notice, inset and keyboard transitions at $width/$mode/$fontScale', async ({ width, mode, words, fontScale }) => {
+  )))('keeps the list above the pinned controls through notice, inset and keyboard transitions at $width/$mode/$fontScale', async ({ width, mode, words, fontScale }) => {
     const viewport = { width, height: width === 840 ? 240 : 915 }
     __setWindowDimensions({ ...viewport, scale: 1, fontScale })
     appearance.currentTheme = mode
     safeArea.top = 0
     safeArea.bottom = 0
     const composer = <Composer state="idle" value="Draft" onChangeValue={vi.fn()} onSend={vi.fn()} suggestions={[]} words={words.shell.composer} />
-    const shell = (notice?: React.ReactNode) => <Shell412 header={<View style={{ height: 48 }} />}
-      composer={composer} notice={notice} fab={<Fab label={words.nav.createHabit} onClick={vi.fn()}><View /></Fab>}
+    const shell = (notice?: React.ReactNode) => <Shell412
+      composer={composer} notice={notice}
       tabBar={<View style={{ height: 80 }} />}><LongScrollSurface /></Shell412>
     let tree!: GeometryTree
-    await TestRenderer.act(() => { tree = TestRenderer.create(shell()) as GeometryTree })
+    await TestRenderer.act(() => { tree = TestRenderer.create(shell()) })
     try {
       const reportLayout = findByTestId(tree, 'shell-412')[0]!.props.onLayout as (event: { nativeEvent: { layout: { x: number; y: number; width: number; height: number } } }) => void
       await TestRenderer.act(() => reportLayout({ nativeEvent: { layout: { x: 0, y: 0, ...viewport } } }))
@@ -126,14 +127,9 @@ describe('Shell412 mobile', () => {
           for (const keyboard of ['keyboardDidShow', 'keyboardDidHide'] as const) {
             await TestRenderer.act(() => __emitKeyboardEvent(keyboard))
             const boxes = measureSafeArea(tree.toJSON(), host => host.props.testID, viewport)
-            const fab = boxes.get('fab')!
             const list = boxes.get('floating-list')!
             const bottomChrome = boxes.get('shell-bottom')!
             expect(list.bottom, 'viewport reaches real controls').toBe(bottomChrome.top)
-            expect(fab.top, 'target remains inside list viewport').toBeGreaterThanOrEqual(list.top)
-            expect(fab.bottom, 'target clears pinned controls').toBe(list.bottom - 16)
-            expect(fab.width).toBe(60)
-            expect(fab.left + fab.width).toBe((width - Math.min(width, 740)) / 2 + Math.min(width, 740) - 16)
             expect(tree.root.findAll(node => String(node.type) === 'TextInput')[0]).toBe(input)
             const bottomInset = StyleSheet.flatten(findByTestId(tree, 'shell-bottom')[0]!.props.style as ViewStyle).paddingBottom as number
             const outerInset = StyleSheet.flatten(findByTestId(tree, 'shell-412')[0]!.props.style as ViewStyle).paddingBottom as number | undefined
@@ -144,45 +140,36 @@ describe('Shell412 mobile', () => {
     } finally { await TestRenderer.act(() => tree.unmount()) }
   })
 
-  it.each([false, true])('extends the actual list through the floating FAB region with notice=%s', async (withNotice) => {
+  it.each([false, true])('ends the list at the pinned controls and clears its last content with notice=%s', async (withNotice) => {
     __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 })
     let tree!: GeometryTree
     await TestRenderer.act(() => {
-      tree = TestRenderer.create(<Shell412 header={<View style={{ height: 48 }} />}
+      tree = TestRenderer.create(<Shell412
         composer={<Composer state="idle" value="" onChangeValue={vi.fn()} onSend={vi.fn()} suggestions={[]}
           words={{ placeholder: 'Ask Astra', send: 'Send', paste: 'Paste', nothingToPaste: 'Nothing to paste', clear: 'Clear message', actions: 'Attach', suggestionsLabel: 'Suggestions' }} />}
         notice={withNotice ? <Toast kind="neutral" message="Saved" persistent /> : undefined}
-        fab={<Fab label="Create" onClick={vi.fn()}><View /></Fab>}
-        tabBar={<View style={{ height: 80 }} />}><LongScrollSurface /></Shell412>) as GeometryTree
+        tabBar={<View style={{ height: 80 }} />}><LongScrollSurface /></Shell412>)
     })
     try {
       const boxes = measureSafeArea(tree.toJSON(), host => host.props.testID)
       const scroller = boxes.get('shell-scroller')!
       const list = boxes.get('floating-list')!
-      const fab = boxes.get('fab')!
       const anchor = boxes.get(withNotice ? 'shell-notice' : 'shell-composer-band')!
-      const bottom = boxes.get('shell-bottom')!
       const style = (id: string) => StyleSheet.flatten(findByTestId(tree, id)[0]!.props.style) as ViewStyle
       const clearance = StyleSheet.flatten(findByTestId(tree, 'floating-list')[0]!.props.contentContainerStyle as ViewStyle).paddingBottom as number
       const content = boxes.get('long-content')!
       const maximumScroll = Math.max(0, content.bottom + clearance - list.bottom)
-      expect.soft(fab.width, 'original target size').toBe(60)
-      expect.soft(fab.bottom, 'FAB stays above actual pinned controls').toBeLessThanOrEqual(anchor.top - 16)
-      expect.soft(fab.left + fab.width, 'original trailing inset').toBe(396)
-      expect.soft(clearance, 'list retains end clearance').toBeGreaterThanOrEqual(fab.bottom - fab.top + 16)
-      expect.soft(content.bottom - maximumScroll, 'last content clears the FAB at scroll end').toBeLessThanOrEqual(fab.top - 16)
-      expect.soft(style('composer-idle').backgroundColor, 'opaque composer').toBe(createTokensV2('purple', 'dark').bg)
-      if (withNotice) expect.soft(style('toast-neutral').backgroundColor, 'opaque notice').toBe(createTokensV2('purple', 'dark').bgSheet)
-      expect.soft(scroller.bottom, 'list viewport reaches the pinned controls anchor underneath the floating FAB').toBeGreaterThanOrEqual(anchor.top)
-      expect.soft(list.bottom, 'actual list viewport contains the FAB vertical band').toBeGreaterThanOrEqual(fab.bottom)
-      const opaqueBand = style('shell-bottom').backgroundColor !== undefined && style('shell-bottom').backgroundColor !== 'transparent'
-        && bottom.width >= 411 && bottom.top <= fab.top && bottom.bottom >= fab.bottom
-      expect.soft(opaqueBand, 'no full-width opaque bottom ancestor covers the FAB-only list band').toBe(false)
+      expect.soft(clearance, 'list retains end clearance').toBe(SHELL_SCROLLER_CLEARANCE)
+      expect.soft(content.bottom - maximumScroll, 'last content clears the controls at scroll end').toBeLessThanOrEqual(anchor.top - SHELL_SCROLLER_CLEARANCE)
+      expect.soft(style('shell-bottom').backgroundColor, 'opaque bottom chrome').toBe(createTokensV2('purple', 'dark').bg)
+      expect.soft(findByTestId(tree, 'shell-bottom')[0]!.findAll(node => node.props.testID === (withNotice ? 'toast-neutral' : 'composer-idle')).length, 'the control is inside it').toBeGreaterThan(0)
+      expect.soft(scroller.bottom, 'no control covers the list').toBe(anchor.top)
+      expect.soft(list.bottom).toBe(scroller.bottom)
     } finally { await TestRenderer.act(() => tree.unmount()) }
   })
 
   it.each([[412, 915], [480, 915], [840, 900], [1100, 900], [1352, 915], [1200, 1600], [1600, 1200], [740, 240]])(
-    'preserves composer input focus, its clear action and expanded menu across FAB changes at %i by %i', async (width, height) => {
+    'preserves composer input focus, its clear action and expanded menu across notice changes at %i by %i', async (width, height) => {
       __setWindowDimensions({ width, height, scale: 1, fontScale: 1 })
       const onChangeValue = vi.fn()
       const onSend = vi.fn()
@@ -193,10 +180,9 @@ describe('Shell412 mobile', () => {
           onAttachFile={vi.fn()} attachWords={{ file: 'Document', image: 'Photo', trayLabel: 'Attachments', remove: name => `Remove ${name}` }} />
       }
       const composer = <DraftComposer />
-      const shell = (floating: boolean, notice?: React.ReactNode) => <Shell412 composer={composer} notice={notice} tabBar={React.createElement('TabBar')}
-        fab={floating ? React.createElement('Fab') : undefined} />
+      const shell = (notice?: React.ReactNode) => <Shell412 composer={composer} notice={notice} tabBar={React.createElement('TabBar')} />
       let tree!: ReactTestRenderer
-      await TestRenderer.act(() => { tree = TestRenderer.create(shell(true)) })
+      await TestRenderer.act(() => { tree = TestRenderer.create(shell()) })
       try {
         const textInput = () => tree.root.findAll(node => String(node.type) === 'TextInput')[0]!
         const input = textInput()
@@ -204,21 +190,23 @@ describe('Shell412 mobile', () => {
         const actions = () => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'Attach')[0]!
         const expanded = () => (actions().props.accessibilityState as { expanded: boolean }).expanded
         await TestRenderer.act(() => __focusHost(nativeTag))
-        const clear = tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'Clear message')
-        expect(clear).toHaveLength(1)
-        await TestRenderer.act(() => (clear[0]!.props.onPress as () => void)())
+        expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'Clear message')).toHaveLength(0)
+        await TestRenderer.act(() => (actions().props.onPress as () => void)())
+        const menu = tree.root.findAllByType(Menu.Content)
+        expect(menu).toHaveLength(1)
+        expect(menu[0]!.props.items).toContainEqual(expect.objectContaining({ id: 'clear', label: 'Clear message' }))
+        await TestRenderer.act(() => (menu[0]!.props.onSelect as (id: string) => void)('clear'))
         expect(onChangeValue).toHaveBeenCalledExactlyOnceWith('')
         expect(textInput().props.value).toBe('')
         expect(__getFocusedNativeTag()).toBe(nativeTag)
         expect(onSend).not.toHaveBeenCalled()
         await TestRenderer.act(() => (textInput().props.onChangeText as (value: string) => void)('Keep this draft'))
-        await TestRenderer.act(() => (actions().props.onPress as () => void)())
         expect(__getFocusedNativeTag()).toBe(nativeTag)
         expect(expanded()).toBe(true)
-        for (const [floating, notice] of [[false, undefined], [true, <></>], [true, <View key="tall" style={{ height: 160 }} />], [true, undefined]] as const) {
-          await TestRenderer.act(() => tree.update(shell(floating, notice)))
+        for (const notice of [<></>, <View key="tall" style={{ height: 160 }} />, undefined]) {
+          await TestRenderer.act(() => tree.update(shell(notice)))
           expect.soft(textInput() === input, 'same mounted input').toBe(true)
-          expect.soft(textInput().props.value, 'draft survives FAB changes').toBe('Keep this draft')
+          expect.soft(textInput().props.value, 'draft survives notice changes').toBe('Keep this draft')
           expect.soft(__getFocusedNativeTag(), 'input keeps native focus').toBe(nativeTag)
           expect.soft(expanded(), 'menu stays expanded').toBe(true)
         }
@@ -232,12 +220,11 @@ describe('Shell412 mobile', () => {
       return null
     }
     let tree!: ReactTestRenderer
-    await TestRenderer.act(() => { tree = TestRenderer.create(<Shell412 header={React.createElement('Header')} fab={React.createElement('Fab')} tabBar={React.createElement('Tabs')}><RegisteredPill /></Shell412>) })
+    await TestRenderer.act(() => { tree = TestRenderer.create(<Shell412 tabBar={React.createElement('Tabs')}><RegisteredPill /></Shell412>) })
     const slot = findByTestId(tree, 'shell-scroll-to-top')[0]!
     expect(StyleSheet.flatten(slot.props.style)).toMatchObject({ position: 'absolute', top: 8, left: 0, right: 0, alignItems: 'center' })
     expect(slot.props.pointerEvents).toBe('box-none')
     expect(findByTestId(tree, 'shell-scroller')[0]!.findAll((node) => node === slot)).toHaveLength(1)
-    expect(findByTestId(tree, 'shell-fab')[0]!.findAll((node) => node === slot)).toHaveLength(0)
     await TestRenderer.act(() => tree.update(<Shell412 nav={false} />))
     expect(findByTestId(tree, 'shell-scroll-to-top')).toHaveLength(0)
     await TestRenderer.act(() => tree.update(<Shell412 nav={false} scrollToTop={React.createElement('Pill')} />))
@@ -251,12 +238,12 @@ describe('Shell412 mobile', () => {
     __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
-      tree = TestRenderer.create(<Shell412 header={<ScrollSurface />} tabBar={<ScrollSurface />} composer={<ScrollSurface />} fab={<ScrollSurface />} conversation={<ScrollSurface />} conversationLabel="Conversation"><ScrollSurface /></Shell412>)
+      tree = TestRenderer.create(<Shell412 tabBar={<ScrollSurface />} composer={<ScrollSurface />} conversation={<ScrollSurface />} conversationLabel="Conversation"><ScrollSurface /></Shell412>)
     })
     const background = findByTestId(tree, 'shell-background')[0]!
     expect(StyleSheet.flatten(background.props.style)).toMatchObject({ alignSelf: 'center', width: '100%' })
     expect(StyleSheet.flatten(findByTestId(tree, 'shell-conversation')[0]!.props.style)).toMatchObject({ alignSelf: 'center', width: '100%' })
-    for (const testID of ['shell-header', 'shell-scroller', 'shell-tab-bar', 'shell-fab']) {
+    for (const testID of ['shell-scroller', 'shell-tab-bar']) {
       expect(background.findAll((node) => typeof node.type === 'string' && node.props.testID === testID)).toHaveLength(1)
     }
     await TestRenderer.act(() => tree.update(<></>))
@@ -290,7 +277,7 @@ describe('Shell412 mobile', () => {
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
       tree = TestRenderer.create(
-        <Shell412 notice={React.createElement('Notice')} composer={React.createElement('Composer')} fab={React.createElement('Fab')} tabBar={React.createElement('TabBar')} />,
+        <Shell412 notice={React.createElement('Notice')} composer={React.createElement('Composer')} tabBar={React.createElement('TabBar')} />,
       )
     })
     const bottom = findByTestId(tree, 'shell-bottom')[0]!
@@ -308,26 +295,7 @@ describe('Shell412 mobile', () => {
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<Shell412 notice={React.createElement('Notice')} tabBar={React.createElement('TabBar')} />)
     })
-    expect(StyleSheet.flatten(findByTestId(tree, 'shell-notice')[0]!.props.style)).toMatchObject({ paddingHorizontal: 16 })
-    await TestRenderer.act(() => tree.update(<></>))
-  })
-
-  it('floats the FAB without reserving a band or drawing a hairline', async () => {
-    let tree!: ReactTestRenderer
-    await TestRenderer.act(() => {
-      tree = TestRenderer.create(<Shell412 composer={React.createElement('Composer')} fab={React.createElement('Fab')} tabBar={React.createElement('TabBar')}><ScrollSurface /></Shell412>)
-    })
-    const band = StyleSheet.flatten(findByTestId(tree, 'shell-fab-band')[0]?.props.style as ViewStyle)
-    expect(band).toMatchObject({ position: 'absolute', height: 96, bottom: 0, right: 0, left: 0 })
-    expect(findByTestId(tree, 'astra-button')).toHaveLength(0)
-    expect(band).not.toHaveProperty('borderTopWidth')
-    expect(band.backgroundColor, 'floating free space is transparent').toBeUndefined()
-    expect(findByTestId(tree, 'shell-fab')[0]?.props.pointerEvents, 'overlay wrapper passes free-space touches').toBe('box-none')
-    expect(findByTestId(tree, 'shell-fab-band')[0]?.props.pointerEvents).toBe('box-none')
-    expect(findByTestId(tree, 'shell-scroller')[0]?.findAll((node) => typeof node.type === 'string' && node.props.testID === 'shell-fab')).toHaveLength(1)
-    expect(StyleSheet.flatten(findByTestId(tree, 'shell-bottom')[0]?.props.style)).not.toHaveProperty('borderTopWidth')
-    expect(StyleSheet.flatten(findByTestId(tree, 'shell-fab-column')[0]?.props.style)).toMatchObject({ bottom: 16, right: 16 })
-    expect(StyleSheet.flatten(findByTestId(tree, 'scroll-surface')[0]?.props.contentContainerStyle)).toMatchObject({ paddingBottom: 96 })
+    expect(StyleSheet.flatten(findByTestId(tree, 'shell-notice')[0]!.props.style)).toMatchObject({ paddingLeft: SCREEN_MARGIN.phone, paddingRight: SCREEN_MARGIN.phone })
     await TestRenderer.act(() => tree.update(<></>))
   })
 
@@ -335,7 +303,7 @@ describe('Shell412 mobile', () => {
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
       tree = TestRenderer.create(navigationEnabled ? (
-        <Shell412 tabBar={React.createElement('TabBar')} fab={React.createElement('Fab')}>
+        <Shell412 tabBar={React.createElement('TabBar')}>
           <ScrollSurface />
         </Shell412>
       ) : (
@@ -347,7 +315,7 @@ describe('Shell412 mobile', () => {
 
     const scroller = findByTestId(tree, 'shell-scroller')[0]
     expect(StyleSheet.flatten(scroller?.props.style)).not.toHaveProperty('paddingBottom')
-    expect(StyleSheet.flatten(findByTestId(tree, 'scroll-surface')[0]?.props.contentContainerStyle)).toMatchObject({ paddingBottom: 96 })
+    expect(StyleSheet.flatten(findByTestId(tree, 'scroll-surface')[0]?.props.contentContainerStyle)).toMatchObject({ paddingBottom: SHELL_SCROLLER_CLEARANCE })
     expect(findByTestId(tree, 'shell-bottom')).toHaveLength(1)
     await TestRenderer.act(() => tree.update(<></>))
   })
@@ -458,10 +426,10 @@ describe('Shell412 mobile', () => {
     expect(tree.root.findAll((node) => typeof node.type === 'string' && String(node.type) === 'SafeAreaView')).toHaveLength(0)
     await TestRenderer.act(() => tree.update(<></>))
   })
-  it.each([true, false])('owns the top inset above header and content with navigation=%s', async (nav) => {
+  it.each([true, false])('owns the top inset above the content with navigation=%s', async (nav) => {
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
-      tree = TestRenderer.create(<Shell412 {...(nav ? { tabBar: null } : { nav: false as const, safeAreaTop: true })} header={React.createElement('AppBar')}>{React.createElement('Screen')}</Shell412>)
+      tree = TestRenderer.create(<Shell412 {...(nav ? { tabBar: null } : { nav: false as const, safeAreaTop: true })}>{React.createElement('Screen')}</Shell412>)
     })
     const background = findByTestId(tree, 'shell-background')[0]
     expect(StyleSheet.flatten(background?.props.style)).toMatchObject({ paddingTop: 24 })
@@ -574,7 +542,7 @@ describe('Shell412 mobile', () => {
     expect(tree.root.findAll((node) => String(node.type) === 'AttachmentTray')).toHaveLength(0)
   })
 
-  it('owns the notice, composer, tab bar, FAB, and Android safe-area bottom', async () => {
+  it('owns the notice, composer, tab bar and Android safe-area bottom', async () => {
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
       tree = TestRenderer.create(
@@ -582,7 +550,7 @@ describe('Shell412 mobile', () => {
           notice={React.createElement('Notice')}
           composer={React.createElement('Composer')}
           tabBar={React.createElement('TabBar')}
-          fab={React.createElement('Fab')}
+         
         >
           {React.createElement('Screen')}
         </Shell412>,
@@ -592,7 +560,6 @@ describe('Shell412 mobile', () => {
     expect(findByTestId(tree, 'shell-notice')).toHaveLength(1)
     expect(findByTestId(tree, 'shell-pinned-slot')).toHaveLength(1)
     expect(findByTestId(tree, 'shell-tab-bar')).toHaveLength(1)
-    expect(findByTestId(tree, 'shell-fab')).toHaveLength(1)
     expect(findByTestId(tree, 'shell-bottom')[0]?.props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ paddingBottom: 24 })]),
     )
@@ -606,41 +573,28 @@ describe('Shell412 mobile', () => {
 
     const bottom = findByTestId(tree, 'shell-bottom')[0]
     const composerBand = findByTestId(tree, 'shell-composer-band')[0]
-    const fabBand = findByTestId(tree, 'shell-fab-band')[0]
     const tabBar = findByTestId(tree, 'shell-tab-bar')[0]
-    const fab = findByTestId(tree, 'shell-fab-column')[0]
     const notice = findByTestId(tree, 'shell-notice')[0]
     expect(composerBand?.findAll((node) => typeof node.type === 'string' && node.props.testID === 'shell-pinned-slot')).toHaveLength(1)
-    expect(composerBand?.findAll((node) => typeof node.type === 'string' && node.props.testID === 'shell-fab')).toHaveLength(0)
-    expect(fabBand?.findAll((node) => typeof node.type === 'string' && node.props.testID === 'shell-fab')).toHaveLength(1)
-    expect(StyleSheet.flatten(fabBand?.props.style)).toMatchObject({ position: 'absolute', height: 96, bottom: 0 })
-    expect(bottom?.findAll((node) => typeof node.type === 'string' && ['shell-fab-band', 'shell-notice', 'shell-composer-band'].includes(node.props.testID as string)).map((node) => node.props.testID)).toEqual([
+    expect(bottom?.findAll((node) => typeof node.type === 'string' && ['shell-notice', 'shell-composer-band'].includes(node.props.testID as string)).map((node) => node.props.testID)).toEqual([
       'shell-notice', 'shell-composer-band',
     ])
     expect(bottom?.findAll((node) => typeof node.type === 'string' && node.props.testID === notice?.props.testID)).toHaveLength(1)
     expect(bottom?.findAll((node) => typeof node.type === 'string' && node.props.testID === tabBar?.props.testID)).toHaveLength(1)
-    expect(StyleSheet.flatten(fab?.props.style)).toMatchObject({
-      bottom: 16,
-      position: 'absolute',
-      right: 16,
-    })
   })
 
-  it('anchors the FAB above the composer when the notice is empty', async () => {
+  it('keeps an empty notice above the composer', async () => {
     let tree!: ReactTestRenderer
     await TestRenderer.act(() => {
       tree = TestRenderer.create(
-        <Shell412 notice={<></>} composer={React.createElement('Composer')} tabBar={React.createElement('TabBar')} fab={React.createElement('Fab')}>
+        <Shell412 notice={<></>} composer={React.createElement('Composer')} tabBar={React.createElement('TabBar')}>
           {React.createElement('Screen')}
         </Shell412>,
       )
     })
     const bottom = findByTestId(tree, 'shell-bottom')[0]
     const composerBand = findByTestId(tree, 'shell-composer-band')[0]
-    const fabBand = findByTestId(tree, 'shell-fab-band')[0]
-    expect(fabBand?.findAll((node) => typeof node.type === 'string' && node.props.testID === 'shell-fab')).toHaveLength(1)
-    expect(composerBand?.findAll((node) => typeof node.type === 'string' && node.props.testID === 'shell-fab')).toHaveLength(0)
-    expect(bottom?.findAll((node) => typeof node.type === 'string' && ['shell-fab-band', 'shell-notice', 'shell-composer-band'].includes(node.props.testID as string)).map((node) => node.props.testID)).toEqual([
+    expect(bottom?.findAll((node) => typeof node.type === 'string' && ['shell-notice', 'shell-composer-band'].includes(node.props.testID as string)).map((node) => node.props.testID)).toEqual([
       'shell-notice', 'shell-composer-band',
     ])
   })
@@ -722,7 +676,6 @@ describe('Shell412 mobile', () => {
     await TestRenderer.act(() => {
       tree = TestRenderer.create(
         <Shell412
-          header={React.createElement('View', { testID: 'header-content' })}
           tabBar={React.createElement('View', { testID: 'tab-bar-content' })}
           conversation={React.createElement('Conversation')}
           conversationLabel="Astra conversation"
@@ -741,7 +694,6 @@ describe('Shell412 mobile', () => {
     expect(background?.props.importantForAccessibility).toBe(
       'no-hide-descendants',
     )
-    expect(background?.findAll((node) => node.props.testID === 'header-content')).toHaveLength(1)
     expect(background?.findAll((node) => node.props.testID === 'tab-bar-content')).toHaveLength(1)
     expect(background?.findAll((node) => node.props.testID === 'sheets-content')).toHaveLength(1)
     expect(findByTestId(tree, 'shell-scroller')[0]?.props.importantForAccessibility).toBeUndefined()

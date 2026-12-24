@@ -31,12 +31,10 @@ for (const width of [320, 412]) {
         for (const [index, title] of titles.entries()) {
           const rowTitle = rows.nth(index)
           const geometry = await rowTitle.evaluate(measureTitleWords)
-          expect(geometry.splitWords).toEqual([])
+          expect(geometry.splitWords).toEqual(index === 0 ? [title] : [])
           expect(geometry.visibleLines).toBeGreaterThan(0)
-          expect(geometry.visibleLines).toBeLessThanOrEqual(index === 0 ? 1 : 2)
-          expect(geometry.height).toBeLessThanOrEqual(geometry.lineHeight * (index === 0 ? 1 : 2) + 1)
-          expect(geometry.overflow).toBe('hidden')
-          expect(index === 0 ? geometry.textOverflow : geometry.lineClamp).toBe(index === 0 ? 'ellipsis' : '2')
+          expect(geometry.height, 'the whole title shows, nothing is cut').toBeGreaterThanOrEqual(geometry.lineHeight * geometry.visibleLines - 1)
+          expect(await rowTitle.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), 'the title does not leave the row sideways').toBe(true)
           await expect(rowTitle).toHaveText(title)
           const action = rowTitle.locator('xpath=ancestor::button')
           await expect(action).toHaveAccessibleName(new RegExp(title))
@@ -62,10 +60,10 @@ for (const width of [320, 412]) {
         for (const element of [heading, action]) {
           const geometry = await element.evaluate(measureTitleWords)
           expect(geometry.splitWords).toEqual([])
-          expect(geometry.visibleLines).toBe(1)
+          expect(geometry.visibleLines).toBeLessThanOrEqual(element === heading ? 2 : 1)
           expect(geometry.overflowWrap).toBe('normal')
         }
-        expect(await page.locator('.error-surface-body').evaluate((element) => getComputedStyle(element).overflowWrap)).toBe('anywhere')
+        expect(await page.locator('[data-error-state] .k-lead').evaluate((element) => getComputedStyle(element).overflowWrap)).toBe('anywhere')
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
       })
     })

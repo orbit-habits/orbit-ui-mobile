@@ -25,8 +25,6 @@ export const goalFormSchema = z.object({
   type: z.enum(['Standard', 'Streak']).optional().default('Standard'),
 })
 
-export type GoalFormData = z.infer<typeof goalFormSchema>
-
 export function validateGoalForm(
   title: string,
   targetValue: number | null | undefined,

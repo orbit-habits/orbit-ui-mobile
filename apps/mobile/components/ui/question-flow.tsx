@@ -49,12 +49,6 @@ function FlowHeader({ props, wide }: Readonly<{ props: FlowHeaderProps; wide: bo
   )
 }
 
-/** The header of a flow before its first question mounts, so the first frame of a screen already has its close control. */
-export function QuestionFlowPlaceholder({ closeLabel, onClose }: Readonly<{ closeLabel: string; onClose: () => void }>) {
-  const { width } = useWindowDimensions()
-  return <FlowHeader wide={width >= WIDE_WIDTH} props={{ position: 0, total: 0, progressLabel: '', backLabel: '', closeLabel, onClose }} />
-}
-
 function useKeyboardOpen() {
   const [open, setOpen] = useState(false)
   useEffect(() => {

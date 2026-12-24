@@ -41,7 +41,7 @@ return { useBulkCreateHabits: () => ({ mutateAsync: mutations.breakdown, isPendi
 vi.mock('@/hooks/use-resolve-clarification', () => ({ useResolveClarification: () => ({ mutateAsync: mutations.clarification, isPending: false }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { uses24HourClock: false } }) }))
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
-vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
+vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 
 
 type ChatController = Parameters<typeof AstraConversation>[0]['chat']
@@ -212,7 +212,7 @@ it.each(['following', 'before keyboard', 'while queued'])('keeps following reply
 
 it('keeps the completed trace after its own reply blocks and request', async () => {
   await act(() => { tree = create(<CardConversation operations={['revise']} />) })
-  const nodes = tree.root.findAll(node => (typeof node.type === 'string' && ['thinking-trace-completed', 'block-frame-resting'].includes(String(node.props.testID)))
-    || ((node.type as unknown) === 'Markdown' && node.props.children === 'My request'))
-  expect(nodes.map(node => node.props.testID ?? 'request')).toEqual(['request', 'block-frame-resting', 'thinking-trace-completed'])
+  const nodes = tree.root.findAll(node => (typeof node.type === 'string' && ['thinking-trace-completed', 'pending-band', 'block-frame-resting'].includes(String(node.props.testID)))
+    || (['Markdown', 'Text'].includes(String(node.type)) && node.props.children === 'My request'))
+  expect(nodes.map(node => node.props.testID ?? 'request')).toEqual(['request', 'pending-band', 'thinking-trace-completed'])
 })

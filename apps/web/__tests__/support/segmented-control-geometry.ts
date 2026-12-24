@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 
 export function measureSplitSegmentWords(): string[] {
-  return [...document.querySelectorAll('[role="radio"] > span:not([aria-hidden="true"]), [data-segmented-control] [data-menu-trigger] > span, [role="menu"] .orbit-menu-label')].flatMap((label) => {
+  return [...document.querySelectorAll('[data-segmented-control] [role="radio"], [data-segmented-control] [data-menu-trigger] > span, [role="menu"] .orbit-menu-label')].flatMap((label) => {
     const text = label.firstChild!
     return [...text.textContent!.matchAll(/\S+/g)].filter((word) => {
       const range = document.createRange()
@@ -23,17 +23,16 @@ async function buildBrowserBundle() {
       import en from '@orbit/shared/i18n/en.json';
       import ptBR from '@orbit/shared/i18n/pt-BR.json';
       import { SegmentedControl } from './components/ui/segmented-control';
-      for (const group of [...document.querySelectorAll('[role="radiogroup"]')]) {
+      for (const original of [...document.querySelectorAll('[data-segmented-control]')]) {
+        const group = original.querySelector('[role="radiogroup"]');
+        const trigger = original.querySelector('[data-menu-trigger]');
+        const labels = [...original.querySelectorAll('[data-view-measure] > span')].map((word) => word.textContent);
         const props = {
-          label: group.getAttribute('aria-label'),
-          fullWidth: group.classList.contains('w-full'),
-          disabled: group.getAttribute('aria-disabled') === 'true',
-          options: [...group.querySelectorAll('[role="radio"]')].map(option => ({
-            value: option.value, label: option.textContent, disabled: option.disabled,
-          })),
-          value: group.querySelector('[aria-checked="true"]')?.value,
+          label: group ? group.getAttribute('aria-label') : trigger.getAttribute('aria-label').replace(/: [^:]*$/, ''),
+          disabled: original.querySelector('[data-disabled]') !== null,
+          options: labels.map((label) => ({ value: label, label })),
+          value: original.querySelector('[aria-checked="true"], [aria-current="true"]')?.textContent,
         };
-        const original = group.closest('[data-segmented-control]') ?? group;
         const host = document.createElement('div');
         host.style.display = 'block';
         host.style.width = '100%';

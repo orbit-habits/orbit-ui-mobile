@@ -3,24 +3,26 @@
 <resources>
     <!-- WHY: bg. -->
     <color name="widget_bg">#09090B</color>
-    <!-- WHY: bg-card flattened over bg. -->
-    <color name="widget_card">#131315</color>
-    <!-- WHY: bg-well flattened over bg. -->
-    <color name="widget_well">#1D1D1F</color>
-    <!-- WHY: hairline-ghost flattened over bg-card. -->
-    <color name="widget_hairline">#2B2B2D</color>
+    <!-- WHY: bg-elev. -->
+    <color name="widget_card">#1B1B1F</color>
+    <!-- WHY: bg-elev-2. -->
+    <color name="widget_well">#2A2A2F</color>
+    <!-- WHY: hairline-strong flattened over bg-elev. -->
+    <color name="widget_hairline">#3F3F43</color>
     <!-- WHY: fg-1. -->
     <color name="widget_fg_1">#F4F4F6</color>
     <!-- WHY: fg-2. -->
-    <color name="widget_fg_2">#C9C9CC</color>
+    <color name="widget_fg_2">#C2C2C7</color>
     <!-- WHY: fg-3. -->
-    <color name="widget_fg_3">#8F8F93</color>
+    <color name="widget_fg_3">#929298</color>
     <!-- WHY: fg-4. -->
-    <color name="widget_fg_4">#5D5D60</color>
+    <color name="widget_fg_4">#77777D</color>
     <!-- WHY: track-empty. -->
-    <color name="widget_track_empty">#8B8B8E</color>
+    <color name="widget_track_empty">#8B8B90</color>
+    <!-- WHY: primary. -->
+    <color name="widget_primary">#C4530F</color>
     <!-- WHY: primary-text. -->
     <color name="widget_streak_text">#ED773E</color>
-    <!-- WHY: status-overdue. -->
-    <color name="widget_overdue">#FE9A00</color>
+    <!-- WHY: status-overdue-text. -->
+    <color name="widget_overdue">#ED773E</color>
 </resources>

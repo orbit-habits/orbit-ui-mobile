@@ -21,11 +21,15 @@ test('a habit deleted elsewhere while its detail is open shows the unavailable s
   expect((await page.request.delete(`/api/habits/${id}`)).ok()).toBe(true)
   await comeBackToTab(page)
 
-  await expect(page.getByText('I could not load this habit.')).toBeVisible()
+  await expect(page.getByText('It was deleted, or the link is old.')).toBeVisible()
   const noticeShown = await goneNotice.first().waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false)
   expect(noticeShown, 'the detail screen toasts its own missing habit').toBe(false)
 
-  await page.getByRole('textbox', { name: 'What would you like to do?' }).fill('Plan my week')
+  await page.getByRole('button', { name: 'See today' }).or(page.getByRole('link', { name: 'See today' })).first().click()
+  await expect(page).toHaveURL(/\/$/)
+  const talk = page.getByRole('button', { name: 'Talk to Orbit' })
+  if (await talk.isVisible()) await talk.click()
+  else await page.goto('/?astra=open')
   const conversation = page.getByRole('dialog', { name: 'Orbit' })
   await expect(conversation).toBeVisible()
   await expect(goneNotice).toHaveCount(0)

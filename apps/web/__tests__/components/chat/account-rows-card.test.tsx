@@ -15,7 +15,7 @@ vi.mock('next-intl', async (importActual) => {
   const actual = await importActual<typeof import('next-intl')>()
   return { ...actual, useLocale: () => rewardState.locale || 'pt-BR', useTranslations: () => (key: string, params?: Record<string, string | number>) => rewardState.locale ? (() => { const translate = actual.createTranslator({ locale: rewardState.locale, messages: rewardState.locale === 'en' ? en : ptBR }); return translate(key as Parameters<typeof translate>[0], params) })() : key }
 })
-vi.mock('@/components/ui/block-frame', () => ({ BlockFrame: ({ title, body, actions }: BlockFrameProps) => <section><h2>{title}</h2>{body}{actions}</section> }))
+vi.mock('@/components/chat/block-frame', () => ({ BlockFrame: ({ title, body, actions }: BlockFrameProps) => <section><h2>{title}</h2>{body}{actions}</section> }))
 
 describe('Astra account rows on web', () => {
   beforeEach(() => {

@@ -1,6 +1,8 @@
 import React from 'react'
 import { View } from 'react-native'
 import { act, create } from 'react-test-renderer'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { profileKeys } from '@orbit/shared/query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
@@ -20,6 +22,11 @@ let tree: GeometryTree | null = null
 afterEach(async () => { if (tree) await act(() => tree!.unmount()); tree = null })
 
 const noop = () => {}
+function clientWithProfile() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client.setQueryData(profileKeys.detail(), { name: 'Ada', email: 'ada.lovelace@example.com' })
+  return client
+}
 const challenge = { kind: 'challenge', checking: false, code: '', codeFocusRequest: undefined, cooldownSeconds: 42, email: 'ada.lovelace@example.com', expired: false, onCancel: noop, onCodeChange: noop, onConfirm: noop, onResend: noop, requestError: null, requesting: false } as const
 const states: Record<string, { stepKey: string; state: GuidedStepUpState }> = {
   'code question': { stepKey: 'code', state: challenge },
@@ -28,17 +35,21 @@ const states: Record<string, { stepKey: string; state: GuidedStepUpState }> = {
   'account closes': { stepKey: 'done', state: { kind: 'success', scheduledAt: '2026-09-24T03:00:00Z', deletionDate: '24 de setembro de 2026', showProNotice: true, onSignOut: noop } },
 }
 
-describe.each([320, 360, 384, 412])('the guided step-up block at %i px', (width) => {
-  it.each(Object.keys(states).flatMap((name) => (['pt-BR', 'en'] as const).map((language) => ({ name, language }))))('centres the $name block between the header and the primary action in $language', async ({ name, language }) => {
+describe.each([320, 360, 384, 412])('the guided step-up screen at %i px', (width) => {
+  it.each(Object.keys(states).flatMap((name) => (['pt-BR', 'en'] as const).map((language) => ({ name, language }))))('keeps the title above its buttons, whole inside the window, in $name in $language', async ({ name, language }) => {
     mocks.language = language
-    const { stepKey, state } = states[name]!
+    const { state } = states[name]!
     __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
-    await act(() => { tree = create(<View style={{ width, height: HEIGHT }}><GuidedStepUp operation="delete" state={state} /></View>) as GeometryTree })
-    const boxes = measureSafeArea(tree!.toJSON(), (host) => host.type === 'ScrollView' ? 'free-area' : host.props.testID === `question-flow-step-${stepKey}` ? 'block' : undefined, { width, height: HEIGHT })
-    const free = boxes.get('free-area')!
-    const block = boxes.get('block')!
-    expect(free.bottom - free.top).toBeGreaterThan(block.bottom - block.top)
-    expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
-    expect(tree!.root.findAll((node) => (node.props as { testID?: string }).testID === 'orbit-mascot')).toHaveLength(0)
+    await act(() => { tree = create(<QueryClientProvider client={clientWithProfile()}><View style={{ width, height: HEIGHT }}><GuidedStepUp operation="delete" state={state} /></View></QueryClientProvider>) })
+    const boxes = measureSafeArea(tree!.toJSON(), (host) => host.props.accessibilityRole === 'header' ? 'title' : host.props.accessibilityRole === 'button' ? 'button' : undefined, { width, height: HEIGHT })
+    const title = boxes.get('title')!
+    const button = boxes.get('button')!
+    expect(title.top).toBeGreaterThanOrEqual(0)
+    expect(title.left).toBeGreaterThanOrEqual(0)
+    expect(title.left + title.width).toBeLessThanOrEqual(width)
+    expect(button.left).toBeGreaterThanOrEqual(0)
+    expect(button.left + button.width).toBeLessThanOrEqual(width)
+    expect(button.bottom).toBeLessThanOrEqual(HEIGHT)
+    expect(title.bottom).toBeLessThanOrEqual(button.top)
   })
 })
