@@ -1,5 +1,5 @@
 import { apiClient } from "../lib/app-store-connect.mjs"
-import { gate, parseArguments, submit } from "../app-store-review.mjs"
+import { gate, parseArguments, prepare, submit } from "../app-store-review.mjs"
 import { T } from "./_harness.mjs"
 
 /** A fake App Store Connect that keeps the versions it is given and records each write. */
@@ -42,6 +42,10 @@ export const cases = async () => {
   const draft = fakeApi({ versions: [version("v2", "1.3.221", "PREPARE_FOR_SUBMISSION")] })
   await submit({ client: draft.client, appId: "app-1", version: "1.3.221", buildNumber: "9" })
   T("app store review: a draft of the version is set to automatic release and reused", draft.writes[0].route === "PATCH /v1/appStoreVersions/v2" && draft.writes[0].body.data.attributes.releaseType === "AFTER_APPROVAL" && !draft.writes.some((write) => write.route === "POST /v1/appStoreVersions"))
+
+  const drafted = fakeApi({ versions: [version("v1", "1.3.220", "READY_FOR_SALE")] })
+  await prepare({ client: drafted.client, appId: "app-1", version: "1.3.221" })
+  T("app store review: prepare makes only the draft, with automatic release", drafted.writes.length === 1 && drafted.writes[0].route === "POST /v1/appStoreVersions" && drafted.writes[0].body.data.attributes.releaseType === "AFTER_APPROVAL")
 
   const again = fakeApi({ versions: [version("v2", "1.3.221", "WAITING_FOR_REVIEW")] })
   const repeated = await submit({ client: again.client, appId: "app-1", version: "1.3.221", buildNumber: "9" })

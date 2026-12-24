@@ -56,7 +56,7 @@ export const cases = async () => {
     const u = new URL(url)
     if (u.hostname === "upload.example.test") { ascState.puts++; return new Response("", { status: init.method === "PUT" ? 200 : 405 }) }
     const b = init.body ? JSON.parse(init.body) : null
-    if (u.pathname === "/v1/apps/6831372835/appStoreVersions") return Response.json({ data: [{ id: "ver-1", attributes: { versionString: "1.3.164", appStoreState: "PREPARE_FOR_SUBMISSION" } }] })
+    if (u.pathname === "/v1/apps/6831372835/appStoreVersions") return Response.json({ data: [{ id: "ver-1", attributes: { versionString: "1.3.164", appStoreState: ascState.versionState ?? "PREPARE_FOR_SUBMISSION" } }] })
     if (u.pathname === "/v1/apps/6831372835/appInfos") return Response.json({ data: [{ id: "info-1", attributes: { appStoreState: "PREPARE_FOR_SUBMISSION" } }] })
     if (u.pathname === "/v1/appInfos/info-1/appInfoLocalizations") return Response.json({ data: [...ascState.infoLocs.values()] })
     if (u.pathname === "/v1/appInfoLocalizations" && init.method === "POST") { const r = { id: `il-${++ascState.seq}`, attributes: b.data.attributes }; ascState.infoLocs.set(r.attributes.locale, r); return Response.json({ data: r }, { status: 201 }) }
@@ -78,6 +78,9 @@ export const cases = async () => {
     if (u.pathname.startsWith("/v1/appScreenshots/") && init.method === "PATCH") return Response.json({ data: { id: b.data.id, attributes: b.data.attributes } })
     throw new Error(`unexpected ASC call ${init.method} ${u.pathname}`)
   }
+  ascState.versionState = "WAITING_FOR_REVIEW"
+  const waits = await pushAppStoreListing({ createToken: () => "jwt", storeDir, send: ascSend, version: "1.3.164" })
+  T("app-store-listing: a version that waits for review stays as it is", waits.locales.length === 0 && ascState.seq === 0 && ascState.puts === 0); ascState.versionState = undefined
   await pushAppStoreListing({ createToken: () => "jwt", storeDir, send: ascSend })
   T("app-store-listing: writes info + version localizations with footer, omits whatsNew on first launch, and uploads 24 screenshots",
     ascState.puts === 24 && ascState.verLocs.get("en-US").attributes.whatsNew === undefined && ascState.verLocs.get("en-US").attributes.description.includes("Apple Account"))

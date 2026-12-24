@@ -650,7 +650,7 @@ async function makeVersion(slot, pool) {
     if (blocking > 0) return `waits for ${blocking} blocking problems`
     await shutDown(slot)
     checks += 1
-    const done = await release("staging", { say }).finally(() => (checks -= 1))
+    const done = (await release("staging", { say }).finally(() => (checks -= 1))).filter((line) => !WAITS_LINE.test(line))
     writeFileSync(STAGED, JSON.stringify({ at: Date.now() }))
     return done.length > 0 ? `staging has ${done.length} new parts` : "staging already had everything"
   } catch (error) {
@@ -674,7 +674,7 @@ export async function useWholeApp({ folder, slot, pool, begun, minutes = AGENT_M
   return result
 }
 
-const WAITS_LINE = /^(api waits|the phones wait)/
+const WAITS_LINE = /^(\w+ waits|the phones wait)/
 
 /**
  * True when the production release starts now: inside the night window, no try yet in this night, and staging got a version
