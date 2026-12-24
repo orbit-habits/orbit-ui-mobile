@@ -57,6 +57,10 @@ export function composerPlaceholderFits(element: Element, scale: number) {
   mirror.remove()
   const row = input.closest('[data-composer-input-row]')!
   const pill = row.getBoundingClientRect()
+  const rowStyle = getComputedStyle(row)
+  const ruleTop = parseFloat(rowStyle.borderTopWidth)
+  const ruleBottom = parseFloat(rowStyle.borderBottomWidth)
+  const bleed = Math.max(0, -parseFloat(getComputedStyle(row.querySelector('[data-composer-trailing-controls]')!).marginRight))
   const trailing = row.querySelector('[data-composer-trailing-controls]')!
   const items = [...row.children].flatMap(child => child === trailing ? [...child.children] : [child])
     .map(child => child.getBoundingClientRect()).filter(bounds => bounds.width > 0 && bounds.height > 0)
@@ -74,23 +78,27 @@ export function composerPlaceholderFits(element: Element, scale: number) {
     const top = Math.min(...line.items.map(item => item.top))
     return Math.max(...bottoms) - Math.min(...bottoms) <= 1
       && (index === 0 || top >= Math.max(...lines[index - 1]!.items.map(item => item.bottom)))
-      && line.items.every((item, position) => item.left >= pill.left && item.right <= pill.right
-        && item.top >= pill.top && item.bottom <= pill.bottom
+      && line.items.every((item, position) => item.left >= pill.left - 1 && item.right <= pill.right + 1 + bleed
+        && item.top >= pill.top + ruleTop - 1 && item.bottom <= pill.bottom - ruleBottom + 1
         && (position === 0 || item.left >= line.items[position - 1]!.right))
-  }) && Math.abs(Math.max(...lines.at(-1)!.items.map(item => item.bottom)) - pill.bottom + 8) <= 1
+  }) && Math.abs(Math.max(...lines.at(-1)!.items.map(item => item.bottom)) - pill.bottom + ruleBottom) <= 1
   const inputBounds = input.getBoundingClientRect()
   const inputLine = lines.find(line => Math.max(line.top, inputBounds.top) < Math.min(line.bottom, inputBounds.bottom))
   const inputFits = inputLine && Math.abs(inputBounds.bottom - inputLine.bottom) <= 1
-    && inputBounds.left >= pill.left + 8 && inputBounds.right <= pill.right - 8
-    && inputBounds.top >= pill.top + 8 && inputBounds.bottom <= pill.bottom - 8
+    && inputBounds.left >= pill.left - 1 && inputBounds.right <= pill.right + 1
+    && inputBounds.top >= pill.top + ruleTop - 1 && inputBounds.bottom <= pill.bottom - ruleBottom + 1
   const controls = [...row.querySelectorAll('button')].map(button => button.getBoundingClientRect())
   const controlsFit = controls.every((control, index) => control.width >= 48 && control.height >= 48
-    && control.left >= pill.left && control.right <= pill.right && control.top >= pill.top && control.bottom <= pill.bottom
+    && control.left >= pill.left - 1 && control.right <= pill.right + 1 + bleed && control.top >= pill.top + ruleTop - 1 && control.bottom <= pill.bottom - ruleBottom + 1
     && lines.some(line => Math.max(line.top, control.top) < Math.min(line.bottom, control.bottom) && Math.abs(control.bottom - line.bottom) <= 1)
     && (control.right <= inputBounds.left || control.left >= inputBounds.right || control.bottom <= inputBounds.top || control.top >= inputBounds.bottom)
     && (index === 0 || control.left >= controls[index - 1]!.right + 8 || control.top >= controls[index - 1]!.bottom + 8))
-  return Math.abs(parseFloat(style.fontSize) - 16 * scale) < 0.5 && placeholderFits
-    && input.scrollWidth <= input.clientWidth && input.scrollHeight <= input.clientHeight
-    && (scale !== 1 || Math.abs(input.clientHeight - singleLineHeight) <= 1)
-    && pill.height >= 56 && pill.height >= input.clientHeight + 16 && linesFit && controlsFit && Boolean(inputFits)
+  const parts = {
+    fontSize: Math.abs(parseFloat(style.fontSize) - 16 * scale) < 0.5, placeholderFits,
+    noScroll: input.scrollWidth <= input.clientWidth && input.scrollHeight <= input.clientHeight,
+    oneLine: scale !== 1 || Math.abs(input.clientHeight - singleLineHeight) <= 1,
+    pillHeight: pill.height >= 52 && pill.height >= input.clientHeight + ruleTop + ruleBottom,
+    linesFit, controlsFit, inputFits: Boolean(inputFits),
+  }
+  return Object.values(parts).every(Boolean) || JSON.stringify({ ...parts, pill: pill.height, input: input.clientHeight, singleLineHeight, scrollWidth: input.scrollWidth, clientWidth: input.clientWidth, scrollHeight: input.scrollHeight })
 }

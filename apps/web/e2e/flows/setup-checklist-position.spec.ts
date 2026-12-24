@@ -7,13 +7,13 @@ const timeZone = offsetToNineLocal === 0 ? 'Etc/GMT' : `Etc/GMT${offsetToNineLoc
 
 test.use({ person: 'pro', viewport: { width: 360, height: 640 }, timezoneId: timeZone })
 
-const database = `orbit_factory_${Number(new URL(process.env.FLOW_BASE_URL ?? 'http://localhost:3100').port) - 3100}`
+const database = `orbit_factory_${process.env.ORBIT_SLOT ?? Number(new URL(process.env.FLOW_BASE_URL ?? 'http://localhost:3100').port) - 3100}`
 const sql = (statement: string) => execFileSync(
   'docker',  // eslint-disable-line sonarjs/no-os-command-from-path -- the proactive item lives only in the docker database of this run, as in factory/app.mjs `psql`
   ['exec', 'orbit-factory-postgres', 'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-tAc', statement],
 )
 
-test('the Get started card does not move the habit row after Today shows it', async ({ page }) => {
+test('the Get started card does not move the habit row after Today shows it', async ({ page, today }) => {
   test.setTimeout(120_000)
   expect((await page.request.put('/api/profile/timezone', { data: { timeZone } })).ok()).toBe(true)
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
@@ -26,7 +26,7 @@ test('the Get started card does not move the habit row after Today shows it', as
     const tops: number[] = []
     ;(window as unknown as { rowTops: number[] }).rowTops = tops
     const record = () => {
-      const row = document.querySelector('[data-habit-check]')
+      const row = document.querySelector('.k-check[data-front]')
       if (row) tops.push(Math.round(row.getBoundingClientRect().top * 100) / 100)
       requestAnimationFrame(record)
     }
@@ -34,20 +34,23 @@ test('the Get started card does not move the habit row after Today shows it', as
   })
   await page.goto('/')
 
-  const row = page.getByRole('button', { name: 'Not done, Log Habit: Read ten pages' })
+  const row = today.log('Read ten pages')
   await expect(row).toBeVisible()
-  const card = page.getByRole('heading', { name: en.today.setupChecklist.title })
-  await expect(card).toBeVisible()
+  const dial = page.getByRole('list', { name: en.today.dial.label, exact: true })
+  const steps = page.getByRole('list', { name: en.habits.sectionLabel, exact: true }).getByRole('button')
+  await expect(dial).toBeVisible()
+  await expect(steps).toHaveCount(4)
   await expect(page.locator('[data-summary-skeleton]')).toHaveCount(0, { timeout: 60_000 })
-  await expect(page.locator('.today-astra-sentence').first()).toHaveText(/\S/)
+  await expect(page.locator('.today-quiet-sentence').first()).toHaveText(/\S/)
   await page.waitForTimeout(500)
 
   const tops = await page.evaluate(() => (window as unknown as { rowTops: number[] }).rowTops)
   expect(new Set(tops.slice(tops.findIndex((top) => top > 0))).size, `row tops over time: ${[...new Set(tops)].join(", ")}`).toBe(1)
   const rowBox = (await row.boundingBox())!
-  const cardBox = (await card.boundingBox())!
   expect(rowBox.y + rowBox.height, 'the row is inside the first screen').toBeLessThanOrEqual(640)
-  expect(cardBox.y, 'the card follows the list').toBeGreaterThan(rowBox.y)
+  const stepMoon = dial.getByRole('button', { name: en.today.setupChecklist.items.logHabit, exact: true })
+  await expect(stepMoon).toBeVisible()
+  expect(await row.evaluate((front, moon) => Boolean(front.compareDocumentPosition(moon!) & Node.DOCUMENT_POSITION_FOLLOWING), await stepMoon.elementHandle()), 'the steps follow the habit in the dial').toBe(true)
 
   await test.step('a proactive sentence of the morning shows whole in the two lines of the Hoje line', async () => {
     const { userId } = (await (await page.request.get('/api/auth/session')).json()) as { userId: string }
@@ -59,7 +62,7 @@ test('the Get started card does not move the habit row after Today shows it', as
 
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
-    const sentence = page.locator('.today-astra-sentence > span').first()
+    const sentence = page.locator('.today-quiet-sentence').first()
     await expect(sentence).toContainText('e mais 1')
     const text = (await sentence.textContent()) ?? ''
     expect(text.length).toBeLessThanOrEqual(57)
@@ -76,7 +79,7 @@ test('the Get started card does not move the habit row after Today shows it', as
 
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('[data-summary-skeleton]')).toHaveCount(0, { timeout: 60_000 })
-    const sentence = page.locator('.today-astra-sentence > span:not(.sr-only)').first()
+    const sentence = page.locator('.today-quiet-sentence').first()
     await expect(sentence).toContainText('Beber 2 litros de água')
     expect(await sentence.evaluate((element) => element.scrollHeight > element.clientHeight + 1)).toBe(false)
   })

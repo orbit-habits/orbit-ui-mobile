@@ -4,10 +4,10 @@ import { useOpenHabit } from '@/hooks/use-open-habit'
 import { buildCalendarHeaderState,resolveCalendarProfileSettings,type CalendarProfile,type CalendarView } from '@orbit/shared/utils/calendar-navigation'
 import { useCalendars } from '@/hooks/use-calendars'
 import { useState,useMemo,useCallback,useEffect,useLayoutEffect,useRef,type Dispatch,type ReactNode,type SetStateAction } from "react"
-import { View,FlatList } from "react-native"
+import { View } from "react-native"
 import { useTranslation } from "react-i18next"
 import { useLocalSearchParams,useRouter } from "expo-router"
-import { buildHabitCreateHref,formatCalendarSpanEnds,formatCalendarDayTitle,orderCalendarDayEntries,buildCalendarRangeModel,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,filterRecurringEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,buildCalendarMonthModel,formatWeekdayLabels,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from "@orbit/shared/utils"
+import { formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,buildCalendarRangeModel,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,filterRecurringEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,buildCalendarMonthModel,formatWeekdayLabels,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from "@orbit/shared/utils"
 import { useCalendarEntryMutationLock } from '@/hooks/use-calendar-entry-mutation-lock'
 import type { CalendarDayEntry } from "@orbit/shared/types/calendar"
 import type { CalendarSlideDirection } from '@orbit/shared/utils'
@@ -19,17 +19,16 @@ import { useAccountBoundRouteRequest,useAccountScopedState } from '@/hooks/use-s
 import { useTimeFormat } from "@/hooks/use-time-format"
 import { useHorizontalSwipe } from "@/hooks/use-horizontal-swipe"
 import { createTokensV2 } from "@/lib/theme"
-import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
 import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { useAppTheme } from "@/lib/use-app-theme"
 import { useSheetHost } from '@/components/ui/sheet'
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { CalendarHeader } from "./calendar-shell"
+import { CalendarPicker } from "./calendar-picker"
 import { CalendarOrbitLine } from './calendar-orbit-line'
-import { useFlag } from '@/hooks/use-flag'
-import { type CalendarImportActionHandle,type CalendarImportActionState } from '@/components/calendar-sync/calendar-import-content'
 import { useCurrentDate } from "../../use-today-date"
 import { useUIStore } from "@/stores/ui-store"
+import { useScreen } from '@/components/kit/use-screen'
 import { createStyles } from './calendar-screen-styles'
 
 type MonthSlide = CalendarSlideDirection | null
@@ -59,14 +58,9 @@ type CalendarScreenSessionInputs = Pick<CalendarScreenContentProps, 'navigation'
 function useCalendarScreenSession({ navigation, profile, view, selectedDay }: CalendarScreenSessionInputs) {
   const { t, i18n } = useTranslation()
   const clearance = useShellScrollerClearance()
-  const listRef = useRef<FlatList<CalendarDayEntry>>(null)
-  useRootScrollToTop('calendario', useCallback(() => {
-    listRef.current?.scrollToOffset({ offset: 0, animated: false })
-  }, []))
   const router = useRouter()
   const params = useLocalSearchParams<{ mode?: string; import?: string; event?: string }>()
   const { sheetRef, closeSheet } = useSheetHost()
-  const { sheetRef: importSheetRef, closeSheet: closeImportSheet } = useSheetHost()
   const { displayTime } = useTimeFormat()
   const { weekStartsOn, hasProAccess, timeZone, autoSyncState } = resolveCalendarProfileSettings(profile)
   const todayKey = useCurrentDate(profile?.timeZone)
@@ -77,7 +71,8 @@ function useCalendarScreenSession({ navigation, profile, view, selectedDay }: Ca
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
-  const styles = useMemo(() => createStyles(), [])
+  const { margin } = useScreen()
+  const styles = useMemo(() => createStyles(margin), [margin])
   const calendarGridRef = useRef<View>(null)
   const selectedDayRef = useRef<View>(null)
   const [monthSlide, setMonthSlide] = useState<MonthSlide>(null)
@@ -89,30 +84,29 @@ function useCalendarScreenSession({ navigation, profile, view, selectedDay }: Ca
   const disclosedWeekDay = view === 'week' ? selectedDay : null
   const openDayDisclosure = (open: () => void) => closeSheet(() => { setIsDayDetailOpen(false); open() })
   const [isImportOpen, setIsImportOpen] = useAccountScopedState(false)
-  const [importActionState, setImportActionState] = useAccountScopedState<CalendarImportActionState | null>(null)
-  const importActionRef = useRef<CalendarImportActionHandle>(null)
-  const commitCalendarImport = useCallback(() => importActionRef.current?.importSelected(), [])
+  const [importStart, setImportStart] = useAccountScopedState<'list' | 'pick'>('pick')
   const [initialImportEventId, setInitialImportEventId] = useAccountScopedState<string | null>(null)
   const reviewRequested = params.mode === 'review'
   const routeRequestKey = calendarImportRouteRequestKey(reviewRequested, params.import === '1')
   const importRequested = useAccountBoundRouteRequest(routeRequestKey)
   useClearStaleCalendarImportRoute(routeRequestKey, importRequested)
   const showImportSheet = shouldOpenCalendarImportSheet(Boolean(profile), isImportOpen, importRequested)
-  const openImport = useCallback((eventId: string | null) => {
+  const openImport = useCallback((eventId: string | null, start: 'list' | 'pick' = 'pick') => {
     const open = () => {
       setIsDayDetailOpen(false)
       setInitialImportEventId(eventId)
+      setImportStart(start)
       setIsImportOpen(true)
     }
     if (isDayDetailOpen && view === 'week') closeSheet(open)
     else open()
-  }, [closeSheet, isDayDetailOpen, setInitialImportEventId, setIsImportOpen, view, setIsDayDetailOpen])
+  }, [closeSheet, isDayDetailOpen, setImportStart, setInitialImportEventId, setIsImportOpen, view, setIsDayDetailOpen])
   const closeImport = useCallback(() => {
     setIsImportOpen(false)
     setInitialImportEventId(null)
     if (importRequested) router.replace('/calendar')
   }, [importRequested, router, setInitialImportEventId, setIsImportOpen])
-  return { hasProAccess, timeZone, autoSyncState, closeSheet, setIsDayDetailOpen, router, weekAnchor, todayKey, weekStartsOn, rangeOffset, agendaOffset, t, i18n, setMonthSlide, setWeekSlide, setWeekAnchor, setRangeOffset, setCalendarHasError, logHabit, monthSlide, openImport, setAgendaOffset, tokens, listRef, calendarGridRef, selectedDayRef, displayTime, styles, weekSlide, clearance, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, importSheetRef, closeImport, reviewRequested, importActionState, commitCalendarImport, importRequested, params, initialImportEventId, importActionRef, setImportActionState, closeImportSheet, setIsImportOpen }
+  return { hasProAccess, timeZone, autoSyncState, closeSheet, setIsDayDetailOpen, router, weekAnchor, todayKey, weekStartsOn, rangeOffset, agendaOffset, t, i18n, setMonthSlide, setWeekSlide, setWeekAnchor, setRangeOffset, setCalendarHasError, logHabit, monthSlide, openImport, setAgendaOffset, tokens, calendarGridRef, selectedDayRef, displayTime, styles, weekSlide, clearance, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, closeImport, reviewRequested, importRequested, params, initialImportEventId, importStart, setIsImportOpen }
 }
 
 const useCalendarEventState = createUseCalendarEventState({
@@ -136,7 +130,7 @@ function useCalendarDisplayState({ weekStart, weekEnd, todayKey, dayMap, showRec
     [rangeDayMap, showRecurring],
   )
 
-  const weekLabel = t('calendar.range.label', formatCalendarSpanEnds(weekStart, weekEnd, i18n.language))
+  const weekLabel = t('calendar.range.label', formatCalendarSpanTitle(weekStart, weekEnd, i18n.language))
   return { displayMonthDayMap, displayRangeDayMap, weekLabel, gridColumns }
 }
 
@@ -183,6 +177,7 @@ function useCalendarViewModel({ t, i18n, weekStartsOn, currentMonth, displayMont
   )
 
   const rangeLabel = t('calendar.range.label', formatCalendarSpanEnds(rangeModel.start, rangeModel.end, i18n.language))
+  const rangeTitle = t('calendar.range.label', formatCalendarSpanTitle(rangeModel.start, rangeModel.end, i18n.language))
 
   const {
     dayMap: activeDayMap,
@@ -201,7 +196,7 @@ function useCalendarViewModel({ t, i18n, weekStartsOn, currentMonth, displayMont
     setCalendarHasError(Boolean(activeError))
     return () => setCalendarHasError(false)
   }, [activeError, setCalendarHasError])
-  return { activeDayMap, monthStats, rangeModel, rangeLabel, viewOptions, gridDays, weekdayHeaders, monthDisplayState, activeError, activeRefresh }
+  return { activeDayMap, monthStats, rangeModel, rangeLabel, rangeTitle, viewOptions, gridDays, weekdayHeaders, monthDisplayState, activeError, activeRefresh }
 }
 
 type CalendarEntryStateInputs = Pick<CalendarScreenContentProps, 'selectedDay' | 'monthQuery'> & Pick<ReturnType<typeof useCalendarViewModel>, 'activeDayMap'> & Pick<ReturnType<typeof useCalendarScreenSession>, 'hasProAccess' | 'i18n' | 'todayKey' | 't' | 'logHabit' | 'closeSheet' | 'setIsDayDetailOpen' | 'router'> & Pick<ReturnType<typeof useCalendarEventState>, 'calendarEventsResult' | 'showRecurring'>
@@ -212,6 +207,10 @@ function useCalendarEntryState({ selectedDay, activeDayMap, hasProAccess, calend
     return orderCalendarDayEntries(activeDayMap.get(selectedDay) ?? [])
   }, [selectedDay, activeDayMap])
 
+  const allCalendarEvents = useMemo(
+    () => (hasProAccess && calendarEventsResult?.status === 'connected' ? calendarEventsResult.events : []),
+    [calendarEventsResult, hasProAccess],
+  )
   const selectedCalendarEvents = useMemo(
     () =>
       hasProAccess && calendarEventsResult?.status === "connected"
@@ -273,7 +272,7 @@ function useCalendarEntryState({ selectedDay, activeDayMap, hasProAccess, calend
       router.push(`/?date=${selectedDay}`)
     })
   }
-  return { formattedSelectedDate, monthDayEntries, selectedCalendarEvents, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, filteredEntries, goToSelectedDay }
+  return { formattedSelectedDate, monthDayEntries, selectedCalendarEvents, allCalendarEvents, completedCount, selectedDayLoggable, pendingEntryStates, changeSelectedEntry, filteredEntries, goToSelectedDay }
 }
 
 function calendarStatTiles(stats: { bestStreak: number; totalLogs: number; missed: number }, t: ReturnType<typeof useTranslation>['t']) {
@@ -284,33 +283,32 @@ function calendarStatTiles(stats: { bestStreak: number; totalLogs: number; misse
   ] as const
 }
 
-type CalendarStatsStateInputs = Pick<ReturnType<typeof useCalendarViewModel>, 'monthStats' | 'rangeModel'> & Pick<ReturnType<typeof useCalendarScreenSession>, 't' | 'router' | 'openImport'>
+type CalendarStatsStateInputs = Pick<ReturnType<typeof useCalendarViewModel>, 'monthStats' | 'rangeModel'> & Pick<ReturnType<typeof useCalendarScreenSession>, 't' | 'openImport'>
 
-function useCalendarStatsState({ monthStats, t, rangeModel, router, openImport }: CalendarStatsStateInputs) {
+function useCalendarStatsState({ monthStats, t, rangeModel, openImport }: CalendarStatsStateInputs) {
   const monthStatTiles = useMemo(() => calendarStatTiles(monthStats, t), [monthStats, t])
   const rangeStatTiles = useMemo(() => calendarStatTiles(rangeModel.stats, t), [rangeModel.stats, t])
 
-  const openHabitCreation = useCallback(() => {
-    router.push(buildHabitCreateHref({ from: '/calendar' }))
-  }, [router])
-
   const openGoogleCalendar = () => {
-    openImport(null)
+    openImport(null, 'list')
   }
-  return { openHabitCreation, monthStatTiles, rangeStatTiles, openGoogleCalendar }
+  return { monthStatTiles, rangeStatTiles, openGoogleCalendar }
 }
 
-type CalendarHeaderStateInputs = { orbitLine: ReactNode } & Pick<CalendarScreenContentProps, 'currentMonth' | 'view' | 'selectedDay' | 'setView'> & Pick<ReturnType<typeof useCalendarScreenSession>, 'todayKey' | 'weekStartsOn' | 'rangeOffset' | 'agendaOffset' | 'i18n' | 't' | 'setRangeOffset' | 'setAgendaOffset' | 'tokens' | 'listRef'> & Pick<ReturnType<typeof useCalendarRangeState>, 'weekStart' | 'agendaStart' | 'agendaEnd'> & Pick<ReturnType<typeof useCalendarDisplayState>, 'weekLabel'> & Pick<ReturnType<typeof useCalendarViewModel>, 'rangeLabel' | 'viewOptions'> & Pick<ReturnType<typeof useCalendarDateActions>, 'prevWeek' | 'nextWeek' | 'goToCurrentWeek' | 'previousRange' | 'nextRange' | 'prevMonth' | 'nextMonth' | 'goToCurrentMonth' | 'selectMonth' | 'selectDate'>
+type CalendarHeaderStateInputs = { orbitLine: ReactNode; openDayPage: () => void } & Pick<CalendarScreenContentProps, 'currentMonth' | 'view' | 'selectedDay' | 'setView'> & Pick<ReturnType<typeof useCalendarScreenSession>, 'todayKey' | 'weekStartsOn' | 'rangeOffset' | 'agendaOffset' | 'i18n' | 't' | 'setRangeOffset' | 'setAgendaOffset' | 'tokens'> & Pick<ReturnType<typeof useCalendarRangeState>, 'weekStart' | 'agendaStart' | 'agendaEnd'> & Pick<ReturnType<typeof useCalendarDisplayState>, 'weekLabel'> & Pick<ReturnType<typeof useCalendarViewModel>, 'rangeLabel' | 'rangeTitle' | 'viewOptions'> & Pick<ReturnType<typeof useCalendarDateActions>, 'prevWeek' | 'nextWeek' | 'goToCurrentWeek' | 'previousRange' | 'nextRange' | 'prevMonth' | 'nextMonth' | 'goToCurrentMonth' | 'selectMonth' | 'selectDate'>
 
-function useCalendarHeaderState({ orbitLine, selectDate, currentMonth, todayKey, view, selectedDay, weekStart, weekStartsOn, rangeOffset, agendaOffset, weekLabel, rangeLabel, agendaStart, agendaEnd, i18n, t, prevWeek, nextWeek, goToCurrentWeek, previousRange, nextRange, setRangeOffset, setAgendaOffset, prevMonth, nextMonth, goToCurrentMonth, selectMonth, tokens, viewOptions, listRef, setView }: CalendarHeaderStateInputs) {
-  const guided = useFlag('orbit_guided_flows')
+function useCalendarHeaderState({ orbitLine, openDayPage, selectDate, currentMonth, todayKey, view, selectedDay, weekStart, weekStartsOn, rangeOffset, agendaOffset, weekLabel, rangeLabel, rangeTitle, agendaStart, agendaEnd, i18n, t, prevWeek, nextWeek, goToCurrentWeek, previousRange, nextRange, setRangeOffset, setAgendaOffset, prevMonth, nextMonth, goToCurrentMonth, selectMonth, tokens, viewOptions, setView }: CalendarHeaderStateInputs) {
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const viewSelector = <SegmentedControl<CalendarView> options={viewOptions} value={view} onChange={(nextView) => {
+        setView(nextView)
+      }} label={t('calendar.view.switchLabel')} />
   const calendarHeader = (
     <CalendarHeader
       currentMonth={currentMonth}
       todayKey={todayKey}
       {...buildCalendarHeaderState({
         view, selectedDay, todayKey, weekStart, weekStartsOn, rangeOffset, agendaOffset,
-        weekLabel, rangeLabel, agendaStart, agendaEnd, locale: i18n.language, translate: t,
+        weekLabel, rangeLabel, rangeTitle, agendaStart, agendaEnd, locale: i18n.language, translate: t,
         prevWeek, nextWeek, goToCurrentWeek, previousRange, nextRange, setRangeOffset, setAgendaOffset
       })}
       previousMonthLabel={t('common.previousMonth')}
@@ -318,19 +316,18 @@ function useCalendarHeaderState({ orbitLine, selectDate, currentMonth, todayKey,
       onPreviousMonth={prevMonth}
       onNextMonth={nextMonth}
       onCurrentMonth={goToCurrentMonth}
-      onSelectMonth={selectMonth}
       tokens={tokens}
-      orbitLine={orbitLine} guided={guided} onSelectDate={selectDate}
-      viewSelector={<SegmentedControl<CalendarView> fullWidth options={viewOptions} value={view} onChange={(nextView) => {
-        listRef.current?.scrollToOffset({ offset: 0, animated: false })
-        setView(nextView)
-      }} label={t('calendar.view.switchLabel')} />}
+      orbitLine={orbitLine}
     />
   )
-  return { calendarHeader }
+  const calendarPicker = pickerOpen ? <CalendarPicker currentMonth={currentMonth} todayKey={todayKey} onCurrentMonth={goToCurrentMonth} onSelectMonth={selectMonth} onSelectDate={(date) => { selectDate(date); if (date !== todayKey) openDayPage() }} onClose={() => setPickerOpen(false)} /> : null
+  return { calendarHeader, calendarPicker, viewSelector, openPicker: () => setPickerOpen(true) }
 }
 
 export function useCalendarScreenState(props: Readonly<CalendarScreenContentProps>) {
+  const [dayPageOpen, setDayPageOpen] = useState(false)
+  const openDayPage = () => setDayPageOpen(true)
+  const closeDayPage = () => setDayPageOpen(false)
   const calendarScreenSession = useCalendarScreenSession({ ...props })
   const calendarEventState = useCalendarEventState({ ...calendarScreenSession, ...props })
   const calendarRangeState = useCalendarRangeState({ ...props, ...calendarScreenSession })
@@ -340,8 +337,8 @@ export function useCalendarScreenState(props: Readonly<CalendarScreenContentProp
   const calendarEntryState = useCalendarEntryState({ ...props, ...calendarViewModel, ...calendarScreenSession, ...calendarEventState })
   const calendarStatsState = useCalendarStatsState({ ...calendarViewModel, ...calendarScreenSession })
   const orbitLine = <CalendarOrbitLine {...props} {...calendarScreenSession} {...calendarRangeState} {...calendarDisplayState} {...calendarViewModel} />
-  const calendarHeaderState = useCalendarHeaderState({ ...props, ...calendarScreenSession, ...calendarRangeState, ...calendarDisplayState, ...calendarViewModel, ...calendarDateActions, orbitLine })
-  return { ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarViewModel, ...calendarEntryState, ...calendarStatsState, ...calendarHeaderState }
+  const calendarHeaderState = useCalendarHeaderState({ ...props, ...calendarScreenSession, ...calendarRangeState, ...calendarDisplayState, ...calendarViewModel, ...calendarDateActions, orbitLine, openDayPage })
+  return { dayPageOpen, closeDayPage, openDayPage, ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarViewModel, ...calendarEntryState, ...calendarStatsState, ...calendarHeaderState }
 }
 
 export type CalendarScreenState = ReturnType<typeof useCalendarScreenState>

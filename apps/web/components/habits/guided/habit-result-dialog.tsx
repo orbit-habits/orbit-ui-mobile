@@ -1,7 +1,7 @@
 'use client'
 
 import { useLocale, useTranslations } from 'next-intl'
-import { describeHabitResult, formatHabitCadence, formatLocaleDate, getAccountDay, resolveResultDestination } from '@orbit/shared/utils'
+import { describeHabitResult, formatHabitCadence, formatLocaleDayInSentence, getAccountDay, resolveResultDestination } from '@orbit/shared/utils'
 import { ResultDialog } from '@/components/ui/result-dialog'
 import { useHabitDetail } from '@/hooks/use-habits'
 import { useProfile } from '@/hooks/use-profile'
@@ -37,6 +37,7 @@ export function HabitResultDialog({ habitId, change, onClose, onOpenDestination,
         secondaryLabel={onCreateAnother ? t('result.createAnother') : undefined}
         onSecondary={onCreateAnother}
         onClose={onClose}
+        quiet={change === 'updated'}
       />
     )
   }
@@ -54,14 +55,15 @@ export function HabitResultDialog({ habitId, change, onClose, onOpenDestination,
     intervalWeeks: saved.intervalWeeks,
   }
   const sentence = describeHabitResult(item, change)
-  const date = item.dueDate ? formatLocaleDate(item.dueDate, locale) : ''
+  const today = getAccountDay(new Date(), profile?.timeZone)
+  const date = item.dueDate ? formatLocaleDayInSentence(item.dueDate, today, locale) : ''
   const sentenceText = t(sentence.key, {
     date,
     start: date,
     time: displayTime(item.dueTime),
     cadence: sentence.cadence ? formatHabitCadence(sentence.cadence, locale, (key, values) => t(key, values)) : '',
   })
-  const destination = resolveResultDestination(item, getAccountDay(new Date(), profile?.timeZone))
+  const destination = resolveResultDestination(item, today)
   return (
     <ResultDialog
       title={t('result.title')}
@@ -71,6 +73,7 @@ export function HabitResultDialog({ habitId, change, onClose, onOpenDestination,
       secondaryLabel={onCreateAnother ? t('result.createAnother') : undefined}
       onSecondary={onCreateAnother}
       onClose={onClose}
+      quiet={change === 'updated'}
     />
   )
 }

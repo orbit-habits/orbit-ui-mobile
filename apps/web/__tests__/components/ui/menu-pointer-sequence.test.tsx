@@ -13,7 +13,7 @@ vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => false }))
 
 function Example({ presentation }: Readonly<{ presentation: 'anchored' | 'sheet' | 'owner-sheet' }>) {
   const [open, setOpen] = useState(false)
-  if (presentation === 'owner-sheet') return <><CalendarOptions /><button>Outside</button></>
+  if (presentation === 'owner-sheet') return <><CalendarOptions onPickMonth={() => {}} /><button>Outside</button></>
   return <><Menu.Root open={open} onOpenChange={setOpen}>
     <Menu.Trigger>Actions</Menu.Trigger>
     <Menu.Content title="Actions" presentation={presentation} items={[{ id: 'edit', label: 'Edit' }]} />
@@ -26,19 +26,20 @@ it.each(['anchored', 'sheet', 'owner-sheet'] as const)('keeps the opening pointe
   const title = presentation === 'owner-sheet' ? 'calendar.options' : 'Actions'
   const trigger = screen.getByRole('button', { name: title })
   const role = presentation === 'anchored' ? 'menu' : 'dialog'
+  const dialogName = presentation === 'owner-sheet' ? 'common.options' : title
   await user.hover(trigger)
   await user.pointer({ target: trigger, keys: '[MouseLeft>]' })
   expect(trigger).toHaveAttribute('aria-expanded', 'true')
   const releaseTarget = document.querySelector<HTMLElement>('.orbit-sheet-backdrop') ?? trigger
   await user.pointer({ target: releaseTarget, keys: '[/MouseLeft]' })
   await waitForLazyContent()
-  expect(await screen.findByRole(role, { name: title })).toBeVisible()
+  expect(await screen.findByRole(role, { name: dialogName })).toBeVisible()
   expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await user.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole(role)).not.toBeInTheDocument())
   await waitFor(() => expect(trigger).toHaveFocus())
   await user.click(trigger)
-  expect(await screen.findByRole(role, { name: title })).toBeVisible()
+  expect(await screen.findByRole(role, { name: dialogName })).toBeVisible()
   const outside = document.querySelector<HTMLElement>('.orbit-sheet-backdrop') ?? screen.getByRole('button', { name: 'Outside' })
   await user.click(outside)
   await waitFor(() => expect(screen.queryByRole(role)).not.toBeInTheDocument())

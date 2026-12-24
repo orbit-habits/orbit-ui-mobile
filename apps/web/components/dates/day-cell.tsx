@@ -61,7 +61,7 @@ function PartialArc({ fraction, size }: Readonly<{ fraction: number; size: numbe
 }
 
 function DayCellContents({ props, outcome, size }: Readonly<{ props: DayCellProps; outcome: DayOutcome; size: number }>) {
-  if (props.future) return <span data-day-future-numeral="" style={{ color: 'var(--fg-2)', fontFamily: 'var(--font-mono)', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>{props.day}</span>
+  if (props.future) return <span data-day-future-numeral="" style={{ color: 'var(--fg-2)', fontFamily: 'var(--font-sans)', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>{props.day}</span>
   if (props.habitHistory) return <HabitHistoryContents props={props} outcome={outcome} size={size} />
   const fraction = props.scheduled && props.done !== undefined ? props.done / props.scheduled : 0.5
   const numeralClass = outcome === 'full' ? 'text-[var(--bg)]' : 'text-[var(--fg-2)]'
@@ -77,7 +77,7 @@ function DayCellContents({ props, outcome, size }: Readonly<{ props: DayCellProp
       <span
         className={`relative ${numeralClass}`}
         style={{
-          fontFamily: 'var(--font-mono)',
+          fontFamily: 'var(--font-sans)',
           fontSize: 14,
           fontVariantNumeric: 'tabular-nums',
           fontWeight: props.today ? 500 : 400,
@@ -103,7 +103,7 @@ function HabitHistoryContents({ props, outcome, size }: Readonly<{ props: DayCel
       style={{ width: '100%', maxWidth: size, aspectRatio: 1, borderRadius: size / 2, background: outcome === 'full' ? 'var(--fg-1)' : 'transparent', opacity: dimmed ? 0.4 : 1 }}
     >
       {outcome === 'full' ? <PressFill /> : null}
-      <span className={`relative ${numeralClass}`} style={{ fontFamily: 'var(--font-mono)', fontSize: 14, fontVariantNumeric: 'tabular-nums', fontWeight: props.today ? 500 : 400 }}>{props.day}</span>
+      <span className={`relative ${numeralClass}`} style={{ fontFamily: 'var(--font-sans)', fontSize: 14, fontVariantNumeric: 'tabular-nums', fontWeight: props.today ? 500 : 400 }}>{props.day}</span>
       {missed ? <span className="absolute rounded-full bg-[var(--status-empty)]" style={{ width: 3, height: 3, bottom: 4 }} /> : null}
     </span>
   )

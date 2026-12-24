@@ -1,78 +1,21 @@
-import { OrbitMascot } from '@/components/ui/orbit-mascot'
-import { PillButton } from '@/components/ui/pill-button'
+import { ToolPill } from '@/components/kit/tool-pill'
 import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
-import { useState, useMemo, useCallback, useId } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { X, Smile, Trash2 } from '@/components/ui/icons'
 import { useTranslations } from 'next-intl'
 import { HABIT_EMOJI_CATEGORIES, filterHabitEmojiCategories } from '@orbit/shared/utils'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 import { revealFocusedControl } from '@/lib/focus-scroll'
 
 interface HabitEmojiSelectorProps {
   proposed?: boolean
-  suggestionErrorId?: string
-  onSuggest?: () => void
-  canSuggest?: boolean
-  isSuggesting?: boolean
-  suggestionHint?: string
-  suggestionError?: string
   selectedEmoji: string
   onSelect: (emoji: string) => void
-  isDisabled?: boolean
-  wellSize?: number | string
 }
 
-function EmojiSuggestionButton({ onSuggest, canSuggest, isSuggesting, isDisabled, suggestionHint, suggestionError, hintId, errorId }: Readonly<Pick<HabitEmojiSelectorProps, 'onSuggest' | 'canSuggest' | 'isSuggesting' | 'isDisabled' | 'suggestionHint' | 'suggestionError'> & { hintId: string; errorId?: string }>) {
+export function HabitEmojiSelector({ proposed = false, selectedEmoji, onSelect }: Readonly<HabitEmojiSelectorProps>) {
   const t = useTranslations()
-  return onSuggest ? (
-    <PillButton
-      iconOnly label={t('habits.form.suggestEmoji')}
-      variant="ghost"
-      borderless
-      minimumHeight={TOUCH_TARGET_MIN}
-      loading={isSuggesting}
-      loadingFace="icon"
-      focusableWhenLoading
-      hint={isSuggesting ? t('habits.form.emojiSuggesting') : undefined}
-      disabled={!isSuggesting && (!canSuggest || isDisabled)}
-      descriptionId={[suggestionHint ? hintId : '', suggestionError ? errorId : ''].filter(Boolean).join(' ') || undefined}
-      onClick={() => { if (canSuggest && !isDisabled && !isSuggesting) onSuggest() }}
-    >
-      <OrbitMascot size={20} reading={isSuggesting} />
-    </PillButton>
-  ) : null
-}
-
-function EmojiWell({ wellSize, proposed, selectedEmoji }: Readonly<Pick<HabitEmojiSelectorProps, 'wellSize' | 'proposed' | 'selectedEmoji'>>) {
-  return (
-    <span data-emoji-well="" data-proposed={proposed ? '' : undefined} aria-hidden="true" className="habit-control-motion grid place-items-center rounded-[var(--r-well)] bg-[var(--bg-well)] group-hover/emoji:bg-[var(--bg-hover)] group-active/emoji:bg-[var(--bg-hover)] group-disabled/emoji:bg-[var(--bg-well)]" style={{
-      width: wellSize,
-      height: wellSize,
-      color: proposed ? 'var(--fg-3)' : undefined,
-      outline: proposed ? '1px dashed var(--hairline-strong)' : undefined,
-      outlineOffset: -1,
-    }}>
-      {selectedEmoji || <Smile size={20} strokeWidth={2} className="text-[var(--fg-3)]" aria-hidden="true" />}
-    </span>
-  )
-}
-
-export function HabitEmojiSelector({
-  proposed = false,
-  suggestionErrorId,
-  onSuggest,
-  canSuggest = false,
-  isSuggesting = false,
-  suggestionHint,
-  suggestionError,
-  selectedEmoji,
-  onSelect,
-  isDisabled = false,
-  wellSize = TOUCH_TARGET_MIN,
-}: Readonly<HabitEmojiSelectorProps>) {
-  const t = useTranslations()
-  const hintId = useId()
-  const proposalId = useId()
   const [pickerOpen, setPickerOpen] = useState(false)
   const { sheetRef, closeSheet } = useSheetHost()
   const [query, setQuery] = useState('')
@@ -92,7 +35,6 @@ export function HabitEmojiSelector({
   }, [])
 
   function handleSelectEmoji(emoji: string) {
-    if (isDisabled) return
     closeSheet(() => {
       hidePicker()
       onSelect(emoji)
@@ -105,38 +47,12 @@ export function HabitEmojiSelector({
 
   return (
     <>
-      <div className="flex max-w-full min-w-0 shrink-0 flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="habit-control-motion press-hit-layer group/emoji grid shrink-0 cursor-pointer place-items-center border-0 motion-safe:enabled:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--fg-1)] focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
-            style={{
-              width: typeof wellSize === 'number' ? Math.max(wellSize, TOUCH_TARGET_MIN) : wellSize,
-              height: typeof wellSize === 'number' ? Math.max(wellSize, TOUCH_TARGET_MIN) : wellSize,
-              borderRadius: 'var(--r-well)',
-              fontSize: wellSize === 76 ? 34 : 22,
-            }}
-            disabled={isDisabled}
-            onClick={() => {
-              if (!isDisabled) setPickerOpen(true)
-            }}
-            aria-haspopup="dialog"
-            aria-expanded={pickerOpen}
-            aria-label={t('habits.form.emojiOpenPicker')}
-            aria-describedby={proposed ? proposalId : undefined}
-          >
-            <EmojiWell wellSize={wellSize} proposed={proposed} selectedEmoji={selectedEmoji} />
-          </button>
-          <EmojiSuggestionButton onSuggest={onSuggest} canSuggest={canSuggest} isSuggesting={isSuggesting} isDisabled={isDisabled} suggestionHint={suggestionHint} suggestionError={suggestionError} hintId={hintId} errorId={suggestionErrorId} />
-        </div>
-        {proposed ? <span id={proposalId} hidden>{t('habits.form.proposedByAstra')}</span> : null}
-        {onSuggest && suggestionHint ? <p id={hintId} hidden>{suggestionHint}</p> : null}
-      </div>
+      <ToolPill icon={selectedEmoji ? undefined : Smile} popup proposed={proposed} hint={proposed ? t('habits.form.proposedByAstra') : undefined} name={t('habits.form.emojiOpenPicker')} onPress={() => setPickerOpen(true)}>{selectedEmoji || t('habits.form.emoji')}</ToolPill>
 
       {pickerOpen ? <Sheet ref={sheetRef} open title={t('habits.form.emojiPickerTitle')} onClose={hidePicker} headerAccessory={selectedEmoji ? (
         <div className="flex items-center gap-2">
           <span className="grid size-11 place-items-center rounded-full bg-[var(--bg-well)] text-xl">{selectedEmoji}</span>
-          <button type="button" disabled={isDisabled} className="habit-control-motion press-hit-layer group/remove grid size-[var(--touch-min)] place-items-center rounded-full text-[var(--fg-2)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45" aria-label={t('habits.form.emojiRemove')} onClick={() => onSelect('')}>
+          <button type="button" className="habit-control-motion press-hit-layer group/remove grid size-[var(--touch-min)] place-items-center rounded-full text-[var(--fg-2)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96]" aria-label={t('habits.form.emojiRemove')} onClick={() => onSelect('')}>
             <Trash2 size={20} strokeWidth={2} aria-hidden="true" className="transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] group-enabled/remove:group-hover/remove:text-[var(--status-bad)]" />
           </button>
         </div>
@@ -207,7 +123,6 @@ export function HabitEmojiSelector({
                             : 'bg-[var(--bg-field)]'
                         }`}
                         style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN }}
-                        disabled={isDisabled}
                         onClick={() => handleSelectEmoji(emoji)}
                       >
                         {emoji}

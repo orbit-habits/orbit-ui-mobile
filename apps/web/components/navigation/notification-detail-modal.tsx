@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/pill-button'
 import { useQueryClient } from '@tanstack/react-query'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
-import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { useSheetHost } from '@/hooks/use-sheet-host'
 
 interface NotificationDetailModalProps {
   open: boolean
@@ -49,8 +50,10 @@ export function NotificationDetailModal({
   }
 
   function handleDelete() {
-    onDelete(notification.id)
-    closeSheet()
+    closeSheet(() => {
+      onOpenChange(false)
+      onDelete(notification.id)
+    })
   }
 
   return (
@@ -82,7 +85,7 @@ export function NotificationDetailModal({
         <div>
           <p
             style={{
-              fontFamily: 'var(--font-mono)',
+              fontFamily: 'var(--font-sans)',
               fontSize: 12,
               color: 'var(--fg-2)',
               fontVariantNumeric: 'tabular-nums',

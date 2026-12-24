@@ -174,6 +174,11 @@ describe('Android app variant', () => {
     expect(createConfig().ios).toMatchObject({ appleTeamId: 'TESTTEAM01', appStoreUrl: 'https://apps.apple.com/app/id1234567890' })
   })
 
+  it.each(['production', 'staging'])('keeps the drawing module complete in the %s release build', (variant) => {
+    process.env.ORBIT_APP_VARIANT = variant
+    expect(createConfig().plugins).toContainEqual(['expo-build-properties', expect.objectContaining({ android: expect.objectContaining({ enableProguardInReleaseBuilds: true, extraProguardRules: '-keep class expo.modules.gl.** { *; }' }) })])
+  })
+
   it('does not invent a store listing before enrollment', () => {
     vi.stubEnv('ORBIT_APPLE_TEAM_ID', '')
     vi.stubEnv('ORBIT_IOS_APP_STORE_ID', '')

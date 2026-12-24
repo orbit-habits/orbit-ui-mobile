@@ -15,6 +15,7 @@ test('the edit card of a habit with no description shows the new description onl
   await conversation.locator('[data-composer-input]').fill('Change Walk to Tuesdays and Thursdays with the description Around the park')
   await conversation.getByRole('button', { name: en.shell.composer.send, exact: true }).click()
 
-  const card = conversation.getByText(/Tue, Thu/)
-  await expect(card).toHaveText(`${en.habits.frequency.everyDay} → Tue, Thu · Around the park`)
+  const change = conversation.locator('[data-preview-item-meta]')
+  await expect(change.locator('s')).toHaveText(en.habits.frequency.everyDay)
+  await expect(change.locator('strong')).toHaveText('Tue, Thu · Around the park')
 })

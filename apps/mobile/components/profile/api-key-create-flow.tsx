@@ -3,7 +3,14 @@ import { StyleSheet, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { SPACING } from '@orbit/shared/theme'
+import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
+import { Answers } from '@/components/kit/answers'
+import { Desk } from '@/components/kit/desk'
+import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
+import { FlowTop } from '@/components/kit/top-bar'
+import { Caption, ErrorText } from '@/components/kit/words'
+import { PillButton } from '@/components/ui/pill-button'
+import { useProfileFlowTracking } from '@/components/profile/use-profile-flow-tracking'
 import type { ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
 import { API_KEY_CREATE_QUESTION_KEYS, API_KEY_SCOPE_OPTIONS, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, markGuidedFlowCompleted, readApiKeyCreateSubmission, toggleApiKeyScope, type ApiKeyQuestionStep } from '@orbit/shared/utils'
 import { apiKeyExpiryDay, apiKeyExpiryFirstDay, apiKeyExpiryFromDay, getApiKeyNameError, validateApiKeyExpiry } from '@orbit/shared/validation'
@@ -11,14 +18,9 @@ import { CheckRow } from '@/components/ui/check-row'
 import { DateField } from '@/components/ui/date-field'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { FlowScreen } from '@/components/ui/flow-screen'
-import { IconButton } from '@/components/ui/icon-button'
-import { Copy } from '@/components/ui/icons'
 import { Input } from '@/components/ui/input'
-import { OptionCard } from '@/components/ui/option-card'
-import { QuestionFlow } from '@/components/ui/question-flow'
 import { Text as AppText } from '@/components/ui/text'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
-import { useThemeTokens } from '@/hooks/use-theme-tokens'
 import { captureError } from '@/lib/sentry'
 
 export interface ApiKeyCreateFlowProps {
@@ -38,10 +40,9 @@ export interface ApiKeyCreateFlowProps {
   onClose: () => void
 }
 
-/** The key, shown once, with its copy control. The reveal sheet and the last step of the create flow both hold it. */
+/** The key, shown once, with its copy control. The chat card of a pending key holds it too. */
 export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyCreateResponse, 'key'> }>) {
   const { t } = useTranslation()
-  const tokens = useThemeTokens()
   const [copied, setCopied] = useState(false)
   async function copyKey() {
     try {
@@ -54,11 +55,9 @@ export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyC
   }
   return (
     <View style={styles.reveal}>
-      <Text style={[styles.warning, { color: tokens.statusOverdueText }]}>{t('orbitMcp.keyCreatedWarning')}</Text>
-      <View style={[styles.keyWell, { backgroundColor: tokens.bgField, borderColor: tokens.borderControl }]}>
-        <Text selectable style={[styles.keyValue, { color: tokens.fg2 }]}>{createdKey.key}</Text>
-        <IconButton label={copied ? t('orbitMcp.copied') : t('orbitMcp.copy')} onClick={() => { void copyKey() }}><Copy size={20} strokeWidth={1.5} accessible={false} /></IconButton>
-      </View>
+      <Caption>{t('orbitMcp.keyCreatedWarning')}</Caption>
+      <Text selectable style={styles.keyValue}>{createdKey.key}</Text>
+      <PillButton variant="ghost" onPress={() => { void copyKey() }}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
     </View>
   )
 }
@@ -127,30 +126,62 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
   }
 
   const create = () => { void submit(props.expiresAt) }
+  const primary = describePrimary(flow, props, t, continueFromText, create)
+  const [copied, setCopied] = useState(false)
+  useProfileFlowTracking('api_key_create', flow.step, flow.steps.length)
+  const top = (
+    <FlowTop
+      position={flow.index + 1}
+      total={flow.steps.length}
+      progressLabel={t('habits.flow.progress', { position: flow.index + 1, total: flow.steps.length })}
+      onBack={props.busy ? undefined : flow.back}
+      backLabel={t('common.back')}
+      onClose={props.busy ? undefined : close}
+      closeLabel={t('common.close')}
+    />
+  )
+  const copyKey = async () => {
+    try {
+      await Clipboard.setStringAsync(props.createdKey?.key ?? '')
+      setCopied(true)
+    } catch (error) {
+      captureError(error)
+      setCopied(false)
+    }
+  }
   return (
-    <>
-      <FlowScreen label={t(props.scoped ? 'profile.apiKeys.createScoped' : 'profile.apiKeys.create')} onDismiss={dismiss}>
-        <QuestionFlow
-          flow="api_key_create"
-          showOrbit={false}
-          stepKey={flow.step}
-          position={flow.index + 1}
-          total={flow.steps.length}
-          direction={flow.direction}
-          progressLabel={t('habits.flow.progress', { position: flow.index + 1, total: flow.steps.length })}
-          backLabel={t('common.back')}
-          closeLabel={t('common.close')}
-          onClose={props.busy ? undefined : close}
-          onBack={props.busy ? undefined : flow.back}
-          question={t(API_KEY_CREATE_QUESTION_KEYS[flow.step])}
-          options={describeOptions(flow, props, t, (expiresAt) => { void submit(expiresAt) })}
-          primary={describePrimary(flow, props, t, continueFromText, create)}
+    <FlowScreen label={t(props.scoped ? 'profile.apiKeys.createScoped' : 'profile.apiKeys.create')} onDismiss={dismiss}>
+      {flow.step === 'reveal' && props.createdKey ? (
+        <MomentScreen
+          top={top}
+          scene={PROFILE_SCENES.keyMade}
+          max={42}
+          title={t('profile.keys.madeTitle')}
+          line={t('orbitMcp.keyCreatedWarning')}
+          ways={(
+            <>
+              <PillButton onPress={() => { void copyKey() }}>{copied ? t('orbitMcp.copied') : t('orbitMcp.copy')}</PillButton>
+              <PillButton variant="ghost" onPress={props.onClose}>{t('orbitMcp.done')}</PillButton>
+            </>
+          )}
         >
-          <StepField flow={flow} props={props} onContinue={continueFromText} />
-        </QuestionFlow>
-        <DiscardChangesSheet open={dismissGuard.showDiscardDialog} onKeepEditing={dismissGuard.cancelDismiss} onDiscard={dismissGuard.confirmDismiss} />
-      </FlowScreen>
-    </>
+          <Text selectable style={styles.keyValue}>{props.createdKey.key}</Text>
+        </MomentScreen>
+      ) : (
+        <SentenceScreen
+          top={top}
+          scene={PROFILE_SCENES.keyNew}
+          title={t(API_KEY_CREATE_QUESTION_KEYS[flow.step])}
+          desk={(
+            <Desk ways={primary ? <PillButton disabled={primary.disabled} loading={primary.loading} onPress={primary.onPress}>{primary.label}</PillButton> : null}>
+              {describeOptions(flow, props, t, (expiresAt) => { void submit(expiresAt) })}
+              <StepField flow={flow} props={props} onContinue={continueFromText} />
+            </Desk>
+          )}
+        />
+      )}
+      <DiscardChangesSheet open={dismissGuard.showDiscardDialog} onKeepEditing={dismissGuard.cancelDismiss} onDiscard={dismissGuard.confirmDismiss} />
+    </FlowScreen>
   )
 }
 
@@ -167,23 +198,16 @@ function describePrimary(flow: FlowState, props: ApiKeyCreateFlowProps, t: TFunc
 
 function describeOptions(flow: FlowState, props: ApiKeyCreateFlowProps, t: TFunction, onNever: (expiresAt: string) => void) {
   if (flow.step === 'access') {
-    const choose = (readOnly: boolean) => { props.onReadOnlyChange(readOnly); flow.advance() }
-    return (
-      <>
-        <OptionCard label={t('orbitMcp.permReadOnly')} selected={props.isReadOnly} onSelect={() => choose(true)} />
-        <OptionCard label={t('orbitMcp.permReadWrite')} selected={!props.isReadOnly} onSelect={() => choose(false)} />
-      </>
-    )
+    const choose = (value: string) => { props.onReadOnlyChange(value === 'read'); flow.advance() }
+    return <Answers label={t(API_KEY_CREATE_QUESTION_KEYS.access)} value={props.isReadOnly ? 'read' : 'write'} options={[{ value: 'read', label: t('orbitMcp.permReadOnly') }, { value: 'write', label: t('orbitMcp.permReadWrite') }]} onChange={choose} />
   }
   if (flow.step !== 'expiry') return undefined
-  return <OptionCard label={t('common.never')} selected={props.expiresAt === ''} disabled={props.busy} onSelect={() => { props.onExpiryChange(''); onNever('') }} />
+  return <Answers label={t(API_KEY_CREATE_QUESTION_KEYS.expiry)} value={props.expiresAt === '' ? 'never' : null} options={[{ value: 'never', label: t('common.never'), disabled: props.busy }]} onChange={() => { props.onExpiryChange(''); onNever('') }} />
 }
 
 function StepField({ flow, props, onContinue }: Readonly<{ flow: FlowState; props: ApiKeyCreateFlowProps; onContinue: () => void }>) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t } = useTranslation()
-  const tokens = useThemeTokens()
-  if (flow.step === 'reveal' && props.createdKey) return <ApiKeyReveal createdKey={props.createdKey} />
   if (flow.step === 'name') {
     const nameError = flow.nameFocus > 0 ? getApiKeyNameError(flow.name) : null
     return <Input label={t('orbitMcp.keyName')} hideLabel name="api-key-name" placeholder={t('orbitMcp.keyNamePlaceholder')} autoComplete="off" required autoFocus value={flow.name} onChange={flow.setName} error={nameError ? t(nameError) : undefined} focusRequest={flow.nameFocus} disabled={props.busy} onSubmit={onContinue} />
@@ -196,16 +220,13 @@ function StepField({ flow, props, onContinue }: Readonly<{ flow: FlowState; prop
   return (
     <>
       <DateField label={t('profile.apiKeys.expiryDayLabel')} value={apiKeyExpiryDay(props.expiresAt, props.timeZone)} minDate={apiKeyExpiryFirstDay(props.timeZone)} focusRequest={flow.expiryFocus} disabled={props.busy} onChange={(day) => props.onExpiryChange(apiKeyExpiryFromDay(day, props.timeZone))} />
-      {expiryError ? <Text accessibilityRole="alert" style={[styles.error, { color: tokens.statusBadText }]}>{t('profile.apiKeys.expiryDayPassed')}</Text> : null}
-      {props.error ? <Text accessibilityRole="alert" style={[styles.error, { color: tokens.statusBadText }]}>{props.error}</Text> : null}
+      {expiryError ? <ErrorText>{t('profile.apiKeys.expiryDayPassed')}</ErrorText> : null}
+      {props.error ? <ErrorText>{props.error}</ErrorText> : null}
     </>
   )
 }
 
 const styles = StyleSheet.create({
-  reveal: { gap: 12 },
-  warning: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 21 },
-  keyWell: { alignItems: 'center', borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 8, padding: SPACING.s16 },
-  keyValue: { flex: 1, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8 },
-  error: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  reveal: { alignItems: 'flex-start', gap: 12 },
+  keyValue: { fontFamily: 'GeistMono_500Medium', fontSize: 15, lineHeight: 22 },
 })

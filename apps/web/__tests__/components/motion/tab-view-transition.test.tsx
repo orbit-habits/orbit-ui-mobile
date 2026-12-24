@@ -136,8 +136,6 @@ function renderTodayShell() {
       items={[]}
       activeId="hoje"
       navLabel="Main"
-      astraButton={<button type="button">Astra</button>}
-      fab={<button type="button">Create</button>}
       scrollToTop={<button type="button">Top</button>}
       tabViewTransition
     >
@@ -343,7 +341,7 @@ describe('globals.css tab view transition', () => {
     const names = tabSwitchViewTransitionNames()
 
     expect(overlays.map((overlay) => [...names].filter(([selector]) => overlay.matches(selector)).map(([, name]) => name)))
-      .toEqual([['orbit-shell-fab'], ['orbit-shell-scroll-to-top']])
+      .toEqual([['orbit-shell-scroll-to-top']])
     for (const overlay of overlays) {
       expect(scroller.compareDocumentPosition(overlay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(overlay.classList).toContain('z-sticky')

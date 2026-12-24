@@ -10,6 +10,7 @@ import {
   schemes,
   statusConstants,
   type ColorScheme,
+  type PaperMode,
 } from '@orbit/shared/theme'
 
 export const VALID_COLOR_SCHEMES = new Set<ColorScheme>(['orange'])
@@ -36,20 +37,15 @@ export function canvasColor(_scheme: ColorScheme, theme: ThemeMode): string {
   return neutralColors[theme].bg
 }
 
-export function resolveWebThemeVariables(
-  scheme: ColorScheme,
-  theme: ThemeMode,
-): Record<`--${string}`, string> {
+function resolvePaperVariables(theme: PaperMode): Record<`--${string}`, string> {
   const definition = schemes.orange
   const accent = definition.accent[theme]
   const neutral = neutralColors[theme]
   const status = statusConstants[theme]
 
+  const appleMode = theme === 'orange' ? 'light' : theme
+
   return {
-    ...resolveWebMotionVariables(),
-    '--touch-min': `${TOUCH_TARGET_MIN}px`,
-    '--month-grid-touch-min': `${MONTH_GRID_TARGET_MIN}px`,
-    '--pill-visible-min': `${SMALL_PILL_VISIBLE_MIN}px`,
     '--bg': neutral.bg,
     '--bg-card': neutral.bgCard,
     '--bg-field': neutral.bgField,
@@ -67,6 +63,7 @@ export function resolveWebThemeVariables(
     '--hairline-ghost': neutral.hairlineGhost,
     '--hairline-strong': neutral.hairlineStrong,
     '--fg-1': neutral.fg1,
+    '--title': neutral.title,
     '--fg-2': neutral.fg2,
     '--fg-3': neutral.fg3,
     '--fg-4': neutral.fg4,
@@ -90,9 +87,40 @@ export function resolveWebThemeVariables(
     '--fg-on-overdue': status.fgOnOverdue,
     '--selection-bg': `rgba(${accent.primaryRgb},${selectionAlpha[theme]})`,
     '--scrim': neutral.scrim,
-    '--apple-sign-in-fill': APPLE_SIGN_IN_BUTTON.colors[theme].fill,
-    '--apple-sign-in-ink': APPLE_SIGN_IN_BUTTON.colors[theme].ink,
+    '--apple-sign-in-fill': APPLE_SIGN_IN_BUTTON.colors[appleMode].fill,
+    '--apple-sign-in-ink': APPLE_SIGN_IN_BUTTON.colors[appleMode].ink,
   }
+}
+
+export function resolveWebThemeVariables(
+  _scheme: ColorScheme,
+  theme: ThemeMode,
+): Record<`--${string}`, string> {
+  return {
+    ...resolveWebMotionVariables(),
+    '--touch-min': `${TOUCH_TARGET_MIN}px`,
+    '--month-grid-touch-min': `${MONTH_GRID_TARGET_MIN}px`,
+    '--pill-visible-min': `${SMALL_PILL_VISIBLE_MIN}px`,
+    ...resolvePaperVariables(theme),
+  }
+}
+
+// WHY: a page under the open conversation, or one that the server still streams, stays in the document and must not color the menu. https://github.com/orbit-habits/orbit-tickets/issues/3043
+const SEEN = ':not([data-shell-background][inert] *, [hidden] *)'
+const ORANGE_PAGE = `[data-screen="moment"][data-paper="moment"]${SEEN}, [data-paper="moment"] > [data-screen="page"]${SEEN}`
+
+const PAPER_SELECTORS: Readonly<Record<PaperMode, string>> = {
+  light: `.dark [data-paper="flip"], [data-paper="moment"] [data-paper="flip"], body:has(${ORANGE_PAGE}) [data-paper="flip"], .light [data-paper="page"]`,
+  dark: '.light [data-paper="flip"], .dark [data-paper="page"]',
+  orange: `[data-paper="moment"], [data-shell-scroller]:has(${ORANGE_PAGE}), body:has(${ORANGE_PAGE}) :is([data-shell-bottom], [data-shell-sidebar])`,
+}
+
+/** The colors of each paper. The order matters: a flipped part on the orange paper is light. */
+export function resolveWebPaperCss(): string {
+  return (['orange', 'dark', 'light'] as const).map((mode) => {
+    const values = Object.entries(resolvePaperVariables(mode)).map(([name, value]) => `${name}:${value}`)
+    return `${PAPER_SELECTORS[mode]}{${values.join(';')};color-scheme:${mode === 'dark' ? 'dark' : 'light'}}`
+  }).join('')
 }
 
 let themeTransitionTimer: ReturnType<typeof setTimeout> | undefined

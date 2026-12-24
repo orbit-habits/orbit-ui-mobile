@@ -6,12 +6,12 @@ import { profileKeys } from '@orbit/shared/query'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import type { Profile } from '@orbit/shared/types/profile'
 
-import { EditNameSheet } from '@/app/(tabs)/profile/_components/edit-name-sheet'
+import { EditNameScreen } from '@/app/(tabs)/profile/_components/edit-name-screen'
 import { usePreferenceControls } from '@/app/use-preference-controls'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
 import { MarketingConsentSection } from '@/components/marketing-consent/marketing-consent-section'
 import { useAstraSettingsController } from '@/components/profile/astra-settings-controller'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
@@ -79,15 +79,15 @@ const places: {
   { place: 'proactive Astra', element: <Astra />, one: { hasProAccess: true, proactiveAstraEnabled: false }, two: { proactiveAstraEnabled: true }, start: () => astra.onToggleProactive() },
   {
     place: 'name sheet',
-    element: <EditNameSheet open onClose={() => {}} />,
+    element: <EditNameScreen open onClose={() => {}} />,
     one: { name: 'Alex' },
     two: { name: 'Bruna' },
     start: async (tree) => {
-      await act(() => (tree.root.findAll((node) => node.props.testID === 'edit-name-input')[0]!.props as { onChangeText: (value: string) => void }).onChangeText('Ana'))
-      ;(tree.root.findAll((node) => Boolean(node.props.onClick) && node.props.children === 'common.save')[0]!.props as { onClick: () => void }).onClick()
+      await act(() => (tree.root.findAll((node) => String(node.type) === 'TextInput' && node.props.accessibilityLabel === 'profile.editName.label')[0]!.props as { onChangeText: (value: string) => void }).onChangeText('Ana'))
+      ;press(tree, (props) => props.children === 'common.save')
     },
   },
-  { place: 'consent section', element: <MarketingConsentSection />, one: { marketingEmailConsent: null }, two: { marketingEmailConsent: false }, start: (tree) => press(tree, (props) => props.testID === 'button-primary-sm') },
+  { place: 'consent section', element: <MarketingConsentSection />, one: { marketingEmailConsent: null }, two: { marketingEmailConsent: false }, start: (tree) => press(tree, (props) => props.children === 'profile.marketingEmails.accept') },
   {
     place: 'consent prompt',
     element: <MarketingConsentPrompt suppressed={false} />,
@@ -95,8 +95,8 @@ const places: {
     two: { marketingEmailConsent: false },
     start: async (tree) => {
       await act(() => useReferralPromptStore.getState().armConsentPrompt(MARKETING_CONSENT_MILESTONE_KEY))
-      await vi.waitFor(() => expect(tree.root.findAllByType(PromptSheet)).toHaveLength(1))
-      ;(tree.root.findAllByType(PromptSheet)[0]!.props as { onPrimary: () => void }).onPrimary()
+      await vi.waitFor(() => expect(tree.root.findAllByType(PromptMoment)).toHaveLength(1))
+      ;(tree.root.findAllByType(PromptMoment)[0]!.props as { onPrimary: () => void }).onPrimary()
     },
   },
 ]

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { Animated, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CheckRow } from '@/components/ui/check-row'
@@ -11,6 +11,7 @@ import { ThemedButton } from '@/components/ui/pill-button'
 import { createTokensV2 } from '@/lib/theme'
 import { controlStyle } from '@/__tests__/support/press-feedback'
 import { PressScale } from '@/components/motion/press-scale'
+import { withTimingCalls } from '@/test-mocks/react-native-reanimated'
 
 const motion = vi.hoisted(() => ({ reduced: false, themeBroken: false }))
 vi.mock('@/lib/motion', async (original) => ({ ...await original<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => motion.reduced }))
@@ -40,7 +41,7 @@ function expectSkeletonFace(owner: Node) {
   expect(faces).toHaveLength(1)
   expect(faces[0]!.props).toMatchObject({ pointerEvents: 'none', accessible: false, importantForAccessibility: 'no-hide-descendants' })
   expect(StyleSheet.flatten(faces[0]!.props.style)).toMatchObject(StyleSheet.absoluteFill)
-  const block = faces[0]!.findAll((node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.backgroundColor === tokens.bgWell)
+  const block = faces[0]!.findAll((node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.backgroundColor === tokens.bgElev)
   expect(block).toHaveLength(1)
 }
 
@@ -59,7 +60,7 @@ describe('a control that waits for its own request on Android', () => {
     TestRenderer.act(() => { control.props.onPress() })
     expect(onChange).not.toHaveBeenCalled()
     const box = tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-slot'] === 'checkbox-box')[0]!
-    expect(StyleSheet.flatten(box.props.style)).toMatchObject({ backgroundColor: 'transparent', overflow: 'hidden', borderRadius: 8 })
+    expect(StyleSheet.flatten(box.props.style)).toMatchObject({ backgroundColor: 'transparent', overflow: 'hidden', borderRadius: 12 })
     expectSkeletonFace(box)
     expect(tree.root.findAllByType(Check)[0]!.props.color).toBe(tokens.fg1)
     expectNoSpinner(tree.root)
@@ -101,15 +102,17 @@ describe('a control that waits for its own request on Android', () => {
   it('shows the skeleton face behind the calendar sync glyph while the sync runs', async () => {
     let finish!: () => void
     const onSyncNow = vi.fn(() => new Promise<void>((done) => { finish = done }))
-    const tree = render(<CalendarSyncBoundary isConnected hasProAccess autoSyncState={undefined} onAutoSyncChange={vi.fn()} onSyncNow={onSyncNow} locale="en" t={((key: string) => key) as never} tokens={tokens} />)
+    const tree = render(<CalendarSyncBoundary isConnected hasProAccess autoSyncState={undefined} onAutoSyncChange={vi.fn()} onSyncNow={onSyncNow} locale="en" t={((key: string) => key) as never} render={({ tool, rows, notes }) => <>{tool}{rows}{notes}</>} />)
     const control = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'calendar.autoSync.syncNow')[0]!
     TestRenderer.act(() => { control().props.onPress() })
-    expect(control().props).toMatchObject({ disabled: false, accessibilityState: { disabled: true, busy: true } })
+    expect(Boolean(control().props.disabled), 'the control stays focusable while it waits').toBe(false)
+    expect(control().props).toMatchObject({ accessibilityState: { disabled: true, busy: true } })
     expect(control().findAllByType(PressScale).map((scale) => scale.props.disabled)).toEqual([true])
-    expect(control().props.onPress).toBeUndefined()
+    TestRenderer.act(() => { control().props.onPress?.() })
+    expect(onSyncNow).toHaveBeenCalledTimes(1)
     expectSkeletonFace(control())
     expect(control().findAllByType(RefreshCw)).toHaveLength(1)
-    expect(controlStyle(control()).opacity).toBe(1)
+    expect(controlStyle(control()).opacity ?? 1, 'the waiting control keeps full opacity').toBe(1)
     expectNoSpinner(tree.root)
     await TestRenderer.act(async () => { finish(); await Promise.resolve() })
     expect(hosts(control(), 'skeleton-face')).toHaveLength(0)
@@ -136,12 +139,11 @@ describe('a control that waits for its own request on Android', () => {
 
   it.each([false, true])('pulses the skeleton face, or holds its still tone under reduced motion: %s', (reduced) => {
     motion.reduced = reduced
-    const loop = vi.spyOn(Animated, 'loop')
+    const before = withTimingCalls.length
     const tree = render(<SkeletonFace />)
-    expect(loop).toHaveBeenCalledTimes(reduced ? 0 : 1)
-    const block = tree.root.findAll((node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.backgroundColor === tokens.bgWell)[0]!
-    const opacity = StyleSheet.flatten(block.props.style).opacity as unknown as { value: number }
-    expect(opacity.value).toBe(1)
+    expect(withTimingCalls.length - before, 'the shared skeleton clock starts once, and never under reduced motion').toBe(reduced ? 0 : 1)
+    const block = tree.root.findAll((node) => typeof node.type === 'string' && StyleSheet.flatten(node.props.style)?.backgroundColor === tokens.bgElev)[0]!
+    expect(StyleSheet.flatten(block.props.style).opacity, 'the first frame and the still tone are at full opacity').toBe(1)
     tree.unmount()
   })
 })

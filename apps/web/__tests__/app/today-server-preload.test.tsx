@@ -15,6 +15,7 @@ import { habitScheduleItemSchema, type HabitScheduleItem } from '@orbit/shared/t
 import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import { formatAPIDate, habitListQueryFilters } from '@orbit/shared/utils'
 import { AccountClock } from '@/lib/account-clock'
+import { PreloadedProfileContext } from '@/hooks/use-profile'
 import CalendarPage from '@/app/(app)/calendar/page'
 import { TodayPageClient } from '@/app/(app)/today-page-client'
 import { RenderedAccountSeed } from '@/app/(app)/rendered-account-seed'
@@ -72,10 +73,12 @@ interface HydrationSettings {
   timeZone: string | null
   now: number
   locale: string
+  answered?: boolean
 }
 
 function createTodayTree(client: QueryClient, items: HabitScheduleItem[] = [], accountId: string | null = null, settings?: HydrationSettings) {
-  const { route = 'today', initialToday = formatAPIDate(new Date()), timeZone = profileFixture.timeZone, now = Date.now(), locale = 'en' } = settings ?? {}
+  const { route = 'today', initialToday = formatAPIDate(new Date()), timeZone = profileFixture.timeZone, now = Date.now(), locale = 'en', answered = false } = settings ?? {}
+  if (answered) client.setQueryDefaults([...habitKeys.all, 'calendar'], { initialData: { habits: [], logs: {} } })
   const filters = buildTodayFilters({
     dateStr: initialToday,
     isTodayDate: true,
@@ -91,7 +94,7 @@ function createTodayTree(client: QueryClient, items: HabitScheduleItem[] = [], a
         <RenderedAccountSeed accountId={accountId}>
         <AccountClock now={now} timeZone={timeZone}>
         <TodayProvider>
-          {route === 'calendar' ? <CalendarPage /> : <TodayPageClient
+          {route === 'calendar' ? <PreloadedProfileContext.Provider value={answered ? { ...profileFixture, timeZone: timeZone ?? profileFixture.timeZone } : undefined}><CalendarPage /></PreloadedProfileContext.Provider> : <TodayPageClient
             initialToday={initialToday}
             initialHabits={{ queryKey: habitKeys.list(habitListQueryFilters(filters, true)), items, totalCount: items.length }}
             initialProfile={{ ...profileFixture, timeZone }}
@@ -202,13 +205,14 @@ describe('Today server preload', () => {
     let root: ReturnType<typeof hydrateRoot> | undefined
     const now = new Date(instant).getTime()
     const settings = { route, locale, timeZone, initialToday, now }
+    const expectedText = route === 'calendar' ? (locale === 'en' ? en : ptBR).nav.calendar : label
     vi.setSystemTime(now)
     const items = [habitScheduleItemSchema.parse({ ...createMockHabit({ dueDate: '2026-10-27', scheduledDates: ['2026-10-27'] }), children: [], linkedGoals: [] })]
     try {
       process.env.TZ = 'UTC'
       const serverDay = new Date().getDate()
       container.innerHTML = renderToString(createTodayTree(serverClient, items, null, settings))
-      expect(container).toHaveTextContent(label)
+      expect(container).toHaveTextContent(expectedText)
       document.body.append(container)
       process.env.TZ = timeZone ?? 'America/Sao_Paulo'
       expect(new Date().getDate()).not.toBe(serverDay)
@@ -218,7 +222,7 @@ describe('Today server preload', () => {
         })
       })
       expect(recoverableError).not.toHaveBeenCalled()
-      expect(container).toHaveTextContent(label)
+      expect(container).toHaveTextContent(expectedText)
     } finally {
       await act(async () => root?.unmount())
       container.remove()
@@ -229,7 +233,7 @@ describe('Today server preload', () => {
     }
   })
 
-  it('hydrates the week marker from the seeded account instant while the profile is loading', async () => {
+  it('hydrates the week marker from the seeded account instant on the first paint of the week', async () => {
     calendarSearch.value = 'view=week'
     const originalTimeZone = process.env.TZ
     const serverClient = createTestQueryClient()
@@ -238,12 +242,13 @@ describe('Today server preload', () => {
     const recoverableError = vi.fn()
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     let root: ReturnType<typeof hydrateRoot> | undefined
-    const settings = { route: 'calendar', locale: 'en', timeZone: 'America/Sao_Paulo', initialToday: '2026-10-27', now: new Date('2026-10-28T01:29:59Z').getTime() }
+    const settings = { route: 'calendar', locale: 'en', timeZone: 'America/Sao_Paulo', initialToday: '2026-10-27', now: new Date('2026-10-28T01:29:59Z').getTime(), answered: true }
     try {
       process.env.TZ = 'UTC'
       vi.setSystemTime(settings.now)
       container.innerHTML = renderToString(createTodayTree(serverClient, [], null, settings))
-      expect(container.querySelector('[role="img"][aria-label="Now"]')).toHaveStyle({ top: '67.45rem' })
+            const seeded = container.querySelector<HTMLElement>('[data-scene="wire-now"]')?.style.left
+      expect(seeded).toMatch(/%$/)
       document.body.append(container)
       process.env.TZ = 'America/Sao_Paulo'
       vi.setSystemTime(new Date('2026-10-28T01:30:01Z'))
@@ -252,7 +257,7 @@ describe('Today server preload', () => {
       })
       expect(recoverableError).not.toHaveBeenCalled()
       expect(consoleError).not.toHaveBeenCalled()
-      expect(container.querySelector('[role="img"][aria-label="Now"]')).toHaveStyle({ top: '67.45rem' })
+      expect(Number.parseFloat(container.querySelector<HTMLElement>('[data-scene="wire-now"]')!.style.left)).toBeGreaterThanOrEqual(Number.parseFloat(seeded!))
     } finally {
       await act(async () => root?.unmount())
       consoleError.mockRestore()
@@ -264,6 +269,19 @@ describe('Today server preload', () => {
     }
   })
 
+  it('names the asked view on the first paint while the profile is still loading', () => {
+    calendarSearch.value = 'view=week'
+    const client = createTestQueryClient()
+    try {
+      const container = document.createElement('div')
+      container.innerHTML = renderToString(createTodayTree(client, [], null, { route: 'calendar', locale: 'en', timeZone: 'America/Sao_Paulo', initialToday: '2026-10-27', now: new Date('2026-10-28T01:29:59Z').getTime() }))
+      expect(container.querySelector('[data-page-skeleton]')).not.toBeNull()
+      expect(container.querySelector('[aria-checked="true"], [aria-pressed="true"], [aria-selected="true"]')?.textContent).toContain(en.calendar.view.week)
+    } finally {
+      client.clear()
+    }
+  })
+
   it('catches up the week marker immediately when opened after document hydration', async () => {
     vi.useFakeTimers()
     const serverClient = createTestQueryClient()
@@ -271,7 +289,7 @@ describe('Today server preload', () => {
     const container = document.createElement('div')
     const recoverableError = vi.fn()
     let root: ReturnType<typeof hydrateRoot> | undefined
-    const settings = { route: 'today', locale: 'en', timeZone: 'America/Sao_Paulo', initialToday: '2026-10-27', now: new Date('2026-10-28T01:25:00Z').getTime() }
+    const settings = { route: 'today', locale: 'en', timeZone: 'America/Sao_Paulo', initialToday: '2026-10-27', now: new Date('2026-10-28T01:25:00Z').getTime(), answered: true }
     vi.setSystemTime(settings.now)
     container.innerHTML = renderToString(createTodayTree(serverClient, [], null, settings))
     document.body.append(container)
@@ -280,19 +298,22 @@ describe('Today server preload', () => {
         root = hydrateRoot(container, createTodayTree(browserClient, [], null, settings), { onRecoverableError: recoverableError })
       })
       expect(recoverableError).not.toHaveBeenCalled()
-      expect(container.querySelector('[aria-label="Now"]')).toBeNull()
+      expect(container.querySelector('[data-scene="wire-now"]')).toBeNull()
       await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000) })
       calendarSearch.value = 'view=week'
       await act(async () => {
         root?.render(createTodayTree(browserClient, [], null, { ...settings, route: 'calendar' }))
       })
       await act(async () => { await vi.advanceTimersByTimeAsync(0) })
-      expect(container.querySelector('[role="img"][aria-label="Now"]')).toHaveStyle({ top: '67.5rem' })
+      const opened = container.querySelector<HTMLElement>('[data-scene="wire-now"]')?.style.left
+      expect(opened).toMatch(/%$/)
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-      expect(container.querySelector('[role="img"][aria-label="Now"]')).toHaveStyle({ top: '67.55rem' })
+      const later = container.querySelector<HTMLElement>('[data-scene="wire-now"]')?.style.left
+      expect(Number.parseFloat(later!)).toBeGreaterThan(Number.parseFloat(opened!))
       expect(recoverableError).not.toHaveBeenCalled()
     } finally {
       await act(async () => root?.unmount())
+      vi.runOnlyPendingTimers()
       container.remove()
       browserClient.clear()
       serverClient.clear()
@@ -322,7 +343,7 @@ describe('Today server preload', () => {
         root = hydrateRoot(container, createTodayTree(queryClient, [habit], 'user-1'))
       })
       phase('hydrate')
-      const menu = container.querySelector<HTMLButtonElement>('button[data-habit-row-control="menu"]')
+      const menu = container.querySelector<HTMLButtonElement>('[data-today-date-row] button[aria-expanded][aria-controls]')
       expect(menu).not.toBeNull()
       fireEvent.click(menu!)
       expect(menu).toHaveAttribute('aria-expanded', 'true')
@@ -374,11 +395,11 @@ describe('Today server preload', () => {
       await act(async () => {
         root = hydrateRoot(container, createTodayTree(queryClient, [habit], 'user-1'))
       })
-      const ring = container.querySelector<HTMLButtonElement>('[data-testid="habit-status-toggle"]')
+      const ring = container.querySelector<HTMLButtonElement>('button[data-habit-row-control="check"]')
       expect(ring).not.toBeNull()
       fireEvent.click(ring!)
       await vi.waitFor(() => expect(logHabitAction).toHaveBeenCalledOnce())
-      expect(ring?.getAttribute('aria-label')).toContain(en.habits.statusDot.done)
+      expect(ring).toHaveAttribute('aria-pressed', 'true')
 
       respondWithTodayAccount('user-1')
       const fetchSession = vi.mocked(globalThis.fetch).getMockImplementation()!
@@ -398,13 +419,13 @@ describe('Today server preload', () => {
         return new Promise<Response>(() => undefined)
       })
       await act(async () => { await useAuthStore.getState().checkSession() })
-      expect(ring?.getAttribute('aria-label')).toContain(en.habits.statusDot.done)
+      expect(ring).toHaveAttribute('aria-pressed', 'true')
       expect(habitListFetches).toBe(0)
 
       await act(async () => { answerLog?.({ logId: 'log-1', isFirstCompletionToday: false, currentStreak: 1 }) })
       await vi.waitFor(() => expect(queryClient.isMutating()).toBe(0))
       expect(habitListFetches).toBe(0)
-      expect(ring?.getAttribute('aria-label')).toContain(en.habits.statusDot.done)
+      expect(ring).toHaveAttribute('aria-pressed', 'true')
     } finally {
       await act(async () => root?.unmount())
       container.remove()
@@ -435,7 +456,7 @@ describe('Today server preload', () => {
       await act(async () => {
         root = hydrateRoot(container, createTodayTree(queryClient, [habit], 'user-1'))
       })
-      const row = container.querySelector<HTMLButtonElement>('[data-habit-row-body]')
+      const row = container.querySelector<HTMLButtonElement>('[data-dial-open]')
       expect(row).not.toBeNull()
       await user.pointer({ target: row!, keys: '[MouseLeft>]' })
       respondWithTodayAccount('user-1')

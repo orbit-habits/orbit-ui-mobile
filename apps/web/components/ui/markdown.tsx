@@ -26,6 +26,11 @@ const ALLOWED_TAGS = [
   'h1',
   'h2',
   'h3',
+  'h4',
+  'h5',
+  'h6',
+  'hr',
+  'del',
   'a',
   'table',
   'thead',
@@ -34,7 +39,7 @@ const ALLOWED_TAGS = [
   'th',
   'td',
 ]
-const ALLOWED_ATTR = ['href', 'target', 'rel']
+const ALLOWED_ATTR = ['href', 'target', 'rel', 'start']
 const LINK_BASE_ORIGIN = 'https://markdown.invalid'
 const LINK_COMPARISON_ORIGIN = 'https://markdown-secondary.invalid'
 
@@ -71,20 +76,8 @@ class ProseRenderer extends Renderer {
     return escapeHtml(getMarkdownImageLabel(image)).replaceAll('\n', '<br>')
   }
 
-  override hr(): string {
-    return ''
-  }
-
   override checkbox(): string {
     return ''
-  }
-
-  override del({ tokens }: Tokens.Del): string {
-    return this.parser.parseInline(tokens)
-  }
-
-  override heading(token: Tokens.Heading): string {
-    return token.depth <= 3 ? super.heading(token) : `${this.parser.parseInline(token.tokens)}\n`
   }
 
   override code(token: Tokens.Code): string {
@@ -93,10 +86,6 @@ class ProseRenderer extends Renderer {
 
   override paragraph(token: Tokens.Paragraph): string {
     return this.tightList ? this.parser.parseInline(token.tokens) : super.paragraph(token)
-  }
-
-  override list(token: Tokens.List): string {
-    return super.list({ ...token, start: 1 })
   }
 
   override tablecell(token: Tokens.TableCell): string {
@@ -163,6 +152,6 @@ function CopyableToken({ token }: Readonly<{ token: Tokens.Code | Tokens.Blockqu
     <pre tabIndex={0}><code translate="no">{token.text}</code></pre>
   </div>
   if (token.type === 'blockquote') return <blockquote><CopyableTokens tokens={token.tokens} /></blockquote>
-  const List = token.ordered ? 'ol' : 'ul'
-  return <List>{token.items.map((item, index) => <li key={index}><CopyableTokens tokens={item.tokens} tightList={!item.loose} /></li>)}</List>
+  const items = token.items.map((item, index) => <li key={index}><CopyableTokens tokens={item.tokens} tightList={!item.loose} /></li>)
+  return token.ordered ? <ol start={token.start === '' ? undefined : token.start}>{items}</ol> : <ul>{items}</ul>
 }

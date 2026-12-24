@@ -8,7 +8,7 @@ export function OfflineRefusal({ icon, title, reason, embedded = false }: Readon
 }>) {
   const Icon = icon === 'create' ? Plus : CalendarDays
   return (
-    <div className={`flex w-full max-w-[560px] flex-col gap-2 ${embedded ? '' : 'rounded-[var(--r-well)] bg-[var(--bg-well)] p-4'}`}>
+    <div className={`flex w-full max-w-[560px] flex-col gap-2 ${embedded ? '' : 'py-4'}`}>
       <div className="flex items-center gap-3">
         <Icon size={20} strokeWidth={2} color="var(--fg-3)" aria-hidden="true" className="shrink-0" />
         <p className="m-0 text-base font-medium leading-[1.4] text-[var(--fg-1)]">{title}</p>

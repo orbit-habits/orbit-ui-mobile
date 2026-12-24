@@ -40,7 +40,7 @@ const cases = WIDTHS.flatMap((width) => (['en', 'pt-BR'] as const).map((locale) 
 describe('Progresso guided labels on Android', () => {
   it.each(cases)('keeps both question headings on one line at $width in $locale', ({ width, locale }) => {
     const copy = CATALOGS[locale].progressScreen
-    for (const heading of [copy.sections.windowQuestion, copy.sectionsQuestion]) {
+    for (const heading of [copy.sections.window, copy.sections.streak]) {
       expect(textWidth(heading, FONTS.heading), heading).toBeLessThanOrEqual(width - PADDING.screenGutter * 2)
     }
   })

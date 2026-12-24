@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { PortalHost } from '@rn-primitives/portal'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { SelectionTray } from '@/components/habits/selection-tray'
+import { SelectTop } from '@/components/today/select-top'
 import { BarChart } from '@/components/ui/bar-chart'
-import { BlockFrame } from '@/components/ui/block-frame'
+import { BlockFrame } from '@/components/chat/block-frame'
 import { CheckRow } from '@/components/ui/check-row'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { Sheet } from '@/components/ui/sheet'
@@ -53,11 +54,19 @@ async function expectPressWithoutRender({ tree, renders }: Awaited<ReturnType<ty
 
 describe('a press renders nothing', () => {
   it.each([
-    ['select all', undefined],
     ['log', 'Log selected'],
-    ['close', 'Cancel'],
   ])('on the %s control of the selection tray', async (_name, label) => {
     await expectPressWithoutRender(await renderCounted(<SelectionTray {...trayProps} />), (props) => props.accessibilityLabel === label)
+  })
+
+  it('on the cancel control of the top of select mode', async () => {
+    await expectPressWithoutRender(await renderCounted(<SelectTop count={2} allSelected={false} onClose={vi.fn()} onSelectAll={vi.fn()} onDeselectAll={vi.fn()} />),
+      (props) => props.accessibilityLabel === 'common.cancel')
+  })
+
+  it('on the select all control of the top of select mode', async () => {
+    await expectPressWithoutRender(await renderCounted(<SelectTop count={2} allSelected={false} onClose={vi.fn()} onSelectAll={vi.fn()} onDeselectAll={vi.fn()} />),
+      (props) => props.accessibilityRole === 'button' && props.accessibilityLabel === undefined)
   })
 
   it('on a personal control of a check row', async () => {

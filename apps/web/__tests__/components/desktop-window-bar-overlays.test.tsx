@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -17,6 +16,7 @@ import { ThrottleScreen } from '@/components/ui/throttle-screen'
 import { FreshStartFlow } from '@/app/(app)/profile/_components/fresh-start-flow'
 import { GuidedStepUp } from '@/app/step-up/guided-step-up'
 import { useThrottleStore } from '@/stores/throttle-store'
+import { bundleGeometry } from '@/__tests__/support/profile-settings-browser'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { stubViewportMedia } from '@/__tests__/support/flow-layout'
 
@@ -76,7 +76,6 @@ function bundleConversation() {
     }
     createRoot(document.getElementById('root')).render(<App />);`
   const boundaries = {
-    '@sentry/nextjs': 'export * from "@sentry/browser";',
     'next/link': "import { createElement } from 'react'; export default function Link(props) { return createElement('a', props); }",
     'next/navigation': `export { unstable_isUnrecognizedActionError } from 'next/dist/client/components/unrecognized-action-error';
       export const usePathname = () => '/';
@@ -85,21 +84,12 @@ function bundleConversation() {
     '@/hooks/use-profile': "export const useProfile = () => ({ profile: { name: 'Person', email: 'person@example.test' } });",
     '@/hooks/use-notification-inbox': 'export const useNotificationInbox = () => ({ visibleUnreadCount: 1 });',
     '@/components/command/command-palette': 'export const CommandPalette = () => null;',
-    '@/components/goals/goal-detail-drawer': 'export const GoalDetailDrawer = () => null;',
+    '@/components/goals/goal-page-overlay': 'export const GoalPageOverlay = () => null;',
     '@/components/chat/message-bubble': 'export const MessageBubble = () => null;',
     '@/components/chat/prompt-library': 'export const PromptLibrary = () => null;',
     './proactive-action': 'export const ProactiveAction = () => null;',
   }
-  const options = { stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' } }
-  return execFileSync(process.execPath, ['--input-type=module', '-e', `
-    import { build } from 'esbuild';
-    const boundaries = ${JSON.stringify(boundaries)};
-    const result = await build({ ...${JSON.stringify(options)}, plugins: [{ name: 'conversation-boundaries', setup(builder) {
-      builder.onResolve({ filter: /.*/ }, args => args.path in boundaries ? { path: args.path, namespace: 'boundary' } : undefined);
-      builder.onLoad({ filter: /.*/, namespace: 'boundary' }, args => ({ contents: boundaries[args.path], loader: 'js', resolveDir: process.cwd() }));
-    } }] });
-    process.stdout.write(result.outputFiles[0].text);
-  `], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
+  return bundleGeometry(contents, boundaries)
 }
 
 const onboardingActions: OnboardingActions = {
@@ -159,7 +149,7 @@ describe('the desktop window bar is a top inset for the surfaces fixed to the vi
   )
 
   it.each(PLATFORMS.flatMap((platform) => WINDOWS.map((size) => ({ platform, ...size }))))(
-    'starts the onboarding header below the $platform bar at $width x $height and keeps the shell full height', async ({ platform, width, height }) => {
+    'starts each onboarding control below the $platform bar at $width x $height and fits the screen in the space that is left', async ({ platform, width, height }) => {
       await act(async () => {
         render(<QueryClientProvider client={new QueryClient()}>
           <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
@@ -171,14 +161,8 @@ describe('the desktop window bar is a top inset for the surfaces fixed to the vi
       const page = await browser.newPage({ viewport: { width, height } })
       try {
         await page.setContent(rootMarkup(platform, popup, stylesheet))
-        const geometry = await page.evaluate(() => ({
-          shell: document.querySelector('[data-shell="wide"]')!.getBoundingClientRect().toJSON() as DOMRect,
-          header: document.querySelector('[data-shell-header]')!.getBoundingClientRect().toJSON() as DOMRect,
-        }))
-        expect(geometry.header.top).toBe(DESKTOP_WINDOW_BAR_HEIGHT)
-        expect(geometry.shell.top).toBe(0)
-        expect(geometry.shell.bottom).toBe(height)
-        const tops = await controlTops(page, '[data-shell-header]')
+        expect(await page.locator('[data-onboarding-flow]').boundingBox()).toEqual({ x: 0, y: DESKTOP_WINDOW_BAR_HEIGHT, width, height: height - DESKTOP_WINDOW_BAR_HEIGHT })
+        const tops = await controlTops(page, '[data-onboarding-flow]')
         expect(tops.length).toBeGreaterThan(0)
         expect(Math.min(...tops)).toBeGreaterThanOrEqual(DESKTOP_WINDOW_BAR_HEIGHT)
       } finally { await page.close() }
@@ -197,7 +181,7 @@ describe('the desktop window bar is a top inset for the surfaces fixed to the vi
     },
   } as const
   it.each(PLATFORMS.flatMap((platform) => (Object.keys(guidedSurfaces) as (keyof typeof guidedSurfaces)[]).map((name) => ({ platform, name }))))(
-    'starts the back arrow and the progress of the $name below the $platform bar', async ({ platform, name }) => {
+    'starts each control of the $name below the $platform bar', async ({ platform, name }) => {
       const { surface, element } = guidedSurfaces[name]
       stubViewportMedia(800)
       await act(async () => {
@@ -209,13 +193,6 @@ describe('the desktop window bar is a top inset for the surfaces fixed to the vi
       const page = await browser.newPage({ viewport: { width: 800, height: 600 }, reducedMotion: 'reduce' })
       try {
         await page.setContent(rootMarkup(platform, markup, stylesheet))
-        const geometry = await page.evaluate(() => {
-          const back = document.querySelector('[data-question-flow] header button')!.getBoundingClientRect()
-          const progress = document.querySelector('[data-question-flow] header > div')!.getBoundingClientRect()
-          return { backTop: back.top, progressTop: progress.top }
-        })
-        expect(geometry.backTop, JSON.stringify(geometry)).toBeGreaterThanOrEqual(DESKTOP_WINDOW_BAR_HEIGHT)
-        expect(geometry.progressTop, JSON.stringify(geometry)).toBeGreaterThanOrEqual(DESKTOP_WINDOW_BAR_HEIGHT)
         const tops = await controlTops(page, surface)
         expect(tops.length).toBeGreaterThan(0)
         expect(Math.min(...tops)).toBeGreaterThanOrEqual(DESKTOP_WINDOW_BAR_HEIGHT)

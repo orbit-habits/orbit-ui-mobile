@@ -2,12 +2,11 @@ import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { createMockNotification } from '@orbit/shared/__tests__/factories'
 import { notificationsResponseSchema } from '@orbit/shared/types/notification'
-import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './upgrade-fixtures'
 import { setLayoutFixtureSession } from './profile-session'
-import { expectInteractionFill } from './label-interaction-fill'
+import { expectPressDim } from './press-dim'
 
 const notifications = notificationsResponseSchema.parse({
   items: [createMockNotification({ isRead: false })],
@@ -28,7 +27,7 @@ for (const width of [1024, 1352]) {
           const toggle = sidebar.locator('[data-shell-sidebar-toggle]')
           const bell = sidebar.getByRole('button', { name: new RegExp(`^${words.notifications.bell}`) })
           await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-          await expect(bell.locator('[data-notification-count]')).toHaveText('9+')
+          await expect(bell.locator('[data-notification-dot]')).toHaveCount(1)
 
           for (const collapsed of [false, true, false]) {
             await expect(toggle).toHaveAttribute('aria-expanded', String(!collapsed))
@@ -38,34 +37,24 @@ for (const width of [1024, 1352]) {
                   const rect = node.getBoundingClientRect()
                   return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height }
                 }
-                return {
-                  sidebar: bounds(element),
-                  bell: bounds(element.querySelector('button:has(.tabler-icon-bell)')!),
-                  toggle: bounds(element.querySelector('[data-shell-sidebar-toggle]')!),
-                  lockup: bounds(element.querySelector('[data-asset="orbit-lockup"]')!),
-                  theme: bounds(element.querySelector('[data-theme-toggle]')!),
-                  overflow: element.scrollWidth > element.clientWidth,
-                }
+                const tools = ['[data-shell-search]', 'button:has(.tabler-icon-bell)', '[data-theme-toggle]', '[data-shell-sidebar-toggle]']
+                  .map((selector) => bounds(element.querySelector(selector)!))
+                return { sidebar: bounds(element), tools, overflow: element.scrollWidth > element.clientWidth }
               })
               expect(geometry.overflow).toBe(false)
-              expect(geometry.bell.left - geometry.sidebar.left).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-              expect(geometry.sidebar.right - geometry.bell.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-              expect(geometry.bell.width).toBe(44)
-              expect(geometry.bell.height).toBe(44)
-              if (collapsed) {
-                expect(geometry.bell.top - geometry.toggle.bottom).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-                expect(geometry.bell.left).toBe(geometry.toggle.left)
-                expect(geometry.toggle.top - geometry.theme.bottom).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-                expect(geometry.theme.left).toBe(geometry.toggle.left)
-              } else {
-                expect(Math.abs(geometry.theme.left - geometry.lockup.left)).toBeLessThanOrEqual(1)
-                expect(geometry.toggle.top).toBe(geometry.theme.top)
-                expect(geometry.toggle.left - geometry.theme.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-                expect(geometry.toggle.right).toBe(geometry.bell.right)
-                expect(geometry.bell.left - geometry.lockup.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+              for (const tool of geometry.tools) {
+                expect(tool.width).toBeGreaterThanOrEqual(44)
+                expect(tool.height).toBeGreaterThanOrEqual(44)
+                expect(tool.left).toBeGreaterThanOrEqual(geometry.sidebar.left)
+                expect(tool.right).toBeLessThanOrEqual(geometry.sidebar.right)
+              }
+              for (const [first, second] of geometry.tools.slice(0, -1).map((tool, index) => [tool, geometry.tools[index + 1]!] as const)) {
+                const apart = second.left >= first.right - 0.5 || second.top >= first.bottom - 0.5
+                expect(apart, 'a tool follows the one before it').toBe(true)
+                expect(second.top + second.left, 'reading order').toBeGreaterThanOrEqual(first.top + first.left)
               }
             }).toPass()
-            await expectInteractionFill(bell)
+            await expectPressDim(bell)
             await toggle.click()
           }
           await bell.click()

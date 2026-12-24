@@ -1,8 +1,7 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import { createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 
 const refetch = vi.fn()
 const goBackOrFallback = vi.fn()
@@ -19,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => 'en' }))
 vi.mock('next/navigation', () => ({ useSearchParams: () => mocks.searchParams }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { name: 'Ada' } }) }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({
@@ -32,10 +31,11 @@ vi.mock('@/hooks/use-wrapped', () => ({
   },
 }))
 vi.mock('@/app/(app)/wrapped/_components/wrapped-cover', () => ({
-  WrappedCover: ({ period, onSelectPeriod, onStart, state }: {
-    period: string; onSelectPeriod: (p: string) => void; onStart: () => void; state: string
+  WrappedCover: ({ top, period, onSelectPeriod, onStart, state }: {
+    top: React.ReactNode; period: string; onSelectPeriod: (p: string) => void; onStart: () => void; state: string
   }) => (
     <div>
+      {top}
       <span data-testid="period">{period}</span>
       <span data-testid="cover-state">{state}</span>
       <button type="button" aria-label="month" onClick={() => onSelectPeriod('month')} />
@@ -147,17 +147,7 @@ describe('WrappedPage', () => {
     expect(screen.getByTestId('player')).toBeInTheDocument()
   })
 
-  it('keeps the cover mounted while the player plays with the flag off, as the base route does', async () => {
-    render(<WrappedPage />)
-    await act(async () => {})
-    fireEvent.click(screen.getByRole('button', { name: 'start' }))
-    await act(async () => {})
-    expect(screen.getByTestId('player')).toBeInTheDocument()
-    expect(screen.getByTestId('period')).toBeInTheDocument()
-  })
-
-  it('unmounts the cover while the player plays with the flag on, and a period change after playback stops it and switches the fetched period', async () => {
-    enableTestFlags('orbit_guided_flows')
+  it('unmounts the cover while the player plays, and a period change after playback stops it and switches the fetched period', async () => {
     const view = render(<WrappedPage />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'start' }))
@@ -200,7 +190,6 @@ describe('WrappedPage', () => {
     expect(screen.getByTestId('cover-state')).toHaveTextContent(state)
     const back = screen.getByRole('button', { name: 'common.backToProfile' })
     expect(view.container.querySelector('[data-update-banner]')).toHaveTextContent('errors.api.appUpdated')
-    expect(view.container.querySelector('[data-toast-page-host]')).toBeInTheDocument()
     fireEvent.click(back)
     expect(goBackOrFallback).toHaveBeenCalledExactlyOnceWith('/profile')
   })
@@ -231,11 +220,10 @@ describe('WrappedPage', () => {
     expect(screen.getAllByRole('main')).toHaveLength(1)
   })
 
-  it('places the back control inside the capped cover frame', async () => {
+  it('places the back control inside the cover page', async () => {
     render(<WrappedPage />)
     await act(async () => {})
     const main = screen.getByRole('main')
-    expect(main).toHaveClass('max-w-[900px]')
     expect(main).toContainElement(screen.getByRole('button', { name: 'common.backToProfile' }))
   })
 
@@ -253,15 +241,7 @@ describe('WrappedPage', () => {
     expect(goBackOrFallback).toHaveBeenCalledTimes(1)
   })
 
-  it('shows a queued error at the bottom of the cover', async () => {
-    const view = render(<WrappedPage />)
-    act(() => { useAppToastStore.getState().showError('Wrapped fetch failed') })
-
-    await screen.findByText('Wrapped fetch failed')
-    expect(view.container.querySelector('[data-toast-page-host] [data-kind="neutral"]')).toBeInTheDocument()
-  })
-
-  it('moves actionable feedback inside the player above its pager', async () => {
+  it('moves actionable feedback inside the player', async () => {
     const reload = vi.fn()
     const view = render(<WrappedPage />)
     fireEvent.click(screen.getByRole('button', { name: 'start' }))
@@ -270,9 +250,7 @@ describe('WrappedPage', () => {
 
     await screen.findByText('App updated')
     const player = screen.getByRole('dialog', { name: 'Wrapped' })
-    const notice = player.querySelector('[data-shell-notice]')
-    expect(notice?.querySelector('[data-kind="neutral"]')).toBeInTheDocument()
-    expect(notice?.nextElementSibling).toHaveAttribute('data-testid', 'wrapped-pager')
+    expect(within(player).getByText('App updated')).toBeInTheDocument()
     expect(view.container.querySelector('[data-toast-page-host]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }))
     expect(reload).toHaveBeenCalledOnce()

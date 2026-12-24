@@ -1,12 +1,5 @@
 import { z } from 'zod'
 
-export const referralCodeSchema = z.object({
-  code: z.string(),
-  link: z.string(),
-})
-
-export type ReferralCode = z.infer<typeof referralCodeSchema>
-
 export const referralStatsSchema = z.object({
   referralCode: z.string().nullable(),
   referralLink: z.string().nullable(),
@@ -37,4 +30,3 @@ export const referralDashboardPresentationSchema = referralDashboardSchema.exten
 })
 
 export type ReferralPresentationDashboard = z.infer<typeof referralDashboardPresentationSchema>
-export type ReferralPresentationStats = ReferralPresentationDashboard['stats']

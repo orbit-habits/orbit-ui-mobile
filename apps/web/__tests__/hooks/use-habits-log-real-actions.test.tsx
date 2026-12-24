@@ -173,8 +173,8 @@ describe('useLogHabit', () => {
 
     await logHabit()
 
-    await waitFor(() => expect(readList).toHaveBeenCalledTimes(2))
-    expect(staleKeys()).toEqual(stale)
+    await waitFor(() => expect(staleKeys()).toEqual([...stale, habitKeys.list({})]))
+    expect(readList).toHaveBeenCalledTimes(1)
     expect(reads.map((read) => read.mock.calls.length)).toEqual([1, 1, 1, 0])
   })
 

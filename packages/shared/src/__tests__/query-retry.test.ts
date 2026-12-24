@@ -6,6 +6,7 @@ describe('shouldRetryQuery', () => {
   it.each([
     ...[424, 429, 500].map((status) => createApiClientError(status, { error: 'Try again later', errorCode: 'AI_PROVIDER_QUOTA_EXHAUSTED' }, 'Unavailable')),
     createApiClientError(401, { error: 'Unauthorized' }, 'Unauthorized'),
+    createApiClientError(404, { error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }, 'Not found'),
     createApiClientError(403, { error: 'Pro access required', errorCode: 'PAY_GATE' }, 'Forbidden'),
     createApiClientError(400, { errorCode: 'NO_HABITS_FOR_PERIOD' }, 'Empty'),
   ])('never retries a final response with status $status', (error) => {
@@ -102,4 +103,11 @@ it('never retries an action that requires a different web build', () => {
 
 it('does not infer provider quota exhaustion from message text or status alone', () => {
   expect(shouldRetryQuery(0, createApiClientError(424, { error: 'AI_PROVIDER_QUOTA_EXHAUSTED' }, 'Unavailable'))).toBe(true)
+})
+
+describe('shouldRetryQuery on a thing that is gone', () => {
+  it('does not retry the empty id that the API refuses with a 400', () => {
+    const emptyId = createApiClientError(400, { type: 'ValidationFailure', status: 400, errorDetails: { HabitId: [{ code: 'NotEmptyValidator', message: 'Enter Habit Id.' }] } }, 'x')
+    expect(shouldRetryQuery(0, emptyId)).toBe(false)
+  })
 })

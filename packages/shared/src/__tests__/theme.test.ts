@@ -20,39 +20,29 @@ const BAD_TEXT_SOURCE_SITES = [
     pattern: /\.orbit-menu-item\[data-destructive\] \.orbit-menu-label \{\s+color: var\(--status-bad-text\);/,
   },
   {
-    name: 'web support subject error',
-    path: 'apps/web/app/(app)/support/_components/support-form.tsx',
-    pattern: /id="support-subject-error"[\s\S]*?text-\[var\(--status-bad-text\)\]/,
+    name: 'web support request error',
+    path: 'apps/web/app/(app)/support/_components/support-flow.tsx',
+    pattern: /<ErrorText>/,
   },
   {
     name: 'web streak repair error',
-    path: 'apps/web/app/(app)/progress/_components/progress-streak.tsx',
-    pattern: /repair\.isError[\s\S]*?text-\[var\(--status-bad-text\)\]/,
+    path: 'apps/web/app/(app)/progress/_components/streak-mend.tsx',
+    pattern: /repair\.isError[\s\S]*?<ErrorText>/,
   },
   {
-    name: 'web guided streak repair error',
-    path: 'apps/web/app/(app)/progress/_components/guided-streak-section.tsx',
-    pattern: /repair\.isError[\s\S]*?text-\[var\(--status-bad-text\)\]/,
-  },
-  {
-    name: 'web repair flow error',
-    path: 'apps/web/app/(app)/progress/_components/streak-repair-flow.tsx',
-    pattern: /repair\.isError[\s\S]*?text-\[var\(--status-bad-text\)\]/,
-  },
-  {
-    name: 'web failed block status label',
-    path: 'apps/web/components/ui/block-frame.tsx',
-    pattern: /const labelColor = status === 'failed' \? 'var\(--status-bad-text\)'/,
+    name: 'web kit error text',
+    path: 'apps/web/app/kit.css',
+    pattern: /\.k-err \{[^}]*var\(--status-bad-text\)/,
   },
   {
     name: 'web milestone share error',
-    path: 'apps/web/components/milestone-share/milestone-share-prompt.tsx',
-    pattern: /hasError[\s\S]*?fontSize: 14, color: 'var\(--status-bad-text\)'/,
+    path: 'apps/web/components/pro/prompt-moment.tsx',
+    pattern: /sentenceError \? [\s\S]*?<ErrorText>\{sentenceError\}/,
   },
   {
     name: 'web settings row title',
     path: 'apps/web/components/ui/list-row.tsx',
-    pattern: /const titleColor = danger \? 'var\(--status-bad-text\)'/,
+    pattern: /className = `k-cell\$\{interactive \? ' k-press' : ''\}\$\{props\.danger \? ' k-red' : ''\}`/,
   },
   {
     name: 'web inline load error primitive',
@@ -67,22 +57,17 @@ const BAD_TEXT_SOURCE_SITES = [
   {
     name: 'web API-key create request error',
     path: 'apps/web/components/profile/profile-api-keys.tsx',
-    pattern: /\{management\.createKeyError && !creationMode \? \(\s*<p role="alert" className="text-sm text-\[var\(--status-bad-text\)\]">\{management\.createKeyError\}<\/p>/,
+    pattern: /management\.createKeyError && !creationMode \? <ErrorText>\{management\.createKeyError\}/,
   },
   {
     name: 'web list row title',
     path: 'apps/web/components/ui/list-row.tsx',
-    pattern: /const titleColor = danger \? 'var\(--status-bad-text\)'/,
-  },
-  {
-    name: 'web habit understanding error',
-    path: 'apps/web/components/habits/habit-form-fields/habit-understanding.tsx',
-    pattern: /habit-phrase-error[\s\S]*?text-\[var\(--status-bad-text\)\]/,
+    pattern: /className = `k-cell\$\{interactive \? ' k-press' : ''\}\$\{props\.danger \? ' k-red' : ''\}`/,
   },
   {
     name: 'web goal delete row',
-    path: 'apps/web/components/goals/goal-detail-drawer/goal-action-footer.tsx',
-    pattern: /title=\{t\('goals\.detail\.delete'\)\}[\s\S]*?\bdanger\b/,
+    path: 'apps/web/components/goals/goal-page.tsx',
+    pattern: /id: 'delete', label: t\('goals\.detail\.delete'\)[\s\S]*?destructive: true/,
   },
   {
     name: 'web clarification error',
@@ -107,22 +92,22 @@ const BAD_TEXT_SOURCE_SITES = [
   {
     name: 'mobile notification status error',
     path: 'apps/mobile/components/profile/push-devices-row.tsx',
-    pattern: /tone === 'critical' \? tokens\.statusBadText/,
+    pattern: /error \?[\s\S]*?accessibilityRole=\"alert\"[\s\S]*?color: tokens\.statusBadText/,
   },
   {
     name: 'mobile checkout error',
-    path: 'apps/mobile/components/upgrade/plan-selection.tsx',
-    pattern: /checkoutError[\s\S]*?color: tokens\.statusBadText/,
+    path: 'apps/mobile/components/kit/words.tsx',
+    pattern: /export function ErrorText[\s\S]*?color: usePaperTokens\(\)\.statusBadText/,
   },
   {
     name: 'mobile goal delete row',
-    path: 'apps/mobile/components/goals/goal-detail-drawer/goal-action-footer.tsx',
-    pattern: /title=\{t\('goals\.detail\.delete'\)\}[\s\S]*?\bdanger\b/,
+    path: 'apps/mobile/components/goals/goal-page.tsx',
+    pattern: /id: 'delete', label: t\('goals\.detail\.delete'\)[\s\S]*?destructive: true/,
   },
   {
     name: 'mobile milestone share error',
-    path: 'apps/mobile/components/milestone-share/milestone-share-prompt.tsx',
-    pattern: /errorText[\s\S]*?color: tokens\.statusBadText/,
+    path: 'apps/mobile/components/pro/prompt-moment.tsx',
+    pattern: /sentenceError \? [\s\S]*?<ErrorText>\{sentenceError\}/,
   },
   {
     name: 'mobile habit form error',
@@ -142,17 +127,7 @@ const BAD_TEXT_SOURCE_SITES = [
   {
     name: 'mobile API-key create request error',
     path: 'apps/mobile/components/profile/profile-api-keys.tsx',
-    pattern: /\{management\.createKeyError && !creationMode \? \(\s*<Text accessibilityRole="alert" style=\{\[styles\.message, \{ color: tokens\.statusBadText \}\]\}>\{management\.createKeyError\}<\/Text>/,
-  },
-  {
-    name: 'mobile habit understanding error',
-    path: 'apps/mobile/components/habits/habit-form-fields/habit-understanding.tsx',
-    pattern: /error: \{ color: tokens\.statusBadText/,
-  },
-  {
-    name: 'mobile failed block status label',
-    path: 'apps/mobile/components/ui/block-frame.tsx',
-    pattern: /const labelColor = status === 'failed' \? tokens\.statusBadText/,
+    pattern: /management\.createKeyError && !creationMode \? <ErrorText>\{management\.createKeyError\}/,
   },
   {
     name: 'mobile list row title',
@@ -162,17 +137,12 @@ const BAD_TEXT_SOURCE_SITES = [
   {
     name: 'mobile streak repair error',
     path: 'apps/mobile/components/progress/progress-streak.tsx',
-    pattern: /repair\.isError[\s\S]*?color: tokens\.statusBadText/,
+    pattern: /repair\.isError[\s\S]*?<ErrorText>/,
   },
   {
-    name: 'mobile guided streak repair error',
-    path: 'apps/mobile/components/progress/guided-streak-section.tsx',
-    pattern: /repair\.isError[\s\S]*?color: tokens\.statusBadText/,
-  },
-  {
-    name: 'mobile repair flow error',
-    path: 'apps/mobile/components/progress/streak-repair-flow.tsx',
-    pattern: /repair\.isError[\s\S]*?color: tokens\.statusBadText/,
+    name: 'mobile kit error text',
+    path: 'apps/mobile/components/kit/words.tsx',
+    pattern: /export function ErrorText[\s\S]*?\.statusBadText/,
   },
   {
     name: 'mobile settings row title',
@@ -409,7 +379,7 @@ const GRANTED_ACCENTS = {
     primary: '#C4530F',
     primaryHover: '#B74E12',
     primaryPressed: '#A24716',
-    primarySoft: '#C85716',
+    primarySoft: '#ED773E',
     primaryText: '#ED773E',
     primaryDim: '#261611',
     primaryRgb: '196,83,15',
@@ -419,9 +389,18 @@ const GRANTED_ACCENTS = {
     primaryHover: '#B74E12',
     primaryPressed: '#A24716',
     primarySoft: '#C15109',
-    primaryText: '#A63A00',
+    primaryText: '#9C3F09',
     primaryDim: '#F4DDD3',
     primaryRgb: '196,83,15',
+  },
+  orange: {
+    primary: '#FFFFFF',
+    primaryHover: '#FFE9DD',
+    primaryPressed: '#FFD9C5',
+    primarySoft: '#FFFFFF',
+    primaryText: '#FFFFFF',
+    primaryDim: '#A9450A',
+    primaryRgb: '255,255,255',
   },
 } as const
 
@@ -520,10 +499,10 @@ const BAD_TEXT_SURFACES = {
 } as const
 
 describe('color schemes', () => {
-  it('defines only the granted accent in light and dark', () => {
+  it('defines only the granted accent on the three papers', () => {
     expect(Object.keys(schemes)).toEqual(['orange'])
     expect(schemes.orange.accent).toEqual(GRANTED_ACCENTS)
-    expect(schemes.orange.fgOnPrimary).toEqual({ dark: '#FFFFFF', light: '#FFFFFF' })
+    expect(schemes.orange.fgOnPrimary).toEqual({ dark: '#FFFFFF', light: '#FFFFFF', orange: '#33150A' })
   })
 
   for (const mode of ['dark', 'light'] as const) {
@@ -536,69 +515,78 @@ describe('color schemes', () => {
       expect(neutralColors[mode].fg1).not.toBe(accent.primary)
     })
   }
+
+  it('orange paper meets the text floor with white and with ink on its fill', () => {
+    const { bg, fg1, fg2, fg3 } = neutralColors.orange
+    for (const color of [fg1, fg2, statusConstants.orange.badText, schemes.orange.accent.orange.primaryText]) expect(contrastOnSurface(color, [bg])).toBeGreaterThanOrEqual(4.5)
+    expect(contrastOnSurface(fg3, [bg])).toBeGreaterThanOrEqual(3)
+    expect(contrastOnSurface(schemes.orange.fgOnPrimary.orange, [schemes.orange.accent.orange.primary])).toBeGreaterThanOrEqual(4.5)
+  })
 })
 
 describe('byte-exact mode colors', () => {
   it('matches the dark DESIGN.md table', () => {
     expect(neutralColors.dark).toEqual({
       bg: '#09090B',
-      bgCard: 'rgba(250,250,250,0.04)',
-      bgField: 'rgba(250,250,250,0.06)',
-      bgWell: 'rgba(250,250,250,0.08)',
-      bgElev: '#1C1C1E',
-      bgElev2: 'rgba(250,250,250,0.12)',
+      bgCard: 'rgba(9,9,11,0)',
+      bgField: 'rgba(9,9,11,0)',
+      bgWell: '#1B1B1F',
+      bgElev: '#1B1B1F',
+      bgElev2: '#2A2A2F',
       bgHover: 'rgba(250,250,250,0.13)',
       bgHoverOpaque: 'rgba(250,250,250,0.13)',
       bgRowAction: '#09090B',
-      bgSunk: 'rgba(0,0,0,0.28)',
-      hairline: 'rgba(255,255,255,0.08)',
-      borderControl: '#6E6E72',
-      hairlineGhost: 'rgba(255,255,255,0.10)',
+      bgSunk: '#1B1B1F',
+      hairline: 'rgba(255,255,255,0)',
+      borderControl: '#77777D',
+      hairlineGhost: 'rgba(255,255,255,0)',
       hairlineStrong: 'rgba(255,255,255,0.16)',
       fg1: '#F4F4F6',
-      fg2: '#C9C9CC',
-      fg3: '#8F8F93',
-      fg4: '#5D5D60',
-      trackEmpty: '#8B8B8E',
-      scrim: 'rgba(0,0,0,0.55)',
+      fg2: '#C2C2C7',
+      fg3: '#929298',
+      fg4: '#77777D',
+      trackEmpty: '#8B8B90',
+      scrim: 'rgba(9,9,11,0.6)',
+      title: '#F4F4F6',
     })
   })
 
   it('matches the light DESIGN.md table', () => {
     expect(neutralColors.light).toEqual({
       bg: '#FAFAFA',
-      bgCard: '#FFFFFF',
-      bgField: '#FFFFFF',
-      bgWell: 'rgba(9,9,11,0.04)',
-      bgElev: '#FFFFFF',
-      bgElev2: '#FFFFFF',
+      bgCard: 'rgba(250,250,250,0)',
+      bgField: 'rgba(250,250,250,0)',
+      bgWell: '#EDEDF0',
+      bgElev: '#EDEDF0',
+      bgElev2: '#DEDEE3',
       bgHover: 'rgba(9,9,11,0.11)',
       bgHoverOpaque: 'rgba(9,9,11,0.11)',
-      bgRowAction: '#FFFFFF',
-      bgSunk: 'rgba(9,9,11,0.04)',
-      hairline: 'rgba(9,9,11,0.08)',
-      borderControl: '#89898D',
-      hairlineGhost: 'rgba(9,9,11,0.10)',
+      bgRowAction: '#FAFAFA',
+      bgSunk: '#EDEDF0',
+      hairline: 'rgba(9,9,11,0)',
+      borderControl: '#85858B',
+      hairlineGhost: 'rgba(9,9,11,0)',
       hairlineStrong: 'rgba(9,9,11,0.16)',
       fg1: '#1A1A1D',
       fg2: '#424247',
-      fg3: '#68686D',
-      fg4: '#89898D',
-      trackEmpty: '#7E7E82',
-      scrim: 'rgba(0,0,0,0.55)',
+      fg3: '#66666C',
+      fg4: '#85858B',
+      trackEmpty: '#7E7E84',
+      scrim: 'rgba(9,9,11,0.32)',
+      title: '#1A1A1D',
     })
   })
 
   it('keeps the documented status and selection values', () => {
     expect(statusConstants.dark).toEqual({
-      overdue: '#FE9A00', bad: '#FB2C36', overdueText: '#FE9A00',
-      badText: '#FF7970', fgOnBad: '#020618', fgOnOverdue: '#020618',
+      overdue: '#ED773E', bad: '#FF8A80', overdueText: '#ED773E',
+      badText: '#FF8A80', fgOnBad: '#09090B', fgOnOverdue: '#09090B',
     })
     expect(statusConstants.light).toEqual({
-      overdue: '#7D5700', bad: '#E7000B', overdueText: '#7D5700',
-      badText: '#C00000', fgOnBad: '#FFFFFF', fgOnOverdue: '#FFFFFF',
+      overdue: '#C4530F', bad: '#B3261E', overdueText: '#9C3F09',
+      badText: '#A8231B', fgOnBad: '#FFFFFF', fgOnOverdue: '#FFFFFF',
     })
-    expect(selectionAlpha).toEqual({ dark: 0.32, light: 0.18 })
+    expect(selectionAlpha).toEqual({ dark: 0.32, light: 0.18, orange: 0.32 })
   })
 
   for (const { name, layers } of lightHoverTextSurfaces) {
@@ -633,9 +621,9 @@ describe('byte-exact mode colors', () => {
   }
 
   it.each([
-    ['dark', '#FB2C36', '#020618'],
-    ['light', '#E7000B', '#FFFFFF'],
-  ] as const)('keeps the %s destructive fill and its foreground unchanged', (mode, fill, foreground) => {
+    ['dark', '#FF8A80', '#09090B'],
+    ['light', '#B3261E', '#FFFFFF'],
+  ] as const)('keeps the %s destructive fill and its foreground at the text floor', (mode, fill, foreground) => {
     expect(statusConstants[mode].bad).toBe(fill)
     expect(statusConstants[mode].fgOnBad).toBe(foreground)
     expect(contrastOnSurface(foreground, [fill])).toBeGreaterThanOrEqual(4.5)
@@ -800,16 +788,11 @@ describe('type roles', () => {
   it('encodes the habit title and Pro drawing type pairs', () => {
     expect(responsiveTypeRoles).toEqual({
       habitTitle: {
-        family: 'display', weight: 500, letterSpacingEm: -0.02, colorToken: 'fg1',
-        compact: { size: 22, lineHeight: 1.2 },
-        wide: { size: 28, lineHeight: 1.15 },
-      },
-      displayHeading: {
-        family: 'display', weight: 500, letterSpacingEm: -0.02, colorToken: 'fg1',
-        compact: { size: 28, lineHeight: 1.18 }, wide: { size: 34, lineHeight: 1.15 },
+        family: 'display', weight: 600, letterSpacingEm: -0.045, colorToken: 'fg1',
+        compact: { size: 32, lineHeight: 1.08 }, wide: { size: 44, lineHeight: 1.08 },
       },
       allowance: {
-        family: 'display', weight: 600, letterSpacingEm: -0.02, colorToken: 'fg1', tabularNums: true,
+        family: 'display', weight: 600, letterSpacingEm: -0.045, colorToken: 'fg1', tabularNums: true,
         compact: { size: 34, lineHeight: 1.05 }, wide: { size: 44, lineHeight: 1.02 },
       },
     })
@@ -817,12 +800,12 @@ describe('type roles', () => {
 
   it.each([320, 412, 639.99, 640, 1416])('resolves both pairs at width %s', (width) => {
     const wide = width >= 640
-    expect(resolveResponsiveTypeRole('displayHeading', width)).toEqual({
-      family: 'display', weight: 500, letterSpacingEm: -0.02, colorToken: 'fg1',
-      size: wide ? 34 : 28, lineHeight: wide ? 1.15 : 1.18,
+    expect(resolveResponsiveTypeRole('habitTitle', width)).toEqual({
+      family: 'display', weight: 600, letterSpacingEm: -0.045, colorToken: 'fg1',
+      size: wide ? 44 : 32, lineHeight: 1.08,
     })
     expect(resolveResponsiveTypeRole('allowance', width)).toEqual({
-      family: 'display', weight: 600, letterSpacingEm: -0.02, colorToken: 'fg1', tabularNums: true,
+      family: 'display', weight: 600, letterSpacingEm: -0.045, colorToken: 'fg1', tabularNums: true,
       size: wide ? 44 : 34, lineHeight: wide ? 1.02 : 1.05,
     })
   })
@@ -837,8 +820,8 @@ describe('type roles', () => {
   it('keeps the documented family assignments', () => {
     expect(typeRoles.hero.family).toBe('display')
     expect(typeRoles.numXl.family).toBe('display')
-    expect(typeRoles.meta.family).toBe('mono')
-    expect(typeRoles.num.family).toBe('mono')
+    expect(typeRoles.meta.family).toBe('sans')
+    expect(typeRoles.num.family).toBe('sans')
     expect(typeRoles.body.family).toBe('sans')
   })
 })
@@ -847,7 +830,8 @@ describe('type roles', () => {
 describe('transparent light hover role', () => {
   it.each(['bg', 'bgCard', 'bgField', 'bgElev'] as const)('clears the step over %s', (surface) => {
     const neutral = neutralColors.light
-    expect(contrastOnSurface(neutral[surface], [neutral[surface], neutral.bgHover]))
+    const visible = surface === 'bgElev' ? neutral.bgElev : neutral.bg
+    expect(contrastOnSurface(visible, [neutral.bg, neutral[surface], neutral.bgHover]))
       .toBeGreaterThanOrEqual(1.25)
   })
 })

@@ -1,10 +1,7 @@
 import { expect } from '@playwright/test'
-import en from '@orbit/shared/i18n/en.json'
-import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './upgrade-fixtures'
 
 for (const locale of ['en', 'pt-BR'] as const) {
-  const words = locale === 'en' ? en : ptBR
   for (const width of [320, 412, 1352]) {
     for (const destination of ['today', 'calendar'] as const) {
       test.describe(`${destination} first paint at ${width}px in ${locale}`, () => {
@@ -17,15 +14,11 @@ for (const locale of ['en', 'pt-BR'] as const) {
             await scriptsReleased
             await route.continue()
           })
-          const headerSelector = destination === 'calendar'
-            ? '[data-testid="calendar-shell-header"]' : '[data-today-header-actions]'
-          const selector = destination === 'calendar'
-            ? page.getByRole('radiogroup', { name: words.calendar.view.switchLabel })
-            : page.locator('[data-today-date-row]')
+          const headerSelector = 'header.k-top'
+          const selector = page.locator(`${headerSelector} :is([data-segmented-control], button)`).first()
           try {
             await page.goto(destination === 'calendar' ? '/calendar' : '/', { waitUntil: 'commit' })
             await expect(selector).toBeVisible()
-            await expect(selector).toHaveCSS('display', 'flex')
             await page.evaluate(() => document.fonts.ready)
             await page.locator(headerSelector).evaluate((header) => {
               header.setAttribute('data-first-paint-header', '')
@@ -40,14 +33,14 @@ for (const locale of ['en', 'pt-BR'] as const) {
               }
             }, headerSelector)
             releaseScripts()
-            await expect(page.locator(`[data-shell-header] ${headerSelector}`)).toBeVisible()
+            await expect(page.locator(headerSelector)).toBeVisible()
             await expect(page.locator(headerSelector)).toHaveAttribute('data-first-paint-header', '')
             await expect(page.locator(`${headerSelector} button:not([data-first-paint-control])`)).toHaveCount(0)
             await page.waitForLoadState('load')
             await page.evaluate(() => document.fonts.ready)
             const hydratedTop = await selector.evaluate((element) => element.getBoundingClientRect().top)
             expect(hydratedTop, 'selector top remains at its first paint position').toBeCloseTo(firstTop, 1)
-            expect(firstHeader.height, 'header row exists in server HTML').toBeGreaterThanOrEqual(48)
+            expect(firstHeader.height, 'header row exists in server HTML').toBeGreaterThanOrEqual(44)
             expect(firstHeader.controls, 'options and bell exist before hydration').toBeGreaterThanOrEqual(2)
             await expect(page.locator(headerSelector)).toHaveCount(1)
           } finally {

@@ -8,7 +8,7 @@ import {
   type ReviewMomentKey,
 } from '@orbit/shared/stores'
 import { useSheetHost } from '@/components/ui/sheet'
-import { PromptSheet } from '@/components/ui/prompt-sheet'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useProfile } from '@/hooks/use-profile'
 import { useReviewReminder } from '@/hooks/use-review-reminder'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
@@ -124,10 +124,10 @@ export function ReviewMomentSheet({ suppressed }: Readonly<{ suppressed: boolean
   }
 
   return (
-    variant !== null ? (<PromptSheet
+    variant !== null ? (<PromptMoment
+      scene={{ act: 'hello', options: { target: 'sky', size: 1.25, fy: 0.96 } }}
       ref={sheetRef}
       onClose={hideAndSnooze}
-      orbitState="feliz"
       title={title}
       sentence={variant.kind === 'streak'
         ? t('reviewMoment.streakBody', { count: variant.value, store })

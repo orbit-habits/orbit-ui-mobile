@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
   completeGoogleAuthFromUrl: vi.fn(),
   clearStoredReferralCode: vi.fn(),
   getStoredReferralCode: vi.fn(),
-  consumeStoredAuthReturnUrl: vi.fn(),
   getStoredAuthReturnUrl: vi.fn(),
   clearStoredAuthReturnUrl: vi.fn(),
   createAuthReturnUrlAttempt: vi.fn(),
@@ -44,7 +43,6 @@ vi.mock('@/lib/auth-flow', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/auth-flow')>(),
   clearStoredReferralCode: mocks.clearStoredReferralCode,
   getStoredReferralCode: mocks.getStoredReferralCode,
-  consumeStoredAuthReturnUrl: mocks.consumeStoredAuthReturnUrl,
   getStoredAuthReturnUrl: mocks.getStoredAuthReturnUrl,
   clearStoredAuthReturnUrl: mocks.clearStoredAuthReturnUrl,
   createAuthReturnUrlAttempt: mocks.createAuthReturnUrlAttempt,
@@ -78,7 +76,6 @@ beforeEach(() => {
   mocks.completeGoogleAuthFromUrl.mockResolvedValue({ token: 'old-access', refreshToken: 'old-refresh',
     userId: 'old-user', name: 'Old', email: 'old@example.com' })
   mocks.getStoredReferralCode.mockResolvedValue(null)
-  mocks.consumeStoredAuthReturnUrl.mockResolvedValue('/home')
   mocks.getStoredAuthReturnUrl.mockResolvedValue('/home')
   mocks.createAuthReturnUrlAttempt.mockReturnValue('attempt-1')
   mocks.isAuthReturnUrlAttemptCurrent.mockReturnValue(true)
@@ -161,7 +158,6 @@ it('stops Google callback effects when a replacement login lands during referral
     releaseReferral()
   })
 
-  expect(mocks.consumeStoredAuthReturnUrl).not.toHaveBeenCalled()
   expect(mocks.getStoredAuthReturnUrl).not.toHaveBeenCalled()
   expect(mocks.replace).not.toHaveBeenCalled()
 })
@@ -212,19 +208,17 @@ it('keeps the return URL when a replacement login lands during its storage read'
   trackLoginEpoch()
   let releaseReturnUrl!: (url: string) => void
   const pendingRead = new Promise<string>((resolve) => { releaseReturnUrl = resolve })
-  mocks.consumeStoredAuthReturnUrl.mockReturnValue(pendingRead)
   mocks.getStoredAuthReturnUrl.mockReturnValue(pendingRead)
 
   await mountCallback()
   await vi.waitFor(() => expect(
-    mocks.consumeStoredAuthReturnUrl.mock.calls.length + mocks.getStoredAuthReturnUrl.mock.calls.length,
+    mocks.getStoredAuthReturnUrl.mock.calls.length,
   ).toBe(1))
   await TestRenderer.act(async () => {
     await mocks.login('new-access', 'new-refresh', { userId: 'new-user' })
     releaseReturnUrl('/home')
   })
 
-  expect(mocks.consumeStoredAuthReturnUrl).not.toHaveBeenCalled()
   expect(mocks.clearStoredAuthReturnUrl).not.toHaveBeenCalled()
   expect(mocks.replace).not.toHaveBeenCalled()
 })

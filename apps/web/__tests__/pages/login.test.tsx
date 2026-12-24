@@ -147,7 +147,6 @@ vi.mock('@/hooks/use-offline', () => ({
 
 import LoginPage from '@/app/(auth)/login/page'
 import AuthLayout from '@/app/(auth)/layout'
-import { GuidedSignInProvider } from '@/components/auth/guided-sign-in-provider'
 import OnboardingLayout from '@/app/(onboarding)/layout'
 import OnboardingPage from '@/app/(onboarding)/onboarding/page'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
@@ -168,7 +167,7 @@ function SmokeRoutes({ visits }: { visits: string[] }) {
 }
 
 function renderGuidedLogin() {
-  return render(<GuidedSignInProvider><LoginPage /></GuidedSignInProvider>)
+  return render(<><LoginPage /></>)
 }
 
 describe('LoginPage', () => {
@@ -305,7 +304,7 @@ class SmokeDomPage {
     await act(async () => {
       this.view?.unmount()
       this.view = render(this.withRouteGate ? <SmokeRoutes visits={this.visits} />
-        : <><form aria-label="Unrelated form"><button type="submit">Unrelated submit</button></form><GuidedSignInProvider><LoginPage /></GuidedSignInProvider></>)
+        : <><form aria-label="Unrelated form"><button type="submit">Unrelated submit</button></form><><LoginPage /></></>)
     })
   }
 
