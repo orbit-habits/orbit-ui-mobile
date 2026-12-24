@@ -11,18 +11,12 @@ tags:
       CHILD: Manhã
       PLAIN: Beber 2 litros de chá
 - runFlow: parts/sign-in.yaml
+# The sub-habit does not draw its own line on Today: its parent shows how many of its parts are done.
 - extendedWaitUntil:
-    visible: "Manhã"
+    visible: "Beber 2 litros de água, (0 of 1|0 de 1)"
     timeout: 30000
-- assertVisible: ".*Beber 2 litros de água.*"
-# At 360 wide the name takes the lines that it needs: its last word draws on its own line, and no line squeezes "litros de água" into an ellipsis.
-# The iPhone of the factory is 390 wide, so its lines break at other words.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - assertVisible: "Beber 2"
-      - assertVisible: "litros de"
-      - assertVisible: "água"
-      - assertNotVisible: "litros de água"
+- assertVisible: "Beber 2 litros de água"
+- assertVisible: "Beber 2 litros de chá"
+# At 360 wide the name of the parent takes the two lines that it needs, as the name of the plain habit does, and ends in no ellipsis.
+- assertNotVisible: ".*(…|\\.\\.\\.)"
 - takeScreenshot: parent-title-full

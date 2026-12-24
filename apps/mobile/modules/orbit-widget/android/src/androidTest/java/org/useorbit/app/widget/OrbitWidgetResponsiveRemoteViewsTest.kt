@@ -97,7 +97,6 @@ class OrbitWidgetResponsiveRemoteViewsTest {
         val cacheEditor = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
             .edit()
             .clear()
-            .putString("header_label", "Today")
             .putInt("habit_count", 7)
             .putInt("completed_count", 3)
             .putInt("user_streak", 12)
@@ -258,23 +257,24 @@ class OrbitWidgetResponsiveRemoteViewsTest {
 
     @Test
     @SdkSuppress(maxSdkVersion = 30)
-    fun legacyTallResizesExposeEveryAllocatedRowIncludingTheRemainder() {
+    fun legacyTallResizesExposeEveryAllocatedRowAndTheFooterStatesTheRemainder() {
         val preferences = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
         for ((widthDp, heightDp, habitCount) in listOf(Triple(160f, 288f, 8), Triple(336f, 384f, 12))) {
             val habits = (1..habitCount).map {
                 ApiHabit("habit-$it", "Habit $it", false, false, null, null, null, false, null)
             }
-            val response = HabitWidgetResponse(0, "en", true, 12, habits)
+            val response = HabitWidgetResponse(if (name == "tomorrow") 1 else 0, "en", true, 12, habits)
             assertTrue(preferences.edit()
                 .putString("habits_json", Gson().toJson(response))
                 .putString("habits_session", OrbitWidgetModule.sessionKey(SIGNED_IN_TOKEN))
                 .putLong("habits_updated_at", System.currentTimeMillis()).commit())
             val factory = OrbitWidgetFactory(context, appWidgetId, heightDp, widthDp)
             factory.onDataSetChanged()
-            val geometry = calculateWidgetGeometry(heightDp, prepareWidgetDay(habits, 0).habits.size,
-                headerHeightDp = widgetHeaderHeightDp(widthDp, heightDp, context.resources.configuration.fontScale))
-            assertTrue(geometry.canStateRemainder)
-            assertEquals(geometry.visibleRowCount + 1, factory.count)
+            // The first open habit stands in front, so the list holds the others. A card of 200 dp or less is a small card with no list.
+            val stacked = widthDp <= OrbitWidgetProvider.STREAK_UNIT_BREAKPOINT_DP && heightDp >= OrbitWidgetProvider.TWO_BY_TWO_HEIGHT_DP
+            val plan = planWidget(heightDp, stacked, "habit", prepareWidgetDay(habits, 0).habits.size - 1)
+            val geometry = plan.geometry
+            assertEquals(geometry.visibleRowCount, factory.count)
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 val density = context.resources.displayMetrics.density
                 val views = OrbitWidgetProvider.buildWidgetRemoteViews(context, appWidgetId,
@@ -292,16 +292,17 @@ class OrbitWidgetResponsiveRemoteViewsTest {
                     View.MeasureSpec.makeMeasureSpec((heightDp * density).toInt(), View.MeasureSpec.AT_MOST))
                 tree.layout(0, 0, tree.measuredWidth, tree.measuredHeight)
                 val content = tree.findViewById<View>(R.id.widget_content)
-                assertEquals((geometry.contentHeightDp * density).toInt(), content.height)
-                assertEquals(content.height, list.height)
-                assertEquals(factory.count, list.childCount)
-                val remainder = list.getChildAt(list.childCount - 1)
-                assertEquals(R.id.widget_remainder, remainder.id)
-                val visible = Rect()
-                assertTrue(remainder.getLocalVisibleRect(visible))
-                assertEquals(remainder.height, visible.height())
-                assertEquals(OrbitWidgetFactory.tr(context, "en", WidgetString.MORE, geometry.remainderCount),
-                    remainder.findViewById<TextView>(R.id.widget_remainder_text).text.toString())
+                if (geometry.visibleRowCount > 0) {
+                    assertEquals((geometry.contentHeightDp * density).toInt(), content.height)
+                    assertEquals(content.height, list.height)
+                    assertEquals(factory.count, list.childCount)
+                } else {
+                    assertEquals(View.GONE, content.visibility)
+                }
+                if (!stacked) {
+                    assertEquals(OrbitWidgetFactory.tr(context, "en", WidgetString.MORE, geometry.remainderCount),
+                        tree.findViewById<TextView>(R.id.widget_more).text.toString())
+                }
                 assertTrue(tree.height <= heightDp * density)
             }
             factory.onDestroy()
@@ -325,10 +326,11 @@ class OrbitWidgetResponsiveRemoteViewsTest {
         OrbitWidgetModule.getEncryptedPrefs(context).edit().remove(AUTH_TOKEN_KEY).commit()
         context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE).edit().clear().commit()
         assertProviderUpdateAtEverySize { tree ->
-            assertEquals(View.VISIBLE, tree.findViewById<View>(R.id.widget_empty).visibility)
+            assertEquals(View.VISIBLE, tree.findViewById<View>(R.id.widget_front).visibility)
+            assertEquals(View.GONE, tree.findViewById<View>(R.id.widget_empty).visibility)
             assertEquals(View.GONE, tree.findViewById<View>(R.id.widget_loading).visibility)
             assertEquals(View.GONE, tree.findViewById<View>(R.id.widget_header_right).visibility)
-            assertTrue(tree.findViewById<TextView>(R.id.widget_empty_text).text.isNotBlank())
+            assertTrue(tree.findViewById<TextView>(R.id.widget_front_title).text.isNotBlank())
         }
     }
 
@@ -363,16 +365,22 @@ class OrbitWidgetResponsiveRemoteViewsTest {
                         factory.getViewAt(position).apply(context, parent)
                 }
                 layoutHost((width * density).toInt(), (height * density).toInt())
-                val geometry = calculateWidgetGeometry(height, habits.size,
-                    headerHeightDp = widgetHeaderHeightDp(width, height, context.resources.configuration.fontScale))
-                assertEquals(View.VISIBLE, list.visibility)
-                assertEquals(geometry.visibleRowCount + if (geometry.canStateRemainder) 1 else 0, list.childCount)
+                val stacked = width <= OrbitWidgetProvider.STREAK_UNIT_BREAKPOINT_DP && height >= OrbitWidgetProvider.TWO_BY_TWO_HEIGHT_DP
+                val geometry = planWidget(height, stacked, "habit", habits.size - 1).geometry
                 assertEquals(View.GONE, hostView.findViewById<View>(R.id.widget_loading).visibility)
-                assertEquals((48 * density).toInt(), list.getChildAt(0).height)
+                assertEquals(View.VISIBLE, hostView.findViewById<View>(R.id.widget_front).visibility)
+                assertEquals("Habit 1", hostView.findViewById<TextView>(R.id.widget_front_title).text.toString())
+                if (geometry.visibleRowCount == 0) {
+                    assertEquals(View.GONE, list.visibility)
+                    return@runOnMainSync
+                }
+                assertEquals(View.VISIBLE, list.visibility)
+                assertEquals(geometry.visibleRowCount, list.childCount)
+                assertEquals((50 * density).toInt(), list.getChildAt(0).height)
                 val row = list.getChildAt(0)
                 assertEquals(if (width <= 200f) View.GONE else View.VISIBLE,
                     row.findViewById<View>(R.id.item_time).visibility)
-                assertEquals("Habit 1", row.findViewById<TextView>(R.id.item_title).text.toString())
+                assertEquals("Habit 2", row.findViewById<TextView>(R.id.item_title).text.toString())
             }
             factory.onDestroy()
         }
@@ -483,8 +491,7 @@ class OrbitWidgetResponsiveRemoteViewsTest {
             val themedContext = context.createConfigurationContext(configuration)
             for (language in listOf("en", "pt-BR")) {
                 for (streak in listOf(0, 1, 365)) {
-                    preferences.edit().putString("lang", language).putInt("user_streak", streak)
-                        .putString("header_label", if (language == "en") "Tomorrow" else "Amanhã").commit()
+                    preferences.edit().putString("lang", language).putInt("user_streak", streak).commit()
                     InstrumentationRegistry.getInstrumentation().runOnMainSync {
                         val manager = AppWidgetManager.getInstance(themedContext)
                         hostView = appWidgetHost.createView(themedContext, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
@@ -501,20 +508,20 @@ class OrbitWidgetResponsiveRemoteViewsTest {
                         assertEquals(insetDp.toInt(), root.paddingTop)
                         val header = root.findViewById<View>(R.id.widget_header_container)
                         val content = root.findViewById<View>(R.id.widget_content)
-                        val headerHeight = widgetHeaderHeightDp(widthDp, heightDp, textScale)
-                        assertEquals((headerHeight * density).toInt(), header.height)
-                        val geometry = calculateWidgetGeometry(heightDp, 5, headerHeightDp = headerHeight)
+                        val footerHeight = widgetFooterHeightDp(heightDp)
+                        assertEquals((footerHeight * density).toInt(), header.height)
+                        val geometry = planWidget(heightDp, false, "none", 5).geometry
                         assertEquals((geometry.contentHeightDp * density).toInt(), content.height)
                         assertTrue(header.height + content.height <= heightDp * density + 1f)
-                        assertEquals(header.bottom, content.top)
+                        assertEquals(content.bottom, header.top)
                         assertEquals(View.VISIBLE, content.visibility)
                         val refresh = root.findViewById<View>(R.id.widget_refresh)
                         assertEquals((48 * density).toInt(), refresh.width)
-                        assertEquals((48 * density).toInt(), refresh.height)
+                        assertEquals((footerHeight * density).toInt(), refresh.height)
                         assertEquals(if (streak == 0) View.GONE else View.VISIBLE,
                             root.findViewById<View>(R.id.widget_streak_group).visibility)
                         var measuredLabels = 0
-                        for (id in listOf(R.id.widget_header, R.id.widget_subtitle, R.id.widget_streak, R.id.widget_streak_unit)) {
+                        for (id in listOf(R.id.widget_subtitle, R.id.widget_streak, R.id.widget_streak_unit)) {
                             val label = root.findViewById<TextView>(id)
                             val hiddenStreak = streak == 0 && id in listOf(R.id.widget_streak, R.id.widget_streak_unit)
                             if (label.visibility != View.VISIBLE || hiddenStreak) continue
@@ -533,7 +540,7 @@ class OrbitWidgetResponsiveRemoteViewsTest {
                             assertTrue(bounds.top >= header.top)
                             assertTrue(label.layout.height <= label.height)
                         }
-                        assertTrue(measuredLabels >= 2)
+                        assertTrue(measuredLabels >= 1)
                     }
                 }
             }
@@ -567,13 +574,82 @@ class OrbitWidgetResponsiveRemoteViewsTest {
                 expectedUnitVisibility,
                 hostView.findViewById<View>(R.id.widget_streak_unit).visibility
             )
-            assertEquals("Today", text(R.id.widget_header))
-            assertEquals("3/7", text(R.id.widget_subtitle))
+            assertEquals("3 of 7", text(R.id.widget_subtitle))
             assertEquals("3 of 7 completed", contentDescription(R.id.widget_subtitle))
             assertEquals("12", text(R.id.widget_streak))
             assertEquals("Refresh", contentDescription(R.id.widget_refresh))
-            assertEquals(null, hostView.findViewById<View>(R.id.widget_refresh_loading).contentDescription)
         }
+    }
+
+    /** Draws the card at each size, in each theme and state, to PNG files for a look beside the drawing. */
+    @Test
+    fun drawsThePicturesOfTheCard() {
+        val out = java.io.File(context.getExternalFilesDir(null), "widget-pictures").apply { mkdirs() }
+        val preferences = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
+        fun habit(n: Int, title: String, time: String?, done: Boolean = false) =
+            ApiHabit("habit-$n", title, done, false, time, null, null, false, null)
+        val six = listOf(
+            habit(1, "Take my medicine", "08:00"), habit(2, "Go for a run", "18:00").copy(children = (1..4).map { habit(20 + it, "Part $it", null, it <= 2) }), habit(3, "Read", "21:30"),
+            habit(4, "Drink water", null), habit(5, "Wake up on time", "07:00", true), habit(6, "Stretch", null)
+        )
+        for ((name, habits) in listOf("habits" to six, "done" to six.map { it.copy(isCompleted = true, children = it.children?.map { child -> child.copy(isCompleted = true) }) }, "out" to six, "tomorrow" to listOf(habit(7, "Wake up on time", "07:00"), habit(8, "Read", "21:30")))) {
+            OrbitWidgetModule.getEncryptedPrefs(context).edit().apply {
+                if (name == "out") remove(AUTH_TOKEN_KEY) else putString(AUTH_TOKEN_KEY, SIGNED_IN_TOKEN)
+            }.commit()
+            preferences.edit().clear().putString("lang", "en")
+                .putString("habits_json", Gson().toJson(HabitWidgetResponse(0, "en", true, 12, habits)))
+                .putString("habits_session", OrbitWidgetModule.sessionKey(SIGNED_IN_TOKEN))
+                .putLong("habits_updated_at", System.currentTimeMillis()).commit()
+            for ((widthDp, heightDp) in SUPPORTED_SIZES) {
+                val factory = OrbitWidgetFactory(context, appWidgetId, heightDp, widthDp)
+                if (name != "out") factory.onDataSetChanged()
+                for (nightMode in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+                    val configuration = Configuration(context.resources.configuration).apply {
+                        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
+                    }
+                    val themedContext = context.createConfigurationContext(configuration)
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                        val manager = AppWidgetManager.getInstance(themedContext)
+                        hostView = appWidgetHost.createView(themedContext, appWidgetId, manager.getAppWidgetInfo(appWidgetId))
+                        val density = themedContext.resources.displayMetrics.density
+                        val widthPx = (widthDp * density).toInt()
+                        val heightPx = (heightDp * density).toInt()
+                        val views = OrbitWidgetProvider.buildWidgetRemoteViews(
+                            themedContext, appWidgetId, widthPx, heightPx, name == "out", listOf(SizeF(widthDp, heightDp))
+                        )
+                        hostView.updateAppWidgetSize(Bundle(), widthDp.toInt(), heightDp.toInt(), widthDp.toInt(), heightDp.toInt())
+                        hostView.updateAppWidget(views)
+                        layoutHost(widthPx, heightPx)
+                        val list = hostView.findViewById<ListView>(R.id.widget_list)
+                        list.adapter = object : BaseAdapter() {
+                            override fun getCount() = if (name == "out") 0 else factory.count
+                            override fun getItem(position: Int) = position
+                            override fun getItemId(position: Int) = position.toLong()
+                            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                                factory.getViewAt(position).apply(themedContext, parent)
+                        }
+                        layoutHost(widthPx, heightPx)
+                        val bitmap = android.graphics.Bitmap.createBitmap(hostView.width, hostView.height, android.graphics.Bitmap.Config.ARGB_8888)
+                        bitmap.eraseColor(if (nightMode == Configuration.UI_MODE_NIGHT_YES) 0xFF09090B.toInt() else 0xFFFAFAFA.toInt())
+                        hostView.draw(android.graphics.Canvas(bitmap))
+                        val mode = if (nightMode == Configuration.UI_MODE_NIGHT_YES) "dark" else "light"
+                        val dump = StringBuilder()
+                        fun walk(view: View, depth: Int) {
+                            val id = if (view.id != View.NO_ID) runCatching { view.resources.getResourceEntryName(view.id) }.getOrDefault("?") else "-"
+                            dump.append("  ".repeat(depth)).append("$id vis=${view.visibility} ${view.width}x${view.height} bg=${view.background?.javaClass?.simpleName}\n")
+                            if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i), depth + 1)
+                        }
+                        walk(hostView, 0)
+                        java.io.File(out, "$mode-$name-${widthDp.toInt()}x${heightDp.toInt()}.txt").writeText(dump.toString())
+                        java.io.FileOutputStream(java.io.File(out, "$mode-$name-${widthDp.toInt()}x${heightDp.toInt()}.png")).use {
+                            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                    }
+                }
+                factory.onDestroy()
+            }
+        }
+        OrbitWidgetModule.getEncryptedPrefs(context).edit().putString(AUTH_TOKEN_KEY, SIGNED_IN_TOKEN).commit()
     }
 
     /** Pads the span so that the host's own width, which excludes its padding, is the one asked for. */

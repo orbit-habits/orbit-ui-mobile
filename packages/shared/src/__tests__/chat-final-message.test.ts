@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildChatFinalMessageFields } from '../chat/final-message'
+import { appendLivePart, appendLiveText, buildChatFinalMessageFields, getChatMessageParts } from '../chat/final-message'
 import { chatResponseSchema } from '../types/chat'
 import { focusedPeriodTotalFixture, habitListCardFixture, makeHeldHabitMessage } from '../test-support/chat-fixtures'
 import { getChatCompletionText, getMessageBubbleView } from '../chat/message-bubble'
@@ -30,10 +30,10 @@ describe('chat final message fields', () => {
     ])
   })
 
-  it('announces visible recovery for a missing sole answer and withholds provisional prose', () => {
+  it('announces visible recovery for a missing sole answer and shows the words while they arrive', () => {
     const message = makeHeldHabitMessage({ content: '', pendingOperations: [], actions: [], operations: [] })
     expect(getMessageBubbleView({ message }, new Set()).showUnreadableReply).toBe(true)
-    expect(getMessageBubbleView({ message: { ...message, content: 'Provisional introduction' }, isStreaming: true }, new Set()).parts).toEqual([])
+    expect(getMessageBubbleView({ message: { ...message, content: 'Provisional introduction' }, isStreaming: true }, new Set()).parts).toMatchObject([{ type: 'text', text: 'Provisional introduction' }])
   })
 })
 
@@ -57,4 +57,17 @@ it.each([
   const message = makeHeldHabitMessage({ ...fields, pendingOperations: [] })
   expect(getMessageBubbleView({ message }, new Set()).parts).toMatchObject([{ type: 'block', part: parts[0] }, { type: 'text', text }])
   expect(getChatCompletionText(message, { ready: 'Ready', unreadable: 'Retry' })).toContain(text)
+})
+
+it('keeps live words and blocks in their order, and the final parts change nothing', () => {
+  const block = { type: 'block', kind: 'habitList', block: habitListCardFixture } as const
+  const empty = makeHeldHabitMessage({ content: '', parts: undefined, pendingOperations: [] })
+  let live = appendLiveText(appendLiveText(empty, 'Start '), 'here.')
+  expect(getChatMessageParts(live)).toEqual([{ type: 'text', text: 'Start here.' }])
+  live = appendLiveText(appendLiveText(appendLivePart(live, block), 'Then '), 'this.')
+  const parts = [{ type: 'text', text: 'Start here.' }, block, { type: 'text', text: 'Then this.' }]
+  expect(getChatMessageParts(live)).toEqual(parts)
+  expect(live.content).toBe('Start here.Then this.')
+  expect(buildChatFinalMessageFields(chatResponseSchema.parse({ aiMessage: 'All', actions: [], parts }), []).parts).toEqual(parts)
+  expect(appendLivePart(live, null)).toBe(live)
 })

@@ -1115,6 +1115,7 @@ describe('usePushNotifications', () => {
     ['/progress?wrapped=month&year=2026&month=8', '/wrapped?period=month&year=2026&month=8', false],
     ['/profile', '/profile', false],
   ])('routes the accepted push %s and applies its Astra overlay intent', async (url, destination, opensAstra) => {
+    useUIStore.getState().setAstraConversationOpen(true)
     await renderHarness()
     await flush()
     const listener = vi.mocked(notificationsModule.addNotificationResponseReceivedListener).mock.calls.at(-1)![0]

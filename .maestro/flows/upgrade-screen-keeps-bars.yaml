@@ -1,4 +1,4 @@
-# A person scrolls Today to its end, opens a screen that hides the top bar and tab bar (upgrade, wrapped) and comes back. Today is where they left it.
+# A person scrolls the list of habits (All) to its end, opens a screen that hides the top bar and tab bar (upgrade, wrapped) and comes back. The list is where they left it.
 # The shell hid its bars at the press and Android clamped the scroll offset as the list grew, so the old code fails here every time.
 appId: org.useorbit.app
 tags:
@@ -16,6 +16,10 @@ tags:
       - extendedWaitUntil:
           visible: "Habit 1"
           timeout: 60000
+      - tapOn: "All|Todos"
+      - extendedWaitUntil:
+          visible: "Habit 1"
+          timeout: 30000
       - scrollUntilVisible:
           element: "Habit 10"
           centerElement: false

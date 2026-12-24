@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StrictMode } from 'react'
 import type { ErrorEvent } from '@sentry/nextjs'
 import { beforeSendEvent } from '@/lib/sentry-scrub'
-import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 import { setPreAccountRelay } from '@/lib/posthog'
 import { createPreAccountSession, type PreAccountEvent } from '@orbit/shared/utils'
 
@@ -343,20 +342,17 @@ describe('Google code callback', () => {
     await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('failed'))
   })
 
-  it.each([true, false])('shows the way into the Android app as a state surface with Orbit in Parado under the flag, guided %s', async (guided) => {
+  it('shows the way into the Android app as a state surface with the title and the link', async () => {
     const query = '?code=mobile%2Bcode&state=mobile-state'
     vi.stubEnv('NEXT_PUBLIC_PLAY_PACKAGE_NAME', 'org.useorbit.app')
     vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/130.0' })
     vi.stubGlobal('location', { protocol: 'https:', host: 'app.useorbit.org', search: query, assign: vi.fn() })
-    const { container } = render(<GuidedSignInContext value={guided}><AuthCallbackContent pendingWebStates={{ apple: null, google: null }} /></GuidedSignInContext>)
+    const { container } = render(<><AuthCallbackContent pendingWebStates={{ apple: null, google: null }} /></>)
     const link = await screen.findByRole('link', { name: 'auth.openInOrbit' })
     expect(link).toHaveAttribute('href', `intent://app.useorbit.org/auth-callback${query}#Intent;scheme=https;package=org.useorbit.app;end`)
     const surface = container.querySelector<HTMLElement>('[data-app-handoff]')
-    expect(surface !== null).toBe(guided)
-    expect(container.querySelector('[data-asset="orbit-lockup"]') === null).toBe(guided)
-    if (!surface) return
-    expect(surface.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-state', 'parado')
-    expect(surface.querySelector('[data-asset="orbit-mascot"]')).toHaveAttribute('data-orbit-face', 'rig')
+    expect(surface).not.toBeNull()
+    expect(container.querySelector('[data-asset="orbit-lockup"]')).toBeNull()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('auth.continueInApp')
   })
 

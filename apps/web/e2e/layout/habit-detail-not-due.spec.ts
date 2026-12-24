@@ -29,31 +29,28 @@ for (const width of [320, 412, 1352]) {
           await context.route(`${LAYOUT_ORIGIN}${API.habits.get(detail.id)}`, (route) => route.fulfill({ json: detail }))
           await page.goto(`/habits/${detail.id}?date=${date}`)
           const group = page.getByTestId('detail-children')
-          await expect(group.getByTestId('habit-row')).toHaveCount(3)
+          const rows = group.getByTestId('detail-child-row')
+          await expect(rows).toHaveCount(3)
           for (const scale of [1, 2]) {
             await page.evaluate((textScale) => { document.documentElement.style.fontSize = `${16 * textScale}px` }, scale)
             await page.evaluate(() => document.fonts.ready)
-            for (const [id, reason] of [['child-1', messages.habits.statusDot.skip], ['child-3', messages.calendar.dayCell.notScheduled]] as const) {
-              const row = group.locator(`[data-habit-id="${id}"]`)
-              const meta = row.locator('[data-habit-row-meta]')
-              await expect(meta.getByText(reason, { exact: true })).toBeVisible()
-              await expect(row.locator('[data-habit-check]')).toHaveAttribute('data-status', 'unavailable')
-              await expect(row.getByTestId('habit-status-toggle')).toHaveAttribute('aria-disabled', 'true')
+            for (const [title, reason] of [[skipped.title, messages.habits.statusDot.skip], ['Next month', messages.calendar.dayCell.notScheduled]] as const) {
+              const row = rows.filter({ hasText: title })
+              await expect(row.locator('small').getByText(reason)).toBeVisible()
+              await expect(row.locator('[data-habit-row-control="check"]')).toBeDisabled()
               const bounds = await row.evaluate((element) => {
-                const card = element.getBoundingClientRect()
-                return [...element.querySelectorAll('[data-habit-row-meta] [data-habit-row-meta-token]')].map((token) => {
-                  const box = token.getBoundingClientRect()
-                  return { left: box.left - card.left, right: card.right - box.right, bottom: card.bottom - box.bottom }
+                const box = element.getBoundingClientRect()
+                return [...element.querySelectorAll('.k-txt b, .k-txt small')].map((part) => {
+                  const range = document.createRange()
+                  range.selectNodeContents(part)
+                  const text = range.getBoundingClientRect()
+                  return { left: text.left - box.left, right: box.right - text.right, top: text.top - box.top, bottom: box.bottom - text.bottom }
                 })
               })
-              expect(bounds.length).toBeGreaterThan(0)
-              for (const token of bounds) {
-                expect(token.left).toBeGreaterThanOrEqual(0)
-                expect(token.right).toBeGreaterThanOrEqual(0)
-                expect(token.bottom).toBeGreaterThanOrEqual(0)
-              }
+              expect(bounds.length).toBeGreaterThan(1)
+              for (const part of bounds) for (const edge of Object.values(part)) expect(edge).toBeGreaterThanOrEqual(0)
             }
-            await expect(group.locator('[data-habit-id="child-2"] [data-habit-check]')).toHaveAttribute('data-status', 'done')
+            await expect(rows.filter({ hasText: schedule.children[1]!.title }).locator('[data-habit-row-control="check"]')).toHaveAttribute('aria-pressed', 'true')
           }
         })
       })

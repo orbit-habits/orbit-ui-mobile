@@ -10,7 +10,7 @@ vi.mock('next-intl', () => ({ useLocale: () => 'en-US', useTranslations: () => (
 vi.mock('@/hooks/use-notifications', () => ({ useMarkNotificationRead: () => ({ mutateAsync: mocks.markRead }) }))
 vi.mock('@/lib/api-fetch', () => ({ fetchJson: mocks.fetchJson }))
 vi.mock('@/lib/session-epoch', () => ({ getAccountGeneration: () => mocks.generation, subscribeToAccountGeneration: (callback: () => void) => { mocks.onAccountChange = callback; return () => { mocks.onAccountChange = null } } }))
-vi.mock('@/components/ui/block-frame', () => ({ BlockFrame: ({ state, count, items, body, actions }: BlockFrameProps) => <section data-state={state}><p>{count}</p>{body}{items.map((item) => <div data-testid="record-row" key={item.id}>{item.label}{item.meta}{item.control}</div>)}{actions}</section> }))
+vi.mock('@/components/chat/block-frame', () => ({ BlockFrame: ({ state, count, items, body, actions }: BlockFrameProps) => <section data-state={state}><p>{count}</p>{body}{items.map((item) => <div data-testid="record-row" key={item.id}>{item.label}{item.meta}{item.control}</div>)}{actions}</section> }))
 
 beforeEach(() => measureClampedPersonalText())
 

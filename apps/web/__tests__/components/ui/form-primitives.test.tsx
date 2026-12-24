@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CheckRow } from '@/components/ui/check-row'
-import { DateRow } from '@/components/ui/date-row'
 import { Input } from '@/components/ui/input'
 import { OtpInput } from '@/components/ui/otp-input'
 import { Switch } from '@/components/ui/switch'
@@ -146,10 +145,13 @@ describe('form primitives on web', () => {
 
   it('reports Switch state and passes the next state', () => {
     const onChange = vi.fn()
-    render(<Switch label="Reminders" checked={false} onChange={onChange} />)
+    const { rerender } = render(<Switch label="Reminders" checked={false} onChange={onChange} />)
     const control = screen.getByRole('switch', { name: 'Reminders' })
     expect(control).toHaveAttribute('aria-checked', 'false')
-    expect(control.querySelector('[data-slot="switch-track"]')).toHaveStyle({ background: 'var(--track-empty)' })
+    expect(control.querySelector('[data-slot="switch-track"]')).not.toHaveAttribute('data-checked')
+    rerender(<Switch label="Reminders" checked onChange={onChange} />)
+    expect(control.querySelector('[data-slot="switch-track"]')).toHaveAttribute('data-checked')
+    rerender(<Switch label="Reminders" checked={false} onChange={onChange} />)
     fireEvent.click(control)
     expect(onChange).toHaveBeenCalledWith(true)
   })
@@ -229,18 +231,5 @@ describe('form primitives on web', () => {
     rerender(<TimeField label="Exact time" value="19:30" onChange={onChange} />)
     expect(screen.getByLabelText('Exact time')).toHaveAttribute('data-hour-cycle', 'h23')
     expect(screen.getByLabelText('Exact time')).toHaveValue('19:30')
-  })
-
-  it('renders DateRow only as formatted text with its fixed-date note', () => {
-    render(
-      <DateRow
-        label="Start date"
-        value="Aug 28, 2026"
-        note="The start date does not change."
-      />,
-    )
-    expect(screen.getByText('Aug 28, 2026')).toBeInTheDocument()
-    expect(screen.getByText('The start date does not change.')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

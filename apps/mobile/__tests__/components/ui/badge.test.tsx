@@ -62,11 +62,11 @@ describe('Badge (mobile)', () => {
     const text = tree.root.findByType(Text)
     expect(StyleSheet.flatten(view.props.style).borderRadius).toBe(8)
     expect(StyleSheet.flatten(text.props.style)).toMatchObject({
-      fontFamily: 'GeistMono_500Medium',
+      fontFamily: 'Geist_500Medium',
       fontSize: 12,
       includeFontPadding: false,
-      letterSpacing: 0.72,
     })
+    expect(StyleSheet.flatten(text.props.style)).not.toHaveProperty('letterSpacing')
     expect(StyleSheet.flatten(text.props.style).textTransform).toBeUndefined()
   })
 

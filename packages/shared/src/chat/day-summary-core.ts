@@ -1,5 +1,5 @@
 import type { NormalizedHabit } from '../types/habit'
-import type { StatusRingProps } from '../contracts/lists'
+import type { HabitStatus } from '../contracts/lists'
 import { getHabitLogDateDecision } from '../utils/habit-card-helpers'
 import { isHabitDoneForRange } from '../utils/habit-visibility'
 import type { DaySummaryCard } from '../types/chat'
@@ -19,13 +19,13 @@ export function daySummaryLogControl(habit: NormalizedHabit | undefined, overdue
   logged: boolean
   undoUnavailable: boolean
   writeAllowed: boolean
-  status: NonNullable<StatusRingProps['status']>
+  status: HabitStatus
   statusKey: string
   actionKey: string
 } {
   const logged = habit ? isHabitDoneForRange(habit) : false
   const slipped = logged && habit?.isBadHabit === true
-  let status: NonNullable<StatusRingProps['status']> = overdue ? 'overdue' : 'empty'
+  let status: HabitStatus = overdue ? 'overdue' : 'empty'
   let statusKey = overdue ? 'chat.habitList.overdue' : 'chat.habitList.pending'
   if (logged) {
     status = 'done'
@@ -51,7 +51,7 @@ export function habitReadStatusKey(status: import('../types/chat').HabitListCard
 }
 
 export function habitSnapshotCheck(item: Pick<import('../types/chat').HabitListCardItem, 'status' | 'isBadHabit'>): {
-  status: NonNullable<StatusRingProps['status']>; statusKey: string
+  status: HabitStatus; statusKey: string
 } {
   return {
     status: item.status === 'done' ? item.isBadHabit ? 'bad' : 'done' : item.status === 'overdue' ? 'overdue' : 'empty',

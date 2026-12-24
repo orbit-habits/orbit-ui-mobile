@@ -7,6 +7,7 @@ import {
   isCompletedOneTimeHabit,
   isHabitSelectableAsMoveTarget,
   isHabitVisibleInAllView,
+  pickReturnHabit,
 } from '../utils/habit-visibility'
 import type { NormalizedHabit } from '../types/habit'
 
@@ -610,5 +611,16 @@ describe('habit-visibility', () => {
 
     expect(helpers.hasVisibleContent(skippedParent)).toBe(false)
     expect(helpers.hasVisibleContent(parentWithOpenChild)).toBe(true)
+  })
+
+  it('shows a person who comes back a habit that one press finishes, before a group, a list or a habit to avoid', () => {
+    const done = createMockHabit({ id: 'done', isLoggedInRange: true })
+    const group = createMockHabit({ id: 'group', hasSubHabits: true })
+    const list = createMockHabit({ id: 'list', checklistItems: [{ text: 'Bag', isChecked: false }] })
+    const avoid = createMockHabit({ id: 'avoid', isBadHabit: true })
+    const quick = createMockHabit({ id: 'quick' })
+    expect(pickReturnHabit([done, group, list, avoid, quick])).toEqual({ habit: quick, onePress: true })
+    expect(pickReturnHabit([done, avoid, group, list])).toEqual({ habit: group, onePress: false })
+    expect(pickReturnHabit([done, avoid])).toBeNull()
   })
 })

@@ -1,7 +1,6 @@
 import { measureClampedPersonalText } from '@/__tests__/support/personal-text'
-import { expectInsetHairlineRing } from '@/__tests__/support/inset-hairline-ring'
 import React from 'react'
-import { StyleSheet, type TextStyle, type PressableProps } from 'react-native'
+import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Yoga, { type Node as YogaNode } from 'yoga-layout'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nextProvider } from 'react-i18next'
@@ -18,7 +17,7 @@ import SearchScreen from '@/app/search'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Check, Circle } from '@/components/ui/icons'
 import { dismissTopOverlay } from '@/lib/overlay-stack'
-import { createTokensV2 } from '@/lib/theme'
+import { createTokensV2, kitType } from '@/lib/theme'
 import { HabitCheck } from '@/components/habits/habit-check'
 import { i18n } from '@/lib/i18n'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
@@ -73,12 +72,17 @@ function descendantResult(depth: number) {
 }
 
 function text() { return tree.root.findAll((node) => String(node.type) === 'Text').map((node) => renderedText(node.props.children)).join(' ') }
-function host(kind: string) {
-  const node = tree.root.findAll((node) => String(node.type) === kind)[0]
+function host(kind: string, testID?: string) {
+  const node = tree.root.findAll((node) => String(node.type) === kind && (testID === undefined || node.props.testID === testID))[0]
   if (!node) throw new Error('Missing ' + kind)
   return node
 }
 function input() { return host('TextInput') }
+async function announced() {
+  await TestRenderer.act(() => { vi.advanceTimersByTime(1100) })
+  return status()
+}
+function status() { return renderedText(host('Text', 'search-line-status').props.children) }
 async function type(query: string) {
   await TestRenderer.act(() => { (input().props.onChangeText as (value: string) => void)(query) })
   await TestRenderer.act(() => { vi.advanceTimersByTime(300) })
@@ -109,21 +113,16 @@ function backgroundLayers(element: SearchTestInstance, pressed: boolean) {
   return layers
 }
 
-async function expectMatchContrast(row: import('react-test-renderer').ReactTestInstance, label: string, hasFragment: boolean, tokens: ReturnType<typeof createTokensV2>) {
+function expectMatchContrast(row: import('react-test-renderer').ReactTestInstance, label: string, hasFragment: boolean, tokens: ReturnType<typeof createTokensV2>) {
   const match = row.findAll((node) => String(node.type) === 'Text' && controlName(node).startsWith(label))[0]!
   let matchStyle = StyleSheet.flatten(match.props.style) as TextStyle
-  expect(matchStyle).toMatchObject({ color: tokens.fg3, fontSize: 12, fontFamily: 'GeistMono_400Regular' })
-  const fragments = row.findAll((node) => String(node.type) === 'Text' && node.props.accessibilityLabel === '“walking”')
+  expect(matchStyle).toMatchObject({ color: tokens.fg3, fontSize: kitType.note.fontSize, fontFamily: kitType.note.fontFamily })
+  const fragments = row.findAll((node) => String(node.type) === 'Text' && renderedText(node.props.children).trim() === '“walking”' && node !== match)
   expect(fragments).toHaveLength(hasFragment ? 1 : 0)
   for (const pressed of [false, true]) {
-    await TestRenderer.act(() => pressed ? (row.props.onPressIn as () => void)() : (row.props.onPressOut as () => void)())
     matchStyle = StyleSheet.flatten(match.props.style) as TextStyle
-    const style = row.props.style as PressableProps['style']
-    const rowStyle = StyleSheet.flatten(typeof style === 'function' ? style({ pressed }) : style)
-    expect(rowStyle.padding).toBe(12)
-    expect(rowStyle.overflow).toBe('hidden')
     const layers = backgroundLayers(match, pressed)
-    expect(layers).toEqual([tokens.bg, pressed ? tokens.bgHover : tokens.bgCard])
+    expect(layers).toEqual([tokens.bg])
     expect(contrastOnSurface(String(matchStyle.color), layers)).toBeGreaterThanOrEqual(4.5)
     for (const quote of fragments) {
       const color = String((StyleSheet.flatten(quote.props.style) as TextStyle).color)
@@ -173,7 +172,9 @@ it('excludes General habits only from the Skip page', async () => {
     createMockHabit({ id: 'daily', title: 'Daily walk' }),
   ]))
   await mount()
+  await pressLabel('Log a habit')
   expect(text()).toContain('Undated routine')
+  await TestRenderer.act(() => { expect(dismissTopOverlay('system-back')).toBe(true) })
   await pressLabel('Skip a habit')
   expect(text()).not.toContain('Undated routine')
   await pressLabel('Daily walk')
@@ -204,7 +205,7 @@ describe('mobile search', () => {
     await type('yoga')
     await pressLabel(en.habits.search.create)
     expect(mocks.push).toHaveBeenCalledWith('/habits/new?title=yoga&from=%2Fsearch')
-    expect(text()).not.toContain(en.offline.create.title)
+    expect(text().split(en.offline.create.title)).toHaveLength(2)
     expect(text()).not.toContain(en.offline.create.reason)
   })
 
@@ -259,18 +260,17 @@ describe('mobile search', () => {
     expect(header).toHaveLength(1)
     expect(header[0]!.props.numberOfLines).toBeUndefined()
     expect(header[0]!.props.ellipsizeMode).toBeUndefined()
-    expect(horizontalBounds(header[0]!, 320)).toEqual({ left: 16, right: 304 })
-    expect(StyleSheet.flatten(header[0]!.props.style)).toMatchObject({ fontSize: 12, padding: 12 })
+    expect(horizontalBounds(header[0]!, 320)).toEqual(horizontalBounds(rows[0]!, 320))
+    expect(StyleSheet.flatten(header[0]!.props.style)).toMatchObject({ fontSize: kitType.note.fontSize })
     expect(rows[3]!.props.accessibilityLabel).toContain(monthAgo)
     const statusLabel = rows[3]!.findAll((node) => String(node.type) === 'Text' && node.props.children === monthAgo)[0]!
     expect(StyleSheet.flatten(statusLabel.parent!.parent!.props.style)).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
-    expect(StyleSheet.flatten(statusLabel.props.style)).toMatchObject({ flexShrink: 0 })
     expect(statusLabel.props.numberOfLines).toBeUndefined()
     expect(statusLabel.props.ellipsizeMode).toBeUndefined()
     expect(rows[3]!.findAll((node) => node.type === HabitCheck && node.props.status === 'done')).toHaveLength(1)
     const check = rows[3]!.findAll((node) => node.type === HabitCheck)[0]!
     expect(check.findAll((node) => node.type === Check)[0]!.props.color).toBe(createTokensV2('orange', theme).bg)
-    expect(StyleSheet.flatten(rows[3]!.props.style)).toMatchObject({ padding: 12, overflow: 'hidden' })
+    expect(StyleSheet.flatten(rows[3]!.props.style as StyleProp<ViewStyle>).minHeight).toBeGreaterThanOrEqual(44)
     expect(rows[2]!.props.accessibilityLabel).toContain(messages.habits.statusDot.skip)
     expect(rows[1]!.props.accessibilityLabel).toContain(locale === 'en' ? 'Done today' : 'Feito hoje')
     expect(rows[4]!.props.accessibilityLabel).toContain(messages.habits.statusDot.done)
@@ -300,27 +300,33 @@ describe('mobile search', () => {
     expect(rows).toHaveLength(2)
     for (const [index, row] of rows.entries()) {
       const label = index === 0 ? messages.habits.search.matchTitle : messages.habits.search.matchTag
-      await expectMatchContrast(row, label, index === 1, tokens)
+      expectMatchContrast(row, label, index === 1, tokens)
     }
   })
 
-  it.each([['', true], ['walk', false]] as const)('shows one loading indicator for query "%s"', async (query, skeleton) => {
+  it('shows no loading indicator for an empty query, because the commands are the whole page', async () => {
     mocks.query.mockReturnValue(result([], true))
     await mount()
-    if (query) await TestRenderer.act(() => { (input().props.onChangeText as (value: string) => void)(query) })
     await TestRenderer.act(() => { vi.advanceTimersByTime(301) })
-    expect(tree.root.findAll((node) => node.type === Skeleton && node.props.grouped !== true)).toHaveLength(skeleton ? 3 : 0)
+    expect(tree.root.findAll((node) => node.type === Skeleton)).toHaveLength(0)
+    expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'search-skeleton')).toHaveLength(0)
+  })
+
+  it('shows one loading indicator of three rows for a query that waits', async () => {
+    mocks.query.mockReturnValue(result([], true))
+    await mount()
+    await TestRenderer.act(() => { (input().props.onChangeText as (value: string) => void)('walk') })
+    await TestRenderer.act(() => { vi.advanceTimersByTime(301) })
+    expect(tree.root.findAll((node) => node.type === Skeleton && node.props.grouped !== true)).toHaveLength(0)
     const waiting = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'search-skeleton')
-    expect(waiting).toHaveLength(skeleton ? 0 : 1)
+    expect(waiting).toHaveLength(1)
     expect(text()).not.toContain('Searching')
-    if (skeleton) return
     expect(waiting[0]!.props).toMatchObject({ accessible: true, accessibilityRole: 'progressbar', accessibilityLabel: 'Searching', accessibilityState: { busy: true }, accessibilityLiveRegion: 'polite' })
     const rows = waiting[0]!.findAll((node) => typeof node.type === 'string' && node.props.testID === 'search-skeleton-row')
     expect(rows).toHaveLength(3)
     for (const row of rows) {
-      expect(StyleSheet.flatten(row.props.style)).toMatchObject({ minHeight: 48, padding: 12, gap: 12, flexDirection: 'row', alignItems: 'center' })
-      expectInsetHairlineRing(row.props.style as never, createTokensV2('orange', 'dark').hairlineGhost)
-      expect(row.findAll((node) => node.type === Skeleton && node.props.grouped === true)).toHaveLength(3)
+      expect(StyleSheet.flatten(row.props.style)).toMatchObject({ minHeight: 56, gap: 12, flexDirection: 'row', alignItems: 'center' })
+      expect(row.findAll((node) => node.type === Skeleton && node.props.grouped === true)).toHaveLength(2)
     }
     expect(tree.root.findAll((node) => String(node.type) === 'ActivityIndicator')).toHaveLength(0)
   })
@@ -328,6 +334,7 @@ describe('mobile search', () => {
   it('shows the initial for a habit without an emoji', async () => {
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'walk', title: 'Walk', emoji: null })]))
     await mount()
+    await type('walk')
     const resultRow = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'Open Walk')[0]!
     expect(tree.root.findAll((node) => String(node.type) === 'Pressable' && (node.props.accessibilityState as { expanded?: boolean } | undefined)?.expanded !== undefined)).toHaveLength(0)
     expect(resultRow.findAll((node) => String(node.type) === 'Text' && node.props.children === 'W')).toHaveLength(1)
@@ -338,9 +345,9 @@ describe('mobile search', () => {
     mocks.query.mockReturnValue(result(Array.from({ length: count }, (_, index) => createMockHabit({ id: `walk-${index}`, title: `Walk ${index}`, searchMatches: [{ field: 'title', value: null }] }))))
     await mount()
     await type('walk')
-    const field = tree.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'input-control')[0]!
-    const bounds = horizontalBounds(field, width)
-    expect(bounds).toEqual({ left: 16, right: width - 16 })
+    const bounds = horizontalBounds(input(), width)
+    expect(bounds.left).toBeGreaterThanOrEqual(16)
+    expect(bounds.right).toBeLessThanOrEqual(width - 16)
     const rows = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.role === 'button')
     expect(rows).toHaveLength(count)
     for (const row of rows) expect(horizontalBounds(row, width)).toEqual(bounds)
@@ -353,11 +360,16 @@ describe('mobile search', () => {
     const label = command.findAll((node) => String(node.type) === 'Text' && node.props.children === 'Log a habit')[0]!
     expect(StyleSheet.flatten(label.props.style)).toMatchObject({ fontSize: 17 })
   })
-  it('keeps the habit group before create, actions and destinations', async () => {
-    mocks.query.mockReturnValue(result([createMockHabit({ title: 'Walk' })]))
+  it('keeps the habit rows before the actions and the destinations', async () => {
+    mocks.query.mockReturnValue(result([createMockHabit({ title: 'Plan a walk' })]))
     await mount()
-    const headings = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.accessibilityRole === 'header').map((node) => renderedText(node.props.children))
-    expect(headings).toEqual(['Search habits', 'Habits', 'Create', 'Actions', 'Go to'])
+    await type('a')
+    const all = tree.root.findAll(() => true)
+    const heading = (name: string) => all.findIndex((node) => String(node.type) === 'Text' && node.props.accessibilityRole === 'header' && renderedText(node.props.children) === name)
+    const row = all.findIndex((node) => String(node.type) === 'Pressable' && node.props.role === 'button')
+    expect(row).toBeGreaterThan(-1)
+    expect(row).toBeLessThan(heading('Actions'))
+    expect(heading('Actions')).toBeLessThan(heading('Go to'))
   })
 
   it.each(['en', 'pt-BR'])('shows all match kinds and navigates to the parent in %s', async (locale) => {
@@ -373,7 +385,7 @@ describe('mobile search', () => {
     expect(text()).toContain(locale === 'en' ? 'in the description' : 'na descrição')
     expect(text()).toContain('“walking”')
     expect(text()).toContain('“Walk to the shop”')
-    expect(text()).toContain(locale === 'en' ? '4 habits' : '4 hábitos')
+    expect(await announced()).toBe(locale === 'en' ? 'I found 4 habits.' : 'Achei 4 hábitos.')
     const expectedNames = locale === 'en'
       ? ['Open Walk in the name', 'Open Run in the description', 'Open Stretch in the tag “walking”', 'Open House routine inside “Walk to the shop”']
       : ['Abrir Walk no nome', 'Abrir Run na descrição', 'Abrir Stretch na tag “walking”', 'Abrir House routine dentro de “Walk to the shop”']
@@ -384,12 +396,14 @@ describe('mobile search', () => {
     expect(mocks.query).toHaveBeenCalledWith({ search: 'walk', page: 1, pageSize: 20 })
   })
 
-  it('keeps the whole field when the keyboard shortens the page, because its scroller never shrinks', async () => {
+  it('keeps the whole field when the keyboard shortens the page, because the results scroller gives way', async () => {
     mocks.query.mockReturnValue(result([createMockHabit({ title: 'Walk' })]))
     await mount()
-    const fieldScroller = tree.root.findAll((node) => String(node.type) === 'ScrollView'
-      && node.findAll((child) => String(child.type) === 'TextInput').length > 0)[0]!
-    expect(StyleSheet.flatten(fieldScroller.props.style)).toMatchObject({ flexGrow: 0, flexShrink: 0 })
+    const scroller = tree.root.findAll((node) => String(node.type) === 'ScrollView')[0]!
+    expect(StyleSheet.flatten(scroller.props.style)).toMatchObject({ flexGrow: 0, flexShrink: 1, maxHeight: '55%' })
+    const field = input().parent!
+    expect(StyleSheet.flatten(field.props.style as StyleProp<ViewStyle>).flexShrink ?? 0).toBe(0)
+    expect(StyleSheet.flatten(input().props.style as StyleProp<ViewStyle>).minHeight).toBeGreaterThanOrEqual(44)
   })
 
   it('exposes no static selection or keyboard hints on the phone', async () => {
@@ -403,15 +417,15 @@ describe('mobile search', () => {
   })
 
   it.each([
-    { locale: 'en', count: 1, expected: '1 habit' },
-    { locale: 'en', count: 4, expected: '4 habits' },
-    { locale: 'pt-BR', count: 1, expected: '1 hábito' },
-    { locale: 'pt-BR', count: 4, expected: '4 hábitos' },
+    { locale: 'en', count: 1, expected: 'I found 1 habit.' },
+    { locale: 'en', count: 4, expected: 'I found 4 habits.' },
+    { locale: 'pt-BR', count: 1, expected: 'Achei 1 hábito.' },
+    { locale: 'pt-BR', count: 4, expected: 'Achei 4 hábitos.' },
   ])('formats $count search results in $locale', async ({ locale, count, expected }) => {
     mocks.query.mockReturnValue(result(Array.from({ length: count }, (_, index) => createMockHabit({ id: `walk-${index}`, title: `Walk ${index + 1}` }))))
     await mount(locale)
     await type('walk')
-    expect(tree.root.findAll((node) => String(node.type) === 'Text' && renderedText(node.props.children) === expected)).toHaveLength(1)
+    expect(await announced()).toBe(expected)
     expect(text()).not.toMatch(/[{}|]/)
     expect(tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.role === 'button')).toHaveLength(count)
   })
@@ -419,7 +433,7 @@ describe('mobile search', () => {
   it('quotes an empty query and carries it into the create form', async () => {
     await mount()
     await type('yoga')
-    expect(text()).toContain('“yoga”')
+    expect(await announced()).toBe('Nothing found for “yoga”')
     expect(text()).toContain('No habit with that name, that description or that tag.')
     await pressText('Create habit')
     expect(mocks.push).toHaveBeenCalledWith('/habits/new?title=yoga&from=%2Fsearch')
@@ -433,7 +447,7 @@ describe('mobile search', () => {
     await type('walk')
     expect(waiting()[0]!.props.accessibilityLabel).toBe('Searching')
     expect(input().props.value).toBe('walk')
-    expect(input().props.editable).toBe(true)
+    expect(input().props.editable).not.toBe(false)
     expect(text()).not.toContain('Nothing by that name.')
   })
 
@@ -522,6 +536,7 @@ describe('mobile search', () => {
   it('pages past twenty and resets the page when the query changes', async () => {
     mocks.query.mockReturnValue(result(Array.from({ length: 20 }, (_, index) => createMockHabit({ id: String(index) }))))
     await mount()
+    await pressText('Log a habit')
     await pressText('Next')
     expect(mocks.query).toHaveBeenLastCalledWith({ search: '', page: 2, pageSize: 20 })
     await type('walk')
@@ -533,6 +548,7 @@ describe('mobile search', () => {
     response.data.totalPages = 1
     mocks.query.mockReturnValue(response)
     await mount()
+    await pressText('Log a habit')
     expect(text()).not.toContain('Next')
   })
 

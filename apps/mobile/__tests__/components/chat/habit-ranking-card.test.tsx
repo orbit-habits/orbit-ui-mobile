@@ -29,7 +29,7 @@ vi.mock('@/components/chat/pick-list-block', () => ({ PickListBlock: () => null 
 const card = habitRankingCardSchema.parse(habitRankingCardFixture)
 const next = habitRankingResponseSchema.parse(habitRankingNextPageFixture)
 let tree: ReactTestRenderer & { toJSON: () => unknown; unmount: () => void }
-async function mount(element: React.ReactElement) { await renderer.act(() => { tree = renderer.create(element) as typeof tree }) }
+async function mount(element: React.ReactElement) { await renderer.act(() => { tree = renderer.create(element) }) }
 const content = () => JSON.stringify(tree.toJSON())
 function button(name: string): ReactTestInstance {
   return tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === name || controlName(node).includes(name)))[0]!

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { PressScale } from '@/components/motion/press-scale'
 import { triggerHaptic } from '@/lib/haptics'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
+import { HABIT_CHECK_SIZE } from '@orbit/shared/utils/habit-row-status'
 import { HabitCheck } from './habit-check'
 
 interface CheckCircleProps {
@@ -36,7 +37,7 @@ export function CheckCircle({
       onHoverOut={() => setHovered(false)}
       disabled={disabled}
       hitSlop={0}
-      focusInset={(48 - 28) / 2}
+      focusInset={(48 - HABIT_CHECK_SIZE) / 2}
       focusOffset={2}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}

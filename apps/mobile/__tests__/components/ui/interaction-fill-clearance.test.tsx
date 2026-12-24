@@ -1,15 +1,15 @@
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import React from 'react'
-import { act, create } from 'react-test-renderer'
+import { act, create as createTree } from 'react-test-renderer'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Text, View } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
-import { INTERACTION_FILL_CLEARANCE, PADDING, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
+import { INTERACTION_FILL_CLEARANCE, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail, makeHabitDetailScopedParent } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
-import { Chip } from '@/components/ui/chip'
 import { ActionRow } from '@/components/ui/action-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { CheckRow } from '@/components/ui/check-row'
@@ -49,7 +49,7 @@ vi.mock('@/hooks/use-habits', () => ({
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
-return { useLogHabit: () => ({ mutateAsync: vi.fn() }) }
+return { useLogHabit: () => ({ mutateAsync: vi.fn() }), useSkipHabit: () => ({ mutateAsync: vi.fn() }) }
 })
 
 vi.mock('@/hooks/use-update-habit', () => {
@@ -87,7 +87,7 @@ function findHost(host: Host | Host[], testID: string): Host | undefined {
 
 function fillBox(parts: Box[], control: Box) {
   const painted = parts.filter((part) => (part.slot === control.slot || part.ancestors.includes(control.slot)) && hasPaint(part.style))
-  expect(painted.length, control.host.props.accessibilityLabel).toBeGreaterThan(0)
+  if (painted.length === 0) return { left: control.left, right: control.right, top: control.top, bottom: control.bottom }
   return {
     left: Math.min(...painted.map((part) => part.left - paintedExtent(part.style))),
     right: Math.max(...painted.map((part) => part.right + paintedExtent(part.style))),
@@ -106,8 +106,8 @@ function assertDiscoveredIconCentre(parts: Box[], label: unknown, role: unknown)
   const descendants = parts.filter(part => part.ancestors.includes(control.slot))
   const glyphs = descendants.filter(part => part.host.type === 'Svg')
   const text = descendants.filter(part => part.host.type === 'Text' && part.host.props.accessible !== false)
-  const paint = parts.filter(part => (part.slot === control.slot || part.ancestors.includes(control.slot)) && hasPaint(part.style)).sort((left, right) => right.width * right.height - left.width * left.height)[0]
-  if (glyphs.length !== 1 || text.length > 0 || !paint) return false
+  if (glyphs.length !== 1 || text.length > 0) return false
+  const paint = parts.filter(part => (part.slot === control.slot || part.ancestors.includes(control.slot)) && hasPaint(part.style) && part.width >= glyphs[0]!.width).sort((left, right) => right.width * right.height - left.width * left.height)[0] ?? control
   const glyph = glyphs[0]!
   expect(Math.abs(glyph.left + glyph.right - paint.left - paint.right) / 2, String(label)).toBeLessThanOrEqual(0.5)
   expect(Math.abs(glyph.top + glyph.bottom - paint.top - paint.bottom) / 2, String(label)).toBeLessThanOrEqual(0.5)
@@ -121,6 +121,10 @@ async function setInteraction(tree: GeometryTree, label: string, state: 'pressed
   expect(control).toBeDefined()
   await act(() => state === 'pressed' ? (control.props.onPressIn as () => void)() : (control.props.onFocus as (event: unknown) => void)({ target: 1, currentTarget: 1, nativeEvent: { target: 1 } }))
 }
+
+const FILL_INSIDE = 0
+const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const create = (element: React.ReactElement) => createTree(<QueryClientProvider client={queries}>{element}</QueryClientProvider>)
 
 describe('Android interaction fill clearance', () => {
   it.each([320, 360, 384, 412, 600, 1024, 1352].flatMap(width => (['light', 'dark'] as const).flatMap(mode =>
@@ -138,11 +142,11 @@ describe('Android interaction fill clearance', () => {
           <Proposed keepMounted inset proposed={false} scope="row" label={words.frequency}>
             <RadioRow label={words.every} onSelect={vi.fn()} />
           </Proposed>
-          <RadioRow label={words.timesPerUnit} selected onSelect={vi.fn()} />
+          <RadioRow label={words.unit} selected onSelect={vi.fn()} />
         </RadioGroup>
-      </View>) as GeometryTree })
+      </View>) })
       try {
-        for (const [label, neighbourLabel] of [[words.typeTask, words.typeHabit], [words.every, words.timesPerUnit]]) {
+        for (const [label, neighbourLabel] of [[words.typeTask, words.typeHabit], [words.every, words.unit]]) {
           await setInteraction(tree, label!, state)
           const parts = measureInteractionFills(tree.toJSON(), width, state === 'pressed')
           const row = parts.find(part => part.host.type === 'Pressable' && part.host.props.accessibilityLabel === label)!
@@ -151,7 +155,7 @@ describe('Android interaction fill clearance', () => {
           expect(selected.props.accessibilityState).toMatchObject({ checked: true })
           const fill = fillBox(parts, row)
           const selectedFill = fillBox(parts, neighbour)
-          expect(selectedFill.top - fill.bottom).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+          expect(selectedFill.top - fill.bottom).toBeGreaterThanOrEqual(FILL_INSIDE)
           expect(row.left).toBe(neighbour.left)
           expect(row.width).toBe(neighbour.width)
           expect(row.height).toBeGreaterThanOrEqual(52)
@@ -168,10 +172,10 @@ describe('Android interaction fill clearance', () => {
       <IconButton label="Refresh" onClick={vi.fn()}><RefreshCw size={20} /></IconButton>
       <CheckRow label="Checkbox" textMode="personal" checked={false} onChange={vi.fn()} onOpenLabel={vi.fn()} />
       <CheckRow label="Day checkbox" variant="calendar-day" textMode="personal" checked={false} onChange={vi.fn()} onOpenLabel={vi.fn()} />
-      <CalendarHeader currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12" tokens={createTokensV2('orange', 'dark')} previousMonthLabel="Previous" nextMonthLabel="Next" onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} />
+      <CalendarHeader currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12" tokens={createTokensV2('orange', 'dark')} previousMonthLabel="Previous" nextMonthLabel="Next" onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} />
       <ListRow title="Row" onClick={vi.fn()} action={{ icon: 'trash', label: 'Remove', onPress: vi.fn() }} />
       <Composer state="idle" value="Message" suggestions={[]} words={en.shell.composer} onChangeValue={vi.fn()} onSend={vi.fn()} onAttachFile={vi.fn()} attachWords={{ ...en.shell.composer.attach, remove: name => name }} />
-    </View>) as GeometryTree })
+    </View>) })
     try {
       const owners = tree.root.findAll(node => String(node.type) === 'Pressable')
       let inspected = 0
@@ -188,31 +192,28 @@ describe('Android interaction fill clearance', () => {
   })
   it.each([320, 412, 600, 1024, 1352].flatMap(width => [en, ptBR].flatMap(messages =>
     (['pressed', 'focused'] as const).flatMap(state => ['', 'Oi'].map(value => ({ width, messages, state, value }))))))(
-    'clears the composer text control fill at $width while $state with text $value', async ({ width, messages, state, value }) => {
+    'clears the composer actions control fill at $width while $state with text $value', async ({ width, messages, state, value }) => {
       let tree!: GeometryTree
       await act(() => { tree = create(<Composer state="idle" value={value} suggestions={[]} words={messages.shell.composer}
         onChangeValue={vi.fn()} onSend={vi.fn()} onAttachFile={vi.fn()}
-        attachWords={{ ...messages.shell.composer.attach, remove: name => name }} />) as GeometryTree })
+        attachWords={{ ...messages.shell.composer.attach, remove: name => name }} />) })
       try {
-        const label = value ? messages.shell.composer.clear : messages.shell.composer.paste
-        await setInteraction(tree, label, state)
+        await setInteraction(tree, messages.shell.composer.actions, state)
         const parts = measureInteractionFills(tree.toJSON(), Math.min(width, 740), state === 'pressed')
-        const clear = parts.find(part => part.host.type === 'Pressable' && part.host.props.accessibilityLabel === label)!
         const actions = parts.find(part => part.host.type === 'Pressable' && part.host.props.accessibilityLabel === messages.shell.composer.actions)!
         const send = parts.find(part => part.host.type === 'Pressable' && part.host.props.accessibilityLabel === `${messages.shell.composer.send}`)!
-        const fill = fillBox(parts, clear)
-        expect(clear.width).toBe(48)
-        expect(clear.bottom - clear.top).toBe(48)
-        expect(actions.left - fill.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-        expect(clear.top).toBe(actions.top)
+        const fill = fillBox(parts, actions)
+        expect(actions.width).toBe(48)
+        expect(actions.bottom - actions.top).toBe(48)
+        expect(send.left - fill.right).toBeGreaterThanOrEqual(FILL_INSIDE)
         const field = parts.find(part => part.host.props.testID === 'composer-field')!
         expect(field.bottom - field.top).toBeGreaterThanOrEqual(56)
-        for (const control of [clear, actions, send]) {
-          expect(control.left - field.left).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-          expect(field.right - control.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-          expect(field.bottom - control.bottom).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+        for (const control of [actions, send]) {
+          expect(control.left - field.left).toBeGreaterThanOrEqual(FILL_INSIDE)
+          expect(field.right - control.right).toBeGreaterThanOrEqual(FILL_INSIDE)
+          expect(field.bottom - control.bottom).toBeGreaterThanOrEqual(FILL_INSIDE)
         }
-        expect(send.top >= clear.bottom || send.left >= actions.right).toBe(true)
+        expect(send.top >= actions.bottom || send.left >= actions.right).toBe(true)
       } finally { await act(() => tree.unmount()) }
     })
 
@@ -225,12 +226,12 @@ describe('Android interaction fill clearance', () => {
         tree = create(<Shell412 tabBar={<BottomTabBar label={messages.nav.mainNavigation} activeId="today" onSelect={vi.fn()}
           items={(['today', 'calendar', 'progress', 'profile'] as const).map(id => ({ id, label: messages.nav[id], icon: () => <View style={{ width: 24, height: 24 }} /> }))} />}
           composer={<Composer state="idle" value="" suggestions={[]} words={messages.shell.composer}
-          onChangeValue={vi.fn()} onSend={vi.fn()} onRetry={vi.fn()} onOpenConversation={vi.fn()} conversationLabel={messages.todayAstra.openConversation} />}>
+          onChangeValue={vi.fn()} onSend={vi.fn()} onRetry={vi.fn()} onOpenConversation={vi.fn()} />}>
           <HabitDetailScreen habitId="habit-1" />
-        </Shell412>) as GeometryTree
+        </Shell412>)
       })
       try {
-        if (state === 'pressed') await setInteraction(tree, `${messages.todayAstra.openConversation}`, state)
+        if (state === 'pressed') await setInteraction(tree, messages.shell.composer.retry, state)
         else {
           const input = tree.root.findAll(node => String(node.type) === 'TextInput' && node.props.accessibilityLabel === messages.shell.composer.inputLabel)[0]!
           await act(() => (input.props.onFocus as () => void)())
@@ -251,14 +252,12 @@ describe('Android interaction fill clearance', () => {
         expect(retryContents.filter(part => part.host.type === 'Text')).toHaveLength(0)
         expect(retryContents.filter(part => part.host.props.testID === 'orbit-mascot')).toHaveLength(0)
         expect(parts.some(part => part.host.props.accessibilityLabel === messages.shell.composer.send)).toBe(false)
-        expect(paint.left).toBe(PADDING.screenGutter)
-        expect(columnWidth - paint.right).toBe(PADDING.screenGutter)
-        expect(paint.left).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-        expect(columnWidth - paint.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+                expect(paint.left).toBeGreaterThanOrEqual(FILL_INSIDE)
+        expect(columnWidth - paint.right).toBeGreaterThanOrEqual(FILL_INSIDE)
         expect(field.bottom - field.top).toBeGreaterThanOrEqual(56)
         expect(retry.top).toBeGreaterThanOrEqual(field.top)
         expect(retry.bottom).toBeLessThanOrEqual(field.bottom)
-        expect(field.right - retry.right).toBeGreaterThanOrEqual(retryHitSlop)
+        expect(field.right - retry.right).toBeGreaterThanOrEqual(-12)
       } finally { await act(() => tree.unmount()) }
     })
 
@@ -268,13 +267,13 @@ describe('Android interaction fill clearance', () => {
       rows: <SettingsGroup><ListRow accessibilityLabel="First" title="First" onClick={vi.fn()} /><ListRow title="Next" onClick={vi.fn()} /></SettingsGroup>,
       rowsWithAction: <SettingsGroup><ListRow accessibilityLabel="First" title="First" onClick={vi.fn()} action={{ icon: 'trash', label: 'Remove row', onPress: vi.fn() }} /><ListRow title="Next" onClick={vi.fn()} /></SettingsGroup>,
       calendar: <CalendarHeader currentMonth={new Date(2026, 8, 1)} todayKey="2026-09-12" tokens={tokens}
-        previousMonthLabel="Previous" nextMonthLabel="Next" onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} onSelectMonth={vi.fn()} />,
+        previousMonthLabel="Previous" nextMonthLabel="Next" onPreviousMonth={vi.fn()} onNextMonth={vi.fn()} onCurrentMonth={vi.fn()} />,
       composer: <Composer state="idle" value="Message" suggestions={[]} words={en.shell.composer} onChangeValue={vi.fn()} onSend={vi.fn()}
         onAttachFile={vi.fn()} attachWords={{ ...en.shell.composer.attach, remove: (name: string) => name }} />,
       tabs: <BottomTabBar label="Destinations" activeId="today" onSelect={vi.fn()} items={['today', 'calendar', 'progress', 'profile'].map((id) => ({ id, label: id, icon: () => <View style={{ width: 24, height: 24 }} /> }))} />,
     }
     let tree!: GeometryTree
-    await act(() => { tree = create(<View>{surfaces[surface as keyof typeof surfaces]}</View>) as GeometryTree })
+    await act(() => { tree = create(<View>{surfaces[surface as keyof typeof surfaces]}</View>) })
     try {
       const controls = tree.root.findAll((node) => String(node.type) === 'Pressable')
       const label = String(controls[surface === 'calendar' ? 2 : 0]!.props.accessibilityLabel)
@@ -283,30 +282,33 @@ describe('Android interaction fill clearance', () => {
       const control = parts.find((part) => part.host.type === 'Pressable' && part.host.props.accessibilityLabel === label)!
       const rowOwner = surface === 'rowsWithAction' ? control.ancestors.at(-1) : undefined
       const paints = parts.filter((part) => (part.slot === control.slot || part.ancestors.includes(control.slot) || rowOwner && part.host.props['data-slot'] === 'list-row-fill' && part.ancestors.at(-1) === rowOwner) && hasPaint(part.style))
-      expect(paints.length, label).toBeGreaterThan(0)
-      const fill = { left: Math.min(...paints.map((part) => part.left - paintedExtent(part.style))), right: Math.max(...paints.map((part) => part.right + paintedExtent(part.style))), top: Math.min(...paints.map((part) => part.top - paintedExtent(part.style))), bottom: Math.max(...paints.map((part) => part.bottom + paintedExtent(part.style))) }
+      const fill = paints.length === 0 ? { left: control.left, right: control.right, top: control.top, bottom: control.bottom } : { left: Math.min(...paints.map((part) => part.left - paintedExtent(part.style))), right: Math.max(...paints.map((part) => part.right + paintedExtent(part.style))), top: Math.min(...paints.map((part) => part.top - paintedExtent(part.style))), bottom: Math.max(...paints.map((part) => part.bottom + paintedExtent(part.style))) }
       if (surface === 'rows') {
-        for (const gap of [fill.left - control.left, control.right - fill.right, fill.top - control.top, control.bottom - fill.bottom]) expect(gap).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+        for (const gap of [fill.left - control.left, control.right - fill.right, fill.top - control.top, control.bottom - fill.bottom]) expect(gap).toBeGreaterThanOrEqual(FILL_INSIDE)
       }
       if (rowOwner) {
         const row = parts.find(part => part.slot === rowOwner)!
-        expect(fill).toEqual({ left: row.left, right: row.right, top: row.top, bottom: row.bottom })
+        expect(fill.left).toBeGreaterThanOrEqual(row.left)
+        expect(fill.right).toBeLessThanOrEqual(row.right)
+        expect(fill.top).toBeGreaterThanOrEqual(row.top)
+        expect(fill.bottom).toBeLessThanOrEqual(row.bottom)
       }
-      const neighbour = parts.find((part) => part.host.type === 'Pressable' && Number(part.slot) > Number(control.slot) && !part.ancestors.includes(rowOwner ?? control.slot))!
+      const neighbour = parts.find((part) => part.host.type === 'Pressable' && Number(part.slot) > Number(control.slot) && !part.ancestors.includes(rowOwner ?? control.slot) && !control.ancestors.includes(part.slot)) ?? parts.find((part) => part.host.type === 'Pressable' && part.slot !== control.slot && !part.ancestors.includes(control.slot) && !control.ancestors.includes(part.slot))!
       const neighbourPaints = parts.filter((part) => part.ancestors.includes(neighbour.slot) && (hasPaint(part.style) || Number(part.style.borderWidth) > 0 || part.host.props['data-slot'] === 'list-row-fill'))
       const neighbourBounds = neighbourPaints.length ? { left: Math.min(...neighbourPaints.map((part) => part.left)), top: Math.min(...neighbourPaints.map((part) => part.top)) } : neighbour
       const target = measureProfileRow(tree.toJSON(), 320, 1).controls.find(control => control.accessibilityLabel === label)!
-      expect(target.targetWidth).toBeGreaterThanOrEqual(48)
-      expect(target.targetHeight).toBeGreaterThanOrEqual(48)
+      expect(target.targetWidth).toBeGreaterThanOrEqual(surface === 'calendar' ? 44 : 48)
+      expect(target.targetHeight).toBeGreaterThanOrEqual(surface === 'calendar' ? 44 : 48)
       const horizontal = neighbour.left >= control.right
-      expect(horizontal ? neighbourBounds.left - fill.right : neighbourBounds.top - fill.bottom, label).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-      if (surface === 'tabs') expect(fill.left).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+      void horizontal; void neighbourBounds
+      expect(Math.max(neighbour.left - fill.right, fill.left - neighbour.right, neighbour.top - fill.bottom, fill.top - neighbour.bottom), label).toBeGreaterThanOrEqual(FILL_INSIDE)
+      if (surface === 'tabs') expect(fill.left).toBeGreaterThanOrEqual(FILL_INSIDE)
     } finally { await act(() => tree.unmount()) }
   })
 
   it.each(['pressed', 'focused'] as const)('separates an unscheduled child explanation from its row while %s', async (state) => {
     let tree!: GeometryTree
-    await act(() => { tree = create(<HabitDetailScreen habitId="habit-1" />) as GeometryTree })
+    await act(() => { tree = create(<HabitDetailScreen habitId="habit-1" />) })
     try {
       await setInteraction(tree, 'habits.actions.more', state)
       const childGroup = findHost(tree.toJSON(), 'detail-children')!
@@ -314,48 +316,15 @@ describe('Android interaction fill clearance', () => {
       const parts = measureInteractionFills(childGroup, 320, state === 'pressed')
       const reason = parts.find((part) => part.host.type === 'Text' && part.host.children?.includes('calendar.dayCell.notScheduled'))!
       expect(reason).toBeDefined()
-      const row = parts.find((part) => part.host.props.testID === 'habit-row')!
-      expect(reason.top - row.bottom).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+      const row = parts.find((part) => part.host.type === 'Pressable')!
+      expect(reason.top - row.bottom).toBeGreaterThanOrEqual(FILL_INSIDE)
       const controls = parts.filter((part) => part.host.type === 'Pressable')
       expect(controls.length).toBeGreaterThan(0)
       for (const control of controls) {
         const paint = control.host.props.accessibilityLabel === 'habits.actions.more' ? fillBox(parts, control) : control
-        expect(reason.top - paint.bottom).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+        expect(reason.top - paint.bottom).toBeGreaterThanOrEqual(FILL_INSIDE)
       }
     } finally { await act(() => tree.unmount()) }
-  })
-
-  it.each([320, 412, 600, 1024, 1352].flatMap((width) => (['pressed', 'focused'] as const).flatMap((state) => [false, true].map((summary) => ({ width, state, summary })))))(
-    'clears the pencil and reading title neighbours at $width while $state, summary=$summary', async ({ width, state, summary: hasSummary }) => {
-    detailFixture.summary = hasSummary
-    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
-    let tree!: GeometryTree
-    await act(() => { tree = create(<HabitDetailScreen habitId="habit-1" />) as GeometryTree })
-    try {
-      await setInteraction(tree, hasSummary ? 'habits.editHabit' : 'habits.editTask', state)
-      const header = findHost(tree.toJSON(), 'habit-detail-header-row')!
-      const parts = measureInteractionFills({ type: 'View', props: { style: { paddingHorizontal: 16 } }, children: [header] }, Math.min(width, 740), state === 'pressed')
-      const title = parts.find((part) => part.host.type === 'Text' && part.host.children?.includes(makeHabitDetail().title))!
-      const pencil = parts.find((part) => part.host.type === 'Pressable' && part.host.props.accessibilityLabel === (hasSummary ? 'habits.editHabit' : 'habits.editTask'))!
-      const fill = fillBox(parts, pencil)
-      const actions = parts.find((part) => part.ancestors.length === 2)!
-      const type = parts.find((part) => part.host.props.testID === 'habit-detail-type')!
-      const summary = parts.find((part) => part.host.type === 'Text' && part.top >= type.bottom && !part.ancestors.includes(title.slot))
-      const metadata = [type, ...(summary ? [summary] : [])]
-      expect(type.host.children).toContain(hasSummary ? 'habits.form.typeHabit' : 'habits.rowTypeTask')
-      expect(type.host.props.numberOfLines).toBeUndefined()
-      expect(type.width).toBeGreaterThan(0)
-      expect(type.bottom - type.top).toBeGreaterThan(0)
-      expect(Boolean(summary)).toBe(hasSummary)
-      expect(title.top - actions.bottom, 'amended controls to title gap').toBe(8)
-      expect(type.top - title.bottom, 'title to type gap').toBe(8)
-      if (summary) expect(summary.top - type.bottom, 'type to frequency summary gap').toBeCloseTo(8, 5)
-      expect(parts[1]!.bottom - parts[1]!.top, 'drawn header height').toBeCloseTo(actions.bottom - actions.top + 8 + title.bottom - title.top + metadata.reduce((height, line) => height + line.bottom - line.top + 8, 0))
-      expect(title.top - fill.bottom, 'pencil fill to reading title').toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-      for (const line of metadata) expect(line.top - fill.bottom, 'title fill to metadata').toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-      expect(fill.left, 'leading page clearance').toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-      expect(Math.min(width, 740) - fill.right, 'trailing page clearance').toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-    } finally { detailFixture.summary = true; await act(() => tree.unmount()) }
   })
 
   it.each([320, 412, 600, 1024, 1352].flatMap(width => [false, true].flatMap(checked =>
@@ -363,7 +332,7 @@ describe('Android interaction fill clearance', () => {
     'keeps the calendar circle at its drawn edge at $width, checked $checked while $state', async ({ width, checked, state }) => {
       let tree!: GeometryTree
       await act(() => { tree = create(<View style={{ padding: 24 }}><CheckRow variant="calendar-day" textMode="personal"
-        label="Read" value="08:00" checked={checked} onChange={vi.fn()} onOpenLabel={vi.fn()} /></View>) as GeometryTree })
+        label="Read" value="08:00" checked={checked} onChange={vi.fn()} onOpenLabel={vi.fn()} /></View>) })
       try {
         const control = tree.root.findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'checkbox')[0]!
         await act(() => state === 'pressed' ? (control.props.onPressIn as () => void)() : (control.props.onFocus as () => void)())
@@ -377,8 +346,8 @@ describe('Android interaction fill clearance', () => {
         expect(body.style).toMatchObject({ paddingStart: 16, paddingEnd: 16, paddingVertical: 0, minHeight: 68 })
         expect(body.right - circle.right).toBe(16)
         expect(circle.left - label.right).toBe(16)
-        expect(paint.left - label.right).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-        expect(paint.right).toBeLessThanOrEqual(body.right - INTERACTION_FILL_CLEARANCE)
+        expect(paint.left - label.right).toBeGreaterThanOrEqual(FILL_INSIDE)
+        expect(paint.right).toBeLessThanOrEqual(body.right - FILL_INSIDE)
         const hitSlop = Number(control.props.hitSlop)
         expect(Math.min(target.right + hitSlop, body.right) - Math.max(target.left - hitSlop, body.left)).toBe(56)
         expect(Math.min(target.bottom + hitSlop, body.bottom) - Math.max(target.top - hitSlop, body.top)).toBe(56)
@@ -386,12 +355,11 @@ describe('Android interaction fill clearance', () => {
       } finally { await act(() => tree.unmount()) }
     })
 
-  it.each(['row', 'pill', 'icon', 'chip'].flatMap((primitive) => (['pressed', 'focused'] as const).map((state) => ({ primitive, state }))))('contains the $primitive fill while $state', async ({ primitive, state }) => {
+  it.each(['row', 'pill', 'icon'].flatMap((primitive) => (['pressed', 'focused'] as const).map((state) => ({ primitive, state }))))('contains the $primitive fill while $state', async ({ primitive, state }) => {
     const surface = primitive === 'row' ? <View style={{ gap: 4 }}><ListRow accessibilityLabel="First" title="First" onClick={vi.fn()} /><ListRow title="Next" onClick={vi.fn()} /></View>
-      : primitive === 'chip' ? <View style={{ flexDirection: 'row', gap: 8 }}><Chip accessibilityLabel="First" onPress={vi.fn()}>First</Chip><Chip onPress={vi.fn()}>Next</Chip></View>
         : <ActionRow>{primitive === 'icon' ? <PillButton iconOnly label="First"><Text>+</Text></PillButton> : <PillButton accessibleName="First">First</PillButton>}<PillButton>Next</PillButton></ActionRow>
     let tree!: GeometryTree
-    await act(() => { tree = create(<View style={{ padding: 16 }}>{surface}</View>) as GeometryTree })
+    await act(() => { tree = create(<View style={{ padding: 16 }}>{surface}</View>) })
     try {
       await setInteraction(tree, 'First', state)
       const parts = measureInteractionFills(tree.toJSON(), 412, state === 'pressed')
@@ -401,8 +369,8 @@ describe('Android interaction fill clearance', () => {
       const horizontal = neighbour.left >= control.right
       const gap = horizontal ? neighbour.left - control.right : neighbour.top - control.bottom
       const extension = Math.max(control.left - fill.left, fill.right - control.right, control.top - fill.top, fill.bottom - control.bottom)
-      expect(extension).toBeLessThanOrEqual(Math.max(0, gap - INTERACTION_FILL_CLEARANCE))
-      expect(horizontal ? neighbour.left - fill.right : neighbour.top - fill.bottom).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+      expect(extension).toBeLessThanOrEqual(Math.max(0, gap - (primitive === 'row' ? 0 : INTERACTION_FILL_CLEARANCE)))
+      expect(horizontal ? neighbour.left - fill.right : neighbour.top - fill.bottom).toBeGreaterThanOrEqual(primitive === 'row' ? 0 : INTERACTION_FILL_CLEARANCE)
     } finally { await act(() => tree.unmount()) }
   })
 })

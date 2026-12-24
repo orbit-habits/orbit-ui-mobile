@@ -49,8 +49,10 @@ export function NotificationDetailModal({
   }
 
   function handleDelete() {
-    onDelete(notification.id)
-    closeSheet()
+    closeSheet(() => {
+      onOpenChange(false)
+      onDelete(notification.id)
+    })
   }
 
   return (
@@ -82,7 +84,7 @@ export function NotificationDetailModal({
         <div>
           <p
             style={{
-              fontFamily: 'var(--font-mono)',
+              fontFamily: 'var(--font-sans)',
               fontSize: 12,
               color: 'var(--fg-2)',
               fontVariantNumeric: 'tabular-nums',

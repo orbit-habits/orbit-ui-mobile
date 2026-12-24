@@ -38,7 +38,3 @@ export function EntranceView({ motion, style, ...props }: Readonly<ComponentProp
   return <Animated.View {...props} style={[style, entrance]} />
 }
 
-export function EntranceText({ motion, style, ...props }: Readonly<ComponentProps<typeof Animated.Text> & { motion: EntranceMotion | undefined }>) {
-  const entrance = useEntrance(motion)
-  return <Animated.Text {...props} style={[style, entrance]} />
-}

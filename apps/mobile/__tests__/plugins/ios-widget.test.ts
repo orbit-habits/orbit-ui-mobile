@@ -67,7 +67,7 @@ describe('WidgetKit prebuild plugin using the installed Expo project template', 
     const projectRoot = project.getFirstProject().firstProject
     const widgetGroup = objects.PBXGroup[projectRoot.mainGroup]?.children.find((child) => child.comment === 'OrbitWidgetExtension')
     expect(widgetGroup).toBeDefined()
-    expect(objects.PBXGroup[widgetGroup!.value]?.children).toHaveLength(9)
+    expect(objects.PBXGroup[widgetGroup!.value]?.children).toHaveLength(19)
     expect(projectRoot.knownRegions).toContain('"pt-BR"')
     const dependency = objects.PBXTargetDependency[app.dependencies[0]!.value]!
     expect(objects.PBXNativeTarget[dependency.target]).toEqual(widget)

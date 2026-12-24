@@ -15,7 +15,7 @@ const notifications = notificationsResponseSchema.parse({
 test.describe('header bell first frame at 600px', () => {
   test.use({ appLocale: 'pt-BR', viewport: { width: 600, height: 915 } })
 
-  for (const [path, controlName] of [['/', ptBR.habits.search.title], ['/calendar', ptBR.calendar.options]] as const) {
+  for (const [path, role, controlName] of [['/', 'link', ptBR.nav.search], ['/calendar', 'button', ptBR.calendar.options]] as const) {
     test(`keeps ${path === '/' ? 'Hoje search' : 'Calendário options'} in place when delayed notifications arrive`, async ({ page, context }) => {
       await setLayoutFixtureSession(context, [{ path: API.notifications.list, body: notifications, delayMs: 750 }])
       let releaseNotifications!: () => void
@@ -26,13 +26,13 @@ test.describe('header bell first frame at 600px', () => {
       })
       try {
         await page.goto(path, { waitUntil: 'domcontentloaded' })
-        const control = page.getByRole('button', { name: controlName, exact: true }).filter({ visible: true })
+        const control = page.getByRole(role, { name: controlName, exact: true }).filter({ visible: true })
         await expect(control).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
         const firstLeft = await control.evaluate((element) => element.getBoundingClientRect().left)
         releaseNotifications()
-        const bell = page.getByRole('button', { name: 'Avisos não lidos: 15', exact: true }).filter({ visible: true })
-        await expect(bell.locator('[data-notification-count]')).toHaveText('9+')
+        const bell = page.getByRole('button', { name: /^Avisos não lidos/ }).filter({ visible: true })
+        await expect(bell.locator('[data-notification-dot]')).toBeVisible()
         const loadedLeft = await control.evaluate((element) => element.getBoundingClientRect().left)
         expect(loadedLeft).toBe(firstLeft)
       } finally { releaseNotifications() }

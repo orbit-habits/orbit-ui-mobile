@@ -51,8 +51,10 @@ export function buildHabitRowDateModel(habit: NormalizedHabit, date: string | un
   }
 }
 
-export const HABIT_CHECK_PATH = 'M14 .5H16A11.5 11.5 0 0 1 27.5 12V16A11.5 11.5 0 0 1 16 27.5H12A11.5 11.5 0 0 1 .5 16V12A11.5 11.5 0 0 1 12 .5Z'
-export const HABIT_CHECK_PERIMETER = 16 + 23 * Math.PI
+export const HABIT_CHECK_SIZE = 24
+export const HABIT_CHECK_STROKE = 2
+export const HABIT_CHECK_PATH = 'M12 1A11 11 0 0 1 12 23A11 11 0 0 1 12 1Z'
+export const HABIT_CHECK_PERIMETER = 22 * Math.PI
 
 export function habitCheckProgress(progress?: { done: number; total: number }): number {
   return progress && progress.total > 0 ? Math.min(Math.max(progress.done / progress.total, 0), 1) : 0

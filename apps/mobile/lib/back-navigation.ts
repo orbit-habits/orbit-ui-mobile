@@ -1,4 +1,5 @@
 import type { Href } from 'expo-router'
+import { isGoalPagePath } from '@orbit/shared/utils'
 import { getUpgradeFallbackRoute } from '@/lib/upgrade-route'
 
 interface BackNavigationOptions {
@@ -38,6 +39,8 @@ export function getAndroidBackFallbackRoute(
   options: BackNavigationOptions = {},
 ): Href | null {
   const currentPath = pathname ?? ''
+
+  if (isGoalPagePath(currentPath)) return '/progress/goals'
 
   switch (currentPath) {
     case '/':

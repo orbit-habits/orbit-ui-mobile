@@ -22,7 +22,7 @@ export type TextLeading = 'readable' | 'row'
 
 const SIZE: Record<TextSize, string> = { xs: '0.75rem', sm: '0.875rem', base: '1rem', md: '1.0625rem', xl: '1.375rem', '2xl': '1.75rem' }
 const READABLE_LEADING = 1.4
-const ROW_LEADING = 'var(--orbit-row-text-line, 1.4875rem)'
+const ROW_LEADING = '1.4875rem'
 
 interface Typography { role?: TypeRoleName; size?: TextSize; weight?: TypeRole['weight']; leading?: TextLeading; emphasis?: boolean }
 

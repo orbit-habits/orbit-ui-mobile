@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Orbit: the drawings of the app</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js"}}</script>
+<style>
+@font-face{font-family:"Space Grotesk";src:url(fonts/space-grotesk.woff2) format("woff2");font-weight:300 700}
+@font-face{font-family:Geist;src:url(fonts/geist.woff2) format("woff2");font-weight:100 900}
+:root{--display:"Space Grotesk",sans-serif;--ui:Geist,system-ui,sans-serif;--mono:ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;padding:10px;background:#5a5a60;font:400 16px/1.5 var(--ui);-webkit-font-smoothing:antialiased}
+figure{margin:0}
+#all{display:flex;flex-wrap:wrap;gap:10px;--z:1}
+</style>
+</head>
+<body>
+<div id="all"></div>
+<script type="module">
+// The address chooses the screens: ?ids=today,habit (or all) &mode=light &lang=en &z=0.6 &small=1 &play=1
+import { page } from "./say.js"
+const q = new URLSearchParams(location.search)
+page.lang = q.get("lang") ?? "pt-BR"
+page.mode = q.get("mode") ?? "dark"
+const all = document.getElementById("all")
+all.style.setProperty("--z", q.get("z") ?? 1)
+if (q.get("small")) document.documentElement.classList.add("small")
+await Promise.all(['600 40px "Space Grotesk"', "400 16px Geist", "500 16px Geist"].map((font) => document.fonts.load(font)))
+const { Phone, byId } = await import("./phone.js")
+const { run } = await import("./kit/stage.js")
+const wanted = q.get("ids") ?? "all"
+const phones = (wanted === "all" ? [...byId.keys()] : wanted.split(",")).map((id) => {
+  const figure = document.createElement("figure")
+  const box = document.createElement("div")
+  const name = document.createElement("figcaption")
+  name.textContent = id
+  figure.append(box, name)
+  all.append(figure)
+  return new Phone(box, id, { density: 1.5, play: q.has("play") })
+})
+window.hold = (time) => phones.forEach((phone) => { phone.draw(); if (phone.act) phone.act.hold = time })
+run()
+window.ready = true
+</script>
+</body>
+</html>

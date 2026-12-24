@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import type { Profile } from '@orbit/shared/types/profile'
+import { plainTitle } from '@orbit/shared/utils'
 import { testI18n } from '@/__tests__/support/i18n'
 import { useAuthStore } from '@/stores/auth-store'
+import { useOnboardingHold } from '@/stores/onboarding-hold'
 import { DeleteAccountModal } from '@/app/(tabs)/profile/_components/delete-account-modal'
 import { FreshStartModal } from '@/app/(tabs)/profile/_components/fresh-start-modal'
 
@@ -40,7 +42,7 @@ vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typ
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
 
 interface TestNode { type: unknown; props: Record<string, unknown>; children: unknown[]; findAll(predicate: (node: TestNode) => boolean): TestNode[] }
-interface TestTree { root: TestNode; unmount(): void }
+interface TestTree { root: TestNode; unmount(): void; update(element: React.ReactNode): void }
 const TestRenderer: { create(element: React.ReactNode): TestTree; act(callback: () => void | Promise<void>): Promise<void> } = require('react-test-renderer')
 
 async function render(element: React.ReactNode): Promise<TestTree> {
@@ -51,9 +53,10 @@ async function render(element: React.ReactNode): Promise<TestTree> {
 const hosts = (tree: TestTree) => tree.root.findAll((node) => typeof node.type === 'string')
 const textOf = (node: TestNode): string => node.children.map((child) => typeof child === 'string' ? child : textOf(child as TestNode)).join('')
 const texts = (tree: TestTree) => hosts(tree).filter((node) => node.type === 'Text').map(textOf)
-const heading = (tree: TestTree) => hosts(tree).find((node) => node.type === 'Text' && node.props.accessibilityRole === 'header')
+const heading = (tree: TestTree) => hosts(tree).find((node) => node.props.accessibilityRole === 'header')
+const headingText = (tree: TestTree) => heading(tree)?.props.accessibilityLabel as string
 function button(tree: TestTree, label: string) {
-  const found = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && (node.props.accessibilityLabel === label || textOf(node) === label))
+  const found = hosts(tree).find((node) => ['button', 'radio', 'checkbox'].includes(node.props.accessibilityRole as string) && (node.props.accessibilityLabel === label || textOf(node) === label))
   if (!found) throw new Error(`No button ${label} in ${texts(tree).join(' | ')}`)
   return found
 }
@@ -85,13 +88,13 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
       mocks.language = language
       mocks.reducedMotion = reducedMotion
       const onClose = vi.fn()
-      const tree = await render(<FreshStartModal open guided onClose={onClose} />)
+      const tree = await render(<FreshStartModal open  onClose={onClose} />)
       expect(tree.root.findAll((node) => node.type === Modal)[0]?.props.animationType).toBe(reducedMotion ? 'none' : 'fade')
-      expect(textOf(heading(tree)!)).toBe(messages.profile.freshStart.question)
-      expect(hosts(tree).some((node) => node.props.testID === 'fresh-start-lists')).toBe(true)
+      expect(headingText(tree)).toBe(plainTitle(messages.profile.freshStart.question))
+      expect(texts(tree)).toContain(messages.profile.freshStart.deleteHabits)
       expect(hosts(tree).some((node) => node.props.testID === 'orbit-mascot')).toBe(false)
       await press(tree, messages.profile.freshStart.reviewDeletion)
-      expect(textOf(heading(tree)!)).toBe(messages.profile.freshStart.confirmLabel)
+      expect(headingText(tree)).toBe(plainTitle(messages.profile.freshStart.confirmHeading))
       await press(tree, messages.profile.freshStart.deleteData)
       expect(mocks.apiClient).not.toHaveBeenCalled()
       await type(tree, 'orbit')
@@ -99,11 +102,14 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
       await settle()
       expect(mocks.apiClient).toHaveBeenCalledOnce()
       expect(mocks.completed).toHaveBeenCalledWith('fresh_start', 2, false)
-      expect(hosts(tree).some((node) => node.props.testID === 'result-dialog')).toBe(true)
+      expect(headingText(tree)).toBe(plainTitle(messages.profile.fresh.doneTitle))
       expect(hosts(tree).filter((node) => typeof node.props.onRequestClose === 'function'), 'the result draws in the window of the flow, so iOS presents one Modal').toHaveLength(1)
       expect(texts(tree)).toContain(messages.result.account.freshStart)
+      expect(useOnboardingHold.getState().held, 'the API turned the first start back on, and it stays closed behind the clean page').toBe(true)
       await press(tree, messages.result.account.openToday)
       expect(onClose).toHaveBeenCalled()
+      await TestRenderer.act(async () => { tree.update(<FreshStartModal open={false} onClose={onClose} />) })
+      expect(useOnboardingHold.getState().held, 'the first start opens when the person leaves the clean page').toBe(false)
       expect(mocks.replace).toHaveBeenCalledWith('/(tabs)')
     })
   })
@@ -111,7 +117,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   it('says the reset waits for the connection when it was queued offline', async () => {
     mocks.language = language
     mocks.queued = true
-    const tree = await render(<FreshStartModal open guided onClose={vi.fn()} />)
+    const tree = await render(<FreshStartModal open  onClose={vi.fn()} />)
     await press(tree, messages.profile.freshStart.reviewDeletion)
     await type(tree, 'ORBIT')
     await press(tree, messages.profile.freshStart.deleteData)
@@ -124,11 +130,11 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     let finishReset!: (value: object) => void
     mocks.apiClient.mockReturnValue(new Promise<object>((resolve) => { finishReset = resolve }))
     const onClose = vi.fn()
-    const tree = await render(<FreshStartModal open guided onClose={onClose} />)
+    const tree = await render(<FreshStartModal open  onClose={onClose} />)
     const androidBack = () => TestRenderer.act(async () => { (tree.root.findAll((node) => node.type === Modal)[0]!.props.onRequestClose as () => void)(); await Promise.resolve() })
     await press(tree, messages.profile.freshStart.reviewDeletion)
     await androidBack()
-    expect(textOf(heading(tree)!)).toBe(messages.profile.freshStart.question)
+    expect(headingText(tree)).toBe(plainTitle(messages.profile.freshStart.question))
     expect(onClose).not.toHaveBeenCalled()
 
     await press(tree, messages.profile.freshStart.reviewDeletion)
@@ -148,7 +154,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     function Harness() {
       const [open, setOpen] = React.useState(true)
       reopen = () => setOpen(true)
-      return <FreshStartModal open={open} guided onClose={() => setOpen(false)} />
+      return <FreshStartModal open={open}  onClose={() => setOpen(false)} />
     }
     const tree = await render(<Harness />)
     await press(tree, messages.profile.freshStart.reviewDeletion)
@@ -161,13 +167,13 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await TestRenderer.act(async () => { reopen(); await Promise.resolve() })
 
     expect(hosts(tree).some((node) => node.props.testID === 'result-dialog')).toBe(false)
-    expect(textOf(heading(tree)!)).toBe(messages.profile.freshStart.question)
+    expect(headingText(tree)).toBe(plainTitle(messages.profile.freshStart.question))
   })
 
   it('keeps the confirmation step with the failure text when the reset fails', async () => {
     mocks.language = language
     mocks.apiClient.mockRejectedValue(new Error('Failed'))
-    const tree = await render(<FreshStartModal open guided onClose={vi.fn()} />)
+    const tree = await render(<FreshStartModal open  onClose={vi.fn()} />)
     await press(tree, messages.profile.freshStart.reviewDeletion)
     await type(tree, 'ORBIT')
     await press(tree, messages.profile.freshStart.deleteData)
@@ -180,13 +186,10 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
 describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: ptBR }] as const)('Android delete account flow in $language', ({ language, messages }) => {
   it('states the warning for the plan, then sends the code and opens the code entry', async () => {
     mocks.language = language
-    const tree = await render(<DeleteAccountModal open guided profile={proProfile} onClose={vi.fn()} />)
-    expect(textOf(heading(tree)!)).toBe(messages.profile.deleteAccount.headingAreYouSure)
-    expect(texts(tree)).toContain(`${messages.profile.deleteAccount.warningPro} ${messages.profile.deleteAccount.warningAppStore}`)
+    const tree = await render(<DeleteAccountModal open  profile={proProfile} onClose={vi.fn()} />)
+    expect(headingText(tree)).toBe(plainTitle(messages.profile.deleteAccount.headingAreYouSure))
+    expect(texts(tree).some((text) => text.includes(`${messages.profile.deleteAccount.warningPro} ${messages.profile.deleteAccount.warningAppStore}`))).toBe(true)
     expect(hosts(tree).some((node) => node.props.testID === 'orbit-mascot')).toBe(false)
-    await press(tree, messages.common.continue)
-    expect(textOf(heading(tree)!)).toBe(messages.profile.deleteAccount.sendQuestion)
-    expect(texts(tree)).toContain(messages.profile.deleteAccount.sendLine.replace('{email}', 'ada@example.com'))
     await press(tree, messages.profile.deleteAccount.sendCode)
     await settle()
     expect(mocks.apiClient).toHaveBeenCalledOnce()
@@ -197,10 +200,9 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     mocks.language = language
     function Harness() {
       const [open, setOpen] = React.useState(true)
-      return <DeleteAccountModal open={open} guided profile={proProfile} onClose={() => setOpen(false)} />
+      return <DeleteAccountModal open={open}  profile={proProfile} onClose={() => setOpen(false)} />
     }
     const tree = await render(<Harness />)
-    await press(tree, messages.common.continue)
     await press(tree, messages.profile.deleteAccount.sendCode)
     await settle()
     expect(mocks.push).toHaveBeenCalledWith('/step-up?operation=delete')
@@ -213,15 +215,8 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   it('blocks the flow offline with the reason and no action', async () => {
     mocks.language = language
     mocks.online = false
-    const tree = await render(<DeleteAccountModal open guided profile={proProfile} onClose={vi.fn()} />)
+    const tree = await render(<DeleteAccountModal open  profile={proProfile} onClose={vi.fn()} />)
     expect(texts(tree)).toContain(messages.profile.deleteAccount.offlineDescription)
-    expect(() => button(tree, messages.common.continue)).toThrow()
-  })
-})
-
-describe('Android flag off', () => {
-  it('keeps the current sheets', async () => {
-    const tree = await render(<><FreshStartModal open onClose={vi.fn()} /><DeleteAccountModal open profile={proProfile} onClose={vi.fn()} /></>)
-    expect(hosts(tree).some((node) => node.props.testID === 'question-flow')).toBe(false)
+    expect((button(tree, messages.profile.deleteAccount.sendCode).props.accessibilityState as { disabled?: boolean }).disabled).toBe(true)
   })
 })

@@ -6,7 +6,7 @@ import * as Primitive from '@radix-ui/react-dropdown-menu'
 import { useMenuState } from '@/hooks/use-menu-state'
 import { captureException } from '@sentry/nextjs'
 import { MenuContext, MenuItemsContext, useMenu } from './dropdown-menu-context'
-import type { MenuItem } from '@orbit/shared/contracts/overlay'
+import { menuLayout, type MenuItem } from '@orbit/shared/contracts/overlay'
 import type { ContentProps } from './dropdown-menu-content'
 import { ItemLabel } from './dropdown-menu-item'
 
@@ -85,7 +85,8 @@ export function Content(props: Readonly<ContentProps>) {
 function MenuItems({ items, firstItemRef }: Readonly<{ items: readonly MenuItem[]; firstItemRef: RefObject<HTMLButtonElement | null> }>) {
   const activate = useContext(MenuItemsContext)
   if (!activate) throw new Error('Menu items require Content')
-  return items.map((item) => <Item key={item.id} item={item} buttonRef={item === items.find((row) => !row.disabled || row.badge) ? firstItemRef : undefined} onActivate={activate} />)
+  const choice = menuLayout(items) === 'words'
+  return items.map((item) => <Item key={item.id} item={item} choice={choice} buttonRef={item === items.find((row) => !row.disabled || row.badge) ? firstItemRef : undefined} onActivate={activate} />)
 }
 
 export function Item(props: Omit<ComponentProps<ContentModule['Item']>, 'children'>) {

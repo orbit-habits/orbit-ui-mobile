@@ -408,14 +408,14 @@ describe('RadioRow secondary text contrast', () => {
       expect(row.disabled).toBe(disabled)
       expect(row.fontSize).toBe('14px')
       expect(row.metaFontSize).toBe('12px')
-      expect(row.tagFontSize).toBe('12px')
+      expect(row.tagFontSize).toBe('13px')
       expect(row.text).toContain('Current')
       expect(row.text).toContain('3')
       expect(row.opacity).toBe(row.disabled ? '0.5' : '1')
       expect(row.focusable).toBe(!row.disabled)
       if (row.disabled) {
         expect(row.text).toContain('Sending')
-        expect(row.reasonFontSize).toBe('12px')
+        expect(row.reasonFontSize).toBe('13px')
         expect(contrastOnSurface(row.reasonColor!, [expectedForeground])).toBe(1)
       }
       else {

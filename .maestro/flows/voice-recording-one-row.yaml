@@ -3,8 +3,7 @@
 appId: org.useorbit.app
 ---
 - runFlow: parts/sign-in.yaml
-- tapOn:
-    id: "astra-button"
+- tapOn: "Talk to Orbit|Falar com o Orbit"
 - extendedWaitUntil:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 20000

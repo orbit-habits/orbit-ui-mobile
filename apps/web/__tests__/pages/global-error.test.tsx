@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import GlobalError from '@/app/global-error'
 import { DesktopWindowBar } from '@/components/desktop-window-bar'
@@ -16,7 +17,17 @@ vi.mock('@/app/fonts', () => ({
   geist: { variable: 'font-geist' },
 }))
 
+const roots: Root[] = []
+
+function mountAsDocumentRoot(element: ReactNode) {
+  const root = createRoot(document)
+  roots.push(root)
+  act(() => { root.render(element) })
+  return { rerender: (next: ReactNode) => act(() => { root.render(next) }) }
+}
+
 afterEach(() => {
+  act(() => { for (const root of roots.splice(0)) root.unmount() })
   vi.restoreAllMocks()
   vi.useRealTimers()
   cleanup()
@@ -30,7 +41,7 @@ describe('standalone global error screen', () => {
   it.each(['en', 'pt-BR'])('retains account replacement guidance in %s', locale => {
     document.cookie = `i18n_locale=${locale};path=/`
     const messages = locale === 'en' ? en : pt
-    render(<GlobalError error={new ApiClientError(409, '', { code: 'ACCOUNT_CHANGED' })} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new ApiClientError(409, '', { code: 'ACCOUNT_CHANGED' })} reset={vi.fn()} />)
     expect(screen.getByText(messages.errors.api.accountChanged)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: messages.errorScreen.reload })).toBeEnabled()
   })
@@ -42,8 +53,8 @@ describe('standalone global error screen', () => {
     const retry = vi.fn()
     const retryAt = Date.now() + 42000
     const error = new ApiClientError(429, '', { data: { retryAfterUtc: new Date(retryAt).toISOString() } })
-    render(<GlobalError error={error} reset={retry} />)
-    expect(screen.getByRole('heading', { name: messages.errorScreen.throttleTitle })).toBeInTheDocument()
+    mountAsDocumentRoot(<GlobalError error={error} reset={retry} />)
+    expect(screen.getByRole('heading', { name: messages.pro.slow.title.replace('|', ' ') })).toBeInTheDocument()
     expect(screen.getByText(messages.errorScreen.throttleBody)).toBeInTheDocument()
     expect(screen.getByRole('timer')).toHaveTextContent('0:42')
     expect(screen.getByRole('button', { name: messages.errorScreen.retry })).toBeDisabled()
@@ -60,7 +71,7 @@ describe('standalone global error screen', () => {
     const retry = vi.fn()
     const messages = locale === 'en' ? en : pt
 
-    render(<GlobalError error={new Error('private startup failure')} reset={retry} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('private startup failure')} reset={retry} />)
 
     const heading = screen.getByRole('heading', { name: messages.errorScreen.title })
     expect(screen.getByText(messages.errorScreen.body)).toBeInTheDocument()
@@ -72,7 +83,7 @@ describe('standalone global error screen', () => {
 
   it.each(['light', 'dark'] as const)('uses system %s tokens when no cookie exists', (mode) => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: mode === 'light', addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList)
-    render(<GlobalError error={new Error('startup failure')} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('startup failure')} reset={vi.fn()} />)
     const root = screen.getByRole('heading', { name: en.errorScreen.title }).closest('html')!
     expect(root.style.getPropertyValue('--bg')).toBe(resolveWebThemeVariables('orange', mode)['--bg'])
     expect(root.style.colorScheme).toBe(mode)
@@ -84,7 +95,7 @@ describe('standalone global error screen', () => {
   ] as const)('handles theme cookie %s with the same decoding rule as the app', (value, systemLight) => {
     document.cookie = `orbit_theme_mode=${value};path=/`
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: systemLight, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList)
-    render(<GlobalError error={new Error('startup failure')} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('startup failure')} reset={vi.fn()} />)
     const root = screen.getByRole('heading', { name: en.errorScreen.title }).closest('html')!
     expect(root.style.colorScheme).toBe('light')
     expect(root.style.getPropertyValue('--bg')).toBe(resolveWebThemeVariables('orange', 'light')['--bg'])
@@ -92,7 +103,7 @@ describe('standalone global error screen', () => {
   })
 
   it('renders with default tokens when theme preferences are missing', () => {
-    render(<GlobalError error={new Error('private startup failure')} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('private startup failure')} reset={vi.fn()} />)
 
     const heading = screen.getByRole('heading', { name: en.errorScreen.title })
     expect(heading.closest('html')?.style.getPropertyValue('--bg')).toBe(resolveWebThemeVariables('orange', 'dark')['--bg'])
@@ -105,7 +116,7 @@ describe('standalone global error screen', () => {
     vi.stubGlobal('__TAURI_INTERNALS__', { invoke })
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const root = (crash: boolean) => <RootBoundary><NextIntlClientProvider locale="en" messages={en}><DesktopWindowBar /><RootCrash crash={crash} /></NextIntlClientProvider></RootBoundary>
-    const view = render(root(false))
+    const view = mountAsDocumentRoot(root(false))
     expect(screen.getByRole('group', { name: en.desktopWindow.controls })).toBeInTheDocument()
     view.rerender(root(true))
     expect(screen.getByRole('heading', { name: en.errorScreen.title })).toBeInTheDocument()

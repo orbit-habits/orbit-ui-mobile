@@ -7,15 +7,13 @@ import { profileKeys } from '@orbit/shared/query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { DateField } from '@/components/ui/date-field'
 import { RadioRow } from '@/components/ui/select-check'
-import type { TFunction } from 'i18next'
 import { pickListBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
-import { CalendarTimeGrid } from '@/app/(tabs)/calendar/_components/calendar-time-grid'
 import { AnswerBlock } from '@/components/chat/answer-block'
 import { HabitChecklist } from '@/components/habits/habit-checklist'
 import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-emoji-selector'
 import { ScheduledReminderSection } from '@/components/habits/habit-form-fields/scheduled-reminder-section'
 import { createStyles } from '@/components/habits/habit-form-fields/styles'
-import { shownIconColor } from '@/__tests__/support/press-feedback'
+import { controlStyle, shownIconColor } from '@/__tests__/support/press-feedback'
 import { createTokensV2 } from '@/lib/theme'
 
 vi.unmock('@/components/ui/date-field')
@@ -69,16 +67,10 @@ describe('MotionPressable function child press paint', () => {
   })
 })
 
-const day = { date: new Date('2025-01-06T00:00:00'), dateStr: '2025-01-06', isToday: false, isFuture: false }
-const entry = { habitId: '1', title: 'Meditate', status: 'upcoming' as const, isBadHabit: false, dueTime: '09:00', isOneTime: false }
-const grid = <CalendarTimeGrid columns={[day]} dayMap={new Map([[day.dateStr, [entry]]])} onSelectDay={vi.fn()} displayTime={(time) => time} language="en"
-  allDayLabel="Any time" nowLabel="Now" isLoading={false} t={((key: string) => key) as unknown as TFunction} tokens={tokens} timeZone="UTC" />
 const textIn = (host: ReactTestInstance, text: string) => styleOf(hostsOf(host, 'Text').find((node) => node.props.children === text)!).color
 const fillIn = (host: ReactTestInstance, prop: string, value: string) => styleOf(hostsOf(host, 'View').find((node) => node.props[prop] === value)!).backgroundColor
 
 const controls: readonly Readonly<{ name: string; element: ReactElement; control: (props: Record<string, unknown>) => boolean; painted: (host: ReactTestInstance) => unknown; rest: string; down: string }>[] = [
-  { name: 'timed block time', element: grid, control: (props) => props.testID === 'time-grid-event', painted: (host) => textIn(host, '09:00'), rest: tokens.fg3, down: tokens.fg2 },
-  { name: 'week day header fill', element: grid, control: (props) => props.testID === 'time-grid-col-header', painted: (host) => fillIn(host, 'testID', 'time-grid-col-header-fill'), rest: 'transparent', down: tokens.bgHover },
   { name: 'checklist reset glyph', element: <HabitChecklist items={[{ text: 'Read', isChecked: true }]} interactive onReset={vi.fn()} />,
     control: (props) => props.accessibilityLabel === 'habits.form.resetChecklist', painted: shownIconColor, rest: tokens.primary, down: tokens.fg2 },
   { name: 'emoji well', element: <HabitEmojiSelector selectedEmoji="" tokens={tokens} styles={createStyles(tokens)} onSelect={vi.fn()} />,
@@ -86,8 +78,8 @@ const controls: readonly Readonly<{ name: string; element: ReactElement; control
   { name: 'reminder day option', element: <ScheduledReminderSection tokens={tokens} reminderEnabled scheduledReminders={[]} onSetScheduledReminders={vi.fn()} onValidationError={vi.fn()} />,
     control: (props) => props.accessibilityLabel === 'habits.form.scheduledReminderDayBefore', painted: (host) => textIn(host, 'habits.form.scheduledReminderDayBefore'), rest: tokens.fg3, down: tokens.fg2 },
   { name: 'answer block habit check', element: <AnswerBlock definition={{ kind: 'pickList', block: pickListBlockFixture }} />,
-    control: (props) => props.accessibilityRole === 'checkbox' && props['data-slot'] === 'check-row-control',
-    painted: (host) => styleOf(hostsOf(host, 'View').find((node) => node.props['data-slot'] === 'press-down')!).opacity, rest: '0', down: '1' },
+    control: (props) => props.accessibilityRole === 'checkbox',
+    painted: (host) => controlStyle(host).transform?.[0]?.scale, rest: '1', down: '0.95' },
 ]
 
 describe('each other function child', () => {

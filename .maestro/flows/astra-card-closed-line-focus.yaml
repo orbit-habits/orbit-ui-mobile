@@ -1,19 +1,17 @@
-# A person answers an Astra choice card and an Astra question card with the card's own Send, with no focus in the composer.
-# The closed line "You chose ..." shows and Astra answers. The accessibility focus event of the closed line (#2718) is read
+# A person answers an Astra card with one question and an Astra card with two questions with the card's own Send, with no focus in the composer.
+# The closed line "You chose ..." names the answers, and the question stays above it as the title. Astra answers. The accessibility focus event of the closed line (#2718) is read
 # on the device with `adb shell uiautomator events`: this flow cannot see it, so it guards the path that sends it.
 appId: org.useorbit.app
 ---
 - runFlow: parts/sign-in.yaml
-- tapOn:
-    id: "astra-button"
+- tapOn: "Talk to Orbit|Falar com o Orbit"
 - extendedWaitUntil:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 60000
 - tapOn: "What would you like to do.|O que você quer fazer."
 - inputText: Ask me a choice
 - tapOn: "Send|Enviar"
-# With the keyboard open, a small screen shows only the end of the card.
-- hideKeyboard
+# The question page closes the keyboard itself, so no step hides it: Back would leave the conversation.
 - extendedWaitUntil:
     visible: "What do you want to build.*"
     timeout: 120000
@@ -24,9 +22,12 @@ appId: org.useorbit.app
     commands:
       - pressKey: Remote Dpad Up
 - tapOn: "Routine"
+- scrollUntilVisible:
+    element: "Send|Enviar"
+    direction: DOWN
 - tapOn: "Send|Enviar"
 - extendedWaitUntil:
-    visible: "You chose Routine"
+    visible: "(You chose|Você escolheu) Routine"
     timeout: 120000
 - extendedWaitUntil:
     visible: "Tell me what to change."
@@ -34,8 +35,6 @@ appId: org.useorbit.app
 - tapOn: "What would you like to do.|O que você quer fazer."
 - inputText: Ask me a form
 - tapOn: "Send|Enviar"
-- hideKeyboard
-# The question text, not the header "Your habit": the list follows the end of a tall card and can scroll the header out of view.
 - extendedWaitUntil:
     visible: "What do you want to build\\?"
     timeout: 120000
@@ -44,10 +43,16 @@ appId: org.useorbit.app
       platform: Android
     commands:
       - pressKey: Remote Dpad Up
+# A quick option moves the question page to the next question at once, so no Next press stands between the two answers.
 - tapOn: "Routine"
-- tapOn: "Next question|Próxima pergunta"
+- extendedWaitUntil:
+    visible: "Do you want a reminder.*|Você quer um lembrete.*"
+    timeout: 20000
 - tapOn: "Yes|Sim"
+- scrollUntilVisible:
+    element: "Send|Enviar"
+    direction: DOWN
 - tapOn: "Send|Enviar"
 - extendedWaitUntil:
-    visible: "You chose What do you want to build.*Routine.*Yes"
+    visible: "(You chose|Você escolheu).*Routine.*(Yes|Sim)"
     timeout: 120000

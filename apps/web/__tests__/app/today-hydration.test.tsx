@@ -8,6 +8,7 @@ import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { profileKeys } from '@orbit/shared/query'
 import { TodayPageClient } from '@/app/(app)/today-page-client'
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }), usePathname: () => '/' }))
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => (key: string) => key,
@@ -25,20 +26,20 @@ vi.mock('@/stores/auth-store', () => ({
 }))
 vi.mock('@/app/(app)/use-today-page', () => ({
   useTodayPage: () => ({
-    nav: { dateStr: '2026-09-28', today: '2026-09-28' },
+    activeView: 'today',
+    nav: { dateStr: '2026-09-28', today: '2026-09-28', dateNav: { isTodaySelected: true, nextDisabled: false } },
     isSelectMode: false,
     showCreateModal: false,
     listSurfaceOpen: false,
-    data: { isFetching: false, showLoadError: false },
+    data: { isFetching: false, showLoadError: false, hasFetched: false, filters: {}, habitsById: new Map(), childrenByParent: new Map() },
   }),
 }))
-vi.mock('@/app/(app)/today-page-view', () => ({
-  TodayHeaderRegion: () => <h1>Today</h1>,
+vi.mock('@/app/(app)/today-page-view', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/app/(app)/today-page-view')>(),
   TodayHabitsPanel: () => null,
   TodayOverlays: () => null,
 }))
 vi.mock('@/components/today/today-astra', () => ({ TodayAstra: () => null }))
-vi.mock('@/components/ui/skeleton', () => ({ Skeleton: () => <div>Loading habits</div> }))
 function Tree({ client }: { client: QueryClient }) {
   return <QueryClientProvider client={client}>
     <TodayPageClient initialToday="2026-09-28" initialHabits={null} initialProfile={null} />
@@ -49,8 +50,7 @@ describe('Today hydration', () => {
   it('keeps the loading tree until mount when the client already has a profile', async () => {
     const serverClient = new QueryClient()
     const html = renderToString(<Tree client={serverClient} />)
-    expect(html).toContain('Loading habits')
-    expect(html).toContain('max-w-[740px]')
+    expect(html).toContain('data-screen="loading"')
     const container = document.createElement('div')
     container.innerHTML = html
     document.body.append(container)
@@ -63,9 +63,7 @@ describe('Today hydration', () => {
       root = hydrateRoot(container, <Tree client={client} />, { onRecoverableError: recoverableError })
     })
     expect(recoverableError).not.toHaveBeenCalled()
-    expect(container.querySelector('h1')).toHaveTextContent('Today')
-    const column = container.querySelector('[data-today-day-transition]')?.parentElement
-    expect(column).toHaveClass('mx-auto', 'w-full', 'max-w-[740px]')
+    expect(container.querySelector('[data-screen="loading"]')).not.toBeNull()
     await act(async () => root?.unmount())
     container.remove()
     client.clear()

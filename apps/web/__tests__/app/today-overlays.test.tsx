@@ -4,11 +4,14 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TodayView } from '@/app/(app)/use-today-page'
 import { getTodayBoundary } from '@orbit/shared/utils'
+import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 
 let chunks: ReturnType<typeof createChunks>
 let todayComponents: typeof import('@/app/(app)/today-page-view')
+let TodayDayRow: typeof import('@/components/today/today-top')['TodayDayRow']
+let SelectTop: typeof import('@/components/today/today-top')['SelectTop']
 let DestinationShell: typeof import('@/components/shell/destination-shell')['DestinationShell']
 
 function createChunks() {
@@ -63,20 +66,28 @@ vi.mock('@/components/shell/shell-412', () => ({
   }) => <main>{header}{children}{composer}{tabBar}</main>,
 }))
 vi.mock('@/components/shell/shell-wide', () => ({
-  ShellWide: ({ children, header, composer, astraButton, tabBar }: {
+  ShellWide: ({ children, header, composer, astraRow, tabBar }: {
     children: ReactNode
     header?: ReactNode
     composer?: ReactNode
-    astraButton?: ReactNode
+    astraRow?: { label: string; onOpen: () => void }
     tabBar?: ReactNode
-  }) => <main>{header}{children}{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{astraButton}{tabBar}</main>,
+  }) => <main>{header}{children}{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{astraRow ? <button type="button" onClick={astraRow.onOpen}>{astraRow.label}</button> : null}{tabBar}</main>,
 }))
 vi.mock('@/components/habits/habit-list', () => ({
   HabitList: () => <p>Morning walk</p>,
 }))
 
+function menu(view: TodayView) {
+  return {
+    ...view.nav.dateNav, moreLabel: 'habits.listOptions', menuHeading: 'common.options', searchLabel: 'nav.search', onSearch: () => {},
+    selectLabel: 'common.select', collapseLabel: 'habits.collapseAll', allCollapsed: false, refreshLabel: 'habits.refresh', completedLabel: 'habits.showCompletedMenu',
+    showCompleted: true, isFetching: false, onToggleSelect: view.toggleSelectMode, onToggleCollapse: () => {}, onRefresh: () => {}, onToggleCompleted: () => {},
+  } as unknown as TodayDateControlProps
+}
+
 function TodayHarness() {
-  const { TodayHeaderRegion, TodayHabitsPanel, TodayOverlays } = todayComponents
+  const { TodayHabitsPanel, TodayOverlays } = todayComponents
   const search = useHabitViewSearch('today')
   const [today, setToday] = useState('2026-09-13')
   const [isSelectMode, setSelectMode] = useState(false)
@@ -120,8 +131,9 @@ function TodayHarness() {
         <h1>Today</h1>
         <output aria-label="Last action">{lastAction}</output>
         <button type="button" onClick={() => setToday('2026-09-14')}>Advance day</button>
-        <TodayHeaderRegion view={view} />
-        <TodayHabitsPanel view={view} />
+        {isSelectMode ? <SelectTop count={selectedHabitIds.size} allSelected={view.selection.allSelected} onClose={view.toggleSelectMode} onSelectAll={view.selection.selectAll} onDeselectAll={view.selection.deselectAll} /> : null}
+        <TodayDayRow nav={view.nav.dateNav} done={0} total={2} menu={menu(view)} />
+        <TodayHabitsPanel view={view} onDialScene={() => {}} />
         <TodayOverlays view={view} />
       </DestinationShell>
     </Suspense>
@@ -138,6 +150,12 @@ function expectTodayVisible() {
   expect(screen.getByRole('heading', { name: 'Today' })).toBeVisible()
   expect(screen.getByText('Morning walk')).toBeVisible()
   expect(screen.getByRole('link', { name: 'nav.calendar' })).toBeVisible()
+}
+
+function conversationEntry() {
+  const entry = screen.getAllByRole('button', { name: 'shell.astraButton.open' }).find((button) => !button.matches('.k-plus-talk'))
+  if (!entry) throw new Error('The shell has no conversation entry')
+  return entry
 }
 
 describe('Today lazy overlays', () => {
@@ -157,6 +175,9 @@ describe('Today lazy overlays', () => {
       return original
     })
     todayComponents = await import('@/app/(app)/today-page-view')
+    const top = await import('@/components/today/today-top')
+    TodayDayRow = top.TodayDayRow
+    SelectTop = top.SelectTop
     DestinationShell = (await import('@/components/shell/destination-shell')).DestinationShell
   })
 
@@ -171,7 +192,7 @@ describe('Today lazy overlays', () => {
     render(<TodayHarness />)
     expect(screen.queryByTestId('bulk-action-bar')).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'shell.astraButton.open' })).toBeVisible()
+    expect(conversationEntry()).toBeVisible()
 
     await enterSelection()
     try {
@@ -184,16 +205,16 @@ describe('Today lazy overlays', () => {
     await waitForLazyContent(chunks.selection.ready)
     const tray = await screen.findByTestId('bulk-action-bar')
     expectTodayVisible()
-    fireEvent.click(within(tray).getByRole('button', { name: 'common.cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
     expect(screen.queryByTestId('bulk-action-bar')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'shell.astraButton.open' })).toBeVisible()
+    expect(conversationEntry()).toBeVisible()
     await enterSelection()
     const reopenedTray = await screen.findByTestId('bulk-action-bar')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    fireEvent.click(within(reopenedTray).getByRole('button', { name: 'common.selectAll' }))
-    fireEvent.click(within(reopenedTray).getByRole('button', { name: 'common.deselectAll' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.selectAll' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.deselectAll' }))
     expect(within(reopenedTray).getByRole('button', { name: 'habits.bulkBar.delete' })).toBeDisabled()
-    fireEvent.click(within(reopenedTray).getByRole('button', { name: 'common.selectAll' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.selectAll' }))
     fireEvent.click(within(reopenedTray).getByRole('button', { name: 'habits.bulkBar.log' }))
     expect(screen.getByLabelText('Last action')).toHaveTextContent('logged')
     fireEvent.click(within(reopenedTray).getByRole('button', { name: 'habits.bulkBar.skip' }))

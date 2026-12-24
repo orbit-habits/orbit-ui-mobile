@@ -16,6 +16,8 @@ tags:
 - tapOn: "Next day|Próximo dia"
 - waitForAnimationToEnd
 - openLink: orbit://search
+- tapOn: "What are you looking for.*|O que você procura.*"
+- inputText: Habit 1
 - extendedWaitUntil:
     visible: "Habit 1"
     timeout: 30000

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { loadPreviewInputs } from '../../scripts/generate-widget-preview'
+import { loadWidgetResources } from '../../scripts/widget-resources'
 import {
   type GeneratedIosWidgetTarget,
   androidWidgetDimension,
@@ -38,7 +38,7 @@ describe('iOS widget loading state', () => {
 
   it('paints the skeleton in the colour Android calls widget_well, so no new colour enters the widget', async () => {
     for (const mode of ['light', 'dark'] as const) {
-      const well = (await loadPreviewInputs('en', mode)).colors.get('widget_well')
+      const well = (await loadWidgetResources('en', mode)).colors.get('widget_well')
       expect(well).toBeDefined()
       expect(swiftFallbacks).toContain(`"${mode}_surface": "${well!.toUpperCase()}"`)
     }

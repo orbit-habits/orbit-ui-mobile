@@ -17,11 +17,11 @@ export function SwitchTrack({ checked, pending }: Readonly<{ checked: boolean; p
   const reducedMotion = usePrefersReducedMotion()
   const { enterDuration, enterEasing } = motionPresets.selection
   return <View accessible={false} importantForAccessibility="no-hide-descendants" data-slot="switch-track" data-checked={checked ? '' : undefined} data-pending={pending ? '' : undefined} style={[styles.track, { backgroundColor: checked ? tokens.primary : tokens.trackEmpty }]}>
-    <Animated.View data-slot="switch-thumb" style={[styles.thumb, { backgroundColor: tokens.fgOnPrimary, transform: [{ translateX: checked ? 23 : 3 }], transition: toCssTransition(['transform'], reducedMotion ? 0 : enterDuration, enterEasing) }]} />
+    <Animated.View data-slot="switch-thumb" style={[styles.thumb, { backgroundColor: '#ffffff', transform: [{ translateX: checked ? 21 : 3 }], transition: toCssTransition(['transform'], reducedMotion ? 0 : enterDuration, enterEasing) }]} />
   </View>
 }
 
 const styles = StyleSheet.create({
-  track: { width: 48, height: 28, borderRadius: 14, justifyContent: 'center' },
-  thumb: { width: 22, height: 22, borderRadius: 11 },
+  track: { width: 44, height: 26, borderRadius: 13, justifyContent: 'center' },
+  thumb: { width: 20, height: 20, borderRadius: 10 },
 })

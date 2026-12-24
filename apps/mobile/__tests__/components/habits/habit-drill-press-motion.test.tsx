@@ -27,7 +27,7 @@ function renderDrill() {
     drillLoading: false, drillError: '', drillInto: vi.fn(async () => {}), drillBack: vi.fn(), drillReset: vi.fn(),
     refreshCurrent: vi.fn(async () => {}), getDrillChildren: () => [],
   }
-  return <HabitDrill drill={drill} styles={createStyles(createTokensV2(undefined, 'light'))} t={(key) => key}
+  return <HabitDrill drill={drill} styles={createStyles(createTokensV2(undefined, 'light'), 26)} t={(key) => key}
     listHeaderComponent={null} drillListRef={createRef<FlatList<NormalizedHabit>>()}
     refreshControl={<RefreshControl refreshing={false} colors={['transparent']} progressBackgroundColor="transparent" tintColor="transparent" progressViewOffset={-192} />} busy={false} onListScroll={vi.fn()} bulkBarStyle={{}}
     renderHabitCard={() => null} onAddSubHabit={vi.fn()} />

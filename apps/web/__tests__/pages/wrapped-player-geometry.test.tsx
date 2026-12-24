@@ -8,7 +8,6 @@ import { NextIntlClientProvider } from 'next-intl'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createMockProfile, createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import { buildWrappedSlides } from '@orbit/shared/utils'
 import type { Recap } from '@orbit/shared/types/gamification'
 import en from '@orbit/shared/i18n/en.json'
@@ -31,7 +30,11 @@ vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ profile: createMockProfile({ weekStartDay: 1 }) }),
 }))
 
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }))
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => '/wrapped',
+}))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => vi.fn() }))
 vi.mock('@/hooks/use-wrapped', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-wrapped')>(),
@@ -61,7 +64,7 @@ import WrappedPage from '@/app/(app)/wrapped/page'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useVersionGateStore } from '@/stores/version-gate-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { SPACING } from '@orbit/shared/theme'
+import { measureMomentWindow, windowProblems, NO_WINDOW_PROBLEMS } from '@/__tests__/support/moment-window'
 
 const VIEWPORTS = [
   { width: 320, height: 568 },
@@ -102,7 +105,7 @@ describe('WrappedPage player reload banner geometry in Chromium', () => {
 
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); resetTestFlags() })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
   beforeEach(() => {
     expect(browser.contexts(), 'previous geometry case released its contexts').toHaveLength(0)
@@ -128,80 +131,12 @@ describe('WrappedPage player reload banner geometry in Chromium', () => {
     return { page, signal: controller.signal }
   }
 
-  async function measureSlide(page: Page, markup: string) {
-    return await page.evaluate((slideMarkup) => {
-      document.body.innerHTML = slideMarkup
-      const dialog = document.querySelector('[role="dialog"]')!
-      const notice = dialog.querySelector('[data-shell-notice]')!
-      const pager = dialog.querySelector('[data-testid="wrapped-pager"]')!
-      const frame = dialog.querySelector('[data-testid="wrapped-frame"]')!.getBoundingClientRect()
-      const banner = notice.querySelector('[data-update-banner]')!.getBoundingClientRect()
-      const slideParts = dialog.querySelectorAll('[data-testid="wrapped-motion-part"]')
-      const close = dialog.querySelector('button')!
-      const unavailableValueOverflow = [...dialog.querySelectorAll('[data-unavailable]')].filter((column) => {
-        const bounds = column.getBoundingClientRect()
-        const range = document.createRange()
-        range.selectNodeContents(column.firstElementChild!)
-        return [...range.getClientRects()].some((text) => text.left < bounds.left - 0.5 || text.right > bounds.right + 0.5)
-      }).length
-      const atStart = {
-        undersizedControls: [...dialog.querySelectorAll('button')].filter((button) => {
-          const bounds = button.getBoundingClientRect()
-          return bounds.width > 0 && bounds.height > 0 && (bounds.width < 44 || bounds.height < 44)
-        }).map((button) => ({
-          name: button.getAttribute('aria-label') ?? button.textContent,
-          target: button.getAttribute('data-testid'),
-          width: button.getBoundingClientRect().width,
-          height: button.getBoundingClientRect().height,
-        })),
-        unavailableColumnCount: dialog.querySelectorAll('[data-unavailable]').length,
-        unavailableValueOverflow,
-        controls: [...dialog.querySelectorAll('button, h1, h2, p, [data-shell-notice], [data-testid="wrapped-pager"]')].map((element) => {
-          const bounds = element.getBoundingClientRect()
-          return { left: bounds.left, right: bounds.right }
-        }),
-        closeTop: close.getBoundingClientRect().top,
-        closeBottom: close.getBoundingClientRect().bottom,
-        noticeTop: notice.getBoundingClientRect().top,
-        noticeBottom: notice.getBoundingClientRect().bottom,
-        pagerPadding: { top: Number.parseFloat(getComputedStyle(pager).paddingTop), bottom: Number.parseFloat(getComputedStyle(pager).paddingBottom) },
-        noticeToPagerSpace: pager.querySelector('[data-index]')!.getBoundingClientRect().top
-          - [...notice.children].filter((part) => part.childElementCount > 0).at(-1)!.getBoundingClientRect().bottom,
-        pagerTop: pager.getBoundingClientRect().top,
-        pagerBottom: pager.getBoundingClientRect().bottom,
-        pagerActions: [...pager.querySelectorAll('button')].map((button) => ({
-          text: button.textContent, top: button.getBoundingClientRect().top,
-          left: button.getBoundingClientRect().left, right: button.getBoundingClientRect().right,
-          width: button.getBoundingClientRect().width,
-        })),
-        pagerWidth: pager.querySelector('[data-slot="action-row"]')!.getBoundingClientRect().width,
-        bannerInset: { left: banner.left - frame.left, right: frame.right - banner.right },
-      }
-      const scroller = dialog.querySelector('[data-testid="wrapped-page-scroll"]') ?? dialog
-      scroller.scrollTop = scroller.scrollHeight
-      return {
-        ...atStart,
-        closeTopAtEnd: close.getBoundingClientRect().top,
-        closeBottomAtEnd: close.getBoundingClientRect().bottom,
-        pagerBottomAtEnd: pager.getBoundingClientRect().bottom,
-        noticeTopAtEnd: notice.getBoundingClientRect().top,
-        lastSlidePartBottomAtEnd: [...slideParts].at(-1)!.getBoundingClientRect().bottom,
-      }
-    }, markup)
+  async function slideBoxes(page: Page, markup: string, insets: { top: number; bottom: number; left: number; right: number }) {
+    await page.evaluate((html) => { document.body.innerHTML = html }, markup)
+    return await measureMomentWindow(page, insets)
   }
 
-  function expectPagerActions(measured: Awaited<ReturnType<typeof measureSlide>>, labels: string[]) {
-    const actions = measured.pagerActions
-    if (actions.reduce((sum, action) => sum + action.width, (actions.length - 1) * 12) <= measured.pagerWidth) {
-      expect(new Set(actions.map((action) => action.top)).size).toBe(1)
-      for (let index = 1; index < actions.length; index += 1) {
-        expect(actions[index]!.left - actions[index - 1]!.right).toBe(12)
-      }
-    }
-    expect(actions.map((action) => action.text)).toEqual(labels)
-  }
-
-  it.each(VIEWPORTS)('keeps the banner and pager in view on every slide at $width by $height in $locale, toast $toast, safe area $safeArea', async ({ locale, toast, safeArea = false, ...viewport }) => {
+  it.each(VIEWPORTS)('keeps the words, the controls and the notices of every slide inside the window at $width by $height in $locale, toast $toast, safe area $safeArea', async ({ locale, toast, safeArea = false, ...viewport }) => {
     const { page, signal } = await createPage({ viewport })
     const messages = locale === 'en' ? en : pt
     const insets = playerInsets(viewport.width, safeArea)
@@ -215,106 +150,70 @@ describe('WrappedPage player reload banner geometry in Chromium', () => {
       <NextIntlClientProvider locale={locale} messages={messages}><WrappedPage /></NextIntlClientProvider>,
     )
     fireEvent.click(screen.getByRole('button', { name: messages.wrapped.start }))
-    await waitFor(() => expect(container.querySelectorAll('[role="dialog"] [data-shell-notice] :is([data-update-live-region], [data-kind])')).toHaveLength(toast ? 2 : 1))
+    await waitFor(() => expect(container.querySelectorAll('[role="dialog"] :is([data-update-live-region], [data-kind])')).toHaveLength(toast ? 2 : 1))
     if (toast) fireEvent.pointerEnter(container.querySelector('[role="dialog"] [data-kind="neutral"]')!)
 
     const session = await page.context().newCDPSession(page)
     await session.send('Emulation.setSafeAreaInsetsOverride', { insets })
-    await page.setContent(`<style>${stylesheet}</style>`)
+    await page.setContent(`<style>${stylesheet}body{margin:0}</style>`)
     await loadAppFonts(page)
 
     for (const [index, slide] of (wrapped.slides as { id: string }[]).entries()) {
       signal.throwIfAborted()
-      expect(container.querySelector('[data-testid="wrapped-pager"] [data-index]'), `slide ${slide.id} pager index`)
-        .toHaveAttribute('data-index', String(index))
-      const measured = await measureSlide(page, container.innerHTML)
+      expect(container.querySelector('[role="progressbar"]'), `slide ${slide.id} progress`).toHaveAttribute('aria-valuenow', String(index + 1))
+      const measured = await slideBoxes(page, container.innerHTML, insets)
       signal.throwIfAborted()
-
-      expectPagerActions(measured, slide.id === 'share'
-        ? [messages.wrapped.previous, messages.shareCard.download, messages.shareCard.share]
-        : [messages.wrapped.previous, messages.wrapped.next])
-
-      const pagerPadding = viewport.height <= 400 ? 12 : 16
-      expect(measured.pagerPadding, `slide ${slide.id} pager vertical padding under the in-flow notice (Orbit Wrapped.dc.html pager, 12 at 400 px height or less)`)
-        .toEqual({ top: 0, bottom: pagerPadding })
-      expect(measured.noticeToPagerSpace, `slide ${slide.id} space between the notice and the pager`)
-        .toBeGreaterThanOrEqual(SPACING.s8)
-      expect(measured.pagerBottom, `slide ${slide.id} pager bottom`)
-        .toBeLessThanOrEqual(viewport.height - insets.bottom)
-      for (const control of measured.controls) {
-        expect(control.left).toBeGreaterThanOrEqual(insets.left)
-        expect(control.right).toBeLessThanOrEqual(viewport.width - insets.right)
+      const context = `slide ${slide.id} ${JSON.stringify({ problems: windowProblems(measured), boxes: measured.boxes })}`
+      expect(windowProblems(measured), context).toEqual(NO_WINDOW_PROBLEMS)
+      const last = index === wrapped.slides.length - 1
+      const names = Object.keys(measured.boxes)
+      if (last) {
+        expect(names.filter((name) => [messages.shareCard.share, messages.shareCard.download, messages.wrapped.close].includes(name)).sort((a, b) => a.localeCompare(b)), context)
+          .toEqual([messages.shareCard.share, messages.shareCard.download, messages.wrapped.close].sort((a, b) => a.localeCompare(b)))
+      } else {
+        expect(names, context).toContain(messages.wrapped.close)
       }
-      expect(measured.unavailableColumnCount).toBe(slide.id === 'consistency' ? 3 : 0)
-      expect(measured.unavailableValueOverflow).toBe(0)
-      expect(measured.undersizedControls, `slide ${slide.id} control targets`).toEqual([])
-      expect(measured.closeTop).toBeGreaterThanOrEqual(insets.top)
-      expect(measured.closeBottom).toBeLessThanOrEqual(viewport.height)
-      expect(measured.closeTopAtEnd).toBeGreaterThanOrEqual(0)
-      expect(measured.closeBottomAtEnd).toBeLessThanOrEqual(viewport.height)
-      expect(measured.pagerBottomAtEnd).toBeLessThanOrEqual(viewport.height - insets.bottom)
-      expect(measured.bannerInset).toEqual({ left: 0, right: 0 })
-      expect(measured.noticeTop).toBeGreaterThanOrEqual(0)
-      expect(measured.noticeBottom).toBeLessThanOrEqual(measured.pagerTop + 0.5)
-      expect(measured.lastSlidePartBottomAtEnd).toBeLessThanOrEqual(measured.noticeTopAtEnd + 0.5)
+      const notice = await page.evaluate(() => [...document.querySelectorAll('[data-update-banner], [data-kind]')].map((part) => {
+        const box = part.getBoundingClientRect()
+        return { left: box.left, right: box.right, top: box.top, bottom: box.bottom }
+      }))
+      expect(notice, context).toHaveLength(toast ? 2 : 1)
+      for (const part of notice) {
+        expect(part.left, context).toBeGreaterThanOrEqual(insets.left)
+        expect(part.right, context).toBeLessThanOrEqual(viewport.width - insets.right)
+        expect(part.bottom, context).toBeLessThanOrEqual(viewport.height - insets.bottom + 0.5)
+        expect(part.top, context).toBeGreaterThanOrEqual(0)
+      }
 
-      if (index < wrapped.slides.length - 1) fireEvent.click(getByTestId('wrapped-next-zone'))
+      if (!last) fireEvent.click(getByTestId('wrapped-next-zone'))
     }
   })
 
   it.each([320, 360, 384, 412].flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale }))))(
-    'keeps every guided slide inside the column with no clipped text, and the share slide Orbit and preview in view, at $width px in $locale', async ({ width, locale }) => {
-      enableTestFlags('orbit_guided_flows')
+    'keeps the figure, the weekday bars and the share card of every slide in the column at $width px in $locale', async ({ width, locale }) => {
       vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
-      const height = 740
-      const { page, signal } = await createPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+      const { page, signal } = await createPage({ viewport: { width, height: 740 }, reducedMotion: 'reduce' })
       const messages = locale === 'en' ? en : pt
       const { container, getByTestId } = render(<NextIntlClientProvider locale={locale} messages={messages}><WrappedPage /></NextIntlClientProvider>)
       fireEvent.click(screen.getByRole('button', { name: messages.wrapped.start }))
       await act(async () => {})
-      await page.setContent(`<style>${stylesheet}</style>`)
+      await page.setContent(`<style>${stylesheet}body{margin:0}</style>`)
       await loadAppFonts(page)
 
       for (const [index, slide] of (wrapped.slides as { id: string }[]).entries()) {
         signal.throwIfAborted()
-        expect(container.querySelector('[data-testid="wrapped-slide-travel"]'), `slide ${slide.id} is guided`).not.toBeNull()
-        const measured = await page.evaluate((markup) => {
-          document.body.innerHTML = markup
-          const scroller = document.querySelector('[data-testid="wrapped-page-scroll"]')!
-          const column = scroller.getBoundingClientRect()
-          const outside = (rect: DOMRect) => rect.width > 0 && (rect.left < column.left - 0.5 || rect.right > column.right + 0.5)
-          const parts = [...scroller.querySelectorAll('[data-testid="wrapped-motion-part"]')]
-          const clippedParts = parts.filter((part) => outside(part.getBoundingClientRect())).map((part) => part.textContent.slice(0, 40))
-          const clippedText = parts.flatMap((part) => {
-            const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
-            const found: string[] = []
-            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-              if (!node.textContent?.trim() || node.parentElement?.closest('[data-wrapped-figure="primary"]')) continue
-              const range = document.createRange()
-              range.selectNodeContents(node)
-              if ([...range.getClientRects()].some(outside)) found.push(node.textContent.trim().slice(0, 40))
-            }
-            return found
-          })
-          scroller.scrollTop = scroller.scrollHeight
-          const view = scroller.getBoundingClientRect()
-          const inView = (selector: string) => {
-            const element = scroller.querySelector(selector)
-            if (!element) return null
-            const rect = element.getBoundingClientRect()
-            return rect.left >= view.left - 0.5 && rect.right <= view.right + 0.5 && rect.bottom <= view.bottom + 0.5
-          }
-          return { clippedParts, clippedText, pageWidth: document.documentElement.scrollWidth, orbit: inView('[data-asset="orbit-mascot"]'), preview: inView('[data-wrapped-figure="primary"]') }
-        }, container.innerHTML)
+        const measured = await slideBoxes(page, container.innerHTML, { top: 0, bottom: 0, left: 0, right: 0 })
         signal.throwIfAborted()
-        const evidence = `slide ${slide.id}: ${JSON.stringify(measured)}`
-        expect(measured.clippedParts, evidence).toEqual([])
-        expect(measured.clippedText, evidence).toEqual([])
-        expect(measured.pageWidth, evidence).toBeLessThanOrEqual(width)
-        if (slide.id === 'share') {
-          expect(measured.orbit, evidence).toBe(true)
-          expect(measured.preview, evidence).toBe(true)
-        }
+        const context = `slide ${slide.id}: ${JSON.stringify({ problems: windowProblems(measured), boxes: measured.boxes })}`
+        expect(windowProblems(measured), context).toEqual(NO_WINDOW_PROBLEMS)
+        const counted = await page.evaluate(() => ({
+          bars: document.querySelectorAll('.k-seven [role="listitem"]').length,
+          figures: document.querySelectorAll('[data-scene="huge"]').length,
+          cards: document.querySelectorAll('[data-testid="wrapped-slide-share"]').length,
+        }))
+        if (slide.id === 'consistency') expect(counted.bars, context).toBe(7)
+        else expect(counted.bars, context).toBe(0)
+        expect(counted.figures > 0, `slide ${slide.id} figure`).toBe(['completions', 'activeDays', 'streak'].includes(slide.id))
         if (index < wrapped.slides.length - 1) fireEvent.click(getByTestId('wrapped-next-zone'))
       }
     })
@@ -324,79 +223,45 @@ describe('WrappedPage player reload banner geometry in Chromium', () => {
     { width: 640, height: 360 },
     { width: 844, height: 390 },
     { width: 1440, height: 900 },
-  ])('gives the pager the drawing padding with no notice at $width by $height', async (viewport) => {
+  ])('leaves room under the last slide ways with no notice at $width by $height', async (viewport) => {
     const { page } = await createPage({ viewport })
-    const { container } = render(<NextIntlClientProvider locale="en" messages={en}><WrappedPage /></NextIntlClientProvider>)
+    const { container, getByTestId } = render(<NextIntlClientProvider locale="en" messages={en}><WrappedPage /></NextIntlClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: en.wrapped.start }))
+    for (let index = 1; index < wrapped.slides.length; index += 1) fireEvent.click(getByTestId('wrapped-next-zone'))
     await act(async () => {})
     expect(container.querySelector('[role="dialog"] [data-update-banner], [role="dialog"] [data-kind]')).toBeNull()
-    await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-    const measured = await page.locator('[data-testid="wrapped-pager"]').evaluate((pager) => ({
-      top: Number.parseFloat(getComputedStyle(pager).paddingTop),
-      bottom: Number.parseFloat(getComputedStyle(pager).paddingBottom),
-      pagerBottom: pager.getBoundingClientRect().bottom,
-    }))
-    const pagerPadding = viewport.height <= 400 ? 12 : 16
-    expect(measured, 'pager vertical padding (Orbit Wrapped.dc.html pager, 12 at 400 px height or less)')
-      .toMatchObject({ top: pagerPadding, bottom: pagerPadding })
-    expect(measured.pagerBottom).toBeLessThanOrEqual(viewport.height)
+    await page.setContent(`<style>${stylesheet}body{margin:0}</style>${container.innerHTML}`)
+    const measured = await measureMomentWindow(page)
+    expect(windowProblems(measured), JSON.stringify({ problems: windowProblems(measured), boxes: measured.boxes })).toEqual(NO_WINDOW_PROBLEMS)
+    const lowest = Math.max(...[en.shareCard.share, en.shareCard.download, en.wrapped.close].map((name) => measured.boxes[name]!.bottom))
+    expect(viewport.height - lowest, 'the last way stands off the window edge').toBeGreaterThanOrEqual(8)
   })
 
-  it.each([
-    { width: 412, height: 915, top: 24, bottom: 34, left: 0, right: 0 },
-    { width: 844, height: 390, top: 0, bottom: 21, left: 44, right: 44 },
-    { width: 844, height: 390, top: 0, bottom: 0, left: 0, right: 0 },
-    { width: 1200, height: 900, top: 0, bottom: 0, left: 0, right: 0 },
-    { width: 1600, height: 900, top: 0, bottom: 0, left: 0, right: 0 },
-  ])('restores the cover inset after closing the player at $width', async ({ width, height, ...insets }) => {
-    const { page } = await createPage({ viewport: { width, height } })
-    const { container } = render(<NextIntlClientProvider locale="en" messages={en}><WrappedPage /></NextIntlClientProvider>)
-    fireEvent.click(screen.getByRole('button', { name: en.wrapped.start }))
-    fireEvent.click(screen.getByRole('button', { name: en.wrapped.close }))
-    await act(async () => {})
-    try {
-      const session = await page.context().newCDPSession(page)
-      await session.send('Emulation.setSafeAreaInsetsOverride', { insets })
-      await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-      const back = (await page.getByRole('button', { name: en.common.backToProfile }).boundingBox())!
-      expect(back.y).toBe(insets.top + 4)
-      expect(back.x).toBe((width - Math.min(width, 900)) / 2 + insets.left + 16)
-      expect(back.x + back.width).toBeLessThanOrEqual(width - insets.right)
-      expect(container.querySelector('[role="dialog"]')).toBeNull()
-    } finally { await page.close() }
-  })
-
-  it.each(['dark', 'light'] as const)('fills the whole close target on hover and press in %s mode', async (mode) => {
+  it.each(['dark', 'light'] as const)('gives the close target a 44 px hit layer with no gray box, and a press that shows in %s mode', async (mode) => {
     const { page } = await createPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
     const { container } = render(<NextIntlClientProvider locale="en" messages={en}><WrappedPage /></NextIntlClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: en.wrapped.start }))
     await act(async () => {})
     try {
       const declarations = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value};`).join('')
-      await page.setContent(`<style>${stylesheet}:root{${declarations}} button{transition:none !important}</style>${container.innerHTML}`)
+      await page.setContent(`<style>${stylesheet}:root{${declarations}} body{margin:0} button{transition:none !important}</style>${container.innerHTML}`)
       const close = page.getByRole('button', { name: en.wrapped.close, exact: true })
       const bounds = await close.boundingBox()
       expect(bounds!.width).toBeGreaterThanOrEqual(44)
       expect(bounds!.height).toBeGreaterThanOrEqual(44)
-      const readFill = () => close.evaluate((element) => {
+      const read = () => close.evaluate((element) => {
         const style = getComputedStyle(element)
-        const probe = document.createElement('span')
-        probe.style.backgroundColor = 'var(--bg-hover)'
-        element.append(probe)
-        const expected = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        return {
-          background: style.backgroundColor, expected, overflow: style.overflow,
-          before: [getComputedStyle(element, '::before').content, getComputedStyle(element, '::before').inset, getComputedStyle(element, '::before').backgroundColor],
-          after: getComputedStyle(element, '::after').content,
-        }
+        const before = getComputedStyle(element, '::before')
+        return { background: style.backgroundColor, overflow: style.overflow, hit: [before.content, before.inset, before.backgroundColor], look: [style.color, style.transform, style.opacity].join('|') }
       })
+      const rest = await read()
+      expect(rest, 'the ::before is an unpainted, unclipped hit layer').toMatchObject({ background: 'rgba(0, 0, 0, 0)', overflow: 'visible', hit: ['""', '0px', 'rgba(0, 0, 0, 0)'] })
       await close.hover()
-      const hovered = await readFill()
-      expect(hovered, 'the fill is the target\'s own, and the ::before is its unpainted, unclipped hit layer').toMatchObject({ background: hovered.expected, overflow: 'visible', before: ['""', '0px', 'rgba(0, 0, 0, 0)'], after: 'none' })
+      expect((await read()).background, 'a hover paints no gray box').toBe('rgba(0, 0, 0, 0)')
       await page.mouse.down()
-      const pressed = await readFill()
-      expect(pressed.background).toBe(pressed.expected)
+      const pressed = await read()
+      expect(pressed.background, 'a press paints no gray box').toBe('rgba(0, 0, 0, 0)')
+      expect(pressed.look, 'a press shows its feedback').not.toBe(rest.look)
       await page.mouse.up()
     } finally { await page.close() }
   })

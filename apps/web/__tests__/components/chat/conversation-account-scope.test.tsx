@@ -19,15 +19,19 @@ vi.mock('@/app/actions/chat', () => ({
   executePendingOperation: vi.fn(), issuePendingOperationStepUp: vi.fn(),
   revisePendingOperation: vi.fn(), refreshPendingOperation: vi.fn(),
   getProactiveItemStatus: vi.fn(), reportProactiveActed: vi.fn(),
+  getConversationPage: vi.fn(() => Promise.resolve({ ok: true, data: null })),
 }))
+
+vi.mock('@/lib/client-action', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/client-action')>(), runServerActionResult: async (result: Promise<unknown>) => result }))
+
+vi.mock('@/lib/query-client', async () => {
+  const { QueryClient } = await import('@tanstack/react-query')
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  return { getQueryClient: () => client }
+})
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-}))
-
-vi.mock('@/components/ui/app-bar', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/ui/app-bar')>()),
-  AppBar: () => null,
 }))
 
 vi.mock('@/components/shell/composer', () => ({
@@ -64,8 +68,8 @@ vi.mock('@/components/chat/message-bubble', () => ({
   ),
 }))
 
-vi.mock('@/components/goals/goal-detail-drawer', () => ({
-  GoalDetailDrawer: ({ goalId }: { goalId: string }) => (
+vi.mock('@/components/goals/goal-page-overlay', () => ({
+  GoalPageOverlay: ({ goalId }: { goalId: string }) => (
     <div aria-label="goal-detail">{goalId}</div>
   ),
 }))
@@ -101,18 +105,18 @@ function buildChat(): ChatController {
   } as unknown as ChatController
 }
 
-it('keeps live composer suggestions in a new thread and removes them from populated answers', () => {
+it('keeps live composer suggestions in a new thread and under the answers of a populated thread, without the empty title', async () => {
   const chat = buildChat()
   chat.messages = []
   chat.showSuggestions = true
   const view = render(<AstraConversation chat={chat} />)
-  expect(screen.getByText('chat.empty.title')).toBeInTheDocument()
+  expect(await screen.findByText('shell.composer.placeholder')).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'composer-chips' })).toBeInTheDocument()
   chat.messages = [{ id: 'message-1', role: 'user', content: 'Hello', timestamp: new Date() }]
   chat.showSuggestions = false
   view.rerender(<AstraConversation chat={chat} />)
-  expect(screen.queryByText('chat.empty.title')).not.toBeInTheDocument()
-  expect(screen.queryByRole('group', { name: 'composer-chips' })).not.toBeInTheDocument()
+  expect(screen.queryByText('shell.composer.placeholder')).not.toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'composer-chips' })).toBeInTheDocument()
 })
 
 it('keeps the requested Progress action only in the composer in a new conversation', () => {
@@ -129,9 +133,8 @@ it('keeps the requested Progress action only in the composer in a new conversati
   })))
   render(<AstraConversation chat={chat} />)
   expect(screen.getAllByRole('button', { name: 'Create a goal' })).toHaveLength(1)
-  expect(within(screen.getByRole('feed')).getAllByRole('button')).toEqual([
-    within(screen.getByRole('feed')).getByRole('button', { name: 'chat.templates.browse' }),
-  ])
+  expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
+  expect(screen.getByRole('button', { name: 'common.options' })).toBeInTheDocument()
   fireEvent.click(within(screen.getByRole('group', { name: 'composer-chips' })).getByRole('button', { name: 'Create a goal' }))
   expect(chat.sendMessage).toHaveBeenCalledWith('Help me make a goal')
 })
@@ -150,7 +153,7 @@ it('collapses two tool steps on the finished message', () => {
   expect(screen.getByText('chat.trace.unknown')).toBeVisible()
 })
 
-it('owns the feed padding and spacing between turns', () => {
+it('keeps the turns in one thread inside the feed', () => {
   const chat = buildChat()
   chat.messages = [
     { id: 'first', role: 'user', content: 'Hello', timestamp: new Date() },
@@ -158,11 +161,9 @@ it('owns the feed padding and spacing between turns', () => {
   ]
   render(<AstraConversation chat={chat} />)
   const feed = screen.getByRole('feed')
-  expect(feed).toHaveStyle({ paddingTop: '16px', paddingBottom: '16px' })
-  expect(feed.style.paddingLeft).toBe('calc(16px + var(--shell-safe-left, 0px))')
-  expect(feed.style.paddingRight).toBe('calc(16px + var(--shell-safe-right, 0px))')
-  expect(feed.firstElementChild).toHaveClass('gap-4')
+  expect(feed.firstElementChild).toHaveClass('cv-thread')
   expect(feed.firstElementChild?.children).toHaveLength(2)
+  expect(within(feed).getAllByRole('article')).toHaveLength(2)
 })
 
 it('shows follow-ups only under the latest AI message and sends their origin', () => {

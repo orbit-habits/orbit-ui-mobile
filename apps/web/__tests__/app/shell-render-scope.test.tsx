@@ -55,7 +55,7 @@ async function typeInShell(pathname: string, conversationOpen: boolean, chatStat
   await waitForLazyContent()
   const field = await screen.findByRole('textbox')
   await pause(300)
-  expect(Object.keys(renders.counts)).toEqual(expect.arrayContaining(pathname === '/' ? ['ShellWide', 'BottomTabBar', 'TodayPageClient'] : ['ShellWide', 'BottomTabBar']))
+  expect(Object.keys(renders.counts)).toEqual(expect.arrayContaining(pathname === '/' ? ['ShellWide', 'BottomTabBar', 'TodayPageClient'] : ['ShellWide']))
   renders.reset()
   for (const value of ['O', 'Or', 'Orb', 'Orbi', 'Orbit']) await act(async () => { fireEvent.change(field, { target: { value } }) })
   expect(field).toHaveValue('Orbit')

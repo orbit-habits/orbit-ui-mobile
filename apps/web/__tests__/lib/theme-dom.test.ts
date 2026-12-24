@@ -14,6 +14,7 @@ import {
   canvasColor,
   normalizeColorScheme,
   resolveWebMotionVariables,
+  resolveWebPaperCss,
   resolveWebThemeVariables,
   resolveInitialTheme,
 } from '@/lib/theme-dom'
@@ -55,9 +56,9 @@ function documentedTokens(): string[] {
 }
 
 describe('web theme variables', () => {
-  it('publishes both responsive type pairs from the shared contract', () => {
+  it('publishes the responsive type pair from the shared contract', () => {
     for (const [selector, name] of [
-      ['.t-display-heading', 'displayHeading'], ['.t-allowance', 'allowance'],
+      ['.t-allowance', 'allowance'],
     ] as const) {
       const role = responsiveTypeRoles[name]
       const pairs: { media: string[]; declarations: Record<string, string> }[] = []
@@ -163,7 +164,7 @@ describe('web theme variables', () => {
     expect(root.classList.contains('light')).toBe(true)
     expect(root.style.getPropertyValue('--bg')).toBe('#FAFAFA')
     expect(root.style.getPropertyValue('--bg-hover')).toBe('rgba(9,9,11,0.11)')
-    expect(root.style.getPropertyValue('--scrim')).toBe('rgba(0,0,0,0.55)')
+    expect(root.style.getPropertyValue('--scrim')).toBe('rgba(9,9,11,0.32)')
     expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute(
       'content',
       canvasColor('rose', 'light'),
@@ -333,5 +334,20 @@ describe('theme crossfade', () => {
     expect(document.documentElement.classList.contains('theme-transitioning')).toBe(true)
     vi.advanceTimersByTime(1)
     expect(document.documentElement.classList.contains('theme-transitioning')).toBe(false)
+  })
+})
+
+describe('the paper of the menu beside a page', () => {
+  afterEach(() => { document.body.innerHTML = '' })
+  const orange = () => {
+    const rule = postcss.parse(resolveWebPaperCss()).nodes.find((node): node is Rule => node.type === 'rule' && node.selector.includes('[data-shell-sidebar]'))!
+    return document.querySelector('[data-shell-sidebar]')!.matches(rule.selector)
+  }
+
+  it('is orange beside an orange page, and takes the theme again when the conversation covers it', () => {
+    document.body.innerHTML = '<nav data-shell-sidebar></nav><div data-shell-background><section data-screen="moment" data-paper="moment"></section></div>'
+    expect(orange()).toBe(true)
+    document.querySelector('[data-shell-background]')!.setAttribute('inert', '')
+    expect(orange()).toBe(false)
   })
 })

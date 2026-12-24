@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import en from '@orbit/shared/i18n/en.json'
 import { expect, test } from './support'
 
 test.use({ person: 'pro' })
@@ -21,28 +22,44 @@ async function createHabit(page: Page, title: string, schedule: object) {
   return ((await created.json()) as { id: string }).id
 }
 
-async function logOnToday(page: Page, id: string, title: string) {
+async function logOnToday(page: Page, id: string, title: string, { returning = false } = {}) {
   await page.goto('/')
+  if (returning) {
+    await expect(page.getByRole('heading', { level: 2, name: en.today.return.title.replace('|', ' ') })).toBeVisible()
+    await page.getByRole('button', { name: en.today.return.seeDay, exact: true }).click()
+  }
   // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
   const logged = page.waitForResponse((response) => {
     const request = response.request()
     return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(id)
   })
-  await page.getByRole('button', { name: new RegExp(`^(Not done|Overdue), Log Habit: ${title}$`) }).click()
+  await page.getByRole('button', { name: `Log Habit: ${title}`, exact: true }).click()
   expect((await logged).ok()).toBe(true)
 }
 
-const tile = (page: Page, id: string) => page.locator(`[data-achievement-id="${id}"]`)
+const COMEBACK = 'Resume after 7+ days of inactivity'
 
-test('the first log of a new account earns Liftoff and leaves Comeback locked', async ({ page }) => {
+const medal = (page: Page, name: string) => page.locator('[data-scene="medal"]').filter({ has: page.getByText(name, { exact: true }) })
+const rule = (page: Page, text: string) => page.getByText(text, { exact: true })
+
+async function expectLocked(page: Page, name: string, text: string) {
+  await expect(rule(page, text)).toBeVisible()
+  await expect(medal(page, name)).toHaveCount(0)
+}
+
+async function expectEarned(page: Page, name: string, text: string) {
+  await expect(medal(page, name)).toBeVisible()
+  await expect(rule(page, text)).toHaveCount(0)
+}
+
+test('the first log of a new account earns Liftoff and leaves Comeback locked', async ({ page, today }) => {
   const id = await createHabit(page, 'Stretch', DAILY)
   await logOnToday(page, id, 'Stretch')
-  await expect(page.getByText('You did it')).toBeVisible()
+  await expect(today.doneMoment()).toBeVisible()
 
   await page.goto('/progress/achievements')
-  await expect(tile(page, 'liftoff')).toContainText('Earned')
-  await expect(tile(page, 'comeback')).toContainText('Resume after 7+ days of inactivity')
-  await expect(tile(page, 'comeback')).not.toContainText('Earned')
+  await expectEarned(page, 'Liftoff', 'Complete your first habit')
+  await expectLocked(page, 'Comeback', COMEBACK)
 })
 
 test.describe('a person who comes back', () => {
@@ -59,14 +76,13 @@ test.describe('a person who comes back', () => {
     const logged = await page.request.post(`/api/habits/${task}/log`, { data: { date: earlier } })
     expect(logged.ok(), await logged.text()).toBe(true)
     await page.goto('/progress/achievements')
-    await expect(tile(page, 'comeback')).toContainText('Resume after 7+ days of inactivity')
-    await expect(tile(page, 'comeback')).not.toContainText('Earned')
+    await expectLocked(page, 'Comeback', COMEBACK)
 
     await setTimeZone(page, 'Pacific/Kiritimati')
     const id = await createHabit(page, 'Stretch', DAILY)
-    await logOnToday(page, id, 'Stretch')
+    await logOnToday(page, id, 'Stretch', { returning: true })
     await page.goto('/progress/achievements')
-    await expect(tile(page, 'comeback')).toContainText('Earned')
+    await expectEarned(page, 'Comeback', COMEBACK)
   })
 
   test('a skipped flexible habit more than 7 days back leaves Comeback locked on the first real log', async ({ page }) => {
@@ -79,8 +95,7 @@ test.describe('a person who comes back', () => {
     await setTimeZone(page, 'Pacific/Kiritimati')
     await logOnToday(page, id, 'Read')
     await page.goto('/progress/achievements')
-    await expect(tile(page, 'comeback')).toContainText('Resume after 7+ days of inactivity')
-    await expect(tile(page, 'comeback')).not.toContainText('Earned')
+    await expectLocked(page, 'Comeback', COMEBACK)
   })
 
   test('a skipped flexible habit in the 7 quiet days still earns Comeback on the next real log', async ({ page }) => {
@@ -96,8 +111,8 @@ test.describe('a person who comes back', () => {
     const skipped = await page.request.post(`/api/habits/${id}/skip`, { data: { date: yesterday } })
     expect(skipped.ok(), await skipped.text()).toBe(true)
 
-    await logOnToday(page, id, 'Read')
+    await logOnToday(page, id, 'Read', { returning: true })
     await page.goto('/progress/achievements')
-    await expect(tile(page, 'comeback')).toContainText('Earned')
+    await expectEarned(page, 'Comeback', COMEBACK)
   })
 })
