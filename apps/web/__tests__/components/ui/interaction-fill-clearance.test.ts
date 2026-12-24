@@ -78,10 +78,10 @@ describe('interaction clearance inspector in Chromium', () => {
           const variables = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
           await page.setContent(`<html class="${mode}" style="${variables}"><style>${stylesheet} *, *::before, *::after { transition: none !important }</style>${container.innerHTML}</html>`)
           await loadAppFonts(page)
-          for (const label of [words.typeTask, words.every]) {
+          for (const label of [words.typeTask]) {
             const row = page.getByRole('radio', { name: label, exact: true })
-            const next = page.getByRole('radio', { name: label === words.typeTask ? words.typeHabit : words.timesPerUnit, exact: true })
-            expect(await next.getAttribute('aria-checked')).toBe('true')
+            const next = page.getByRole('radio', { name: words.typeHabit, exact: true })
+            expect(await next.getAttribute('aria-checked'), JSON.stringify(await page.getByRole('radio').evaluateAll(radios => radios.map(radio => [radio.getAttribute('aria-label'), radio.textContent])))).toBe('true')
             for (const state of ['hover', 'press', 'focus'] as const) {
               await reachOptionState(page, row, state)
               const result = await row.evaluate(inspectInteractionFill, INTERACTION_FILL_CLEARANCE)

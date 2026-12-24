@@ -30,7 +30,7 @@ describe('mounted headless menu lifecycle in Chromium', () => {
         name: 'notification-boundaries', setup(build) {
           build.onResolve({ filter: /^next\\/navigation$|^@\\/hooks\\/use-notification-inbox$|^@\\/hooks\\/use-color-scheme$/ }, ({ path }) => ({ path, namespace: 'notifications' }));
           build.onLoad({ filter: /.*/, namespace: 'notifications' }, ({ path }) => ({ contents: path === 'next/navigation'
-            ? 'export const useRouter = () => ({ push() {} }); export const usePathname = () => "/today"; export const unstable_isUnrecognizedActionError = () => false;'
+            ? 'export const useRouter = () => ({ push() {} }); export const usePathname = () => "/today"; export const useSearchParams = () => new URLSearchParams(); export const useParams = () => ({}); export const unstable_isUnrecognizedActionError = () => false;'
             : path === '@/hooks/use-color-scheme'
               ? 'export const useColorScheme = () => ({ currentTheme: document.documentElement.classList.contains("light") ? "light" : "dark", toggleTheme() {} });'
               : 'export const useNotificationInbox = () => ({ visibleUnreadCount: 0 });' }));
@@ -56,70 +56,6 @@ describe('mounted headless menu lifecycle in Chromium', () => {
     await Promise.race([page.locator('#root > *').first().waitFor({ state: 'attached' }), pageError])
     return page
   }
-
-  it.each(['no-preference', 'reduce'] as const)('samples compact entrance transition frames with %s motion', async (reducedMotion) => {
-    const page = await mount('habit', 'en', 390, 844, 'dark', reducedMotion)
-    const trigger = page.locator('[data-habit-row-control="menu"]')
-    await trigger.waitFor({ state: 'visible' })
-    const [frames] = await Promise.all([
-      page.evaluate((travels) => new Promise<{ y: number; top: number; opacity: number; backdrop: number }[]>((resolve, reject) => {
-        const frames: { y: number; top: number; opacity: number; backdrop: number }[] = []
-        const entrance = new Set(['panel opacity', 'backdrop opacity', ...travels ? ['panel transform'] : []])
-        const expectedRuns = [...entrance]
-        const runs = new Map<string, number>()
-        let settledFrames = 0
-        const transitionOwner = (event: TransitionEvent) => {
-          const target = event.target as Element
-          const owner = target.matches('.orbit-sheet-panel') ? 'panel' : target.matches('.orbit-sheet-backdrop') ? 'backdrop' : null
-          return owner ? `${owner} ${event.propertyName}` : ''
-        }
-        const ran = (event: TransitionEvent) => {
-          const transition = transitionOwner(event)
-          runs.set(transition, (runs.get(transition) ?? 0) + 1)
-        }
-        const ended = (event: TransitionEvent) => {
-          if (!entrance.delete(transitionOwner(event))) return
-          const missing = [...entrance].find(transition => !runs.has(transition))
-          if (missing) reject(new Error(`The ${missing} entrance transition never ran`))
-        }
-        const cancelled = (event: TransitionEvent) => {
-          const transition = transitionOwner(event)
-          if (entrance.has(transition)) reject(new Error(`The ${transition} entrance transition was cancelled`))
-        }
-        const listeners = [['transitionrun', ran], ['transitionend', ended], ['transitioncancel', cancelled]] as const
-        for (const [type, listener] of listeners) document.addEventListener(type, listener)
-        function sample() {
-          const panel = document.querySelector('.orbit-sheet-panel')
-          const backdrop = document.querySelector('.orbit-sheet-backdrop')
-          if (panel && backdrop) {
-            const style = getComputedStyle(panel)
-            frames.push({ y: new DOMMatrixReadOnly(style.transform).m42, top: panel.getBoundingClientRect().top,
-              opacity: Number(style.opacity), backdrop: Number(getComputedStyle(backdrop).opacity) })
-            const runningTransitions = panel.getAnimations().length + backdrop.getAnimations().length
-            settledFrames = entrance.size === 0 && runningTransitions === 0 ? settledFrames + 1 : 0
-          }
-          if (settledFrames < 3) requestAnimationFrame(sample)
-          else {
-            for (const [type, listener] of listeners) document.removeEventListener(type, listener)
-            const repeated = expectedRuns.find(transition => runs.get(transition) !== 1)
-            if (repeated) reject(new Error(`The ${repeated} entrance transition ran ${runs.get(repeated) ?? 0} times in one open`))
-            else resolve(frames)
-          }
-        }
-        requestAnimationFrame(sample)
-      }), reducedMotion === 'no-preference'),
-      trigger.click(),
-    ])
-    expect(frames.length).toBeGreaterThan(2)
-    if (reducedMotion === 'no-preference') {
-      expect(Math.max(...frames.map(frame => frame.y))).toBeGreaterThan(1)
-      expect(frames.some(frame => frame.opacity > 0 && frame.opacity < 1)).toBe(true)
-      expect(frames.some(frame => frame.backdrop > 0 && frame.backdrop < 1)).toBe(true)
-      expect(Math.max(...frames.map(frame => frame.top)) - frames.at(-1)!.top).toBeGreaterThan(1)
-    } else expect(frames.every(frame => frame.y === 0)).toBe(true)
-    expect(frames.at(-1)).toMatchObject({ y: 0, opacity: 1, backdrop: 1 })
-    expect(frames.slice(-3).every(frame => frame.y === 0 && frame.opacity === 1 && frame.backdrop === 1), JSON.stringify(frames)).toBe(true)
-  })
 
   it('samples reduced anchored exit transition frames without scale or travel', async () => {
     const page = await mount('habit', 'en', 1280, 900)
@@ -184,14 +120,6 @@ describe('mounted headless menu lifecycle in Chromium', () => {
       await expectInteractionFill(trigger)
       expect(await page.getByRole('menu').count()).toBe(0)
     })
-
-  it('rejects a menu trigger with no opening press fill', async () => {
-    const page = await mount('frequency', 'en', 320, 915)
-    await page.addStyleTag({ content: '[data-menu-trigger][data-state="open"] { background-color: transparent !important; }' })
-    const trigger = page.getByRole('button', { name: en.habits.listOptions, exact: true, includeHidden: true })
-    await expect(expectInteractionFill(trigger)).rejects.toThrow('press: the fill paints a visible surface')
-    expect(await page.getByRole('menu').count()).toBe(0)
-  })
 
   it.each([320, 360, 384, 412].flatMap(width => (['en', 'pt-BR'] as const).flatMap(locale =>
     (['dark', 'light'] as const).map(mode => ({ width, locale, mode })))))

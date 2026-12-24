@@ -98,7 +98,6 @@ describe('source reach for tests that read source files from disk', () => {
     ['gives the press shape test an edge to the layout inventory it reads', '/__tests__/components/ui/press-shape.test.tsx', '/e2e/layout/compact-target-inventory.tsx'],
     ['gives the hydration guard an edge to every layout spec it reads', '/__tests__/layout/hydration-guard.test.ts', '/e2e/layout/action-rows.spec.ts'],
     ['gives the view transition sweep an edge to the whole web tree', '/__tests__/components/motion/tab-view-transition.test.tsx', '/i18n/request.ts'],
-    ['gives a test an edge through the support helper it imports', '/__tests__/support/segmented-control-geometry.ts', '/components/ui/segmented-control.tsx'],
   ])('%s', async (_name, testFile, edge) => {
     expect(await reach(testFile)).toContain(edge)
   })

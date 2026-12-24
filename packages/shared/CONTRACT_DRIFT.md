@@ -143,9 +143,7 @@ after boundary validation; a fully rejected sequence retains readable legacy rec
 
 Both stream consumers withhold provisional prose, preserve block-only completion and keep errors
 visible. Query identities and absolute scopes remain in assistant history for contextual follow-ups;
-refresh tokens stay out of that serialization. #26 owns bilingual real-pipeline composition
-assertions and the instructions in evals/astra/README.md. Production activation follows the current
-`main` release workflow and the independently controlled API composition flag.
+refresh tokens stay out of that serialization.
 
 ## Proactive answer parts
 

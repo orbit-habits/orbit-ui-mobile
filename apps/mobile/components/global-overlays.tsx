@@ -1,5 +1,4 @@
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
-import { useFlag } from '@/hooks/use-flag'
 import {
   OnboardingActionsProvider,
   type OnboardingActions,
@@ -12,6 +11,7 @@ import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing
 import { ReviewMomentSheet } from '@/components/review-moment/review-moment-sheet'
 import { ExpiryWarning } from '@/components/ui/expiry-warning'
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
+import { SavedOffMoment } from '@/components/pro/saved-off-moment'
 import { VersionUpdateDrawer } from '@/components/version-update-drawer'
 
 export interface OverlayLayerProps {
@@ -24,8 +24,7 @@ export interface OverlayLayerProps {
 }
 
 function RetainedOnboarding({ finalStepOnly }: Readonly<{ finalStepOnly: boolean }>) {
-  const guided = useFlag('orbit_guided_flows')
-  return <OnboardingFlow finalStepOnly={finalStepOnly} guided={guided} />
+  return <OnboardingFlow finalStepOnly={finalStepOnly} />
 }
 
 export function OverlayLayer({
@@ -58,6 +57,7 @@ export function OverlayLayer({
       <CalendarImportPrompt suppressed={promptsSuppressed} />
       <AstraImportPrompt suppressed={promptsSuppressed} />
       <VersionUpdateDrawer suppressed={!signedIn} />
+      {signedIn ? <SavedOffMoment /> : null}
     </>
   )
 }

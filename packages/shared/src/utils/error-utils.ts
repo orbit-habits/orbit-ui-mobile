@@ -205,6 +205,16 @@ export function extractBackendStatus(err: unknown): number | undefined {
   return undefined
 }
 
+/** A page of one habit or goal has nothing to show when the API does not know the id: 404, a NOT_FOUND code, or an empty id (all zeros), which the API refuses with a 400 `NotEmptyValidator` on an `...Id` field. */
+export function isMissingResourceError(err: unknown): boolean {
+  const status = extractBackendStatus(err)
+  if (status === 404) return true
+  const code = extractBackendErrorCode(err)
+  if (code === 'HABIT_NOT_FOUND' || code === 'GOAL_NOT_FOUND') return true
+  if (status !== 400) return false
+  return Object.entries(extractBackendErrorDetails(err) ?? {}).some(([field, details]) => /Id$/.test(field) && details.some((detail) => detail.code === 'NotEmptyValidator'))
+}
+
 export function isPayGateError(err: unknown): boolean {
   return extractBackendStatus(err) === 403 && extractBackendErrorCode(err) === 'PAY_GATE'
 }

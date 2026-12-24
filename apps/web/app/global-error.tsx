@@ -12,8 +12,8 @@ import { getSavedTheme } from '@/stores/theme-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import './globals.css'
 
-const enMessages = { errorScreen: enCatalog.errorScreen, errors: { api: { accountChanged: enCatalog.errors.api.accountChanged } } }
-const ptMessages = { errorScreen: ptCatalog.errorScreen, errors: { api: { accountChanged: ptCatalog.errors.api.accountChanged } } }
+const enMessages = { errorScreen: enCatalog.errorScreen, pro: { slow: enCatalog.pro.slow }, errors: { api: { accountChanged: enCatalog.errors.api.accountChanged } } }
+const ptMessages = { errorScreen: ptCatalog.errorScreen, pro: { slow: ptCatalog.pro.slow }, errors: { api: { accountChanged: ptCatalog.errors.api.accountChanged } } }
 
 function readCookie(name: string): string | null {
   const match = new RegExp('(?:^|; )' + name + '=([^;]+)').exec(document.cookie)

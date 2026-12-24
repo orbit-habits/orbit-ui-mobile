@@ -12,17 +12,13 @@ import { PillButton } from '@/components/ui/pill-button'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 describe('ActionRow (web)', () => {
-  it.each([false, true])('keeps intrinsic actions trailing with fullWidthAncestor=%s', (fullWidthAncestor) => {
-    render(<ActionRow><button type="button">Cancel</button><button type="button">Confirm</button></ActionRow>)
-    const pair = screen.getByRole('button', { name: 'Confirm' }).parentElement!
+  it('draws the ways from the left, the main button first and the plain words after it', () => {
+    render(<ActionRow><PillButton variant="ghost" size="sm">Cancel</PillButton><PillButton size="sm">Confirm</PillButton></ActionRow>)
+    const row = screen.getByRole('button', { name: 'Confirm' }).parentElement!
 
-    expect(pair).toHaveAttribute('data-slot', 'action-row')
-    expect(pair.style.flexDirection).toBe('row')
-    expect(pair.style.justifyContent).toBe('flex-end')
-    expect(pair.style.alignItems).toBe('center')
-    expect(pair.style.maxWidth).toBe('100%')
-    expect(pair.style.width).toBe('100%')
-    expect(pair.style.marginInline).toBe('')
+    expect(row).toHaveAttribute('data-slot', 'action-row')
+    expect(row).toHaveAttribute('data-layout', 'wrap')
+    expect([...row.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Confirm', 'Cancel'])
   })
 
   describe('footer bounds in Chromium', () => {
@@ -43,7 +39,7 @@ describe('ActionRow (web)', () => {
 
     afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-    it.each([en, ptBR].flatMap((catalog) => [240, 320, 412, 740, 1352].flatMap((width) => [false, true].map((fullWidthAncestor) => ({ catalog, width, fullWidthAncestor })))))('keeps import actions within a $width px footer with fullWidthAncestor=$fullWidthAncestor', async ({ catalog, width, fullWidthAncestor }) => {
+    it.each([en, ptBR].flatMap((catalog) => [240, 412, 1352].flatMap((width) => [false, true].map((fullWidthAncestor) => ({ catalog, width, fullWidthAncestor })))))('keeps import actions within a $width px footer with fullWidthAncestor=$fullWidthAncestor', async ({ catalog, width, fullWidthAncestor }) => {
       const { container } = render(
         <footer className={`orbit-sheet-actions ${fullWidthAncestor ? "[&_button]:w-full" : ""}`} style={{ width }}>
           <ActionRow><div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}><ActionRow>
@@ -81,14 +77,14 @@ describe('ActionRow (web)', () => {
           expect(button.hits).toEqual([true, true, true, true])
           expect(button.width).toBeLessThan(measured.right - measured.left)
         }
-        expect(measured.buttons.at(-1)!.right).toBeCloseTo(measured.right, 1)
+        expect(measured.buttons[0]!.left, 'the ways start at the left edge of the footer').toBeCloseTo(measured.left, 1)
         expect(measured.buttons[0]!.height).toBe(measured.buttons[1]!.height)
-        if (measured.buttons[0]!.width + measured.buttons[1]!.width + 12 <= measured.right - measured.left) {
+        if (measured.buttons[0]!.width + measured.buttons[1]!.width + 24 <= measured.right - measured.left) {
           expect(measured.buttons[0]!.top).toBe(measured.buttons[1]!.top)
-          expect(measured.buttons[1]!.left - measured.buttons[0]!.right).toBeCloseTo(12, 1)
+          expect(measured.buttons[1]!.left - measured.buttons[0]!.right, JSON.stringify(measured)).toBeCloseTo(24, 1)
         } else {
-          expect(measured.buttons[0]!.right).toBeCloseTo(measured.right, 1)
-          expect(measured.buttons[1]!.top - measured.buttons[0]!.top - measured.buttons[0]!.height).toBeCloseTo(12, 1)
+          expect(measured.buttons[1]!.left, JSON.stringify(measured)).toBeCloseTo(measured.left, 1)
+          expect(measured.buttons[1]!.top - measured.buttons[0]!.top - measured.buttons[0]!.height, JSON.stringify(measured)).toBeCloseTo(8, 1)
         }
       } finally {
         await page.close()

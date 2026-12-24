@@ -1,24 +1,9 @@
 import { execFileSync } from 'node:child_process'
 
-export function bundleProfileSettings() {
-  return bundleProfile('settings')
-}
-
 export function bundleProfilePreferences() {
   return bundleProfile('preferences')
 }
 
-export function bundleSlipAlertSection() {
-  return bundleGeometry(`import React from 'react';
-    import { createRoot } from 'react-dom/client';
-    import { createTranslator } from 'next-intl';
-    import en from '../../packages/shared/src/i18n/en.json';
-    import { SlipAlertSection } from './components/habits/habit-form-fields/slip-alert-section';
-    const t = createTranslator({ locale: 'en', messages: en });
-    createRoot(document.getElementById('root')).render(<SlipAlertSection inline hasProAccess={false} slipAlertEnabled={false} onToggle={() => {}} t={t} />);`, {
-      'next/navigation': 'export const useRouter = () => ({ push: () => {} });',
-    })
-}
 
 function bundleProfile(kind: 'settings' | 'preferences') {
   const component = kind === 'settings' ? 'ProfileSettingsContent' : 'ProfilePreferencesContent'
@@ -38,8 +23,8 @@ function bundleProfile(kind: 'settings' | 'preferences') {
     '@/hooks/use-profile': 'export const useProfile = () => ({ profile: globalThis.geometryProfile });',
     '@/hooks/use-wrapped': 'export const useWrapped = () => ({ recap: null, isLoading: false, isError: false, refetch: () => {} });',
     '@/hooks/use-gamification': 'export const useReportEvent = () => ({ mutate: () => {} });',
-    '@/stores/auth-store': 'export const useAuthStore = selector => selector({ logout: () => {} });',
-    'next/navigation': 'export const useRouter = () => ({ push: () => {} });',
+    '@/stores/auth-store': 'export const useAuthStore = selector => selector({ logout: () => {} }); export const getHeldAccountId = () => null; export const useHeldAccountId = () => null;',
+    'next/navigation': 'export const useRouter = () => ({ push: () => {} }); export const usePathname = () => "/profile/preferences"; export const useSearchParams = () => new URLSearchParams(); export const unstable_isUnrecognizedActionError = () => false;',
     '@/components/ui/sheet': "export { Sheet, useSheetHost } from './__tests__/support/sheet-double';",
     '@/app/(app)/preferences/_components/use-preference-controls': `import { useLocale } from 'next-intl'; export const usePreferenceControls = () => ({ mascotMotion: { enabled: true, pending: false, toggle: () => {} }, selectedLanguage: useLocale(), currentTheme: globalThis.geometryProfile.themePreference, activePicker: null, setActivePicker: () => {}, handleThemeModeChange: () => {}, showGeneralOnToday: false, toggleShowGeneral: () => {}, timeZoneMutation: { mutate: () => {} }, weekStartMutation: { mutate: () => {} }, clockFormatMutation: { mutate: () => {} } });`,
     '@/app/(app)/preferences/_components/preference-picker-sheet': 'export const PreferencePickerSheet = () => null;',
@@ -48,8 +33,8 @@ function bundleProfile(kind: 'settings' | 'preferences') {
 }
 
 export function bundleGeometry(contents: string, bundleBoundaries: Record<string, string>) {
-  const boundaries = { '@/hooks/use-flag': 'export const useFlag = () => false;', ...bundleBoundaries }
-  const options = { stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', alias: { '@sentry/nextjs': '@sentry/browser' }, define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' } }
+  const boundaries = { '@/hooks/use-flag': 'export const useFlag = () => false;', '@/components/scene': 'export const Scene = () => null; export const warmScene = () => {}; export const cheerOrbit = () => {};', ...bundleBoundaries }
+  const options = { stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', alias: { '@sentry/nextjs': '@sentry/browser' }, define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}', 'import.meta.url': '"http://localhost/geometry.js"' } }
   return execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { build } from 'esbuild';
     const boundaries = ${JSON.stringify(boundaries)};

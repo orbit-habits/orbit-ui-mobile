@@ -1,6 +1,6 @@
 import type { Ref } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { gamificationKeys } from '@orbit/shared/query'
 import { getMilestoneShareAchievementKey } from '@orbit/shared/stores'
@@ -63,7 +63,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
-import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { measureMomentWindow, windowProblems, NO_WINDOW_PROBLEMS } from '@/__tests__/support/moment-window'
 
 function resetStores() {
   useEngagementPromptStore.setState({
@@ -118,7 +118,7 @@ describe('MilestoneSharePrompt', () => {
 
   it('renders nothing when no milestone is armed', () => {
     render(<MilestoneSharePrompt />)
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('renders nothing when a referral prompt is armed (kind isolation)', async () => {
@@ -127,17 +127,17 @@ describe('MilestoneSharePrompt', () => {
 
     await settle()
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('shows the card after the settle delay and marks it prompted', async () => {
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     await settle()
 
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByTestId('milestone-share-card')).toBeInTheDocument()
     expect(useEngagementPromptStore.getState().promptedMilestoneKeys).toContain(
       'share-streak-7',
@@ -158,7 +158,7 @@ describe('MilestoneSharePrompt', () => {
     queryCache.gamificationProfile = undefined
     owner.rerender(<MilestoneSharePrompt />)
 
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByTestId('milestone-share-card')).toBeInTheDocument()
   })
 
@@ -202,15 +202,15 @@ describe('MilestoneSharePrompt', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('pins Download over Later in the sheet footer, never in the sheet body', async () => {
+  it('offers its actions in order inside the moment', async () => {
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()
 
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['milestoneShare.download', 'milestoneShare.later'])
-    expectStackedSheetActions()
-    expect(sheetActionsUseActionPair()).toBe(true)
-    expect(sheetSlotButtons('sheet-body')).toEqual([])
+    const moment = document.querySelector('[data-prompt-moment]')!
+    const expected = ['milestoneShare.download', 'milestoneShare.later']
+    const found = Array.from(moment.querySelectorAll('button')).map((button) => button.textContent).filter((name) => expected.includes(name))
+    expect(found).toEqual(expected)
   })
 
   describe('native-file sharing footer geometry', () => {
@@ -228,76 +228,59 @@ describe('MilestoneSharePrompt', () => {
     })
     afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-    it.each(['en', 'pt-BR'])('stacks all three %s actions at the full width of the footer, centred, at 320px', async (locale) => {
-      translations.locale = locale
-      shareCard.canShareFiles = true
-      render(<MilestoneSharePrompt />)
-      await armMilestoneShare('share-streak-7')
-      await settle()
-      const footer = document.querySelector<HTMLElement>('[data-slot="sheet-actions"]')!
-      const copy = (locale === 'en' ? enMessages : ptBRMessages).milestoneShare
-      expect(sheetSlotButtons('sheet-actions')).toEqual([copy.share, copy.download, copy.later])
-      expectStackedSheetActions()
-      vi.useRealTimers()
+    it.each([{ locale: 'en', width: 320, height: 568 }, { locale: 'pt-BR', width: 320, height: 568 }, { locale: 'en', width: 360, height: 640 }, { locale: 'pt-BR', width: 1280, height: 800 }])(
+      'keeps the three $locale actions, the card and the words inside the window at $width by $height',
+      async ({ locale, width, height }) => {
+        translations.locale = locale
+        shareCard.canShareFiles = true
+        render(<MilestoneSharePrompt />)
+        await armMilestoneShare('share-streak-7')
+        await settle()
+        const copy = (locale === 'en' ? enMessages : ptBRMessages).milestoneShare
+        const markup = document.querySelector<HTMLElement>('[data-prompt-moment]')!.outerHTML
+        vi.useRealTimers()
 
-      const page = await browser.newPage()
-      try {
-        await page.setContent(`<style>${stylesheet}</style><footer class="orbit-sheet-actions" style="width:320px">${footer.innerHTML}</footer>`)
-        await loadAppFonts(page)
-        const measured = await page.evaluate(() => {
-          const footer = document.querySelector('footer')!
-          const bounds = footer.getBoundingClientRect()
-          const style = getComputedStyle(footer)
-          const left = bounds.left + Number.parseFloat(style.paddingLeft)
-          const right = bounds.right - Number.parseFloat(style.paddingRight)
-          const buttons = [...footer.querySelectorAll('button')].map((button) => {
-            const bounds = button.getBoundingClientRect()
-            const hits = [
-              [bounds.left - 2, bounds.top + bounds.height / 2],
-              [bounds.right + 1.99, bounds.top + bounds.height / 2],
-              [bounds.left + bounds.width / 2, bounds.top - 2],
-              [bounds.left + bounds.width / 2, bounds.bottom + 1.99],
-            ].map(([x, y]) => button.contains(document.elementFromPoint(x!, y!)))
-            const label = button.querySelector('span, svg')!.getBoundingClientRect()
-            return { left: bounds.left, right: bounds.right, top: bounds.top, width: bounds.width, height: bounds.height, hits, text: button.textContent, labelLeft: label.left, labelRight: label.right }
-          })
-          return { left, right, buttons }
-        })
-        expect(measured.buttons).toHaveLength(3)
-        for (const button of measured.buttons) {
-          expect(button.left).toBeGreaterThanOrEqual(measured.left)
-          expect(button.right).toBeLessThanOrEqual(measured.right)
-          expect(button.width).toBeCloseTo(measured.right - measured.left, 0)
-          expect(button.left - measured.left).toBeCloseTo(measured.right - button.right, 0)
-          expect(button.height).toBe(44)
-          expect(button.text).not.toBe('')
-          expect(button.hits).toEqual([true, true, true, true])
-          expect(button.labelLeft).toBeGreaterThan(button.left)
-          expect(button.labelRight).toBeLessThan(button.right)
+        const page = await browser.newPage({ viewport: { width, height } })
+        try {
+          await page.setContent(`<style>${stylesheet}body{margin:0}</style>${markup}`)
+          await loadAppFonts(page)
+          const measured = await measureMomentWindow(page)
+          expect(windowProblems(measured), JSON.stringify(measured.boxes)).toEqual(NO_WINDOW_PROBLEMS)
+          const actions = [copy.share, copy.download, copy.later].map((name) => measured.boxes[name]!)
+          expect(actions.every(Boolean), 'the three actions show').toBe(true)
+          const reading = [...actions].sort((first, second) => first.top - second.top || first.left - second.left)
+          expect(reading, 'Share, then Download, then Later').toEqual(actions)
+          for (const [position, action] of actions.entries()) {
+            const before = actions[position - 1]
+            if (!before || Math.abs(before.top - action.top) > 1) expect(Math.abs(action.left - actions[0]!.left), 'each row of actions starts on the same edge').toBeLessThanOrEqual(1)
+            else expect(action.left - before.right, 'the actions on one line are apart').toBeGreaterThanOrEqual(8)
+          }
+          expect(await page.locator('h1').count()).toBe(1)
+        } finally {
+          await page.close()
+          vi.useFakeTimers()
         }
-        expect(measured.buttons.map((button) => button.top)).toEqual([...measured.buttons.map((button) => button.top)].sort((a, b) => a - b))
-      } finally {
-        await page.close()
-        vi.useFakeTimers()
-      }
-    })
+      },
+    )
   })
 
-  it('shows Orbit in Feliz above the card and offers Share first when files can be shared', async () => {
+  it('offers Share first, then Download and Later, when files can be shared, over the card', async () => {
     shareCard.canShareFiles = true
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()
 
-    const prompt = document.querySelector('[data-prompt-sheet]')!
-    expect(prompt).toHaveAttribute('data-orbit-state', 'feliz')
-    expect(prompt.querySelector('svg[data-asset="orbit-mascot"][width="96"]')).toHaveAttribute('aria-hidden', 'true')
-    expect(sheetSlotButtons('sheet-actions')).toEqual(['milestoneShare.share', 'milestoneShare.download', 'milestoneShare.later'])
-    expectStackedSheetActions()
+    const prompt = document.querySelector<HTMLElement>('[data-prompt-moment]')!
+    expect(within(prompt).getByRole('heading', { level: 1 })).toHaveTextContent('milestoneShare.title')
+    expect(within(prompt).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent))
+      .toEqual(['common.close', 'milestoneShare.share', 'milestoneShare.download', 'milestoneShare.later'])
+    const ways = prompt.querySelector('[data-scene="ways"]')!
+    expect(within(ways as HTMLElement).getAllByRole('button').map((button) => button.getAttribute('data-variant'))).toEqual(['primary', 'ghost', 'ghost'])
+    expect(prompt.querySelector('[data-scene="sky"]'), 'Orbit has its sky').not.toBeNull()
     expect(prompt.querySelector('[data-milestone-card-preview] [data-testid="milestone-share-card"]')).not.toBeNull()
   })
 
-  it('shows a failed share in the slot of the sentence and adds no block', async () => {
+  it('shows a failed share under the sentence, outside the ways, and keeps the sentence', async () => {
     shareCard.hasError = true
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
@@ -305,20 +288,21 @@ describe('MilestoneSharePrompt', () => {
 
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('milestoneShare.shareError')
-    expect(alert.closest('[data-prompt-sheet]')).not.toBeNull()
-    expect(alert.closest('[data-slot="sheet-actions"]')).toBeNull()
-    expect(screen.queryByText('milestoneShare.body')).toBeNull()
+    expect(alert.closest('[data-prompt-moment]')).not.toBeNull()
+    expect(alert.closest('[data-scene="ways"]')).toBeNull()
+    expect(screen.getByText('milestoneShare.body')).toBeInTheDocument()
   })
 
-  it('gives Later the shared compact press styling and spaces the pills 12 apart', async () => {
+  it('gives Later the quiet ghost style, last of the ways, and Share the filled one', async () => {
+    shareCard.canShareFiles = true
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()
 
-    const later = screen.getByRole('button', { name: 'milestoneShare.later' })
-    expect(later).toHaveAttribute('data-variant', 'ghost')
-    expect(later).toHaveAttribute('data-size', 'sm')
-    expect(screen.getByRole('button', { name: 'milestoneShare.download' }).closest('[data-slot="action-row"]')!.getAttribute('style')).toContain('gap: 12px')
+    expect(screen.getByRole('button', { name: 'milestoneShare.later' })).toHaveAttribute('data-variant', 'ghost')
+    expect(screen.getByRole('button', { name: 'milestoneShare.share' })).not.toHaveAttribute('data-variant', 'ghost')
+    const ways = document.querySelector<HTMLElement>('[data-scene="ways"]')!
+    expect(within(ways).getAllByRole('button').at(-1)).toHaveTextContent('milestoneShare.later')
   })
 
   it('stays hidden while a celebration is in flight', async () => {
@@ -330,7 +314,7 @@ describe('MilestoneSharePrompt', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('waits for another sheet to close before offering a milestone', async () => {
@@ -338,11 +322,11 @@ describe('MilestoneSharePrompt', () => {
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     await act(async () => useUIStore.getState().unregisterOpenOverlay('already-open'))
     await settle()
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('stays hidden and clears the arm when the milestone was already prompted', async () => {
@@ -354,7 +338,7 @@ describe('MilestoneSharePrompt', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(useEngagementPromptStore.getState().armedPrompt).toBeNull()
   })
 
@@ -362,11 +346,11 @@ describe('MilestoneSharePrompt', () => {
     render(<MilestoneSharePrompt />)
     await armMilestoneShare('share-streak-7')
     await settle()
-    expect(screen.getByTestId('sheet')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
 
     await replaceAccountWith('user-2')
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('does not open under the next account from a timer the previous one armed', async () => {
@@ -379,6 +363,6 @@ describe('MilestoneSharePrompt', () => {
     await replaceAccountWith('user-2')
     await settle()
 
-    expect(screen.queryByTestId('sheet')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

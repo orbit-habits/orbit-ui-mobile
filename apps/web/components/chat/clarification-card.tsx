@@ -7,10 +7,8 @@ import type { MessageBubbleProps, PendingOperationMessageState } from '@orbit/sh
 import { useChatCardOperation } from '@/hooks/use-chat-card-operation'
 import { useResolveClarification } from '@/hooks/use-resolve-clarification'
 import { safeT } from '@/lib/i18n'
-import { BlockFrame } from '@/components/ui/block-frame'
-import { ActionRow } from '@/components/ui/action-row'
-import { Button } from '@/components/ui/pill-button'
-import { OptionCard } from '@/components/ui/option-card'
+import { BlockFrame } from './block-frame'
+import { Answers } from '@/components/kit/answers'
 import { useFlag } from '@/hooks/use-flag'
 import { fitsQuickOptions } from '@orbit/shared/chat'
 import { PendingOperationCard } from './pending-operation-card'
@@ -50,13 +48,9 @@ export function ClarificationCard({ clarificationRequest, entityName, pendingOpe
     {showPreview ? <PendingOperationCard pendingOperation={pendingOperation} savedState={savedState} onStateChange={(patch) => onStateChange?.(pendingOperation.id, patch)} focusTitleOnMount onRevise={onPendingOperationRevise} onRefresh={onPendingOperationRefresh} onConfirmExecute={onPendingOperationConfirmExecute} onPrepareStepUp={onPendingOperationPrepareStepUp} onVerifyStepUp={onPendingOperationVerifyStepUp} onOpenTarget={onActionChipClick} /> : <BlockFrame state={resolve.isPending ? 'acting' : 'resting'} title={safeT(t, clarificationRequest.question)} items={[]} actions={(
       <div className={quickOptions ? 'flex w-full flex-col items-stretch gap-3' : 'flex flex-col items-start gap-3'}>
         {resolvedLabel ? <p role="status" className="text-sm text-[var(--fg-2)]">{t('habits.clarification.successCreated', { name: entityName ?? resolvedLabel })}</p> : (
-          quickOptions ? <fieldset aria-label={safeT(t, clarificationRequest.question)} data-option-group="" className="grid w-full min-w-0 grid-cols-1 lg:grid-cols-2 gap-3">{quickActions.map((action) => {
-            const label = safeT(t, action.label)
-            return <OptionCard key={action.value} label={label} disabled={resolve.isPending} onSelect={() => void choose(label, action.value)} />
-          })}</fieldset> : <ActionRow>{quickActions.map((action) => {
-            const label = safeT(t, action.label)
-            return <Button key={action.value} variant="ghost" size="sm" disabled={resolve.isPending} onClick={() => void choose(label, action.value)}>{label}</Button>
-          })}</ActionRow>
+          <Answers oneLine={!quickOptions} label={safeT(t, clarificationRequest.question)} value={null}
+            options={quickActions.map((action) => ({ value: action.value, label: safeT(t, action.label), disabled: resolve.isPending }))}
+            onChange={(value) => { const action = quickActions.find((entry) => entry.value === value); if (action) void choose(safeT(t, action.label), action.value) }} />
         )}
         {errorKey ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{t(errorKey)}</p> : null}
       </div>

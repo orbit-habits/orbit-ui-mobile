@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { CalendarDays, LayoutDashboard, CircleDot, Home, Trash2, User } from '@/components/ui/icons'
+import { Trash2 } from '@/components/ui/icons'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { createMockNotification } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
@@ -130,24 +130,24 @@ describe('alerts', () => {
     state.unreadCount = 3
     const { container } = render(<><NotificationBell /><NotificationInbox /></>)
     expect(screen.getByRole('button', { name: 'Alerts' })).toBeInTheDocument()
-    expect(container.querySelector('[data-notification-count]')).toBeNull()
-    expect(screen.getByText(en.notifications.empty)).toBeInTheDocument()
+    expect(container.querySelector('[data-notification-dot]')).toBeNull()
+    expect(screen.getByRole('heading', { name: en.notifications.empty })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: en.notifications.options })).not.toBeInTheDocument()
   })
 
   it.each(['dark', 'light'].flatMap((mode) =>
-    ['row body', 'row timestamp', 'row target', 'detail body', 'detail metadata'].map((field) => ({ mode, field })),
+    ['row words', 'detail body', 'detail metadata'].map((field) => ({ mode, field })),
   ))('resolves rendered $field to fg2 in $mode', ({ mode, field }) => {
     vi.setSystemTime(new Date('2026-09-06T12:00:00Z'))
     state.notifications = [createMockNotification({ title: 'Reminder', body: 'Time for a walk',
       url: '/calendar', isRead: false, createdAtUtc: '2026-09-06T11:55:00Z' })]
     showInbox()
     const stylesheet = document.createElement('style')
-    stylesheet.textContent = textStyles
+    stylesheet.textContent = `${textStyles}\n${readFileSync('app/kit.css', 'utf8').match(/\.k-txt small \{[^}]+\}/)?.[0] ?? ''}`
     document.head.append(stylesheet)
     try {
       const row = screen.getByRole('button', { name: 'Reminder. unread. Calendar' })
-      const rowLabels = { 'row body': 'Time for a walk', 'row timestamp': '5 min ago', 'row target': 'Calendar' }
+      const rowLabels = { 'row words': 'Time for a walk · 5 min ago · Calendar' }
       let element: HTMLElement
       if (field === 'detail body' || field === 'detail metadata') {
         fireEvent.click(row)
@@ -157,70 +157,42 @@ describe('alerts', () => {
         element = within(row).getByText(rowLabels[field as keyof typeof rowLabels])
       }
       const renderedColor = getComputedStyle(element).color
-      expect(renderedColor, field).toBe('var(--fg-2)')
+      expect(renderedColor, field).toBe(field === 'row words' ? 'var(--fg-3)' : 'var(--fg-2)')
       const theme = resolveWebThemeVariables('purple', mode as 'dark' | 'light')
       const foreground = theme[renderedColor.slice(4, -1) as `--${string}`]!
       const surfaces = field.startsWith('detail') ? [[theme['--bg-elev']!]]
-        : [[theme['--bg']!], [theme['--bg']!, theme['--bg-card']!],
-          [theme['--bg']!, theme['--bg-card']!, theme['--bg-hover']!]]
+        : [[theme['--bg']!]]
       for (const layers of surfaces) expect(contrastOnSurface(foreground, layers)).toBeGreaterThanOrEqual(4.5)
     } finally {
       stylesheet.remove()
     }
   })
 
-  it.each(['dark', 'light'] as const)('keeps the focused row visible against resting and hovered surfaces in %s', (mode) => {
+  it.each(['dark', 'light'] as const)('shows the global focus indicator on the open and delete controls of a row, readable on the page in %s', (mode) => {
     seed(2)
     showInbox()
     const stylesheet = document.createElement('style')
-    const css = readFileSync('app/globals.css', 'utf8')
-    stylesheet.textContent = css.match(/\.orbit-notification-row:focus-visible\s*\{[^}]+\}/)?.[0] ?? ''
+    stylesheet.textContent = readFileSync('app/globals.css', 'utf8').match(/\n\s*:focus-visible\s*(\{[^}]+\})/)?.[1]?.replace(/^/, 'button:focus-visible ') ?? ''
     try {
-      const first = screen.getByRole('button', { name: 'Alert 0. unread. Progress' })
-      const second = screen.getByRole('button', { name: 'Alert 1. unread. Progress' })
       document.head.append(stylesheet)
       fireEvent.keyDown(document, { key: 'Tab' })
-      first.focus()
-      expect(first).toHaveFocus()
       const theme = resolveWebThemeVariables('purple', mode)
-      const outlineColor = getComputedStyle(first).outline.match(/var\([^)]+\)/)![0]
-      expect(outlineColor, 'Focus must retain the accent semantic').toBe('var(--primary)')
-      const foreground = theme[outlineColor.slice(4, -1) as `--${string}`]!
-      const contour = getComputedStyle(first).boxShadow
-      expect(contour).toBe('inset 0 0 0 4px var(--fg-1)')
-      const companion = theme[contour.match(/var\(([^)]+)\)/)![1] as `--${string}`]!
-      expect(contrastOnSurface(foreground, [companion])).toBeGreaterThanOrEqual(3)
-      const surfaces = {
-        'resting read': [theme['--bg']!],
-        'resting unread': [theme['--bg']!, theme['--bg-card']!],
-        'hovered or pressed read': [theme['--bg']!, theme['--bg-hover']!],
-        'hovered or pressed unread': [theme['--bg']!, theme['--bg-card']!, theme['--bg-hover']!],
+      for (const name of ['Alert 0. unread. Progress', 'Delete: Alert 0']) {
+        const control = screen.getByRole('button', { name })
+        control.focus()
+        expect(control).toHaveFocus()
+        expect(control.matches('button:focus-visible'), name).toBe(true)
+        const outline = (stylesheet.sheet!.cssRules[0] as CSSStyleRule).style.getPropertyValue('outline')
+        expect(outline, name).toContain('2px solid')
+        const color = outline.match(/var\(([^)]+)\)/)![1] as `--${string}`
+        expect(color).toBe('--primary')
+        expect(contrastOnSurface(theme[color]!, [theme['--bg']!]), name).toBeGreaterThanOrEqual(3)
       }
-      for (const [surface, layers] of Object.entries(surfaces)) {
-        expect.soft(contrastOnSurface(companion, layers), surface).toBeGreaterThanOrEqual(3)
-      }
-      expect(getComputedStyle(first).outlineOffset).toBe('-3px')
-      expect(getComputedStyle(second).outlineOffset).not.toBe('-3px')
-      expect(getComputedStyle(second).boxShadow).toBe('')
     } finally {
       stylesheet.remove()
     }
   })
 
-  it.each([
-    ['/', null, Home], ['/calendar-sync', null, CalendarDays], ['/streak', null, LayoutDashboard],
-    ['/profile', null, User], ['/', 'a12b34cd-1234-4567-89ab-123456789abc', CircleDot],
-  ] as const)('shows the destination glyph at 16px for %s with habit %s', (url, habitId, Glyph) => {
-    state.notifications = [createMockNotification({ title: 'Reminder', url, habitId, isRead: false })]
-    showInbox()
-    const glyph = screen.getByRole('button', { name: /^Reminder\. unread\./ }).querySelector('svg')!
-    const expected = document.createElement('div')
-    expected.innerHTML = renderToStaticMarkup(<Glyph size={16} strokeWidth={1.5} />)
-    expect(glyph.innerHTML).toBe(expected.querySelector('svg')!.innerHTML)
-    expect(glyph).toHaveAttribute('width', '16')
-    expect(glyph).toHaveAttribute('height', '16')
-    expect(glyph).toHaveAttribute('aria-hidden', 'true')
-  })
 
   it('uses canonical ghost list and read actions and a destructive detail delete', async () => {
     seed(1)
@@ -238,18 +210,19 @@ describe('alerts', () => {
   })
 
   it.each([
-    ['en', 'Mark all read', 'Mark as read'],
-    ['pt-BR', 'Marcar lidos', 'Marcar como lido'],
+    ['en', 'Mark all as read', 'Mark as read'],
+    ['pt-BR', 'Marcar todos como lidos', 'Marcar como lido'],
   ] as const)('keeps bulk and single read actions distinct in %s', async (locale, bulkLabel, singleLabel) => {
     state.locale = locale
     seed(1)
     showInbox()
 
     const messages = locale === 'en' ? en : pt
+    expect(messages.notifications.markAllReadMenu).toBe(bulkLabel)
     fireEvent.pointerDown(screen.getByRole('button', { name: messages.notifications.options }), { button: 0, ctrlKey: false })
     await act(async () => { await vi.dynamicImportSettled() })
-    expect(screen.getByRole('dialog', { name: messages.notifications.options })).toBeInTheDocument()
-    expect(within(screen.getByRole('menu', { name: messages.notifications.options })).getByRole('menuitem', { name: bulkLabel })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: messages.notifications.title })).toBeInTheDocument()
+    expect(within(screen.getByRole('menu', { name: messages.notifications.title })).getByRole('menuitem', { name: bulkLabel })).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'close-overlay' }))
     fireEvent.click(screen.getByRole('button', { name: /^Alert 0\./ }))
     expect(
@@ -279,7 +252,7 @@ describe('alerts', () => {
     const indicators = screen.getAllByRole('img', { name: messages.notifications.bellWithCount.replace('{count}', '2') })
     expect(indicators).toHaveLength(1)
     expect(container.querySelector('[data-shell-sidebar]')).toContainElement(indicators[0]!)
-    expect(container.querySelector('section [data-notification-count]')).toBeNull()
+    expect(container.querySelector('section [data-notification-dot]')).toBeNull()
   })
   it('renders the standalone bell passively on the current inbox route', () => {
     state.pathname = '/notifications'
@@ -291,51 +264,46 @@ describe('alerts', () => {
     const { container } = render(<NotificationBell />)
     fireEvent.click(screen.getByRole('button', { name: 'Alerts' }))
     expect(state.push).toHaveBeenCalledWith('/notifications')
-    expect(container.querySelector('[data-notification-count]')).toBeNull()
+    expect(container.querySelector('[data-notification-dot]')).toBeNull()
     expect(screen.queryByText('0')).toBeNull()
   })
 
-  it.each([1, 9, 25])('renders the neutral count badge from the unread total %s while loading', (count) => {
+  it.each([1, 9, 25])('renders a point on the bell, with the unread total %s in its name, while loading', (count) => {
     state.unreadCount = count
     state.isLoading = true
     const { container } = render(<NotificationBell />)
-    expect(screen.getByText(count > 9 ? '9+' : String(count))).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: `Alerts, ${count} unread` })).toBeInTheDocument()
-    const badge = container.querySelector<HTMLElement>('[data-notification-count]')!
-    expect(badge.outerHTML).not.toMatch(/--primary/)
-    expect(badge.outerHTML).toContain('--fg-1')
-    expect(getComputedStyle(badge).borderRadius).toBe('8px')
-    expect(badge).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByRole('button', { name: `Alerts, ${count} unread` })).toContainElement(badge)
+    const point = container.querySelector<HTMLElement>('[data-notification-dot]')!
+    expect(point).toHaveAttribute('aria-hidden', 'true')
+    expect(point.className).not.toMatch(/--primary/)
+    expect(point.className).toContain('--fg-1')
+    expect(screen.getByRole('button', { name: `Alerts, ${count} unread` })).toContainElement(point)
+    expect(screen.queryByText(String(count))).toBeNull()
   })
 
   it('renders an empty inbox without an action and returns through the back affordance', () => {
     showInbox()
-    expect(screen.getByText('Nothing to see here')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nothing to see here' })).toBeInTheDocument()
     expect(screen.queryByText('Clear all')).toBeNull()
     expect(screen.queryByText(en.notifications.markAllReadMenu)).toBeNull()
-    expect(screen.getByRole('list').querySelector('button')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+    expect(screen.queryByRole('button', { name: en.notifications.options })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.common.back }))
     expect(state.back).toHaveBeenCalledWith('/')
   })
 
-  it('reserves three skeleton lines per row and exposes loading', () => {
+  it('draws one loading list of 8 lines and exposes loading', () => {
     state.isLoading = true
     const { container } = showInbox()
-    expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true')
-    const lines = [...container.querySelectorAll('[data-skeleton-line]')]
-    expect(lines).toHaveLength(15)
-    for (const line of lines) {
-      expect(line.querySelector('[data-variant="fill"][aria-hidden="true"] > .skeleton-pulse')).toHaveClass('rounded-[var(--r-well)]', 'bg-[var(--bg-well)]')
-    }
-    expect(screen.getByRole('list').querySelector('.animate-pulse, .rounded-full, [class*="--bg-elev"]')).toBeNull()
-    expect(screen.queryByText('Nothing to see here')).toBeNull()
+    const bar = screen.getByRole('progressbar', { name: 'Loading...' })
+    expect(bar).toHaveAttribute('aria-busy', 'true')
+    expect(container.querySelectorAll('.k-load-line')).toHaveLength(8)
+    expect(screen.queryByRole('heading', { name: 'Nothing to see here' })).toBeNull()
   })
 
   it('offers retry after a load failure', () => {
     state.isError = true
     showInbox()
-    expect(screen.getByText(en.notifications.loadError)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: en.notifications.loadError })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: en.common.retry }))
     expect(state.refetch).toHaveBeenCalledOnce()
   })
@@ -351,8 +319,8 @@ describe('alerts', () => {
     seed(1)
     const view = showInbox()
     const row = screen.getByRole('listitem')
-    expect(row.querySelector('[data-unread-dot]')).not.toBeNull()
-    expect(row.querySelector('[data-notification-title]')).toHaveStyle({ fontWeight: 500 })
+    expect(row.querySelector('.k-unread')).not.toBeNull()
+    expect(row.querySelector('[data-notification-title]')).toHaveStyle({ fontWeight: 600 })
     fireEvent.click(screen.getByRole('button', { name: 'Alert 0. unread. Progress' }))
     const detailAction = within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark as read' })
     expect(detailAction).toBeInTheDocument()
@@ -360,8 +328,7 @@ describe('alerts', () => {
     fireEvent.click(detailAction)
     view.rerender(<><NotificationInbox /><NotificationDeleteNotice /></>)
     expect(screen.queryByRole('button', { name: 'Mark as read' })).toBeNull()
-    expect(row.querySelector('[data-unread-dot]')).toBeNull()
-    expect(row.querySelector('[data-unread-column]')).not.toBeNull()
+    expect(row.querySelector('.k-unread')).toBeNull()
     expect(row.querySelector('[data-notification-title]')).toHaveStyle({ fontWeight: 400 })
   })
 
@@ -425,8 +392,7 @@ describe('alerts', () => {
     await chooseInboxAction(messages.notifications.deleteAll)
     expect(screen.getByText(confirmBody)).toBeInTheDocument()
     const actions = screen.getByRole('dialog').querySelector<HTMLElement>('[data-slot="action-row"]')!
-    expect(actions.style.justifyContent).toBe('flex-end')
-    expect(actions.style.gap).toBe('12px')
+    expect(actions).toHaveClass('k-ways-row')
     expect(actions.querySelectorAll('.orbit-pill-action')).toHaveLength(2)
     for (const pill of actions.querySelectorAll('.orbit-pill-action')) expect(pill).toHaveAttribute('data-size', 'sm')
     expect(state.clear).not.toHaveBeenCalled()
@@ -436,7 +402,7 @@ describe('alerts', () => {
     await chooseInboxAction(messages.notifications.deleteAll)
     fireEvent.click(screen.getByRole('button', { name: messages.notifications.deleteAllAction }))
     view.rerender(<><NotificationInbox /><NotificationDeleteNotice /></>)
-    expect(screen.getByText(messages.notifications.empty)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: messages.notifications.empty })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: messages.notifications.deleteUndo })).toBeNull()
     void act(() => vi.advanceTimersByTime(5000))
     expect(state.remove).not.toHaveBeenCalled()
@@ -460,12 +426,12 @@ describe('alerts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Alert 0. unread. Progress' }))
     const row = screen.getByRole('dialog').querySelector('[data-slot="sheet-actions"]')!.firstElementChild as HTMLElement
     expect(row).toHaveAttribute('data-slot', 'action-row')
-    expect(row.style.justifyContent).toBe('flex-end')
+    expect(row).toHaveClass('k-ways-row')
     expect([...row.children].map((button) => button.getAttribute('aria-label') ?? button.textContent))
-      .toEqual([en.notifications.markAsRead, 'Open in Progress', en.notifications.delete])
+      .toEqual(['Open in Progress', en.notifications.delete, en.notifications.markAsRead])
     for (const button of row.querySelectorAll('button')) {
       expect(button).toHaveAttribute('data-size', 'sm')
-      expect(button.style.width).toBe('auto')
+      expect(button.style.width).toBe('fit-content')
       expect(button.textContent).not.toBe('')
     }
   })
@@ -482,10 +448,7 @@ describe('alerts', () => {
     state.unreadCount = 1
     showInbox()
     const row = screen.getByRole('button', { name: `${title}. unread. Progress` })
-    expect(within(row).getByText('Progress')).toBeInTheDocument()
-    const expected = document.createElement('div')
-    expected.innerHTML = renderToStaticMarkup(<LayoutDashboard size={16} strokeWidth={1.5} />)
-    expect(row.querySelector('svg')!.innerHTML).toBe(expected.querySelector('svg')!.innerHTML)
+    expect(within(row).getByText(/ · Progress$/)).toBeInTheDocument()
     fireEvent.click(row)
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Open in Progress' }))
     expect(state.push).toHaveBeenCalledWith('/progress')

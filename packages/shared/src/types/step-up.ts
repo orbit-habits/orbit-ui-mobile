@@ -4,8 +4,6 @@ export const stepUpMessageResponseSchema = z.object({
   message: z.string(),
 })
 
-export type StepUpMessageResponse = z.infer<typeof stepUpMessageResponseSchema>
-
 export const accountDeactivationResponseSchema = stepUpMessageResponseSchema.extend({
   scheduledDeletionAt: z.string(),
 })

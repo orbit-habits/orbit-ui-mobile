@@ -42,7 +42,6 @@ type PaletteControl =
 
 interface ShellWideBase {
   children?: React.ReactNode
-  header?: React.ReactNode
   notice?: React.ReactNode
 }
 

@@ -6,7 +6,7 @@ import { makeDatedTaskPreview } from '@orbit/shared/test-support/pending-operati
 import { chatStreamEventSchema } from '@orbit/shared/types/chat'
 import { formatLocaleDate } from '@orbit/shared/utils'
 import { LAYOUT_ORIGIN } from '../support/env'
-import { getShellConversationEntry } from './shell-conversation-entry'
+import { openShellConversation } from './shell-conversation-entry'
 import { onLiveNode } from './on-live-node'
 import { readTargetGeometry } from './press-shape-helpers'
 import { test } from './upgrade-fixtures'
@@ -26,7 +26,7 @@ for (const width of [320, 1280]) {
           const event = chatStreamEventSchema.parse({ type: 'final', response: { aiMessage: '', actions: [], pendingOperations: [preview] } })
           await context.route(`${LAYOUT_ORIGIN}${API.chat.stream}`, route => route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` }))
           await page.goto('/')
-          await getShellConversationEntry(page, width, messages).click()
+          await openShellConversation(page, width, messages)
           const conversation = page.locator('[data-shell-conversation="overlay"]')
           await conversation.locator('[data-composer-input]').fill(item.entityName)
           await conversation.getByRole('button', { name: messages.shell.composer.send, exact: true }).click()

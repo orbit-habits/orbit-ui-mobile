@@ -5,6 +5,25 @@ const iconActions = /^(?:refresh|reload|retry|try again|close|cancel|add(?: remi
 
 const drawnTextSurfaces = [
   {
+    surface: 'profile page ways',
+    owners: [
+      '/apps/web/app/(app)/profile/_components/delete-account-flow.tsx',
+      '/apps/web/app/(app)/profile/_components/edit-name-screen.tsx',
+      '/apps/web/app/(app)/profile/_components/fresh-start-flow.tsx',
+      '/apps/web/app/(app)/support/_components/support-flow.tsx',
+      '/apps/web/components/profile/api-key-create-flow.tsx',
+      '/apps/web/components/profile/notion-connection-sheet.tsx',
+      '/apps/mobile/app/(tabs)/profile/_components/delete-account-flow.tsx',
+      '/apps/mobile/app/(tabs)/profile/_components/edit-name-screen.tsx',
+      '/apps/mobile/app/(tabs)/profile/_components/fresh-start-flow.tsx',
+      '/apps/mobile/app/(tabs)/profile/_components/profile-notifications-content.tsx',
+      '/apps/mobile/components/support-flow.tsx',
+      '/apps/mobile/components/profile/api-key-create-flow.tsx',
+      '/apps/mobile/components/profile/notion-connection-sheet.tsx',
+    ],
+    labels: /^(?:cancel|cancelar|copy|copied|copiar|copiado|try again|tentar de novo|tentar novamente|open settings|abrir configurações|abrir ajustes)$/iu,
+  },
+  {
     surface: 'drawn sheet footer dismissal',
     owners: [
       '/apps/web/components/ui/confirm-sheet.tsx',
@@ -44,6 +63,11 @@ const drawnTextSurfaces = [
     labels: /^(?:share link|compartilhar link)$/iu,
   },
   {
+    surface: 'celebration ways',
+    owners: ['/apps/web/components/gamification/celebration-item.tsx', '/apps/mobile/components/gamification/celebration-panel.tsx'],
+    labels: /^(?:share|compartilhar|close|fechar)$/iu,
+  },
+  {
     surface: 'milestone sharing consequence',
     owners: ['/apps/web/components/milestone-share/milestone-share-prompt.tsx', '/apps/mobile/components/milestone-share/milestone-share-prompt.tsx'],
     labels: /^(?:share|compartilhar)$/iu,
@@ -64,9 +88,24 @@ const drawnTextSurfaces = [
     labels: /^(?:back|voltar)$/iu,
   },
   {
+    surface: 'progress card sharing',
+    owners: ['/apps/web/components/share/share-card-sheet.tsx', '/apps/mobile/components/share/share-card-sheet.tsx'],
+    labels: /^(?:share|compartilhar|download|baixar)$/iu,
+  },
+  {
     surface: 'Wrapped sharing',
     owners: ['/apps/web/app/(app)/wrapped/_components/wrapped-player.tsx', '/apps/mobile/components/wrapped/wrapped-player.tsx'],
     labels: /^(?:share|compartilhar|download|baixar)$/iu,
+  },
+  {
+    surface: 'step-up code screen',
+    owners: ['/apps/mobile/components/auth/guided-step-up.tsx'],
+    labels: /^(?:cancel|cancelar)$/iu,
+  },
+  {
+    surface: 'billing load error',
+    owners: ['/apps/web/app/(app)/upgrade/page.tsx', '/apps/mobile/app/upgrade.tsx'],
+    labels: /^(?:try again|tentar de novo|tentar novamente)$/iu,
   },
 ]
 

@@ -1,14 +1,14 @@
 import React from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { useTranslation } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { createMockCalendarSyncEvent, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { installHabitHookHarness } from '@/__tests__/support/habit-hook-harness'
-import { CalendarImportContent, type CalendarImportActionHandle, type CalendarImportActionState } from '@/components/calendar-sync/calendar-import-content'
+import { CalendarImportContent } from '@/components/calendar-sync/calendar-import-content'
 
 vi.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
   useLocalSearchParams: () => ({}),
   useFocusEffect: (callback: () => void | (() => void)) => { React.useEffect(() => callback(), [callback]) },
@@ -24,17 +24,9 @@ const events = Array.from({ length: 101 }, (_, index) => createMockCalendarSyncE
 }))
 
 function ImportScreen() {
-  const [action, setAction] = React.useState<CalendarImportActionState | null>(null)
-  const actionRef = React.useRef<CalendarImportActionHandle>(null)
-  const { t } = useTranslation()
-  return <>
-    <CalendarImportContent reviewMode={false} initialEventId={null} onClose={(afterClose) => afterClose?.()} onGoToHabits={() => {}} actionRef={actionRef} onActionStateChange={setAction} />
-    {action ? <ImportButton disabled={action.disabled} label={t('calendar.importButton', { count: action.count })} onPress={() => actionRef.current?.importSelected()} /> : null}
-  </>
+  return <CalendarImportContent reviewMode={false} initialEventId={null} onClose={(afterClose) => afterClose?.()} onGoToHabits={() => {}} />
 }
-function ImportButton(props: { disabled: boolean; label: string; onPress: () => void }) {
-  return React.createElement('ImportButton', props)
-}
+const importButton = (root: ReactTestRenderer['root']) => root.findAll((node) => typeof node.props.onClick === 'function' && typeof node.props.children === 'string' && /^(Import|calendar\.importButton)/.test(node.props.children))
 
 describe('calendar import of more than 100 events on Android', () => {
   let tree: ReactTestRenderer | undefined
@@ -53,10 +45,10 @@ describe('calendar import of more than 100 events on Android', () => {
       tree = create(<QueryClientProvider client={harness.queryClient}><ImportScreen /></QueryClientProvider>)
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    await vi.waitFor(() => expect(tree!.root.findAllByType('ImportButton')).toHaveLength(1))
-    await act(async () => { (tree!.root.findAllByType('ImportButton')[0]!.props as { onPress: () => void }).onPress(); await new Promise((resolve) => setTimeout(resolve, 0)) })
+    await vi.waitFor(() => expect(importButton(tree!.root).length).toBeGreaterThan(0))
+    await act(async () => { (importButton(tree!.root)[0]!.props as { onClick: () => void }).onClick(); await new Promise((resolve) => setTimeout(resolve, 0)) })
 
-    await vi.waitFor(() => expect(tree!.root.findAll((node) => node.props.children === 'calendar.importDone').length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(tree!.root.findAll((node) => node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === 'calendar.doneTitle').length).toBeGreaterThan(0))
     expect(harness.requests.filter((request) => request.method === 'POST' && request.path === API.habits.bulk).map((request) => (request.body as { habits: unknown[] }).habits.length)).toEqual([100, 1])
   })
 })

@@ -74,24 +74,18 @@ describe('mobile PostHog adapter', () => {
     const check = {
       ...result, installed_version_code: 178,
     }
-    const sheet = { sheet: 'available' as const, available_version_code: 181, installed_version_code: 178,
-      footer_height: 92, footer_space_height: 92, sheet_position: 492, footer_local_bottom: 376, footer_bottom: 868, window_width: 412, window_height: 892, font_scale: 1, bottom_inset: 24, footer_below_window: false }
     await analytics.applyPostHogGate(false)
     analytics.captureAndroidUpdateCheck(check)
-    analytics.captureAndroidUpdateSheetShown(sheet)
     expect(analytics.posthog!.capture).not.toHaveBeenCalled()
     await analytics.applyPostHogGate(true)
     analytics.captureAndroidUpdateCheck(check)
-    analytics.captureAndroidUpdateSheetShown(sheet)
     expect(analytics.posthog!.capture).toHaveBeenNthCalledWith(1, 'android_update_checked', check)
-    expect(analytics.posthog!.capture).toHaveBeenNthCalledWith(2, 'android_update_sheet_shown', sheet)
     await analytics.setAnalyticsOptOut(true)
     analytics.captureAndroidUpdateCheck(check)
-    analytics.captureAndroidUpdateSheetShown(sheet)
-    expect(analytics.posthog!.capture).toHaveBeenCalledTimes(2)
+    expect(analytics.posthog!.capture).toHaveBeenCalledTimes(1)
   })
 
-  it('delivers the first update check and sheet after a delayed preference read', async () => {
+  it('delivers the first update check after a delayed preference read', async () => {
     vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'project-key')
     let resolvePreference!: (value: string | null) => void
     storage.getItem.mockImplementation(() => new Promise((resolve) => { resolvePreference = resolve }))
@@ -99,18 +93,14 @@ describe('mobile PostHog adapter', () => {
     const gate = analytics.applyPostHogGate(true)
     const check = { outcome: 'success' as const, play_status: 2, available_version_code: 181,
       installed_version_code: 178, play_error_code: null }
-    const sheet = { sheet: 'available' as const, available_version_code: 181, installed_version_code: 178,
-      footer_height: 92, footer_space_height: 92, sheet_position: 492, footer_local_bottom: 376, footer_bottom: 868, window_width: 412, window_height: 892, font_scale: 1, bottom_inset: 24, footer_below_window: false }
     analytics.captureAndroidUpdateCheck(check)
-    analytics.captureAndroidUpdateSheetShown(sheet)
     await vi.waitFor(() => expect(storage.getItem).toHaveBeenCalledOnce())
     expect(analytics.posthog!.capture).not.toHaveBeenCalled()
     resolvePreference(null)
     await gate
     expect(analytics.posthog!.capture).toHaveBeenNthCalledWith(1, 'android_update_checked', check)
-    expect(analytics.posthog!.capture).toHaveBeenNthCalledWith(2, 'android_update_sheet_shown', sheet)
     await analytics.applyPostHogGate(true)
-    expect(analytics.posthog!.capture).toHaveBeenCalledTimes(2)
+    expect(analytics.posthog!.capture).toHaveBeenCalledTimes(1)
   })
 
   it.each([true, false])('holds update events while config is pending, then resolves eligibility to %s', async (enabled) => {
@@ -119,13 +109,11 @@ describe('mobile PostHog adapter', () => {
     await analytics.applyPostHogGate(undefined)
     analytics.captureAndroidUpdateCheck({ outcome: 'success', play_status: 2, available_version_code: 181,
       installed_version_code: 178, play_error_code: null })
-    analytics.captureAndroidUpdateSheetShown({ sheet: 'available', available_version_code: 181, installed_version_code: 178,
-      footer_height: 92, footer_space_height: 92, sheet_position: 492, footer_local_bottom: 376, footer_bottom: 868, window_width: 412, window_height: 892, font_scale: 1, bottom_inset: 24, footer_below_window: false })
     expect(analytics.posthog!.capture).not.toHaveBeenCalled()
     await analytics.applyPostHogGate(enabled)
-    expect(analytics.posthog!.capture).toHaveBeenCalledTimes(enabled ? 2 : 0)
+    expect(analytics.posthog!.capture).toHaveBeenCalledTimes(enabled ? 1 : 0)
     await analytics.applyPostHogGate(true)
-    expect(analytics.posthog!.capture).toHaveBeenCalledTimes(enabled ? 2 : 0)
+    expect(analytics.posthog!.capture).toHaveBeenCalledTimes(enabled ? 1 : 0)
   })
 
   it('never replays update events captured under a known opt-out after opting in while config is pending', async () => {
@@ -136,8 +124,6 @@ describe('mobile PostHog adapter', () => {
     expect(await analytics.getAnalyticsOptOut()).toBe(true)
     analytics.captureAndroidUpdateCheck({ outcome: 'success', play_status: 2, available_version_code: 181,
       installed_version_code: 178, play_error_code: null })
-    analytics.captureAndroidUpdateSheetShown({ sheet: 'available', available_version_code: 181, installed_version_code: 178,
-      footer_height: 92, footer_space_height: 92, sheet_position: 492, footer_local_bottom: 376, footer_bottom: 868, window_width: 412, window_height: 892, font_scale: 1, bottom_inset: 24, footer_below_window: false })
     await analytics.setAnalyticsOptOut(false)
     await analytics.applyPostHogGate(true)
     expect(analytics.posthog!.capture).not.toHaveBeenCalled()
@@ -167,8 +153,6 @@ describe('mobile PostHog adapter', () => {
     const gate = analytics.applyPostHogGate(true)
     analytics.captureAndroidUpdateCheck({ outcome: 'success', play_status: 2, available_version_code: 181,
       installed_version_code: 178, play_error_code: null })
-    analytics.captureAndroidUpdateSheetShown({ sheet: 'available', available_version_code: 181, installed_version_code: 178,
-      footer_height: 92, footer_space_height: 92, sheet_position: 492, footer_local_bottom: 376, footer_bottom: 868, window_width: 412, window_height: 892, font_scale: 1, bottom_inset: 24, footer_below_window: false })
     await vi.waitFor(() => expect(storage.getItem).toHaveBeenCalledOnce())
     if (preference === 'failure') rejectPreference(new Error('storage unavailable'))
     else resolvePreference(preference)

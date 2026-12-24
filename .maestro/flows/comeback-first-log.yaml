@@ -13,13 +13,14 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Habit 1"
     timeout: 60000
-- tapOn: "(Not done|Não feito), (Log Habit|Registrar hábito): Habit 1"
-- extendedWaitUntil:
-    visible: "You did it|Você conseguiu.*"
-    timeout: 30000
+- runFlow:
+    file: parts/log-habit.yaml
+    env:
+      TITLE: Habit 1
+- assertVisible: "You did it|Você conseguiu.*"
 - openLink: orbit://progress/achievements
 - extendedWaitUntil:
-    visible: "Liftoff, earned|Decolagem, conquistada"
+    visible: "(Liftoff, earned|Decolagem, conquistada).*"
     timeout: 60000
 # Comeback is near the end of a long list, and a busy Mac makes each swipe slow.
 - scrollUntilVisible:

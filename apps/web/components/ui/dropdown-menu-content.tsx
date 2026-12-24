@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, type FocusEvent, type ReactNode, type RefObject } from 'react'
 import * as Primitive from '@radix-ui/react-dropdown-menu'
-import type { MenuItem, MenuProps } from '@orbit/shared/contracts/overlay'
+import { menuLayout, type MenuItem, type MenuLayout, type MenuProps } from '@orbit/shared/contracts/overlay'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { MenuItemsContext, useMenu } from './dropdown-menu-context'
 import { Check } from '@/components/ui/icons'
-import { Badge } from '@/components/ui/badge'
 import { Icon } from '@/components/ui/icon'
+import { SwitchTrack } from '@/components/ui/switch'
 import { dismissTopOverlay } from '@/lib/overlay-stack'
 
 const Portal = Primitive.Portal
@@ -74,10 +74,10 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
   if (items.length === 0) return null
   if (presentation === 'sheet' || (presentation === 'auto' && !wide)) {
     if (!open) return null
-    return <MenuSheet id={id} onItemPress={onItemPress} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
+    return <MenuSheet id={id} layout={menuLayout(items)} onItemPress={onItemPress} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
   }
   return <MenuItemsContext.Provider value={activate}><Portal>
-    <Primitive.Content ref={contentRef} {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} align={align} sideOffset={8} collisionPadding={8} loop className="orbit-menu-panel" data-positioned="" inert={!open} aria-hidden={!open || undefined} onFocus={focusInitialItem} onEscapeKeyDown={handleAnchoredEscape} onPointerDownOutside={(event) => {
+    <Primitive.Content ref={contentRef} {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} align={align} sideOffset={8} collisionPadding={8} loop data-paper="flip" className="orbit-menu-panel" data-positioned="" inert={!open} aria-hidden={!open || undefined} onFocus={focusInitialItem} onEscapeKeyDown={handleAnchoredEscape} onPointerDownOutside={(event) => {
       event.detail.originalEvent.preventDefault()
       restoreAnchoredFocus()
     }} onKeyDown={(event) => {
@@ -100,7 +100,7 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
   </Portal></MenuItemsContext.Provider>
 }
 
-function MenuSheet({ id, children, onItemPress, onSelect, onClose, title, shortTitle, titleMode, finalFocus, onSelectStart, firstItemRef, contentRef, onContentFocus }: Readonly<ContentProps & { children: ReactNode; firstItemRef: RefObject<HTMLButtonElement | null>; onSelectStart: () => void; onClose: () => void; finalFocus: () => boolean | HTMLElement; contentRef: (element: HTMLDivElement | null) => void; onContentFocus: (event: FocusEvent<HTMLDivElement>) => void }>) {
+function MenuSheet({ id, layout, children, onItemPress, onSelect, onClose, title, shortTitle, titleMode, finalFocus, onSelectStart, firstItemRef, contentRef, onContentFocus }: Readonly<ContentProps & { children: ReactNode; layout: MenuLayout; firstItemRef: RefObject<HTMLButtonElement | null>; onSelectStart: () => void; onClose: () => void; finalFocus: () => boolean | HTMLElement; contentRef: (element: HTMLDivElement | null) => void; onContentFocus: (event: FocusEvent<HTMLDivElement>) => void }>) {
   const { sheetRef, closeSheet } = useSheetHost()
   const activate = useCallback((id: string) => { onSelectStart(); onItemPress?.(id); closeSheet(() => onSelect?.(id)) }, [onSelectStart, onItemPress, closeSheet, onSelect])
   return <MenuItemsContext.Provider value={activate}><div className="contents" onKeyDownCapture={(event) => {
@@ -108,21 +108,26 @@ function MenuSheet({ id, children, onItemPress, onSelect, onClose, title, shortT
       event.stopPropagation()
     }
   }}><Sheet ref={sheetRef} initialFocus={firstItemRef} open title={titleMode === 'typed' ? title : shortTitle ?? title} titleMode={titleMode} accessibleTitle={title} onClose={() => { const target = finalFocus(); if (typeof target !== 'boolean') target.focus(); onClose() }} finalFocus={finalFocus}>
-    <Primitive.Content ref={contentRef} data-menu-sheet="" {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} loop className="orbit-menu-items" onFocus={onContentFocus} onEscapeKeyDown={(event) => { event.preventDefault(); closeSheet() }} onInteractOutside={(event) => event.preventDefault()} onCloseAutoFocus={(event) => event.preventDefault()}>
+    <Primitive.Content ref={contentRef} data-menu-sheet="" data-layout={layout} {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} loop className="orbit-menu-items" onFocus={onContentFocus} onEscapeKeyDown={(event) => { event.preventDefault(); closeSheet() }} onInteractOutside={(event) => event.preventDefault()} onCloseAutoFocus={(event) => event.preventDefault()}>
       {children}
     </Primitive.Content>
   </Sheet></div></MenuItemsContext.Provider>
 }
 
-export function Item({ item, onActivate, buttonRef, children }: Readonly<{ children: ReactNode; buttonRef?: RefObject<HTMLButtonElement | null>; item: MenuItem; onActivate: (id: string) => void }>) {
+function ItemMark({ checked, choice }: Readonly<{ checked: boolean; choice: boolean }>) {
+  if (!choice) return <SwitchTrack checked={checked} />
+  return checked ? <span className="orbit-menu-check" aria-hidden="true"><Check size={20} strokeWidth={2} /></span> : null
+}
+
+export function Item({ item, choice, onActivate, buttonRef, children }: Readonly<{ children: ReactNode; choice: boolean; buttonRef?: RefObject<HTMLButtonElement | null>; item: MenuItem; onActivate: (id: string) => void }>) {
   const { open } = useMenu()
   const disabled = !open || Boolean(item.disabled && !item.badge)
   const props = { disabled, textValue: item.label, onSelect: (event: Event) => { event.preventDefault(); onActivate(item.id) }, 'data-destructive': item.destructive || undefined, className: 'orbit-menu-item' }
   const content = <span className="orbit-menu-content">
     {item.icon ? <Icon name={item.icon} size={20} strokeWidth={2} /> : null}
     {children}
-    {item.checked ? <span className="orbit-menu-check" aria-hidden="true"><Check size={20} strokeWidth={2} /></span> : null}
-    {item.badge ? <Badge>{item.badge}</Badge> : null}
+    {item.checked === undefined ? null : <ItemMark checked={item.checked} choice={choice} />}
+    {item.badge ? <span className="orbit-menu-value">{item.badge}</span> : null}
   </span>
   const button = <button ref={buttonRef} type="button" disabled={disabled}>{content}</button>
   return item.checked === undefined

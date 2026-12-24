@@ -3,7 +3,7 @@ import { Text, View } from 'react-native'
 import { vi } from 'vitest'
 import type { HabitTag } from '@orbit/shared/types/habit'
 import { testI18n } from '@/__tests__/support/i18n'
-import { QuestionFlow } from '@/components/ui/question-flow'
+import { StepFrame } from '@/__tests__/support/step-frame'
 import { useTagStepView } from '@/components/habits/flow-steps/tag-step'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 
@@ -69,12 +69,7 @@ export function TagStepHarness({ initialIds = [], title = 'Run', onContinue }: R
   return (
     <View style={{ flex: 1 }}>
       <Text testID="selected-tags">{tags.selectedTagIds.join(',')}</Text>
-      <QuestionFlow flow="habit_create" stepKey="optional:tags" direction={1} position={5} total={5}
-        progressLabel="Step 5 of 5" backLabel="Back" closeLabel="Close" onBack={vi.fn()} onClose={vi.fn()}
-        question={view.question} line={view.line} lineKey={view.lineKey} orbitState={view.orbitState} statusText={view.statusText}
-        options={view.options} primary={view.primary}>
-        {view.free}
-      </QuestionFlow>
+      <StepFrame view={view} />
     </View>
   )
 }

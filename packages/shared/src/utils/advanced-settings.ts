@@ -6,8 +6,6 @@ export function getMcpEndpointUrl(apiBase: string): string {
 
 const SLASH_CHAR_CODE = 47
 
-export const MCP_CONFIG_TABS = ['web', 'code'] as const
-
 export type McpConfigTab = 'web' | 'code'
 
 export function buildMcpConfigJson(endpointUrl: string, apiKeyPlaceholder = 'YOUR_API_KEY'): string {

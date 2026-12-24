@@ -61,10 +61,10 @@ describe('CalendarPickerSection', () => {
 
     render(<CalendarPickerSection enabled />)
 
-    const checkboxes = screen.getAllByRole('checkbox')
-    expect(checkboxes).toHaveLength(2)
-    expect(checkboxes[0]).toHaveAttribute('aria-checked', 'true')
-    expect(checkboxes[1]).toHaveAttribute('aria-checked', 'false')
+    const switches = screen.getAllByRole('switch')
+    expect(switches).toHaveLength(2)
+    expect(switches[0]).toHaveAttribute('aria-checked', 'true')
+    expect(switches[1]).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByText('Personal')).toBeInTheDocument()
     expect(screen.getByText('Work')).toBeInTheDocument()
   })
@@ -73,38 +73,19 @@ describe('CalendarPickerSection', () => {
     useCalendarsMock.mockReturnValue({ data: Array.from({ length: 21 }, (_, index) =>
       buildCalendar({ id: `cal-${index}`, name: `Calendar ${index}` })), isLoading: false, isError: false })
     render(<CalendarPickerSection enabled />)
-    expect(screen.getAllByRole('checkbox')).toHaveLength(20)
+    expect(screen.getAllByRole('switch')).toHaveLength(20)
     expect(screen.getByText('calendar.showingCount:{"shown":20,"total":21}')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'calendar.showMore' }))
-    expect(screen.getAllByRole('checkbox')).toHaveLength(21)
+    expect(screen.getAllByRole('switch')).toHaveLength(21)
   })
 
-  it('opens the full Google calendar name without changing selection', () => {
+  it('shows the full Google calendar name on one switch row', () => {
     const name = ('Calendário dos compromissos de toda a família ' + 'encontros '.repeat(12)).trim()
     useCalendarsMock.mockReturnValue({ data: [buildCalendar({ name })], isLoading: false, isError: false })
     render(<CalendarPickerSection enabled />)
-    const open = screen.getByRole('button', { name })
-    expect(open).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(open)
-    expect(open).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText(personalText(name), { selector: '[data-personal-text-expanded]' })).toBeVisible()
-    const fullName = document.getElementById(open.getAttribute('aria-controls')!)!
-    expect(fullName).toHaveTextContent(name)
-    expect(fullName).toHaveAttribute('data-personal-text-expanded')
-    const row = open.closest('[data-slot="list-row-body"]')!
-    const checkbox = screen.getByRole('checkbox', { name })
-    expect(row).toContainElement(checkbox)
-    expect(open).not.toContainElement(checkbox)
-    fireEvent.click(row)
-    expect(open).toHaveAttribute('aria-expanded', 'true')
-    expect(checkbox).toHaveAttribute('aria-checked', 'true')
     expect(screen.getAllByText(personalText(name))).toHaveLength(1)
+    expect(screen.getByRole('switch', { name })).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(open)
-    expect(screen.queryByText(personalText(name), { selector: '[data-personal-text-expanded]' })).not.toBeInTheDocument()
-    expect(open).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('checkbox', { name })).toHaveAttribute('aria-checked', 'true')
     expect(mutateAsync).not.toHaveBeenCalled()
   })
 
@@ -117,7 +98,7 @@ describe('CalendarPickerSection', () => {
 
     render(<CalendarPickerSection enabled />)
 
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch'))
     expect(mutateAsync).toHaveBeenCalledWith({ id: 'cal-1', isSynced: false })
   })
 
@@ -130,7 +111,7 @@ describe('CalendarPickerSection', () => {
     mutateAsync.mockRejectedValueOnce(new ApiClientError(403, 'Forbidden'))
     render(<CalendarPickerSection enabled />)
 
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch'))
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('errors.api.edgeBlockedRetry'))
     expect(toastError).not.toHaveBeenCalled()

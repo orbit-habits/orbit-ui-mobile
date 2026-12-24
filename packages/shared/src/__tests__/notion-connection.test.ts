@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { notionAuthorizationSchema, notionCallbackRequestSchema, notionConnectionSchema, notionConnectionLabel, notionConnectionAccess, notionConnectionSheetState } from '../types/notion-connection'
+import { notionAuthorizationSchema, notionCallbackRequestSchema, notionConnectionSchema, notionConnectionAccess, notionConnectionSheetState } from '../types/notion-connection'
 import { createNotionAuthorization, createNotionCallback, createNotionConnection } from './notion-fixtures'
 
 describe('Notion connection contract', () => {
@@ -8,12 +8,6 @@ describe('Notion connection contract', () => {
     expect(notionConnectionSchema.parse(connected)).toEqual(connected)
     expect(notionAuthorizationSchema.parse(createNotionAuthorization())).toEqual(createNotionAuthorization())
     expect(notionCallbackRequestSchema.parse(createNotionCallback())).toEqual(createNotionCallback())
-  })
-  it('keeps reconnect distinct from a disconnected connection', () => {
-    expect(notionConnectionLabel(undefined)).toBe('profile.connections.notConnected')
-    expect(notionConnectionLabel(createNotionConnection())).toBe('profile.connections.notConnected')
-    expect(notionConnectionLabel(createNotionConnection({ connected: true }))).toBe('profile.connections.connected')
-    expect(notionConnectionLabel(createNotionConnection({ status: 'ReconnectRequired' }))).toBe('profile.connections.renew')
   })
   it('rejects malformed payloads and authorization destinations', () => {
     expect(notionConnectionSchema.safeParse({ connected: true }).success).toBe(false)

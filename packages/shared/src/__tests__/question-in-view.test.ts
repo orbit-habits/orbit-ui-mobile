@@ -62,14 +62,6 @@ describe('the one question a block shows', () => {
 describe('the one rule of the quick options', () => {
   const option = (id: string, label: string = id, description?: string) => ({ id, label, description, selected: false, personal: false, expanded: false, proposed: false, position: '' })
 
-  it('answers 2 to 4 options with no detail line with quick options', async () => {
-    const { answerUsesQuickOptions } = await import('../chat')
-    expect(answerUsesQuickOptions({ options: [option('a'), option('b')] })).toBe(true)
-    expect(answerUsesQuickOptions({ options: [option('a')] })).toBe(false)
-    expect(answerUsesQuickOptions({ options: ['a', 'b', 'c', 'd', 'e'].map((id) => option(id)) })).toBe(false)
-    expect(answerUsesQuickOptions({ options: [option('a', 'a', 'detail'), option('b')] })).toBe(false)
-  })
-
   it.each([
     [1, false], [2, true], [3, true], [4, true], [5, false],
   ])('answers a single choice of %i options with quick options: %s', async (count, expected) => {
@@ -86,10 +78,9 @@ describe('the one rule of the quick options', () => {
   })
 
   it('keeps the row layout when one label holds more than 4 words', async () => {
-    const { answerUsesQuickOptions, fitsQuickOptions, usesQuickOptions } = await import('../chat')
+    const { fitsQuickOptions, usesQuickOptions } = await import('../chat')
     expect(fitsQuickOptions([{ label: 'Depois do café da manhã' }, { label: 'À noite' }])).toBe(false)
     expect(fitsQuickOptions([{ label: 'Antes do almoço hoje' }, { label: '  À   noite  ' }])).toBe(true)
-    expect(answerUsesQuickOptions({ options: [option('a', 'One two three four five'), option('b')] })).toBe(false)
     const choice = { id: 'time', prompt: 'When?', allowFreeText: false, type: 'singleChoice' as const }
     expect(usesQuickOptions({ ...choice, options: [{ id: 'a', label: 'Right after I wake up' }, { id: 'b', label: 'Later' }] })).toBe(false)
     expect(usesQuickOptions({ ...choice, options: [{ id: 'a', label: 'After I wake up' }, { id: 'b', label: 'Later' }] })).toBe(true)

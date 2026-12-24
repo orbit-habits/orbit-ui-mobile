@@ -14,9 +14,9 @@ function mediaConditions(node: Node): string[] {
   return conditions
 }
 
-function transitionLegs(selector: string): string[] {
+function transitionLegs(selector: string, file = 'app/globals.css'): string[] {
   const legs: string[][] = []
-  postcss.parse(readFileSync('app/globals.css', 'utf8')).walkRules((rule) => {
+  postcss.parse(readFileSync(file, 'utf8')).walkRules((rule) => {
     if (!rule.selectors.includes(selector)) return
     rule.walkDecls('transition', (declaration) => { legs.push(list.comma(declaration.value).map((leg) => leg.replace(/\s+/g, ' '))) })
   })
@@ -37,8 +37,10 @@ describe('interaction motion', () => {
     fireEvent.click(view.getByRole('button'))
     expect(onToggle).toHaveBeenCalledOnce()
     view.rerender(<CheckCircle state="done" onToggle={onToggle} disabled={false} ariaLabel="Complete" />)
-    expect(view.container.querySelector('[data-habit-check]')).toHaveClass('habit-check-motion')
+    expect(view.getByRole('button')).toHaveClass('k-check', 'k-on')
+    expect(view.container.querySelector('[data-habit-check]')).toHaveAttribute('data-status', 'done')
     expect(view.container.querySelector('.animate-check-pop')).toBeNull()
+    expect(transitionLegs('.k-check i', 'app/kit.css')[0]).toBe('background .14s')
   })
 
   it('keeps reduced-motion presses at unit scale and uses the shared duration', () => {
@@ -77,13 +79,12 @@ describe('interaction motion', () => {
     ['.icon-btn', 'transform'],
     ['.orbit-pill-action', 'scale'],
     ['.habit-control-motion', 'scale'],
-    ['.orbit-list-row-action', 'scale'],
   ])('eases the %s press scale on the property its press sets, over the shared press duration and ease-out curve', (selector, property) => {
     expect(transitionLegs(selector).filter((leg) => /^(transform|scale) /.test(leg))).toEqual([`${property} var(--dur-press) var(--ease-out)`])
   })
 
   it('leaves every press class to own its press timing, with no transition utility beside it', () => {
-    const carriers = new Set(['icon-btn', 'habit-control-motion', 'orbit-list-row-action', 'orbit-pill-action'])
+    const carriers = new Set(['icon-btn', 'habit-control-motion', 'orbit-pill-action'])
     const overrides: string[] = []
     for (const file of ['app', 'components'].flatMap((directory) => readdirSync(directory, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.tsx') || name.endsWith('.ts')).map((name) => join(directory, name)))) {
       readFileSync(file, 'utf8').split('\n').forEach((line, index) => {

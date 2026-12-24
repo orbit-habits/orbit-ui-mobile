@@ -1,3 +1,4 @@
+import { useSheetTokens } from '@/components/kit/paper'
 import { IconButton } from '@/components/ui/icon-button'
 import { X, ChevronLeft, ChevronRight } from '@/components/ui/icons'
 import { PersonalText } from '@/components/ui/personal-text'
@@ -10,8 +11,6 @@ import { Sheet } from '@/components/ui/sheet'
 import { Input } from '@/components/ui/input'
 
 import { ActionRow } from '@/components/ui/action-row'
-import { createTokensV2 } from '@/lib/theme'
-import { useAppTheme } from '@/lib/use-app-theme'
 
 export function CalendarEntryDetails({ entries, title, displayTime, onClose }: Readonly<{
   entries: readonly CalendarDayEntry[]
@@ -20,8 +19,7 @@ export function CalendarEntryDetails({ entries, title, displayTime, onClose }: R
   onClose: () => void
 }>) {
   const { t } = useTranslation()
-  const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
+  const tokens = useSheetTokens()
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const matching = entries.filter((entry) => entry.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
@@ -48,6 +46,6 @@ const styles = StyleSheet.create({
   content: { gap: 24 },
   searchEmpty: { gap: 12, alignItems: 'flex-start' },
   entry: { gap: 4 },
-  meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8 },
+  meta: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16.8 },
   empty: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24.8 },
 })

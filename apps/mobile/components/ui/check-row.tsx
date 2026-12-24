@@ -1,4 +1,5 @@
 import { INTERACTION_FILL_CLEARANCE, SPACING, motionSprings, resolveMotionPreset, typeRoles } from '@orbit/shared/theme'
+import { SIZES } from '@/components/kit/sizes'
 import { PersonalText } from '@/components/ui/personal-text'
 import { useEffect, useState } from 'react'
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
@@ -67,7 +68,7 @@ export function CheckRow({
       data-error={error ? '' : undefined}
       style={({ pressed }) => [
         styles.row,
-        { minHeight: error || description ? 68 : 52, alignItems: wrapLabel ? 'flex-start' : 'center' },
+        { minHeight: error || description ? 68 : SIZES.cell.height, alignItems: wrapLabel ? 'flex-start' : 'center' },
         pressed ? { backgroundColor: tokens.bgHover } : null,
         disabled ? styles.disabled : null,
       ]}
@@ -87,7 +88,7 @@ export function CheckRow({
 }
 
 const styles = StyleSheet.create({
-  columnRow: { width: '100%', minHeight: 52, position: 'relative', flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: SPACING.s12 },
+  columnRow: { width: '100%', minHeight: SIZES.cell.height, position: 'relative', flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: SPACING.s12 },
   columnFill: { position: 'absolute', top: 0, bottom: 0, left: -SPACING.s8, right: -SPACING.s8, borderRadius: 12 },
   labelFill: { position: 'absolute', top: 0, bottom: 0, left: -SPACING.s8, right: 0, borderRadius: 12, overflow: 'hidden' },
   calendarDayControlFill: { borderRadius: 24, top: -SPACING.s8, bottom: -SPACING.s8, left: -SPACING.s8, right: -SPACING.s8 },
@@ -99,7 +100,7 @@ const styles = StyleSheet.create({
   calendarDayRow: { minHeight: 68, paddingVertical: SPACING.s0, paddingEnd: SPACING.s16, gap: SPACING.s16 },
   calendarDayCopy: { minHeight: 68, paddingVertical: SPACING.s12 },
   personalControl: { height: 56, width: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 12, },
-  row: { width: '100%', minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12, borderRadius: 12, overflow: 'hidden' },
+  row: { width: '100%', minHeight: SIZES.cell.height, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12, borderRadius: 12, overflow: 'hidden' },
   copy: { minWidth: 0, flex: 1, gap: 4 },
   disabled: { opacity: 0.6 },
   columnIndicator: { width: 16, height: 16, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
@@ -112,7 +113,7 @@ function waitingControlProps(disabled: boolean | undefined, loading: boolean | u
 
 function ColumnCheckRow({ label, checked, onChange, description, error, value, disabled, loading, tokens }: Readonly<CheckRowProps & { tokens: ReturnType<typeof createTokensV2> }>) {
   const { fontScale } = useWindowDimensions()
-  return <PersonalControl tokens={tokens} fillStyle={styles.columnFill} hitSlop={{ left: 16, right: 16 }} {...waitingControlProps(disabled, loading, checked, () => onChange(!checked))} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityHint={error ?? description} style={[styles.columnRow, { minHeight: error || description ? 68 : 52 }, disabled ? styles.disabled : null]}>
+  return <PersonalControl tokens={tokens} fillStyle={styles.columnFill} hitSlop={{ left: 16, right: 16 }} {...waitingControlProps(disabled, loading, checked, () => onChange(!checked))} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityHint={error ?? description} style={[styles.columnRow, { minHeight: error || description ? 68 : SIZES.cell.height }, disabled ? styles.disabled : null]}>
     {({ press }) => <>
       <PressScale pressed={press} disabled={Boolean(disabled || loading)} style={[styles.copy, { minHeight: Math.max(28, ROW_LINE * fontScale), justifyContent: 'center' }]}>
         <Text role="row" tone="fg1" fit="label">{label}</Text>
@@ -130,7 +131,7 @@ function ColumnCheckRow({ label, checked, onChange, description, error, value, d
 }
 
 function getPersonalRowStyle(calendarDay: boolean, supportingText: boolean, placement: CheckRowProps['placement'], selection: boolean | undefined) {
-  return [styles.personalRow, placement === 'column' ? { marginHorizontal: -SPACING.s16 } : null, calendarDay ? styles.calendarDayRow : { minHeight: supportingText ? 68 : 52 }, selection ? { alignItems: 'flex-start' as const } : null]
+  return [styles.personalRow, placement === 'column' ? { marginHorizontal: -SPACING.s16 } : null, calendarDay ? styles.calendarDayRow : { minHeight: supportingText ? 68 : SIZES.cell.height }, selection ? { alignItems: 'flex-start' as const } : null]
 }
 
 function getPersonalLabelFill(calendarDay: boolean) {

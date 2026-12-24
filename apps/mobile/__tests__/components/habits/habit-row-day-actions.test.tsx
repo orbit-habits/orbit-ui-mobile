@@ -31,7 +31,7 @@ describe('mobile habit row on an old day', () => {
     TestRenderer.act(() => {
       tree = TestRenderer.create(<I18nextProvider i18n={i18n}>
         <HabitRow habit={createMockHabit({ isGeneral, frequencyUnit: isGeneral ? null : 'Day' })}
-          actions={{ onSkip, onEdit: vi.fn() }} />
+          actions={{ onSkip, onEdit: vi.fn(), onLongPressCard: vi.fn() }} />
       </I18nextProvider>)
     })
     TestRenderer.act(() => tree!.root.findByProps({ accessibilityLabel: i18n.t('habits.actions.more') }).props.onPress())
@@ -58,7 +58,7 @@ describe('mobile habit row on an old day', () => {
     TestRenderer.act(() => {
       tree = TestRenderer.create(
         <I18nextProvider i18n={i18n}>
-          <HabitRow habit={createMockHabit({ title: 'Run', isOverdue: true })} actions={{ onReschedule }} />
+          <HabitRow habit={createMockHabit({ title: 'Run', isOverdue: true })} actions={{ onReschedule, onLongPressCard: vi.fn() }} />
         </I18nextProvider>,
       )
     })
@@ -91,9 +91,9 @@ describe('mobile habit row on an old day', () => {
       )
     })
 
-    const more = tree!.root.findByProps({ accessibilityLabel: i18n.t('habits.actions.more') })
-    expect(more.props.disabled).not.toBe(true)
-    TestRenderer.act(() => more.props.onPress())
+    const body = tree!.root.findAll((node: TestNode) => node.props.delayLongPress === 500)[0]!
+    expect(body.props.accessibilityActions).toEqual([{ name: 'habitMenu', label: i18n.t('habits.actions.more') }])
+    TestRenderer.act(() => body.props.onLongPress())
     const items = tree!.root.findAllByProps({ accessibilityRole: 'menuitem' })
     const labels = items.map((item: TestNode) => item.findByType('Text').props.children)
     for (const label of [i18n.t('habits.actions.addSubHabit'), i18n.t('habits.actions.moveUnder'),
@@ -106,8 +106,8 @@ describe('mobile habit row on an old day', () => {
     const edit = items.find((item: TestNode) => item.findByType('Text').props.children === i18n.t('common.edit'))!
     TestRenderer.act(() => edit.props.onPress())
     expect(actions.onEdit).toHaveBeenCalledOnce()
-    const body = tree!.root.findAll((node: TestNode) => node.props.delayLongPress === 500)[0]!
-    TestRenderer.act(() => body.props.onPress())
+    const pressed = tree!.root.findAll((node: TestNode) => node.props.delayLongPress === 500)[0]!
+    TestRenderer.act(() => { pressed.props.onPressIn(); pressed.props.onPress() })
     expect(actions.onDetail).toHaveBeenCalledOnce()
     const disclosure = tree!.root.findByProps({ accessibilityLabel: i18n.t('common.expand') })
     TestRenderer.act(() => disclosure.props.onPress())

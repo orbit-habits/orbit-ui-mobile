@@ -9,19 +9,6 @@ import {
 
 export type ProfileNavSection = 'account' | 'features'
 
-export type ProfileSettingsGroupId = 'you' | 'more' | 'ending'
-
-export interface ProfileSettingsGroupDefinition {
-  id: ProfileSettingsGroupId
-  labelKey: string | null
-}
-
-export const PROFILE_SETTINGS_GROUPS: readonly ProfileSettingsGroupDefinition[] = [
-  { id: 'you', labelKey: null },
-  { id: 'more', labelKey: 'profile.groups.more' },
-  { id: 'ending', labelKey: null },
-]
-
 export const PROFILE_SUBMENUS = [
   { id: 'account', iconKey: 'account', route: '/profile/account', labelKey: 'profile.submenus.account' },
   { id: 'preferences', iconKey: 'preferences', route: '/profile/preferences', labelKey: 'profile.submenus.preferences' },
@@ -30,23 +17,6 @@ export const PROFILE_SUBMENUS = [
 ] as const
 
 export type ProfileSubmenuId = typeof PROFILE_SUBMENUS[number]['id']
-
-export function getProfileProEntry(
-  profile: Profile,
-  t: (key: string, values?: Record<string, string>) => string,
-): { value: string; href: '/upgrade' | undefined } {
-  if (profile.isLifetimePro) {
-    return { value: t('upgrade.billing.plan.lifetimeBadge'), href: undefined }
-  }
-  if (profile.isTrialActive) {
-    const value = t('upgrade.billing.plan.trialBadge')
-    return { value, href: '/upgrade' }
-  }
-  return {
-    value: t(profile.hasProAccess ? 'profile.subscription.active' : 'profile.allowance.free'),
-    href: '/upgrade',
-  }
-}
 
 export function getProfileTrialEndHint(
   profile: Pick<Profile, 'isTrialActive' | 'trialEndsAt'> | null | undefined,
@@ -61,24 +31,11 @@ export function getProfileTrialEndHint(
 
 export type ProfileNavVariant = 'default' | 'primary'
 
-export type ProfileNavIconKey =
-  | 'account'
-  | 'pro'
-  | 'preferences'
-  | 'astra'
-  | 'notifications'
-  | 'wrapped'
-  | 'widget'
-  | 'calendar'
-  | 'support'
-  | 'info'
-
 export type ProfileNavHintMode = 'static' | 'gamificationProfile'
 
 interface ProfileNavItemBase {
   id: string
   section: ProfileNavSection
-  iconKey: ProfileNavIconKey
   hintKey: string | null
   variant: ProfileNavVariant
   proBadge: boolean
@@ -97,7 +54,6 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
     id: 'wrapped',
     section: 'features',
     route: '/wrapped',
-    iconKey: 'wrapped',
     titleKey: 'profile.settingsRows.wrapped',
     hintKey: null,
     variant: 'primary',
@@ -111,7 +67,6 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
     section: 'features',
     route: null,
     action: 'openWidget',
-    iconKey: 'widget',
     hintKey: null,
     variant: 'default',
     proBadge: false,
@@ -123,7 +78,6 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
     id: 'calendar-sync',
     section: 'features',
     route: '/calendar?import=1',
-    iconKey: 'calendar',
     titleKey: 'profile.calendarSync.title',
     hintKey: null,
     variant: 'primary',
@@ -136,7 +90,6 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
     id: 'support',
     section: 'features',
     route: '/support',
-    iconKey: 'support',
     titleKey: 'profile.support.rowTitle',
     hintKey: null,
     variant: 'default',
@@ -149,7 +102,6 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
     id: 'about',
     section: 'features',
     route: '/about',
-    iconKey: 'info',
     titleKey: 'profile.aboutRow',
     hintKey: null,
     variant: 'default',

@@ -17,6 +17,7 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: null }) })
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }) }))
 vi.mock('@lodev09/react-native-true-sheet', () => ({
+  TrueSheetOverlay: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   TrueSheet: class extends React.Component<{ children?: React.ReactNode; header?: React.ReactNode; footer?: React.ReactNode; onDidDismiss: () => void }> {
     present = () => Promise.resolve()
     dismiss = () => { this.props.onDidDismiss(); return Promise.resolve() }

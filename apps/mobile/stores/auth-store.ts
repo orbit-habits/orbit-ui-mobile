@@ -45,7 +45,6 @@ const MOBILE_API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? 'https://api.useorbi
 let credentialVersion = 0
 let credentialMutationTail = Promise.resolve()
 
-let profileHydrationInFlight: Promise<void> | null = null
 let refreshSessionInFlight: Promise<RefreshSessionOutcome> | null = null
 
 type SessionSnapshot = {
@@ -77,16 +76,6 @@ export function isAuthTransitionInFlight(): boolean {
 
 export function getSessionGeneration(): SessionSnapshot {
   return { epoch: getSessionEpoch(), credentialVersion }
-}
-
-/**
- * Resolves once the background profile hydration started by initialize() has
- * settled (name/theme/language applied, or session cleared on Unauthorized).
- * initialize() returns before this completes so first paint isn't blocked on
- * the profile network call; callers that need a settled session can await this.
- */
-export function whenProfileHydrated(): Promise<void> {
-  return profileHydrationInFlight ?? Promise.resolve()
 }
 
 export type SessionPhase = 'signed-out' | 'establishing' | 'signed-in'
@@ -677,13 +666,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const restoredUserId = get().user?.userId
       if (restoredUserId) identifyPostHogUser(restoredUserId)
 
-      profileHydrationInFlight = (async () => {
+      void (async () => {
         await hydrateSessionProfile()
         if (isCurrentSessionEpoch(ownership.epoch)) {
           useReviewReminderStore.getState().setAccountScope(get().user?.userId ?? null)
         }
       })()
-      void profileHydrationInFlight
     } catch {
       await clearSessionAndResetAuth({
         authority: 'observed-credential',

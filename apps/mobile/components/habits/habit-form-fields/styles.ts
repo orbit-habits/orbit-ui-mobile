@@ -622,7 +622,7 @@ export function createStyles(tokens: AppTokens) {
       flex: 1,
     },
     moreOptionsBadge: {
-      fontFamily: "GeistMono_400Regular",
+      fontFamily: "Geist_400Regular",
       fontSize: 12,
       fontVariant: ["tabular-nums"],
       letterSpacing: 0.24,

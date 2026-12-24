@@ -22,13 +22,13 @@ vi.mock('@/lib/actions/profile', () => ({
 
 import { MarketingConsentSection } from '@/app/(app)/preferences/_components/marketing-consent-section'
 
-function renderSection(contained = false) {
+function renderSection() {
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   })
   return render(
     <QueryClientProvider client={client}>
-      <MarketingConsentSection contained={contained} />
+      <MarketingConsentSection />
     </QueryClientProvider>,
   )
 }
@@ -47,18 +47,18 @@ describe('MarketingConsentSection', () => {
 
   afterEach(() => cleanup())
 
-  it.each([false, true])('asks for an explicit answer when consent has never been decided with contained %s', (contained) => {
+  it('asks for an explicit answer when consent has never been decided', () => {
     profileValue = { marketingEmailConsent: null }
-    renderSection(contained)
+    renderSection()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'profile.marketingEmails.accept' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'profile.marketingEmails.decline' })).toBeInTheDocument()
   })
 
-  it('keeps the default answered presentation with its mail icon', () => {
+  it('keeps the default answered presentation as a named row with its switch', () => {
     profileValue = { marketingEmailConsent: false }
     const { container } = renderSection()
-    expect(container.querySelectorAll('svg')).toHaveLength(1)
+    expect(screen.getByRole('switch')).toBeInTheDocument()
     expect(container.querySelector('[data-slot="list-row-title"]')).toBeInTheDocument()
   })
 
@@ -74,9 +74,9 @@ describe('MarketingConsentSection', () => {
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
   })
 
-  it.each([false, true])('opts in and optimistically patches the profile on toggle with contained %s', async (contained) => {
+  it('opts in and optimistically patches the profile on toggle', async () => {
     profileValue = { marketingEmailConsent: false }
-    renderSection(contained)
+    renderSection()
 
     await act(async () => {
       fireEvent.click(screen.getByRole('switch'))
@@ -87,10 +87,10 @@ describe('MarketingConsentSection', () => {
     expect(patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
   })
 
-  it.each([false, true])('rolls the optimistic patch back when the mutation fails with contained %s', async (contained) => {
+  it('rolls the optimistic patch back when the mutation fails', async () => {
     profileValue = { marketingEmailConsent: true }
     updateMarketingConsent.mockRejectedValueOnce(new Error('network'))
-    renderSection(contained)
+    renderSection()
 
     await act(async () => {
       fireEvent.click(screen.getByRole('switch'))

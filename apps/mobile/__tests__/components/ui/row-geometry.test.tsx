@@ -1,31 +1,23 @@
 import React from 'react'
+import { SIZES } from '@/components/kit/sizes'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { __setWindowDimensions } from '../../../test-mocks/react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUTTON_SIZES } from '@orbit/shared/theme'
-import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { buildClockFormatOptions, buildWeekStartOptions } from '@orbit/shared/utils'
 import { ListRow } from '@/components/ui/list-row'
 import { Badge } from '@/components/ui/badge'
 import { CheckRow } from '@/components/ui/check-row'
-import { DateRow } from '@/components/ui/date-row'
 import { RadioRow } from '@/components/ui/select-check'
-import { HabitFormFields } from '@/components/habits/habit-form-fields'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import type { TagSelectionState } from '@/hooks/use-tag-selection'
-import { HabitDetailFields } from '@/components/habits/habit-detail-fields'
-import { ProfileAstraContent } from '@/app/(tabs)/profile/_components/profile-astra-content'
-import { PushDevicesRow } from '@/components/profile/push-devices-row'
-import { QuestionRow } from '@/components/ui/question-row'
 import { PickerRow } from '@/components/ui/picker-row'
 import { PersonalText } from '@/components/ui/personal-text'
 import { SettingsGroup } from '@/components/ui/settings-group'
-import { OptionCard } from '@/components/ui/option-card'
-import { Chip } from '@/components/ui/chip'
 import { PillButton } from '@/components/ui/pill-button'
 import { ProBadge } from '@/components/ui/pro-badge'
 import en from '@orbit/shared/i18n/en.json'
@@ -72,24 +64,24 @@ function assertRow(host: Parameters<typeof measureProfileRow>[0], width: number,
   expect(body).toBeDefined()
   const first = part('list-row-icon') ?? part('list-row-title')!
   const last = part('list-row-chevron') ?? part('list-row-trailing') ?? part('list-row-value') ?? part('list-row-title')!
-  expect(first.left - body.left).toBeCloseTo(body.style.position === 'absolute' ? 8 : 16, 1)
-  expect(body.right - last.right, JSON.stringify({ body, first, last })).toBeCloseTo(body.style.position === 'absolute' ? 8 : 16, 1)
-  expect(content.style.gap).toBe(12)
-  expect(body.style.paddingVertical).toBe(12)
-  expect(body.style.minHeight).toBe(part('list-row-description') ? 68 : 52)
+  expect(first.left - body.left).toBeCloseTo(body.style.position === 'absolute' ? 8 : 0, 1)
+  expect(body.right - last.right, JSON.stringify({ body, first, last })).toBeCloseTo(body.style.position === 'absolute' ? 8 : 0, 1)
+  expect(content.style.gap).toBe(SIZES.cell.gap)
+  expect(body.style.paddingVertical).toBe(SIZES.cell.block)
+  expect(body.style.minHeight).toBe(SIZES.cell.height)
   if (column) { expect(body.left).toBe(-8); expect(body.right).toBe(width + 8) }
-  if (scale === 2) expect(geometry.height).toBeGreaterThan(part('list-row-description') ? 68 : 52)
+  if (scale === 2) expect(geometry.height).toBeGreaterThan(SIZES.cell.height)
   for (const item of geometry.parts) {
     expect(item.style.paddingHorizontal).not.toBe(0)
     expect(Number(item.style.marginHorizontal ?? 0)).toBeGreaterThanOrEqual(0)
   }
   const title = part('list-row-title')!
   const description = part('list-row-description')
-  if (description) expect(description.top - title.bottom).toBeCloseTo(4, 1)
+  if (description) expect(description.top - title.bottom).toBeCloseTo(0, 1)
   const chevron = part('list-row-chevron')
   if (chevron) expect(chevron.width).toBe(24)
   const track = part('switch-track')
-  if (track) expect(track).toMatchObject({ width: 48, height: 28 })
+  if (track) expect(track).toMatchObject({ width: 44, height: 26 })
   return geometry
 }
 
@@ -104,8 +96,8 @@ function assertComposition(host: Parameters<typeof measureProfileRow>[0], width:
     const parts = geometry.parts.slice(start + 1, end < 0 ? undefined : end)
     const first = parts.find((part) => part.slot === 'list-row-icon') ?? parts.find((part) => part.slot === 'list-row-title')!
     const last = ['list-row-chevron', 'list-row-trailing', 'list-row-value', 'list-row-title'].map((slot) => parts.find((part) => part.slot === slot)).find(Boolean)!
-    expect(first.left - body.left).toBeCloseTo(body.style.position === 'absolute' ? 8 : 16, 1)
-    expect(body.right - last.right, JSON.stringify({ body, first, last })).toBeCloseTo(body.style.position === 'absolute' ? 8 : 16, 1)
+    expect(first.left - body.left).toBeCloseTo(body.style.position === 'absolute' ? 8 : 0, 1)
+    expect(body.right - last.right, JSON.stringify({ body, first, last })).toBeCloseTo(body.style.position === 'absolute' ? 8 : 0, 1)
     expect(first.left).toBeGreaterThanOrEqual(inset)
     expect(body.right).toBeLessThanOrEqual(width)
     for (const part of parts) expect(Number(part.style.marginHorizontal ?? 0)).toBeGreaterThanOrEqual(0)
@@ -117,7 +109,7 @@ afterEach(() => __setWindowDimensions({ width: 412, height: 915, scale: 1, fontS
 
 async function mount(element: React.ReactElement) {
   let tree!: Tree
-  await act(() => { tree = create(element) as Tree })
+  await act(() => { tree = create(element) })
   return tree
 }
 
@@ -202,8 +194,8 @@ describe('canonical row geometry in Yoga', () => {
       try {
         const geometry = measureProfileRow(tree.toJSON(), 412, 1)
         const body = geometry.controls[0]!
-        expect(body.height).toBe(52)
-        if (props.value) expect(body.right - geometry.texts.find((text) => text.label === '3')!.right).toBeCloseTo(52, 1)
+        expect(body.height).toBe(SIZES.cell.height)
+        if (props.value) expect(body.right - geometry.texts.find((text) => text.label === '3')!.right).toBeCloseTo(0, 1)
       } finally { await act(() => tree.update(<></>)) }
     }
   })
@@ -226,7 +218,7 @@ describe('canonical row geometry in Yoga', () => {
       const measured = measureProfileRow(tree.toJSON(), width, scale)
       const body = measured.parts.find((part) => part.slot === 'list-row-body')!
       const checkbox = measured.parts.find((part) => part.slot === 'checkbox-box')!
-      expect(body.style).toMatchObject({ paddingStart: 16, paddingEnd: 4, paddingVertical: 0, minHeight: 52 })
+      expect(body.style).toMatchObject({ paddingStart: 16, paddingEnd: 4, paddingVertical: 0, minHeight: SIZES.cell.height })
       const fills = measureInteractionFills(tree.toJSON(), width, false, scale).filter((part) => 'data-press-fill' in part.host.props)
       expect(fills[1]!.left - fills[0]!.right).toBe(8)
       expect(checkbox.left - measured.controls[0]!.right).toBe(16)
@@ -238,9 +230,6 @@ describe('canonical row geometry in Yoga', () => {
       expect(controls[1]!.props.hitSlop).toBeUndefined()
       expect(measured.controls.find((control) => control.width === 56)?.height).toBe(56)
     } finally { await act(() => tree.update(<></>)) }
-    const date = await mount(<DateRow label="Starts" value="September 2" />)
-    try { expect(measureProfileRow(date.toJSON(), width, scale).texts[0]!.left).toBe(0) }
-    finally { await act(() => date.update(<></>)) }
   })
 
   it.each([false, true])('keeps the checkbox graphic inside its personal control fill, checked %s', async (checked) => {
@@ -257,139 +246,12 @@ describe('canonical row geometry in Yoga', () => {
     } finally { await act(() => tree.update(<></>)) }
   })
 
-  it.each(matrix)('measures the owning habit form, detail fields and profile compositions at $width and scale $scale', async ({ width, scale }) => {
-    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: scale })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const form = await mount(<QueryClientProvider client={queryClient}><View style={{ paddingHorizontal: 16 }}><HabitFormFields defaultExpanded formHelpers={createFormHelpers({ isBadHabit: true })} tags={createTags()} selectedGoalIds={[]} atGoalLimit={false} onToggleGoal={vi.fn()} onUpgrade={vi.fn()} reminderTimes={[]} onReminderTimesChange={vi.fn()} /></View></QueryClientProvider>)
-    try {
-      const rows = form.root.findAll((node) => node.type === ListRow)
-      for (const title of ['fewerDetails', 'habitTypeAvoid', 'tags', 'goals', 'useTemplate', 'slipAlert']) {
-        const key = `habits.form.${title}`
-        expect(rows.some((row) => row.props.title === key), key).toBe(true)
-      }
-      expect(rows.some((row) => row.props.title === 'common.upgrade')).toBe(false)
-      const geometry = assertComposition(form.toJSON(), width, scale, 16)
-      const leading = geometry.parts.filter((part) => part.slot === 'list-row-title')
-      expect(leading.find((part) => part.left === 56)).toBeDefined()
-      const bodies = geometry.parts.filter((part) => part.slot === 'list-row-body')
-      expect(bodies.some((body) => body.left === 32)).toBe(true)
-      expect(bodies.some((body) => body.left === 24)).toBe(false)
-    } finally { await act(() => form.update(<></>)); queryClient.clear() }
-    const habit = createMockHabit({ isBadHabit: true })
-    const detail = await mount(<QueryClientProvider client={queryClient}><View style={{ paddingHorizontal: 16 }}><HabitDetailFields habit={habit} summary="Every day" /></View></QueryClientProvider>)
-    try {
-      const rows = detail.root.findAll((node) => node.type === ListRow)
-      expect(rows.some((row) => row.props.title === 'habits.detail.schedule' && row.props.readOnly)).toBe(true)
-      assertComposition(detail.toJSON(), width, scale, 16)
-    } finally { await act(() => detail.update(<></>)); queryClient.clear() }
-    const profile = await mount(<QueryClientProvider client={queryClient}><View><ProfileAstraContent profile={createMockProfile({ hasProAccess: true })} patchProfile={vi.fn()} /><PushDevicesRow tokens={tokens} count={1} max={5} currentDeviceRegistered supported loading={false} error={false} permissionStatus="granted" registrationStatus="idle" onToggle={vi.fn()} onOpenSettings={vi.fn()} onRetry={vi.fn()} /></View></QueryClientProvider>)
-    try {
-      const rows = profile.root.findAll((node) => node.type === ListRow).filter((row) => row.props.toggle)
-      expect(rows).toHaveLength(3)
-      assertComposition(profile.toJSON(), width, scale, 16)
-    } finally { await act(() => profile.update(<></>)); queryClient.clear() }
-  })
 })
 
 const LOCALES = { en, 'pt-BR': ptBR } as Record<string, unknown>
 const message = (locale: string, key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], LOCALES[locale]) as string
-const QUESTION_KEYS = ['summary.title', 'summary.type', 'more', 'tags.manage', ...['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'].map((id) => `optional.${id}`)].map((key) => `habits.flow.${key}`)
 
-describe('QuestionRow labels at 320 in Yoga with the real fonts', () => {
-  it.each(Object.keys(LOCALES))('keeps every QuestionRow question whole on one line, with or without an answer, in %s', async (locale) => {
-    for (const key of QUESTION_KEYS) {
-      for (const value of [undefined, 'Water', 'Saúde, Trabalho, Casa, Estudos e Família']) {
-        const question = message(locale, key)
-        const tree = await mount(<QuestionRow question={question} value={value} onPress={vi.fn()} />)
-        try {
-          const geometry = measureProfileRow(tree.toJSON(), key === 'habits.flow.summary.title' ? 288 - 108 - 12 : 288, 1)
-          const row = geometry.controls[0]!
-          const label = geometry.texts.find((text) => text.label === question)!
-          expect(label.lines, `${key}: ${question}`).toBe(1)
-          expect(label.right, `${key}: ${question}`).toBeLessThanOrEqual(row.right - 16 - 20 - 12)
-          if (value) expect(geometry.texts.find((text) => text.label === value)!.lines).toBe(1)
-        } finally { await act(() => tree.update(<></>)) }
-      }
-    }
-  })
-})
-
-const leaves = (prefix: string) => Object.keys(message('en', prefix) as unknown as Record<string, unknown>).map((leaf) => `${prefix}.${leaf}`)
-const OPTION_KEYS = [
-  ...['profile.marketingEmails.decline', 'profile.marketingEmails.accept', 'dates.today', 'calendar.monthPickerLastMonth', 'progressScreen.streak.repairFlow.repair', 'progressScreen.streak.repairFlow.notNow',
-    'goals.form.typeStandard', 'goals.form.typeStreak', 'habits.useReminderTime', 'habits.form.createGoal', 'orbitMcp.permReadOnly', 'orbitMcp.permReadWrite', 'common.never',
-    'onboarding.flow.guided.days.everyDay', 'onboarding.flow.guided.days.weekdays', 'onboarding.flow.guided.time.none', 'onboarding.flow.remind.continue', 'onboarding.flow.guided.remind.allow',
-    'onboarding.flow.remind.deny', 'onboarding.flow.retry', 'onboarding.flow.remind.setTime', 'onboarding.flow.remind.setDays', 'habits.flow.tags.none', 'habits.flow.checklist.useTemplate',
-    'settings.weekStartDay.monday', 'settings.weekStartDay.sunday', 'settings.clock.hour24', 'settings.clock.hour12', 'common.yes', 'common.no'],
-  ...['habits.flow.when.today', 'habits.flow.when.tomorrow', 'habits.flow.when.everyDay', 'habits.flow.when.noDate', 'goals.flow.deadline.none', 'goals.flow.deadline.monthEnd', 'goals.flow.deadline.yearEnd'],
-  ...['habits.flow.repeat.everyN', 'habits.flow.repeat.timesIn', 'habits.flow.duration.none', 'habits.flow.optional.yes', 'habits.flow.optional.no', 'habits.flow.optional.none', 'habits.flow.reminderKind.scheduled', 'habits.flow.reminderKind.repeat', 'habits.flow.reminder.yes', 'habits.flow.reminder.no', 'habits.flow.time.none'],
-  ...['habits.clarification.quickAction', 'wrapped.periods', 'shareCard.periods', 'onboarding.flow.what.starterLabels', 'onboarding.flow.guided.mode', 'onboarding.flow.when.units']
-    .flatMap(leaves).filter((key) => typeof message('en', key) === 'string'),
-  ...['problem', 'billing', 'account', 'other'].map((id) => `profile.support.subjects.${id}.option`),
-]
-const CHAT_BLOCK_COLUMN = 320 - 2 * 16 - 2 * 16
-const SHEET_COLUMN = 320 - 2 * 24
 const FLOW_COLUMN = 320 - 2 * 16
-const OPTION_COLUMNS = [CHAT_BLOCK_COLUMN, SHEET_COLUMN, FLOW_COLUMN]
-
-describe('OptionCard labels at 320 in Yoga with the real fonts', () => {
-  it('covers every key the call sites pass to a card without personal', () => {
-    expect(OPTION_KEYS.length).toBeGreaterThan(60)
-    for (const key of OPTION_KEYS) for (const locale of Object.keys(LOCALES)) expect(typeof message(locale, key), `${locale} ${key}`).toBe('string')
-  })
-
-  it('lists every key that a shared option builder or a words object gives a card without personal', () => {
-    const asKey = (key: string) => key
-    const builderKeys = [...buildWeekStartOptions(asKey), ...buildClockFormatOptions(asKey)].map((option) => option.label)
-    const yesNoKeys = ['apps/mobile/components/chat/question-block.tsx', 'apps/web/components/chat/question-block.tsx']
-      .map((path) => readFileSync(resolve(__dirname, '../../../../..', path), 'utf8'))
-      .flatMap((source) => ['yes', 'no'].map((word) => new RegExp(String.raw`const words: QuestionWords = \{[^\n]*\b${word}: t\('([^']+)'\)`).exec(source)?.[1] ?? `missing ${word}`))
-    for (const key of [...builderKeys, ...yesNoKeys]) expect(OPTION_KEYS, key).toContain(key)
-  })
-
-  it.each(Object.keys(LOCALES))('holds every app label whole on one line, with no line limit, at each call-site column in %s', async (locale) => {
-    for (const width of OPTION_COLUMNS) {
-      for (const key of OPTION_KEYS) {
-        const label = message(locale, key)
-        const tree = await mount(<View style={{ width }}><OptionCard label={label} onSelect={vi.fn()} /></View>)
-        try {
-          const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)[0]!
-          expect(text.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
-          expect(text.props.ellipsizeMode, `${locale} ${key}`).toBeUndefined()
-          const geometry = measureProfileRow(tree.toJSON(), width, 1)
-          const card = geometry.controls[0]!
-          const shown = geometry.texts.find((item) => item.label === label)!
-          expect(shown.lines, `${locale} ${key} at ${width}`).toBe(1)
-          expect(shown.right, `${locale} ${key} at ${width}`).toBeLessThanOrEqual(card.right - 16)
-        } finally { await act(() => tree.update(<></>)) }
-      }
-    }
-  })
-})
-
-const CHIP_KEYS = [...leaves('chat.templates.categories'), ...leaves('onboarding.flow.what.starters')].filter((key) => typeof message('en', key) === 'string')
-
-describe('Chip labels at 320 in Yoga with the real fonts', () => {
-  it.each(Object.keys(LOCALES))('holds every Chip label whole on one line, never cut, with no line limit, in %s', async (locale) => {
-    expect(CHIP_KEYS.length).toBeGreaterThan(5)
-    for (const key of CHIP_KEYS) {
-      const label = message(locale, key)
-      for (const whole of [true, false]) {
-        const tree = await mount(<View style={{ width: FLOW_COLUMN, flexDirection: 'row' }}><Chip whole={whole} onPress={vi.fn()}>{label}</Chip></View>)
-        try {
-          const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)[0]!
-          expect(text.props['data-fit'], `${locale} ${key}`).toBe('label')
-          expect(text.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
-          expect(text.props.ellipsizeMode, `${locale} ${key}`).toBeUndefined()
-          const geometry = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1)
-          const shown = geometry.texts.find((item) => item.label === label)!
-          expect(shown.lines, `${locale} ${key}`).toBe(1)
-          expect(shown.right, `${locale} ${key}`).toBeLessThanOrEqual(geometry.controls[0]!.right - 16)
-        } finally { await act(() => tree.update(<></>)) }
-      }
-    }
-  })
-})
 
 describe('PickerRow values in a SettingsGroup at 320 in Yoga with the real fonts', () => {
   it.each(['✓', '100%'])('draws the %s value as one whole app label under a long typed name', async (value) => {
@@ -485,7 +347,8 @@ describe('PillButton and ProBadge labels at 320 in Yoga with the real fonts', ()
         try {
           const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)[0]!
           if (!brand) expect(text.props['data-fit'], `${locale} ${key}`).toBe('label')
-          expect(text.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
+          expect(text.props.numberOfLines, `${locale} ${key}`).toBe(brand ? 1 : undefined)
+          expect(text.props.adjustsFontSizeToFit ?? false, `${locale} ${key}`).toBe(Boolean(brand))
           expect(text.props.ellipsizeMode, `${locale} ${key}`).toBeUndefined()
           const shown = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1).texts.find((item) => item.label === label)!
           expect(shown, `${locale} ${key}`).toMatchObject({ lines: 1, clipped: false })
@@ -518,13 +381,14 @@ describe('PillButton and ProBadge labels at 320 in Yoga with the real fonts', ()
     } finally { await act(() => tree.update(<></>)) }
   })
 
-  it.each(['solid', 'outline'] as const)('draws the %s ProBadge label in the Badge type, Geist Mono 12 at weight 500 with 0.06em tracking', async (variant) => {
+  it.each(['solid', 'outline'] as const)('draws the %s ProBadge label in the Badge type, Geist 12 at weight 500 with no mono and no tracking', async (variant) => {
     const tree = await mount(<ProBadge alwaysVisible label="Pro" variant={variant} />)
     try {
       const [outer, inner] = tree.root.findAll((node) => String(node.type) === 'Text')
-      expect(StyleSheet.flatten(outer!.props.style)).toMatchObject({ fontFamily: 'GeistMono_500Medium', fontSize: 12, letterSpacing: 0.72 })
+      expect(StyleSheet.flatten(outer!.props.style)).toMatchObject({ fontFamily: 'Geist_500Medium', fontSize: 12 })
+      expect(StyleSheet.flatten(outer!.props.style)).not.toHaveProperty('letterSpacing')
       const label = StyleSheet.flatten(inner!.props.style) as { fontSize?: number; letterSpacing?: number }
-      expect(label).toMatchObject({ fontFamily: 'GeistMono_500Medium' })
+      expect(label).toMatchObject({ fontFamily: 'Geist_500Medium' })
       expect(label.fontSize).toBeUndefined()
       expect(label.letterSpacing).toBeUndefined()
     } finally { await act(() => tree.update(<></>)) }

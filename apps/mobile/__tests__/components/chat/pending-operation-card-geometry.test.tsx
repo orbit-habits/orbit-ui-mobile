@@ -1,12 +1,12 @@
-import { makeRestartPlanPreview, makeTypedHabitsPreview, makeExistingHabitPreview, makeParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeBulkCreateExecutionResponse, makeBulkUpdateExecutionResponse, makeTicketTaskPreview, TICKET_TASK_DESCRIPTION } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
+import { makeRestartPlanPreview, makeTypedHabitsPreview, makeExistingHabitPreview, makeParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeBulkCreateExecutionResponse, makeTicketTaskPreview, TICKET_TASK_DESCRIPTION } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { makeOfferedTaskPreview } from '@orbit/shared/test-support/astra-offer-fixtures'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle, type TextStyle } from 'react-native'
+import { Pressable, StyleSheet, Text } from 'react-native'
 import Yoga from 'yoga-layout'
 import { Resvg } from '@resvg/resvg-js'
 import { makeHeldHabitMessage, habitListCardFixture } from '@orbit/shared/test-support/chat-fixtures'
-import { formatPreviewMeta } from '@orbit/shared/chat'
+import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import { PendingOperationCard } from '@/components/chat/pending-operation-card'
 import { HabitListCard } from '@/components/chat/habit-list-card'
 import { Button } from '@/components/ui/pill-button'
@@ -14,7 +14,7 @@ import { i18n } from '@/lib/i18n'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureProfileRow } from '../../support/profile-row-geometry'
 import { renderedText } from '../../support/react-test-renderer'
-import { pressableStyle } from '@/__tests__/support/press-feedback'
+import { controlBoxes, controlProblems } from '../../support/control-geometry'
 
 vi.unmock('react-i18next')
 
@@ -100,25 +100,6 @@ function expectTrailingLines(bounds: ReturnType<ReturnType<typeof Yoga.Node.crea
 afterEach(async () => { vi.useRealTimers(); __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 }); await i18n.changeLanguage('en'); vi.clearAllMocks() })
 
 describe('Pending preview geometry on Android', () => {
-  it.each([320, 1280].flatMap(width => locales.flatMap(locale => [1, 2].map(scale => ({ width, locale, scale })))))('fits the suggested task once at $width in $locale with text scale $scale', async ({ width, locale, scale }) => {
-    __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: scale })
-    await i18n.changeLanguage(locale)
-    const tree = render(<PendingOperationCard pendingOperation={makeOfferedTaskPreview()} {...handlers} />)
-    try {
-      const summaries = tree.root.findAllByProps({ testID: 'preview-item-meta' }).filter((node: { type: unknown }) => typeof node.type === 'string')
-      expect(summaries).toHaveLength(1)
-      expect(renderedText(summaries[0]!.props.children).replace(/\u00a0/g, ' ')).toBe(locale === 'en'
-        ? 'Dec 31, 2026 · at 20:30 · Remind me the same day at 19:30'
-        : '31 de dez. de 2026 · às 20:30 · Lembrar no mesmo dia às 19:30')
-      const measured = measureProfileRow(tree.toJSON(), Math.min(width, 740) - 32, scale)
-      const summary = measured.texts.find(text => text.label.includes('19:30'))!
-      expect(summary).toBeDefined()
-      expect(summary.clipped).toBe(false)
-      expect(summary.left).toBeGreaterThanOrEqual(16)
-      expect(summary.right).toBeLessThanOrEqual(Math.min(width, 740) - 32 - 16)
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
   it.each([320, 412].flatMap(width => locales.flatMap(locale => [1, 2].map(scale => ({ width, locale, scale })))))('keeps the finished task words at their pending width and breaks its summary only between words at $width in $locale with text scale $scale', async ({ width, locale, scale }) => {
     __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: scale })
     await i18n.changeLanguage(locale)
@@ -142,158 +123,66 @@ describe('Pending preview geometry on Android', () => {
     } finally { TestRenderer.act(() => tree.unmount()) }
   })
 
-  it.each([320, 412, 1280].flatMap(width => locales.map(locale => ({ width, locale }))))('keeps a fitting settled row on one line without moving across states at $width in $locale', async ({ width, locale }) => {
-    __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: 1 })
-    await i18n.changeLanguage(locale)
-    const base = makeExistingHabitPreview('🪴', 'updateHabit')
-    const item = base.items![0]!
-    const field = { ...item.fields[0]!, entityName: 'Water the plants', oldValue: '2026-12-17', newValue: '2026-12-18', proposedValue: '2026-12-18' }
-    const preview = { ...base, expiresAtUtc: '2099-01-01T00:00:00Z', changes: [field], items: [{ ...item, entityName: 'Water the plants', fields: [field] }] }
-    let resolveConfirm!: (value: { ok: true; response: ReturnType<typeof makeBulkUpdateExecutionResponse> }) => void
-    const onConfirmExecute = vi.fn(() => new Promise<{ ok: true; response: ReturnType<typeof makeBulkUpdateExecutionResponse> }>(resolve => { resolveConfirm = resolve }))
-    const tree = render(<PendingOperationCard pendingOperation={preview} {...handlers} onConfirmExecute={onConfirmExecute} onOpenTarget={vi.fn()} />)
-    try {
-      const cardWidth = Math.min(width, 740) - 32
-      const measureState = (status: 'pending' | 'acting' | 'done') => {
-        const measured = measureProfileRow(tree.toJSON(), cardWidth, 1)
-        const row = measured.boxes.find(box => box.testID.startsWith(`block-frame-item-${item.itemId}-${status}`))!
-        const title = measured.controls.find(control => control.accessibilityLabel === 'Water the plants')!
-        const summary = measured.texts.find(text => text.label.includes('→'))!
-        const statusText = status === 'pending' ? undefined : measured.texts.find(text => text.label === i18n.t(`blockFrame.status.${status}`))!
-        return { row, title, summary, statusText }
-      }
-      const pendingState = measureState('pending')
-      expect(pendingState.summary.label.replace(/\u00a0/g, ' ')).toBe(locale === 'en' ? '12/17 → 12/18/26' : '17/12 → 18/12/26')
-      const approve = tree.root.findAllByType(Button).find((button: { props: { variant?: string } }) => button.props.variant === 'primary')
-      await TestRenderer.act(async () => { approve.findByType(Pressable).props.onPress(); await Promise.resolve() })
-      const actingState = measureState('acting')
-      await TestRenderer.act(async () => { resolveConfirm({ ok: true, response: makeBulkUpdateExecutionResponse(1, 1) }); await Promise.resolve() })
-      expect(renderedText(tree.toJSON())).toContain(i18n.t('chat.action.open'))
-      const doneState = measureState('done')
-      for (const settled of [actingState, doneState]) {
-        expect(settled.summary.clipped).toBe(false)
-        if (settled.statusText!.top < settled.title.bottom - 0.5) {
-          expect(settled.title.right).toBeLessThanOrEqual(settled.statusText!.left)
-          expect(Math.abs(settled.title.top + settled.title.height / 2 - (settled.statusText!.top + settled.statusText!.height / 2))).toBeLessThanOrEqual(1)
-          expect(Math.abs(settled.row.top - pendingState.row.top)).toBeLessThanOrEqual(1)
-        } else {
-          expect(settled.title.width).toBeCloseTo(settled.row.width - 24 + 16, 1)
+  const waitingCards = {
+    'a suggested task': () => makeOfferedTaskPreview(),
+    'typed groups': () => makeTypedHabitsPreview(),
+    'a date change': () => makeExistingHabitPreview(),
+    'a restart plan': () => makeRestartPlanPreview(),
+    'a parent choice': () => makeParentChoicePreview(1),
+    'several creates': () => makeCreateHabitsPreview(),
+    'a habit change': () => operation,
+  }
+  const onPaper = (tree: { toJSON: () => unknown }) => ({ type: 'View', props: { style: { paddingHorizontal: SCREEN_MARGIN.phone } }, children: [tree.toJSON()] }) as unknown
+  const views = [{ width: 360, height: 640 }, { width: 320, height: 640 }, { width: 1280, height: 800 }]
+
+  it.each(Object.keys(waitingCards).flatMap(card => views.flatMap(view => locales.flatMap(locale => [1, 2].map(scale => ({ card, ...view, locale, scale }))))))(
+    'keeps every control of $card visible, 44 points, inside the margin and apart at $width in $locale with text scale $scale', async ({ card, width, height, locale, scale }) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-10-29T06:00:00Z'))
+      __setWindowDimensions({ width, height, scale: 1, fontScale: scale })
+      await i18n.changeLanguage(locale)
+      const tree = render(<PendingOperationCard pendingOperation={waitingCards[card as keyof typeof waitingCards]()} {...handlers} />)
+      try {
+        const screen = Math.min(width, 740)
+        const boxes = controlBoxes(onPaper(tree) as never, screen, { fontScale: scale })
+        expect(boxes.length).toBeGreaterThanOrEqual(2)
+        const problems = controlProblems(boxes, { width: screen, top: 0, bottom: Number.MAX_SAFE_INTEGER })
+        expect(problems.join('; ')).toBe('')
+      } finally { TestRenderer.act(() => tree.unmount()) }
+    })
+
+  it.each(Object.keys(waitingCards).flatMap(card => views.flatMap(view => locales.flatMap(locale => [1, 2].map(scale => ({ card, ...view, locale, scale }))))))(
+    'shows every word of $card whole and inside the margin at $width in $locale with text scale $scale', async ({ card, width, height, locale, scale }) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-10-29T06:00:00Z'))
+      __setWindowDimensions({ width, height, scale: 1, fontScale: scale })
+      await i18n.changeLanguage(locale)
+      const tree = render(<PendingOperationCard pendingOperation={waitingCards[card as keyof typeof waitingCards]()} {...handlers} />)
+      try {
+        const screen = Math.min(width, 740)
+        const measured = measureProfileRow(onPaper(tree) as never, screen, scale)
+        expect(measured.texts.length).toBeGreaterThan(3)
+        for (const text of measured.texts.filter(entry => entry.label.trim())) {
+          const named = text.clipped ? tree.root.findAll((node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel === text.label.trim()).length > 0 : true
+          expect(text.clipped ? named : true, text.label).toBe(true)
+          expect(text.left, text.label).toBeGreaterThanOrEqual(22)
+          expect(text.right, text.label).toBeLessThanOrEqual(screen - 22)
         }
-      }
-      if ((width === 412 && locale === 'en') || width === 1280) {
-        expect(actingState.statusText!.top).toBeLessThan(actingState.title.bottom - 0.5)
-        expect(doneState.statusText!.top).toBeLessThan(doneState.title.bottom - 0.5)
-      }
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
+      } finally { TestRenderer.act(() => tree.unmount()) }
+    })
 
-  it.each([320, 1352].flatMap(width => locales.flatMap(locale => [1, 2].map(scale => ({ width, locale, scale })))))('fits typed preview groups at $width in $locale with text scale $scale', async ({ width, locale, scale }) => {
-    __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: scale })
-    await i18n.changeLanguage(locale)
-    const tree = render(<PendingOperationCard pendingOperation={makeTypedHabitsPreview()} {...handlers} />)
-    try {
-      const measured = measureProfileRow(tree.toJSON(), Math.min(width, 740) - 32, scale)
-      const labels = ['Task', 'Habit', 'General'].map(habitType => i18n.t(`chat.preview.itemGroup.${habitType}`))
-      const headings = measured.texts.filter(text => labels.includes(text.label))
-      expect(headings).toHaveLength(3)
-      for (const heading of headings) {
-        expect(heading.clipped).toBe(false)
-        expect(heading.left).toBeGreaterThanOrEqual(16)
-        expect(heading.right).toBeLessThanOrEqual(Math.min(width, 740) - 32 - 16)
-      }
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each([320, 390, 412, 480, 840, 1280].flatMap(width => locales.flatMap(locale => [1, 2].flatMap(scale => [false, true].map(restart => ({ width, locale, scale, restart }))))))('fits date changes at $width in $locale with text scale $scale and restart=$restart', async ({ width, locale, scale, restart }) => {
+  it.each(locales)('shows the old and the new value of a date change as two whole lines in %s', async locale => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-10-29T06:00:00Z'))
-    __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: scale })
     await i18n.changeLanguage(locale)
-    const tree = render(<PendingOperationCard pendingOperation={restart ? makeRestartPlanPreview() : makeExistingHabitPreview()} {...handlers} />)
+    const tree = render(<PendingOperationCard pendingOperation={makeExistingHabitPreview()} {...handlers} />)
     try {
-      const summaries = tree.root.findAllByProps({ testID: 'preview-item-meta' }).filter((node: { type: unknown }) => typeof node.type === 'string')
-      expect(summaries).toHaveLength(restart ? 5 : 1)
-      if (restart) expect(renderedText(summaries[0]!.props.children)).toBe(i18n.t('dates.today'))
-      for (const meta of summaries) {
-        expect(meta.props.numberOfLines).toBeUndefined()
-        expect(meta.props.adjustsFontSizeToFit).not.toBe(true)
-        expect(StyleSheet.flatten(meta.props.style).fontSize).toBe(12)
-      }
-      const measured = measureProfileRow(tree.toJSON(), Math.min(width, 740) - 32, scale)
-      const dates = measured.texts.filter(text => text.label.includes('→'))
-      expect(dates).toHaveLength(restart ? 3 : 1)
-      for (const date of dates) {
-        expect(date.clipped).toBe(false)
-        if (scale === 1) expect(date.height).toBeLessThanOrEqual(12 * 1.4 + 1)
-      }
+      const [meta] = tree.root.findAllByProps({ testID: 'preview-item-meta' }).filter((node: { type: unknown }) => typeof node.type === 'string')
+      const parts = meta!.findAllByType(Text).map((part: { props: { children: unknown } }) => renderedText(part.props.children))
+      expect(parts).toHaveLength(2)
+      expect(parts.every((part: string) => part.length > 0)).toBe(true)
+      expect(StyleSheet.flatten(meta!.findAllByType(Text)[0]!.props.style).textDecorationLine).toBe('line-through')
     } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each([320, 412, 1352].flatMap(width => locales.flatMap(locale => [1, 2].map(scale => ({ width, locale, scale })))))('fits parent choices at $width in $locale with text scale $scale', async ({ width, locale, scale }) => {
-    __setWindowDimensions({ width, height: 1800, scale: 1, fontScale: scale })
-    await i18n.changeLanguage(locale)
-    const tree = render(<PendingOperationCard pendingOperation={makeParentChoicePreview(1)} {...handlers} />)
-    try {
-      const measured = measureProfileRow(tree.toJSON(), Math.min(width, 740) - 32, scale)
-      const options = measured.controls.filter(control => ['Post Lunch', i18n.t('habits.moveParent.toRoot')].includes(control.accessibilityLabel ?? ''))
-      expect(options).toHaveLength(3)
-      expect(measured.texts.find(text => text.label === i18n.t('habits.moveParent.toRoot'))?.clipped).toBe(false)
-      options.forEach((control, index) => {
-        expect(control.height).toBeGreaterThanOrEqual(48)
-        expect(control.left).toBeGreaterThanOrEqual(24)
-        expect(control.right).toBeLessThanOrEqual(Math.min(width, 740) - 32 - 24)
-        if (index) expect(control.top).toBeGreaterThanOrEqual(options[index - 1]!.bottom)
-      })
-      expect(renderedText(tree.toJSON())).toContain(i18n.t('chat.operation.parentChoiceRequired'))
-    } finally { TestRenderer.act(() => tree.unmount()) }
-  })
-
-  it.each([1352, 1100, 412, 320].flatMap((width) => locales.flatMap((locale) => [undefined, ...countedActions].map((counted) => ({ width, locale, counted })))))('keeps controls readable at $width in $locale with counted action $counted', async ({ width, locale, counted }) => {
-    __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
-    await i18n.changeLanguage(locale)
-    const tree = render(<PendingOperationCard pendingOperation={counted ? { ...makeCreateHabitsPreview(), actionKey: counted } : operation} {...handlers} />)
-    const row = tree.root.find((node: { type: unknown; props: { testID?: string } }) => node.type === 'View' && node.props.testID === 'action-row')
-    const buttons = row.findAllByType(Button)
-    const labels = buttons.map((button: { props: { label?: string; children: string } }) => button.props.label ?? button.props.children)
-    expect(labels).toEqual([i18n.t('chat.operation.reject'), i18n.t('chat.operation.edit'), counted === 'createHabits' ? i18n.t('chat.operation.create') : counted ? i18n.t(['createHabits', 'rescheduleHabits', 'updateHabitEmojis'].includes(counted) ? `chat.operation.approveCount.${counted}` : `chat.operation.approveAction.${counted}`, { count: 12 }) : i18n.t('chat.operation.approve')])
-    expect(buttons[2].props.variant).toBe('primary')
-    if (!counted) expect(renderedText(tree.toJSON())).toContain(formatPreviewMeta(i18n.t('habits.frequency.everyDay')))
-    expect(renderedText(tree.toJSON())).not.toContain('frequency_unit')
-    expect(tree.root.findAllByType(Text).filter((node: { props: { label?: string; children?: unknown; importantForAccessibility?: string } }) => node.props.children === (counted ? 'Habit 1' : 'Beber água') && node.props.importantForAccessibility !== 'no-hide-descendants')).toHaveLength(1)
-    const rowStyle = StyleSheet.flatten(row.props.style)
-    const frame = tree.root.findByProps({ testID: 'block-frame-resting' })
-    const frameStyle = StyleSheet.flatten(frame.props.style)
-    const panelWidth = width >= 1024 ? 380 : width
-    const rowWidth = panelWidth - 32 - frameStyle.padding * 2
-    const layout = Yoga.Node.create()
-    try {
-      layout.setFlexDirection(rowStyle.flexDirection === 'row' ? Yoga.FLEX_DIRECTION_ROW : Yoga.FLEX_DIRECTION_COLUMN)
-      layout.setFlexWrap(rowStyle.flexWrap === 'wrap' ? Yoga.WRAP_WRAP : Yoga.WRAP_NO_WRAP)
-      layout.setGap(Yoga.GUTTER_ALL, rowStyle.gap)
-      layout.setJustifyContent(rowStyle.justifyContent === 'flex-end' ? Yoga.JUSTIFY_FLEX_END : Yoga.JUSTIFY_FLEX_START)
-      buttons.forEach((button: { findByType: (type: unknown) => { props: { style: (state: { pressed: boolean }) => StyleProp<ViewStyle>; hitSlop: number } }; findAllByType: (type: unknown) => { props: { style: StyleProp<TextStyle>; children: string } }[] }) => {
-        const pressable = button.findByType(Pressable)
-        const style = pressableStyle(pressable, false)
-        const label = button.findAllByType(Text)[0]
-        const labelStyle = label ? StyleSheet.flatten(label.props.style) : undefined
-        const action = Yoga.Node.create()
-        action.setWidth(label ? textWidth(label.props.children, Number(labelStyle!.fontSize)) + Number(style.paddingHorizontal) * 2 : Number(style.width))
-        if (!label) {
-          expect(style.width).toBe(44)
-          expect(style.height).toBe(44)
-          expect(Number(style.width) + 2 * pressable.props.hitSlop).toBeGreaterThanOrEqual(48)
-          expect(Number(style.height) + 2 * pressable.props.hitSlop).toBeGreaterThanOrEqual(48)
-        }
-        expect(Number(style.height ?? style.minHeight)).toBe(44)
-        expect(Number(style.height ?? style.minHeight) + 2 * pressable.props.hitSlop).toBeGreaterThanOrEqual(48)
-        action.setHeight(Number(style.height ?? style.minHeight))
-        layout.insertChild(action, layout.getChildCount())
-      })
-      layout.calculateLayout(rowWidth, 'auto', Yoga.DIRECTION_LTR)
-      const bounds = Array.from({ length: layout.getChildCount() }, (_, index) => layout.getChild(index).getComputedLayout())
-      if (!counted && width >= 360) expect(new Set(bounds.map((bound) => bound.top)).size).toBe(1)
-      expectTrailingLines(bounds, rowWidth)
-    } finally { layout.freeRecursive(); TestRenderer.act(() => tree.unmount()) }
   })
 
   it.each(locales.flatMap((locale) => deletionSubjects.flatMap((target) => [1, 12, 120].map((count) => ({ locale, ...target, count })))))('keeps the $subject deletion heading on one line for $count in $locale at 320', async ({ locale, capabilityId, actionKey, count, english, portuguese }) => {
@@ -301,16 +190,17 @@ describe('Pending preview geometry on Android', () => {
     await i18n.changeLanguage(locale)
     const tree = render(<PendingOperationCard pendingOperation={{ ...makeDeleteHabitsPreview(count), capabilityId, actionKey }} {...handlers} />)
     try {
-      await TestRenderer.act(async () => { tree.root.findAllByType(Button).find((button: { props: { variant: string } }) => button.props.variant === 'primary').props.onClick(); await Promise.resolve() })
+      await TestRenderer.act(async () => { const primary = tree.root.findAllByType(Button).find((button: { props: { variant?: string } }) => button.props.variant !== 'ghost' && button.props.variant !== 'secondary'); (primary.props.onPress ?? primary.props.onClick)(); await Promise.resolve() })
       const title = tree.root.findAllByType(Text).find((node: { props: { accessibilityRole?: string } }) => node.props.accessibilityRole === 'header')
       const titleStyle = StyleSheet.flatten(title.props.style)
       const headerStyle = StyleSheet.flatten(title.parent.props.style)
       const close = tree.root.findAllByType(Pressable).find((node: { props: { accessibilityLabel?: string } }) => node.props.accessibilityLabel === i18n.t('common.close'))
-      const closeStyle = StyleSheet.flatten(typeof close.props.style === 'function' ? close.props.style({ pressed: false }) : close.props.style)
-      const available = 320 - headerStyle.paddingHorizontal * 2 - headerStyle.gap - closeStyle.width
+      const closeStyle = close ? StyleSheet.flatten(typeof close.props.style === 'function' ? close.props.style({ pressed: false }) : close.props.style) : null
+      const available = 320 - (headerStyle.paddingLeft ?? headerStyle.paddingHorizontal ?? 0) - (headerStyle.paddingRight ?? headerStyle.paddingHorizontal ?? 0) - (closeStyle ? headerStyle.gap + closeStyle.width : 0)
+      expect(available).toBeGreaterThan(0)
       expect(title.props.children).not.toMatch(/\d/)
       const consequence = (locale === 'en' ? english : portuguese)[count === 1 ? 0 : 1]!.replace('#', String(count))
-      const expectedBody = `${consequence} ${locale === 'en' ? 'There is no way to restore this here.' : 'Não há como restaurar por aqui.'}`
+      const expectedBody = `${consequence} ${capabilityId.startsWith('habits.') ? (locale === 'en' ? 'For 30 days, you can ask Orbit to bring them back.' : 'Por 30 dias, você pode pedir ao Orbit para trazer de volta.') : locale === 'en' ? 'There is no way to restore this here.' : 'Não há como restaurar por aqui.'}`
       expect(tree.root.findAllByType(Text).some((node: { props: { children?: unknown } }) => node.props.children === expectedBody)).toBe(true)
       expect(textWidth(title.props.children, Number(titleStyle.fontSize))).toBeLessThanOrEqual(available)
     } finally { TestRenderer.act(() => tree.unmount()) }
@@ -321,7 +211,7 @@ describe('Pending preview geometry on Android', () => {
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { isSuccess: true, error: null, pendingOperationId: null, preview: null, cancelled: true } })
     const pendingOperation = { ...operation, changeTargetCount: count, items: Array.from({ length: count }, (_, index) => ({ ...originalItem, itemId: `item-${index}`, entityName: `Habit ${index}` })) }
     const tree = render(<PendingOperationCard pendingOperation={pendingOperation} {...handlers} onRevise={onRevise} />)
-    const reject = tree.root.findAllByType(Button).find((button: { props: { label?: string; children?: unknown; importantForAccessibility?: string } }) => button.props.label === i18n.t('chat.operation.reject'))
+    const reject = tree.root.findAllByType(Button).find((button: { props: { label?: string; children?: unknown; importantForAccessibility?: string } }) => (button.props.label ?? button.props.children) === i18n.t('chat.operation.reject'))
     await TestRenderer.act(async () => { reject.props.onClick(); await Promise.resolve() })
     const expected = locale === 'en' ? count === 1 ? 'The change was rejected. Nothing was saved.' : 'The 3 changes were rejected. Nothing was saved.' : count === 1 ? 'A mudança foi rejeitada. Nada foi salvo.' : 'As 3 mudanças foram rejeitadas. Nada foi salvo.'
     expect(renderedText(tree.toJSON())).toContain(expected)

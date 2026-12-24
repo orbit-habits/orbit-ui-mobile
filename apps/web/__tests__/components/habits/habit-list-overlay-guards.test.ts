@@ -25,8 +25,8 @@ const overlays: OverlayGuard[] = [
   {
     name: 'move parent sheet',
     sourcePath: 'components/habits/habit-list/move-parent-overlay.tsx',
-    mount: /<Sheet\b/,
-    firstLine: "title={title}",
+    mount: /<MomentOverlay\b/,
+    firstLine: "label={subject}",
   },
   {
     name: 'reschedule sheet',
@@ -63,7 +63,7 @@ describe('habit list overlay caller guards', () => {
     expect(caller).toMatch(overlay.mount)
     expect(caller).toContain(overlay.firstLine)
     if (overlay.name === 'move parent sheet') {
-      expect(caller).toContain('virtualizedBody')
+      expect(caller).toContain('move-destinations-scroll')
       expect(caller).toContain("selectionOnly ? selectionTitle ?? t('habits.form.parentHabit')")
     }
     else expect(caller).not.toMatch(/overflow-(?:y-)?(?:auto|scroll)/)

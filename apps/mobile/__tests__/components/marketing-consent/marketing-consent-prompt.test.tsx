@@ -5,7 +5,7 @@ import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing
 import { useUIStore } from '@/stores/ui-store'
 import { useReferralPromptStore } from '@/stores/referral-prompt-store'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
-import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
+import { PromptMoment } from '@/components/pro/prompt-moment'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -45,7 +45,7 @@ vi.mock('@/lib/use-app-theme', () => ({
   useAppTheme: () => ({ currentScheme: 'purple', currentTheme: 'dark' }),
 }))
 
-vi.mock('@/lib/theme', () => ({
+vi.mock('@/lib/theme', async (original) => ({ ...await original<typeof import('@/lib/theme')>(),
   createTokensV2: () =>
     new Proxy({}, { get: () => '#ffffff' }) as Record<string, string>,
   tintFromPrimary: () => 'rgba(0,0,0,0.15)',
@@ -74,7 +74,7 @@ type RenderedTree = {
 
 let currentTree: RenderedTree | null = null
 
-function findByType(tree: RenderedTree, typeName: string) {
+function findByType(tree: RenderedTree, typeName: unknown) {
   return tree.root.findAll((node) => node.type === typeName)
 }
 
@@ -133,7 +133,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
 
   it('renders nothing when no consent prompt is armed', async () => {
     const tree = await render()
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('does not render when a different kind is armed', async () => {
@@ -143,40 +143,38 @@ describe('MarketingConsentPrompt (mobile)', () => {
       await Promise.resolve()
     })
     await settle()
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('shows after the settle delay and records markEngagementPrompted', async () => {
     const tree = await renderArmed()
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
 
     await settle()
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
     expect(useReferralPromptStore.getState().promptedMilestoneKeys).toContain(
       MARKETING_CONSENT_MILESTONE_KEY,
     )
   })
 
-  it('pins Accept and Decline in the sheet footer, never in the scrolling body', async () => {
+  it('offers Accept first and Decline after it, both in the moment', async () => {
     const tree = await renderArmed()
     await settle()
 
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['marketingConsent.prompt.accept', 'marketingConsent.prompt.decline'])
-    expectStackedSheetActions(tree.root)
-    expect(sheetActionsUseActionPair(tree.root)).toBe(true)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
+    const labels = findByType(tree, 'PillButtonStub').map((node) => node.props.accessibilityLabel)
+    expect(labels).toEqual(['marketingConsent.prompt.accept', 'marketingConsent.prompt.decline'])
   })
 
-  it('shows Orbit in Parado, the title and the sentence in the sheet', async () => {
+  it('names the moment by its title and shows the title and the sentence', async () => {
     const tree = await renderArmed()
     await settle()
-    const content = tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'prompt-sheet')[0] as any
-    const mascots = content.findAll((node: any) => typeof node.type === 'string' && node.props['data-orbit-face'] === 'rig')
-    expect(mascots.map((node: any) => node.props['data-orbit-state'])).toEqual(['parado'])
-    for (const text of ['marketingConsent.prompt.title', 'marketingConsent.prompt.body']) {
-      expect(content.findAll((node: any) => typeof node.type === 'string' && node.props.children === text)).toHaveLength(1)
-    }
+    const [moment] = findByType(tree, PromptMoment)
+    expect(moment!.props.title).toBe('marketingConsent.prompt.title')
+    expect(moment!.props.sentence).toBe('marketingConsent.prompt.body')
+    const overlay = tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.testID === 'moment-overlay')
+    expect(overlay).toHaveLength(1)
+    expect(overlay[0]!.props.accessibilityLabel).toBe('marketingConsent.prompt.title')
   })
 
   it('uses a ghost pill for Decline', async () => {
@@ -195,14 +193,14 @@ describe('MarketingConsentPrompt (mobile)', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
 
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('waits for an open sheet before offering consent', async () => {
     useUIStore.getState().registerOpenOverlay('already-open')
     const tree = await renderArmed()
     await settle()
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
     expect(useReferralPromptStore.getState().promptedMilestoneKeys).not.toContain(MARKETING_CONSENT_MILESTONE_KEY)
 
     await TestRenderer.act(async () => {
@@ -210,7 +208,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
       await Promise.resolve()
     })
     await settle()
-    expect(findByType(tree, 'Sheet')).toHaveLength(1)
+    expect(findByType(tree, PromptMoment)).toHaveLength(1)
   })
 
   it('opts in through the offline queue and patches the profile on accept', async () => {
@@ -232,7 +230,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
       }),
     )
     expect(patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
-    expect(findByType(tree, 'Sheet')).toHaveLength(0)
+    expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
   it('opts out through the offline queue on decline', async () => {

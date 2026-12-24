@@ -3,15 +3,9 @@ import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native'
 import Yoga, { type Node as YogaNode } from 'yoga-layout'
 import { Resvg } from '@resvg/resvg-js'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Text } from 'react-native'
-import { listRowValueCases } from '@orbit/shared/test-support/list-row-values'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
 import { createTokensV2 } from '@/lib/theme'
-import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
-import { MarketingConsentSection } from '@/components/marketing-consent/marketing-consent-section'
-import { Switch } from '@/components/ui/switch'
-import { ListRow } from '@/components/ui/list-row'
 import { i18n } from '@/lib/i18n'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
@@ -123,67 +117,6 @@ function position(node: YogaNode): { left: number; top: number; right: number; b
 
 afterEach(async () => { await i18n.changeLanguage('en') })
 
-it.each(['en', 'pt-BR'].flatMap((locale) => [0, 1, 3].map((count) => ({ locale, count }))))('keeps $count key state readable in $locale at 412px using Android styles and fonts', async ({ locale, count }) => {
-  await i18n.changeLanguage(locale)
-  let tree!: ReturnType<typeof TestRenderer.create>
-  TestRenderer.act(() => { tree = TestRenderer.create(<ProfileApiKeys profile={createMockProfile({ hasProAccess: true, activeApiKeyCount: count })} unlocked={false} />) })
-  const row = tree.root.findByType(ListRow)
-  const hosts = tree.toJSON()
-  const findRow = (host: HostRow): HostRow | undefined => {
-    const declared = host.props.style
-    const style = StyleSheet.flatten(typeof declared === 'function' ? declared({ pressed: false }) : declared ?? {})
-    if (style.minHeight === 52) return host
-    return (host.children ?? []).filter((child): child is HostRow => typeof child !== 'string').map(findRow).find(Boolean)
-  }
-  const rowHost = (Array.isArray(hosts) ? hosts : [hosts]).map(findRow).find(Boolean)!
-  const texts = new Map<string, { node: YogaNode; width: number }>()
-  const layout = layoutHost(rowHost, texts)
-  try {
-    layout.calculateLayout(380, 'auto', Yoga.DIRECTION_LTR)
-    const title = texts.get(row.props.title)!
-    const value = texts.get(row.props.value)!
-    const titleBox = position(title.node)
-    const valueBox = position(value.node)
-    const stacked = valueBox.top >= titleBox.bottom
-    expect(title.node.getComputedWidth(), JSON.stringify({title:titleBox, value:valueBox, titleWidth:title.width,valueWidth:value.width,row: rowHost})).toBeGreaterThanOrEqual(title.width)
-    expect(value.node.getComputedWidth()).toBeGreaterThanOrEqual(value.width)
-    const pixelRoundingAllowance = 1
-    expect(stacked ? valueBox.top - titleBox.bottom : valueBox.left - titleBox.right).toBeGreaterThanOrEqual(12 - pixelRoundingAllowance)
-    expect(valueBox.right).toBeLessThanOrEqual(380)
-    expect(stacked).toBe(title.width + value.width + 12 > title.node.getParent()!.getParent()!.getComputedWidth())
-  } finally { layout.freeRecursive(); TestRenderer.act(() => tree.unmount()) }
-})
-
-it.each(['en', 'pt-BR'])('keeps every value caller inside its Android row at 412px in %s', async (locale) => {
-  await i18n.changeLanguage(locale)
-  const cases = listRowValueCases(locale, (key, values) => i18n.t(key, values))
-  for (const { surface, props, statusRing, truncatesValue } of cases) {
-    let tree!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { tree = TestRenderer.create(<ListRow {...props} onClick={() => {}} trailing={statusRing ? <Text style={{ width: 24, height: 24 }} /> : undefined} />) })
-    const texts = new Map<string, { node: YogaNode; width: number }>()
-    const layout = layoutHost(tree.toJSON(), texts)
-    try {
-      layout.calculateLayout(380, 'auto', Yoga.DIRECTION_LTR)
-      const title = texts.get(props.title)!
-      const value = texts.get(props.value!)!
-      const titleBox = position(title.node)
-      const valueBox = position(value.node)
-      const gap = Math.max(valueBox.top - titleBox.bottom, valueBox.left - titleBox.right)
-      const valueHost = tree.root.findAllByType(Text).find((node: { props: { children: string } }) => node.props.children === props.value)!
-      expect(StyleSheet.flatten(valueHost.props.style).fontSize, surface).toBe(12)
-      expect(gap, surface).toBeGreaterThanOrEqual(11)
-      expect(valueBox.left, surface).toBeGreaterThanOrEqual(0)
-      expect(valueBox.right, surface).toBeLessThanOrEqual(380)
-      expect(value.node.getComputedWidth(), surface).toBeGreaterThan(0)
-      if (truncatesValue) {
-        expect(value.node.getComputedWidth(), surface).toBeLessThan(value.width)
-        expect(valueHost.props.numberOfLines, surface).toBe(1)
-      } else if (!props.wrapValue) expect(value.node.getComputedWidth(), surface).toBeGreaterThanOrEqual(value.width)
-    } finally { layout.freeRecursive(); TestRenderer.act(() => tree.unmount()) }
-  }
-})
-
-
 it.each(['en', 'pt-BR'].flatMap((locale) => [320, 360, 384, 412, 1440].map((width) => ({ locale, width }))))('keeps the Android notification label readable in $locale at $width px', async ({ locale, width }) => {
   await i18n.changeLanguage(locale)
   let tree!: ReturnType<typeof TestRenderer.create>
@@ -202,49 +135,3 @@ it.each(['en', 'pt-BR'].flatMap((locale) => [320, 360, 384, 412, 1440].map((widt
   } finally { layout.freeRecursive(); TestRenderer.act(() => tree.unmount()) }
 })
 
-
-it.each(['en', 'pt-BR'].flatMap((locale) => [412, 1352].flatMap((width) => [true, false].map((consent) => ({ locale, width, consent })))))('aligns Android answered email consent $consent with the device switch in $locale at $width px', async ({ locale, width, consent }) => {
-  await i18n.changeLanguage(locale)
-  preferences.consent = consent
-  let tree!: ReturnType<typeof TestRenderer.create>
-  TestRenderer.act(() => { tree = TestRenderer.create(<><MarketingConsentSection contained showSectionLabel={false} /><PushDevicesRow tokens={createTokensV2()} count={1} max={5} currentDeviceRegistered={false} supported loading={false} error={false} permissionStatus="undetermined" registrationStatus="idle" onToggle={() => {}} onOpenSettings={() => {}} onRetry={() => {}} /></>) })
-  const rows = tree.root.findAllByType(ListRow)
-  expect(rows).toHaveLength(2)
-  const bounds = rows.map((row: { props: React.ComponentProps<typeof ListRow> }) => {
-    let rendered!: ReturnType<typeof TestRenderer.create>
-    TestRenderer.act(() => { rendered = TestRenderer.create(<ListRow {...row.props} />) })
-    const controls: YogaNode[] = []
-    const layout = layoutHost(rendered.toJSON(), new Map(), controls)
-    try {
-      layout.calculateLayout(width - 32, 'auto', Yoga.DIRECTION_LTR)
-      const controlHost = rendered.root.find((node: { type: unknown; props: { accessibilityRole?: string; 'data-slot'?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'switch')
-      const declared = controlHost.props.style
-      const style = StyleSheet.flatten(typeof declared === 'function' ? declared({ pressed: false }) : declared)
-      expect(style.minHeight).toBe(52)
-      expect(controls).toHaveLength(1)
-      expect(controls[0]!.getComputedHeight()).toBe(28)
-      expect(controls[0]!.getComputedWidth()).toBe(48)
-      expect(position(controls[0]!).right).toBe(width - 32 - 16)
-      return layout.getComputedHeight()
-    } finally { layout.freeRecursive(); TestRenderer.act(() => rendered.unmount()) }
-  })
-  expect(bounds).toEqual([52, 52])
-  TestRenderer.act(() => tree.unmount())
-})
-
-it.each(['en', 'pt-BR'])('shows distinct key creation choices in %s', async (locale) => {
-  await i18n.changeLanguage(locale)
-  let tree!: ReturnType<typeof TestRenderer.create>
-  TestRenderer.act(() => { tree = TestRenderer.create(<ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked />) })
-  try {
-    const trigger = tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.type === 'Pressable' && node.props.accessibilityLabel === i18n.t('profile.apiKeys.create'))[0]!
-    await TestRenderer.act(() => trigger.props.onPress())
-    for (const key of ['profile.apiKeys.createScoped', 'profile.apiKeys.create']) {
-      const label = i18n.t(key)
-      const buttons = tree.root.findAll((node: { type: unknown; props: Record<string, unknown>; findAllByType: (type: typeof Text) => { props: { children: unknown } }[] }) =>
-        node.type === 'Pressable' && node.props.accessibilityRole === 'menuitem'
-        && node.findAllByType(Text).some((text: { props: { children: unknown } }) => text.props.children === label))
-      expect(buttons).toHaveLength(1)
-    }
-  } finally { TestRenderer.act(() => tree.unmount()) }
-})

@@ -76,8 +76,7 @@ export async function waitForFullHydration(page: Page) {
 }
 
 export async function openTodayListOptions(page: Page, label: string) {
-  await page.locator('[data-shell-header] [data-today-header-actions]')
-    .getByRole('button', { name: label, exact: true }).click()
+  await page.getByRole('button', { name: label, exact: true }).filter({ visible: true }).first().click()
 }
 
 export function assertNoHydrationErrors(messages: readonly string[]) {

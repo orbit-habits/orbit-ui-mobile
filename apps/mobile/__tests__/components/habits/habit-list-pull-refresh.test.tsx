@@ -39,7 +39,7 @@ const habit = createMockHabitScheduleItem({ id: 'refresh-habit', title: 'Refresh
 const page = (title: string) => ({ items: [{ ...habit, title }], totalCount: 1, totalPages: 1, page: 1, pageSize: 200 })
 
 function list(): Node {
-  return tree!.root.findAll((node) => node.props.testID === 'habit-list')[0]!
+  return tree!.root.findAll((node) => node.props.testID === 'habit-list-all')[0]!
 }
 
 function refreshControl(): React.ReactElement<RefreshControlProps> {
@@ -75,7 +75,7 @@ it('pulls to refresh with no native wheel, keeps the loaded rows in place and re
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(() => {
     tree = TestRenderer.create(<I18nextProvider i18n={testI18n}><QueryClientProvider client={client}>
-      <HabitList view="today" filters={{ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true }} showCompleted onCreatePress={vi.fn()} />
+      <HabitList view="all" filters={{ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true }} showCompleted onCreatePress={vi.fn()} />
     </QueryClientProvider></I18nextProvider>)
   })
   for (let tick = 0; tick < 5; tick += 1) await act(async () => { await vi.advanceTimersByTimeAsync(20) })
@@ -124,7 +124,7 @@ it('keeps the rows and never draws the skeleton when a pull settles inside 300 m
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(() => {
     tree = TestRenderer.create(<I18nextProvider i18n={testI18n}><QueryClientProvider client={client}>
-      <HabitList view="today" filters={{ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true }} showCompleted onCreatePress={vi.fn()} />
+      <HabitList view="all" filters={{ dateFrom: '2026-09-12', dateTo: '2026-09-12', includeOverdue: true }} showCompleted onCreatePress={vi.fn()} />
     </QueryClientProvider></I18nextProvider>)
   })
   for (let tick = 0; tick < 5; tick += 1) await act(async () => { await vi.advanceTimersByTimeAsync(20) })

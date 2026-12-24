@@ -1,13 +1,10 @@
 import React from 'react'
-import { StyleSheet } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CalendarImportPrompt } from '@/components/onboarding/calendar-import-prompt'
-import { sheetTestControls } from '@/__tests__/support/sheet-double'
 import { useUIStore } from '@/stores/ui-store'
 import { setAccountId } from '@/lib/account-scope'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
-import { expectStackedSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 
 const TestRenderer = require('react-test-renderer')
 const renderedTrees: any[] = []
@@ -42,17 +39,6 @@ vi.mock('@/lib/use-app-theme', () => ({
   useAppTheme: () => ({ currentScheme: 'purple', currentTheme: 'dark' }),
 }))
 
-vi.mock('@/lib/theme', () => ({
-  createTokensV2: () => new Proxy({}, { get: () => '#111111' }),
-}))
-
-vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
-
-vi.mock('@/components/ui/pill-button', () => ({
-  PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
-    React.createElement('PillButton', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName ?? (typeof children === 'string' ? children : undefined) }, children),
-}))
-
 function renderPrompt() {
   let tree: any = null
   TestRenderer.act(() => {
@@ -62,8 +48,14 @@ function renderPrompt() {
   return tree!
 }
 
-function sheetCount(tree: { root: { findAllByType: (type: string) => unknown[] } }): number {
-  return tree.root.findAllByType('Sheet').length
+function sheetCount(tree: { root: { findAll: (predicate: (node: any) => boolean) => unknown[] } }): number {
+  return tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'moment-overlay').length
+}
+
+function action(tree: { root: { findAll: (predicate: (node: any) => boolean) => any[] } }, label: string) {
+  const found = tree.root.findAll((node) => typeof node.props.onClick === 'function' && node.props.children === label)[0]
+  if (!found) throw new Error(`Action not found: ${label}`)
+  return found
 }
 
 function baseProfile(overrides: Record<string, unknown> = {}) {
@@ -88,54 +80,27 @@ afterEach(() => {
 })
 
 describe('CalendarImportPrompt navigation', () => {
-  beforeEach(() => {
-    sheetTestControls.defer(true)
-  })
-
-  afterEach(() => {
-    sheetTestControls.defer(false)
-  })
-
-  it('opens calendar sync only after the sheet dismisses', () => {
+  it('opens calendar sync at once and dismisses the prompt', () => {
     mocks.profile = baseProfile()
     const tree = renderPrompt()
-    const importAction = tree.root.findAllByType('PillButton').find((node: any) => node.props.variant !== 'ghost')
-
-    TestRenderer.act(() => {
-      importAction.props.onClick()
-    })
-
-    expect(sheetTestControls.isDismissPending).toBe(true)
-    expect(mocks.push).not.toHaveBeenCalled()
-
-    TestRenderer.act(() => {
-      sheetTestControls.completeDismissal()
-    })
-
+    TestRenderer.act(() => { action(tree, 'onboarding.wizard.calendarButton').props.onClick() })
     expect(mocks.push).toHaveBeenCalledWith('/calendar?import=1')
     expect(mocks.push).toHaveBeenCalledTimes(1)
+    expect(sheetCount(tree)).toBe(0)
+    expect(performQueuedApiMutation).toHaveBeenCalledOnce()
   })
 
   it.each([
     ['the route moves to the calendar', () => { mocks.pathname = '/calendar' }],
     ['a profile refresh records the import', () => { mocks.profile = baseProfile({ hasImportedCalendar: true }) }],
-  ])('keeps the presented prompt mounted until its native dismissal finishes when %s', (_reason, change) => {
+  ])('closes the prompt without opening calendar sync when %s', (_reason, change) => {
     mocks.profile = baseProfile()
     const tree = renderPrompt()
     expect(sheetCount(tree)).toBe(1)
-
     TestRenderer.act(() => {
       change()
       tree.update(React.createElement(CalendarImportPrompt, { suppressed: false }))
     })
-
-    expect(sheetCount(tree)).toBe(1)
-    expect(sheetTestControls.isDismissPending).toBe(true)
-
-    TestRenderer.act(() => {
-      sheetTestControls.completeDismissal()
-    })
-
     expect(sheetCount(tree)).toBe(0)
     expect(mocks.push).not.toHaveBeenCalled()
   })
@@ -158,47 +123,26 @@ describe('CalendarImportPrompt gating', () => {
       await Promise.resolve()
     })
   })
-  it('shows the sheet once onboarding is complete', () => {
+
+  it('shows the prompt once onboarding is complete', () => {
     mocks.profile = baseProfile()
     expect(sheetCount(renderPrompt())).toBe(1)
   })
 
-  it.each([[false, 'onboarding.wizard.calendarTitle'], [true, 'onboarding.wizard.calendarQuestion']])('titles the sheet as a question in the person\'s words with orbit_guided_flows %s', (guided, title) => {
+  it.each([[false, 'onboarding.wizard.calendarTitle'], [true, 'onboarding.wizard.calendarQuestion']])('titles the prompt as a question in the person\'s words with orbit_guided_flows %s', (guided, title) => {
     mocks.profile = baseProfile()
     mocks.guided = guided
-    const sheet = renderPrompt().root.findAll((node: any) => node.props?.title !== undefined && typeof node.type !== 'string')[0]
-    expect(sheet.props.title).toBe(title)
+    const tree = renderPrompt()
+    expect(tree.root.findAll((node: any) => node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === title)).not.toHaveLength(0)
     mocks.guided = false
   })
 
-  it('centres its copy and uses a ghost pill to dismiss', () => {
+  it('says its copy once and offers Import and Later as the only ways, Later as plain words', () => {
     mocks.profile = baseProfile()
     const tree = renderPrompt()
-    const quiet = tree.root.findAll((node: any) => node.type === 'PillButton' && node.props.variant === 'ghost')[0]
-    const description = tree.root.findAll((node: any) => node.type === 'Text' && node.props.children === 'onboarding.wizard.calendarDescription')[0]
-
-    expect(quiet.props.variant).toBe('ghost')
-    expect(StyleSheet.flatten(description.props.style).textAlign).toBe('center')
-  })
-
-  it('leaves the body outer inset to the sheet primitive', () => {
-    mocks.profile = baseProfile()
-    const tree = renderPrompt()
-    const body = tree.root.findByType('SheetBody')
-    const caller = body.findByProps({ testID: 'prompt-sheet' })
-    const style = StyleSheet.flatten(caller.props.style) ?? {}
-    expect(Object.entries(style).filter(([property]) => property.startsWith('padding'))).toEqual([])
-    expect(caller.findAll((node: any) => node.type === 'Text' && node.props.children === 'onboarding.wizard.calendarDescription')).toHaveLength(1)
-  })
-
-  it('pins Import and Later in the sheet footer, never in the scrolling body', () => {
-    mocks.profile = baseProfile()
-    const tree = renderPrompt()
-
-    expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['onboarding.wizard.calendarButton', 'common.later'])
-    expectStackedSheetActions(tree.root)
-    expect(sheetActionsUseActionPair(tree.root)).toBe(true)
-    expect(sheetSlotButtons(tree.root, 'SheetBody')).toEqual([])
+    expect(tree.root.findAll((node: any) => node.type === 'Text' && node.props.children === 'onboarding.wizard.calendarDescription')).toHaveLength(1)
+    expect(action(tree, 'onboarding.wizard.calendarButton')).toBeDefined()
+    expect(action(tree, 'common.later').props.variant).toBe('ghost')
   })
 
   it('does not wait for the retired tour state', () => {
@@ -224,53 +168,29 @@ describe('CalendarImportPrompt gating', () => {
 })
 
 describe('CalendarImportPrompt quiet dismissal', () => {
-  beforeEach(() => {
-    sheetTestControls.defer(true)
-  })
-
-  afterEach(() => {
-    sheetTestControls.defer(false)
-  })
-
-  it('keeps the sheet mounted until the dismissal completes, then dismisses the prompt', () => {
+  it('closes at once on Later and dismisses the prompt', () => {
     mocks.profile = baseProfile()
     const tree = renderPrompt()
     expect(sheetCount(tree)).toBe(1)
-
-    const later = tree.root.findAll((node: any) => node.type === 'PillButton' && node.props.variant === 'ghost')[0]
-    if (!later) throw new Error('Later action not found')
-    TestRenderer.act(() => {
-      later.props.onPress()
-    })
-
-    expect(sheetCount(tree)).toBe(1)
-    expect(sheetTestControls.isDismissPending).toBe(true)
-
-    TestRenderer.act(() => {
-      sheetTestControls.completeDismissal()
-    })
-
+    TestRenderer.act(() => { action(tree, 'common.later').props.onClick() })
     expect(sheetCount(tree)).toBe(0)
+    expect(performQueuedApiMutation).toHaveBeenCalledOnce()
+    expect(mocks.push).not.toHaveBeenCalled()
   })
 })
 
 describe('CalendarImportPrompt under the overlay layer', () => {
   afterEach(() => {
-    sheetTestControls.defer(false)
     TestRenderer.act(() => setAccountId(null))
   })
 
-  it('closes through the native dismissal when suppressed, without dismissing the prompt', () => {
+  it('closes when suppressed, without dismissing the prompt, and returns after', () => {
     mocks.profile = baseProfile()
     const tree = renderPrompt()
     expect(sheetCount(tree)).toBe(1)
-    sheetTestControls.defer(true)
     TestRenderer.act(() => {
       tree.update(React.createElement(CalendarImportPrompt, { suppressed: true }))
     })
-    expect(sheetCount(tree)).toBe(1)
-    expect(sheetTestControls.isDismissPending).toBe(true)
-    TestRenderer.act(() => sheetTestControls.completeDismissal())
     expect(sheetCount(tree)).toBe(0)
     expect(performQueuedApiMutation).not.toHaveBeenCalled()
     TestRenderer.act(() => {
@@ -283,8 +203,7 @@ describe('CalendarImportPrompt under the overlay layer', () => {
     mocks.profile = baseProfile()
     TestRenderer.act(() => setAccountId('account-a'))
     const tree = renderPrompt()
-    const later = tree.root.findAll((node: any) => node.type === 'PillButton' && node.props.variant === 'ghost')[0]
-    TestRenderer.act(() => later.props.onPress())
+    TestRenderer.act(() => action(tree, 'common.later').props.onClick())
     expect(sheetCount(tree)).toBe(0)
     TestRenderer.act(() => {
       tree.update(React.createElement(CalendarImportPrompt, { suppressed: true }))

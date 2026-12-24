@@ -7,6 +7,7 @@ import { logSmokeHabit } from '../support/smoke-adapters'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { LAYOUT_FIXED_TIME } from './clock.mjs'
 import { setLayoutFixtureSession } from './profile-session'
+import { showTodayRows } from './today-rows'
 import { test } from './upgrade-fixtures'
 
 const selectedDate = LAYOUT_FIXED_TIME.slice(0, 10)
@@ -47,6 +48,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         await page.goto('/')
         await logSmokeHabit(page, habit.title)
         expect(logResponses).toBe(1)
+        await showTodayRows(page)
         await expect(page.locator(`[data-habit-title="${habit.title}"]`)).toHaveAttribute('data-status', 'done')
       })
     })
